@@ -42,13 +42,13 @@ import {
 
 import { panelPictureRefs } from '@caotang/comic';
 
-import type { CommandDescriptor, ValidationSnapshot } from './command.js';
+import type { ValidationSnapshot } from './command.js';
 import {
+  defineCommand,
   invalid,
   isRecord,
   limitExceeded,
   notFound,
-  requireDeclaredParams,
   requireNonBlankString,
   requireString,
   showValue,
@@ -307,34 +307,32 @@ const ITEM_KEYS = ['stagingId', 'links', 'caption', 'alt', 'source'] as const;
  * The descriptors
  * ------------------------------------------------------------------ */
 
-const assetImport: CommandDescriptor<AssetImportParams> = {
+const assetImport = defineCommand<AssetImportParams>('asset.import', {
   mutates: 'project',
   // The bytes are a file the writer's host staged, which an agent cannot do, so an agent's call is refused as not-found before anything is written.
   agentRisk: 'write-auto',
   // The undo removes the record and the links this import made; the file stays, so an undone import can be taken again without a second write.
   undo: 'compensable',
   asyncApply: true,
-  validate: (params, snapshot): Result<AssetImportParams, CommandError> => {
-    const p = requireDeclaredParams('asset.import', params);
-    if (!p.ok) return p;
-    const item = readImportItem(p.value, snapshot, 'params', [...ITEM_KEYS, 'largePhotos']);
+  params: ['stagingId', 'links', 'caption', 'alt', 'source', 'largePhotos'],
+  validate: (p, snapshot) => {
+    const item = readImportItem(p, snapshot, 'params', [...ITEM_KEYS, 'largePhotos']);
     if (!item.ok) return item;
-    const choice = readLargePhotos(p.value);
+    const choice = readLargePhotos(p);
     if (!choice.ok) return choice;
     return ok({ ...item.value, ...(choice.value === undefined ? {} : { largePhotos: choice.value }) });
   },
-};
+});
 
-const assetImportBatch: CommandDescriptor<AssetImportBatchParams> = {
+const assetImportBatch = defineCommand<AssetImportBatchParams>('asset.importBatch', {
   mutates: 'project',
   agentRisk: 'write-auto',
   // One entry for the batch: every record and link it made goes in one Undo.
   undo: 'compensable',
   asyncApply: true,
-  validate: (params, snapshot): Result<AssetImportBatchParams, CommandError> => {
-    const p = requireDeclaredParams('asset.importBatch', params);
-    if (!p.ok) return p;
-    const list = p.value['items'];
+  params: ['items', 'largePhotos'],
+  validate: (p, snapshot) => {
+    const list = p['items'];
     if (!Array.isArray(list) || list.length === 0) {
       return invalid(`params.items must be a non-empty array of imports, got ${showValue(list)}`, 'pass one entry for each picture', 'items');
     }
@@ -352,11 +350,11 @@ const assetImportBatch: CommandDescriptor<AssetImportBatchParams> = {
       seen.add(item.value.stagingId);
       items.push(item.value);
     }
-    const choice = readLargePhotos(p.value);
+    const choice = readLargePhotos(p);
     if (!choice.ok) return choice;
     return ok({ items, ...(choice.value === undefined ? {} : { largePhotos: choice.value }) });
   },
-};
+});
 
 /** The fields of a record a patch can name, read off a record the way `expect` states them. */
 function recordFieldValue(record: ReadAssetRecord, key: keyof RecordPatch): unknown {
@@ -381,22 +379,21 @@ function conflict(what: string, key: string): Result<never, CommandError> {
   });
 }
 
-const assetSetMeta: CommandDescriptor<AssetSetMetaParams> = {
+const assetSetMeta = defineCommand<AssetSetMetaParams>('asset.setMeta', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot): Result<AssetSetMetaParams, CommandError> => {
-    const p = requireDeclaredParams('asset.setMeta', params);
-    if (!p.ok) return p;
-    const assetId = requireNonBlankString(p.value, 'assetId', { maxChars: 64 });
+  params: ['assetId', 'patch', 'expect'],
+  validate: (p, snapshot) => {
+    const assetId = requireNonBlankString(p, 'assetId', { maxChars: 64 });
     if (!assetId.ok) return assetId;
-    const patch = validateRecordPatch(p.value['patch']);
+    const patch = validateRecordPatch(p['patch']);
     if (!patch.ok) return invalid(`params.patch: ${withIssues(patch.issues)}`, 'a patch carries caption, alt, decorative, tags and sourceLabel; a link\'s note belongs to asset.setLinkMeta', 'patch');
     const record = recordOf(snapshot, assetId.value);
     if (record === undefined) return notFound(`there is no picture "${assetId.value}"`, 'choose a picture from the library', 'assetId');
     const out: AssetSetMetaParams = { assetId: assetId.value, patch: patch.value };
-    if (p.value['expect'] !== undefined) {
-      const expect = p.value['expect'];
+    if (p['expect'] !== undefined) {
+      const expect = p['expect'];
       if (!isRecord(expect)) return invalid(`params.expect must be an object of the values the patch replaces, got ${showValue(expect)}`, undefined, 'expect');
       for (const [key, value] of Object.entries(expect)) {
         if (!(key in patch.value)) return invalid(`params.expect.${key} is not a field this patch changes`, 'expect names only the fields the patch names', `expect.${key}`);
@@ -406,55 +403,53 @@ const assetSetMeta: CommandDescriptor<AssetSetMetaParams> = {
     }
     return ok(out);
   },
-};
+});
 
-const assetSetLinkMeta: CommandDescriptor<AssetSetLinkMetaParams> = {
+const assetSetLinkMeta = defineCommand<AssetSetLinkMetaParams>('asset.setLinkMeta', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot): Result<AssetSetLinkMetaParams, CommandError> => {
-    const p = requireDeclaredParams('asset.setLinkMeta', params);
-    if (!p.ok) return p;
-    const linkId = requireNonBlankString(p.value, 'linkId', { maxChars: 64 });
+  params: ['linkId', 'patch', 'expect'],
+  validate: (p, snapshot) => {
+    const linkId = requireNonBlankString(p, 'linkId', { maxChars: 64 });
     if (!linkId.ok) return linkId;
-    const patch = validateLinkNotePatch(p.value['patch']);
+    const patch = validateLinkNotePatch(p['patch']);
     if (!patch.ok) return invalid(`params.patch: ${withIssues(patch.issues)}`, 'a link patch carries a note, or null to clear it', 'patch');
     const link = linkOf(snapshot, linkId.value);
     if (link === undefined) return notFound(`there is no placement "${linkId.value}"`, 'choose a placement from the picture\'s uses', 'linkId');
     const out: AssetSetLinkMetaParams = { linkId: linkId.value, patch: patch.value };
-    if (p.value['expect'] !== undefined) {
-      const expect = validateLinkNotePatch(p.value['expect']);
+    if (p['expect'] !== undefined) {
+      const expect = validateLinkNotePatch(p['expect']);
       if (!expect.ok) return invalid(`params.expect: ${withIssues(expect.issues)}`, 'expect is {note: the note it holds now, or null}', 'expect');
       if (!sameValue(link.note, expect.value.note)) return conflict(`the placement "${linkId.value}"`, 'note');
       out.expect = expect.value;
     }
     return ok(out);
   },
-};
+});
 
-const assetLink: CommandDescriptor<AssetLinkParams> = {
+const assetLink = defineCommand<AssetLinkParams>('asset.link', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot): Result<AssetLinkParams, CommandError> => {
-    const p = requireDeclaredParams('asset.link', params);
-    if (!p.ok) return p;
-    const assetId = requireNonBlankString(p.value, 'assetId', { maxChars: 64 });
+  params: ['assetId', 'target', 'role', 'note'],
+  validate: (p, snapshot) => {
+    const assetId = requireNonBlankString(p, 'assetId', { maxChars: 64 });
     if (!assetId.ok) return assetId;
     if (recordOf(snapshot, assetId.value) === undefined) return notFound(`there is no picture "${assetId.value}"`, 'choose a picture from the library', 'assetId');
-    const target = readTarget(p.value['target'], snapshot, 'params.target');
+    const target = readTarget(p['target'], snapshot, 'params.target');
     if (!target.ok) return target;
     let role: AssetLinkRole | undefined;
-    if (p.value['role'] !== undefined) {
-      const given = p.value['role'];
+    if (p['role'] !== undefined) {
+      const given = p['role'];
       if (typeof given !== 'string' || !(ASSET_LINK_ROLES as readonly string[]).includes(given)) {
         return invalid(`params.role must be one of ${ASSET_LINK_ROLES.join(', ')}, got ${showValue(given)}`, undefined, 'role');
       }
       role = given as AssetLinkRole;
     }
     let note: string | undefined;
-    if (p.value['note'] !== undefined) {
-      const text = requireString(p.value, 'note', PICTURE_LIMITS.note);
+    if (p['note'] !== undefined) {
+      const text = requireString(p, 'note', PICTURE_LIMITS.note);
       if (!text.ok) return text;
       note = text.value;
     }
@@ -469,30 +464,28 @@ const assetLink: CommandDescriptor<AssetLinkParams> = {
     if (!tried.ok) return invalid(`params: ${withIssues(tried.issues)}`, 'check where the picture is already placed', 'target');
     return ok({ assetId: assetId.value, target: target.value, ...(role === undefined ? {} : { role }), ...(note === undefined ? {} : { note }) });
   },
-};
+});
 
-const assetUnlink: CommandDescriptor<AssetUnlinkParams> = {
+const assetUnlink = defineCommand<AssetUnlinkParams>('asset.unlink', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot): Result<AssetUnlinkParams, CommandError> => {
-    const p = requireDeclaredParams('asset.unlink', params);
-    if (!p.ok) return p;
-    const linkId = requireNonBlankString(p.value, 'linkId', { maxChars: 64 });
+  params: ['linkId'],
+  validate: (p, snapshot) => {
+    const linkId = requireNonBlankString(p, 'linkId', { maxChars: 64 });
     if (!linkId.ok) return linkId;
     if (linkOf(snapshot, linkId.value) === undefined) return notFound(`there is no placement "${linkId.value}"`, 'choose a placement from the picture\'s uses', 'linkId');
     return ok({ linkId: linkId.value });
   },
-};
+});
 
-const assetMakeDocumentLevel: CommandDescriptor<AssetMakeDocumentLevelParams> = {
+const assetMakeDocumentLevel = defineCommand<AssetMakeDocumentLevelParams>('asset.makeDocumentLevel', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot): Result<AssetMakeDocumentLevelParams, CommandError> => {
-    const p = requireDeclaredParams('asset.makeDocumentLevel', params);
-    if (!p.ok) return p;
-    const linkId = requireNonBlankString(p.value, 'linkId', { maxChars: 64 });
+  params: ['linkId'],
+  validate: (p, snapshot) => {
+    const linkId = requireNonBlankString(p, 'linkId', { maxChars: 64 });
     if (!linkId.ok) return linkId;
     const link = linkOf(snapshot, linkId.value);
     if (link === undefined) return notFound(`there is no placement "${linkId.value}"`, 'choose a placement from the picture\'s uses', 'linkId');
@@ -502,18 +495,17 @@ const assetMakeDocumentLevel: CommandDescriptor<AssetMakeDocumentLevelParams> = 
     }
     return ok({ linkId: linkId.value });
   },
-};
+});
 
-const assetReorderLinks: CommandDescriptor<AssetReorderLinksParams> = {
+const assetReorderLinks = defineCommand<AssetReorderLinksParams>('asset.reorderLinks', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot): Result<AssetReorderLinksParams, CommandError> => {
-    const p = requireDeclaredParams('asset.reorderLinks', params);
-    if (!p.ok) return p;
-    const target = readTarget(p.value['target'], snapshot, 'params.target');
+  params: ['target', 'orderedIds'],
+  validate: (p, snapshot) => {
+    const target = readTarget(p['target'], snapshot, 'params.target');
     if (!target.ok) return target;
-    const list = p.value['orderedIds'];
+    const list = p['orderedIds'];
     if (!Array.isArray(list) || list.some((id) => typeof id !== 'string')) {
       return invalid(`params.orderedIds must be an array of placement ids, got ${showValue(list)}`, 'list every placement of the target, in the new order', 'orderedIds');
     }
@@ -522,18 +514,17 @@ const assetReorderLinks: CommandDescriptor<AssetReorderLinksParams> = {
     if (!tried.ok) return invalid(`params.orderedIds: ${withIssues(tried.issues)}`, 'list every placement of the target exactly once', 'orderedIds');
     return ok({ target: target.value, orderedIds });
   },
-};
+});
 
-const assetRepin: CommandDescriptor<AssetRepinParams> = {
+const assetRepin = defineCommand<AssetRepinParams>('asset.repin', {
   mutates: 'project',
   // §2.3's activation action: an orphaned or moved paragraph anchor is re-captured from a selection, in the document's own
   // UTF-16 offsets. Only the placement's anchor moves; one Undo puts the captured anchor back.
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot): Result<AssetRepinParams, CommandError> => {
-    const p = requireDeclaredParams('asset.repin', params);
-    if (!p.ok) return p;
-    const linkId = requireNonBlankString(p.value, 'linkId', { maxChars: 64 });
+  params: ['linkId', 'selection'],
+  validate: (p, snapshot) => {
+    const linkId = requireNonBlankString(p, 'linkId', { maxChars: 64 });
     if (!linkId.ok) return linkId;
     const link = linkOf(snapshot, linkId.value);
     if (link === undefined) return notFound(`there is no placement "${linkId.value}"`, 'choose a placement from the picture\'s uses', 'linkId');
@@ -541,7 +532,7 @@ const assetRepin: CommandDescriptor<AssetRepinParams> = {
     if (target.kind !== 'paragraph') {
       return invalid(`the placement "${linkId.value}" is not anchored to a paragraph, so there is nothing to re-pin`, 're-pin only a placement a paragraph holds', 'linkId');
     }
-    const raw = p.value['selection'];
+    const raw = p['selection'];
     if (!isRecord(raw) || typeof raw['from'] !== 'number' || typeof raw['to'] !== 'number') {
       return invalid(`params.selection must be {from, to} in the document's own offsets, got ${showValue(raw)}`, 'select a paragraph in the document, then re-pin', 'selection');
     }
@@ -557,17 +548,16 @@ const assetRepin: CommandDescriptor<AssetRepinParams> = {
     }
     return ok({ linkId: linkId.value, selection: { from, to } });
   },
-};
+});
 
-const assetDelete: CommandDescriptor<AssetDeleteParams> = {
+const assetDelete = defineCommand<AssetDeleteParams>('asset.delete', {
   mutates: 'project',
   // The record and its placements go; the file stays until a sweep. The writer confirms, and the one Undo puts the record and every placement back in order.
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot): Result<AssetDeleteParams, CommandError> => {
-    const p = requireDeclaredParams('asset.delete', params);
-    if (!p.ok) return p;
-    const assetId = requireNonBlankString(p.value, 'assetId', { maxChars: 64 });
+  params: ['assetId'],
+  validate: (p, snapshot) => {
+    const assetId = requireNonBlankString(p, 'assetId', { maxChars: 64 });
     if (!assetId.ok) return assetId;
     if (recordOf(snapshot, assetId.value) === undefined) return notFound(`there is no picture "${assetId.value}"`, 'choose a picture from the library', 'assetId');
     const blockers = deletionBlockers(collectUses(picturesUsesSnapshot(snapshot)).get(assetId.value) ?? []);
@@ -583,9 +573,9 @@ const assetDelete: CommandDescriptor<AssetDeleteParams> = {
     }
     return ok({ assetId: assetId.value });
   },
-};
+});
 
-const assetSweep: CommandDescriptor<AssetSweepParams> = {
+const assetSweep = defineCommand<AssetSweepParams>('asset.sweep', {
   mutates: 'project',
   // The destructive class (pictures.md §2.4, §6.6.1): writer-confirmed, **not undoable**, and no harness row — an agent never
   // dispatches it. `never` is that sentence in the bus's own vocabulary: no plan and no card approves it for an agent. The apply
@@ -593,24 +583,20 @@ const assetSweep: CommandDescriptor<AssetSweepParams> = {
   agentRisk: 'never',
   undo: 'none',
   asyncApply: true,
-  validate: (params): Result<AssetSweepParams, CommandError> => {
-    const p = requireDeclaredParams('asset.sweep', params);
-    if (!p.ok) return p;
-    return ok({});
-  },
-};
+  params: [],
+  validate: () => ok({}),
+});
 
-const assetRelink: CommandDescriptor<AssetRelinkParams> = {
+const assetRelink = defineCommand<AssetRelinkParams>('asset.relink', {
   mutates: 'project',
   // Load-time "renamed outside Caotang" re-link by hash (§6.3): metadata only, after the bytes are verified to hash to the record's
   // sha256. One undo puts the old file names back.
   agentRisk: 'write-auto',
   undo: 'compensable',
   asyncApply: true,
-  validate: (params, snapshot): Result<AssetRelinkParams, CommandError> => {
-    const p = requireDeclaredParams('asset.relink', params);
-    if (!p.ok) return p;
-    const list = p.value['pairs'];
+  params: ['pairs'],
+  validate: (p, snapshot) => {
+    const list = p['pairs'];
     if (!Array.isArray(list) || list.length === 0) {
       return invalid(`params.pairs must be a non-empty array of {assetId, file}, got ${showValue(list)}`, 'one pair per renamed picture', 'pairs');
     }
@@ -651,19 +637,18 @@ const assetRelink: CommandDescriptor<AssetRelinkParams> = {
     }
     return ok({ pairs });
   },
-};
+});
 
-const assetStoreWorkingCopies: CommandDescriptor<AssetStoreWorkingCopiesParams> = {
+const assetStoreWorkingCopies = defineCommand<AssetStoreWorkingCopiesParams>('asset.storeWorkingCopies', {
   mutates: 'project',
   // The bulk working-copy action (§6.4 step 3, §6.5's *Store working copies*): new immutable files are written and every supported
   // reference is rewritten in one batch, so the writer confirms and one undo puts every reference and record back.
   agentRisk: 'write-confirm',
   undo: 'compensable',
   asyncApply: true,
-  validate: (params, snapshot): Result<AssetStoreWorkingCopiesParams, CommandError> => {
-    const p = requireDeclaredParams('asset.storeWorkingCopies', params);
-    if (!p.ok) return p;
-    const list = p.value['assetIds'];
+  params: ['assetIds'],
+  validate: (p, snapshot) => {
+    const list = p['assetIds'];
     if (!Array.isArray(list) || list.length === 0) {
       return invalid(`params.assetIds must be a non-empty array of picture ids, got ${showValue(list)}`, 'name the pictures to store as working copies', 'assetIds');
     }
@@ -687,7 +672,7 @@ const assetStoreWorkingCopies: CommandDescriptor<AssetStoreWorkingCopiesParams> 
     }
     return ok({ assetIds });
   },
-};
+});
 
 export const pictureCommands = {
   assetImport,

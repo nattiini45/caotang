@@ -172,14 +172,7 @@ export function listTags(tiff: Uint8Array): { all: Set<number>; orientation?: nu
   return { all, ...(orientation === undefined ? {} : { orientation }) };
 }
 
-export function containsBytes(haystack: Uint8Array, needle: string): boolean {
-  const n = enc(needle);
-  outer: for (let i = 0; i + n.length <= haystack.length; i += 1) {
-    for (let j = 0; j < n.length; j += 1) if (haystack[i + j] !== n[j]) continue outer;
-    return true;
-  }
-  return false;
-}
+export { contains as containsBytes } from './fixtures.js';
 
 export const EXIF_HEADER = new Uint8Array([0x45, 0x78, 0x69, 0x66, 0, 0]);
 

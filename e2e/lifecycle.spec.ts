@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { binderRow, bodyOf, createProject, FOLDER_ACCESS_ONLY, idOf, projectTrace, trace, waitForSaved, binderTitle } from './support.js';
+import { binderRow, binderTitle, bodyOf, createProject, downloadOf, FOLDER_ACCESS_ONLY, idOf, leaveProject, newScene, projectTrace, projectWithScene, trace, waitForSaved } from './support.js';
 
 /**
  * Projects outlive a tab: they are kept in the browser's store, listed, opened, exported as a
@@ -8,24 +8,8 @@ import { binderRow, bodyOf, createProject, FOLDER_ACCESS_ONLY, idOf, projectTrac
  * change, and the typed text is one step of it.
  */
 
-function binderToolbar(page: Page) {
-  return page.getByRole('toolbar', { name: 'Binder actions' });
-}
-
-/** Leave the open project for the projects screen, the way the Projects button does. */
-async function leaveProject(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Projects' }).click();
-  await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
-}
-
 test('a scene survives a reload: the project is listed, and it opens with the text as it was typed', async ({ page }) => {
-  await createProject(page, 'Keeps Me');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await binderToolbar(page).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Opening');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('It was a dark and stormy night.');
-  await waitForSaved(page);
+  await projectWithScene(page, 'Keeps Me', 'Opening', 'It was a dark and stormy night.');
 
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
@@ -61,15 +45,11 @@ test('a bundle exports as a .caotang, and imports back as a separate copy with a
   await waitForSaved(page);
   await leaveProject(page);
 
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Export Bundle Book as a bundle' }).click(),
-  ]);
-  expect(download.suggestedFilename()).toMatch(/\.caotang$/);
-  const path = await download.path();
-  expect(path).not.toBeNull();
+  const bundle = await downloadOf(page, () => page.getByRole('button', { name: 'Export Bundle Book as a bundle' }).click());
+  expect(bundle.name).toMatch(/\.caotang$/);
+  expect(bundle.path).not.toBeNull();
 
-  await page.getByTestId('bundle-input').setInputFiles(path ?? '');
+  await page.getByTestId('bundle-input').setInputFiles(bundle.path);
 
   // The bundle's id is already in this browser, so the import is a copy with its own id.
   await expect(page.getByRole('heading', { name: 'Bundle Book', level: 1 })).toBeVisible();
@@ -98,9 +78,7 @@ test('Undo takes back each change in turn, and a new document is removed by the 
   // A document goes inside a chapter, so the chapter is made first.
   await page.getByRole('button', { name: 'Create Chapter 1' }).click();
   await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  await binderToolbar(page).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Draft');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'Draft');
   await expect(binderRow(page, 'Draft')).toBeVisible();
 
   // Exact: the project's name is a button too, and this project's name contains the word "Undo".
@@ -116,14 +94,8 @@ test('Undo takes back each change in turn, and a new document is removed by the 
 });
 
 test('the text typed into a scene is one step, and the Undo button takes it back', async ({ page }) => {
-  await createProject(page, 'Typed Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await binderToolbar(page).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Scene');
-  await page.keyboard.press('Enter');
+  await projectWithScene(page, 'Typed Book', 'Scene', 'First words.');
   const docId = await idOf(page, 'Scene');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('First words.');
-  await waitForSaved(page);
   // The stored body is the editor's canonical Markdown (editor-engine §5), and a save always ends with a newline.
   expect(await bodyOf(page, docId)).toBe('First words.\n');
 

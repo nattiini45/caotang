@@ -176,10 +176,7 @@ export class HostedTarget {
         return;
       }
       if (previous.kind === 'conflict') {
-        const held = new Set(this.queue.held());
-        const remaining = new Map([...this.#asked].filter(([path]) => held.has(path)));
-        if (remaining.size > 0) this.#conflict(remaining);
-        else this.#unsaved();
+        this.#conflictOnHeld(this.#asked);
       } else if (this.queue.held().length > 0) {
         if (previous.kind === 'idle') await this.#send(false);
         else this.#unsaved();
@@ -237,10 +234,7 @@ export class HostedTarget {
       result = await this.queue.send(false);
     }
     if (result.kind === 'conflict') {
-      const held = new Set(this.queue.held());
-      const conflicts = new Map([...result.versions].filter(([path]) => held.has(path)));
-      if (conflicts.size > 0) this.#conflict(conflicts);
-      else this.#unsaved();
+      this.#conflictOnHeld(result.versions);
     } else if (answer !== undefined) {
       this.#conflict(answer);
     } else {
@@ -251,6 +245,13 @@ export class HostedTarget {
   #conflict(versions: ReadonlyMap<string, number>): void {
     this.#asked = versions;
     this.#set({ kind: 'conflict', paths: [...versions.keys()], persisted: this.queue.persisted() });
+  }
+
+  #conflictOnHeld(versions: ReadonlyMap<string, number>): void {
+    const held = new Set(this.queue.held());
+    const conflicts = new Map([...versions].filter(([path]) => held.has(path)));
+    if (conflicts.size > 0) this.#conflict(conflicts);
+    else this.#unsaved();
   }
 
   #unsaved(): void {

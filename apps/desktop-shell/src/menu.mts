@@ -20,17 +20,17 @@ import type { NativeArrangement, NativeCommand, NativeDesktop, NativeLabels, Nat
  * and the page therefore never claims.
  */
 
-/** The actions a menu item can ask for. One per `NativeCommand` the menu sends. */
 /** The direct navigation's places, in menu and chord order: CmdOrCtrl+1 to 8 (os-contract.cts, #492). */
-export const NATIVE_PLACES = ['write', 'board', 'timeline', 'codex', 'pictures', 'binder', 'findings', 'activity'] as const satisfies readonly NativePlace[];
-const PLACE_COMMANDS = NATIVE_PLACES.map((place): NativePlaceCommand => `go-${place}`);
-export const MENU_COMMANDS = ['new-project', 'open-folder', 'compile', 'export-bundle', 'settings', 'undo', 'focus-mode', ...PLACE_COMMANDS] as const;
-export type MenuCommand = (typeof MENU_COMMANDS)[number];
+const NATIVE_PLACES = ['write', 'board', 'timeline', 'codex', 'pictures', 'binder', 'findings', 'activity'] as const satisfies readonly NativePlace[];
+/** The actions a `command:<id>` item can ask for. One per `NativeCommand` the menu sends. */
+const MENU_COMMANDS = [
+  'new-project', 'open-folder', 'compile', 'export-bundle', 'settings', 'undo', 'focus-mode',
+  ...NATIVE_PLACES.map((place): NativePlaceCommand => `go-${place}`),
+] as const;
+type MenuCommand = (typeof MENU_COMMANDS)[number];
+const NATIVE_ARRANGEMENTS = ['side-by-side', 'three-columns', 'grid', 'write-agent'] as const satisfies readonly NativeArrangement[];
 
-/** The id a command item carries: `command:<id>`. The main process reads it back to hang the click on. */
-export const COMMAND_PREFIX = 'command:';
-
-export const NATIVE_ARRANGEMENTS = ['side-by-side', 'three-columns', 'grid', 'write-agent'] as const satisfies readonly NativeArrangement[];
+const isOneOf = <T extends string,>(values: readonly T[], value: unknown): value is T => (values as readonly unknown[]).includes(value);
 
 /**
  * The windowed desktop's part of a published state, as far as the shell trusts it: strings only, at most 64 windows, known arrangements.
@@ -48,30 +48,33 @@ export function readDesktop(value: unknown): NativeDesktop | undefined {
       .slice(0, 64)
       .map((w) => ({ id: w.id, title: w.title, focused: w.focused === true })),
     arrangements: arrangements
-      .filter((a): a is { preset: NativeArrangement; label: string } => typeof a === 'object' && a !== null && (NATIVE_ARRANGEMENTS as readonly unknown[]).includes(a.preset) && text(a.label))
+      .filter((a): a is { preset: NativeArrangement; label: string } => typeof a === 'object' && a !== null && isOneOf(NATIVE_ARRANGEMENTS, a.preset) && text(a.label))
       .map((a) => ({ preset: a.preset, label: a.label })),
   };
 }
 
-/** The ids of the windowed desktop's items: `window:<id>` brings a window forward, `arrange:<preset>` arranges, `window-menu` opens it. */
-const WINDOW_PREFIX = 'window:';
-const ARRANGE_PREFIX = 'arrange:';
+/** `window-menu` opens the front window's menu; the other command ids are `<prefix>:<rest>`, read back by this table. */
 const WINDOW_MENU = 'window-menu';
+const ITEM_COMMANDS = new Map<string, (rest: string) => NativeCommand | null>([
+  // `command:<id>`: the action the page itself names.
+  ['command', (rest) => isOneOf(MENU_COMMANDS, rest) ? { kind: rest } : null],
+  // `window:<id>` brings a window of the windowed desktop forward, and `arrange:<preset>` arranges it.
+  ['window', (id) => ({ kind: 'focus-window', id })],
+  ['arrange', (preset) => isOneOf(NATIVE_ARRANGEMENTS, preset) ? { kind: 'arrange', preset } : null],
+]);
 
-/** The desktop command an item of the Window menu sends, or `null` for any other item. */
-export function desktopCommandOf(item: { readonly id?: string }): NativeCommand | null {
-  const id = item.id;
-  if (id === undefined) return null;
+/** The command a menu item sends, read back from its id so the main process can hang the click on it; `null` for any other item. */
+export function commandOf({ id }: { readonly id?: string }): NativeCommand | null {
   if (id === WINDOW_MENU) return { kind: 'window-menu' };
-  if (id.startsWith(WINDOW_PREFIX)) return { kind: 'focus-window', id: id.slice(WINDOW_PREFIX.length) };
-  const preset = id.slice(ARRANGE_PREFIX.length);
-  return id.startsWith(ARRANGE_PREFIX) && (NATIVE_ARRANGEMENTS as readonly string[]).includes(preset) ? { kind: 'arrange', preset: preset as NativeArrangement } : null;
+  const colon = id?.indexOf(':') ?? -1;
+  if (id === undefined || colon < 0) return null;
+  return ITEM_COMMANDS.get(id.slice(0, colon))?.(id.slice(colon + 1)) ?? null;
 }
 
 /**
- * The windowed desktop's items (window-manager.md §10, W-6): its window menu, the arrangements, then one radio item per window, the one in front
- * checked: choosing the window already in front leaves it checked. Alt+Space is registered for the window menu off macOS: the page claims only Ctrl+Alt+Space, and Alt+Space is the window menu's
- * chord on Windows and Linux.
+ * The windowed desktop's items (window-manager.md §10, W-6): its window menu, the arrangements, then one radio item per window, the one
+ * in front checked: choosing the window already in front leaves it checked. Alt+Space is registered for the window menu off macOS: the
+ * page claims only Ctrl+Alt+Space, and Alt+Space is the window menu's chord on Windows and Linux.
  */
 function desktopItems(platform: NodeJS.Platform, desktop: NativeDesktop | undefined): MenuItemConstructorOptions[] {
   if (desktop === undefined || desktop.windows.length === 0) return [];
@@ -79,17 +82,10 @@ function desktopItems(platform: NodeJS.Platform, desktop: NativeDesktop | undefi
     { type: 'separator' },
     { id: WINDOW_MENU, label: desktop.windowMenu, ...(platform === 'darwin' ? {} : { accelerator: 'Alt+Space' }) },
     { type: 'separator' },
-    ...desktop.arrangements.map((a): MenuItemConstructorOptions => ({ id: `${ARRANGE_PREFIX}${a.preset}`, label: a.label, enabled: desktop.windows.length > 1 })),
+    ...desktop.arrangements.map((a): MenuItemConstructorOptions => ({ id: `arrange:${a.preset}`, label: a.label, enabled: desktop.windows.length > 1 })),
     { type: 'separator' },
-    ...desktop.windows.map((w): MenuItemConstructorOptions => ({ id: `${WINDOW_PREFIX}${w.id}`, label: w.title, type: 'radio', checked: w.focused })),
+    ...desktop.windows.map((w): MenuItemConstructorOptions => ({ id: `window:${w.id}`, label: w.title, type: 'radio', checked: w.focused })),
   ];
-}
-
-export function commandOf(item: { readonly id?: string }): MenuCommand | null {
-  const id = item.id;
-  if (id === undefined || !id.startsWith(COMMAND_PREFIX)) return null;
-  const command = id.slice(COMMAND_PREFIX.length);
-  return (MENU_COMMANDS as readonly string[]).includes(command) ? (command as MenuCommand) : null;
 }
 
 export interface MenuFacts {
@@ -107,7 +103,7 @@ export interface MenuFacts {
 
 /** An item that sends a command. It has no label of its own: the page's label is put on it, so the words are the page's. */
 function command(id: MenuCommand, label: string, extra: Partial<MenuItemConstructorOptions> = {}): MenuItemConstructorOptions {
-  return { id: `${COMMAND_PREFIX}${id}`, label, ...extra };
+  return { id: `command:${id}`, label, ...extra };
 }
 
 /**

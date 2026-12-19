@@ -12,6 +12,8 @@
  * {@link ArtifactFs} port's contract, not a platform detail.
  */
 
+import { isIdWithPrefix } from '@caotang/ids';
+
 export const MANIFEST_FILE = 'caotang.json';
 export const DOCS_DIR = 'docs';
 export const CODEX_DIR = 'codex';
@@ -56,10 +58,6 @@ export const SNAPSHOT_COUNT = 3;
 
 export function snapshotFile(n: number): string {
   return `${MANIFEST_FILE}.bak.${n}`;
-}
-
-export function docFile(id: string): string {
-  return `${DOCS_DIR}/${id}.md`;
 }
 
 /**
@@ -117,8 +115,7 @@ export function bodyNamesOf(node: { readonly id: string; readonly type: string; 
  * the kind's file: the load reads the kind's file first, so the older name is a second copy that nothing reads.
  */
 export function legacyBodyNamesOf(node: { readonly id: string; readonly type: string; readonly kind?: string }): string[] {
-  const own = bodyFileName(node);
-  return bodyNamesOf(node).filter((name) => name !== own);
+  return bodyNamesOf(node).slice(1);
 }
 
 /** Whether a basename under `docs/` is a body file: one of the body extensions, and nothing else. */
@@ -129,6 +126,16 @@ export function isBodyFileName(name: string): boolean {
 /** The node id a body file is named for: its basename without the extension. */
 export function bodyStemOf(name: string): string {
   return name.slice(0, name.lastIndexOf('.'));
+}
+
+/** Whether a basename under `docs/` is a project file: a body file named for a valid node id. Anything else is the author's (§1). */
+export function isDocumentFileName(name: string): boolean {
+  return isBodyFileName(name) && isIdWithPrefix('n', bodyStemOf(name));
+}
+
+/** Whether a basename under `codex/` is a codex redundancy file: `<valid codex id>.md`. Anything else is the author's (§1). */
+export function isCodexFileName(name: string): boolean {
+  return name.endsWith('.md') && isIdWithPrefix('c', name.slice(0, -3));
 }
 
 /** The extension of a body file's basename, without its dot. */

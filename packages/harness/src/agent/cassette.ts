@@ -24,7 +24,9 @@ import { createHash } from 'node:crypto';
 import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore, redact, textOf, type ChatRequest, type Gateway } from '@caotang/gateway';
 import { createMockProvider, type MockResponse, type MockScript } from '@caotang/gateway/mock';
 
-import { canonicalJson } from '../util.js';
+import { unknownKeys } from '@caotang/ids';
+
+import { canonicalJson, defined, isRecord } from '../util.js';
 
 export const CASSETTE_FORMAT = 'caotang.trace/1';
 
@@ -118,18 +120,22 @@ export function canonicalRequest(request: ChatRequest): CanonicalRequest {
     role: message.role,
     // Merge: a part array (the PR's image parts) is canonicalised as its text, with each image as its placeholder (never its bytes).
     content: textOf(message.content),
-    ...(message.toolCalls === undefined || message.toolCalls.length === 0
-      ? {}
-      : { toolCalls: message.toolCalls.map((call) => ({ id: named(call.id), name: call.name, argumentsJson: call.argumentsJson })) }),
-    ...(message.toolCallId === undefined ? {} : { toolCallId: named(message.toolCallId) }),
-    ...(message.isError === true ? { isError: true as const } : {}),
+    ...defined({
+      toolCalls: message.toolCalls === undefined || message.toolCalls.length === 0
+        ? undefined
+        : message.toolCalls.map((call) => ({ id: named(call.id), name: call.name, argumentsJson: call.argumentsJson })),
+      toolCallId: message.toolCallId === undefined ? undefined : named(message.toolCallId),
+      isError: message.isError === true ? (true as const) : undefined,
+    }),
   }));
   return {
     messages,
-    ...(request.tools === undefined || request.tools.length === 0
-      ? {}
-      : { tools: request.tools.map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })) }),
-    ...(request.responseFormat === undefined ? {} : { responseFormat: request.responseFormat }),
+    ...defined({
+      tools: request.tools === undefined || request.tools.length === 0
+        ? undefined
+        : request.tools.map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.parameters })),
+      responseFormat: request.responseFormat,
+    }),
   };
 }
 
@@ -145,11 +151,9 @@ export const requestKey = (request: ChatRequest): string => keyOfCanonical(canon
 const FINISH_REASONS: ReadonlySet<string> = new Set(['stop', 'length', 'error', 'tool_calls']);
 const HEX64 = 64;
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** The keys of `value` that are not in `allowed`: a record with one is refused, so a cassette cannot smuggle fields past the schema. */
 function stray(value: Record<string, unknown>, allowed: readonly string[]): string | undefined {
-  return Object.keys(value).find((key) => !allowed.includes(key));
+  return unknownKeys(value, allowed)[0];
 }
 
 function isHex64(value: unknown): value is string {
@@ -164,7 +168,7 @@ function isHex64(value: unknown): value is string {
 function callsOf(value: unknown, where: string): readonly { id: string; name: string; argumentsJson: string }[] {
   if (!Array.isArray(value)) throw new CassetteError(`${where}: toolCalls must be a list`);
   return value.map((call, index) => {
-    if (!isObject(call) || typeof call['id'] !== 'string' || typeof call['name'] !== 'string' || typeof call['argumentsJson'] !== 'string' || stray(call, ['id', 'name', 'argumentsJson']) !== undefined) {
+    if (!isRecord(call) || typeof call['id'] !== 'string' || typeof call['name'] !== 'string' || typeof call['argumentsJson'] !== 'string' || stray(call, ['id', 'name', 'argumentsJson']) !== undefined) {
       throw new CassetteError(`${where}: tool call ${index + 1} must hold exactly an id, a name and argumentsJson as strings`);
     }
     return { id: call['id'], name: call['name'], argumentsJson: call['argumentsJson'] };
@@ -172,12 +176,12 @@ function callsOf(value: unknown, where: string): readonly { id: string; name: st
 }
 
 function requestOf(value: unknown, where: string): CanonicalRequest {
-  if (!isObject(value) || stray(value, ['messages', 'tools', 'responseFormat']) !== undefined || !Array.isArray(value['messages'])) {
+  if (!isRecord(value) || stray(value, ['messages', 'tools', 'responseFormat']) !== undefined || !Array.isArray(value['messages'])) {
     throw new CassetteError(`${where}: request must hold messages, and at most tools and responseFormat`);
   }
   const messages = value['messages'].map((message, index): CanonicalMessage => {
     const at = `${where}: message ${index + 1}`;
-    if (!isObject(message) || typeof message['role'] !== 'string' || typeof message['content'] !== 'string') throw new CassetteError(`${at} must hold a role and content as strings`);
+    if (!isRecord(message) || typeof message['role'] !== 'string' || typeof message['content'] !== 'string') throw new CassetteError(`${at} must hold a role and content as strings`);
     const extra = stray(message, ['role', 'content', 'toolCalls', 'toolCallId', 'isError']);
     if (extra !== undefined) throw new CassetteError(`${at} holds an unknown field "${extra}"`);
     if (message['toolCallId'] !== undefined && typeof message['toolCallId'] !== 'string') throw new CassetteError(`${at}: toolCallId must be a string`);
@@ -185,16 +189,18 @@ function requestOf(value: unknown, where: string): CanonicalRequest {
     return {
       role: message['role'],
       content: message['content'],
-      ...(message['toolCalls'] === undefined ? {} : { toolCalls: callsOf(message['toolCalls'], at) }),
-      ...(message['toolCallId'] === undefined ? {} : { toolCallId: message['toolCallId'] as string }),
-      ...(message['isError'] === true ? { isError: true as const } : {}),
+      ...defined({
+        toolCalls: message['toolCalls'] === undefined ? undefined : callsOf(message['toolCalls'], at),
+        toolCallId: message['toolCallId'] as string | undefined,
+        isError: message['isError'] === true ? (true as const) : undefined,
+      }),
     };
   });
   let tools: CanonicalRequest['tools'];
   if (value['tools'] !== undefined) {
     if (!Array.isArray(value['tools'])) throw new CassetteError(`${where}: tools must be a list`);
     tools = value['tools'].map((tool, index) => {
-      if (!isObject(tool) || typeof tool['name'] !== 'string' || typeof tool['description'] !== 'string' || stray(tool, ['name', 'description', 'parameters']) !== undefined) {
+      if (!isRecord(tool) || typeof tool['name'] !== 'string' || typeof tool['description'] !== 'string' || stray(tool, ['name', 'description', 'parameters']) !== undefined) {
         throw new CassetteError(`${where}: tool ${index + 1} must hold a name, a description and parameters`);
       }
       return { name: tool['name'], description: tool['description'], parameters: tool['parameters'] };
@@ -204,34 +210,32 @@ function requestOf(value: unknown, where: string): CanonicalRequest {
   if (value['responseFormat'] !== undefined) {
     const format = value['responseFormat'];
     if (format === 'text') responseFormat = 'text';
-    else if (isObject(format) && 'jsonSchemaHint' in format && Object.keys(format).length === 1) responseFormat = { jsonSchemaHint: format['jsonSchemaHint'] };
+    else if (isRecord(format) && 'jsonSchemaHint' in format && Object.keys(format).length === 1) responseFormat = { jsonSchemaHint: format['jsonSchemaHint'] };
     else throw new CassetteError(`${where}: responseFormat must be "text" or {jsonSchemaHint}`);
   }
-  return { messages, ...(tools === undefined ? {} : { tools }), ...(responseFormat === undefined ? {} : { responseFormat }) };
+  return { messages, ...defined({ tools, responseFormat }) };
 }
 
 function responseOf(value: unknown, where: string): CassetteResponse {
-  if (!isObject(value) || typeof value['content'] !== 'string') throw new CassetteError(`${where}: response must hold content as a string`);
+  if (!isRecord(value) || typeof value['content'] !== 'string') throw new CassetteError(`${where}: response must hold content as a string`);
   const extra = stray(value, ['content', 'toolCalls', 'finishReason', 'error', 'usage']);
   if (extra !== undefined) throw new CassetteError(`${where}: response holds an unknown field "${extra}"`);
   if (value['finishReason'] !== undefined && !FINISH_REASONS.has(String(value['finishReason']))) throw new CassetteError(`${where}: finishReason is not one of stop, length, error, tool_calls`);
   let error: CassetteResponse['error'];
   if (value['error'] !== undefined) {
     const raw = value['error'];
-    if (!isObject(raw) || typeof raw['kind'] !== 'string' || stray(raw, ['kind', 'status', 'detail', 'message']) !== undefined) throw new CassetteError(`${where}: error must hold a kind, and at most status, detail and message`);
+    if (!isRecord(raw) || typeof raw['kind'] !== 'string' || stray(raw, ['kind', 'status', 'detail', 'message']) !== undefined) throw new CassetteError(`${where}: error must hold a kind, and at most status, detail and message`);
     for (const field of ['detail', 'message'] as const) if (raw[field] !== undefined && typeof raw[field] !== 'string') throw new CassetteError(`${where}: error ${field} must be a string`);
     if (raw['status'] !== undefined && typeof raw['status'] !== 'number') throw new CassetteError(`${where}: error status must be a number`);
     error = {
       kind: raw['kind'],
-      ...(raw['status'] === undefined ? {} : { status: raw['status'] as number }),
-      ...(raw['detail'] === undefined ? {} : { detail: raw['detail'] as string }),
-      ...(raw['message'] === undefined ? {} : { message: raw['message'] as string }),
+      ...defined({ status: raw['status'] as number | undefined, detail: raw['detail'] as string | undefined, message: raw['message'] as string | undefined }),
     };
   }
   let usage: CassetteUsage | undefined;
   if (value['usage'] !== undefined) {
     const raw = value['usage'];
-    if (!isObject(raw) || stray(raw, ['promptTokens', 'completionTokens', 'cachedPromptTokens', 'cacheWritePromptTokens', 'reasoningTokens', 'providerCostUsd']) !== undefined) throw new CassetteError(`${where}: usage holds only token counts and providerCostUsd`);
+    if (!isRecord(raw) || stray(raw, ['promptTokens', 'completionTokens', 'cachedPromptTokens', 'cacheWritePromptTokens', 'reasoningTokens', 'providerCostUsd']) !== undefined) throw new CassetteError(`${where}: usage holds only token counts and providerCostUsd`);
     const count = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
     if (!count(raw['promptTokens']) || !count(raw['completionTokens'])) throw new CassetteError(`${where}: usage needs promptTokens and completionTokens as non-negative whole numbers`);
     for (const field of ['cachedPromptTokens', 'cacheWritePromptTokens', 'reasoningTokens'] as const) if (raw[field] !== undefined && !count(raw[field])) throw new CassetteError(`${where}: usage ${field} must be a non-negative whole number`);
@@ -239,18 +243,22 @@ function responseOf(value: unknown, where: string): CassetteResponse {
     usage = {
       promptTokens: raw['promptTokens'] as number,
       completionTokens: raw['completionTokens'] as number,
-      ...(raw['cachedPromptTokens'] === undefined ? {} : { cachedPromptTokens: raw['cachedPromptTokens'] as number }),
-      ...(raw['cacheWritePromptTokens'] === undefined ? {} : { cacheWritePromptTokens: raw['cacheWritePromptTokens'] as number }),
-      ...(raw['reasoningTokens'] === undefined ? {} : { reasoningTokens: raw['reasoningTokens'] as number }),
-      ...(raw['providerCostUsd'] === undefined ? {} : { providerCostUsd: raw['providerCostUsd'] as number }),
+      ...defined({
+        cachedPromptTokens: raw['cachedPromptTokens'] as number | undefined,
+        cacheWritePromptTokens: raw['cacheWritePromptTokens'] as number | undefined,
+        reasoningTokens: raw['reasoningTokens'] as number | undefined,
+        providerCostUsd: raw['providerCostUsd'] as number | undefined,
+      }),
     };
   }
   return {
     content: value['content'],
-    ...(value['toolCalls'] === undefined ? {} : { toolCalls: callsOf(value['toolCalls'], where) }),
-    ...(value['finishReason'] === undefined ? {} : { finishReason: value['finishReason'] as NonNullable<CassetteResponse['finishReason']> }),
-    ...(error === undefined ? {} : { error }),
-    ...(usage === undefined ? {} : { usage }),
+    ...defined({
+      toolCalls: value['toolCalls'] === undefined ? undefined : callsOf(value['toolCalls'], where),
+      finishReason: value['finishReason'] as NonNullable<CassetteResponse['finishReason']> | undefined,
+      error,
+      usage,
+    }),
   };
 }
 
@@ -273,7 +281,7 @@ export function parseCassette(text: string): Cassette {
     } catch {
       throw new CassetteError(`${where}: not JSON`);
     }
-    if (!isObject(record) || typeof record['kind'] !== 'string') throw new CassetteError(`${where}: a record must be an object with a kind`);
+    if (!isRecord(record) || typeof record['kind'] !== 'string') throw new CassetteError(`${where}: a record must be an object with a kind`);
     if (record['kind'] === 'header') {
       if (header !== undefined || exchanges.length > 0) throw new CassetteError(`${where}: the header must be the first record, and only one`);
       const extra = stray(record, ['kind', 'format', 'task', 'preset', 'model', 'synthetic', 'recordedAt', 'promptManifest']);
@@ -290,7 +298,7 @@ export function parseCassette(text: string): Cassette {
         task: record['task'] as string,
         preset: record['preset'] as string,
         model: record['model'] as string,
-        ...(record['synthetic'] === true ? { synthetic: true as const } : {}),
+        ...defined({ synthetic: record['synthetic'] === true ? (true as const) : undefined }),
         recordedAt: record['recordedAt'] as string,
         promptManifest: record['promptManifest'] as string,
       };
@@ -336,13 +344,18 @@ function exchangeOf(request: ChatRequest, answer: MockResponse | AsyncIterable<u
     request: canonical,
     response: {
       content: response.content,
-      ...(response.toolCalls === undefined || response.toolCalls.length === 0
-        ? {}
-        : { toolCalls: response.toolCalls.map((call, index) => ({ id: `call_${index + 1}`, name: call.name, argumentsJson: call.argumentsJson })) }),
-      ...(response.finishReason === undefined ? {} : { finishReason: response.finishReason }),
-      ...(response.error === undefined
-        ? {}
-        : { error: { kind: response.error.kind, ...(response.error.status === undefined ? {} : { status: response.error.status }), ...(response.error.detail === undefined ? {} : { detail: response.error.detail }), ...(response.error.message === undefined ? {} : { message: response.error.message }) } }),
+      ...defined({
+        toolCalls: response.toolCalls === undefined || response.toolCalls.length === 0
+          ? undefined
+          : response.toolCalls.map((call, index) => ({ id: `call_${index + 1}`, name: call.name, argumentsJson: call.argumentsJson })),
+        finishReason: response.finishReason,
+        error: response.error === undefined
+          ? undefined
+          : {
+              kind: response.error.kind,
+              ...defined({ status: response.error.status, detail: response.error.detail, message: response.error.message }),
+            },
+      }),
     },
   };
 }
@@ -436,9 +449,11 @@ export function replayScript(cassette: Cassette, options: ReplayOptions): Replay
         const { response } = cassette.exchanges[found] as CassetteExchange;
         return {
           content: response.content,
-          ...(response.toolCalls === undefined ? {} : { toolCalls: response.toolCalls }),
-          ...(response.finishReason === undefined ? {} : { finishReason: response.finishReason }),
-          ...(response.error === undefined ? {} : { error: response.error as NonNullable<MockResponse['error']> }),
+          ...defined({
+            toolCalls: response.toolCalls,
+            finishReason: response.finishReason,
+            error: response.error as NonNullable<MockResponse['error']> | undefined,
+          }),
         };
       }
       const position = used.size;

@@ -7,7 +7,8 @@
  * cannot replace.
  */
 
-import { emptySourcesFile, parseSourcesFile, type ParseSourcesResult } from './file.js';
+import { isFiniteNumber, isRecord, isString, listOf, optional, shape, stringList } from './checks.js';
+import { emptySourcesFile, parseSourcesFile, type ParseSourcesResult, type UnreadableEntry } from './file.js';
 import { SOURCE_ID_PATTERN, SOURCE_LIMITS, type Source, type SourceAnnotation } from './model.js';
 import type { ReadingProjection } from './projection.js';
 
@@ -17,6 +18,9 @@ export const SOURCES_SNAPSHOT_COUNT = 3;
 export const SOURCES_PROJECTION_SUFFIX = '.text.json';
 
 const shelfDecoder = new TextDecoder('utf-8', { fatal: true });
+
+/** A shelf that read: the result a save preserves unknown data through. */
+type ParsedShelf = Extract<ParseSourcesResult, { ok: true }>;
 
 type ShelfReadResult = ParseSourcesResult | { readonly ok: false; readonly declined: true; readonly reason: string; readonly code: 'not-text' };
 
@@ -67,7 +71,7 @@ export interface LoadSourcesResult {
   readonly writable: boolean;
   readonly preservedAs?: string;
   /** The parse result a save preserves unknown data through. Internal to the storage round trip. */
-  readonly parsed?: Extract<ParseSourcesResult, { ok: true }>;
+  readonly parsed?: ParsedShelf;
 }
 
 /** Whether two shelf metadata values name the same sources and annotations. Byte preservation uses it to leave an untouched shelf file alone. */
@@ -80,7 +84,7 @@ export interface LoadSourcesOptions {
   readonly readOnly?: boolean;
 }
 
-function mutableFile(parsed: Extract<ParseSourcesResult, { ok: true }>): SourcesFileData {
+function mutableFile(parsed: ParsedShelf): SourcesFileData {
   return { version: 1, sources: [...parsed.sources], annotations: [...parsed.annotations] };
 }
 
@@ -92,7 +96,7 @@ function sourcesSnapshotFile(n: number): string {
   return `${SOURCES_FILE}.bak.${n}`;
 }
 
-async function readSnapshot(fs: SourcesArtifactFs, path: string): Promise<Extract<ParseSourcesResult, { ok: true }> | undefined> {
+async function readSnapshot(fs: SourcesArtifactFs, path: string): Promise<ParsedShelf | undefined> {
   if (!(await fs.exists(path))) return undefined;
   try {
     const text = shelfText(await fs.readBytes(path));
@@ -104,7 +108,7 @@ async function readSnapshot(fs: SourcesArtifactFs, path: string): Promise<Extrac
   }
 }
 
-async function newestReadableSnapshot(fs: SourcesArtifactFs): Promise<{ path: string; parsed: Extract<ParseSourcesResult, { ok: true }> } | undefined> {
+async function newestReadableSnapshot(fs: SourcesArtifactFs): Promise<{ path: string; parsed: ParsedShelf } | undefined> {
   for (let n = 1; n <= SOURCES_SNAPSHOT_COUNT; n += 1) {
     const path = sourcesSnapshotFile(n);
     const parsed = await readSnapshot(fs, path);
@@ -115,40 +119,40 @@ async function newestReadableSnapshot(fs: SourcesArtifactFs): Promise<{ path: st
 
 const LOSS_MESSAGE = 'No earlier version of sources.json could be read. The shelf opens empty, and the kept copy is the only record of what it held.';
 
-function unreadableNotices(parsed: Extract<ParseSourcesResult, { ok: true }>): readonly SourcesLoadNotice[] {
-  const sourceNotice = (entry: { readonly index: number }) => entry.index < 0
-    ? { code: 'unpreservable-field', message: 'The sources field is not a list. This build still shows the entries it can read, but it cannot save sources.json without dropping that value, so saving is refused until the field is a list again.' }
-    : { code: 'unreadable-source', message: `Source entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` };
-  const annotationNotice = (entry: { readonly index: number }) => entry.index < 0
-    ? { code: 'unpreservable-field', message: 'The annotations field is not a list. This build still shows the entries it can read, but it cannot save sources.json without dropping that value, so saving is refused until the field is a list again.' }
-    : { code: 'unreadable-annotation', message: `Annotation entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` };
+const jsonText = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+
+/** Why a save refuses a shelf that loaded read-only, by the load notice's code. */
+const READ_ONLY_AT_SAVE: Readonly<Record<string, string>> = {
+  'foreign-file': 'sources.json is read-only because it is not a Caotang sources file, and it cannot be saved by this one.',
+  'newer-format': 'sources.json was written by a newer Caotang and cannot be saved by this one.',
+};
+
+/** Why a save refuses a live file that changed under it into one it must not overwrite. */
+const REPLACED_WHILE_OPEN: Readonly<Record<'foreign' | 'newer-format', string>> = {
+  foreign: 'sources.json is read-only because it was replaced by a file that is not a Caotang sources file while this one was open, and it cannot be saved over.',
+  'newer-format': 'sources.json was written by a newer Caotang while this one was open, and it cannot be saved over.',
+};
+
+/** One notice per unreadable entry; index -1 is a field that is not a list at all. */
+function entryNotices(entries: readonly UnreadableEntry[], field: string, code: string, noun: string): SourcesLoadNotice[] {
+  return entries.map((entry) => entry.index < 0
+    ? { code: 'unpreservable-field', message: `The ${field} field is not a list. This build still shows the entries it can read, but it cannot save sources.json without dropping that value, so saving is refused until the field is a list again.` }
+    : { code, message: `${noun} entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` });
+}
+
+function unreadableNotices(parsed: ParsedShelf): readonly SourcesLoadNotice[] {
   return [
-    ...parsed.unreadableSources.map(sourceNotice),
-    ...parsed.unreadableAnnotations.map(annotationNotice),
+    ...entryNotices(parsed.unreadableSources, 'sources', 'unreadable-source', 'Source'),
+    ...entryNotices(parsed.unreadableAnnotations, 'annotations', 'unreadable-annotation', 'Annotation'),
   ];
 }
 
-function unpreservable(parsed: Extract<ParseSourcesResult, { ok: true }>): boolean {
-  return parsed.unreadableSources.some((entry) => entry.index < 0) || parsed.unreadableAnnotations.some((entry) => entry.index < 0);
+function unpreservable(parsed: ParsedShelf): boolean {
+  return [...parsed.unreadableSources, ...parsed.unreadableAnnotations].some((entry) => entry.index < 0);
 }
 
-async function recoveredWithoutWrites(fs: SourcesArtifactFs, reason: string): Promise<LoadSourcesResult> {
-  const snapshot = await newestReadableSnapshot(fs);
-  if (snapshot !== undefined) {
-    return {
-      status: 'recovered',
-      file: mutableFile(snapshot.parsed),
-      parsed: snapshot.parsed,
-      notices: [{ code: 'restored-from-snapshot', message: `sources.json could not be read (${reason}). It is not changed, and ${snapshot.path} is used instead.` }, ...unreadableNotices(snapshot.parsed)],
-      writable: !unpreservable(snapshot.parsed),
-    };
-  }
-  return {
-    status: 'recovered',
-    file: emptySourcesFile(),
-    notices: [{ code: 'corrupt-file', message: `sources.json could not be read (${reason}). It is not changed. ${LOSS_MESSAGE}` }],
-    writable: true,
-  };
+function unpreservableMessage(notices: readonly SourcesLoadNotice[]): string {
+  return notices.filter((notice) => notice.code === 'unpreservable-field').map((notice) => notice.message).join(' ');
 }
 
 /** Read the shelf without throwing on its content. Port failures still throw: they are not file corruption. */
@@ -164,52 +168,34 @@ export async function loadSources(fs: SourcesArtifactFs, options: LoadSourcesOpt
   if (parsed.ok) {
     return { status: 'loaded', file: mutableFile(parsed), parsed, notices: unreadableNotices(parsed), writable: !unpreservable(parsed) };
   }
-  if (parsed.code === 'foreign') {
-    return {
-      status: 'read-only',
-      file: emptySourcesFile(),
-      notices: [{ code: 'foreign-file', message: 'sources.json is valid JSON, but it is not a Caotang sources file. It is not shown and it is not changed.' }],
-      writable: false,
-    };
+  if (parsed.code === 'foreign' || parsed.code === 'newer-format') {
+    const notice: SourcesLoadNotice = parsed.code === 'foreign'
+      ? { code: 'foreign-file', message: 'sources.json is valid JSON, but it is not a Caotang sources file. It is not shown and it is not changed.' }
+      : { code: 'newer-format', message: `sources.json was written by a newer Caotang (format ${String(parsed.formatVersion)}). The shelf is not shown and the file is not changed.` };
+    return { status: 'read-only', file: emptySourcesFile(), notices: [notice], writable: false };
   }
-  if (parsed.code === 'newer-format') {
-    return {
-      status: 'read-only',
-      file: emptySourcesFile(),
-      notices: [{ code: 'newer-format', message: `sources.json was written by a newer Caotang (format ${String(parsed.formatVersion)}). The shelf is not shown and the file is not changed.` }],
-      writable: false,
-    };
-  }
-  if (options.readOnly === true) return recoveredWithoutWrites(fs, parsed.reason);
 
-  const preservedAs = corruptSourcesFile(options.now ?? new Date());
-  await fs.writeBytesAtomic(preservedAs, bytes);
+  // A read-only load writes nothing. Otherwise the unreadable file is kept under its corrupt name, and the newest readable snapshot,
+  // or an empty shelf when none reads, replaces it.
+  const preservedAs = options.readOnly === true ? undefined : corruptSourcesFile(options.now ?? new Date());
+  if (preservedAs !== undefined) await fs.writeBytesAtomic(preservedAs, bytes);
+  const failure = `sources.json could not be read (${parsed.reason}). ${preservedAs === undefined ? 'It is not changed' : `The unreadable file is kept as ${preservedAs}`}`;
   const snapshot = await newestReadableSnapshot(fs);
-  if (snapshot !== undefined) {
-    const restored = serializeParsedSources(snapshot.parsed);
-    await fs.writeAtomic(SOURCES_FILE, restored);
-    return {
-      status: 'recovered',
-      file: mutableFile(snapshot.parsed),
-      parsed: snapshot.parsed,
-      notices: [{ code: 'restored-from-snapshot', message: `sources.json could not be read (${parsed.reason}). The unreadable file is kept as ${preservedAs}, and ${snapshot.path} is used instead.` }, ...unreadableNotices(snapshot.parsed)],
-      writable: !unpreservable(snapshot.parsed),
-      preservedAs,
-    };
+  const kept = preservedAs === undefined ? {} : { preservedAs };
+  if (snapshot === undefined) {
+    const empty = emptySourcesFile();
+    if (preservedAs !== undefined) await fs.writeAtomic(SOURCES_FILE, jsonText(empty));
+    return { status: 'recovered', file: empty, notices: [{ code: 'corrupt-file', message: `${failure}. ${LOSS_MESSAGE}` }], writable: true, ...kept };
   }
-  const empty = emptySourcesFile();
-  await fs.writeAtomic(SOURCES_FILE, `${JSON.stringify(empty, null, 2)}\n`);
+  if (preservedAs !== undefined) await fs.writeAtomic(SOURCES_FILE, jsonText(snapshot.parsed.root));
   return {
     status: 'recovered',
-    file: empty,
-    notices: [{ code: 'corrupt-file', message: `sources.json could not be read (${parsed.reason}). The unreadable file is kept as ${preservedAs}. ${LOSS_MESSAGE}` }],
-    writable: true,
-    preservedAs,
+    file: mutableFile(snapshot.parsed),
+    parsed: snapshot.parsed,
+    notices: [{ code: 'restored-from-snapshot', message: `${failure}, and ${snapshot.path} is used instead.` }, ...unreadableNotices(snapshot.parsed)],
+    writable: !unpreservable(snapshot.parsed),
+    ...kept,
   };
-}
-
-function serializeParsedSources(parsed: Extract<ParseSourcesResult, { ok: true }>): string {
-  return `${JSON.stringify(parsed.root, null, 2)}\n`;
 }
 
 function mergeEntries<T extends { readonly id: string }>(original: unknown, next: readonly T[], unreadableIndexes: ReadonlySet<number>): unknown[] {
@@ -226,8 +212,8 @@ function mergeEntries<T extends { readonly id: string }>(original: unknown, next
       merged.push(entry);
       return;
     }
-    if (typeof entry !== 'object' || entry === null || !('id' in entry) || typeof entry.id !== 'string') return;
-    const queue = queues.get(entry.id);
+    if (!isRecord(entry) || typeof entry['id'] !== 'string') return;
+    const queue = queues.get(entry['id']);
     const replacement = queue?.shift();
     if (replacement !== undefined) merged.push(replacement);
   });
@@ -237,15 +223,15 @@ function mergeEntries<T extends { readonly id: string }>(original: unknown, next
 
 function serializeSourcesData(load: LoadSourcesResult, file: SourcesFileData): string {
   const parsed = load.parsed;
-  if (parsed === undefined) return `${JSON.stringify(file, null, 2)}\n`;
-  if (parsed.unreadableSources.some((entry) => entry.index < 0) || parsed.unreadableAnnotations.some((entry) => entry.index < 0)) {
+  if (parsed === undefined) return jsonText(file);
+  if (unpreservable(parsed)) {
     throw new SourceStorageError('unpreservable', 'sources.json has a shelf field that is not a list, so this build cannot save it without dropping the unreadable value.');
   }
   const root: Record<string, unknown> = { ...parsed.root };
   root['version'] = 1;
   root['sources'] = mergeEntries(parsed.root['sources'], file.sources, new Set(parsed.unreadableSources.map((entry) => entry.index)));
   root['annotations'] = mergeEntries(parsed.root['annotations'], file.annotations, new Set(parsed.unreadableAnnotations.map((entry) => entry.index)));
-  return `${JSON.stringify(root, null, 2)}\n`;
+  return jsonText(root);
 }
 
 async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Promise<void> {
@@ -258,20 +244,11 @@ async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Pr
     return;
   }
   const parsed = parseSourcesFile(current);
-  if (!parsed.ok && parsed.code === 'newer-format') {
-    throw new SourceStorageError('read-only', 'sources.json was written by a newer Caotang while this one was open, and it cannot be saved over.');
-  }
-  if (!parsed.ok && parsed.code === 'foreign') {
-    throw new SourceStorageError('read-only', 'sources.json is read-only because it was replaced by a file that is not a Caotang sources file while this one was open, and it cannot be saved over.');
-  }
   if (!parsed.ok) {
-    await fs.writeBytesAtomic(corruptSourcesFile(now), currentBytes);
-    return;
+    if (parsed.code === 'not-json') return fs.writeBytesAtomic(corruptSourcesFile(now), currentBytes);
+    throw new SourceStorageError('read-only', REPLACED_WHILE_OPEN[parsed.code]);
   }
-  if (unpreservable(parsed)) {
-    const message = unreadableNotices(parsed).filter((notice) => notice.code === 'unpreservable-field').map((notice) => notice.message).join(' ');
-    throw new SourceStorageError('unpreservable', message);
-  }
+  if (unpreservable(parsed)) throw new SourceStorageError('unpreservable', unpreservableMessage(unreadableNotices(parsed)));
   const oldest = sourcesSnapshotFile(SOURCES_SNAPSHOT_COUNT);
   if (await fs.exists(oldest)) await fs.remove(oldest);
   for (let n = SOURCES_SNAPSHOT_COUNT - 1; n >= 1; n -= 1) {
@@ -286,12 +263,9 @@ async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Pr
 export async function saveSources(fs: SourcesArtifactFs, load: LoadSourcesResult, file: SourcesFileData, options: { now?: Date } = {}): Promise<void> {
   if (!load.writable) {
     const codes = new Set(load.notices.map((notice) => notice.code));
-    const unpreservableMessage = load.notices.filter((notice) => notice.code === 'unpreservable-field').map((notice) => notice.message).join(' ');
-    const message = codes.has('foreign-file')
-      ? 'sources.json is read-only because it is not a Caotang sources file, and it cannot be saved by this one.'
-      : codes.has('newer-format')
-        ? 'sources.json was written by a newer Caotang and cannot be saved by this one.'
-        : unpreservableMessage;
+    // The table's order is the precedence: a foreign file's sentence wins over a newer format's.
+    const readOnly = Object.keys(READ_ONLY_AT_SAVE).find((code) => codes.has(code));
+    const message = readOnly === undefined ? unpreservableMessage(load.notices) : READ_ONLY_AT_SAVE[readOnly]!;
     throw new SourceStorageError(codes.has('unpreservable-field') ? 'unpreservable' : 'read-only', message);
   }
   const text = serializeSourcesData(load, file);
@@ -340,37 +314,17 @@ export async function readSourceBytes(fs: SourcesArtifactFs, id: string, extensi
   return fs.readBytes(sourceBytesPath(id, extension));
 }
 
-function stringArray(value: unknown): boolean {
-  return Array.isArray(value) && value.every((line) => typeof line === 'string');
-}
-
 /** The untrusted-bytes shape check a projection artifact passes before anything reads it (§2.2: project files are untrusted input). */
-export function validProjection(value: unknown): value is ReadingProjection {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const record = value as Record<string, unknown>;
-  const pagesValid = record['pages'] === undefined || (Array.isArray(record['pages']) && record['pages'].every((page) => typeof page === 'object'
-    && page !== null
-    && !Array.isArray(page)
-    && typeof (page as Record<string, unknown>)['width'] === 'number'
-    && Number.isFinite((page as Record<string, unknown>)['width'])
-    && typeof (page as Record<string, unknown>)['height'] === 'number'
-    && Number.isFinite((page as Record<string, unknown>)['height'])
-    && stringArray((page as Record<string, unknown>)['lines'])));
-  const blocksValid = record['blocks'] === undefined || (Array.isArray(record['blocks']) && record['blocks'].every((block) => typeof block === 'object'
-    && block !== null
-    && !Array.isArray(block)
-    && typeof (block as Record<string, unknown>)['id'] === 'string'
-    && ((block as Record<string, unknown>)['heading'] === undefined || typeof (block as Record<string, unknown>)['heading'] === 'number')
-    && stringArray((block as Record<string, unknown>)['lines'])));
-  return record['version'] === 1
-    && typeof record['extractor'] === 'string'
-    && pagesValid
-    && blocksValid;
-}
+export const validProjection = shape<ReadingProjection>({
+  version: (value) => value === 1,
+  extractor: isString,
+  pages: optional(listOf(shape({ width: isFiniteNumber, height: isFiniteNumber, lines: stringList }))),
+  blocks: optional(listOf(shape({ id: isString, heading: optional((value) => typeof value === 'number'), lines: stringList }))),
+});
 
 /** The canonical projection artifact text, capped before a caller writes it. */
 export function serializeReadingProjection(projection: ReadingProjection): string {
-  const text = `${JSON.stringify(projection, null, 2)}\n`;
+  const text = jsonText(projection);
   if (new TextEncoder().encode(text).byteLength > SOURCE_LIMITS.projectionBytes) throw new SourceStorageError('cap', 'The text of this source is larger than the 16 MB a source may carry.');
   return text;
 }

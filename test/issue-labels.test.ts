@@ -3,12 +3,10 @@
  * so the forms set the type label and ask a required Area question, and the workflow turns the answer into area:* labels and marks
  * anything still unlabelled `needs-triage`. The workflow cannot run here; these tests keep the forms and the workflow in step.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-
-const root = resolve(__dirname, '..');
-const read = (path: string): string => readFileSync(resolve(root, path), 'utf8').split('\r\n').join('\n');
+import { repoFile as read, repoRoot as root } from './support/repo.js';
 
 const TYPES = ['bug', 'enhancement', 'tech-debt', 'documentation', 'roadmap', 'known-limit', 'accessibility'];
 const FORMS: Record<string, string> = {

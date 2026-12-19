@@ -1,7 +1,5 @@
-import { expect, test } from '@playwright/test';
-
 import { emptyCoherenceFile, type CoherenceFile, type Finding } from '../../packages/coherence/src/index.js';
-import { addDocument, addFolder, createEmptyManifest, createProjectState, emptyCoherenceState, type ProjectState } from '../../packages/store/src/index.js';
+import { addDocument, addFolder, emptyCoherenceState, type ProjectState } from '../../packages/store/src/index.js';
 import type { SceneMetaRecord } from '../../packages/bus/src/index.js';
 
 import {
@@ -38,6 +36,8 @@ import { quickActions } from '../../apps/desktop/src/app/timeline-quick-actions.
 import { baselineKeys, draftsOf, whatIf } from '../../apps/desktop/src/app/timeline-what-if.js';
 import { buildTimeline } from '../../packages/timeline/src/index.js';
 
+import { emptyProject, expect, test } from './fixtures.js';
+
 /**
  * The proposal model of the timeline (timeline.md §4): rows coalesce against the original base, a stale row is found by its base, the
  * selected rows become one batch from the original base, suggestions are one hop, and the what-if delta is found without a write.
@@ -52,14 +52,48 @@ interface Spec {
 }
 
 function book(scenes: readonly Spec[], folders: readonly string[] = ['ch1', 'ch2']): ProjectState {
-  const state = createProjectState(createEmptyManifest('Proposals', NOW, { locale: 'en-US' }), { now: NOW });
+  const state = emptyProject('Proposals', NOW, { now: NOW });
   state.coherence = emptyCoherenceState();
   for (const id of folders) addFolder(state, { id, parentId: 'manuscript', title: id, now: NOW });
   for (const scene of scenes) {
     addDocument(state, { id: scene.id, parentId: scene.parent ?? 'ch1', title: scene.id, body: `${scene.id} is here.`, now: NOW });
-    if (scene.meta !== undefined) (state.coherence as { sceneMeta: Record<string, SceneMetaRecord> }).sceneMeta[scene.id] = scene.meta;
+    if (scene.meta !== undefined) setMeta(state, scene.id, scene.meta);
   }
   return state;
+}
+
+/** Sets a scene's timeline facts in the project, as an edit elsewhere would. */
+function setMeta(state: ProjectState, nodeId: string, record: SceneMetaRecord): void {
+  (state.coherence as { sceneMeta: Record<string, SceneMetaRecord> }).sceneMeta[nodeId] = record;
+}
+
+/** B over days 5–6, then A after it on `aDay`: by default A starts before B ends, an open relation problem. */
+const relation = (aDay = 6): ProjectState =>
+  book([
+    { id: 'b', meta: { dayOffset: 5, durationDays: 2 } },
+    { id: 'a', meta: { dayOffset: aDay, after: ['b'] } },
+  ]);
+
+/** An open finding made from the check's own draft for the relation problem in `state`, with the draft's evidence unless `fields` names some. */
+function relationFinding(state: ProjectState, file: CoherenceFile, fields: Pick<Finding, 'runId'> & Partial<Pick<Finding, 'evidence'>>): Finding {
+  const draft = draftsOf(state, file).find((entry) => entry.checkId === 'timeline.relation');
+  if (draft === undefined) throw new Error('the project should have a relation problem');
+  const { checkId, type, severity, factGroup, message, evidence } = draft;
+  const at = NOW.toISOString();
+  return {
+    id: 'f_AAAAAAAAAA',
+    class: 'deterministic',
+    checkId,
+    type,
+    severity,
+    status: 'open',
+    factGroup,
+    evidence,
+    createdAt: at,
+    updatedAt: at,
+    message,
+    ...fields,
+  } as Finding;
 }
 
 const fileOf = (state: ProjectState): CoherenceFile => ({ ...emptyCoherenceFile(), sceneMeta: (state.coherence?.sceneMeta ?? {}) as CoherenceFile['sceneMeta'] });
@@ -158,7 +192,7 @@ test.describe('stale rows', () => {
     const state = BASIC();
     const set = proposeMeta(EMPTY_PROPOSALS, state, 'a', { day: 14, duration: 3 });
     expect(staleFields(state, set.rows[0]!)).toEqual([]);
-    (state.coherence as { sceneMeta: Record<string, SceneMetaRecord> }).sceneMeta['a'] = { dayOffset: 13 };
+    setMeta(state, 'a', { dayOffset: 13 });
     expect(staleFields(state, set.rows[0]!)).toEqual(['day']);
   });
 
@@ -168,7 +202,7 @@ test.describe('stale rows', () => {
     const shift = proposeShift(EMPTY_PROPOSALS, state, 3, ['a', 'b']);
     expect(staleFields(state, move.rows[0]!)).toEqual([]);
     expect(staleFields(state, shift.rows[0]!)).toEqual([]);
-    (state.coherence as { sceneMeta: Record<string, SceneMetaRecord> }).sceneMeta['b'] = { dayOffset: 21, durationDays: 2 };
+    setMeta(state, 'b', { dayOffset: 21, durationDays: 2 });
     expect(staleFields(state, shift.rows[0]!)).toBe('days');
     const other = BASIC();
     const node = other.manifest.tree.find((entry) => entry.id === 'a')!;
@@ -179,13 +213,13 @@ test.describe('stale rows', () => {
   test('re-basing reads the project again, keeps the target, and drops a field the project already holds', () => {
     const state = BASIC();
     let set = proposeMeta(EMPTY_PROPOSALS, state, 'a', { day: 14, duration: 3 });
-    (state.coherence as { sceneMeta: Record<string, SceneMetaRecord> }).sceneMeta['a'] = { dayOffset: 13, durationDays: 3 };
+    setMeta(state, 'a', { dayOffset: 13, durationDays: 3 });
     const id = set.rows[0]?.id as string;
     set = rebaseRow(set, state, id);
     expect(meta(set, 'a')?.day).toEqual({ base: 13, to: 14 });
     expect(meta(set, 'a')?.duration).toBeUndefined();
     expect(staleFields(state, set.rows[0]!)).toEqual([]);
-    (state.coherence as { sceneMeta: Record<string, SceneMetaRecord> }).sceneMeta['a'] = { dayOffset: 14, durationDays: 3 };
+    setMeta(state, 'a', { dayOffset: 14, durationDays: 3 });
     expect(rebaseRow(set, state, id).rows).toHaveLength(0);
   });
 });
@@ -220,7 +254,7 @@ test.describe('the batch from the selected rows', () => {
     const state = BASIC();
     let set = proposeMeta(EMPTY_PROPOSALS, state, 'a', { day: 14 });
     set = proposeMeta(set, state, 'b', { day: 22 });
-    (state.coherence as { sceneMeta: Record<string, SceneMetaRecord> }).sceneMeta['a'] = { dayOffset: 99 };
+    setMeta(state, 'a', { dayOffset: 99 });
     const built = buildBatch(state, set.rows, SELECT_ALL(set));
     expect(built.status.get(set.rows[0]!.id)?.state).toBe('stale');
     expect(built.accepted).toEqual([set.rows[1]!.id]);
@@ -302,35 +336,11 @@ test.describe('dependant suggestions', () => {
 });
 
 test.describe('the what-if delta', () => {
-  const relation = (): { state: ProjectState; file: CoherenceFile } => {
-    const state = book([
-      { id: 'b', meta: { dayOffset: 5, durationDays: 2 } },
-      { id: 'a', meta: { dayOffset: 6, after: ['b'] } },
-    ]);
-    return { state, file: fileOf(state) };
-  };
-
-  const asFinding = (state: ProjectState, file: CoherenceFile): Finding => {
-    const draft = draftsOf(state, file).find((entry) => entry.checkId === 'timeline.relation');
-    if (draft === undefined) throw new Error('the project should have a relation problem');
-    return {
-      id: 'f_AAAAAAAAAA',
-      runId: 'r_AAAAAAAAAA',
-      class: 'deterministic',
-      checkId: draft.checkId,
-      type: draft.type,
-      severity: draft.severity,
-      status: 'open',
-      factGroup: draft.factGroup,
-      evidence: [],
-      createdAt: NOW.toISOString(),
-      updatedAt: NOW.toISOString(),
-      message: draft.message,
-    } as Finding;
-  };
+  const asFinding = (state: ProjectState, file: CoherenceFile): Finding => relationFinding(state, file, { runId: 'r_AAAAAAAAAA', evidence: [] });
 
   test('a day that fixes an open relation finding resolves it, and nothing is written', () => {
-    const { state, file } = relation();
+    const state = relation();
+    const file = fileOf(state);
     const open = asFinding(state, file);
     const withFinding: CoherenceFile = { ...file, findings: [open] };
     const set = proposeMeta(EMPTY_PROPOSALS, state, 'a', { day: 7 });
@@ -344,10 +354,7 @@ test.describe('the what-if delta', () => {
   });
 
   test('a day that breaks a link raises a new finding; a finding the proposal leaves alone is neither resolved nor new', () => {
-    const state = book([
-      { id: 'b', meta: { dayOffset: 5, durationDays: 2 } },
-      { id: 'a', meta: { dayOffset: 9, after: ['b'] } },
-    ]);
+    const state = relation(9);
     const file = fileOf(state);
     const set = proposeMeta(EMPTY_PROPOSALS, state, 'b', { day: 12 });
     const built = buildBatch(state, set.rows, SELECT_ALL(set));
@@ -357,12 +364,9 @@ test.describe('the what-if delta', () => {
   });
 
   test('a finding the last scan left open but the project no longer produces is not called resolved by a proposal', () => {
-    const { state, file } = relation();
-    const stale = asFinding(state, file);
-    const fixed = book([
-      { id: 'b', meta: { dayOffset: 5, durationDays: 2 } },
-      { id: 'a', meta: { dayOffset: 8, after: ['b'] } },
-    ]);
+    const state = relation();
+    const stale = asFinding(state, fileOf(state));
+    const fixed = relation(8);
     const withStale: CoherenceFile = { ...fileOf(fixed), findings: [stale] };
     const set = proposeMeta(EMPTY_PROPOSALS, fixed, 'a', { day: 9 });
     const built = buildBatch(fixed, set.rows, SELECT_ALL(set));
@@ -382,19 +386,14 @@ test.describe('the what-if delta', () => {
     for (let at = 0; at < runs; at += 1) whatIf(state, file, built.projection!, keys);
     const each = (performance.now() - started) / runs;
     test.info().annotations.push({ type: 'what-if at 2,000 scenes (ms)', description: each.toFixed(1) });
-    console.log(`what-if at 2,000 scenes: ${each.toFixed(1)} ms per run`);
     expect(each).toBeLessThan(1000);
   });
 });
 
 test.describe('quick actions', () => {
   test('a relation finding offers the day the later scene must reach, and a gap offers a time skip', () => {
-    const state = book([
-      { id: 'b', meta: { dayOffset: 5, durationDays: 2 } },
-      { id: 'a', meta: { dayOffset: 6, after: ['b'] } },
-    ]);
-    const draft = draftsOf(state, fileOf(state)).find((entry) => entry.checkId === 'timeline.relation')!;
-    const open = { id: 'f_AAAAAAAAAA', runId: 'r_1', class: 'deterministic', checkId: draft.checkId, type: draft.type, severity: draft.severity, status: 'open', factGroup: draft.factGroup, evidence: draft.evidence, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), message: draft.message } as Finding;
+    const state = relation();
+    const open = relationFinding(state, fileOf(state), { runId: 'r_1' });
     const file: CoherenceFile = { ...fileOf(state), findings: [open] };
     const model = buildTimeline(state, file, { axis: 'story', findings: 'open' });
     const item = model.items.find((entry) => entry.nodeId === 'a')!;

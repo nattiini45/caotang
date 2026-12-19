@@ -6,7 +6,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, bodyOf, createProject, firstChapter, idOf, traceNames, waitForSaved, writerText, showInkSource } from './support.js';
+import { binderTitle, bodyOf, countOf, createProject, idOf, makeUnder, showInkSource, traceNames, waitForSaved, writerText } from './support.js';
 
 const PROJECT = 'Night Shift';
 
@@ -17,15 +17,26 @@ const INK = '=== start ===\nAlice: Hello.\n* [Wave] -> wave\n* [Leave] -> END\n\
  */
 async function makeDialogue(page: Page): Promise<void> {
   // The media entries are on chapters, so the node goes into the manuscript's first chapter.
-  await binderTitle(page, await firstChapter(page)).click({ button: 'right' });
-  await page.getByRole('menu', { name: 'Actions for Chapter 1' }).getByRole('menuitem', { name: 'New dialogue here' }).click();
-  await page.keyboard.press('Escape');
+  await makeUnder(page, 'Manuscript', 'New dialogue here');
   await expect(page.getByRole('region', { name: 'Dialogue: Untitled dialogue' })).toBeVisible();
 }
 
 /** The Ink source field, which the dialogue view shows under its graph. */
 function inkSource(page: Page) {
   return page.getByRole('textbox', { name: 'Ink source' });
+}
+
+/** A new project with one dialogue container, its Ink source showing `text`. */
+async function inkDialogue(page: Page, text: string): Promise<void> {
+  await createProject(page, PROJECT);
+  await makeDialogue(page);
+  await showInkSource(page);
+  await inkSource(page).fill(text);
+}
+
+/** Answers the Ink file input with one plain-text file. */
+async function importInk(page: Page, name: string, text: string): Promise<void> {
+  await page.locator('input[type="file"][aria-label="Ink file"]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
 }
 
 /** Where the caret is in the field that has focus, or `null` when no field has it. */
@@ -37,10 +48,7 @@ async function caretOf(page: Page): Promise<number | null> {
 }
 
 test('the Ink source draws its knots and diverts, and Tab completes a knot name after a divert', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await makeDialogue(page);
-  await showInkSource(page);
-  await inkSource(page).fill(`${INK}\n-> wa`);
+  await inkDialogue(page, `${INK}\n-> wa`);
 
   await expect(page.locator('.src-layer .tok-knot')).toHaveCount(2);
   await expect(page.locator('.src-layer .tok-divert').first()).toBeVisible();
@@ -51,10 +59,7 @@ test('the Ink source draws its knots and diverts, and Tab completes a knot name 
 });
 
 test('a graph card moves the caret to the header of its knot in the Ink text', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await makeDialogue(page);
-  await showInkSource(page);
-  await inkSource(page).fill(INK);
+  await inkDialogue(page, INK);
   await page.locator('.dlg-edit-mode').getByRole('radio').nth(0).click();
   // The graph reads the text once the writer pauses, so the card appears a moment after the fill.
   const card = page.getByRole('button', { name: /^wave:/ });
@@ -66,10 +71,7 @@ test('a graph card moves the caret to the header of its knot in the Ink text', a
 });
 
 test('the line editor edits one spoken line and one choice without moving their ids', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await makeDialogue(page);
-  await showInkSource(page);
-  await inkSource(page).fill(INK);
+  await inkDialogue(page, INK);
   await expect(page.getByRole('button', { name: /^wave:/ })).toBeVisible();
 
   await page.getByRole('button', { name: /^Add line ids to \d+ lines?$/ }).click();
@@ -94,11 +96,7 @@ test('the line editor edits one spoken line and one choice without moving their 
 
 test('a whole Ink story imports as one branching container per knot cluster, in one step', async ({ page }) => {
   await createProject(page, PROJECT);
-  await page.locator('input[type="file"][aria-label="Ink file"]').setInputFiles({
-    name: 'tavern.ink',
-    mimeType: 'text/plain',
-    buffer: Buffer.from(INK),
-  });
+  await importInk(page, 'tavern.ink', INK);
 
   await expect(page.getByText(new RegExp(`Imported 1 dialogue container from ${writerText('tavern.ink')}\\.`))).toBeVisible();
   await waitForSaved(page);
@@ -111,7 +109,7 @@ test('Import Ink leaves the Ink as written unless the one-time line-id box is ti
   await createProject(page, PROJECT);
   const box = page.getByRole('switch', { name: 'Add line ids to the imported containers (one time)' });
   await expect(box).not.toBeChecked();
-  await page.locator('input[type="file"][aria-label="Ink file"]').setInputFiles({ name: 'tavern.ink', mimeType: 'text/plain', buffer: Buffer.from(INK) });
+  await importInk(page, 'tavern.ink', INK);
 
   await expect(page.getByText(new RegExp(`Imported 1 dialogue container from ${writerText('tavern.ink')}\\.`))).toBeVisible();
   const body = (await bodyOf(page, await idOf(page, 'start'))) ?? '';
@@ -123,7 +121,7 @@ test('Import Ink with the line-id box ticked adds ids once, and names a line tha
   await createProject(page, PROJECT);
   await page.getByRole('switch', { name: 'Add line ids to the imported containers (one time)' }).check();
   const stuck = '=== start ===\nAlice: Hello.\n* [Yes] Oh yes. -> END\n';
-  await page.locator('input[type="file"][aria-label="Ink file"]').setInputFiles({ name: 'gate.ink', mimeType: 'text/plain', buffer: Buffer.from(stuck) });
+  await importInk(page, 'gate.ink', stuck);
 
   await expect(page.getByText(/Added 2 line ids to the imported containers, once\./)).toBeVisible();
   await expect(page.getByText(/1 line \(⁨?start⁩? line 3\) could not take one: move the choice or jump so the line has room for its id\./)).toBeVisible();
@@ -149,5 +147,5 @@ test('the container settings in the Inspector change the engine target and the l
   await waitForSaved(page);
   await expect.poll(() => traceNames(page)).toContain('dialogue.setMeta');
   // Two changes, two rows: the engine target and the opt-in are separate commands, each undoable on its own.
-  await expect.poll(async () => (await traceNames(page)).filter((name) => name === 'dialogue.setMeta').length).toBe(2);
+  await expect.poll(() => countOf(page, 'dialogue.setMeta')).toBe(2);
 });

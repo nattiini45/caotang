@@ -10,20 +10,20 @@ function entryOf(state: ProjectState, id: string) {
   return entry;
 }
 
-function forbidDescription(state: ProjectState, id: string): void {
-  Object.defineProperty(entryOf(state, id), 'description', {
+/** Makes reading `field` of `target` throw, so a test proves the review never read it. */
+function forbidRead(target: object, field: string, id: string): void {
+  Object.defineProperty(target, field, {
     configurable: true,
-    get() { throw new Error(`description of ${id} was read`); },
+    get() { throw new Error(`${field} of ${id} was read`); },
   });
 }
+
+const forbidDescription = (state: ProjectState, id: string) => forbidRead(entryOf(state, id), 'description', id);
 
 function forbidBody(state: ProjectState, id: string): void {
   const record = state.documents.get(id);
   if (record === undefined) throw new Error(`no doc ${id}`);
-  Object.defineProperty(record, 'body', {
-    configurable: true,
-    get() { throw new Error(`body of ${id} was read`); },
-  });
+  forbidRead(record, 'body', id);
 }
 
 function keys(blocks: readonly { key: string }[]): string[] {

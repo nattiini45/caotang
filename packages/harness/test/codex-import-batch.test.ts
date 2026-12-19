@@ -13,17 +13,8 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  COMMAND_NAMES,
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type CommandParams,
-} from '@caotang/bus';
+import { COMMAND_NAMES, type CommandParams } from '@caotang/bus';
+import { createTestBus } from '@caotang/bus/testing';
 import { createProjectCommandRegistry, getBody, type ProjectState } from '@caotang/store';
 
 import { NEVER_EXPOSED } from '../src/tools/primitive.js';
@@ -31,28 +22,13 @@ import { TOOL_METADATA, TOOL_NAMES, planCodexImportBatch, type CodexImportRow } 
 import { ENTRY, LANDING, LANDING_BODY, clock, makeState } from './fixtures.js';
 
 function bus(state: ProjectState) {
-  const registry = createProjectCommandRegistry({ clock });
-  const undo = createUndoStore({ dispatch: (command) => execute(command, context, registry) });
-  const context: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  const run = (params: CommandParams['codex.importBatch'], issuedBy: 'user' | 'agent' = 'user') => {
-    const command: Command = {
-      id: 'cmd_IMPORTBATCH',
-      name: 'codex.importBatch',
-      params: params as unknown as Record<string, unknown>,
+  const { undo, send } = createTestBus(createProjectCommandRegistry({ clock }), state);
+  const run = (params: CommandParams['codex.importBatch'], issuedBy: 'user' | 'agent' = 'user') =>
+    send('codex.importBatch', params as unknown as Record<string, unknown>, {
       issuedBy,
       ...(issuedBy === 'agent' ? { turnId: 'turn-x', callId: 'call-x' } : {}),
       createdAt: clock.now(),
-    };
-    return execute(command, context, registry);
-  };
+    });
   return { undo, run };
 }
 

@@ -51,7 +51,6 @@ import {
   createProjectState,
   readProject,
   writeProject,
-  type LoadResult,
   type ProjectGoal,
   type SavedFilter,
 } from '../src/index.js';
@@ -59,6 +58,7 @@ import {
 const T = new Date('2026-10-20T08:00:00.000Z');
 const ISO = T.toISOString();
 
+/** The bus's own enums, exhaustively: a new variant stops this file compiling, and the last tests check the fixture uses each. */
 /**
  * The bus's own enums, each one covered by the fixture below.
  *
@@ -71,16 +71,15 @@ const GOAL_METRICS: Record<GoalMetricParam, true> = { words: true, chars: true }
 const GOAL_COMPARATORS: Record<GoalComparatorParam, true> = { 'at-least': true, 'at-most': true, about: true };
 const FILTER_ROOTS: Record<FurnitureRoot, true> = { manuscript: true, research: true };
 
-/**
- * The criterion keys this build accepts, from the bus that owns the list.
- *
- * The bus publishes `CRITERIA_KEYS` and its command checks read it, so the
- * fixture below and the loader's unknown-key drop (validate.ts) are derived
- * from the same record: a criterion the bus gains is in the next run's
- * fixture, and nothing here restates the list.
- */
-const KEYS: readonly string[] = CRITERIA_KEYS;
-
+/** The five shapes a criterion value can hold (binder-filters §2); every key is exercised with every one. */
+const CRITERION_VALUES = {
+  string: (key: string): unknown => `probe-${key}`,
+  number: (): unknown => 42,
+  boolean: (): unknown => true,
+  null: (): unknown => null,
+  list: (key: string): unknown => [`probe-${key}`],
+} as const;
+type ValueKind = keyof typeof CRITERION_VALUES;
 /**
  * The five shapes a criterion value can hold (binder-filters §2's criteria, and
  * what the writer can write back as JSON).
@@ -89,23 +88,7 @@ const KEYS: readonly string[] = CRITERIA_KEYS;
  * cannot write is a filter the writer cannot save. So every key is exercised
  * with every kind.
  */
-const VALUE_KINDS = ['string', 'number', 'boolean', 'null', 'list'] as const;
-type ValueKind = (typeof VALUE_KINDS)[number];
-
-function criterionValue(kind: ValueKind, key: string): unknown {
-  switch (kind) {
-    case 'string':
-      return `probe-${key}`;
-    case 'number':
-      return 42;
-    case 'boolean':
-      return true;
-    case 'null':
-      return null;
-    case 'list':
-      return [`probe-${key}`];
-  }
-}
+const VALUE_KINDS = Object.keys(CRITERION_VALUES) as ValueKind[];
 
 /** A saved filter of the shape the store's own `binder.saveFilter` apply writes. */
 function savedFilter(
@@ -146,7 +129,7 @@ function projectGoal(
 
 /** One filter per value kind, each carrying every criterion key the bus accepts. */
 function criteriaOfKind(kind: ValueKind): Record<string, unknown> {
-  return Object.fromEntries(KEYS.map((key) => [key, criterionValue(kind, key)]));
+  return Object.fromEntries(CRITERIA_KEYS.map((key) => [key, CRITERION_VALUES[kind](key)]));
 }
 
 const FILTERS: SavedFilter[] = [
@@ -163,7 +146,7 @@ const GOALS: ProjectGoal[] = [
   projectGoal('g_01H2K3M4N5', 'words', 'at-least', 80_000),
   projectGoal('g_02H2K3M4N5', 'chars', 'at-most', 400_000, { deadline: '2026-12-31' }),
   projectGoal('g_03H2K3M4N5', 'words', 'about', 75_000, { archived: false }),
-  // A weekly goal: the reset day is a weekday. A session goal keeps §9.3's
+  // A weekly goal: the reset day is a weekday. A session goal keeps §9.3's invariants, or the loader drops it.
   // invariants — manuscript root, words, at-least, no deadline — because the
   // loader drops one that breaks them, exactly as the bus refuses it at save.
   projectGoal('g_04H2K3M4N5', 'words', 'at-least', 2_000, { kind: 'weekly', resetDay: 0 }),
@@ -172,11 +155,7 @@ const GOALS: ProjectGoal[] = [
   // A monthly goal: the reset day is a day of the month, or `last`.
   projectGoal('g_07H2K3M4N5', 'words', 'at-least', 8_000, { kind: 'monthly', resetDay: 1 }),
   projectGoal('g_08H2K3M4N5', 'words', 'at-least', 48_000, { kind: 'monthly', resetDay: 28 }),
-  projectGoal('g_09H2K3M4N5', 'words', 'at-least', 7_500, {
-    kind: 'monthly',
-    resetDay: 'last',
-    archived: false,
-  }),
+  projectGoal('g_09H2K3M4N5', 'words', 'at-least', 7_500, { kind: 'monthly', resetDay: 'last', archived: false }),
   // A session goal with no reset day: the apply writes one when the writer
   // supplies none, and the bus hint says to leave it out for the first day of
   // the week (descriptors-furniture.ts).
@@ -186,20 +165,19 @@ const GOALS: ProjectGoal[] = [
   projectGoal('g_11H2K3M4N5', 'words', 'at-least', 3_000, { nodeId: 'research' }),
 ];
 
-/** The store's own write and the store's own load, with nothing in between. */
-async function writeAndRead(filters: SavedFilter[], goals: ProjectGoal[]): Promise<LoadResult> {
+/** The fixture through the store's own writer. */
+async function written(): Promise<MemoryArtifactFs> {
   const manifest = createEmptyManifest('The Lighthouse Keeper', T);
-  manifest.filters = filters;
-  manifest.goals = goals;
-
+  manifest.filters = FILTERS;
+  manifest.goals = GOALS;
   const fs = new MemoryArtifactFs();
   await writeProject(fs, createProjectState(manifest), { now: T });
-  return readProject(fs);
+  return fs;
 }
 
 describe('every filter shape the loader tolerates and every goal shape the loader keeps, through the writer and the loader', () => {
   it('comes back with nothing dropped and nothing changed', async () => {
-    const loaded = await writeAndRead(FILTERS, GOALS);
+    const loaded = await readProject(await written());
 
     expect(loaded.report.ok).toBe(true);
     expect(loaded.report.warnings).toEqual([]);
@@ -208,14 +186,7 @@ describe('every filter shape the loader tolerates and every goal shape the loade
   });
 
   it('writes them into the manifest as JSON a next open can read', async () => {
-    const manifest = createEmptyManifest('The Lighthouse Keeper', T);
-    manifest.filters = FILTERS;
-    manifest.goals = GOALS;
-
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, createProjectState(manifest), { now: T });
-
-    const text = await fs.read('caotang.json');
+    const text = await (await written()).read('caotang.json');
     expect(() => JSON.parse(text)).not.toThrow();
     expect(text).not.toContain('undefined');
   });

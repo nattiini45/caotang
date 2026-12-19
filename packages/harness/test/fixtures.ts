@@ -14,6 +14,7 @@ import {
   createProjectState,
   type ProjectState,
 } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 import { withResultChecks } from '../src/testing.js';
 import { createHarness, type Harness, type HarnessOptions, type ToolOutcome } from '../src/index.js';
 
@@ -57,35 +58,16 @@ export function makeState(): ProjectState {
   });
   addDocument(state, { parentId: CHAPTER_ONE, title: 'The Storm', now: OPENED, id: STORM, body: 'Rain.\n\n***\n\nThe lamp failed.' });
   addDocument(state, { parentId: CHAPTER_TWO, title: 'The Friend', now: OPENED, id: FRIEND });
-  state.manifest.codex?.push({
-    id: ENTRY,
-    name: 'Elena',
-    aliases: [],
-    type: 'character',
-    description: 'The keeper.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  });
-  state.manifest.codex?.push({
-    id: ENTRY_TWO,
-    name: 'Kestrel',
-    aliases: [],
-    type: 'other',
-    description: 'The bird.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  });
+  state.manifest.codex?.push(codexEntry({ id: ENTRY, name: 'Elena', description: 'The keeper.' }));
+  state.manifest.codex?.push(codexEntry({ id: ENTRY_TWO, name: 'Kestrel', type: 'other', description: 'The bird.' }));
   return state;
+}
+
+/** A node of the state's tree, looked up by id; throws rather than returning undefined when it is missing. */
+export function nodeOf(state: ReturnType<typeof makeState>, id: string) {
+  const node = state.manifest.tree.find((candidate) => candidate.id === id);
+  if (node === undefined) throw new Error(`no node ${id}`);
+  return node;
 }
 
 /**
@@ -158,30 +140,26 @@ export interface RunOptions {
   readonly agentPath?: string;
 }
 
+/** The call and its turn context; the callId is taken first, so the default turnId names this call's sequence number. */
+function callOf(name: string, params: unknown, options: RunOptions) {
+  const call = { name, callId: options.callId ?? callId(name), params };
+  const turn = {
+    turnId: options.turnId ?? `turn-${callSeq}`,
+    ...(options.permission === undefined ? {} : { permission: options.permission }),
+    ...(options.source === undefined ? {} : { source: options.source }),
+    ...(options.agentPath === undefined ? {} : { agentPath: options.agentPath }),
+  };
+  return [call, turn] as const;
+}
+
 /** One tool call under one turn. A fresh callId unless the test names one (to exercise a replay). */
 export function run(harness: Harness, name: string, params: unknown, options: RunOptions = {}) {
-  return harness.call(
-    { name, callId: options.callId ?? callId(name), params },
-    {
-      turnId: options.turnId ?? `turn-${callSeq}`,
-      ...(options.permission === undefined ? {} : { permission: options.permission }),
-      ...(options.source === undefined ? {} : { source: options.source }),
-      ...(options.agentPath === undefined ? {} : { agentPath: options.agentPath }),
-    },
-  );
+  return harness.call(...callOf(name, params, options));
 }
 
 /** One async-port call under one turn, with the same identity and permission context as {@link run}. */
 export function runAsync(harness: Harness, name: string, params: unknown, options: RunOptions = {}) {
-  return harness.callAsync(
-    { name, callId: options.callId ?? callId(name), params },
-    {
-      turnId: options.turnId ?? `turn-${callSeq}`,
-      ...(options.permission === undefined ? {} : { permission: options.permission }),
-      ...(options.source === undefined ? {} : { source: options.source }),
-      ...(options.agentPath === undefined ? {} : { agentPath: options.agentPath }),
-    },
-  );
+  return harness.callAsync(...callOf(name, params, options));
 }
 
 /** The value of a successful call. Fails the test, with the refusal printed, for anything else. */
@@ -199,4 +177,15 @@ export function refusalOf(outcome: ToolOutcome) {
 /** `createHarness`, with every successful result checked against its row's declared schema. For a test that builds its own options. */
 export function checkedHarness(options: HarnessOptions): Harness {
   return withResultChecks(createHarness(options));
+}
+
+/** The fixture project with `count` more documents under Chapter 2, titled `Scene 1` on, each with a body. */
+export function withScenes(count: number, body: string | ((index: number) => string) = 'A short scene.'): () => ProjectState {
+  return () => {
+    const state = makeState();
+    for (let index = 1; index <= count; index += 1) {
+      addDocument(state, { parentId: CHAPTER_TWO, title: `Scene ${index}`, body: typeof body === 'string' ? body : body(index), now: OPENED });
+    }
+    return state;
+  };
 }

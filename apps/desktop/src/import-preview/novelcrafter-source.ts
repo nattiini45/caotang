@@ -13,10 +13,10 @@
 import { plural, t } from '@lingui/core/macro';
 import { buildResearchPage, type NovelCrafterImport, type NovelCrafterError } from '@caotang/import-novelcrafter';
 
-import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture, ScanExtra } from './model.js';
-import { ReaderHost } from './reader-host.js';
-import type { ReaderOpen } from './reader-protocol.js';
+import { frontMatterFields } from './markdown-source.js';
+import type { ImportPreviewSource, PreviewCodexRow, ScanExtra } from './model.js';
+import type { FolderFiles, ReaderOpen } from './reader-protocol.js';
+import { attachFrontMatter, documentParts, picturesOption, readerCache, replyValue } from './source-factory.js';
 import { splitterPreviewSource } from './splitter-source.js';
 
 export const NOVELCRAFTER_OPTIONS = { pictures: 'pictures' } as const;
@@ -31,42 +31,6 @@ export function novelcrafterErrorText(error: NovelCrafterError): string {
   }
 }
 
-function withFacts(node: PreviewNode, facts: NovelCrafterImport['frontMatter'][string]): PreviewNode {
-  const { scene, notes } = facts;
-  const fields: Record<string, string | readonly string[]> = { ...(node.fields ?? {}) };
-  if (scene.status !== undefined) fields['status'] = scene.status;
-  if (scene.label !== undefined) fields['label'] = scene.label;
-  const sceneMeta = { ...(node.sceneMeta ?? {}) };
-  if (scene.pov !== undefined) sceneMeta.pov = scene.pov;
-  if (scene.dayOffset !== undefined) sceneMeta.dayOffset = scene.dayOffset;
-  if (scene.storyPart !== undefined) sceneMeta.storyPart = scene.storyPart;
-  return {
-    ...node,
-    ...(scene.synopsis === undefined ? {} : { synopsis: scene.synopsis }),
-    ...(scene.keywords === undefined ? {} : { keywords: [...(node.keywords ?? []), ...scene.keywords] }),
-    ...(notes === '' ? {} : { notes: node.notes === undefined || node.notes === '' ? notes : `${node.notes}\n\n${notes}` }),
-    ...(Object.keys(sceneMeta).length === 0 ? {} : { sceneMeta }),
-    ...(Object.keys(fields).length === 0 ? {} : { fields }),
-  };
-}
-
-/** Attach each scene's front-matter facts once, on the leaf scene that carries its text. */
-function attachFacts(tree: readonly PreviewNode[], read: NovelCrafterImport): readonly PreviewNode[] {
-  const attached = new Set<string>();
-  const factsFor = (node: PreviewNode): PreviewNode => {
-    const block = read.document.blocks[node.startBlock];
-    const unit = block !== undefined && 'src' in block ? block.src?.sourceUnit : undefined;
-    const leafScene = node.children === undefined && (node.role === 'scene' || node.role === 'text');
-    const facts = unit === undefined || !leafScene || attached.has(unit) ? undefined : read.frontMatter[unit];
-    const children = node.children === undefined ? undefined : node.children.map(factsFor);
-    if (facts === undefined) return children === undefined ? node : { ...node, children };
-    if (unit !== undefined) attached.add(unit);
-    const withSceneFacts = withFacts(node, facts);
-    return children === undefined ? withSceneFacts : { ...withSceneFacts, children };
-  };
-  return tree.map(factsFor);
-}
-
 /** Titles and file names are imported text too; the tree scan reads bodies, notes and synopses rather than titles. */
 function novelcrafterScanExtra(read: NovelCrafterImport | null): ScanExtra[] {
   if (read === null) return [];
@@ -74,61 +38,18 @@ function novelcrafterScanExtra(read: NovelCrafterImport | null): ScanExtra[] {
   return titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }];
 }
 
-
-/** The front-matter values the writer can map to the project's status and label vocabularies. */
-function novelcrafterFields(read: NovelCrafterImport | null) {
-  if (read === null) return [];
-  const values = (pick: (scene: NovelCrafterImport['frontMatter'][string]['scene']) => string | undefined): string[] =>
-    Object.values(read.frontMatter).flatMap((facts) => {
-      const value = pick(facts.scene);
-      return value === undefined || value === '' ? [] : [value];
-    });
-  const fields = [];
-  const statuses = values((scene) => scene.status);
-  if (statuses.length > 0) fields.push({ key: 'status', count: statuses.length, samples: [...new Set(statuses)], suggested: 'status' as const });
-  const labels = values((scene) => scene.label);
-  if (labels.length > 0) fields.push({ key: 'label', count: labels.length, samples: [...new Set(labels)], suggested: 'label' as const });
-  return fields;
-}
-
 /** A NovelCrafter export in the preview, read in the Worker. */
-function makeNovelCrafterSource(fileName: string, openReq: ReaderOpen): ImportPreviewSource {
-  const host = new ReaderHost();
-  let current: NovelCrafterImport | null = null;
-  let loaded = false;
-
-  const readAs = async (signal: AbortSignal): Promise<NovelCrafterImport> => {
-    if (current !== null) return current;
-    const reply = await host.read({ kind: 'read', reader: 'novelcrafter' }, signal);
-    if (reply.kind !== 'novelcrafter') throw new Error(t`It is not a NovelCrafter import.`);
-    if (!reply.result.ok) throw new Error(novelcrafterErrorText(reply.result.error));
-    current = reply.result.value;
-    return reply.result.value;
-  };
-
-  const pictures = (): PreviewPicture[] => {
-    const read = current;
-    if (read === null) return [];
-    const alts = new Map<string, string>();
-    for (const block of read.document.blocks) if (block.kind === 'image' && block.alt.trim() !== '') alts.set(block.assetRef, block.alt);
-    return (read.document.assets ?? []).flatMap((asset) => {
-      const data = read.assetData.get(asset.ref);
-      if (data === undefined) return [];
-      const alt = alts.get(asset.ref);
-      return [{ ref: asset.ref, name: asset.name ?? asset.ref, bytes: data.length, ...(alt === undefined ? {} : { alt }), data: () => data }];
-    });
-  };
-
-  const readerOptions = (): PreviewOption[] => {
-    const shown = pictures();
-    const count = shown.length;
-    if (count === 0) return [];
-    const megabytes = shown.reduce((sum, picture) => sum + picture.bytes, 0) / 1_000_000;
-    return [{ id: NOVELCRAFTER_OPTIONS.pictures, label: plural(count, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${{ size: formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10)) }} MB.` }];
-  };
+function makeNovelCrafterSource(fileName: string, open: ReaderOpen): ImportPreviewSource {
+  const cache = readerCache({
+    fileName,
+    open,
+    read: async (host, _settings, signal) => replyValue(await host.read({ kind: 'read', reader: 'novelcrafter' }, signal), 'novelcrafter', t`It is not a NovelCrafter import.`, novelcrafterErrorText),
+  });
+  const parts = documentParts(cache, NOVELCRAFTER_OPTIONS.pictures);
+  const current = cache.current;
 
   const codexRows = (): PreviewCodexRow[] => {
-    const read = current;
+    const read = current();
     if (read === null) return [];
     return read.codex.map((entry) => ({
       id: entry.path,
@@ -143,26 +64,11 @@ function makeNovelCrafterSource(fileName: string, openReq: ReaderOpen): ImportPr
 
   const base = splitterPreviewSource({
     fileName,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open(openReq, signal);
-      await readAs(signal);
-      loaded = true;
-    },
-    prepare: async (_settings, signal) => {
-      await readAs(signal);
-      loaded = true;
-    },
-    prepared: () => loaded,
-    dispose: () => host.dispose(),
-    read: () => ({ doc: current?.document ?? { blocks: [] } }),
-    readKey: () => 'novelcrafter',
-    readerOptions,
-    picturesOption: NOVELCRAFTER_OPTIONS.pictures,
-    pictures,
-    scanExtra: () => novelcrafterScanExtra(current),
+    ...parts,
+    readerOptions: () => picturesOption(NOVELCRAFTER_OPTIONS.pictures, parts.pictures()),
+    scanExtra: () => novelcrafterScanExtra(current()),
     report: () => {
-      const read = current;
+      const read = current();
       if (read === null) return [];
       const lists = [];
       // A manuscript picked beside the zip wins, so the export's own Markdown is named rather than dropped in silence.
@@ -203,15 +109,15 @@ function makeNovelCrafterSource(fileName: string, openReq: ReaderOpen): ImportPr
   return {
     ...base,
     codexRows,
-    fields: () => novelcrafterFields(current),
+    fields: () => frontMatterFields(current()),
     plan: (settings, overrides) => {
       const plan = base.plan(settings, overrides);
-      const read = current;
+      const read = current();
       if (read === null) return plan;
       if (read.document.blocks.length === 0) {
         return { ...plan, tree: [], counts: { ...plan.counts, chapters: 0 } };
       }
-      return { ...plan, tree: attachFacts(plan.tree, read) };
+      return { ...plan, tree: attachFrontMatter(plan.tree, read) };
     },
     importLabel: (preview, settings) => {
       const fallback = t`Import`;
@@ -221,7 +127,7 @@ function makeNovelCrafterSource(fileName: string, openReq: ReaderOpen): ImportPr
 }
 
 /** A NovelCrafter export folder the writer picked: its files' paths, sizes and bytes. */
-export function novelcrafterFolderPreviewSource(fileName: string, files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[]): ImportPreviewSource {
+export function novelcrafterFolderPreviewSource(fileName: string, files: FolderFiles): ImportPreviewSource {
   return makeNovelCrafterSource(fileName, { kind: 'open', reader: 'novelcrafter-folder', files });
 }
 

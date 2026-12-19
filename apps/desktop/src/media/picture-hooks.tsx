@@ -1,11 +1,12 @@
 /**
- * The hooks the picture surfaces share: a picture's object URL with its life managed, whether a tile is near the screen, and the
- * importer with the large-photo question it asks (pictures.md §5, §6.4).
+ * The hooks the picture surfaces share: a picture's object URL with its life managed, whether a tile is near the screen, the
+ * handlers of a target that takes dropped or pasted files, and the importer with the large-photo question it asks (pictures.md §5,
+ * §6.4).
  */
 
 import { Trans } from '@lingui/react/macro';
 import { plural, t } from '@lingui/core/macro';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode } from 'react';
 import type { AssetSource, AssetTarget, ReadAssetRecord } from '@caotang/pictures';
 import type { LargePhotoChoice } from '@caotang/bus';
 
@@ -24,6 +25,46 @@ export interface PictureImage {
   readonly state: PictureImageState;
 }
 
+type HeldImage = { readonly key: string; readonly image: PictureImage } | null;
+
+/**
+ * The effect both picture hooks run: shows the bytes `read` finds as an object URL, `missing` when it finds none and `error` when it
+ * throws, and revokes the URL on cleanup. `live` turns false at cleanup, so a slow read lands nowhere.
+ */
+function holdPicture(
+  key: string,
+  setHeld: (held: HeldImage) => void,
+  read: (live: () => boolean) => Promise<{ readonly bytes: Uint8Array; readonly type: string } | null>,
+): () => void {
+  let live = true;
+  let created: string | null = null;
+  read(() => live).then(
+    (found) => {
+      if (!live) return;
+      if (found === null) {
+        setHeld({ key, image: { url: null, state: 'missing' } });
+        return;
+      }
+      created = URL.createObjectURL(new Blob([new Uint8Array(found.bytes)], { type: found.type }));
+      setHeld({ key, image: { url: created, state: 'ready' } });
+    },
+    () => {
+      if (live) setHeld({ key, image: { url: null, state: 'error' } });
+    },
+  );
+  return () => {
+    live = false;
+    if (created !== null) URL.revokeObjectURL(created);
+  };
+}
+
+/** What a hook shows for what it holds: nothing while it is off, loading until the held image is the one for this key. */
+function shownImage(on: boolean, held: HeldImage, key: string | null): PictureImage {
+  if (!on) return { url: null, state: 'idle' };
+  if (held === null || held.key !== key) return { url: null, state: 'loading' };
+  return held.image;
+}
+
 /**
  * An object URL for one registered picture's bytes. The URL is revoked when the picture is replaced, when the view unmounts, and when
  * `enabled` turns off (a tile that scrolled far away), so a long board never holds every picture at once. `missing` is a file no store
@@ -31,38 +72,20 @@ export interface PictureImage {
  * which is when a missing file may have come back (a folder attached, an undo).
  */
 export function usePictureImage(session: ProjectSession, record: Pick<ReadAssetRecord, 'file' | 'mime'> | undefined, enabled = true, version = 0): PictureImage {
-  const [held, setHeld] = useState<{ readonly key: string; readonly image: PictureImage } | null>(null);
+  const [held, setHeld] = useState<HeldImage>(null);
   const file = record?.file;
   const mime = record?.mime;
   const key = file === undefined ? null : `${file}|${version}`;
 
   useEffect(() => {
     if (file === undefined || mime === undefined || !enabled || key === null) return;
-    let live = true;
-    let created: string | null = null;
-    session.assets.readBytes(`assets/${file}`).then(
-      (bytes) => {
-        if (!live) return;
-        if (bytes === null) {
-          setHeld({ key, image: { url: null, state: 'missing' } });
-          return;
-        }
-        created = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mime }));
-        setHeld({ key, image: { url: created, state: 'ready' } });
-      },
-      () => {
-        if (live) setHeld({ key, image: { url: null, state: 'error' } });
-      },
-    );
-    return () => {
-      live = false;
-      if (created !== null) URL.revokeObjectURL(created);
-    };
+    return holdPicture(key, setHeld, async () => {
+      const bytes = await session.assets.readBytes(`assets/${file}`);
+      return bytes === null ? null : { bytes, type: mime };
+    });
   }, [session, file, mime, enabled, key, version]);
 
-  if (record === undefined || !enabled) return { url: null, state: 'idle' };
-  if (held === null || held.key !== key) return { url: null, state: 'loading' };
-  return held.image;
+  return shownImage(record !== undefined && enabled, held, key);
 }
 
 /**
@@ -71,7 +94,7 @@ export function usePictureImage(session: ProjectSession, record: Pick<ReadAssetR
  * this once. `error` is a thumbnail that could not be made at either size, which the tile shows as a placeholder.
  */
 export function usePictureThumb(session: ProjectSession, record: Pick<ReadAssetRecord, 'file' | 'mime' | 'width' | 'height'> | undefined, enabled = true, version = 0): PictureImage {
-  const [held, setHeld] = useState<{ readonly key: string; readonly image: PictureImage } | null>(null);
+  const [held, setHeld] = useState<HeldImage>(null);
   const file = record?.file;
   const mime = record?.mime;
   const width = record?.width;
@@ -80,44 +103,20 @@ export function usePictureThumb(session: ProjectSession, record: Pick<ReadAssetR
 
   useEffect(() => {
     if (file === undefined || !enabled || key === null) return;
-    let live = true;
-    let created: string | null = null;
-    const show = (bytes: Uint8Array): void => {
-      if (!live) return;
-      created = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }));
-      setHeld({ key, image: { url: created, state: 'ready' } });
-    };
     const path = `assets/${file}`;
-    void (async () => {
-      try {
-        const kept = await session.assets.readThumb(path, THUMB_EDGE);
-        if (kept !== undefined) {
-          show(kept);
-          return;
-        }
-        const bytes = await session.assets.readBytes(path);
-        if (!live) return;
-        if (bytes === null) {
-          setHeld({ key, image: { url: null, state: 'missing' } });
-          return;
-        }
-        const made = await makeThumbnail(processPictureInBrowser, { bytes, mime: mime ?? 'image/png', width: width ?? 1, height: height ?? 1 }, THUMB_EDGE);
-        show(made);
-        // A store that is full or gone does not stop the thumbnail from showing; it is made again next time.
-        await session.assets.writeThumb(path, THUMB_EDGE, made).catch(() => undefined);
-      } catch {
-        if (live) setHeld({ key, image: { url: null, state: 'error' } });
-      }
-    })();
-    return () => {
-      live = false;
-      if (created !== null) URL.revokeObjectURL(created);
-    };
+    return holdPicture(key, setHeld, async (live) => {
+      const kept = await session.assets.readThumb(path, THUMB_EDGE);
+      if (kept !== undefined) return { bytes: kept, type: 'image/jpeg' };
+      const bytes = await session.assets.readBytes(path);
+      if (!live() || bytes === null) return null;
+      const made = await makeThumbnail(processPictureInBrowser, { bytes, mime: mime ?? 'image/png', width: width ?? 1, height: height ?? 1 }, THUMB_EDGE);
+      // A store that is full or gone does not stop the thumbnail from showing; it is made again next time.
+      void session.assets.writeThumb(path, THUMB_EDGE, made).catch(() => undefined);
+      return { bytes: made, type: 'image/jpeg' };
+    });
   }, [session, file, mime, width, height, enabled, key, version]);
 
-  if (record === undefined || !enabled) return { url: null, state: 'idle' };
-  if (held === null || held.key !== key) return { url: null, state: 'loading' };
-  return held.image;
+  return shownImage(record !== undefined && enabled, held, key);
 }
 
 /** Whether an element is within a screen's height of the viewport. Everywhere an observer is missing, it is always near. */
@@ -131,6 +130,36 @@ export function useNearViewport<E extends Element>(): { readonly watch: (node: E
     return () => observer.disconnect();
   }, [node]);
   return { watch: setNode, near };
+}
+
+/** The files a file input was given, with the input cleared so that choosing the same file again is a change. */
+export function takeChosenFiles(input: HTMLInputElement): File[] {
+  const files = Array.from(input.files ?? []);
+  input.value = '';
+  return files;
+}
+
+/**
+ * The drop and paste handlers of a target that takes the files they carry. A drag of files may drop here; a drop or a paste with no
+ * files is left to the browser. With `stop`, the target keeps its files from the targets around it.
+ */
+export function fileTargetHandlers(
+  take: (files: File[]) => void,
+  stop = false,
+): { readonly onDragOver: (event: DragEvent) => void; readonly onDrop: (event: DragEvent) => void; readonly onPaste: (event: ClipboardEvent) => void } {
+  const claim = (event: DragEvent | ClipboardEvent, files: File[]): void => {
+    if (files.length === 0) return;
+    event.preventDefault();
+    if (stop) event.stopPropagation();
+    take(files);
+  };
+  return {
+    onDragOver: (event) => {
+      if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+    },
+    onDrop: (event) => claim(event, Array.from(event.dataTransfer.files)),
+    onPaste: (event) => claim(event, Array.from(event.clipboardData.files)),
+  };
 }
 
 export interface PictureImporter {

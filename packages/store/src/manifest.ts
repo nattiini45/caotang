@@ -25,19 +25,17 @@ export const FORMAT_VERSION = CODEX_TYPES_FORMAT_VERSION;
 /** The codex types appended after `other` (halls.md §4.3); a project holding one is written at v5. */
 const V5_CODEX_TYPES: ReadonlySet<string> = new Set(['source', 'term', 'authority']);
 
+/** The lowest version a manifest's content needs, newest first: the first that applies wins. */
+const VERSION_NEEDS: ReadonlyArray<readonly [number, (manifest: Manifest) => boolean]> = [
+  [CODEX_TYPES_FORMAT_VERSION, (m) => m.codex?.some((entry) => V5_CODEX_TYPES.has(entry.type)) ?? false],
+  [CODEX_RELATIONS_FORMAT_VERSION, (m) => m.codex?.some((entry) => (entry.relations?.length ?? 0) > 0) ?? false],
+  [CODEX_REFERENCES_FORMAT_VERSION, (m) => m.codex?.some((entry) => (entry.references?.length ?? 0) > 0) ?? false],
+  [CODEX_DETAILS_FORMAT_VERSION, (m) => (m.codexDetailFields?.length ?? 0) > 0 || (m.codex?.some((entry) => entry.details !== undefined) ?? false)],
+];
+
 export function requiredManifestVersion(manifest: Manifest): number {
-  if (manifest.codex?.some((entry) => V5_CODEX_TYPES.has(entry.type))) {
-    return Math.max(manifest.formatVersion, CODEX_TYPES_FORMAT_VERSION);
-  }
-  if (manifest.codex?.some((entry) => (entry.relations?.length ?? 0) > 0)) {
-    return Math.max(manifest.formatVersion, CODEX_RELATIONS_FORMAT_VERSION);
-  }
-  if (manifest.codex?.some((entry) => (entry.references?.length ?? 0) > 0)) {
-    return Math.max(manifest.formatVersion, CODEX_REFERENCES_FORMAT_VERSION);
-  }
-  const hasDetails = (manifest.codexDetailFields?.length ?? 0) > 0
-    || manifest.codex?.some((entry) => entry.details !== undefined);
-  return hasDetails ? Math.max(manifest.formatVersion, CODEX_DETAILS_FORMAT_VERSION) : manifest.formatVersion;
+  const need = VERSION_NEEDS.find(([, needs]) => needs(manifest));
+  return need === undefined ? manifest.formatVersion : Math.max(manifest.formatVersion, need[0]);
 }
 
 /** Fixed roots, reserved and not deletable. */
@@ -228,6 +226,7 @@ export interface Derived {
 
 export type CodexIncludePolicy = 'always' | 'detected' | 'never' | 'manual';
 
+/** codex.md §2's `EntrySource`; the offsets and time are optional so an older manifest still loads. */
 /**
  * codex.md §2's `EntrySource`. `from`, `to` and `extractedAt` are in the spec, and
  * they are optional here so a manifest written before they were kept still loads;
@@ -289,6 +288,7 @@ export interface CodexEntry {
   /** additive (codex.md §10 K4) — missing on load = 'manual' */
   origin: 'manual' | 'agent' | 'import';
   sources: CodexSource[];
+  /** Optional: the redundancy file carries no timestamps, so an entry the §5.4 rebuild restores has none, and none is invented. */
   /**
    * Optional, unlike codex.md §2's type. codex.md §3 fixes the redundancy file's
    * key list at nine keys — timestamps are not among them — so an entry restored

@@ -1,5 +1,7 @@
 import { assertNever, defineMachine, type MachineTable } from '@caotang/machine';
 
+import type { PreviewSettings } from './model.js';
+
 export type ImportPreviewPhase =
   | { readonly kind: 'loading'; readonly progress: string }
   | { readonly kind: 'failed'; readonly message: string }
@@ -45,3 +47,39 @@ export function stepImportPreview(state: ImportPreviewPhase, event: ImportPrevie
 }
 
 export const importPreviewMachine = defineMachine(importPreviewTable, stepImportPreview);
+
+/**
+ * A Worker reader's re-reads (#390, #600). Whether a read is under way is the source's own cache to say; this keeps the last settings
+ * the reader prepared, the fallback plan's, and a failed read for the settings it was asked for, until the writer retries.
+ */
+export type PreviewRead =
+  | { readonly kind: 'current'; readonly prepared: PreviewSettings | null }
+  | { readonly kind: 'failed'; readonly prepared: PreviewSettings | null; readonly settings: PreviewSettings; readonly message: string };
+
+export type PreviewReadEvent =
+  | { readonly type: 'prepared'; readonly settings: PreviewSettings }
+  | { readonly type: 'failed'; readonly settings: PreviewSettings; readonly message: string }
+  | { readonly type: 'retry' };
+
+export const INITIAL_READ: PreviewRead = { kind: 'current', prepared: null };
+
+export const previewReadTable: MachineTable<PreviewRead, PreviewReadEvent> = {
+  id: 'import.preview.read',
+  initial: 'current',
+  final: [],
+  on: {
+    current: { prepared: ['current'], failed: ['failed'] },
+    failed: { prepared: ['current'], failed: ['failed'], retry: ['current'] },
+  },
+};
+
+export function stepPreviewRead(state: PreviewRead, event: PreviewReadEvent): PreviewRead {
+  switch (event.type) {
+    case 'prepared': return { kind: 'current', prepared: event.settings };
+    case 'failed': return { kind: 'failed', prepared: state.prepared, settings: event.settings, message: event.message };
+    case 'retry': return state.kind === 'failed' ? { kind: 'current', prepared: state.prepared } : state;
+    default: return assertNever(event);
+  }
+}
+
+export const previewReadMachine = defineMachine(previewReadTable, stepPreviewRead);

@@ -30,14 +30,12 @@ describe('parseJsonReply unwraps a fenced block', () => {
     'a reply of only blanks': ' \n\t ',
   };
 
-  for (const [name, content] of Object.entries(cases)) {
-    it(`reads ${name} the way the pattern did`, () => {
-      const old = oldBody(content);
-      const read = (): unknown => parseJsonReply(content, 'prompt.draft');
-      if (old.startsWith('{')) expect(read()).toEqual(JSON.parse(old));
-      else expect(read).toThrow();
-    });
-  }
+  it.each(Object.entries(cases))('reads %s the way the pattern did', (_name, content) => {
+    const old = oldBody(content);
+    const read = (): unknown => parseJsonReply(content, 'prompt.draft');
+    if (old.startsWith('{')) expect(read()).toEqual(JSON.parse(old));
+    else expect(read).toThrow();
+  });
 
   it('hands back the object inside a fence', () => {
     expect(parseJsonReply('```json\r\n{"a":1}\r\n```', 'prompt.draft')).toEqual({ a: 1 });
@@ -50,13 +48,11 @@ describe('parseJsonReply unwraps a fenced block', () => {
 });
 
 describe('parseJsonReply stays linear on a long run of blanks', () => {
-  it('refuses a fence opened and never closed in well under a second', () => {
-    for (const filler of [' ', '\t', '\n', ' \n']) {
-      const content = `\`\`\`${filler.repeat(50_000)}x`;
-      const start = performance.now();
-      expect(() => parseJsonReply(content, 'prompt.draft')).toThrow();
-      expect(performance.now() - start).toBeLessThan(250);
-    }
+  it.each([' ', '\t', '\n', ' \n'])('refuses a fence opened and never closed, filled with %j, in well under a second', (filler) => {
+    const content = `\`\`\`${filler.repeat(50_000)}x`;
+    const start = performance.now();
+    expect(() => parseJsonReply(content, 'prompt.draft')).toThrow();
+    expect(performance.now() - start).toBeLessThan(250);
   });
 
   it('reads a fenced body padded with 50k blanks in well under a second', () => {

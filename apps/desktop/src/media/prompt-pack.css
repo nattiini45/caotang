@@ -1,0 +1,100 @@
+/* The prompt pack (video-prompt-pack.md §5): the controls, the shots, the checks. Loaded by media.css. */
+
+.pp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.pp-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-6);
+}
+
+.pp-target {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 220px;
+}
+
+.pp-target > span {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.pp-exports {
+  justify-content: flex-start;
+  margin: 0;
+}
+
+.pp-shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pp-shot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--elev-1);
+  min-width: 0;
+}
+
+.pp-prompt {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pp-note {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--ink-soft);
+}
+
+.pp-audio {
+  margin: 0;
+  padding-inline-start: 18px;
+  font-size: var(--text-md);
+  color: var(--ink-soft);
+}
+
+.pp-issue.is-error {
+  color: var(--danger);
+}
+
+.pp-mapped summary {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pp-mapped pre {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  font-size: var(--text-xs);
+  overflow: auto;
+  max-height: 220px;
+}
+
+.pp-checks,
+.sb-prompt-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

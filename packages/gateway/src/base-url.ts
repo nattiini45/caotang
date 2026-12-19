@@ -16,9 +16,8 @@
  * suffixes are refused.
  */
 
-import type { MessageRef } from '@caotang/i18n';
-
-import { ProfileError } from './errors.js';
+import { invalidField } from './field-error.js';
+import { hasCredentials, parseUrl } from './guards.js';
 import { isLoopbackHost, isLoopbackLiteral } from './loopback.js';
 
 /** The only baseUrl a MOCK profile carries. Nothing reads it as an address. */
@@ -30,28 +29,16 @@ const ENDPOINT_SUFFIX = /\/(chat\/completions|completions|responses|embeddings|m
 /** A path segment that is an API version: `v1`, `v1beta`, `v2alpha`. */
 const VERSION_SEGMENT = /^v\d+[a-z0-9.]*$/i;
 
-export { isLoopbackHost, isLoopbackLiteral };
-
 /** True when a normalised base points at this machine. */
 export function isLoopbackBase(baseUrl: string): boolean {
-  try {
-    return isLoopbackHost(new URL(baseUrl).hostname);
-  } catch {
-    return false;
-  }
+  const url = parseUrl(baseUrl);
+  return url !== undefined && isLoopbackHost(url.hostname);
 }
 
 /** True when a base points at this computer by a literal address (`localhost`, 127.0.0.0/8, `[::1]`): the only hosts a local model preset accepts. */
 export function isLocalBase(baseUrl: string): boolean {
-  try {
-    return isLoopbackLiteral(new URL(baseUrl).hostname);
-  } catch {
-    return false;
-  }
-}
-
-function invalid(reason: string, example: string, messageRef: MessageRef): ProfileError {
-  return new ProfileError('invalid', `The base URL ${reason}. For example ${example}.`, { field: 'baseUrl', messageRef });
+  const url = parseUrl(baseUrl);
+  return url !== undefined && isLoopbackLiteral(url.hostname);
 }
 
 /** The path without its trailing slashes, by a scan: a regex over untrusted text is avoided. */
@@ -61,29 +48,27 @@ function trimSlashes(path: string): string {
   return path.slice(0, end);
 }
 
-/** What both normalisers share: parse, refuse credentials, query and fragment, and check the path. The scheme and host are the caller's. */
-function parsePath(input: string, example: string): { url: URL; path: string } {
+/** What both normalisers share: parse the URL, refusing empty text and anything that is not a URL. */
+function parseBase(input: string, example: string): URL {
   const raw = input.trim();
-  if (raw.length === 0) throw invalid('is empty', example, { id: 'gateway.invalid.baseUrlEmpty', message: 'The base URL is empty. For example {example}.', values: { example } });
-
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    throw invalid('is not a URL', example, { id: 'gateway.invalid.baseUrlNotUrl', message: 'The base URL is not a URL. For example {example}.', values: { example } });
-  }
-  return { url, path: trimSlashes(url.pathname) };
+  if (raw.length === 0) throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlEmpty', message: 'The base URL is empty. For example {example}.', values: { example } });
+  const url = parseUrl(raw);
+  if (url === undefined) throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlNotUrl', message: 'The base URL is not a URL. For example {example}.', values: { example } });
+  return url;
 }
 
-function checkPath(url: URL, path: string, example: string): void {
-  if (url.username !== '' || url.password !== '') throw invalid('must not contain a username or password', example, { id: 'gateway.invalid.baseUrlCredentials', message: 'The base URL must not contain a username or password. For example {example}.', values: { example } });
-  if (url.search !== '' || url.hash !== '') throw invalid('must not contain a query string or fragment', example, { id: 'gateway.invalid.baseUrlQuery', message: 'The base URL must not contain a query string or fragment. For example {example}.', values: { example } });
+/** The shape rules after the scheme and host: no credentials, query or fragment, and a path that is a base. Answers the base. */
+function checkedBase(url: URL, example: string): string {
+  const path = trimSlashes(url.pathname);
+  if (hasCredentials(url)) throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlCredentials', message: 'The base URL must not contain a username or password. For example {example}.', values: { example } });
+  if (url.search !== '' || url.hash !== '') throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlQuery', message: 'The base URL must not contain a query string or fragment. For example {example}.', values: { example } });
   if (ENDPOINT_SUFFIX.test(path)) {
-    throw invalid('is a full endpoint path. Enter the base only, usually ending in /v1', example, { id: 'gateway.invalid.baseUrlFullPath', message: 'The base URL is a full endpoint path. Enter the base only, usually ending in /v1. For example {example}.', values: { example } });
+    throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlFullPath', message: 'The base URL is a full endpoint path. Enter the base only, usually ending in /v1. For example {example}.', values: { example } });
   }
   if (path !== '' && !path.split('/').some((segment) => VERSION_SEGMENT.test(segment))) {
-    throw invalid('must be pathless or carry a version, such as /v1', example, { id: 'gateway.invalid.baseUrlPathless', message: 'The base URL must be pathless or carry a version, such as /v1. For example {example}.', values: { example } });
+    throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlPathless', message: 'The base URL must be pathless or carry a version, such as /v1. For example {example}.', values: { example } });
   }
+  return `${url.origin}${path}`;
 }
 
 /**
@@ -98,10 +83,9 @@ function checkPath(url: URL, path: string, example: string): void {
  */
 export function normalizeBaseUrl(input: string): string {
   const example = 'https://api.openai.com/v1';
-  const { url, path } = parsePath(input, example);
-  if (url.protocol !== 'https:') throw invalid('must start with https://, so the key is never sent in plain text', example, { id: 'gateway.invalid.baseUrlHttps', message: 'The base URL must start with https://, so the key is never sent in plain text. For example {example}.', values: { example } });
-  checkPath(url, path, example);
-  return `${url.origin}${path}`;
+  const url = parseBase(input, example);
+  if (url.protocol !== 'https:') throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlHttps', message: 'The base URL must start with https://, so the key is never sent in plain text. For example {example}.', values: { example } });
+  return checkedBase(url, example);
 }
 
 /**
@@ -112,23 +96,19 @@ export function normalizeBaseUrl(input: string): string {
  */
 export function normalizeLocalBaseUrl(input: string): string {
   const example = 'http://127.0.0.1:11434/v1';
-  const { url, path } = parsePath(input, example);
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw invalid('must start with http:// or https://', example, { id: 'gateway.invalid.baseUrlHttp', message: 'The base URL must start with http:// or https://. For example {example}.', values: { example } });
-  if (url.username !== '' || url.password !== '') throw invalid('must not contain a username or password', example, { id: 'gateway.invalid.baseUrlCredentials', message: 'The base URL must not contain a username or password. For example {example}.', values: { example } });
+  const url = parseBase(input, example);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlHttp', message: 'The base URL must start with http:// or https://. For example {example}.', values: { example } });
+  // Checked here as well as in checkedBase, so a credential is named before the address that is not this computer.
+  if (hasCredentials(url)) throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlCredentials', message: 'The base URL must not contain a username or password. For example {example}.', values: { example } });
   if (!isLoopbackLiteral(url.hostname)) {
-    throw invalid(
-      'must point at this computer (127.0.0.1, localhost or [::1]): plain http is allowed only to this computer, so a key or manuscript is never sent unencrypted over a network. For another server, use the OpenAI-compatible endpoint with an https:// address',
-      example,
-      {
-        id: 'gateway.invalid.baseUrlLocal',
-        message:
-          'The base URL must point at this computer (127.0.0.1, localhost or [::1]): plain http is allowed only to this computer, so a key or manuscript is never sent unencrypted over a network. For another server, use the OpenAI-compatible endpoint with an https:// address. For example {example}.',
-        values: { example },
-      },
-    );
+    throw invalidField('baseUrl', {
+      id: 'gateway.invalid.baseUrlLocal',
+      message:
+        'The base URL must point at this computer (127.0.0.1, localhost or [::1]): plain http is allowed only to this computer, so a key or manuscript is never sent unencrypted over a network. For another server, use the OpenAI-compatible endpoint with an https:// address. For example {example}.',
+      values: { example },
+    });
   }
-  checkPath(url, path, example);
-  return `${url.origin}${path}`;
+  return checkedBase(url, example);
 }
 
 /** The origin the egress guard compares request URLs against. */
@@ -138,9 +118,5 @@ export function originOf(baseUrl: string): string {
 
 /** The host a user recognises, for messages. Never includes credentials. */
 export function hostOf(baseUrl: string): string {
-  try {
-    return new URL(baseUrl).host;
-  } catch {
-    return baseUrl;
-  }
+  return parseUrl(baseUrl)?.host ?? baseUrl;
 }

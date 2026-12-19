@@ -19,6 +19,7 @@ import { SCRIPT_LABEL_PATTERN } from '@caotang/bus';
 import { DEFAULT_CUE_VOCABULARY, NARRATION_LABEL } from '@caotang/script';
 
 import type { CaptionCue, CaptionsLoss, CaptionsRead } from './cues.js';
+import { LossTally } from './losses.js';
 
 /** What the episode builder changed that the caption file did not say. */
 export type EpisodeLossKind = 'speaker-renamed' | 'speaker-cue-word' | 'untimed-line' | 'text-bracket';
@@ -134,16 +135,6 @@ function wordsIn(text: string): number {
   return text.replace(/\([^()]*\)/g, ' ').split(/\s+/).filter((word) => word !== '').length;
 }
 
-/** Adds one loss of a kind, keeping the first sample. */
-function addLoss(held: Map<string, { count: number; sample?: string }>, kind: string, sample?: string): void {
-  const at = held.get(kind);
-  if (at === undefined) held.set(kind, sample === undefined ? { count: 1 } : { count: 1, sample });
-  else {
-    at.count += 1;
-    if (at.sample === undefined && sample !== undefined) at.sample = sample;
-  }
-}
-
 /** Builds the episode body from the cues, with the writer's three choices applied and everything they cost counted. */
 export function buildEpisode(read: CaptionsRead, options: EpisodeOptions = {}): BuiltEpisode {
   const merge = options.mergeSameSpeaker ?? true;
@@ -152,7 +143,7 @@ export function buildEpisode(read: CaptionsRead, options: EpisodeOptions = {}): 
   const named = (options.title ?? read.title ?? '').trim();
   const title = named === '' ? 'Captions' : named;
 
-  const held = new Map<string, { count: number; sample?: string }>();
+  const held = new LossTally<EpisodeLossKind>();
   const notesBefore = new Map<number, string[]>();
   for (const note of read.notes) {
     const at = notesBefore.get(note.beforeCue) ?? [];
@@ -173,10 +164,10 @@ export function buildEpisode(read: CaptionsRead, options: EpisodeOptions = {}): 
   read.cues.forEach((cue, index) => {
     const notes = notesBefore.get(index) ?? [];
     const { label, loss } = speakerLabel(cue.speaker);
-    if (loss !== undefined) addLoss(held, loss.kind, loss.sample);
-    if (TRAILING_TIMING.test(cue.text)) addLoss(held, 'text-bracket', cue.text.slice(-24));
+    if (loss !== undefined) held.add(loss.kind, loss.sample);
+    if (TRAILING_TIMING.test(cue.text)) held.add('text-bracket', cue.text.slice(-24));
     const span = rounded(cue.endSec - cue.startSec);
-    if (span <= 0) addLoss(held, 'untimed-line', `${clock(cue.startSec)} ${cue.text.slice(0, 40)}`);
+    if (span <= 0) held.add('untimed-line', `${clock(cue.startSec)} ${cue.text.slice(0, 40)}`);
 
     const gap = previousEnd === null ? 0 : rounded(cue.startSec - previousEnd);
     const breaks = current !== null && gapAt > 0 && gap >= gapAt;
@@ -256,7 +247,7 @@ export function buildEpisode(read: CaptionsRead, options: EpisodeOptions = {}): 
     out.push({ title: heading, startSec: segment.startSec, lines, notes: segment.notes });
   });
 
-  const own: ImportCaptionsLoss[] = [...held.entries()].map(([kind, value]) => ({ kind: kind as EpisodeLossKind, count: value.count, ...(value.sample === undefined ? {} : { sample: value.sample }) }));
+  const own: ImportCaptionsLoss[] = held.list();
   return {
     title,
     body: `${body.join('\n').trimEnd()}\n`,

@@ -1,21 +1,16 @@
 import { expect } from '@playwright/test';
 import { test } from './test.js';
-import { chooseInterfaceLanguage } from './support.js';
+import { storageKept } from './modern-support.js';
+import { chooseInterfaceLanguage, openSettings } from './support.js';
 import { installSaveRefusals, refuseSave } from './save-channel-fixture.js';
 
 test('the German storage warning leaves the empty editor heading readable at 390 px', { tag: '@modern' }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 812 });
   await installSaveRefusals(page);
-  await page.addInitScript(() => {
-    localStorage.setItem('caotang.interface', 'modern');
-    const storage = Object.getPrototypeOf(navigator.storage) as Record<string, unknown>;
-    storage['persisted'] = async () => false;
-    storage['persist'] = async () => false;
-  });
+  await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
+  await storageKept(page, false);
   await page.goto('/');
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
+  const settings = await openSettings(page, { via: 'testid', tab: 'appearance' });
   await chooseInterfaceLanguage(page, settings, 'de');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await settings.getByRole('button', { name: 'Schließen', exact: true }).click();

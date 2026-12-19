@@ -1,4 +1,5 @@
 import { assertNever, type MachineTable } from '@caotang/machine';
+import { defined } from '../util.js';
 
 interface Restoration { readonly at: number; readonly fromStep?: number }
 export type TurnMarker = { readonly kind: 'live' }
@@ -26,7 +27,7 @@ export function stepTurnMarker(state: TurnMarker, event: TurnMarkerEvent): TurnM
   if (state.kind === 'rewound') return state;
   switch (event.type) {
     case 'restore':
-      return { kind: 'restored', at: event.at, ...(event.fromStep === undefined ? {} : { fromStep: event.fromStep }) };
+      return { kind: 'restored', at: event.at, ...defined({ fromStep: event.fromStep }) };
     case 'rewind':
       return { kind: 'rewound', ...(state.kind === 'restored' ? { restored: { at: state.at, ...(state.fromStep === undefined ? {} : { fromStep: state.fromStep }) } } : {}) };
     default:
@@ -37,5 +38,5 @@ export function stepTurnMarker(state: TurnMarker, event: TurnMarkerEvent): TurnM
 export function turnMarkerFields(state: TurnMarker): { readonly rewound: boolean; readonly restoredAt?: number; readonly restoredFromStep?: number } {
   const restored = state.kind === 'restored' ? state : state.kind === 'rewound' ? state.restored : undefined;
   return { rewound: state.kind === 'rewound', ...(restored === undefined ? {} : { restoredAt: restored.at,
-    ...(restored.fromStep === undefined ? {} : { restoredFromStep: restored.fromStep }) }) };
+    ...defined({ restoredFromStep: restored.fromStep }) }) };
 }

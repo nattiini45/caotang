@@ -16,6 +16,7 @@
 import { Component, Suspense, createElement, lazy, useState, type ComponentType, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
+import { messageOf } from '@caotang/ids';
 
 import { EmptyState } from './shared.js';
 import { PanelGlyph as Icon } from './panel-glyph.js';
@@ -24,7 +25,7 @@ import { panelState } from '../app/panel-state.js';
 /** The import of a view's code failed. The view's own errors are not this. */
 export class ChunkLoadError extends Error {
   constructor(cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause));
+    super(messageOf(cause));
     this.name = 'ChunkLoadError';
   }
 }
@@ -49,6 +50,22 @@ export function lazyView<C extends ComponentType<never>>(load: () => Promise<{ r
     return createElement(View, props);
   };
   return LazyView as unknown as C;
+}
+
+/**
+ * {@link lazyView} for a named export. With `ready`, the view also waits for its own catalogue (i18n.md §3.3), so it never draws in
+ * English first and then in the writer's language.
+ */
+export function lazyNamed<M extends Record<K, ComponentType<never>>, K extends keyof M>(
+  load: () => Promise<M>,
+  name: K,
+  ready?: (module: M) => Promise<unknown>,
+): M[K] {
+  return lazyView(async () => {
+    const module = await load();
+    if (ready !== undefined) await ready(module);
+    return { default: module[name] };
+  });
 }
 
 export interface LazyBoundaryProps {
@@ -149,7 +166,8 @@ function LoadingLine({ label, variant }: { readonly label: string; readonly vari
   );
 }
 
-function reloadPage(): void {
+/** Reloads the page, the one answer a failed chunk load cannot still want from the running tab. */
+export function reloadPage(): void {
   window.location.reload();
 }
 

@@ -16,16 +16,18 @@
  */
 
 import { ok, type CommandError, type Result } from './result.js';
-import type { CommandDescriptor, ValidationNode, ValidationSnapshot } from './command.js';
+import type { ValidationNode, ValidationSnapshot } from './command.js';
 import {
+  codePoints,
+  defineCommand,
   findNode,
   invalid,
   invalidError,
   isRecord,
   limitExceededError,
-  requireDeclaredParams,
   unknownTerm,
 } from './params.js';
+import { CROCKFORD } from './rule-shape.js';
 
 /** The two roots a saved filter may be scoped to (binder-filters §2). */
 export type FurnitureRoot = 'manuscript' | 'research';
@@ -138,7 +140,6 @@ export const MONTHLY_RESET_MAX = 28;
  * (`packages/furniture/src/save.ts`), so a change to the family is two edits
  * rather than one, and this comment is what says so.
  */
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const FILTER_ID = new RegExp(`^q_[${CROCKFORD}]{10}$`);
 const GOAL_ID = new RegExp(`^g_[${CROCKFORD}]{10}$`);
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -150,10 +151,6 @@ export function isRealDay(value: string): boolean {
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
   const at = new Date(Date.UTC(year, month - 1, day));
   return at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day;
-}
-
-function codePoints(text: string): number {
-  return [...text].length;
 }
 
 /**
@@ -491,61 +488,57 @@ function isGoalTarget(node: ValidationNode): boolean {
  * The four descriptors
  * ------------------------------------------------------------------ */
 
-export const binderSaveFilter: CommandDescriptor<BinderSaveFilterParams> = {
+export const binderSaveFilter = defineCommand<BinderSaveFilterParams>('binder.saveFilter', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('binder.saveFilter', params);
-    if (!p.ok) return p;
-    const filter = readFilter(p.value['filter'], snapshot);
+  params: ['filter'],
+  validate: (p, snapshot) => {
+    const filter = readFilter(p['filter'], snapshot);
     if (!filter.ok) return filter;
     return ok({ filter: filter.value });
   },
-};
+});
 
-export const binderDeleteFilter: CommandDescriptor<BinderDeleteFilterParams> = {
+export const binderDeleteFilter = defineCommand<BinderDeleteFilterParams>('binder.deleteFilter', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params) => {
-    const p = requireDeclaredParams('binder.deleteFilter', params);
-    if (!p.ok) return p;
-    const filterId = p.value['filterId'];
+  params: ['filterId'],
+  validate: (p) => {
+    const filterId = p['filterId'];
     if (typeof filterId !== 'string' || filterId === '') {
       return invalid('params.filterId must name a saved filter', 'pass the id of a saved filter', 'filterId');
     }
     return ok({ filterId });
   },
-};
+});
 
-export const projectSaveGoal: CommandDescriptor<ProjectSaveGoalParams> = {
+export const projectSaveGoal = defineCommand<ProjectSaveGoalParams>('project.saveGoal', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('project.saveGoal', params);
-    if (!p.ok) return p;
-    const goal = readGoal(p.value['goal'], snapshot);
+  params: ['goal'],
+  validate: (p, snapshot) => {
+    const goal = readGoal(p['goal'], snapshot);
     if (!goal.ok) return goal;
     return ok({ goal: goal.value });
   },
-};
+});
 
-export const projectDeleteGoal: CommandDescriptor<ProjectDeleteGoalParams> = {
+export const projectDeleteGoal = defineCommand<ProjectDeleteGoalParams>('project.deleteGoal', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params) => {
-    const p = requireDeclaredParams('project.deleteGoal', params);
-    if (!p.ok) return p;
-    const goalId = p.value['goalId'];
+  params: ['goalId'],
+  validate: (p) => {
+    const goalId = p['goalId'];
     if (typeof goalId !== 'string' || goalId === '') {
       return invalid('params.goalId must name a goal', 'pass the id of a project goal', 'goalId');
     }
     return ok({ goalId });
   },
-};
+});
 
 /** The errors the store's applies raise for what only the whole list can show, in the bus's own shapes. */
 export const furnitureErrors = {

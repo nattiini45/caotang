@@ -1,29 +1,16 @@
 /**
  * Live interface-language switching ([i18n.md §3.1, §3.3, §8.3](docs/architecture/i18n.md), I4).
  *
- * **Load, activate, publish.** A switch resolves the stored setting (`'system'` or a catalogue tag) to
- * a tag, loads that catalogue, and only then activates it, records the tag for the formatter
- * decision, sets `<html lang dir>`, and finally publishes the preference to the settings store. A
- * catalogue that fails to load therefore leaves the active catalogue, the root attributes and the
- * stored preference exactly as they were; the picker shows the notice and nothing else changes.
- *
- * **Latest request wins.** Every switch takes a serial. A load that resolves after a newer switch has
- * started is discarded without activating; the newer request owns the screen and the stored value.
- *
- * **A persistence failure does not roll the screen back.** The activation already happened, so the
- * writer keeps the language they chose; the notice says the choice will not survive a reload. The
- * settings store applies a patch and announces it before it writes, and IndexedDB commits writes in
- * creation order, so the last switch's value is the one stored when switches overlap.
- *
- * **Nothing here writes to a project.** The preference is an app setting, beside the other settings in
- * `app-db`; the project bundle never carries it.
- *
- * The controller is injectable so a unit test can hold a load open and prove the ordering, the
- * rejection and the race without a browser.
+ * A switch resolves the stored setting (`'system'` or a catalogue tag), loads that catalogue, and only then activates it, records
+ * the tag for the formatter decision, sets `<html lang dir>` and publishes the preference, so a failed load changes nothing. The
+ * latest request wins. A failed write keeps the activated language: the settings store announces a patch before it writes and
+ * IndexedDB commits in creation order, so the last switch's value is the one stored when switches overlap. The preference is an
+ * app setting, never part of a project.
  */
 import { i18n, type Messages } from '@lingui/core';
 import { t } from '@lingui/core/macro';
 import { directionOf, resolveUiLocale } from '@caotang/i18n';
+import { messageOf } from '@caotang/ids';
 
 import { catalogueTags, sameLanguageSetting } from './catalogues.js';
 import { setUiLocaleTag, systemLanguages } from './format-locale.js';
@@ -91,15 +78,9 @@ export function createLanguageController(options: LanguageControllerOptions): La
     const request = ++serial;
 
     let tag: string;
-    try {
-      tag = options.resolve(next);
-    } catch {
-      if (request !== serial) return { status: 'superseded' };
-      return { status: 'failed', message: options.messages.loadFailed() };
-    }
-
     let messages: Messages;
     try {
+      tag = options.resolve(next);
       messages = await options.load(tag);
     } catch {
       if (request !== serial) return { status: 'superseded' };
@@ -120,7 +101,7 @@ export function createLanguageController(options: LanguageControllerOptions): La
       try {
         failure = await persist(next);
       } catch (error) {
-        failure = error instanceof Error ? error.message : String(error);
+        failure = messageOf(error);
       }
       // A later switch owns the status line now; this one must not overwrite its message.
       if (request !== serial) return { status: 'superseded' };

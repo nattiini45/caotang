@@ -133,19 +133,13 @@ const ALLOWED_TOOLS_NOTICE: MessageDescriptor = msg`While loaded, this skill lim
 const OTHER_FILES_NOTICE: MessageDescriptor = msg`After loading this skill, the agent can read text files under references/ and assets/. Scripts are never run.`;
 
 /** The scripts notice, in the current interface language. */
-export function scriptsNotice(): string {
-  return i18n._(SCRIPTS_NOTICE);
-}
+export const scriptsNotice = (): string => i18n._(SCRIPTS_NOTICE);
 
 /** The allowed-tools notice, in the current interface language. */
-export function allowedToolsNotice(): string {
-  return i18n._(ALLOWED_TOOLS_NOTICE);
-}
+export const allowedToolsNotice = (): string => i18n._(ALLOWED_TOOLS_NOTICE);
 
 /** The other-files notice, in the current interface language. */
-export function otherFilesNotice(): string {
-  return i18n._(OTHER_FILES_NOTICE);
-}
+export const otherFilesNotice = (): string => i18n._(OTHER_FILES_NOTICE);
 
 /** Everything a writer must read before the agent is told of the skill: every file, as it is, in plain text. */
 export function reviewCardOf(skill: Skill): ReviewCard {
@@ -297,16 +291,11 @@ export function findCandidates(offered: readonly OfferedFile[], fallback: string
     }
     candidates.push({ folder, files });
   }
-  if (candidates.length + refused.length > SKILL_LIMITS.maxSkills) {
-    const kept = candidates.slice(0, SKILL_LIMITS.maxSkills);
-    const max = SKILL_LIMITS.maxSkills;
-    return {
-      candidates: kept,
-      refused: [...refused, { folder: '', text: t`Only ${{ max }} skills can be taken at once; the rest were left out.` }],
-      ignored: usable.length - used.size,
-    };
-  }
-  return { candidates, refused, ignored: usable.length - used.size };
+  const ignored = usable.length - used.size;
+  const max = SKILL_LIMITS.maxSkills;
+  if (candidates.length + refused.length <= max) return { candidates, refused, ignored };
+  const over = { folder: '', text: t`Only ${{ max }} skills can be taken at once; the rest were left out.` };
+  return { candidates: candidates.slice(0, max), refused: [...refused, over], ignored };
 }
 
 /** The line a finished import says: how many skills came in, and why any did not. */

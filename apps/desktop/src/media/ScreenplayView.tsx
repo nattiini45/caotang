@@ -5,34 +5,33 @@
  * the editor uses (editor-engine §9), so an edit here is an ordinary `doc.write`.
  */
 
-import { formatterLocale } from '../i18n/format-locale.js';
 import { accessibleText } from '../i18n/accessible-text.js';
-import { isolate, listFormat } from '@caotang/i18n';
+import { isolate } from '@caotang/i18n';
 import { plural, select, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 
-import { getBody, getRevision, type TreeNode } from '@caotang/store';
+import type { TreeNode } from '@caotang/store';
 
 import { isImeEnter, keyboardLayoutStore, printedKeyLabel, shortcutNames } from '../app/keymap.js';
 import type { ProjectSession } from '../app/session.js';
 import type { RevealRequest } from '../components/EditorPane.js';
-import { radioStep } from '../components/radio-keys.js';
 import { DocumentModes } from '../components/DocumentModes.js';
 import { Menu, useReport, useSession, type MenuAnchor } from '../components/shared.js';
-import { LINE_ELEMENT_TYPES, type LineConversion, type LineElementType, type LocatedElement } from './engines.js';
+import { LINE_ELEMENT_TYPES, type LineConversion, type LineElementType } from './engines.js';
 import { useCodexEntries } from './hooks.js';
-import { printedOf, saveLineOf, screenplayModelOf, sceneOffset, unwrittenFlushOf, type DialogueBlock, type ScreenplayUnit } from './screenplay-model.js';
-import { documentSaveState } from '../app/save-conflict.js';
-import { publishEditorReady } from '../app/editor-ready.js';
-import { deriveIntentOf, shotsFolderOf } from './storyboard-model.js';
-import { useStoreRebase } from '../components/use-store-rebase.js';
+import { screenplayModelOf, sceneOffset, unwrittenFlushOf } from './screenplay-model.js';
+import { SaveFooter, SegmentedRadio } from './MediaChrome.js';
+import { shotsFolderOf } from './storyboard-model.js';
+import { useMediaDocument } from './document-session.js';
 import { SourceField } from './SourceField.js';
 import { fountainSegments } from './source-decor.js';
 import { cueCompletion, cueNames, enterAfterCue, enterOnEmptyDialogue, type KeyEdit } from './screenplay-keys.js';
 import { OpenOnDesktop, useNarrow } from '../components/narrow.js';
 import { ScreenplayPreview } from './ScreenplayPreview.js';
+import { ScreenplaySide } from './screenplay/ScreenplaySide.js';
+import { TitlePage, UnitView, keyOf } from './screenplay/ScreenplayReading.js';
 import {
   SOURCE_ROUTES,
   chordAria,
@@ -109,22 +108,11 @@ export function ScreenplayView({ session, node, reveal = null, onRevealHandled =
   useSession(session);
   const keyboardLayout = useSyncExternalStore(keyboardLayoutStore.subscribe, keyboardLayoutStore.snapshot);
   const report = useReport();
-  // The cleanup below runs after the view is gone, so it calls the report it last saw, and the effect does not restart for it.
-  const reportRef = useRef(report);
-  useEffect(() => {
-    reportRef.current = report;
-  });
   const docId = node.id;
-  const viewRef = useRef<HTMLElement>(null);
-  const stored = getBody(session.state, docId);
-  const revision = getRevision(session.state, docId);
+  const { draft, setDraft, rebase, viewRef } = useMediaDocument({ session, docId, flushLineOf: unwrittenFlushOf });
   const [mode, setMode] = useState<Mode>('script');
   // Pages is the printed layout and the PDF's preview; a narrow window names it as a desktop view (ui-modules §1).
   const narrow = useNarrow();
-  const [draft, setDraft] = useState(stored);
-  // The body and revision this view last agreed with the store. The effect below tells its own write from a change made
-  // underneath it, the way the editor does (EditorPane).
-  const [opened] = useState(() => ({ body: stored, revision }));
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   // A browser may collapse a textarea's selection when it loses focus; keep the caret for the Element button's click and keyboard path.
   const lastSourceCaret = useRef<number | null>(null);
@@ -148,36 +136,8 @@ export function ScreenplayView({ session, node, reveal = null, onRevealHandled =
   const codex = useCodexEntries(session);
   const completions = useMemo(() => cueNames(model.cues, codex), [model.cues, codex]);
 
-  // Open the document on the session's autosave, at the revision the store holds, and flush it when the view goes. A flush
-  // that did not write is named on the status line, because nothing on screen is left to say so.
-  useEffect(() => {
-    session.autosave.open(docId, opened);
-    return () => {
-      void session.autosave.flush(docId).then((reports) => {
-        const line = unwrittenFlushOf(reports);
-        if (line !== null) reportRef.current({ text: line, tone: 'error' });
-      });
-    };
-  }, [session, docId, opened]);
-
-  // A store change that is not this view's own write is an undo, a restore or an agent apply. The view quiets its slot, then
-  // re-seeds it with `open` on the body and revision the store holds, so the next write is checked against the store's number. An
-  // undo is a write of its own, so it raises that number. The prose editor takes the same change in EditorPane (setContent, then
-  // setRevision).
-  const rebase = useStoreRebase({
-    session, docId, initial: opened,
-    apply: async (mark, current) => {
-      await session.autosave.flush(docId);
-      if (!current()) return false;
-      session.autosave.open(docId, mark);
-      setDraft(mark.body);
-    },
-    failed: (error) => report({ text: t`The text could not be brought up to date: ${{ reason: error instanceof Error ? error.message : String(error) }}`, tone: 'error' }),
-  });
-  useEffect(() => {
-    if (rebase.state !== 'loading' && viewRef.current !== null) publishEditorReady(viewRef.current);
-  }, [rebase.state]);
-
+  // A store change that is not this view's own write is taken by reopening its autosave slot at the stored mark
+  // (useMediaDocument), so the next write is checked against the store's number, as EditorPane does.
   const onSourceChange = (text: string): void => {
     setDraft(text);
     session.autosave.noteEdit(docId, text);
@@ -319,15 +279,6 @@ export function ScreenplayView({ session, node, reveal = null, onRevealHandled =
     onRevealHandled();
   }, [revealHere, mode, onRevealHandled]);
 
-  /** The arrow keys move the choice and the focus with it, as the centre switch does (the WAI-ARIA radio pattern). */
-  const onModeKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const next = radioStep(MODES, mode, event.key);
-    if (next === null) return;
-    event.preventDefault();
-    setMode(next);
-    event.currentTarget.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus();
-  };
-
   // The storyboard folder this scene's shots live in, when one exists (the derive action is offered only while it does not).
   const shotsFolder = shotsFolderOf(session.state, node);
 
@@ -347,23 +298,13 @@ export function ScreenplayView({ session, node, reveal = null, onRevealHandled =
             {t`${{ pages: pagesLabel(readout.pages) }} · about ${{ minutes: readout.minutes }} min`}
           </p>
           <DocumentModes>
-            <div role="radiogroup" aria-label={t`View of the scene`} className="segmented" onKeyDown={onModeKey}>
-              {MODES.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  role="radio"
-                  data-mode={item}
-                  aria-checked={mode === item}
-                  tabIndex={mode === item ? 0 : -1}
-                  title={MODE_LABEL[item]}
-                  className="segmented-item"
-                  onClick={() => setMode(item)}
-                >
-                  {MODE_NAME[item]}
-                </button>
-              ))}
-            </div>
+            <SegmentedRadio
+              kind="mode"
+              ariaLabel={t`View of the scene`}
+              value={mode}
+              onChange={setMode}
+              options={MODES.map((item) => ({ value: item, label: MODE_NAME[item], title: MODE_LABEL[item] }))}
+            />
           </DocumentModes>
         </div>
       </header>
@@ -444,94 +385,16 @@ export function ScreenplayView({ session, node, reveal = null, onRevealHandled =
           )}
         </div>
 
-        <aside className="sp-side" aria-label={t`Scene navigator and checks`}>
-          <dl className="sp-readout">
-            <div>
-              <dt><Trans>Pages</Trans></dt>
-              <dd>{readout.pages}</dd>
-            </div>
-            <div>
-              <dt><Trans>Scene headings</Trans></dt>
-              <dd>{readout.scenes}</dd>
-            </div>
-            <div>
-              <dt><Trans>Characters cued</Trans></dt>
-              <dd>{readout.characters}</dd>
-            </div>
-          </dl>
-
-          <section className="inspector-section">
-            <h3 className="field-label"><Trans>Scenes in this document</Trans></h3>
-            {model.scenes.length === 0 ? (
-              <p className="muted"><Trans>No scene heading yet. A heading starts with INT. or EXT.</Trans></p>
-            ) : (
-              <ol className="sp-scenes">
-                {model.scenes.map((scene) => (
-                  <li key={scene.index}>
-                    <button type="button" className="sp-scene-link" onClick={() => jumpToScene(scene.index)}>
-                      {scene.heading}
-                      {scene.sceneNumber === null ? null : <span className="sp-scene-number"> #{scene.sceneNumber}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-
-          <section className="inspector-section">
-            <h3 className="field-label"><Trans>Characters</Trans></h3>
-            {model.cues.length === 0 ? (
-              <p className="muted"><Trans>No character is cued yet.</Trans></p>
-            ) : (
-              <ul className="keyword-list" aria-label={t`Characters cued in this scene`}>
-                {model.cues.map((name) => (
-                  <li key={name} className="chip chip-label">
-                    {name}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {model.spellingGroups.map((group) => (
-              <p key={group.key} className="field-note">
-                {t`${{ names: listFormat(formatterLocale()).format(group.spellings.map((spelling) => `“${isolate(spelling)}”`)) }} are cued as one character. Use one spelling.`}
-              </p>
-            ))}
-          </section>
-
-          {/* The shots of this scene. Derive makes its storyboard folder, so it is offered only while the scene has none (storyboard.md §2.1). */}
-          {shotsFolder !== undefined ? (
-            <section className="inspector-section" aria-label={t`Shots of this scene`}>
-              <h3 className="field-label"><Trans>Shots</Trans></h3>
-              <p className="muted">{t`Its shots are in “${{ title: isolate(shotsFolder.title) }}”.`}</p>
-            </section>
-          ) : onAgentIntent === undefined ? null : (
-            <section className="inspector-section" aria-label={t`Shots of this scene`}>
-              <h3 className="field-label"><Trans>Shots</Trans></h3>
-              <p className="muted"><Trans>The agent can draft this scene’s shots from its script. They land in a new storyboard named for the scene.</Trans></p>
-              <button type="button" className="button" onClick={() => onAgentIntent(deriveIntentOf(node))}>
-                <Trans>Derive shots from this scene</Trans>
-              </button>
-            </section>
-          )}
-
-          {model.notices.length === 0 ? null : (
-            <section className="inspector-section">
-              <h3 className="field-label"><Trans>The reader kept these as written</Trans></h3>
-              <ul className="findings">
-                {model.notices.map((notice) => (
-                  <li key={notice}>{notice}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </aside>
+        <ScreenplaySide
+          model={model}
+          node={node}
+          shotsFolder={shotsFolder}
+          onAgentIntent={onAgentIntent}
+          onJumpToScene={jumpToScene}
+        />
       </div>
 
-      <footer className="editor-status" aria-label={t`Scene status`}>
-        <span className={`editor-save${documentSaveState(save) === 'conflict' ? ' load-banner' : ''}`} aria-live="polite" data-testid="document-save-state" data-state={documentSaveState(save)}>
-          {saveLineOf(save)}
-        </span>
-      </footer>
+      <SaveFooter label={t`Scene status`} save={save} />
     </section>
   );
 }
@@ -562,70 +425,4 @@ function caretTop(field: HTMLTextAreaElement, at: number): number | null {
 
 function pagesLabel(pages: number): string {
   return plural(pages, { one: '# page', other: '# pages' });
-}
-
-function keyOf(unit: ScreenplayUnit): string {
-  if (unit.kind === 'element') return `e${unit.element.range.from}`;
-  if (unit.kind === 'block') return `b${unit.block.cue.range.from}`;
-  return `d${unit.left.cue.range.from}`;
-}
-
-function TitlePage({ entries }: { readonly entries: Readonly<Record<string, string>> }): ReactNode {
-  return (
-    <header className="sp-title-page">
-      {Object.entries(entries).map(([key, value]) => (
-        <p key={key}>
-          <span className="sp-title-key">{key}</span> {value}
-        </p>
-      ))}
-    </header>
-  );
-}
-
-function UnitView({ unit }: { readonly unit: ScreenplayUnit }): ReactNode {
-  if (unit.kind === 'block') return <BlockView block={unit.block} />;
-  if (unit.kind === 'dual') {
-    return (
-      <div className="sp-dual">
-        <BlockView block={unit.left} />
-        <BlockView block={unit.right} />
-      </div>
-    );
-  }
-  return <ElementView element={unit.element} />;
-}
-
-function BlockView({ block }: { readonly block: DialogueBlock }): ReactNode {
-  return (
-    <div className="sp-block">
-      <p className="sp-character">{printedOf(block.cue)}</p>
-      {block.lines.map((line) => (
-        <LineView key={line.range.from} line={line} />
-      ))}
-    </div>
-  );
-}
-
-function LineView({ line }: { readonly line: LocatedElement }): ReactNode {
-  if (line.type === 'parenthetical') return <p className="sp-parenthetical">{printedOf(line)}</p>;
-  return <p className="sp-dialogue">{printedOf(line)}</p>;
-}
-
-/** One element that stands alone. Each type has its own class, so the styling is the classification (screenplay.md §3). */
-function ElementView({ element }: { readonly element: LocatedElement }): ReactNode {
-  useLingui();
-  switch (element.type) {
-    case 'scene_heading':
-      return <h3 className="sp-scene">{printedOf(element)}</h3>;
-    case 'transition':
-      return <p className="sp-transition">{printedOf(element)}</p>;
-    case 'centered':
-      return <p className="sp-centered">{printedOf(element)}</p>;
-    case 'page_break':
-      return <hr className="sp-break" aria-label={t`Page break`} />;
-    case 'section':
-      return <p className="sp-section">{printedOf(element)}</p>;
-    default:
-      return <p className="sp-action">{printedOf(element)}</p>;
-  }
 }

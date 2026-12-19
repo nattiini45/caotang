@@ -73,18 +73,18 @@ import type { MessageRef } from '@caotang/i18n';
 import type { CommandName } from './command.js';
 
 /**
- * §8's `affected` element: the node id, and the **human title**, which is the
- * field the spec insists on (*"human titles, not bare ids"*). A store-side apply
- * resolves the title with the same rule `commands.ts` documents as *"§8's
- * `affected` rule"*.
- */
-/**
  * Where a dispatch came from (command-bus §8). `'native'` is the in-process UI and
  * agent; `'mcp'` is reserved for the v0.2 external client. The caller names it when
  * it calls `execute()`, and the row stamps it.
  */
 export type ActivitySource = 'native' | 'mcp';
 
+/**
+ * §8's `affected` element: the node id, and the **human title**, which is the
+ * field the spec insists on (*"human titles, not bare ids"*). A store-side apply
+ * resolves the title with the same rule `commands.ts` documents as *"§8's
+ * `affected` rule"*.
+ */
 export interface ActivityAffected {
   readonly nodeId: string;
   readonly title: string;

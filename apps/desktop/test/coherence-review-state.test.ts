@@ -4,17 +4,12 @@ import { emptyCoherenceFile, planReview, runReview, type ReviewRunResult } from 
 import { buildState, NOW } from '../../../packages/coherence/test/fixtures.js';
 import { CoherenceReviewSession, reviewMachine, type ReviewEvent, type ReviewState } from '../src/app/coherence-review-state.js';
 import { panelState } from '../src/app/panel-state.js';
+import { deferred } from './support/async.js';
 
 const state = buildState({ scenes: [{ id: 'n_SCENE00001', title: 'Scene', body: 'The ferry arrived.' }] });
 const file = emptyCoherenceFile();
 const plan = planReview(state, file, { scope: { mode: 'full' }, maxFindings: 10 });
 const outcome = { added: 2, notes: ['A provider stopped.'] };
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
-}
 
 describe('the session-owned findings review', () => {
   it('agrees with its table for every state and event, including both stop outcomes', () => {

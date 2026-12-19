@@ -1,29 +1,17 @@
 /**
- * Document file codec — [project-format.md §3](docs/architecture/project-format.md).
- *
- * A document file is front matter + blank line + body. The body is the
- * irreplaceable content (§4 severity tiering) and is treated as bytes: this
- * module does not normalise line endings, strip trailing whitespace, or add a
- * title heading. Those are editor/MD-dialect concerns (editor-engine.md §5, the
- * dialect contract), and doing them here would make the file disagree with
- * the in-memory state that §8's acceptance test diffs against.
+ * Document file codec — [project-format.md §3](docs/architecture/project-format.md): front matter, a blank line, the body.
+ * The body is the irreplaceable content and is never normalised here (no line endings, trailing whitespace or title
+ * heading), or the file would disagree with the in-memory state §8's acceptance test diffs against.
  */
 
-import {
-  formatFrontMatter,
-  parseFrontMatter,
-  FrontMatterError,
-  type DocumentFrontMatter,
-} from './frontmatter.js';
-import { composeFile, fenceLineEnding, readBody } from './file-body.js';
+import { formatFrontMatter, parseFrontMatter, FrontMatterError, type DocumentFrontMatter } from './frontmatter.js';
+import { composeFile, splitFrontMatter } from './file-body.js';
 
-export interface ParsedDocument {
+interface ParsedDocument {
   frontMatter: DocumentFrontMatter;
   /** Exactly what the author wrote, with no title heading and no trailing newline. */
   body: string;
 }
-
-const FENCE_RE = /^---[ \t]*\r?\n/;
 
 /**
  * Split a document file into its front matter and body.
@@ -33,32 +21,22 @@ const FENCE_RE = /^---[ \t]*\r?\n/;
  * before, one terminator after) is {@link readBody}'s, shared with the codex file.
  */
 export function parseDocumentFile(raw: string): ParsedDocument {
-  const opening = raw.match(FENCE_RE);
-  if (!opening) {
-    throw new FrontMatterError('document file does not start with a `---` front matter fence');
+  const split = splitFrontMatter(raw);
+  if ('missing' in split) {
+    throw new FrontMatterError(
+      split.missing === 'opening'
+        ? 'document file does not start with a `---` front matter fence'
+        : 'document file has no closing `---` front matter fence',
+    );
   }
-  const rest = raw.slice(opening[0].length);
-  const closing = /^---[ \t]*(?:\r?\n|$)/m;
-  const closingMatch = closing.exec(rest);
-  if (!closingMatch) {
-    throw new FrontMatterError('document file has no closing `---` front matter fence');
-  }
-
-  const yaml = rest.slice(0, closingMatch.index);
-  const body = readBody(rest.slice(closingMatch.index + closingMatch[0].length), fenceLineEnding(opening[0]));
-
-  return { frontMatter: parseFrontMatter(yaml), body };
-}
-
-export interface SerializeDocumentOptions {
-  /** Line ending for the fence block; the body is never touched. */
-  newline?: '\n' | '\r\n';
+  return { frontMatter: parseFrontMatter(split.yaml), body: split.body };
 }
 
 export function serializeDocumentFile(
   frontMatter: DocumentFrontMatter,
   body: string,
-  options: SerializeDocumentOptions = {},
+  /** Line ending for the fence block; the body is never touched. */
+  options: { readonly newline?: '\n' | '\r\n' } = {},
 ): string {
   const nl = options.newline ?? '\n';
   const block = formatFrontMatter(frontMatter).replace(/\n/g, nl);
@@ -66,4 +44,3 @@ export function serializeDocumentFile(
 }
 
 export { FrontMatterError };
-export type { DocumentFrontMatter };

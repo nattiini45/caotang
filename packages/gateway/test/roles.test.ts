@@ -6,61 +6,25 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import {
-  createGateway,
-  createKeyStore,
-  createManualClock,
-  createMemoryVaultPort,
-  createProfileStore,
-  EgressDeniedError,
-  ProfileError,
-} from '../src/index.js';
+import { EgressDeniedError, ProfileError } from '../src/index.js';
 import { createMockProvider, type MockProvider } from '../src/mock/index.js';
 import type { RoleResolver, TaskRole } from '../src/types.js';
-import {
-  addEndpoint,
-  collect,
-  finish,
-  microtaskSubtle,
-  ScriptedFetch,
-  sseResponse,
-  START,
-  userMessage,
-} from './helpers.js';
+import { addEndpoint, collect, harness, ScriptedFetch, userMessage, stopResponse } from './helpers.js';
 
 /**
  * A gateway over in-memory stores with a role resolver injected: the `harness()` kit plus the §6 option.
  * `ids` is a cell the resolver reads at request time, so a test can write the profile ids into it once the
  * profiles it created exist.
  */
-function roleHarness(
-  roles: RoleResolver,
-  net: ScriptedFetch = new ScriptedFetch(),
-  mock?: MockProvider,
-) {
-  const clock = createManualClock(START);
-  const keys = createKeyStore(createMemoryVaultPort(), { subtle: microtaskSubtle() });
-  const profiles = createProfileStore({ keys });
-  const gateway = createGateway({
-    profiles,
-    keys,
-    clock,
-    fetch: net.fn,
-    random: () => 0.5,
-    roles,
-    ...(mock === undefined ? {} : { mock }),
-  });
-  return { clock, keys, profiles, net, gateway };
+function roleHarness(roles: RoleResolver, net: ScriptedFetch = new ScriptedFetch(), mock?: MockProvider) {
+  return harness({ net, roles, ...(mock === undefined ? {} : { mock }) });
 }
 
 describe('complete() — task roles (provider-gateway §6)', () => {
   it('without a resolver a role is ledger data only: the named-or-active rule is unchanged', async () => {
-    const net = new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]']));
-    const clock = createManualClock(START);
-    const keys = createKeyStore(createMemoryVaultPort(), { subtle: microtaskSubtle() });
-    const profiles = createProfileStore({ keys });
-    const gateway = createGateway({ profiles, keys, clock, fetch: net.fn, random: () => 0.5 });
-    const h = { clock, keys, profiles, net, gateway };
+    const net = new ScriptedFetch().push(stopResponse);
+    const h = harness({ net });
+    const { gateway } = h;
     const active = await addEndpoint(h);
 
     const { error } = await collect(gateway.complete({ ...userMessage('hi'), role: 'drafting' }));
@@ -72,7 +36,7 @@ describe('complete() — task roles (provider-gateway §6)', () => {
 
   it('does not consult the resolver for a roleless request', async () => {
     const resolve = vi.fn(() => undefined);
-    const h = roleHarness({ resolve, allowed: () => [] }, new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])));
+    const h = roleHarness({ resolve, allowed: () => [] }, new ScriptedFetch().push(stopResponse));
     const active = await addEndpoint(h);
 
     const { error } = await collect(h.gateway.complete(userMessage('hi')));
@@ -85,7 +49,7 @@ describe('complete() — task roles (provider-gateway §6)', () => {
 
   it('routes a role to the profile its resolver names, on that profile’s origin with that profile’s key', async () => {
     const ids: { drafted?: string } = {};
-    const net = new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]']));
+    const net = new ScriptedFetch().push(stopResponse);
     const h = roleHarness(
       {
         resolve: (role: TaskRole) => (role === 'drafting' && ids.drafted !== undefined ? { profileId: ids.drafted } : undefined),
@@ -159,7 +123,7 @@ describe('complete() — task roles (provider-gateway §6)', () => {
 
   it('falls back to the named-or-active rule when the resolver has no answer, and fails as ever when none exists', async () => {
     const roles: RoleResolver = { resolve: () => undefined, allowed: () => [] };
-    const h = roleHarness(roles, new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])));
+    const h = roleHarness(roles, new ScriptedFetch().push(stopResponse));
     const active = await addEndpoint(h);
 
     // An unanswered role resolves to the active profile, as a roleless request does.
@@ -177,7 +141,7 @@ describe('complete() — task roles (provider-gateway §6)', () => {
 
   it('leaves an explicitly named profile alone: the resolver is not asked, and the role rides the ledger row', async () => {
     const resolve = vi.fn(() => undefined);
-    const h = roleHarness({ resolve, allowed: () => [] }, new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])));
+    const h = roleHarness({ resolve, allowed: () => [] }, new ScriptedFetch().push(stopResponse));
     await addEndpoint(h, { name: 'active', baseUrl: 'https://a.example/v1' });
     const named = await addEndpoint(h, { name: 'named', baseUrl: 'https://b.example/v1' });
 
@@ -255,8 +219,8 @@ describe('complete() — per-step routing inside a role (provider-gateway §6)',
   it('sends a step to the profile the role names for it, and the role’s own target with no step', async () => {
     const cells: { chat?: string; drafts?: string } = {};
     const net = new ScriptedFetch()
-      .push(() => sseResponse([finish('stop'), '[DONE]']))
-      .push(() => sseResponse([finish('stop'), '[DONE]']));
+      .push(stopResponse)
+      .push(stopResponse);
     const h = roleHarness(stepped(cells), net);
     await addEndpoint(h, { name: 'planner', baseUrl: 'https://a.example/v1' });
     const drafts = await addEndpoint(h, { name: 'drafts', baseUrl: 'https://b.example/v1', apiKey: 'sk-b-key-000000000000' });
@@ -274,7 +238,7 @@ describe('complete() — per-step routing inside a role (provider-gateway §6)',
 
   it('resolves the role’s own target for a step it names none for', async () => {
     const cells: { chat?: string; drafts?: string } = {};
-    const net = new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]']));
+    const net = new ScriptedFetch().push(stopResponse);
     const h = roleHarness(stepped(cells), net);
     const chat = await addEndpoint(h, { name: 'planner', baseUrl: 'https://a.example/v1' });
     cells.chat = chat.id;

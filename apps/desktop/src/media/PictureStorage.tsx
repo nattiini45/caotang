@@ -10,6 +10,7 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useEffect, useState, type ReactNode } from 'react';
+import { messageOf } from '@caotang/ids';
 import type { RelinkPair, SweepCandidate } from '@caotang/store';
 
 import type { ProjectSession } from '../app/session.js';
@@ -45,8 +46,7 @@ export async function beginSweep(session: Pick<ProjectSession, 'previewPictureSw
   try {
     offer = sweepOfferOf(await session.previewPictureSweep());
   } catch (failure) {
-    const reason = failure instanceof Error ? failure.message : String(failure);
-    report({ text: t`The unused files could not be listed, so none was removed: ${{ reason }}`, tone: 'error' });
+    report({ text: t`The unused files could not be listed, so none was removed: ${{ reason: messageOf(failure) }}`, tone: 'error' });
     return null;
   }
   if (offer.kind === 'ready') return offer.candidates;
@@ -101,21 +101,30 @@ export async function confirmWorkingCopies(session: Pick<ProjectSession, 'storeW
  * Dialogs
  * ------------------------------------------------------------------ */
 
-/** The sweep's confirmation: the exact files, and the plain statement that removing them cannot be undone. */
-export function SweepConfirm({ candidates, onConfirm, onCancel }: { readonly candidates: readonly SweepCandidate[] | null; readonly onConfirm: () => void; readonly onCancel: () => void }): ReactNode {
-  const count = candidates?.length ?? 0;
+/** The files a sweep would remove, after the sentence that says why they can go. */
+function SweepFiles({ candidates, testId }: { readonly candidates: readonly SweepCandidate[]; readonly testId: string }): ReactNode {
   return (
-    <ConfirmDialog open={candidates !== null} title={sweepTitle(count)} confirmLabel={t`Remove the files`} onCancel={onCancel} onConfirm={onConfirm}>
+    <>
       <p>
         <Trans>No picture, placement or saved copy in this project names these files:</Trans>
       </p>
-      <ul className="pb-uses pb-sweep-list" aria-label={t`Files to remove`} data-testid="sweep-candidates">
-        {(candidates ?? []).map((candidate) => (
+      <ul className="pb-uses pb-sweep-list" aria-label={t`Files to remove`} data-testid={testId}>
+        {candidates.map((candidate) => (
           <li key={candidate.path} dir="auto">
             {candidate.file}
           </li>
         ))}
       </ul>
+    </>
+  );
+}
+
+/** The sweep's confirmation: the exact files, and the plain statement that removing them cannot be undone. */
+export function SweepConfirm({ candidates, onConfirm, onCancel }: { readonly candidates: readonly SweepCandidate[] | null; readonly onConfirm: () => void; readonly onCancel: () => void }): ReactNode {
+  const count = candidates?.length ?? 0;
+  return (
+    <ConfirmDialog open={candidates !== null} title={sweepTitle(count)} confirmLabel={t`Remove the files`} onCancel={onCancel} onConfirm={onConfirm}>
+      <SweepFiles candidates={candidates ?? []} testId="sweep-candidates" />
       <p>
         <Trans>Removing them cannot be undone. A file that still belongs to a picture is never removed; delete the picture first, then sweep.</Trans>
       </p>
@@ -146,16 +155,7 @@ export function ExportSweepOffer({
       ]}
       onCancel={onCancel}
     >
-      <p>
-        <Trans>No picture, placement or saved copy in this project names these files:</Trans>
-      </p>
-      <ul className="pb-uses pb-sweep-list" aria-label={t`Files to remove`} data-testid="export-sweep-candidates">
-        {(candidates ?? []).map((candidate) => (
-          <li key={candidate.path} dir="auto">
-            {candidate.file}
-          </li>
-        ))}
-      </ul>
+      <SweepFiles candidates={candidates ?? []} testId="export-sweep-candidates" />
       <p>
         <Trans>Removing them cannot be undone. A file that still belongs to a picture is never removed. You can export without removing them.</Trans>
       </p>

@@ -5,7 +5,7 @@
  * Nothing here applies anything. A change is one of the `asset.*` commands, dispatched by the view that asked for it.
  */
 
-import { collectUses, deletionBlockers, linksToAsset, nodeIdOfTarget, type AssetLink, type AssetSourceKind, type PictureUse, type ReadAssetLink, type ReadAssetRecord } from '@caotang/pictures';
+import { collectUses, linksToAsset, nodeIdOfTarget, type AssetLink, type AssetSourceKind, type AssetTarget, type PictureUse, type ReadAssetLink, type ReadAssetRecord } from '@caotang/pictures';
 import { picturesUsesSnapshot } from '@caotang/bus';
 import { foldText } from '@caotang/furniture';
 import { numberFormat } from '@caotang/i18n';
@@ -36,15 +36,13 @@ export interface PictureFocusRequest {
 
 type AnyLink = AssetLink | ReadAssetLink;
 
+/** The first of the texts that is not blank once trimmed, trimmed. */
+const firstText = (...texts: readonly (string | undefined)[]): string | undefined =>
+  texts.map((text) => text?.trim()).find((text) => text !== undefined && text !== '');
+
 /** The name a picture goes by: its caption, else its alt text, else the name of the file it came from, else its own file. */
 export function pictureLabelOf(record: Pick<ReadAssetRecord, 'caption' | 'alt' | 'file'> & { readonly source?: { readonly label?: string } }): string {
-  const caption = record.caption?.trim();
-  if (caption !== undefined && caption !== '') return caption;
-  const alt = record.alt?.trim();
-  if (alt !== undefined && alt !== '') return alt;
-  const origin = record.source?.label?.trim();
-  if (origin !== undefined && origin !== '') return origin;
-  return record.file;
+  return firstText(record.caption, record.alt, record.source?.label) ?? record.file;
 }
 
 /** The label a picker's option shows: the registry's caption when the picture has a record, else the file name the listing found. */
@@ -55,28 +53,19 @@ export function pickerLabelOf(state: Pick<ProjectState, 'manifest'>, assetId: st
 
 /** The alt text a picture is shown with: empty when the writer marked it decorative, else its alt, else its caption. */
 export function altOf(record: Pick<ReadAssetRecord, 'caption' | 'alt' | 'decorative'>): string {
-  if (record.decorative === true) return '';
-  const alt = record.alt?.trim();
-  if (alt !== undefined && alt !== '') return alt;
-  return record.caption?.trim() ?? '';
+  return record.decorative === true ? '' : (firstText(record.alt, record.caption) ?? '');
 }
 
-/** Where a picture came from, as a short phrase. */
+/** Where a picture came from, as a short phrase; a kind this version does not know is shown as it is stored. */
 export function sourceLabelOf(kind: AssetSourceKind): string {
-  switch (kind) {
-    case 'import':
-      return t`Imported`;
-    case 'paste':
-      return t`Pasted`;
-    case 'mcp':
-      return t`From a tool`;
-    case 'scan':
-      return t`Scanned`;
-    case 'agent':
-      return t`From the agent`;
-    default:
-      return kind;
-  }
+  const labels = new Map<string, string>([
+    ['import', t`Imported`],
+    ['paste', t`Pasted`],
+    ['mcp', t`From a tool`],
+    ['scan', t`Scanned`],
+    ['agent', t`From the agent`],
+  ]);
+  return labels.get(kind) ?? kind;
 }
 
 export interface PictureEntry {
@@ -121,11 +110,6 @@ export function entriesOf(state: ProjectState, present: ReadonlySet<string> | nu
   });
 }
 
-/** The uses that stop the picture being deleted, in the words `asset.delete` refuses with. */
-export function blockersOf(entry: PictureEntry): PictureUse[] {
-  return deletionBlockers(entry.uses);
-}
-
 /* ------------------------------------------------------------------ *
  * Filters
  * ------------------------------------------------------------------ */
@@ -158,6 +142,21 @@ export function canAttachToParagraph(
   node: { readonly id: string; readonly type: string },
 ): boolean {
   return caret !== null && caret.docId === node.id && node.type === 'document' && caret.from !== caret.to && !caret.dirty;
+}
+
+/**
+ * The filters the board applies: the ones set, or none when one names a choice the project no longer has (the last picture with that
+ * tag was untagged), which would hide everything with no way to see why.
+ */
+export function liveFilters(wanted: BoardFilters, choices: FilterChoices): BoardFilters {
+  const { tag, source, target, transcribed, text } = wanted;
+  const stale =
+    (tag !== null && !choices.tags.includes(tag)) ||
+    (source !== null && !choices.sources.includes(source)) ||
+    (target === 'project' && !choices.project) ||
+    (target !== null && target !== 'project' && !choices.targets.some((choice) => choice.id === target)) ||
+    ((transcribed || text !== '') && !choices.transcriptions);
+  return stale ? NO_FILTERS : wanted;
 }
 
 export function filtersActive(filters: BoardFilters): boolean {
@@ -231,6 +230,9 @@ export interface NodeChoice {
   readonly title: string;
   readonly depth: number;
 }
+
+/** The target a place-on choice names: `'project'`, or a binder item's id. */
+export const placeTargetOf = (choice: string): AssetTarget => (choice === 'project' ? { kind: 'project' } : { kind: 'node', nodeId: choice });
 
 /** The binder items a picture can be placed on, in binder order, with their depth under the sections. The hidden root is not one. */
 export function nodeChoicesOf(state: ProjectState): NodeChoice[] {

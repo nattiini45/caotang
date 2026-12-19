@@ -7,19 +7,10 @@ import { describe, expect, it } from 'vitest';
 
 import { COMMAND_REGISTRY, type CommandError, type Result } from '../src/index.js';
 import { CODEX_ENTRY, makeSnapshot } from './fixtures.js';
+import { accepted, failuresOf } from './outcome.js';
 
 function validate(params: unknown): Result<unknown, CommandError> {
   return COMMAND_REGISTRY['codex.upsert'].descriptor.validate(params, makeSnapshot());
-}
-
-function accepted(result: Result<unknown, CommandError>): Record<string, unknown>[] {
-  if (!result.ok) throw new Error(`expected an acceptance, got ${JSON.stringify(result.error)}`);
-  return (result.value as { entries: Record<string, unknown>[] }).entries;
-}
-
-function failuresOf(result: Result<unknown, CommandError>): { target: string; message: string; correctiveHint?: string }[] {
-  if (result.ok) throw new Error('expected a refusal, got an acceptance');
-  return (result.error.details?.['failures'] ?? []) as { target: string; message: string; correctiveHint?: string }[];
 }
 
 describe('codex.upsert citation', () => {

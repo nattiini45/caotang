@@ -1,16 +1,13 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { i18n } from '@lingui/core';
+import { describe, expect, it } from 'vitest';
 import { seededId } from '@caotang/ids';
 import { bodyHash, type AgentTask } from '@caotang/tasks';
 import type { TaskConsentDb, TaskConsentRow } from '../src/app/app-db.js';
 import { dropTaskConsentsOf, TaskConsents } from '../src/app/task-consents.js';
 import { asTaskRecord, type TaskRecord } from '../src/app/task-store.js';
-import { messages } from '../src/i18n/locales/en/messages.po';
+import { deferred } from './support/async.js';
+import { setupEnglish } from './support/i18n.js';
 
-beforeEach(() => {
-  i18n.load('en', messages);
-  i18n.activate('en');
-});
+setupEnglish();
 
 const projectId = seededId('p', 1);
 const taskId = seededId('t', 1);
@@ -103,12 +100,11 @@ describe('task allowances kept on this machine', () => {
     const store = await TaskConsents.open(projectId, db);
     await store.grant(taskId, bodyHash(task), at);
     const remove = db.taskConsents.delete;
-    let release = (): void => undefined;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    db.taskConsents.delete = async (keys) => { await gate; await remove(keys); };
+    const gate = deferred();
+    db.taskConsents.delete = async (keys) => { await gate.promise; await remove(keys); };
     const revoking = store.revoke(taskId);
     expect(store.get(taskId)).toBeUndefined();
-    release();
+    gate.resolve();
     expect(await revoking).toBeNull();
     expect((await TaskConsents.open(projectId, db)).get(taskId)).toBeUndefined();
   });

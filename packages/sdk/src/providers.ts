@@ -30,12 +30,17 @@ export interface ProviderConfig {
   readonly role?: TaskRole;
 }
 
+/** The model and thinking level the caller named, as every request of the project carries them (absent ones left out). */
+export interface ModelChoice {
+  readonly model?: string;
+  readonly thinking?: ThinkingLevel;
+}
+
 export interface NodeProviders {
   readonly gateway: Gateway;
   readonly profile: ProfileView;
   readonly role: TaskRole;
-  readonly model?: string;
-  readonly thinking?: ThinkingLevel;
+  readonly choice: ModelChoice;
 }
 
 export interface NodeProvidersOptions {
@@ -63,8 +68,10 @@ export async function createNodeProviders(options: NodeProvidersOptions): Promis
           ...(apiKey === undefined || apiKey === '' ? {} : { apiKey }),
         });
   const role = config?.role ?? 'chat';
-  const model = config?.model;
-  const thinking = config?.thinking;
+  const choice: ModelChoice = {
+    ...(config?.model === undefined ? {} : { model: config.model }),
+    ...(config?.thinking === undefined ? {} : { thinking: config.thinking }),
+  };
 
   const gateway = createGateway({
     profiles,
@@ -73,9 +80,9 @@ export async function createNodeProviders(options: NodeProvidersOptions): Promis
     ...(config === undefined ? { mock: appMockProvider() } : {}),
     // Every role runs on the one profile: the caller named a single provider, so there is nothing to route.
     roles: {
-      resolve: () => ({ profileId: profile.id, ...(model === undefined ? {} : { model }), ...(thinking === undefined ? {} : { thinking }) }),
+      resolve: () => ({ profileId: profile.id, ...choice }),
       allowed: () => [profile.id],
     },
   });
-  return { gateway, profile, role, ...(model === undefined ? {} : { model }), ...(thinking === undefined ? {} : { thinking }) };
+  return { gateway, profile, role, choice };
 }

@@ -1,7 +1,8 @@
 /**
  * The import preview's reader host (issues #283 / #274 / #390): owns one `'self'` module Worker (reader.worker.ts) and runs the
  * readers in it, so a large file never blocks typing or scrolling on the main thread. The Worker is created on the first request
- * and bundled as its own lazy chunk, so the first load carries none of it.
+ * and bundled as its own lazy chunk, so the first load carries none of it. The lazy Worker, its per-request timeout, its Cancel and
+ * its error replies are `WorkerRpc`'s (`workers/worker-rpc.ts`); this class adds the input the Worker caches between reads.
  *
  * Every request has a hard timeout: a reader that hangs is terminated, not left running, and the next request starts a fresh
  * Worker. The dialog's Cancel (an `AbortSignal`) terminates it too. The input bytes are transferred once on `open`; `read` re-reads
@@ -15,6 +16,7 @@
 
 import { t } from '@lingui/core/macro';
 
+import { WorkerRpc } from '../workers/worker-rpc.js';
 import type { ReaderOpen, ReaderRead, ReaderReply, ReaderResult } from './reader-protocol.js';
 import { readerWorkerUrl } from './reader-worker-url.js';
 
@@ -34,16 +36,10 @@ export class ReaderHostError extends Error {
 /** A backstop beyond the readers' own deadlines (RTF reads under a 60 s limit of its own); a read past this is terminated. */
 const DEFAULT_TIMEOUT_MS = 120_000;
 
-interface Pending {
-  readonly resolve: (result: ReaderResult) => void;
-  readonly reject: (error: unknown) => void;
-  readonly timer: ReturnType<typeof setTimeout>;
-}
+const cancelled = (): ReaderHostError => new ReaderHostError('cancelled', t`The import was cancelled.`);
 
 export class ReaderHost {
-  private worker: Worker | null = null;
-  private nextId = 1;
-  private readonly pending = new Map<number, Pending>();
+  private readonly rpc: WorkerRpc<ReaderOpen | ReaderRead, unknown>;
   /** The last `open`, kept so a Worker started after a failure can be given the same input again. The bytes were cloned, so they are still here. */
   private input: ReaderOpen | null = null;
   /** Whether the live Worker holds that input. False until an `open` lands, and false again whenever the Worker goes. */
@@ -52,62 +48,25 @@ export class ReaderHost {
   private reopening: Promise<void> | null = null;
 
   /** `timeoutMs` is the hard per-request backstop; tests pass a short one. */
-  constructor(private readonly timeoutMs: number = DEFAULT_TIMEOUT_MS) {}
-
-  private ensure(): Worker {
-    if (this.worker !== null) return this.worker;
-    const worker = new Worker(readerWorkerUrl, { type: 'module' });
-    worker.onmessage = (event: MessageEvent<ReaderReply>) => {
-      const reply = event.data;
-      const entry = this.pending.get(reply.id);
-      if (entry === undefined) return;
-      this.pending.delete(reply.id);
-      clearTimeout(entry.timer);
-      if (reply.ok && reply.result !== undefined) entry.resolve(reply.result);
-      else entry.reject(new ReaderHostError('worker-error', reply.error ?? t`The import reader failed.`));
-    };
-    worker.onerror = (event: ErrorEvent) => {
-      this.failAll(new ReaderHostError('worker-error', event.message || t`The import reader failed to start.`));
-    };
-    this.worker = worker;
-    return worker;
+  constructor(timeoutMs: number = DEFAULT_TIMEOUT_MS) {
+    this.rpc = new WorkerRpc({
+      start: () => new Worker(readerWorkerUrl, { type: 'module' }),
+      broken: (event) => new ReaderHostError('worker-error', event?.message || t`The import reader failed to start.`),
+      cancelled,
+      timeout: { ms: timeoutMs, error: () => new ReaderHostError('timeout', t`Reading the file took too long.`) },
+      // A Worker terminated for any reason (a timeout, a cancel, a failure, a disposal) holds no input.
+      terminated: () => {
+        this.held = false;
+      },
+    });
   }
 
-  /** Rejects every waiting request and terminates the Worker, so a hung or cancelled read keeps nothing alive. */
-  private failAll(error: ReaderHostError): void {
-    for (const entry of this.pending.values()) {
-      clearTimeout(entry.timer);
-      entry.reject(error);
-    }
-    this.pending.clear();
-    this.worker?.terminate();
-    this.worker = null;
-    this.held = false;
-  }
-
-  private request(message: { readonly id: number } & (ReaderOpen | ReaderRead), transfer: Transferable[], signal?: AbortSignal): Promise<ReaderResult> {
-    const worker = this.ensure();
-    const id = (message as { id: number }).id;
-    return new Promise<ReaderResult>((resolve, reject) => {
-      const settle = (error: ReaderHostError): void => {
-        const entry = this.pending.get(id);
-        if (entry === undefined) return;
-        this.pending.delete(id);
-        clearTimeout(entry.timer);
-        entry.reject(error);
-        // A hung or cancelled read keeps nothing alive: the Worker goes, and any other waiting read is refused too.
-        this.failAll(error);
-      };
-      const timer = setTimeout(() => settle(new ReaderHostError('timeout', t`Reading the file took too long.`)), this.timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
-      if (signal !== undefined) {
-        if (signal.aborted) {
-          settle(new ReaderHostError('cancelled', t`The import was cancelled.`));
-          return;
-        }
-        signal.addEventListener('abort', () => settle(new ReaderHostError('cancelled', t`The import was cancelled.`)), { once: true });
-      }
-      worker.postMessage(message, transfer);
+  /** Posts one request and answers with the Worker's result; a refusal reply is the reader's own message. */
+  private send(req: ReaderOpen | ReaderRead, signal?: AbortSignal): Promise<ReaderResult> {
+    return this.rpc.call((id) => ({ ...req, id }), [], signal).then((reply) => {
+      const { ok, result, error } = reply as ReaderReply;
+      if (ok && result !== undefined) return result;
+      throw new ReaderHostError('worker-error', error ?? t`The import reader failed.`);
     });
   }
 
@@ -115,8 +74,7 @@ export class ReaderHost {
   open(req: ReaderOpen, signal?: AbortSignal): Promise<void> {
     this.input = req;
     this.held = false;
-    const id = this.nextId++;
-    return this.request({ ...req, id }, [], signal).then(() => {
+    return this.send(req, signal).then(() => {
       this.held = true;
     });
   }
@@ -133,8 +91,7 @@ export class ReaderHost {
       });
       await this.reopening;
     }
-    const id = this.nextId++;
-    return this.request({ ...req, id }, [], signal);
+    return this.send(req, signal);
   }
 
   /**
@@ -142,6 +99,6 @@ export class ReaderHost {
    * dev remount); a later request starts a fresh Worker, so a remounted preview reads again rather than staying cancelled.
    */
   dispose(): void {
-    this.failAll(new ReaderHostError('cancelled', t`The import was cancelled.`));
+    this.rpc.failAll(cancelled());
   }
 }

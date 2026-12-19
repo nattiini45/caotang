@@ -4,15 +4,7 @@
  * en-US, and the caller is told it fell back.
  */
 
-import {
-  SHIPPED_LOCALES,
-  lookupTerm,
-  readLocale,
-  resolveLocaleTag,
-  type Locale,
-  type ShippedLocale,
-  type Term,
-} from './locale.js';
+import { lookupTerm, readLocale, resolveLocaleTag, type Locale, type ShippedLocale, type Term } from './locale.js';
 import type { Refusal } from './refusal.js';
 
 /** The locale files the app ships, by tag, as text. H-11c fills these from the fetched assets. */
@@ -28,15 +20,10 @@ export interface LocaleSet {
   readonly refusals: readonly Refusal[];
 }
 
-function langOf(locale: Locale): string | undefined {
-  return locale.lang;
-}
-
 /** Whether an inline locale applies to `tag`: the same language, or a locale with no `xml:lang` at all. */
 function applies(locale: Locale, tag: string, exact: boolean): boolean {
-  const lang = langOf(locale);
-  if (lang === undefined || lang === '') return true;
-  const a = lang.toLowerCase();
+  if (locale.lang === undefined || locale.lang === '') return true;
+  const a = locale.lang.toLowerCase();
   const b = tag.toLowerCase();
   return exact ? a === b : a.split(/[-_]/)[0] === b.split(/[-_]/)[0];
 }
@@ -73,10 +60,3 @@ export function localeSetFor(tag: string | undefined, inline: readonly Locale[],
 export function termOf(set: LocaleSet, name: string, form = 'long'): Term | undefined {
   return lookupTerm(set.locales, name, form);
 }
-
-/** The style options the locales set (`cs:style-options`), nearest first. */
-export function styleOptionsOf(set: LocaleSet): Readonly<Record<string, string>>[] {
-  return set.locales.map((l) => l.options);
-}
-
-export { SHIPPED_LOCALES };

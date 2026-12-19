@@ -1,4 +1,5 @@
 import { addDocument, createEmptyManifest, createProjectState, type ProjectState } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 
 export const id = (index: number): string => `n_${String(index).padStart(10, '0')}`;
 export function project(bodies: readonly string[], language = 'en'): ProjectState {
@@ -10,5 +11,5 @@ export function project(bodies: readonly string[], language = 'en'): ProjectStat
 }
 
 export function entry(state: ProjectState): void {
-  state.manifest.codex = [{ id: 'c_SEARCH0001', name: 'Iona', aliases: ['The keeper'], type: 'character', description: 'The lighthouse keeper.', includePolicy: 'detected', caseSensitive: false, exclude: [], attachments: [], keywords: [], origin: 'manual', sources: [] }];
+  state.manifest.codex = [codexEntry({ id: 'c_SEARCH0001', name: 'Iona', aliases: ['The keeper'], description: 'The lighthouse keeper.' })];
 }

@@ -1,9 +1,13 @@
+import { canMove } from '@caotang/machine';
+
 import { clampRect, scaleRect, zoneRect } from './geometry.js';
+import { windowLifecycle, type WindowLifecycleEvent } from './lifecycle.js';
 import {
   EDITOR_CAP,
   THREE_COLUMN_MIN,
   minSize,
   windowId,
+  type DocTabs,
   type Layout,
   type NodeId,
   type PresetId,
@@ -13,6 +17,7 @@ import {
   type SurfaceKind,
   type WindowId,
   type WindowRecord,
+  type WindowState,
 } from './model.js';
 
 export type WindowAction =
@@ -45,165 +50,144 @@ export interface DesktopEnv {
 
 const CASCADE = 32;
 
+type Handler<A extends WindowAction> = (layout: Layout, action: A, env: DesktopEnv) => Layout;
+type ActionOn<K extends string> = Extract<WindowAction, Record<K, string>>;
+
+/**
+ * A handler for an action on one window. An unknown id changes nothing, and so does an action the window's display state
+ * does not take in the `windows.window` table (`accepts`): a minimised window cannot be moved, resized, snapped or minimised.
+ */
+function onWindow<A extends ActionOn<'id'>>(
+  fn: (layout: Layout, w: WindowRecord, action: A, desktop: Size) => Layout,
+  accepts?: WindowLifecycleEvent['type'],
+): Handler<A> {
+  return (layout, action, { desktop }) => {
+    const w = layout.windows.find((x) => x.id === action.id);
+    if (!w || (accepts !== undefined && !canMove(windowLifecycle.table, w.state, accepts))) return layout;
+    return fn(layout, w, action, desktop);
+  };
+}
+
+/** A handler for an action on an open tab: a node no window holds changes nothing. */
+function onTab<A extends ActionOn<'node'>>(fn: (layout: Layout, holder: WindowRecord & { doc: DocTabs }, action: A, env: DesktopEnv) => Layout): Handler<A> {
+  return (layout, action, env) => {
+    const holder = holderOf(layout, action.node);
+    return holder ? fn(layout, holder, action, env) : layout;
+  };
+}
+
+/** Leaves the window free: normal state, no zone, nothing to restore to, at `rect` clamped to the desktop. */
+function freeAt(layout: Layout, w: WindowRecord, rect: Rect, desktop: Size): Layout {
+  const patch = { state: 'normal', snap: undefined, restoreRect: undefined, minimisedFrom: undefined, rect: clampRect(rect, w.kind, desktop) } as const;
+  return raise(leavePreset(update(layout, w.id, patch)), w.id);
+}
+
+const HANDLERS: { readonly [T in WindowAction['type']]: Handler<Extract<WindowAction, { type: T }>> } = {
+  open: (layout, action, { desktop }) => {
+    const id = windowId(action.kind, action.key);
+    if (layout.windows.some((w) => w.id === id)) return bringUp(layout, id, desktop);
+    const record: WindowRecord = {
+      id,
+      kind: action.kind,
+      key: action.key,
+      rect: clampRect(action.rect ?? defaultRect(layout, action.kind, desktop), action.kind, desktop),
+      state: 'normal',
+      z: 0,
+    };
+    return raise({ ...layout, windows: [...layout.windows, record] }, id);
+  },
+  openDocument: (layout, action, { desktop }) => {
+    const holder = holderOf(layout, action.node);
+    if (holder) return showTabs(layout, holder.id, { ...holder.doc, active: action.node }, desktop);
+    const target = action.newWindow ? undefined : documentTarget(layout);
+    if (target?.doc) {
+      const tabs = [...target.doc.tabs];
+      tabs.splice(tabs.indexOf(target.doc.active) + 1, 0, action.node);
+      return showTabs(layout, target.id, { tabs, active: action.node }, desktop);
+    }
+    return addDocumentWindow(layout, [action.node], action.rect ?? defaultRect(layout, 'document', desktop), desktop);
+  },
+  activateTab: onTab((layout, holder, action, { desktop }) => showTabs(layout, holder.id, { ...holder.doc, active: action.node }, desktop)),
+  closeTab: onTab((layout, holder, action) => dropTab(layout, holder, action.node)),
+  moveTab: onTab((layout, holder, action) => {
+    const tabs = holder.doc.tabs.filter((n) => n !== action.node);
+    tabs.splice(Math.max(0, Math.min(action.index, tabs.length)), 0, action.node);
+    if (tabs.every((n, i) => n === holder.doc.tabs[i])) return layout;
+    return withTabs(layout, holder.id, { ...holder.doc, tabs });
+  }),
+  detachTab: onTab((layout, holder, action, env) => {
+    const rect = action.rect ?? { ...holder.rect, x: holder.rect.x + CASCADE, y: holder.rect.y + CASCADE };
+    if (holder.doc.tabs.length === 1) return reduceLayout(layout, { type: 'move', id: holder.id, x: rect.x, y: rect.y }, env);
+    return addDocumentWindow(dropTab(layout, holder, action.node), [action.node], rect, env.desktop);
+  }),
+  attachTab: onTab((layout, holder, action, { desktop }) => {
+    if (!layout.windows.find((w) => w.id === action.target)?.doc || holder.id === action.target) return layout;
+    const without = dropTab(layout, holder, action.node);
+    const tabs = [...without.windows.find((w) => w.id === action.target)!.doc!.tabs];
+    tabs.splice(Math.max(0, Math.min(action.index ?? tabs.length, tabs.length)), 0, action.node);
+    return showTabs(without, action.target, { tabs, active: action.node }, desktop);
+  }),
+  removeNodes: (layout, action) => {
+    const gone = new Set(action.nodes);
+    let next = layout;
+    for (const w of layout.windows) {
+      for (const node of w.doc?.tabs ?? []) {
+        if (gone.has(node)) next = dropTab(next, next.windows.find((x) => x.id === w.id)!, node);
+      }
+    }
+    return next;
+  },
+  focus: onWindow((layout, w, _action, desktop) => bringUp(layout, w.id, desktop)),
+  cycle: (layout, action) => {
+    const order = byZ(layout.windows.filter((w) => w.state !== 'minimised'));
+    if (order.length < 2) return layout;
+    const at = Math.max(0, order.findIndex((w) => w.id === layout.focused));
+    const next = order[(at + action.direction + order.length) % order.length]!;
+    const current = order[at]!;
+    const lowered = action.direction === 1 && current.id === layout.focused ? renormalise(update(layout, current.id, { z: 0 })) : layout;
+    return raise(lowered, next.id);
+  },
+  close: onWindow((layout, w) => refocus({ ...layout, windows: layout.windows.filter((x) => x.id !== w.id), preset: undefined })),
+  minimise: onWindow((layout, w) => refocus(update(layout, w.id, { state: 'minimised', minimisedFrom: w.state as Exclude<WindowState, 'minimised'> })), 'minimise'),
+  restore: onWindow((layout, w, _action, desktop) => {
+    if (w.state === 'minimised') return bringUp(layout, w.id, desktop);
+    if (w.state === 'normal') return raise(layout, w.id);
+    if (w.state === 'maximised' && w.snap) return raise(update(layout, w.id, { state: 'snapped', rect: zoneRect(w.snap, desktop) }), w.id);
+    return raise(
+      update(layout, w.id, { state: 'normal', snap: undefined, rect: clampRect(w.restoreRect ?? w.rect, w.kind, desktop), restoreRect: undefined }),
+      w.id,
+    );
+  }),
+  maximise: onWindow((layout, w, _action, desktop) =>
+    raise(
+      update(layout, w.id, {
+        state: 'maximised',
+        snap: w.state === 'snapped' || w.state === 'maximised' ? w.snap : undefined,
+        minimisedFrom: undefined,
+        rect: fullRect(desktop),
+        restoreRect: w.state === 'normal' ? w.rect : w.restoreRect,
+      }),
+      w.id,
+    ),
+  ),
+  toggleMaximise: onWindow((layout, w, _action, desktop) => reduceLayout(layout, { type: w.state === 'maximised' ? 'restore' : 'maximise', id: w.id }, { desktop })),
+  snap: onWindow((layout, w, action, desktop) => raise(leavePreset(snapWindow(layout, w, action.zone, desktop)), w.id), 'snap'),
+  move: onWindow((layout, w, action, desktop) => freeAt(layout, w, { ...(w.state === 'normal' ? w.rect : (w.restoreRect ?? w.rect)), x: action.x, y: action.y }, desktop), 'move'),
+  resize: onWindow((layout, w, action, desktop) => freeAt(layout, w, action.rect, desktop), 'move'),
+  alwaysOnTop: onWindow((layout, w, action) => {
+    if (w.kind !== 'agent' || Boolean(w.alwaysOnTop) === action.on) return layout;
+    return renormalise(update(layout, w.id, { alwaysOnTop: action.on || undefined }));
+  }),
+  preset: (layout, action, { desktop }) => applyPreset(layout, action.preset, desktop),
+  viewport: (layout, action, { desktop }) => fitToDesktop(layout, action.from, desktop),
+};
+
 /**
  * Applies one action. Pure: returns a new layout, or the identical input when the action changes nothing (an unknown id, a tab
  * that is not open), so callers can skip a save on `next === prev`.
  */
 export function reduceLayout(layout: Layout, action: WindowAction, env: DesktopEnv): Layout {
-  const { desktop } = env;
-  const find = (id: WindowId) => layout.windows.find((w) => w.id === id);
-  switch (action.type) {
-    case 'open': {
-      const id = windowId(action.kind, action.key);
-      if (find(id)) return raise(reviveIfMinimised(layout, id, desktop), id);
-      const record: WindowRecord = {
-        id,
-        kind: action.kind,
-        key: action.key,
-        rect: clampRect(action.rect ?? defaultRect(layout, action.kind, desktop), action.kind, desktop),
-        state: 'normal',
-        z: 0,
-      };
-      return raise({ ...layout, windows: [...layout.windows, record] }, id);
-    }
-    case 'openDocument': {
-      const holder = holderOf(layout, action.node);
-      if (holder) return raise(reviveIfMinimised(withTabs(layout, holder.id, { ...holder.doc!, active: action.node }), holder.id, desktop), holder.id);
-      const target = action.newWindow ? undefined : documentTarget(layout);
-      if (target) {
-        const tabs = [...target.doc!.tabs];
-        tabs.splice(tabs.indexOf(target.doc!.active) + 1, 0, action.node);
-        return raise(reviveIfMinimised(withTabs(layout, target.id, { tabs, active: action.node }), target.id, desktop), target.id);
-      }
-      return addDocumentWindow(layout, [action.node], action.rect ?? defaultRect(layout, 'document', desktop), desktop);
-    }
-    case 'activateTab': {
-      const holder = holderOf(layout, action.node);
-      if (!holder) return layout;
-      return raise(reviveIfMinimised(withTabs(layout, holder.id, { ...holder.doc!, active: action.node }), holder.id, desktop), holder.id);
-    }
-    case 'closeTab': {
-      const holder = holderOf(layout, action.node);
-      if (!holder) return layout;
-      return dropTab(layout, holder, action.node);
-    }
-    case 'moveTab': {
-      const holder = holderOf(layout, action.node);
-      if (!holder) return layout;
-      const tabs = holder.doc!.tabs.filter((n) => n !== action.node);
-      tabs.splice(Math.max(0, Math.min(action.index, tabs.length)), 0, action.node);
-      if (tabs.every((n, i) => n === holder.doc!.tabs[i])) return layout;
-      return withTabs(layout, holder.id, { ...holder.doc!, tabs });
-    }
-    case 'detachTab': {
-      const holder = holderOf(layout, action.node);
-      if (!holder) return layout;
-      const rect = action.rect ?? { ...holder.rect, x: holder.rect.x + CASCADE, y: holder.rect.y + CASCADE };
-      if (holder.doc!.tabs.length === 1) return reduceLayout(layout, { type: 'move', id: holder.id, x: rect.x, y: rect.y }, env);
-      return addDocumentWindow(dropTab(layout, holder, action.node), [action.node], rect, desktop);
-    }
-    case 'attachTab': {
-      const holder = holderOf(layout, action.node);
-      const target = find(action.target);
-      if (!holder || !target?.doc || holder.id === target.id) return layout;
-      const without = dropTab(layout, holder, action.node);
-      const current = without.windows.find((w) => w.id === target.id)!;
-      const tabs = [...current.doc!.tabs];
-      tabs.splice(Math.max(0, Math.min(action.index ?? tabs.length, tabs.length)), 0, action.node);
-      return raise(reviveIfMinimised(withTabs(without, target.id, { tabs, active: action.node }), target.id, desktop), target.id);
-    }
-    case 'removeNodes': {
-      const gone = new Set(action.nodes);
-      let next = layout;
-      for (const w of layout.windows) {
-        for (const node of w.doc?.tabs ?? []) {
-          if (gone.has(node)) next = dropTab(next, next.windows.find((x) => x.id === w.id)!, node);
-        }
-      }
-      return next;
-    }
-    case 'focus': {
-      const w = find(action.id);
-      if (!w) return layout;
-      return raise(reviveIfMinimised(layout, w.id, desktop), w.id);
-    }
-    case 'cycle': {
-      const order = byZ(layout.windows.filter((w) => w.state !== 'minimised'));
-      if (order.length < 2) return layout;
-      const at = Math.max(0, order.findIndex((w) => w.id === layout.focused));
-      const next = order[(at + action.direction + order.length) % order.length]!;
-      const current = order[at]!;
-      const lowered = action.direction === 1 && current.id === layout.focused ? renormalise(update(layout, current.id, { z: 0 })) : layout;
-      return raise(lowered, next.id);
-    }
-    case 'close': {
-      if (!find(action.id)) return layout;
-      const windows = layout.windows.filter((w) => w.id !== action.id);
-      return refocus({ ...layout, windows, preset: undefined });
-    }
-    case 'minimise': {
-      const w = find(action.id);
-      if (!w || w.state === 'minimised') return layout;
-      return refocus(update(layout, w.id, { state: 'minimised', minimisedFrom: w.state }));
-    }
-    case 'restore': {
-      const w = find(action.id);
-      if (!w) return layout;
-      if (w.state === 'minimised') return raise(reviveIfMinimised(layout, w.id, desktop), w.id);
-      if (w.state === 'normal') return raise(layout, w.id);
-      if (w.state === 'maximised' && w.snap) return raise(update(layout, w.id, { state: 'snapped', rect: zoneRect(w.snap, desktop) }), w.id);
-      return raise(
-        update(layout, w.id, { state: 'normal', snap: undefined, rect: clampRect(w.restoreRect ?? w.rect, w.kind, desktop), restoreRect: undefined }),
-        w.id,
-      );
-    }
-    case 'maximise': {
-      const w = find(action.id);
-      if (!w) return layout;
-      return raise(
-        update(layout, w.id, {
-          state: 'maximised',
-          snap: w.state === 'snapped' || w.state === 'maximised' ? w.snap : undefined,
-          minimisedFrom: undefined,
-          rect: { x: 0, y: 0, w: desktop.w, h: desktop.h },
-          restoreRect: w.state === 'normal' ? w.rect : w.restoreRect,
-        }),
-        w.id,
-      );
-    }
-    case 'toggleMaximise': {
-      const w = find(action.id);
-      if (!w) return layout;
-      return reduceLayout(layout, { type: w.state === 'maximised' ? 'restore' : 'maximise', id: w.id }, env);
-    }
-    case 'snap': {
-      const w = find(action.id);
-      if (!w || w.state === 'minimised') return layout;
-      return raise(leavePreset(snapWindow(layout, w, action.zone, desktop)), w.id);
-    }
-    case 'move': {
-      const w = find(action.id);
-      if (!w || w.state === 'minimised') return layout;
-      const base = w.state === 'normal' ? w.rect : (w.restoreRect ?? w.rect);
-      const rect = clampRect({ ...base, x: action.x, y: action.y }, w.kind, desktop);
-      return raise(leavePreset(update(layout, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, minimisedFrom: undefined, rect })), w.id);
-    }
-    case 'resize': {
-      const w = find(action.id);
-      if (!w || w.state === 'minimised') return layout;
-      const rect = clampRect(action.rect, w.kind, desktop);
-      return raise(leavePreset(update(layout, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, minimisedFrom: undefined, rect })), w.id);
-    }
-    case 'alwaysOnTop': {
-      const w = find(action.id);
-      if (!w || w.kind !== 'agent' || Boolean(w.alwaysOnTop) === action.on) return layout;
-      return renormalise(update(layout, w.id, { alwaysOnTop: action.on || undefined }));
-    }
-    case 'preset':
-      return applyPreset(layout, action.preset, desktop);
-    case 'viewport':
-      return fitToDesktop(layout, action.from, desktop);
-  }
+  return (HANDLERS[action.type] as Handler<WindowAction>)(layout, action, env);
 }
 
 function update(layout: Layout, id: WindowId, patch: Partial<WindowRecord>): Layout {
@@ -259,13 +243,34 @@ function refocus(layout: Layout): Layout {
   return top ? { ...rest, focused: top.id } : rest;
 }
 
+function fullRect(desktop: Size): Rect {
+  return { x: 0, y: 0, w: desktop.w, h: desktop.h };
+}
+
+/** Where a window in `state` sits whatever its own rect: maximised fills the desktop, snapped fills its zone. */
+function placedRect(state: WindowState, w: WindowRecord, desktop: Size): Rect | undefined {
+  if (state === 'maximised') return fullRect(desktop);
+  if (state === 'snapped' && w.snap) return zoneRect(w.snap, desktop);
+  return undefined;
+}
+
+/** A minimised window returns to the state it was minimised from; a snapped one that lost its zone comes back free. */
 function reviveIfMinimised(layout: Layout, id: WindowId, desktop: Size): Layout {
   const w = layout.windows.find((x) => x.id === id)!;
   if (w.state !== 'minimised') return layout;
   const state = w.minimisedFrom ?? 'normal';
-  if (state === 'maximised') return update(layout, id, { state, minimisedFrom: undefined, rect: { x: 0, y: 0, w: desktop.w, h: desktop.h } });
-  if (state === 'snapped' && w.snap) return update(layout, id, { state, minimisedFrom: undefined, rect: zoneRect(w.snap, desktop) });
+  const placed = placedRect(state, w, desktop);
+  if (placed) return update(layout, id, { state, minimisedFrom: undefined, rect: placed });
   return update(layout, id, { state: 'normal', minimisedFrom: undefined, rect: clampRect(w.rect, w.kind, desktop) });
+}
+
+/** Restores the window if it is minimised and puts it on top, focused. */
+function bringUp(layout: Layout, id: WindowId, desktop: Size): Layout {
+  return raise(reviveIfMinimised(layout, id, desktop), id);
+}
+
+function showTabs(layout: Layout, id: WindowId, doc: DocTabs, desktop: Size): Layout {
+  return bringUp(withTabs(layout, id, doc), id, desktop);
 }
 
 function defaultRect(layout: Layout, kind: SurfaceKind, desktop: Size): Rect {
@@ -279,8 +284,8 @@ function defaultRect(layout: Layout, kind: SurfaceKind, desktop: Size): Rect {
   };
 }
 
-function holderOf(layout: Layout, node: NodeId): WindowRecord | undefined {
-  return layout.windows.find((w) => w.doc?.tabs.includes(node));
+function holderOf(layout: Layout, node: NodeId): (WindowRecord & { doc: DocTabs }) | undefined {
+  return layout.windows.find((w): w is WindowRecord & { doc: DocTabs } => w.doc?.tabs.includes(node) === true);
 }
 
 /** Where a binder open lands (W3): the focused document window, else the most recently raised one. */
@@ -290,7 +295,7 @@ function documentTarget(layout: Layout): WindowRecord | undefined {
   return byZ(layout.windows.filter((w) => w.doc))[0];
 }
 
-function withTabs(layout: Layout, id: WindowId, doc: { tabs: NodeId[]; active: NodeId }): Layout {
+function withTabs(layout: Layout, id: WindowId, doc: DocTabs): Layout {
   const w = layout.windows.find((x) => x.id === id)!;
   if (w.doc && w.doc.active === doc.active && w.doc.tabs.length === doc.tabs.length && w.doc.tabs.every((n, i) => n === doc.tabs[i])) return layout;
   return update(layout, id, { doc });
@@ -345,90 +350,73 @@ function snapWindow(layout: Layout, w: WindowRecord, zone: SnapZone, desktop: Si
  * The windows a preset arranges (§5.5): documents first, most recently raised first, topped up with other windows when there are
  * not enough documents. Minimised windows count, and the preset restores them.
  */
-function pick(layout: Layout, count: number, kinds?: (w: WindowRecord) => boolean): WindowRecord[] {
-  const all = byZ(layout.windows.filter((w) => !kinds || kinds(w)));
-  const docs = all.filter((w) => w.kind === 'document');
-  const rest = all.filter((w) => w.kind !== 'document');
-  return [...docs, ...rest].slice(0, count);
+function pick(layout: Layout, count: number): WindowRecord[] {
+  const all = byZ(layout.windows);
+  return [...all.filter((w) => w.kind === 'document'), ...all.filter((w) => w.kind !== 'document')].slice(0, count);
 }
 
-function applyPreset(layout: Layout, preset: PresetId, desktop: Size): Layout {
-  const arrange = (pairs: [WindowRecord, SnapZone][]): Layout => {
-    if (pairs.length === 0) return layout;
+const HALVES: readonly SnapZone[] = ['start-half', 'end-half'];
+const THIRDS: readonly SnapZone[] = ['start-third', 'middle-third', 'end-third'];
+const QUARTERS: readonly SnapZone[] = ['top-start', 'top-end', 'bottom-start', 'bottom-end'];
+
+/** Snaps each window into its zone and raises them so the first ends on top. */
+function arrange(layout: Layout, pairs: [WindowRecord, SnapZone][], desktop: Size): Layout {
+  let next = layout;
+  for (const [w, zone] of pairs) next = snapWindow(next, next.windows.find((x) => x.id === w.id)!, zone, desktop);
+  for (const [w] of [...pairs].reverse()) next = raise(next, w.id);
+  return raise(next, pairs[0]![0].id);
+}
+
+/** The most recent windows into `zones`; undefined with fewer than `min` of them. */
+function tile(layout: Layout, zones: readonly SnapZone[], min: number, desktop: Size): Layout | undefined {
+  const ws = pick(layout, zones.length);
+  return ws.length < min ? undefined : arrange(layout, ws.map((w, i) => [w, zones[i]!]), desktop);
+}
+
+/** The document a binder open would land in, beside the most recent window `side` takes, when both exist. */
+function mainAndSide(layout: Layout, desktop: Size, side: (w: WindowRecord, doc: WindowRecord) => boolean): Layout | undefined {
+  const doc = documentTarget(layout);
+  const other = doc && byZ(layout.windows.filter((w) => side(w, doc)))[0];
+  return doc && other ? arrange(layout, [[doc, 'start-main'], [other, 'end-side']], desktop) : undefined;
+}
+
+/** How each preset arranges the desktop; undefined leaves the layout as it was. */
+const PRESET_LAYOUTS: { readonly [P in PresetId]: (layout: Layout, desktop: Size) => Layout | undefined } = {
+  'side-by-side': (layout, desktop) => tile(layout, HALVES, 2, desktop),
+  'three-columns': (layout, desktop) => (desktop.w >= THREE_COLUMN_MIN ? tile(layout, THIRDS, 3, desktop) : undefined),
+  grid: (layout, desktop) => tile(layout, QUARTERS, 2, desktop),
+  'write-agent': (layout, desktop) => mainAndSide(layout, desktop, (w) => w.kind === 'agent'),
+  'write-reference': (layout, desktop) => mainAndSide(layout, desktop, (w, doc) => w.id !== doc.id && (w.kind === 'codex' || w.kind === 'document')),
+  cascade: (layout, desktop) => {
+    const ws = [...layout.windows].sort((a, b) => a.z - b.z).filter((w) => w.state !== 'minimised');
+    if (ws.length === 0) return undefined;
     let next = layout;
-    for (const [w, zone] of pairs) next = snapWindow(next, next.windows.find((x) => x.id === w.id)!, zone, desktop);
-    for (const [w] of [...pairs].reverse()) next = raise(next, w.id);
-    return { ...raise(next, pairs[0]![0].id), preset };
-  };
-  switch (preset) {
-    case 'side-by-side': {
-      const ws = pick(layout, 2);
-      if (ws.length < 2) return layout;
-      return arrange([
-        [ws[0]!, 'start-half'],
-        [ws[1]!, 'end-half'],
-      ]);
+    ws.forEach((w, i) => {
+      const rect = clampRect(
+        { x: CASCADE * (i + 1), y: CASCADE * (i + 1), w: Math.round(desktop.w * 0.6), h: Math.round(desktop.h * 0.7) },
+        w.kind,
+        desktop,
+      );
+      next = update(next, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, rect });
+    });
+    return raise(next, ws[ws.length - 1]!.id);
+  },
+  single: (layout, desktop) => {
+    const focused = layout.windows.find((w) => w.id === layout.focused) ?? byZ(layout.windows)[0];
+    if (!focused) return undefined;
+    let next = layout;
+    for (const w of layout.windows) {
+      if (w.id !== focused.id && w.state !== 'minimised') next = update(next, w.id, { state: 'minimised', minimisedFrom: w.state });
     }
-    case 'three-columns': {
-      if (desktop.w < THREE_COLUMN_MIN) return applyPreset(layout, 'side-by-side', desktop);
-      const ws = pick(layout, 3);
-      if (ws.length < 3) return applyPreset(layout, 'side-by-side', desktop);
-      return arrange([
-        [ws[0]!, 'start-third'],
-        [ws[1]!, 'middle-third'],
-        [ws[2]!, 'end-third'],
-      ]);
-    }
-    case 'grid': {
-      const ws = pick(layout, 4);
-      if (ws.length < 2) return layout;
-      const zones: SnapZone[] = ['top-start', 'top-end', 'bottom-start', 'bottom-end'];
-      return arrange(ws.map((w, i) => [w, zones[i]!]));
-    }
-    case 'write-agent': {
-      const doc = documentTarget(layout);
-      const agent = byZ(layout.windows.filter((w) => w.kind === 'agent'))[0];
-      if (!doc || !agent) return layout;
-      return arrange([
-        [doc, 'start-main'],
-        [agent, 'end-side'],
-      ]);
-    }
-    case 'write-reference': {
-      const doc = documentTarget(layout);
-      if (!doc) return layout;
-      const reference = byZ(layout.windows.filter((w) => w.id !== doc.id && (w.kind === 'codex' || w.kind === 'document')))[0];
-      if (!reference) return layout;
-      return arrange([
-        [doc, 'start-main'],
-        [reference, 'end-side'],
-      ]);
-    }
-    case 'cascade': {
-      const ws = [...layout.windows].sort((a, b) => a.z - b.z).filter((w) => w.state !== 'minimised');
-      if (ws.length === 0) return layout;
-      let next = layout;
-      ws.forEach((w, i) => {
-        const rect = clampRect(
-          { x: CASCADE * (i + 1), y: CASCADE * (i + 1), w: Math.round(desktop.w * 0.6), h: Math.round(desktop.h * 0.7) },
-          w.kind,
-          desktop,
-        );
-        next = update(next, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, rect });
-      });
-      return { ...raise(next, ws[ws.length - 1]!.id), preset };
-    }
-    case 'single': {
-      const focused = layout.windows.find((w) => w.id === layout.focused) ?? byZ(layout.windows)[0];
-      if (!focused) return layout;
-      let next = layout;
-      for (const w of layout.windows) {
-        if (w.id !== focused.id && w.state !== 'minimised') next = update(next, w.id, { state: 'minimised', minimisedFrom: w.state });
-      }
-      const m = reduceLayout(next, { type: 'maximise', id: focused.id }, { desktop });
-      return { ...m, preset };
-    }
-  }
+    return reduceLayout(next, { type: 'maximise', id: focused.id }, { desktop });
+  },
+};
+
+/** Three columns on a desktop too narrow for them, or with too few windows, falls back to side by side. */
+function applyPreset(layout: Layout, preset: PresetId, desktop: Size): Layout {
+  const next = PRESET_LAYOUTS[preset](layout, desktop);
+  if (next !== undefined) return { ...next, preset };
+  return preset === 'three-columns' ? applyPreset(layout, 'side-by-side', desktop) : layout;
 }
 
 /** Refits every window after the desktop changed size (§8): zones and maximised windows recompute, free windows scale and clamp. */
@@ -439,11 +427,7 @@ function fitToDesktop(layout: Layout, from: Size, desktop: Size): Layout {
     windows: layout.windows.map((w) => {
       const restoreRect = w.restoreRect ? scaleRect(w.restoreRect, w.kind, from, desktop) : undefined;
       const live = w.state === 'minimised' ? (w.minimisedFrom ?? 'normal') : w.state;
-      let rect: Rect;
-      if (live === 'maximised') rect = { x: 0, y: 0, w: desktop.w, h: desktop.h };
-      else if (live === 'snapped' && w.snap) rect = zoneRect(w.snap, desktop);
-      else rect = scaleRect(w.rect, w.kind, from, desktop);
-      const next: WindowRecord = { ...w, rect };
+      const next: WindowRecord = { ...w, rect: placedRect(live, w, desktop) ?? scaleRect(w.rect, w.kind, from, desktop) };
       if (restoreRect) next.restoreRect = restoreRect;
       return next;
     }),

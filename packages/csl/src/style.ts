@@ -5,7 +5,7 @@
  */
 
 import { attr, childElements, readXml, type XmlElement } from '@caotang/import-read/xml';
-import { readLocaleElement, type Locale } from './locale.js';
+import { ownText, readLocaleElement, type Locale } from './locale.js';
 import { refusal, type Refusal } from './refusal.js';
 import {
   CONDITIONS,
@@ -117,7 +117,12 @@ const ENUMS: Readonly<Record<string, readonly string[]>> = {
   and: ['text', 'symbol'],
 };
 
-const POSITIONS = ['first', 'subsequent', 'ibid', 'ibid-with-locator', 'near-note'];
+/** The closed vocabularies a condition's values are checked against, with what a value outside one is not. */
+const CONDITION_VOCABULARIES: Partial<Record<ConditionName, readonly [ReadonlySet<string>, string]>> = {
+  position: [new Set(['first', 'subsequent', 'ibid', 'ibid-with-locator', 'near-note']), 'a CSL position'],
+  type: [ITEM_TYPES, 'a CSL item type'],
+  locator: [LOCATOR_TYPES, 'a CSL locator type'],
+};
 const VARIABLE_FORMS = ['long', 'short'];
 const NUMBER_FORMS = ['numeric', 'ordinal', 'long-ordinal', 'roman'];
 const TERM_FORMS = ['long', 'short', 'verb', 'verb-short', 'symbol'];
@@ -147,6 +152,16 @@ class Reader {
       out[a.local] = a.value;
     }
     return out;
+  }
+
+  /** Refuses `child` as an element `parent` cannot hold. */
+  misplaced(child: XmlElement, at: string, parent: string): void {
+    this.refuse('unknown-element', `cs:${child.local}`, at, `cs:${child.local} cannot appear in ${parent}.`);
+  }
+
+  /** Refuses every CSL child of an element that holds none. */
+  noChildren(el: XmlElement, at: string): void {
+    for (const child of this.cslChildren(el, at)) this.misplaced(child, `${at}/${child.local}`, `cs:${el.local}`);
   }
 
   oneOf(el: XmlElement, name: string, allowed: readonly string[], fallback: string, at: string): string {
@@ -190,19 +205,14 @@ class Reader {
   node(el: XmlElement, at: string): StyleNode | undefined {
     switch (el.local) {
       case 'text': return this.text(el, at);
-      case 'number': {
-        for (const child of this.cslChildren(el, at)) this.refuse('unknown-element', `cs:${child.local}`, `${at}/${child.local}`, `cs:${child.local} cannot appear in cs:number.`);
-        const variable = this.required(el, 'variable', at);
-        if (variable !== undefined) this.variable(variable, at, NUMBER_VARIABLES, 'number');
-        return { kind: 'number', variable: variable ?? '', form: this.oneOf(el, 'form', NUMBER_FORMS, 'numeric', at), attrs: this.attrsOf(el, at, ['variable', 'form']) };
-      }
+      case 'number': return this.number(el, at);
       case 'label': return this.label(el, at);
       case 'date': return this.date(el, at);
       case 'names': return this.names(el, at);
       case 'group': return { kind: 'group', children: this.nodes(el, at), attrs: this.attrsOf(el, at) };
       case 'choose': return this.choose(el, at);
       default:
-        this.refuse('unknown-element', `cs:${el.local}`, at, `cs:${el.local} cannot appear in a layout or macro.`);
+        this.misplaced(el, at, 'a layout or macro');
         return undefined;
     }
   }
@@ -214,7 +224,7 @@ class Reader {
   }
 
   text(el: XmlElement, at: string): TextNode {
-    for (const child of this.cslChildren(el, at)) this.refuse('unknown-element', `cs:${child.local}`, `${at}/${child.local}`, `cs:${child.local} cannot appear in cs:text.`);
+    this.noChildren(el, at);
     const own = ['variable', 'macro', 'term', 'value', 'form', 'plural'];
     const attrs = this.attrsOf(el, at, own);
     const variable = attr(el, 'variable');
@@ -234,6 +244,13 @@ class Reader {
     if (macro !== undefined) return { kind: 'text', source: { macro }, attrs };
     if (term !== undefined) return { kind: 'text', source: { term, form: this.oneOf(el, 'form', TERM_FORMS, 'long', at), plural: this.oneOf(el, 'plural', ['true', 'false'], 'false', at) === 'true' }, attrs };
     return { kind: 'text', source: { value: value ?? '' }, attrs };
+  }
+
+  number(el: XmlElement, at: string): NumberNode {
+    this.noChildren(el, at);
+    const variable = this.required(el, 'variable', at);
+    if (variable !== undefined) this.variable(variable, at, NUMBER_VARIABLES, 'number');
+    return { kind: 'number', variable: variable ?? '', form: this.oneOf(el, 'form', NUMBER_FORMS, 'numeric', at), attrs: this.attrsOf(el, at, ['variable', 'form']) };
   }
 
   label(el: XmlElement, at: string): LabelNode {
@@ -257,7 +274,7 @@ class Reader {
     for (const child of this.cslChildren(el, at)) {
       const partAt = `${at}/${child.local}`;
       if (child.local !== 'date-part') {
-        this.refuse('unknown-element', `cs:${child.local}`, partAt, `cs:${child.local} cannot appear in cs:date.`);
+        this.misplaced(child, partAt, 'cs:date');
         continue;
       }
       const name = attr(child, 'name') ?? '';
@@ -287,7 +304,7 @@ class Reader {
       const childAt = `${at}/${child.local}`;
       switch (child.local) {
         case 'name':
-          this.cslChildren(child, childAt).forEach((c) => this.refuse('unknown-element', `cs:${c.local}`, `${childAt}/${c.local}`, `cs:${c.local} cannot appear in cs:name.`));
+          this.noChildren(child, childAt);
           name = this.attrsOf(child, childAt);
           break;
         case 'et-al': etAl = this.attrsOf(child, childAt); break;
@@ -296,7 +313,7 @@ class Reader {
           labelFirst = name === undefined;
           break;
         case 'substitute': substitute = this.nodes(child, childAt); break;
-        default: this.refuse('unknown-element', `cs:${child.local}`, childAt, `cs:${child.local} cannot appear in cs:names.`);
+        default: this.misplaced(child, childAt, 'cs:names');
       }
     }
     return {
@@ -331,9 +348,8 @@ class Reader {
           continue;
         }
         if (name === 'variable' || name === 'is-numeric' || name === 'is-uncertain-date') for (const v of values) this.variable(v, branchAt);
-        if (name === 'position') for (const v of values) if (!POSITIONS.includes(v)) this.refuse('unsupported-value', `position="${v}"`, branchAt, `"${v}" is not a CSL position.`);
-        if (name === 'type') for (const v of values) if (!ITEM_TYPES.has(v)) this.refuse('unsupported-value', `type="${v}"`, branchAt, `"${v}" is not a CSL item type.`);
-        if (name === 'locator') for (const v of values) if (!LOCATOR_TYPES.has(v)) this.refuse('unsupported-value', `locator="${v}"`, branchAt, `"${v}" is not a CSL locator type.`);
+        const vocabulary = CONDITION_VOCABULARIES[name];
+        if (vocabulary !== undefined) for (const v of values) if (!vocabulary[0].has(v)) this.refuse('unsupported-value', `${name}="${v}"`, branchAt, `"${v}" is not ${vocabulary[1]}.`);
         if (name === 'disambiguate' && value !== 'true') this.refuse('unsupported-value', `disambiguate="${value}"`, branchAt, 'disambiguate takes only "true".');
         conditions.push({ name, values });
       }
@@ -352,7 +368,7 @@ class Reader {
       const childAt = `${at}/${child.local}`;
       if (child.local === 'sort') sort = this.sort(child, childAt);
       else if (child.local === 'layout') layout = { children: this.nodes(child, childAt), attrs: this.attrsOf(child, childAt) };
-      else this.refuse('unknown-element', `cs:${child.local}`, childAt, `cs:${child.local} cannot appear in cs:${el.local}.`);
+      else this.misplaced(child, childAt, `cs:${el.local}`);
     }
     if (layout === undefined) {
       this.refuse('missing-layout', `cs:${el.local}`, at, `cs:${el.local} has no cs:layout.`);
@@ -366,7 +382,7 @@ class Reader {
     for (const child of this.cslChildren(el, at)) {
       const keyAt = `${at}/${child.local}`;
       if (child.local !== 'key') {
-        this.refuse('unknown-element', `cs:${child.local}`, keyAt, `cs:${child.local} cannot appear in cs:sort.`);
+        this.misplaced(child, keyAt, 'cs:sort');
         continue;
       }
       const variable = attr(child, 'variable');
@@ -401,8 +417,7 @@ class Reader {
 }
 
 function textOfShallow(el: XmlElement | undefined): string {
-  if (el === undefined) return '';
-  return el.children.map((c) => (c.type === 'text' ? c.text : '')).join('').trim();
+  return el === undefined ? '' : ownText(el).trim();
 }
 
 function macroCalls(nodes: readonly StyleNode[], out: Set<string>): Set<string> {
@@ -413,6 +428,48 @@ function macroCalls(nodes: readonly StyleNode[], out: Set<string>): Set<string> 
     else if (node.kind === 'choose') for (const b of node.branches) macroCalls(b.children, out);
   }
   return out;
+}
+
+/**
+ * Refuses every macro a section or a macro calls that is never defined, then every macro cycle. The cycle search is an
+ * explicit stack, so an untrusted style cannot drive deep recursion.
+ */
+function refuseMacroCalls(r: Reader, macros: ReadonlyMap<string, readonly StyleNode[]>, sections: readonly (readonly [string, Section | undefined])[]): void {
+  const calls = new Map<string, Set<string>>();
+  for (const [name, nodes] of macros) calls.set(name, macroCalls(nodes, new Set()));
+  const uses: (readonly [string, ReadonlySet<string>])[] = [];
+  for (const [at, section] of sections) {
+    if (section === undefined) continue;
+    const used = macroCalls(section.layout.children, new Set());
+    for (const key of section.sort) if (key.macro !== undefined) used.add(key.macro);
+    uses.push([at, used]);
+  }
+  for (const [name, called] of calls) uses.push([`style/macro[${name}]`, called]);
+  for (const [at, used] of uses) for (const name of used) if (!macros.has(name)) r.refuse('missing-macro', name, at, `The macro "${name}" is used but never defined.`);
+
+  const callsOf = (name: string): Iterator<string> => (calls.get(name) ?? new Set<string>()).values();
+  const state = new Map<string, 'visiting' | 'done'>();
+  for (const start of macros.keys()) {
+    if (state.has(start)) continue;
+    state.set(start, 'visiting');
+    const stack = [{ name: start, next: callsOf(start) }];
+    for (let top = stack.at(-1); top !== undefined; top = stack.at(-1)) {
+      const step = top.next.next();
+      if (step.done === true) {
+        state.set(top.name, 'done');
+        stack.pop();
+        continue;
+      }
+      const c = step.value;
+      if (!macros.has(c) || state.get(c) === 'done') continue;
+      if (state.get(c) === 'visiting') {
+        r.refuse('macro-cycle', c, `style/macro[${c}]`, `The macro "${c}" calls itself, directly or through another macro.`);
+        continue;
+      }
+      state.set(c, 'visiting');
+      stack.push({ name: c, next: callsOf(c) });
+    }
+  }
 }
 
 /** Read a CSL style from its text or bytes. Returns the style, or every refusal found; never throws. */
@@ -450,45 +507,11 @@ export function readStyle(input: string | Uint8Array): StyleReadResult {
       }
       case 'citation': citation = r.section(child, 'style/citation'); break;
       case 'bibliography': bibliography = r.section(child, 'style/bibliography'); break;
-      default: r.refuse('unknown-element', `cs:${child.local}`, 'style', `cs:${child.local} cannot appear in cs:style.`);
+      default: r.misplaced(child, 'style', 'cs:style');
     }
   }
   if (citation === undefined) r.refuse('missing-layout', 'cs:citation', 'style', 'The style has no cs:citation.');
-
-  const calls = new Map<string, Set<string>>();
-  for (const [name, nodes] of macros) calls.set(name, macroCalls(nodes, new Set()));
-  const sections = [['style/citation', citation], ['style/bibliography', bibliography]] as const;
-  for (const [at, section] of sections) {
-    if (section === undefined) continue;
-    const used = macroCalls(section.layout.children, new Set());
-    for (const key of section.sort) if (key.macro !== undefined) used.add(key.macro);
-    for (const name of used) if (!macros.has(name)) r.refuse('missing-macro', name, at, `The macro "${name}" is used but never defined.`);
-  }
-  for (const [name, called] of calls) for (const c of called) if (!macros.has(c)) r.refuse('missing-macro', c, `style/macro[${name}]`, `The macro "${c}" is used but never defined.`);
-  const state = new Map<string, 'visiting' | 'done'>();
-  for (const start of macros.keys()) {
-    if (state.has(start)) continue;
-    state.set(start, 'visiting');
-    const stack: Array<{ name: string; next: Iterator<string> }> = [{ name: start, next: (calls.get(start) ?? new Set<string>()).values() }];
-    while (stack.length > 0) {
-      const top = stack[stack.length - 1];
-      if (top === undefined) break;
-      const step = top.next.next();
-      if (step.done === true) {
-        state.set(top.name, 'done');
-        stack.pop();
-        continue;
-      }
-      const c = step.value;
-      if (!macros.has(c) || state.get(c) === 'done') continue;
-      if (state.get(c) === 'visiting') {
-        r.refuse('macro-cycle', c, `style/macro[${c}]`, `The macro "${c}" calls itself, directly or through another macro.`);
-        continue;
-      }
-      state.set(c, 'visiting');
-      stack.push({ name: c, next: (calls.get(c) ?? new Set<string>()).values() });
-    }
-  }
+  refuseMacroCalls(r, macros, [['style/citation', citation], ['style/bibliography', bibliography]]);
 
   if (r.refusals.length > 0 || citation === undefined) return { ok: false, refusals: r.refusals };
   return {

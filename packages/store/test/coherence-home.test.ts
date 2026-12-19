@@ -6,9 +6,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
-  addDocument,
-  createEmptyManifest,
-  createProjectState,
   exportProjectZip,
   importProjectZip,
   readCoherenceFiles,
@@ -20,10 +17,10 @@ import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
 import {
   ProjectNotFoundError,
   commitProject,
-  openRuntimeStore,
   readProjectState,
   writeProjectState,
 } from '../src/runtime/store.js';
+import { closeOpenedStores, openTestStore, projectWith } from '../src/testing.js';
 
 const OPENED = new Date('2026-10-01T02:00:00.000Z');
 const LATER = new Date('2026-10-02T02:00:00.000Z');
@@ -35,24 +32,12 @@ const COHERENCE_JSON = '{"formatVersion":1,"findings":[],"runs":[],"sceneMeta":{
 const BAK_ONE = '{"formatVersion":1,"findings":[{"id":"f_AAAAAAAAAA"}],"runs":[],"sceneMeta":{},"worldRules":[],"reviewState":{}}\n';
 
 function fixtureProject(): ProjectState {
-  const manifest = createEmptyManifest('The Lighthouse Keeper', OPENED);
-  manifest.project.id = PROJECT;
-  const state = createProjectState(manifest);
-  addDocument(state, { parentId: 'manuscript', title: 'The Landing', body: 'The ferry was late.', now: OPENED, id: SCENE });
-  return state;
+  return projectWith({ now: OPENED, projectId: PROJECT, nodes: [{ title: 'The Landing', body: 'The ferry was late.', id: SCENE }] });
 }
 
-const opened: RuntimeStore[] = [];
+const openStore = (factory: MemoryIndexedDb): Promise<RuntimeStore> => openTestStore(factory, DB);
 
-async function openStore(factory: MemoryIndexedDb): Promise<RuntimeStore> {
-  const store = await openRuntimeStore(factory, DB);
-  opened.push(store);
-  return store;
-}
-
-afterEach(() => {
-  for (const store of opened.splice(0)) store.close();
-});
+afterEach(closeOpenedStores);
 
 describe('the coherence file on the project row (coherence.md §3)', () => {
   it('reads as no set for a project that never ran a check, and refuses a project the store does not hold', async () => {
@@ -86,7 +71,6 @@ describe('the coherence file on the project row (coherence.md §3)', () => {
     expect(await readCoherenceFiles(store, PROJECT)).toEqual({ 'coherence.json': COHERENCE_JSON });
 
     store.close();
-    opened.splice(opened.indexOf(store), 1);
     const reopened = await openStore(factory);
     expect(await readCoherenceFiles(reopened, PROJECT)).toEqual({ 'coherence.json': COHERENCE_JSON });
   });

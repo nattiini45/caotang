@@ -1,43 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectState } from '@caotang/store';
-import type { ReadingProjection } from '@caotang/sources';
-
 import { pinnedSourceIds, SOURCE_READ_CHARS } from '../../src/tools/source-reads.js';
 import { createSourceReadPorts } from '../../src/tools/source-reads-port.js';
-import type { ContextOverrides } from '@caotang/context';
-
-/** The smallest honest shelf state: one pdf source with a projection of short pages. */
-function stateWithSource(): ProjectState {
-  return {
-    manifest: { tree: [] },
-    sources: {
-      sources: [
-        {
-          id: 's_AAAAAAAAAA',
-          kind: 'pdf',
-          title: 'A Study',
-          file: 'sources/s_AAAAAAAAAA.pdf',
-          sha256: 'a'.repeat(64),
-          bytes: 1000,
-          origin: { importedAt: '2026-01-01T00:00:00.000Z', via: 'file' },
-          addedAt: '2026-01-01T00:00:00.000Z',
-          updatedAt: '2026-01-01T00:00:00.000Z',
-        },
-      ],
-      annotations: [
-        { id: 'h_AAAAAAAAAA', sourceId: 's_AAAAAAAAAA', address: { page: 1 }, from: 0, to: 4, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
-      ],
-    },
-  } as unknown as ProjectState;
-}
-
-function projection(pages: readonly (readonly string[])[]): ReadingProjection {
-  return {
-    version: 1,
-    extractor: 'test',
-    pages: pages.map((lines) => ({ width: 100, height: 100, lines })),
-  };
-}
+import { hostOf, pinned, projection, stateWithSource } from '../sources-fixture.js';
 
 const PROJECTION = projection([
   ['The tide turned at the harbour.', 'Mara counted the boats.'],
@@ -45,18 +9,10 @@ const PROJECTION = projection([
   ['The third page ends it.'],
 ]);
 
-function hostOf(map: Readonly<Record<string, ReadingProjection | undefined>>) {
-  return { readProjection: async (sourceId: string) => map[sourceId] };
-}
-
-function pinned(ids: readonly string[]): ContextOverrides {
-  return { include: ids.map((id) => ({ kind: 'source' as const, id })) };
-}
-
 describe('source read rows (sources-and-evidence.md §4.2)', () => {
   it('source.list maps a pinned source page by page with its first words and annotation count', async () => {
     const ports = createSourceReadPorts(hostOf({ s_AAAAAAAAAA: PROJECTION }));
-    const result = await ports['source.list']({ sourceId: 's_AAAAAAAAAA' }, { state: stateWithSource(), contextOverrides: pinned(['s_AAAAAAAAAA']) } as never);
+    const result = await ports['source.list']({ sourceId: 's_AAAAAAAAAA' }, { state: stateWithSource(true), contextOverrides: pinned(['s_AAAAAAAAAA']) } as never);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const data = result.value.data as { pages: { page: number; lead: string }[]; pageCount: number; annotations: number; source: { title: string } };
@@ -69,7 +25,7 @@ describe('source read rows (sources-and-evidence.md §4.2)', () => {
 
   it('source.list refuses a source the turn has not pinned, naming the pin as the fix', async () => {
     const ports = createSourceReadPorts(hostOf({ s_AAAAAAAAAA: PROJECTION }));
-    const result = await ports['source.list']({ sourceId: 's_AAAAAAAAAA' }, { state: stateWithSource(), contextOverrides: pinned([]) } as never);
+    const result = await ports['source.list']({ sourceId: 's_AAAAAAAAAA' }, { state: stateWithSource(true), contextOverrides: pinned([]) } as never);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.message).toContain('not pinned');
@@ -78,7 +34,7 @@ describe('source read rows (sources-and-evidence.md §4.2)', () => {
 
   it('source.list refuses a source that is not on the shelf', async () => {
     const ports = createSourceReadPorts(hostOf({}));
-    const result = await ports['source.list']({ sourceId: 's_MISSING000' }, { state: stateWithSource(), contextOverrides: pinned(['s_MISSING000']) } as never);
+    const result = await ports['source.list']({ sourceId: 's_MISSING000' }, { state: stateWithSource(true), contextOverrides: pinned(['s_MISSING000']) } as never);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.code).toBe('not-found');
@@ -86,7 +42,7 @@ describe('source read rows (sources-and-evidence.md §4.2)', () => {
 
   it('source.read returns one page joined, and refuses the same unpinned source', async () => {
     const ports = createSourceReadPorts(hostOf({ s_AAAAAAAAAA: PROJECTION }));
-    const context = { state: stateWithSource(), contextOverrides: pinned(['s_AAAAAAAAAA']) } as never;
+    const context = { state: stateWithSource(true), contextOverrides: pinned(['s_AAAAAAAAAA']) } as never;
     const result = await ports['source.read']({ sourceId: 's_AAAAAAAAAA', from: 2 }, context);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -96,7 +52,7 @@ describe('source read rows (sources-and-evidence.md §4.2)', () => {
     expect(data.to).toBe(2);
     expect(data.nextOffset).toBeUndefined();
 
-    const unpinned = await ports['source.read']({ sourceId: 's_AAAAAAAAAA', from: 2 }, { state: stateWithSource(), contextOverrides: pinned([]) } as never);
+    const unpinned = await ports['source.read']({ sourceId: 's_AAAAAAAAAA', from: 2 }, { state: stateWithSource(true), contextOverrides: pinned([]) } as never);
     expect(unpinned.ok).toBe(false);
   });
 
@@ -104,7 +60,7 @@ describe('source read rows (sources-and-evidence.md §4.2)', () => {
     const long = 'x'.repeat(SOURCE_READ_CHARS - 10);
     const big = projection([[long], ['the next page']]);
     const ports = createSourceReadPorts(hostOf({ s_AAAAAAAAAA: big }));
-    const context = { state: stateWithSource(), contextOverrides: pinned(['s_AAAAAAAAAA']) } as never;
+    const context = { state: stateWithSource(true), contextOverrides: pinned(['s_AAAAAAAAAA']) } as never;
     const first = await ports['source.read']({ sourceId: 's_AAAAAAAAAA', from: 1, to: 2 }, context);
     expect(first.ok).toBe(true);
     if (!first.ok) return;
@@ -122,7 +78,7 @@ describe('source read rows (sources-and-evidence.md §4.2)', () => {
 
   it('source.read refuses a page past the end and an inverted range', async () => {
     const ports = createSourceReadPorts(hostOf({ s_AAAAAAAAAA: PROJECTION }));
-    const context = { state: stateWithSource(), contextOverrides: pinned(['s_AAAAAAAAAA']) } as never;
+    const context = { state: stateWithSource(true), contextOverrides: pinned(['s_AAAAAAAAAA']) } as never;
     const past = await ports['source.read']({ sourceId: 's_AAAAAAAAAA', from: 9 }, context);
     expect(past.ok).toBe(false);
     if (past.ok) return;
@@ -134,7 +90,7 @@ describe('source read rows (sources-and-evidence.md §4.2)', () => {
 
   it('source.read refuses when the projection cannot be read, as a scan has none', async () => {
     const ports = createSourceReadPorts(hostOf({}));
-    const result = await ports['source.read']({ sourceId: 's_AAAAAAAAAA', from: 1 }, { state: stateWithSource(), contextOverrides: pinned(['s_AAAAAAAAAA']) } as never);
+    const result = await ports['source.read']({ sourceId: 's_AAAAAAAAAA', from: 1 }, { state: stateWithSource(true), contextOverrides: pinned(['s_AAAAAAAAAA']) } as never);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.correctiveHint).toContain('scan');

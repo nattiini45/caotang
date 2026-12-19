@@ -9,7 +9,7 @@
 
 import { CODEX_DIR, DOCS_DIR, MANIFEST_FILE, MemoryArtifactFs, writeProject, type ArtifactFs, type ProjectState } from '@caotang/store';
 
-import { isCodexFileName, isDocumentFileName } from './folder.js';
+import { isCodexFileName, isDocumentFileName } from './folder-files.js';
 
 export interface FileChange {
   /** Project-relative, POSIX. */
@@ -20,6 +20,12 @@ export interface FileChange {
   /** What a save would write. Absent for a removed file. */
   readonly after?: string;
 }
+
+/** The folders whose files a save owns, and which of their file names are the project's. */
+const OWNED_DIRS = [
+  [DOCS_DIR, isDocumentFileName],
+  [CODEX_DIR, isCodexFileName],
+] as const;
 
 async function readOrUndefined(fs: ArtifactFs, path: string): Promise<string | undefined> {
   try {
@@ -36,7 +42,7 @@ function ownedFiles(files: Readonly<Record<string, string>>): Map<string, string
     const slash = path.indexOf('/');
     const dir = slash < 0 ? '' : path.slice(0, slash);
     const name = slash < 0 ? path : path.slice(slash + 1);
-    if (path === MANIFEST_FILE || (dir === DOCS_DIR && isDocumentFileName(name)) || (dir === CODEX_DIR && isCodexFileName(name))) {
+    if (path === MANIFEST_FILE || OWNED_DIRS.some(([owner, owns]) => dir === owner && owns(name))) {
       owned.set(path, text);
     }
   }
@@ -83,10 +89,7 @@ export async function diffFolder(state: ProjectState, folder: ArtifactFs, baseli
     if (before === undefined) changes.push({ path, kind: 'added', after: text });
     else if (before !== text) changes.push({ path, kind: 'changed', before, after: text });
   }
-  for (const [dir, owns] of [
-    [DOCS_DIR, isDocumentFileName],
-    [CODEX_DIR, isCodexFileName],
-  ] as const) {
+  for (const [dir, owns] of OWNED_DIRS) {
     for (const name of await folder.listFiles(dir)) {
       const path = `${dir}/${name}`;
       if (!owns(name) || after.has(path) || held.has(path)) continue;

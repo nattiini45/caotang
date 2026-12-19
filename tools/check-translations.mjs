@@ -41,7 +41,7 @@ import { createCompiledCatalog } from '@lingui/cli/api';
 import { parsePoFile } from '@lingui/format-po';
 import ts from 'typescript';
 
-import { MODEL_FACING_MARKER, isMain, posixPath, sourceFilesUnder } from './i18n-lib.mjs';
+import { MODEL_FACING_MARKER, isMain, isModelFacingSource, posixPath, sourceFilesUnder } from './i18n-lib.mjs';
 
 export { MODEL_FACING_MARKER };
 
@@ -129,6 +129,16 @@ export function readCatalogueSets(cataloguesRoot) {
 /** The non-obsolete items of a parsed catalogue. */
 export function activeItems(catalog) {
   return catalog.items.filter((item) => !item.obsolete);
+}
+
+/** The entries of one catalogue set, in locale order. */
+function sortedCatalogues(catalogues) {
+  return Object.entries(catalogues).sort(([a], [b]) => a.localeCompare(b));
+}
+
+/** The target locales: the source and the pseudo catalogues are checked for drift or compile, never counted as translations. */
+function targetCatalogues(catalogues) {
+  return sortedCatalogues(catalogues).filter(([locale]) => locale !== SOURCE_LOCALE && !PSEUDO_LOCALES.has(locale));
 }
 
 function formsOf(item) {
@@ -293,7 +303,7 @@ export function positionalPlaceholders(message) {
 /** Compiles every source message and every non-empty translation. */
 export function checkCompile(catalogues) {
   const problems = new Set();
-  for (const [locale, { catalog }] of Object.entries(catalogues).sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [locale, { catalog }] of sortedCatalogues(catalogues)) {
     const messages = {};
     for (const item of activeItems(catalog)) {
       const id = itemLabel(item);
@@ -316,8 +326,7 @@ export function checkCompile(catalogues) {
 export function checkPlaceholderParity(catalogues) {
   const problems = [];
   const sourceItems = new Map(activeItems(catalogues[SOURCE_LOCALE]?.catalog ?? { items: [] }).map((item) => [itemLabel(item), item]));
-  for (const [locale, { catalog }] of Object.entries(catalogues).sort(([a], [b]) => a.localeCompare(b))) {
-    if (locale === SOURCE_LOCALE || PSEUDO_LOCALES.has(locale)) continue;
+  for (const [locale, { catalog }] of targetCatalogues(catalogues)) {
     for (const item of activeItems(catalog)) {
       const sourceItem = sourceItems.get(itemLabel(item));
       // An explicit id is not the English sentence. Its source catalogue's non-empty msgstr is.
@@ -343,8 +352,7 @@ export function checkPlaceholderParity(catalogues) {
  */
 export function checkNoShippedFuzzy(catalogues) {
   const problems = [];
-  for (const [locale, { catalog }] of Object.entries(catalogues).sort(([a], [b]) => a.localeCompare(b))) {
-    if (locale === SOURCE_LOCALE || PSEUDO_LOCALES.has(locale)) continue;
+  for (const [locale, { catalog }] of targetCatalogues(catalogues)) {
     for (const item of activeItems(catalog)) {
       if (isFuzzy(item) && !isMissing(item)) {
         problems.push(`${locale}: ${JSON.stringify(itemLabel(item))} is fuzzy but has text, so it would ship; review it and remove the flag, or empty it`);
@@ -357,7 +365,7 @@ export function checkNoShippedFuzzy(catalogues) {
 /** Translator comments, named placeholders and no message built by concatenation. */
 export function checkTranslatorHygiene(catalogues) {
   const problems = [];
-  for (const [locale, { catalog }] of Object.entries(catalogues).sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [locale, { catalog }] of sortedCatalogues(catalogues)) {
     for (const item of activeItems(catalog)) {
       const label = itemLabel(item);
       const values = sourceArgs(item);
@@ -404,59 +412,67 @@ function isLinguiMessageExpression(node) {
   return false;
 }
 
+/** Parses one source file as TypeScript (TSX when its name says so), the form every guard walks. */
+function parseSource(path, source) {
+  return ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, /\.tsx$/.test(path) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+}
+
+/** Calls `inspect` with each source file's path and text under every root, and its path as a report names it. */
+function eachSource(roots, inspect) {
+  for (const root of roots) {
+    for (const path of sourceFilesUnder(root)) {
+      inspect({ path, source: readFileSync(path, 'utf8'), where: posixPath(relative(process.cwd(), path)) });
+    }
+  }
+}
+
 /** Finds `t\`…\` + …` and its call/property forms in source. */
 export function findConcatenations(roots) {
   const problems = [];
-  for (const root of roots) {
-    for (const path of sourceFilesUnder(root)) {
-      const source = readFileSync(path, 'utf8');
-      const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, /\.tsx$/.test(path) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-      const lines = new Set();
-      const visit = (node) => {
-        if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
-          if (isLinguiMessageExpression(node.left) || isLinguiMessageExpression(node.right)) {
-            const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
-            if (!lines.has(line)) {
-              lines.add(line);
-              problems.push(`${posixPath(relative(process.cwd(), path))}:${line}: a message is built by concatenation`);
-            }
+  eachSource(roots, ({ path, source, where }) => {
+    const file = parseSource(path, source);
+    const lines = new Set();
+    const visit = (node) => {
+      if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+        if (isLinguiMessageExpression(node.left) || isLinguiMessageExpression(node.right)) {
+          const line = file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1;
+          if (!lines.has(line)) {
+            lines.add(line);
+            problems.push(`${where}:${line}: a message is built by concatenation`);
           }
         }
-        ts.forEachChild(node, visit);
-      };
-      ts.forEachChild(file, visit);
-    }
-  }
+      }
+      ts.forEachChild(node, visit);
+    };
+    ts.forEachChild(file, visit);
+  });
   return problems;
 }
 
 /** Finds a model-facing file that imports the message runtime. */
 export function findModelFacingImports(roots) {
   const problems = [];
-  for (const root of roots) {
-    for (const path of sourceFilesUnder(root)) {
-      const source = readFileSync(path, 'utf8');
-      if (!source.split(/\r?\n/, 12).some((line) => line.trim().startsWith(MODEL_FACING_MARKER))) continue;
-      const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, /\.tsx$/.test(path) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-      const visit = (node) => {
-        if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text.startsWith('@lingui/')) {
-          problems.push(`${posixPath(relative(process.cwd(), path))}: a model-facing file imports ${node.moduleSpecifier.text}`);
-        }
-        if (ts.isCallExpression(node)) {
-          const dynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
-          const requireCall = ts.isIdentifier(node.expression) && node.expression.text === 'require';
-          if (dynamicImport || requireCall) {
-            const argument = node.arguments[0];
-            if (argument && ts.isStringLiteral(argument) && argument.text.startsWith('@lingui/')) {
-              problems.push(`${posixPath(relative(process.cwd(), path))}: a model-facing file imports ${argument.text}`);
-            }
+  eachSource(roots, ({ path, source, where }) => {
+    if (!isModelFacingSource(source)) return;
+    const file = parseSource(path, source);
+    const visit = (node) => {
+      if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier) && node.moduleSpecifier.text.startsWith('@lingui/')) {
+        problems.push(`${where}: a model-facing file imports ${node.moduleSpecifier.text}`);
+      }
+      if (ts.isCallExpression(node)) {
+        const dynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
+        const requireCall = ts.isIdentifier(node.expression) && node.expression.text === 'require';
+        if (dynamicImport || requireCall) {
+          const argument = node.arguments[0];
+          if (argument && ts.isStringLiteral(argument) && argument.text.startsWith('@lingui/')) {
+            problems.push(`${where}: a model-facing file imports ${argument.text}`);
           }
         }
-        ts.forEachChild(node, visit);
-      };
-      ts.forEachChild(file, visit);
-    }
-  }
+      }
+      ts.forEachChild(node, visit);
+    };
+    ts.forEachChild(file, visit);
+  });
   return problems;
 }
 
@@ -507,9 +523,7 @@ export function localeStats(catalog, sourceCatalog) {
 /** The statistics document: shippable target locales only, sorted, no timestamp. */
 export function computeStats(catalogues) {
   const locales = {};
-  for (const locale of Object.keys(catalogues).sort()) {
-    if (locale === SOURCE_LOCALE || PSEUDO_LOCALES.has(locale)) continue;
-    const { catalog } = catalogues[locale];
+  for (const [locale, { catalog }] of targetCatalogues(catalogues)) {
     locales[locale] = localeStats(catalog, catalogues[SOURCE_LOCALE]?.catalog);
   }
   return { sourceLocale: SOURCE_LOCALE, locales };

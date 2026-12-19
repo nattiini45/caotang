@@ -4,68 +4,39 @@
  * into empty frames. The PDF is read as text for its image objects, as the WebP contact-sheet spec does.
  */
 
-import { readFileSync } from 'node:fs';
+import type { Locator, Page } from '@playwright/test';
 
-import { expect, test, type Page } from '@playwright/test';
+import { compileIn, CONTACT_SHEET, exportOnly, PNG_1X1, storyboardWithShot } from './export-support.js';
+import { expect, test } from './test.js';
 
-import { binderTitle, createProject, firstChapter } from './support.js';
-
-const PROJECT = 'Picture Book';
-/** A 1×1 PNG, the smallest picture the store will take. */
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-  'base64',
-);
-
-async function makeUnder(page: Page, under: string, item: string): Promise<void> {
-  const parent = under === 'Manuscript' ? await firstChapter(page) : under;
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: item }).click();
-  await page.keyboard.press('Escape');
-}
-
-async function openSheetDialog(page: Page) {
-  await binderTitle(page, 'Storyboard').click();
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
-  await dialog.getByRole('radio', { name: /^Only “Storyboard”/ }).check();
-  return dialog;
-}
+const openSheetDialog = (page: Page): Promise<Locator> => exportOnly(page, 'Storyboard');
 
 test('the Paper frames control is offered for the contact sheet only, is kept, and prints empty frames in place of the pictures', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await makeUnder(page, 'Manuscript', 'New storyboard here');
-  await makeUnder(page, 'Storyboard', 'New shot here');
-  const card = page.getByRole('article', { name: 'Shot 1: New shot' });
-  await card.getByRole('button', { name: 'Edit the fields of shot 1' }).click();
-  await page.getByLabel('Choose an image file for shot 1').setInputFiles({ name: 'frame.png', mimeType: 'image/png', buffer: PNG });
-  await expect(card.locator('img')).toBeVisible();
+  await storyboardWithShot(page, 'Picture Book', { picture: { name: 'frame.png', mimeType: 'image/png', buffer: PNG_1X1 } });
 
   const dialog = await openSheetDialog(page);
   const paper = dialog.getByRole('checkbox', { name: /^Paper frames/ });
   await dialog.getByRole('radio', { name: /^Markdown/ }).check();
   await expect(paper).toHaveCount(0);
-  await dialog.getByRole('radio', { name: /^Storyboard contact sheet \(\.pdf\)/ }).check();
+  await dialog.getByRole('radio', { name: CONTACT_SHEET }).check();
   await expect(paper).toBeVisible();
   await expect(paper).not.toBeChecked();
 
   // The picture sheet draws the shot's picture.
-  const [picture] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Compile', exact: true }).click()]);
-  expect(picture.suggestedFilename()).toContain('(contact sheet).pdf');
+  const picture = await compileIn(page, dialog);
+  expect(picture.name).toContain('(contact sheet).pdf');
   // The 1×1 PNG has alpha, so its image object comes with a soft mask.
-  expect(readFileSync(await picture.path(), 'latin1').match(/\/Subtype \/Image/g)?.length).toBeGreaterThan(0);
+  expect(picture.text('latin1').match(/\/Subtype \/Image/g)?.length).toBeGreaterThan(0);
 
   // The sheet of frames draws none, and the choice is kept in the recipe: it is still on when the dialog is opened again.
-  const second = await openSheetDialog(page);
-  await second.getByRole('radio', { name: /^Storyboard contact sheet \(\.pdf\)/ }).check();
+  const second = await exportOnly(page, 'Storyboard', CONTACT_SHEET);
   await second.getByRole('checkbox', { name: /^Paper frames/ }).check();
-  const [blank] = await Promise.all([page.waitForEvent('download'), second.getByRole('button', { name: 'Compile', exact: true }).click()]);
-  expect(blank.suggestedFilename()).toContain('(paper frames).pdf');
-  const text = readFileSync(await blank.path(), 'latin1');
+  const blank = await compileIn(page, second);
+  expect(blank.name).toContain('(paper frames).pdf');
+  const text = blank.text('latin1');
   expect(text.startsWith('%PDF-')).toBe(true);
   expect(text.match(/\/Subtype \/Image/g)).toBeNull();
 
-  const again = await openSheetDialog(page);
-  await again.getByRole('radio', { name: /^Storyboard contact sheet \(\.pdf\)/ }).check();
+  const again = await exportOnly(page, 'Storyboard', CONTACT_SHEET);
   await expect(again.getByRole('checkbox', { name: /^Paper frames/ })).toBeChecked();
 });

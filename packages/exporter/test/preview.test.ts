@@ -6,68 +6,17 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type ExecutionOutcome,
-  type UndoStore,
-} from '@caotang/bus';
-import { createProjectCommandRegistry, MemoryArtifactFs, type ExportRecipe, type ProjectState } from '@caotang/store';
+import { MemoryArtifactFs, type ProjectState } from '@caotang/store';
 
-import { createExporter, flatten, type ExporterService, type ExportPreview, type ExportPreviewRequest } from '../src/index.js';
+import { createExporter, flatten, type ExportPreview, type ExportPreviewRequest } from '../src/index.js';
 import { COMPILED_AT, IDS, makeProject } from './fixture.js';
+import { exporterRig, holdRecipe, logRows } from './rig.js';
 import { makeMediaProject } from './media-fixture.js';
 
-interface Rig {
-  readonly state: ProjectState;
-  readonly fs: MemoryArtifactFs;
-  readonly exporter: ExporterService;
-  readonly undo: UndoStore;
-  readonly bus: BusContext<ProjectState>;
-  readonly run: (name: Command['name'], params: Record<string, unknown>) => ExecutionOutcome;
-}
-
-let serial = 0;
-
-function rig(state: ProjectState = makeProject(), metadata: { identifier?: string } = {}): Rig {
-  const fs = new MemoryArtifactFs();
-  const clock = { now: () => COMPILED_AT };
-  // A byte binding, so DOCX and EPUB are formats this rig can compile through the bus; the files themselves are not what these tests read.
-  const bytes = { writeBytes: async () => undefined, removeBytes: async () => undefined };
-  const exporter = createExporter({ readState: () => state, artifacts: fs, bytes, clock, metadata: () => metadata });
-  const registry = createProjectCommandRegistry({ clock, exporter: exporter.commandPort() });
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  const run = (name: Command['name'], params: Record<string, unknown>): ExecutionOutcome => {
-    serial += 1;
-    const command = { id: `cmd_PREV${String(serial).padStart(6, '0')}`, name, params, issuedBy: 'user', createdAt: COMPILED_AT } as Command;
-    const outcome = execute(command, bus, registry);
-    if (!outcome.ok) throw new Error(`refused: ${outcome.error.code}: ${outcome.error.message}`);
-    return outcome.value;
-  };
-  return { state, fs, exporter, undo, bus, run };
-}
-
-function logRows(fs: MemoryArtifactFs): Array<Record<string, unknown>> {
-  return JSON.parse(fs.snapshot()['exports/compile-log.json'] ?? '[]') as Array<Record<string, unknown>>;
-}
-
-function holdRecipe(r: { readonly state: ProjectState }, recipe: ExportRecipe): void {
-  const kept = (r.state.manifest.recipes ?? []).filter((held) => held.name !== recipe.name);
-  r.state.manifest.recipes = [...kept, recipe];
+/** A rig (`rig.ts`) with a byte store, so DOCX and EPUB compile through the bus; `run` gives back the outcome and throws on a refusal. */
+function rig(state: ProjectState = makeProject(), metadata: { identifier?: string } = {}) {
+  const r = exporterRig({ state, bytes: true, metadata: () => metadata });
+  return { ...r, run: r.runOk };
 }
 
 /** The numbers and words a preview and a log row both carry. */

@@ -15,27 +15,17 @@
 
 import { t } from '@lingui/core/macro';
 import { MAX_TEXT_BYTES, MAX_TEXT_LINES, type ParagraphMode } from '@caotang/import-read/text';
-import { encodingName, type DecodableEncoding } from '@caotang/store/encoding';
+import type { DecodableEncoding } from '@caotang/store/encoding';
 
 import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewChip, PreviewReportList, PreviewSettings } from './model.js';
 import { ReaderHost } from './reader-host.js';
+import { encodingChip, encodingGuessReport, encodingLabel, isEncoding } from './source-factory.js';
 import { splitterPreviewSource, type ReaderDocument } from './splitter-source.js';
 
 export const TEXT_CHIPS = { encoding: 'encoding', paragraphs: 'paragraphs' } as const;
 
 export type TextImportOpening = { readonly ok: true; readonly source: ImportPreviewSource } | { readonly ok: false; readonly message: string };
-
-/** An encoding's name as the chip shows it. */
-export function encodingLabel(encoding: DecodableEncoding): string {
-  return encoding === 'utf-8' ? 'UTF-8' : encodingName(encoding);
-}
-
-const ENCODINGS: readonly DecodableEncoding[] = ['utf-8', 'utf-16le', 'utf-16be', 'windows-1252', 'iso-8859-15', 'gb18030', 'big5', 'shift_jis', 'euc-kr'];
-
-function isEncoding(value: string | undefined): value is DecodableEncoding {
-  return value !== undefined && (ENCODINGS as readonly string[]).includes(value);
-}
 
 /** Why a file of this size is not read at all, before its bytes are loaded; undefined when the reader takes it. */
 export function plainTextSizeRefusal(fileName: string, size: number): string | undefined {
@@ -117,9 +107,7 @@ export function plainTextPreviewSource(fileName: string, bytes: Uint8Array): Tex
   const readerChips = (): PreviewChip[] => {
     if (first === null) return [];
     return [
-      ...(first.choices.length === 0
-        ? []
-        : [{ id: TEXT_CHIPS.encoding, label: t`Encoding`, value: first.suggested, options: first.choices.map((encoding) => ({ value: encoding, label: encodingLabel(encoding) })) }]),
+      ...encodingChip(TEXT_CHIPS.encoding, first),
       {
         id: TEXT_CHIPS.paragraphs,
         label: t`Paragraphs`,
@@ -141,11 +129,7 @@ export function plainTextPreviewSource(fileName: string, bytes: Uint8Array): Tex
     else cache.set(key, { doc: { blocks: [] }, losses: [{ message: t`The file cannot be read as ${{ encoding: encodingLabel(encoding) }}. Choose another encoding.` }] });
   };
 
-  const report = (): PreviewReportList[] => {
-    if (first === null || !first.guessed) return [];
-    const label = t`Encoding`;
-    return [{ heading: label, label, lines: [t`The file is read as ${{ encoding: encodingLabel(shownEncoding) }}, a guess. If letters look wrong in the text, choose another encoding.`] }];
-  };
+  const report = (): PreviewReportList[] => (first === null || !first.guessed ? [] : [encodingGuessReport(shownEncoding)]);
 
   return {
     ok: true,

@@ -17,6 +17,8 @@
  */
 
 export { canonicalJson } from './canonical.js';
+export { clamp, escapeXml, isRecord, messageOf, unknownKeys } from './guards.js';
+export { concatBytes, crc32, decodeBase64, encodeBase64, sha256HexOfBytes, sha256HexOfText, toHex } from './bytes.js';
 
 /** Crockford base32: no I, L, O, or U. */
 export const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -59,20 +61,22 @@ export type IdPrefix = 'p' | 'n' | 'c' | 'cmd' | 'f' | 'r' | 'w' | 'k' | 'prv' |
  * can reach it, and the copies that remain are named here rather than left for
  * a reader to find:
  *
- * - **The bus**, which takes no dependencies: `packages/bus/src/descriptors.ts`
- *   (`NODE_ID_PATTERN`, `VISUAL_REF_PATTERN`),
- *   `packages/bus/src/descriptors-project.ts` (`ASSET_ID_PATTERN`) and
- *   `packages/bus/src/descriptors-furniture.ts` (`FILTER_ID`, `GOAL_ID`).
+ * - **The bus**, which takes no dependencies: `packages/bus/src/descriptors-storyboard.ts`
+ *   (`NODE_ID_PATTERN`), `packages/bus/src/descriptors-codex.ts`
+ *   (`VISUAL_REF_PATTERN`), `packages/bus/src/descriptors-project.ts`
+ *   (`ASSET_ID_PATTERN`), `packages/bus/src/descriptors-furniture.ts`
+ *   (`FILTER_ID`, `GOAL_ID`) and `packages/bus/src/descriptors-sources-validate.ts`
+ *   (`SOURCE_ID_PATTERN`, `ANNOTATION_ID_PATTERN`).
  * - **Packages that can reach this one** and still spell the length out:
  *   `packages/dialogue/src/ink-parse.ts` (`LINE_ID_PATTERN` — the checker
  *   beside the minter that reads `ID_LENGTH`, so the two drift the moment the
  *   length changes), `packages/mcp-client/src/config.ts` (`MCP_KEY_PATTERN`
- *   and the ten bytes `newServerKey` draws), `packages/storyboard/src/ids.ts`
- *   (`ASSET_ID_PATTERN`), `packages/store/src/commands-furniture.ts` (the ten
- *   bytes `mintId` draws) and `apps/desktop/src/app/furniture-store.ts` (the
- *   ten bytes `furnitureId` draws).
+ *   and the ten bytes `newServerKey` draws), `packages/pictures/src/ids.ts`
+ *   (`ASSET_ID_PATTERN`, which `packages/storyboard/src/ids.ts` re-exports),
+ *   `packages/store/src/commands-furniture.ts` (the ten bytes `mintFurnitureId`
+ *   draws) and `apps/desktop/src/app/furniture-store.ts` (the ten bytes
+ *   `furnitureId` draws).
  * - **Packages that cannot reach this one**:
- *   `packages/exporter/src/exporter.ts` (`ASSET_ID`) and
  *   `packages/gateway/src/profiles.ts` (`PROFILE_ID_PATTERN` and the ten bytes
  *   `mintProfileId` draws).
  */
@@ -184,21 +188,15 @@ export function newId(
   const maxAttempts = opts.maxAttempts ?? 8;
   const taken = opts.taken;
   // 8 bytes -> 12.8 base32 chars; 10 are needed. 7 bytes would truncate entropy
-  // below 32^10, so request 8 and let `encode` slice.
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const candidate = `${prefix}_${encode(randomBytes(8), ID_LENGTH)}`;
-    if (!taken || !taken.has(candidate)) return candidate;
-  }
-  // Every candidate so far was taken. Draw again — up to `maxAttempts` more
-  // times, at the same length and against the same `taken` set, because there
-  // is no second strategy: an id of another length is not an id of this family,
-  // so every consumer's shape check would refuse it, and an id that is not
-  // checked against `taken` is not unique. This loop is therefore deliberately
-  // identical to the one above; the two together are `maxAttempts * 2` draws. A
-  // source that keeps drawing the same bytes never gets past them, so the mint
-  // fails loudly rather than handing back a duplicate or a shape no consumer
-  // accepts.
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+  // below 32^10, so request 8 and let `encode` slice. Every candidate is drawn
+  // at the same length and against the same `taken` set, because there is no
+  // second strategy: an id of another length is not an id of this family, so
+  // every consumer's shape check would refuse it, and an id that is not checked
+  // against `taken` is not unique. The loop therefore runs `maxAttempts * 2`
+  // draws (see the doc comment); a source that keeps drawing the same bytes
+  // never gets past them, so the mint fails loudly rather than handing back a
+  // duplicate or a shape no consumer accepts.
+  for (let attempt = 0; attempt < maxAttempts * 2; attempt += 1) {
     const candidate = `${prefix}_${encode(randomBytes(8), ID_LENGTH)}`;
     if (!taken || !taken.has(candidate)) return candidate;
   }

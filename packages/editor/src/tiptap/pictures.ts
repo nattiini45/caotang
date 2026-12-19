@@ -64,14 +64,16 @@ const anchorPlugin = (): Plugin<AnchorState> =>
         const meta = tr.getMeta(anchorKey) as AnchorMeta | undefined;
         if (meta === undefined && !tr.docChanged) return value;
         const dropped = meta !== undefined && 'drop' in meta ? meta.drop : null;
+        const added = meta !== undefined && 'add' in meta ? meta.add : null;
         const anchors = new Map<number, Range>();
         for (const [id, range] of value.anchors) {
           if (id === dropped) continue;
           const from = tr.mapping.map(range.from, 1);
           anchors.set(id, { from, to: Math.max(from, tr.mapping.map(range.to, -1)) });
         }
-        if (meta !== undefined && 'add' in meta) anchors.set(meta.add.id, { from: meta.add.from, to: meta.add.to });
-        return { next: meta !== undefined && 'add' in meta ? meta.add.id + 1 : value.next, anchors };
+        if (added === null) return { next: value.next, anchors };
+        anchors.set(added.id, { from: added.from, to: added.to });
+        return { next: added.id + 1, anchors };
       },
     },
   });
@@ -96,7 +98,7 @@ const dropRange = (view: EditorView, id: number): void => {
  * how a writer lays out a sequence, and otherwise inline in order. A place inside a code block has no picture in it, so the pictures
  * go in a paragraph after it. The text in `range` is removed in the same transaction, so a slash and its picture are one undo.
  */
-export const insertPicturesTransaction = (state: EditorState, pictures: readonly InsertedPicture[], range?: Range): Transaction | null => {
+const insertPicturesTransaction = (state: EditorState, pictures: readonly InsertedPicture[], range?: Range): Transaction | null => {
   const imageType = state.schema.nodes['image'];
   const paragraph = state.schema.nodes['paragraph'];
   if (imageType === undefined || paragraph === undefined || pictures.length === 0) return null;
@@ -189,6 +191,16 @@ export const createPictureController = (port: PicturesPort): PictureController =
       input.click();
     });
 
+  /** Takes the picture files a drop or a paste carries, to insert at `from`..`to` once stored. Other content is left to the editor. */
+  const take = (view: EditorView, event: Event, list: FileList | undefined, origin: PictureOrigin, from: () => number, to?: number): boolean => {
+    const files = imageFilesOf(list);
+    if (files.length === 0) return false;
+    event.preventDefault();
+    const at = from();
+    void insertFiles(view, files, origin, trackRange(view, at, to ?? at));
+    return true;
+  };
+
   return {
     port,
     insertFiles,
@@ -199,21 +211,12 @@ export const createPictureController = (port: PicturesPort): PictureController =
       new Plugin({
         key: new PluginKey('caotangPictureFiles'),
         props: {
-          handleDrop(view, event) {
-            const files = imageFilesOf(event.dataTransfer?.files);
-            if (files.length === 0) return false;
-            event.preventDefault();
-            const dropped = view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.from;
-            void insertFiles(view, files, 'drop', trackRange(view, dropped, dropped));
-            return true;
-          },
-          handlePaste(view, event) {
-            const files = imageFilesOf(event.clipboardData?.files);
-            if (files.length === 0) return false;
-            event.preventDefault();
-            void insertFiles(view, files, 'paste', trackRange(view, view.state.selection.from, view.state.selection.to));
-            return true;
-          },
+          handleDrop: (view, event) =>
+            take(view, event, event.dataTransfer?.files, 'drop', () => {
+              return view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.state.selection.from;
+            }),
+          handlePaste: (view, event) =>
+            take(view, event, event.clipboardData?.files, 'paste', () => view.state.selection.from, view.state.selection.to),
         },
       }),
     ],

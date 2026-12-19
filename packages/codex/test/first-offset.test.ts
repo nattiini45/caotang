@@ -16,8 +16,12 @@ function doc(id: string, revision: number, body: string): IndexedDoc {
 }
 
 describe('first-mention offsets — the body coordinates the appearance view reveals', () => {
-  it('reports the offset of the first surviving mention, in the body the caller holds', () => {
-    const body = 'The hall was quiet. Elena walks in. Elena talks.';
+  // "Cafe" + U+0301 is five code units raw and four once NFC composes it, so an index taken from the canonical
+  // text is one short of the raw text's. The mention must be found at its raw offset.
+  it.each([
+    ['the first surviving mention', 'The hall was quiet. Elena walks in. Elena talks.'],
+    ['a mention after an NFC-composed prefix, which is shorter than its raw form', 'Café with Elena in it.'],
+  ])('reports the offset of %s, in the body the caller holds', (_label, body) => {
     const offset = firstMentionOffsets(body, compiled).get('c_Elena');
     expect(offset).toBe(body.indexOf('Elena'));
     expect(body.slice(offset, (offset ?? 0) + 5)).toBe('Elena');
@@ -28,15 +32,6 @@ describe('first-mention offsets — the body coordinates the appearance view rev
     const offset = firstMentionOffsets(body, compiled).get('c_Elena');
     expect(offset).toBe(body.lastIndexOf('Elena'));
     expect(countMentions(body, compiled).get('c_Elena')).toBe(1);
-  });
-
-  it('maps the offset back across an NFC-composed prefix, which is shorter than its raw form', () => {
-    // "Cafe" + U+0301 is five code units raw and four once NFC composes it, so an index taken from the
-    // canonical text is one short of the raw text's. The mention must be found at its raw offset.
-    const body = 'Café with Elena in it.';
-    const offset = firstMentionOffsets(body, compiled).get('c_Elena');
-    expect(offset).toBe(body.indexOf('Elena'));
-    expect(body.slice(offset, (offset ?? 0) + 5)).toBe('Elena');
   });
 
   it('leaves an entry with no surviving mention out of the map, exactly as the counts do', () => {

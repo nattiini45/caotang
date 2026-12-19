@@ -1,6 +1,6 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures.js';
 
-import { MemoryIndexedDb, openRuntimeStore, writeProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
+import { writeProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
 import { seededId } from '../../packages/ids/src/index.js';
 import { TASKS_FILE, type AgentTask, type TasksFile } from '../../packages/tasks/src/index.js';
 
@@ -17,12 +17,8 @@ import { filesIn, memoryFolder, textOf } from './memory-folder.js';
 const STATE = sampleProjectState();
 const PROJECT = STATE.manifest.project.id;
 
-/** A runtime store that holds the project, which a save needs: the tasks file sits under the project's row. */
-async function storeWithProject(): Promise<RuntimeStore> {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  await writeProjectState(store, STATE, { now: new Date() });
-  return store;
-}
+/** Puts the project into `store`, which a save needs: the tasks file sits under the project's row. */
+const holdProject = (store: RuntimeStore): Promise<unknown> => writeProjectState(store, STATE, { now: new Date() });
 
 const TASK: AgentTask = {
   id: seededId('t', 1),
@@ -42,8 +38,8 @@ const storedNames = async (store: RuntimeStore): Promise<string[]> => (await ope
 const folderTasks = (files: Map<string, Uint8Array>): { tasks: Array<{ name: string }> } => JSON.parse(textOf(files.get(TASKS_FILE)));
 
 test.describe('a save with a folder open', () => {
-  test('is written to the folder and to the browser store', async () => {
-    const store = await storeWithProject();
+  test('is written to the folder and to the browser store', async ({ store }) => {
+    await holdProject(store);
     const { handle, tree } = memoryFolder();
     const home = await openTasksHome(PROJECT, store, handle);
 
@@ -53,8 +49,8 @@ test.describe('a save with a folder open', () => {
     expect(await storedNames(store)).toEqual(['Friday check']);
   });
 
-  test('does not replace a tasks.json another program changed, says so, and still saves in the browser', async () => {
-    const store = await storeWithProject();
+  test('does not replace a tasks.json another program changed, says so, and still saves in the browser', async ({ store }) => {
+    await holdProject(store);
     const { handle, tree } = memoryFolder();
     const home = await openTasksHome(PROJECT, store, handle);
     expect(await home.save(withTask())).toBeNull();
@@ -71,8 +67,8 @@ test.describe('a save with a folder open', () => {
 });
 
 test.describe('a folder attached after the project opened', () => {
-  test('receives the file when there are tasks, and nothing when there are none', async () => {
-    const store = await storeWithProject();
+  test('receives the file when there are tasks, and nothing when there are none', async ({ store }) => {
+    await holdProject(store);
     const home = await openTasksHome(PROJECT, store, null);
 
     const none = memoryFolder();
@@ -86,8 +82,8 @@ test.describe('a folder attached after the project opened', () => {
     expect(home.status().saveFailure).toBeNull();
   });
 
-  test('does not replace the folder’s own tasks.json with an empty list', async () => {
-    const store = await storeWithProject();
+  test('does not replace the folder’s own tasks.json with an empty list', async ({ store }) => {
+    await holdProject(store);
     const home = await openTasksHome(PROJECT, store, null);
     const { handle, tree } = memoryFolder();
     const own = JSON.stringify({ formatVersion: 1, tasks: [{ ...TASK, name: 'Kept in the folder' }] });
@@ -98,8 +94,8 @@ test.describe('a folder attached after the project opened', () => {
     expect([...filesIn(tree).keys()]).toEqual([TASKS_FILE]);
   });
 
-  test('is a no-op the second time it is attached: the file is not written again', async () => {
-    const store = await storeWithProject();
+  test('is a no-op the second time it is attached: the file is not written again', async ({ store }) => {
+    await holdProject(store);
     const home = await openTasksHome(PROJECT, store, null);
     expect(await home.save(withTask())).toBeNull();
     const { handle, tree } = memoryFolder();
@@ -115,8 +111,8 @@ test.describe('a folder attached after the project opened', () => {
   });
 });
 
-test('text() is undefined for a project with no tasks, and the file as it is written otherwise', async () => {
-  const store = await storeWithProject();
+test('text() is undefined for a project with no tasks, and the file as it is written otherwise', async ({ store }) => {
+  await holdProject(store);
   const home = await openTasksHome(PROJECT, store, null);
   expect(home.text()).toBeUndefined();
   expect(await home.save(withTask())).toBeNull();

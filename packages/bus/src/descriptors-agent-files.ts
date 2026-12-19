@@ -13,7 +13,7 @@
  * against the snapshot.
  */
 
-import type { CommandDescriptor, MemoryForgetParams, MemoryWriteParams, ProjectSetInstructionsParams } from './command.js';
+import type { MemoryForgetParams, MemoryWriteParams, ProjectSetInstructionsParams } from './command.js';
 import {
   INSTRUCTIONS_MAX_CHARS,
   MEMORY_BODY_MAX_CHARS,
@@ -25,7 +25,7 @@ import {
   textDigest,
   type MemoryType,
 } from './agent-files-rules.js';
-import { invalid, limitExceeded, notFound, requireDeclaredParams, requireString, showValue } from './params.js';
+import { defineCommand, invalid, limitExceeded, notFound, requireString, showValue } from './params.js';
 import { err, ok } from './result.js';
 
 const SLUG_HINT = `use lowercase letters and digits joined by hyphens, up to ${MEMORY_SLUG_MAX_CHARS} characters, such as style-dialogue`;
@@ -49,14 +49,13 @@ function expectedDigestOf(params: Record<string, unknown>) {
 
 const staleHint = (what: string): string => `read ${what} again, and send the change against what it says now`;
 
-export const projectSetInstructions: CommandDescriptor<ProjectSetInstructionsParams> = {
+export const projectSetInstructions = defineCommand<ProjectSetInstructionsParams>('project.setInstructions', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('project.setInstructions', params);
-    if (!p.ok) return p;
-    const text = requireString(p.value, 'text');
+  params: ['text', 'expectedDigest'],
+  validate: (p, snapshot) => {
+    const text = requireString(p, 'text');
     if (!text.ok) return text;
     if (text.value.length > INSTRUCTIONS_MAX_CHARS) {
       return limitExceeded(
@@ -65,7 +64,7 @@ export const projectSetInstructions: CommandDescriptor<ProjectSetInstructionsPar
         'text',
       );
     }
-    const digest = expectedDigestOf(p.value);
+    const digest = expectedDigestOf(p);
     if (!digest.ok) return digest;
     const held = snapshot.agentFiles;
     if (held?.unreadable.includes('CAOTANG.md') === true) {
@@ -85,22 +84,21 @@ export const projectSetInstructions: CommandDescriptor<ProjectSetInstructionsPar
     }
     return ok({ text: text.value, ...(digest.value === undefined ? {} : { expectedDigest: digest.value }) });
   },
-};
+});
 
-export const memoryWrite: CommandDescriptor<MemoryWriteParams> = {
+export const memoryWrite = defineCommand<MemoryWriteParams>('memory.write', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('memory.write', params);
-    if (!p.ok) return p;
-    const slug = slugOfParams(p.value);
+  params: ['slug', 'type', 'title', 'body', 'expectedDigest'],
+  validate: (p, snapshot) => {
+    const slug = slugOfParams(p);
     if (!slug.ok) return slug;
-    const type = p.value['type'];
+    const type = p['type'];
     if (typeof type !== 'string' || !(MEMORY_TYPES as readonly string[]).includes(type)) {
       return invalid(`${showValue(type)} is not a memory type`, `type is one of ${MEMORY_TYPES.join(', ')}`, 'type');
     }
-    const title = requireString(p.value, 'title');
+    const title = requireString(p, 'title');
     if (!title.ok) return title;
     const name = title.value.trim();
     if (name === '') return invalid('params.title must not be blank', 'name the note in a few words', 'title');
@@ -108,13 +106,13 @@ export const memoryWrite: CommandDescriptor<MemoryWriteParams> = {
       return limitExceeded(`params.title is ${name.length} characters, limit ${MEMORY_TITLE_MAX_CHARS}`, 'shorten the title', 'title');
     }
     if (name.includes('\n') || name.includes('\r')) return invalid('params.title must be one line', 'put the detail in the body', 'title');
-    const body = requireString(p.value, 'body');
+    const body = requireString(p, 'body');
     if (!body.ok) return body;
     if (body.value.trim() === '') return invalid('params.body must not be blank', 'write the note, or forget it from the panel', 'body');
     if (body.value.length > MEMORY_BODY_MAX_CHARS) {
       return limitExceeded(`params.body is ${body.value.length} characters, limit ${MEMORY_BODY_MAX_CHARS}`, 'split it into two notes, or shorten it', 'body');
     }
-    const digest = expectedDigestOf(p.value);
+    const digest = expectedDigestOf(p);
     if (!digest.ok) return digest;
 
     // One home per kind of fact: a story fact belongs to the codex, which has mention detection and include policies.
@@ -169,23 +167,22 @@ export const memoryWrite: CommandDescriptor<MemoryWriteParams> = {
       ...(digest.value === undefined ? {} : { expectedDigest: digest.value }),
     });
   },
-};
+});
 
-export const memoryForget: CommandDescriptor<MemoryForgetParams> = {
+export const memoryForget = defineCommand<MemoryForgetParams>('memory.forget', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('memory.forget', params);
-    if (!p.ok) return p;
-    const slug = slugOfParams(p.value);
+  params: ['slug'],
+  validate: (p, snapshot) => {
+    const slug = slugOfParams(p);
     if (!slug.ok) return slug;
     const held = snapshot.agentFiles;
     const known = held?.memory.some((note) => note.slug === slug.value) === true || held?.declined.has(`memory/${slug.value}.md`) === true;
     if (!known) return notFound(`the project has no memory note “${slug.value}”`, 'the notes are listed in the Agent instructions panel', 'slug');
     return ok({ slug: slug.value });
   },
-};
+});
 
 /** The agent-file descriptors by name, for the registry and for a test that reads them as a set. */
 export const AGENT_FILE_DESCRIPTORS = {

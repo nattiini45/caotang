@@ -22,8 +22,10 @@
 
 import { emitFlowSequence, emitScalar, parseFrontMatterFields, FrontMatterError } from './frontmatter.js';
 import { isCodexDetailObject } from '@caotang/bus';
+import { isRecord } from '@caotang/ids';
 import { jsonValueProblem } from './json-value.js';
 import type { CodexCitation, CodexIncludePolicy, CodexSource } from './manifest.js';
+// §2's coercions live in one module, and the manifest path (validate-codex.ts) calls the same ones.
 // §2's coercions live in one module and both surfaces call it.
 // Before this, `coercePolicy`/`coerceType` were private to this file and the
 // manifest path had its own (none) — the two-records-of-one-fact shape, one
@@ -119,7 +121,6 @@ const KEY_ORDER = [
  * redundancy file's contents are kept), and the manifest path wants the
  * `.coerced` flag to know whether to say so.
  */
-
 const FENCE_RE = /^---[ \t]*\r?\n/;
 
 /**
@@ -179,9 +180,9 @@ export function parseCodexFile(raw: string): ParsedCodexFile {
     }
   }
   const sources = parseSources(scalar('sources'), coercions);
-  // `details` and a `source` entry's `citation` line are each one JSON object in a quoted scalar: a field the file holds and this
-  // build cannot read is said, and the rest of the object is kept, because it is the writer's own record.
-  const objectField = <T>(name: string, accept: (value: unknown) => boolean): T | undefined => {
+  // `details`, `citation`, `references` and `relations` are each one JSON value in a quoted scalar: a field the file holds and this
+  // build cannot read is said and not recovered.
+  const jsonField = <T>(name: string, accept: (value: unknown) => boolean, lost: string): T | undefined => {
     if (!fields.has(name)) return undefined;
     let value: T | undefined;
     try {
@@ -190,31 +191,13 @@ export function parseCodexFile(raw: string): ParsedCodexFile {
     } catch {
       value = undefined;
     }
-    if (value === undefined) coercions.push(`front matter ${name} must be a JSON object; ${name} was not recovered`);
+    if (value === undefined) coercions.push(`front matter ${name} must be a JSON ${lost}`);
     return value;
   };
-  const details = objectField<Record<string, unknown>>('details', isCodexDetailObject);
-  const citation = objectField<CodexCitation>('citation', (value): value is CodexCitation => typeof value === 'object' && value !== null && !Array.isArray(value));
-  let references: unknown[] | undefined;
-  if (fields.has('references')) {
-    try {
-      const parsed: unknown = JSON.parse(scalar('references') ?? 'null');
-      if (Array.isArray(parsed) && jsonValueProblem(parsed, 'references') === undefined) references = parsed;
-    } catch {
-      references = undefined;
-    }
-    if (references === undefined) coercions.push('front matter references must be a JSON list; references were not recovered');
-  }
-  let relations: unknown[] | undefined;
-  if (fields.has('relations')) {
-    try {
-      const parsed: unknown = JSON.parse(scalar('relations') ?? 'null');
-      if (Array.isArray(parsed) && jsonValueProblem(parsed, 'relations') === undefined) relations = parsed;
-    } catch {
-      relations = undefined;
-    }
-    if (relations === undefined) coercions.push('front matter relations must be a JSON list; entry relations were not recovered');
-  }
+  const details = jsonField<Record<string, unknown>>('details', isCodexDetailObject, 'object; details was not recovered');
+  const citation = jsonField<CodexCitation>('citation', isRecord, 'object; citation was not recovered');
+  const references = jsonField<unknown[]>('references', Array.isArray, 'list; references were not recovered');
+  const relations = jsonField<unknown[]>('relations', Array.isArray, 'list; entry relations were not recovered');
 
   return {
     frontMatter: {
@@ -267,13 +250,11 @@ function parseSources(raw: string | null | undefined, coercions: string[]): Code
   const kept: CodexSource[] = [];
   parsed.forEach((item: unknown, i: number) => {
     const where = `front matter sources[${i}]`;
-    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+    if (!isRecord(item)) {
       coercions.push(`${where} is not an object; citation dropped`);
       return;
     }
-    const candidate = item as Record<string, unknown>;
-    const docId = candidate['docId'];
-    const quote = candidate['quote'];
+    const { docId, quote } = item;
     if (typeof docId !== 'string' || docId === '') {
       coercions.push(`${where} needs a docId; citation dropped`);
       return;
@@ -282,7 +263,7 @@ function parseSources(raw: string | null | undefined, coercions: string[]): Code
       coercions.push(`${where} needs a quote; citation dropped`);
       return;
     }
-    const problem = citationOffsetProblem(candidate);
+    const problem = citationOffsetProblem(item);
     if (problem !== undefined) {
       coercions.push(`${where} ${problem}; citation dropped`);
       return;
@@ -291,7 +272,7 @@ function parseSources(raw: string | null | undefined, coercions: string[]): Code
     // not carried into the entry, and an absent optional stays absent. The offsets
     // and timestamp were type-checked by citationOffsetProblem above.
     const citation: CodexSource = { docId, quote };
-    const { from, to, extractedAt } = candidate;
+    const { from, to, extractedAt } = item;
     if (from !== undefined) citation.from = from as number;
     if (to !== undefined) citation.to = to as number;
     if (extractedAt !== undefined) citation.extractedAt = extractedAt as string;
@@ -318,25 +299,22 @@ export function formatCodexFrontMatter(fm: CodexFrontMatter): string {
     attachments: emitFlowSequence(fm.attachments),
     keywords: emitFlowSequence(fm.keywords),
   };
+  // A JSON value in one double-quoted scalar, since the shared front-matter subset has no nesting.
+  const quotedJson = (value: unknown): string => JSON.stringify(JSON.stringify(value));
+  // Sources only when there are some, so a manual entry with no citations keeps the file it had before K4.
   // origin is written whenever the writer knows it; sources only when there are some,
-  // so a manual entry with no citations keeps the file it had before K4.
   if (fm.origin !== undefined) values.origin = emitScalar(fm.origin);
-  if (fm.sources !== undefined && fm.sources.length > 0) values.sources = emitSources(fm.sources);
+  if (fm.sources !== undefined && fm.sources.length > 0) values.sources = quotedJson(fm.sources);
   if (fm.visualRefs !== undefined && fm.visualRefs.length > 0) values.visualRefs = emitFlowSequence(fm.visualRefs);
-  if (fm.citation !== undefined && Object.keys(fm.citation).length > 0) values.citation = JSON.stringify(JSON.stringify(fm.citation));
-  if (fm.details !== undefined) values.details = JSON.stringify(JSON.stringify(fm.details));
-  if (fm.references !== undefined && fm.references.length > 0) values.references = JSON.stringify(JSON.stringify(fm.references));
-  if (fm.relations !== undefined && fm.relations.length > 0) values.relations = JSON.stringify(JSON.stringify(fm.relations));
+  if (fm.citation !== undefined && Object.keys(fm.citation).length > 0) values.citation = quotedJson(fm.citation);
+  if (fm.details !== undefined) values.details = quotedJson(fm.details);
+  if (fm.references !== undefined && fm.references.length > 0) values.references = quotedJson(fm.references);
+  if (fm.relations !== undefined && fm.relations.length > 0) values.relations = quotedJson(fm.relations);
   const lines = KEY_ORDER.flatMap((key) => {
     const value = values[key];
     return value === undefined ? [] : [`${key}: ${value}`];
   });
   return `---\n${lines.join('\n')}\n---\n`;
-}
-
-/** The citations as one double-quoted scalar holding their JSON (see `parseSources`). */
-function emitSources(sources: readonly CodexSource[]): string {
-  return JSON.stringify(JSON.stringify(sources));
 }
 
 export function serializeCodexFile(

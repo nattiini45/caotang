@@ -4,12 +4,7 @@ import { MemoryArtifactFs } from '@caotang/store';
 import { createEmitter, COMPILE_LOG_PATH } from '../src/emit.js';
 import { exportJobMachine } from '../src/export-job.js';
 import type { CompileLogEntry } from '../src/types.js';
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
-}
+import { deferred } from './rig.js';
 
 const entry: Omit<CompileLogEntry, 'output'> = {
   at: '2026-11-10T00:00:00.000Z', recipe: 'manuscript', format: 'md',

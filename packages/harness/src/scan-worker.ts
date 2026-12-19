@@ -4,7 +4,8 @@ import { scanCompute, type CoherenceCheckFile, type KnowledgeFact, type ReviewSt
 import { loadInkCompiler } from '@caotang/dialogue';
 import { emptyAgentFiles, type CodexEntry, type DocumentRecord, type ProjectState, type TreeNode } from '@caotang/store';
 
-import { containersOf, countIn, dialogueFactsOf } from './coherence-facts.js';
+import { containersOf, countIn, dialogueFactsOf, inManuscript } from './coherence-facts.js';
+import { defined, isRecord } from './util.js';
 
 export interface ScanWorkerInput {
   readonly state: ProjectState;
@@ -14,27 +15,15 @@ export interface ScanWorkerInput {
   readonly excludedDocIds?: readonly string[];
 }
 
-const MANUSCRIPT_ROOT = 'manuscript';
-
 function kindOf(node: TreeNode): string | undefined {
   const kind = (node as { readonly kind?: unknown }).kind;
   return typeof kind === 'string' && kind !== '' ? kind : undefined;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function projectAnchor(anchor: unknown): Record<string, unknown> | undefined {
   if (!isRecord(anchor)) return undefined;
-  return {
-    ...(anchor['from'] === undefined ? {} : { from: anchor['from'] }),
-    ...(anchor['to'] === undefined ? {} : { to: anchor['to'] }),
-    ...(anchor['exact'] === undefined ? {} : { exact: anchor['exact'] }),
-    ...(anchor['prefix'] === undefined ? {} : { prefix: anchor['prefix'] }),
-    ...(anchor['suffix'] === undefined ? {} : { suffix: anchor['suffix'] }),
-    ...(anchor['capturedRevision'] === undefined ? {} : { capturedRevision: anchor['capturedRevision'] }),
-  };
+  const { from, to, exact, prefix, suffix, capturedRevision } = anchor;
+  return defined({ from, to, exact, prefix, suffix, capturedRevision });
 }
 
 function projectCoverage(entries: unknown, hidden: ReadonlySet<string>): unknown[] {
@@ -45,12 +34,7 @@ function projectCoverage(entries: unknown, hidden: ReadonlySet<string>): unknown
     const docId = entry['docId'];
     if (typeof docId === 'string' && hidden.has(docId)) continue;
     const anchor = projectAnchor(entry['anchor']);
-    kept.push({
-      ...(entry['kind'] === undefined ? {} : { kind: entry['kind'] }),
-      ...(docId === undefined ? {} : { docId }),
-      ...(anchor === undefined ? {} : { anchor }),
-      ...(entry['balloonId'] === undefined ? {} : { balloonId: entry['balloonId'] }),
-    });
+    kept.push(defined({ kind: entry['kind'], docId, anchor, balloonId: entry['balloonId'] }));
   }
   return kept;
 }
@@ -58,67 +42,58 @@ function projectCoverage(entries: unknown, hidden: ReadonlySet<string>): unknown
 function projectShot(shot: NonNullable<TreeNode['shot']>, hidden: ReadonlySet<string>): NonNullable<TreeNode['shot']> {
   if (!isRecord(shot)) return {};
   const raw = shot as Record<string, unknown>;
-  return {
-    ...(raw['durationSec'] === undefined ? {} : { durationSec: raw['durationSec'] }),
-    ...(Array.isArray(raw['dialogue']) ? { dialogue: projectCoverage(raw['dialogue'], hidden) } : {}),
-  } as NonNullable<TreeNode['shot']>;
+  return defined({
+    durationSec: raw['durationSec'],
+    dialogue: Array.isArray(raw['dialogue']) ? projectCoverage(raw['dialogue'], hidden) : undefined,
+  }) as NonNullable<TreeNode['shot']>;
 }
 
 function projectComic(comic: NonNullable<TreeNode['comic']>): NonNullable<TreeNode['comic']> {
   if (!isRecord(comic)) return {};
   const raw = comic as Record<string, unknown>;
-  return {
-    ...(raw['readingDirection'] === undefined ? {} : { readingDirection: raw['readingDirection'] }),
-    ...(raw['letteringFace'] === undefined ? {} : { letteringFace: raw['letteringFace'] }),
-    ...(raw['capsTransform'] === undefined ? {} : { capsTransform: raw['capsTransform'] }),
-    ...(raw['esszett'] === undefined ? {} : { esszett: raw['esszett'] }),
-    ...(raw['pageSize'] === undefined ? {} : { pageSize: raw['pageSize'] }),
-    ...(raw['scriptDocId'] === undefined ? {} : { scriptDocId: raw['scriptDocId'] }),
-  } as NonNullable<TreeNode['comic']>;
+  const { readingDirection, letteringFace, capsTransform, esszett, pageSize, scriptDocId } = raw;
+  return defined({ readingDirection, letteringFace, capsTransform, esszett, pageSize, scriptDocId }) as NonNullable<TreeNode['comic']>;
 }
 
 function projectBalloons(balloons: readonly unknown[]): unknown[] {
   return balloons.map((balloon) => {
     if (!isRecord(balloon)) return balloon;
-    return {
-      ...(balloon['id'] === undefined ? {} : { id: balloon['id'] }),
-      ...(balloon['text'] === undefined ? {} : { text: balloon['text'] }),
-    };
+    return defined({ id: balloon['id'], text: balloon['text'] });
   });
 }
 
 function projectPanels(panels: readonly unknown[], hidden: ReadonlySet<string>): unknown[] {
   return panels.map((panel) => {
     if (!isRecord(panel)) return panel;
-    return {
-      ...(panel['id'] === undefined ? {} : { id: panel['id'] }),
-      ...(Array.isArray(panel['balloons']) ? { balloons: projectBalloons(panel['balloons']) } : {}),
-      ...(panel['script'] === undefined ? {} : { script: projectCoverage(panel['script'], hidden) }),
-    };
+    return defined({
+      id: panel['id'],
+      balloons: Array.isArray(panel['balloons']) ? projectBalloons(panel['balloons']) : undefined,
+      script: panel['script'] === undefined ? undefined : projectCoverage(panel['script'], hidden),
+    });
   });
 }
 
 function projectComicPage(comicPage: NonNullable<TreeNode['comicPage']>, hidden: ReadonlySet<string>): NonNullable<TreeNode['comicPage']> {
   if (!isRecord(comicPage)) return {};
   const raw = comicPage as Record<string, unknown>;
-  return {
-    ...(raw['size'] === undefined ? {} : { size: raw['size'] }),
-    ...(raw['layout'] === undefined ? {} : { layout: raw['layout'] }),
-    ...(Array.isArray(raw['panels']) ? { panels: projectPanels(raw['panels'], hidden) } : {}),
-  } as NonNullable<TreeNode['comicPage']>;
+  return defined({
+    size: raw['size'],
+    layout: raw['layout'],
+    panels: Array.isArray(raw['panels']) ? projectPanels(raw['panels'], hidden) : undefined,
+  }) as NonNullable<TreeNode['comicPage']>;
 }
 
 /** The AV show settings the coherence checks read, copied field by field so feed and presentation metadata stay out of the worker. */
 function projectShowMeta(showMeta: NonNullable<TreeNode['showMeta']>): NonNullable<TreeNode['showMeta']> {
   if (!isRecord(showMeta)) return {};
   const raw = showMeta as Record<string, unknown>;
-  return {
-    ...(raw['targetRuntimeSec'] === undefined ? {} : { targetRuntimeSec: raw['targetRuntimeSec'] }),
-    ...(raw['speechRateWpm'] === undefined ? {} : { speechRateWpm: raw['speechRateWpm'] }),
-    ...(raw['ratePreset'] === undefined ? {} : { ratePreset: raw['ratePreset'] }),
-    ...(Array.isArray(raw['cueVocabulary']) ? { cueVocabulary: [...raw['cueVocabulary']] } : {}),
-    ...(raw['defaultSpeaker'] === undefined ? {} : { defaultSpeaker: raw['defaultSpeaker'] }),
-  };
+  return defined({
+    targetRuntimeSec: raw['targetRuntimeSec'],
+    speechRateWpm: raw['speechRateWpm'],
+    ratePreset: raw['ratePreset'],
+    cueVocabulary: Array.isArray(raw['cueVocabulary']) ? [...raw['cueVocabulary']] : undefined,
+    defaultSpeaker: raw['defaultSpeaker'],
+  });
 }
 
 function projectScanNode(node: TreeNode, hidden: ReadonlySet<string>): TreeNode {
@@ -133,11 +108,13 @@ function projectScanNode(node: TreeNode, hidden: ReadonlySet<string>): TreeNode 
     keywords: [],
     synopsis: '',
     notes: '',
-    ...(node.kind === undefined ? {} : { kind: node.kind }),
-    ...(node.shot === undefined ? {} : { shot: projectShot(node.shot, hidden) }),
-    ...(node.comic === undefined ? {} : { comic: projectComic(node.comic) }),
-    ...(node.comicPage === undefined ? {} : { comicPage: projectComicPage(node.comicPage, hidden) }),
-    ...(node.showMeta === undefined ? {} : { showMeta: projectShowMeta(node.showMeta) }),
+    ...defined({
+      kind: node.kind,
+      shot: node.shot === undefined ? undefined : projectShot(node.shot, hidden),
+      comic: node.comic === undefined ? undefined : projectComic(node.comic),
+      comicPage: node.comicPage === undefined ? undefined : projectComicPage(node.comicPage, hidden),
+      showMeta: node.showMeta === undefined ? undefined : projectShowMeta(node.showMeta),
+    }),
   };
 }
 
@@ -159,44 +136,29 @@ function projectScanEntry(entry: CodexEntry): CodexEntry {
 }
 
 function projectSceneMeta(meta: SceneMeta): SceneMeta {
-  return {
-    ...(meta.pov === undefined ? {} : { pov: meta.pov }),
-    ...(meta.dayOffset === undefined ? {} : { dayOffset: meta.dayOffset }),
-    ...(meta.durationDays === undefined ? {} : { durationDays: meta.durationDays }),
-    ...(meta.after === undefined ? {} : { after: [...meta.after] }),
-    ...(meta.expectedPresent === undefined ? {} : { expectedPresent: [...meta.expectedPresent] }),
-    ...(meta.timelineMode === undefined ? {} : { timelineMode: meta.timelineMode }),
-    ...(meta.threads === undefined ? {} : { threads: meta.threads.map((thread) => ({ id: thread.id, payoff: thread.payoff })) }),
-    ...(meta.learns === undefined ? {} : { learns: meta.learns.map((link) => ({ entryId: link.entryId, factId: link.factId })) }),
-    ...(meta.knows === undefined ? {} : { knows: meta.knows.map((link) => ({ entryId: link.entryId, factId: link.factId })) }),
-    ...(meta.dialogueContainer === undefined ? {} : { dialogueContainer: meta.dialogueContainer }),
-    ...(meta.storyPart === undefined ? {} : { storyPart: meta.storyPart }),
-    ...(meta.mainStory === undefined ? {} : { mainStory: meta.mainStory }),
-  };
+  const links = (list: readonly { readonly entryId: string; readonly factId: string }[] | undefined) => list?.map((link) => ({ entryId: link.entryId, factId: link.factId }));
+  return defined({
+    pov: meta.pov,
+    dayOffset: meta.dayOffset,
+    durationDays: meta.durationDays,
+    after: meta.after === undefined ? undefined : [...meta.after],
+    expectedPresent: meta.expectedPresent === undefined ? undefined : [...meta.expectedPresent],
+    timelineMode: meta.timelineMode,
+    threads: meta.threads?.map((thread) => ({ id: thread.id, payoff: thread.payoff })),
+    learns: links(meta.learns),
+    knows: links(meta.knows),
+    dialogueContainer: meta.dialogueContainer,
+    storyPart: meta.storyPart,
+    mainStory: meta.mainStory,
+  });
 }
 
 function projectKnowledge(fact: KnowledgeFact): KnowledgeFact {
-  return {
-    id: fact.id,
-    text: fact.text,
-    ...(fact.ruleId === undefined ? {} : { ruleId: fact.ruleId }),
-    ...(fact.entryId === undefined ? {} : { entryId: fact.entryId }),
-    createdAt: fact.createdAt,
-    updatedAt: fact.updatedAt,
-  };
+  return { id: fact.id, text: fact.text, ...defined({ ruleId: fact.ruleId, entryId: fact.entryId }), createdAt: fact.createdAt, updatedAt: fact.updatedAt };
 }
 
 function projectReviewState(entry: ReviewStateEntry): ReviewStateEntry {
   return { lastReviewedRevision: entry.lastReviewedRevision, lastReviewedAt: entry.lastReviewedAt };
-}
-
-function inManuscript(byId: ReadonlyMap<string, TreeNode>, node: TreeNode): boolean {
-  let current: TreeNode | undefined = node;
-  for (let hops = 0; current !== undefined && hops < 1000; hops += 1) {
-    if (current.id === MANUSCRIPT_ROOT) return true;
-    current = current.parentId === null ? undefined : byId.get(current.parentId);
-  }
-  return false;
 }
 
 function scanBodyIds(state: ProjectState, hidden: ReadonlySet<string>, scope: ScopeSpec | undefined): Set<string> {
@@ -238,7 +200,7 @@ function projectScanState(state: ProjectState, hidden: ReadonlySet<string>, scop
     manifest: {
       app: state.manifest.app,
       formatVersion: state.manifest.formatVersion,
-      project: { id: identity.id, name: identity.name, createdAt: identity.createdAt, modifiedAt: identity.modifiedAt, ...(identity.language === undefined ? {} : { language: identity.language }) },
+      project: { id: identity.id, name: identity.name, createdAt: identity.createdAt, modifiedAt: identity.modifiedAt, ...defined({ language: identity.language }) },
       vocabulary: { statuses: [], labels: [] },
       tree,
       derived: { wordCounts: {}, computedAt: state.manifest.derived.computedAt },
@@ -283,7 +245,7 @@ export function projectScanInput(
   return {
     state: projectScanState(state, hidden, scope),
     file: { sceneMeta, reviewState, knowledge: file.knowledge.map(projectKnowledge) },
-    ...(excludedDocIds.length === 0 ? {} : { excludedDocIds }),
+    ...defined({ excludedDocIds: excludedDocIds.length === 0 ? undefined : excludedDocIds }),
   };
 }
 
@@ -294,9 +256,8 @@ export async function computeScanWorker(input: ScanWorkerInput): Promise<ScanCom
   return scanCompute(input.params, {
     state: input.state,
     file: input.file,
-    ...(input.approvedLargeScope === undefined ? {} : { approvedLargeScope: input.approvedLargeScope }),
+    ...defined({ approvedLargeScope: input.approvedLargeScope, excludedDocIds: input.excludedDocIds }),
     detector: countIn,
-    ...(dialogue === undefined ? {} : { dialogue }),
-    ...(input.excludedDocIds === undefined ? {} : { excludedDocIds: input.excludedDocIds }),
+    ...defined({ dialogue }),
   });
 }

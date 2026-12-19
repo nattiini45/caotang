@@ -6,8 +6,8 @@
  *
  * `packages/editor-audit/src/schema.ts` is a transcription of §3.1/§3.2 written
  * as the minimum the preflight corpus needs to run. `packages/editor/src/
- * schema.ts` is the editor's own. They are kept apart deliberately
- *, and the separation is only worth its cost
+ * schema.ts` is the editor's own. They are kept apart deliberately, and the
+ * separation is only worth its cost
  * if the two are *checked against each other* — otherwise they are two
  * transcriptions drifting quietly, and the audit's 59-construct result table
  * stops being evidence about the product at all.
@@ -58,7 +58,7 @@
  *
  * ## `SUBSET` is a hand-copy, and the test below is named for more than it can see
  *
- * The list below is a second, independent transcription of the 22 bodies in
+ * The list below is a second, independent transcription of 22 of the bodies in
  * `pipeline.test.ts`'s `EXACT`, and the equivalence test that uses it was named
  * *"every construct in the exact class has an identical document shape"* —
  * a claim about a set nothing computes. It was the standing species one level
@@ -129,14 +129,10 @@ const EDITOR_ONLY_ATTRS: ReadonlySet<string> = new Set(['doc.provenance', 'image
 
 /** Build the product's schema again with node specs changed, for the control. */
 const rebuild = (mutate: (nodes: Record<string, NodeSpec>) => void): Schema => {
-  const nodes: Record<string, NodeSpec> = {};
-  for (const name of Object.keys(caotangSchema.nodes)) {
-    nodes[name] = { ...caotangSchema.nodes[name]!.spec };
-  }
-  const marks: Record<string, MarkSpec> = {};
-  for (const name of Object.keys(caotangSchema.marks)) {
-    marks[name] = { ...caotangSchema.marks[name]!.spec };
-  }
+  const specsOf = <S>(types: Record<string, { spec: S }>): Record<string, S> =>
+    Object.fromEntries(Object.entries(types).map(([name, type]) => [name, { ...type.spec }]));
+  const nodes = specsOf<NodeSpec>(caotangSchema.nodes);
+  const marks = specsOf<MarkSpec>(caotangSchema.marks);
   mutate(nodes);
   return new Schema({ nodes, marks, topNode: 'doc' });
 };
@@ -149,43 +145,33 @@ const rebuild = (mutate: (nodes: Record<string, NodeSpec>) => void): Schema => {
  */
 const differences = (a: Schema, b: Schema): string[] => {
   const out: string[] = [];
-  const attrNames = (spec: { attrs?: object | undefined }, owner: string): string[] =>
+  const attrNames = (spec: { attrs?: object | undefined }, owner: string): string =>
     Object.keys(spec.attrs ?? {})
       .filter((name) => !EDITOR_ONLY_ATTRS.has(`${owner}.${name}`))
-      .sort();
-  const names = [...new Set([...Object.keys(a.nodes), ...Object.keys(b.nodes)])].sort();
-  for (const name of names) {
-    const left = a.nodes[name];
-    const right = b.nodes[name];
-    if (!left || !right) {
-      out.push(`${name}: present in only one schema`);
-      continue;
+      .sort()
+      .join(',');
+  const sameAttrs = (label: string, name: string, left: { attrs?: object }, right: { attrs?: object }): void => {
+    const leftAttrs = attrNames(left, name);
+    const rightAttrs = attrNames(right, name);
+    if (leftAttrs !== rightAttrs) out.push(`${label}${name}: attrs [${leftAttrs}] vs [${rightAttrs}]`);
+  };
+  const each = <T>(left: Record<string, T>, right: Record<string, T>, label: string, both: (name: string, l: T, r: T) => void): void => {
+    for (const name of [...new Set([...Object.keys(left), ...Object.keys(right)])].sort()) {
+      const l = left[name];
+      const r = right[name];
+      if (l && r) both(name, l, r);
+      else out.push(`${label}${name}: present in only one schema`);
     }
-    if ((left.spec.content ?? '').trim() !== (right.spec.content ?? '').trim()) {
-      out.push(
-        `${name}: content ${JSON.stringify((right.spec.content ?? '').trim())} vs ${JSON.stringify((left.spec.content ?? '').trim())}`,
-      );
+  };
+  each(a.nodes, b.nodes, '', (name, left, right) => {
+    const leftContent = (left.spec.content ?? '').trim();
+    const rightContent = (right.spec.content ?? '').trim();
+    if (leftContent !== rightContent) {
+      out.push(`${name}: content ${JSON.stringify(rightContent)} vs ${JSON.stringify(leftContent)}`);
     }
-    const leftAttrs = attrNames(left.spec, name);
-    const rightAttrs = attrNames(right.spec, name);
-    if (leftAttrs.join(',') !== rightAttrs.join(',')) {
-      out.push(`${name}: attrs [${leftAttrs.join(',')}] vs [${rightAttrs.join(',')}]`);
-    }
-  }
-  const markNames = [...new Set([...Object.keys(a.marks), ...Object.keys(b.marks)])].sort();
-  for (const name of markNames) {
-    const left = a.marks[name];
-    const right = b.marks[name];
-    if (!left || !right) {
-      out.push(`mark ${name}: present in only one schema`);
-      continue;
-    }
-    const leftAttrs = attrNames(left.spec, name);
-    const rightAttrs = attrNames(right.spec, name);
-    if (leftAttrs.join(',') !== rightAttrs.join(',')) {
-      out.push(`mark ${name}: attrs [${leftAttrs.join(',')}] vs [${rightAttrs.join(',')}]`);
-    }
-  }
+    sameAttrs('', name, left.spec, right.spec);
+  });
+  each(a.marks, b.marks, 'mark ', (name, left, right) => sameAttrs('mark ', name, left.spec, right.spec));
   return out;
 };
 
@@ -214,9 +200,7 @@ describe('the product schema and the audit schema', () => {
     // comparator that reports nothing because nothing changed is
     // indistinguishable from a comparator that cannot fail.
     const mutated = rebuild((nodes) => {
-      const { hard_break: _drop, ...rest } = nodes;
       nodes.lineBreak = { ...nodes.hard_break! };
-      for (const [name, spec] of Object.entries(rest)) nodes[name] = spec;
       delete nodes.hard_break;
     });
     expect(mutated.nodes.hard_break, 'the mutation must have applied').toBeUndefined();

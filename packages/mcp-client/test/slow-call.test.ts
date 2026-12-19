@@ -6,13 +6,13 @@
 
 import type { ApplyContext } from '@caotang/bus';
 import { describe, expect, it } from 'vitest';
+import { okValue } from '@caotang/bus/testing';
 
 import {
   PROGRESS_MESSAGE_CAP,
   applyMcpInvoke,
   cleanProgress,
   cleanProgressMessage,
-  createLoadedTools,
   createMcpClient,
   createMcpTransport,
   createMockWireFactory,
@@ -22,8 +22,8 @@ import {
   type MockMcpScript,
   type WireProgress,
 } from '../src/index.js';
-import { STORY_KEY, echoScript, qualified, storyTools } from './fixtures.js';
-import { FIXED_NOW, serverFor } from './support.js';
+import { STORY_KEY, echoScript, loadedWith, qualified, storyTools } from './fixtures.js';
+import { FIXED_NOW, connectApproved, serverFor } from './support.js';
 
 describe('a server’s progress, cleaned', () => {
   it('keeps plain text and numbers, and drops what is not usable', () => {
@@ -64,20 +64,16 @@ async function invocation(tool: 'lore_lookup' | 'lore_update', slow: NonNullable
     now: () => FIXED_NOW,
     ...limits,
   });
-  await client.connect(STORY_KEY);
-  await client.approveReview(STORY_KEY, client.review(STORY_KEY)?.fingerprint ?? '');
+  await connectApproved(client, STORY_KEY);
   await client.setTrustReads(STORY_KEY, true);
-  const loaded = createLoadedTools();
-  loaded.beginTurn('turn-1');
-  loaded.load([qualified(STORY_KEY, tool)]);
+  const loaded = loadedWith(qualified(STORY_KEY, tool));
   const args = tool === 'lore_lookup' ? { name: 'Mara' } : { entry: 'Mara', text: 'A note.' };
-  const prepared = prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: tool, args });
-  if (!prepared.ok) throw new Error(prepared.error.message);
+  const prepared = okValue(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: tool, args }));
   const reports: Report[] = [];
   const run = (callOptions?: McpCallOptions) =>
     applyMcpInvoke(
       { client, loaded, transport: createMcpTransport(client), ...(callOptions === undefined ? {} : { callOptions: () => callOptions }) },
-      prepared.value as McpInvokeNormalized,
+      prepared as McpInvokeNormalized,
       { report: (report) => reports.push(report) },
     );
   return { run, reports };

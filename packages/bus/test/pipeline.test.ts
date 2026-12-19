@@ -3,9 +3,9 @@
  *
  * ## What these tests are for, given that §9's closed set has no applies here
  *
- * The project applies are attached **store-side** (`packages/store/src/commands.ts` for the five) because §1
+ * The project applies are attached **store-side** (`packages/store/src/commands.ts`) because §1
  * says the bus does not own project state — so the bus's own `COMMAND_REGISTRY`
- * can only run the three `view.*` names, which §2 makes ephemeral and which
+ * can only run the `view.*` names, which §2 makes ephemeral and which
  * therefore need no store. This file is about the pipeline, not about a project's
  * contents: the store-side applies are exercised end to end in
  * `packages/store/test/commands.test.ts`, which dispatches real commands over a
@@ -13,7 +13,7 @@
  *
  * So this file does two things, and the second is the one that matters:
  *
- * 1. **The shipped path, end to end** — the three view commands through
+ * 1. **The shipped path, end to end** — the view commands through
  *    `COMMAND_REGISTRY`, no fakes anywhere. That is the non-vacuous case the
  *    build row names, and it is the only place a real command is dispatched.
  * 2. **Every step, over a registration that exists** — `execute()` takes the
@@ -43,16 +43,13 @@ import {
   createUndoScope,
   createUndoStore,
   createViewState,
-  err,
   execute,
   executeAsync,
-  ok,
   type ActivityLog,
   type ApplyContext,
   type BusContext,
   type Command,
   type CommandApply,
-  type CommandDescriptor,
   type CommandName,
   type CommandRegistry,
   type ExecutionOutcome,
@@ -61,22 +58,15 @@ import {
   type ValidationSnapshot,
   type ViewState,
 } from '../src/index.js';
+import { command, expectRefusal, okValue } from '../src/testing.js';
 import { makeSnapshot, THE_LANDING, UNKNOWN_ID } from './fixtures.js';
+import { fake, registryWith, type FakeApply } from './rig.js';
 
 // ---------------------------------------------------------------- fixtures
 
-/** A command with everything the envelope carries, so no test has to remember `createdAt`. */
-function cmd(partial: Partial<Command> & Pick<Command, 'name'>): Command {
-  return {
-    id: 'cmd_0000000001',
-    name: partial.name,
-    params: partial.params ?? {},
-    issuedBy: partial.issuedBy ?? 'user',
-    turnId: partial.turnId,
-    callId: partial.callId,
-    createdAt: partial.createdAt ?? 1_760_000_000_000,
-  };
-}
+/** A command with everything the envelope carries, under one fixed id, so no test has to remember `createdAt`. */
+const cmd = ({ name, params = {}, ...options }: Partial<Command> & Pick<Command, 'name'>): Command =>
+  command(name, params, { createdAt: 1_760_000_000_000, ...options, id: 'cmd_0000000001' });
 
 interface Harness {
   bus: BusContext;
@@ -85,7 +75,7 @@ interface Harness {
   view: ViewState;
   /** every step that ran, in order — the ordering tests read this */
   trace: string[];
-  counts: { reads: number; applied: number; notified: number };
+  counts: { reads: number; notified: number };
 }
 
 /**
@@ -99,7 +89,7 @@ function harness(overrides: Partial<BusContext> = {}, trace: string[] = []): Har
   const undo = overrides.undo ?? createUndoStore();
   const log = overrides.log ?? createActivityLog();
   const view = (overrides.view as ViewState) ?? createViewState();
-  const counts = { reads: 0, applied: 0, notified: 0 };
+  const counts = { reads: 0, notified: 0 };
   const bus: BusContext = {
     state: { name: 'project state, never handed to a view command' },
     view,
@@ -120,82 +110,6 @@ function harness(overrides: Partial<BusContext> = {}, trace: string[] = []): Har
     ...overrides,
   };
   return { bus, undo, log, view, trace, counts };
-}
-
-/**
- * A registration built from parts, over a name from the closed set.
- *
- * **`undo: 'none'` is the default and `validate` passes params through**, and both
- * defaults are load-bearing: a helper that declared `compensable` by default
- * would make every apply that does not capture a registration refusal, which is
- * a real rule but the wrong subject for a test about step 3. A test that wants
- * the registration path asks for it by name.
- *
- * **Every fake is `CommandApply<P, unknown>`** — a project name's state type —
- * because the three view entries are typed `ViewState` and a fake for one of them
- * would have to be a real view mutation, which is `view.ts`'s job, not this file's.
- */
-/** A fake apply, typed so a test's own parameters are contextually typed. */
-type FakeApply = (state: unknown, params: Record<string, unknown>, context: ApplyContext) => unknown;
-
-/**
- * The descriptor half, with the defaults that keep a test about step 3 from
- * accidentally testing step 5. Split out of `fake()` so `silentFake()` can share
- * it — the two differ **only** in whether the apply reports to §8.
- */
-function entryFor(
-  descriptor: Partial<CommandDescriptor>,
-  apply: CommandApply<never, unknown>,
-): { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> } {
-  return {
-    descriptor: {
-      mutates: 'project',
-      agentRisk: 'write-confirm',
-      undo: 'none',
-      validate: (params) =>
-        params !== null && typeof params === 'object'
-          ? ok(params as Record<string, unknown>)
-          : err({ code: 'invalid-params', message: 'params must be an object' }),
-      ...descriptor,
-    },
-    apply,
-  };
-}
-
-/**
- * `fake()` — and it makes the apply **report**, which is the requirement and a
- * default rather than a convenience.
- *
- * All sixteen shipped applies report to §8, so a fake that did not would be a
- * fake of nothing that exists, and `execute()` refuses a dispatch whose apply
- * reported nothing. Reporting here is what keeps the pipeline tests testing the
- * pipeline: the alternative was thirty call sites each remembering a rule about
- * §8, which is the same shape as a promise in a comment.
- *
- * The report is `affected: []` because a fake has no project state to read a
- * title out of, and the digest says what the fake is. A test that needs a
- * **populated** `affected` builds its own entry, or reaches for
- * `packages/store/test/activity-log.test.ts`, which drives the real applies.
- * A test that needs an apply which *fails* to report uses `silentFake()`.
- */
-function fake(
-  descriptor: Partial<CommandDescriptor>,
-  apply: FakeApply,
-): { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> } {
-  return entryFor(descriptor, ((state, params, context) => {
-    const result = apply(state, params, context);
-    // After the call, not before: a fake that throws must throw without having
-    // reported, or the throw would read as a missing report rather than a throw.
-    context.report({ affected: [], summary: `the fake apply for ${context.name}` });
-    return result;
-  }) as CommandApply<never, unknown>);
-}
-
-function registryWith(entry: {
-  descriptor: CommandDescriptor;
-  apply: CommandApply<never, unknown>;
-}): CommandRegistry {
-  return { ...COMMAND_REGISTRY, 'doc.write': entry } as CommandRegistry;
 }
 
 /** An apply that records the params it was handed and captures a compensation. */
@@ -219,11 +133,9 @@ describe('§3 — execute() runs the seven steps in the order §3 fixes', () => 
     const { bus, counts, log } = harness();
     const result = execute(cmd({ name: 'binder.create', params: { parentId: 'root' } }), bus);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('binder.create');
-    expect(result.error.message).toContain('nothing was written');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('binder.create');
+    expect(error.message).toContain('nothing was written');
     expect(counts.reads).toBe(0);
     expect(counts.notified).toBe(0);
     expect(log.length).toBe(0);
@@ -233,10 +145,8 @@ describe('§3 — execute() runs the seven steps in the order §3 fixes', () => 
     const { bus, counts } = harness();
     const result = execute(cmd({ name: 'binder.explode' as CommandName }), bus);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('not-found');
-    expect(result.error.correctiveHint).toContain('binder.create');
+    const error = expectRefusal(result, 'not-found');
+    expect(error.correctiveHint).toContain('binder.create');
     expect(counts.reads).toBe(0);
   });
 
@@ -296,9 +206,7 @@ describe('§3 — execute() runs the seven steps in the order §3 fixes', () => 
       registry,
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('permission-denied');
+    expectRefusal(result, 'permission-denied');
     expect(applied).toEqual([]);
     expect(log.length).toBe(0);
     expect(undo.groups()).toEqual([]);
@@ -321,9 +229,7 @@ describe('§3 — execute() runs the seven steps in the order §3 fixes', () => 
       registry,
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('hard-denied');
+    expectRefusal(result, 'hard-denied');
     expect(applied).toEqual([]);
   });
 
@@ -365,9 +271,7 @@ describe('§3 — execute() runs the seven steps in the order §3 fixes', () => 
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.postconditions).toEqual(['the body is longer than before']);
+    expect(okValue(result).postconditions).toEqual(['the body is longer than before']);
     // The second read — and therefore the postcondition — is after the apply.
     expect(seen[0]).toBe('read:1>apply>read:2');
   });
@@ -488,10 +392,9 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
     const outcome = undo.undo(group.id);
 
     expect(order).toEqual(['apply:a', 'apply:b', 'apply:c', 'restore:c', 'restore:b', 'restore:a']);
-    expect(outcome.ok).toBe(true);
-    if (!outcome.ok) return;
-    expect(outcome.value.undone).toHaveLength(3);
-    expect(outcome.value.failures).toEqual([]);
+    const outcomeValue = okValue(outcome);
+    expect(outcomeValue.undone).toHaveLength(3);
+    expect(outcomeValue.failures).toEqual([]);
     expect(undo.groups()).toEqual([]); // a clean undo consumes the group
     expect(undo.undo(group.id).ok).toBe(false); // and it is not redo-able
   });
@@ -518,12 +421,11 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
 
     const first = undo.undo(id);
 
-    expect(first.ok).toBe(true);
-    if (!first.ok) return;
-    expect(first.value.undone).toHaveLength(2); // a and c were restored
-    expect(first.value.failures).toHaveLength(1);
-    expect(first.value.failures[0]?.target).toBe('doc.write');
-    expect(first.value.failures[0]?.message).toContain('the snapshot is gone');
+    const firstValue = okValue(first);
+    expect(firstValue.undone).toHaveLength(2); // a and c were restored
+    expect(firstValue.failures).toHaveLength(1);
+    expect(firstValue.failures[0]?.target).toBe('doc.write');
+    expect(firstValue.failures[0]?.message).toContain('the snapshot is gone');
     // The group survives with exactly the entry that did not work, so a retry
     // undoes the rest and nothing re-runs.
     const left = undo.group(id);
@@ -534,10 +436,8 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
   it('refuses an unknown group rather than reporting a silent no-op', () => {
     const undo = createUndoStore();
     const result = undo.undo('grp_999');
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('not-found');
-    expect(result.error.message).toContain('Nothing was changed');
+    const error = expectRefusal(result, 'not-found');
+    expect(error.message).toContain('Nothing was changed');
   });
 
   it('runs an inverse entry back through execute() and does not re-register it', () => {
@@ -610,20 +510,17 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
 
     const outcome = undo.undo(id);
 
-    expect(outcome.ok).toBe(true);
-    if (!outcome.ok) return;
-    expect(outcome.value.failures).toEqual([]);
-    expect(outcome.value.undone).toHaveLength(1);
+    const outcomeValue = okValue(outcome);
+    expect(outcomeValue.failures).toEqual([]);
+    expect(outcomeValue.undone).toHaveLength(1);
     // The refusal was the bus's own, and it is the one that says "nothing changed".
     const refused = execute(
       cmd({ name: 'binder.setMeta', params: { nodeId: THE_LANDING, patch: {} } }),
       h.bus,
       registry,
     );
-    expect(refused.ok).toBe(false);
-    if (refused.ok) return;
-    expect(refused.error.code).toBe('invalid-params');
-    expect(refused.error.details?.changesNothing).toBe(true);
+    const refusedError = expectRefusal(refused, 'invalid-params');
+    expect(refusedError.details?.changesNothing).toBe(true);
   });
 
   it('does not register the inverse it just dispatched, so an undo is not a toggle', () => {
@@ -712,12 +609,9 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
       inverse: cmd({ name: 'view.setActiveDoc', params: { docId: THE_LANDING } }),
     });
 
-    const outcome = undo.undo(target.id);
-
-    expect(outcome.ok).toBe(true);
-    if (!outcome.ok) return;
-    expect(outcome.value.undone).toEqual([]);
-    expect(outcome.value.failures[0]?.message).toContain('no dispatcher is attached');
+    const outcomeValue = okValue(undo.undo(target.id));
+    expect(outcomeValue.undone).toEqual([]);
+    expect(outcomeValue.failures[0]?.message).toContain('no dispatcher is attached');
     expect(undo.groups()).toHaveLength(1); // still retryable
   });
 });
@@ -745,20 +639,18 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('restore artifact');
-    expect(result.error.correctiveHint).toContain('compensate(label, restore)');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('restore artifact');
+    expect(error.correctiveHint).toContain('compensate(label, restore)');
     // The claim the message used to make, and the truth it now tells instead.
-    expect(result.error.message).not.toContain('nothing was written');
-    expect(result.error.message).toContain('already run');
-    expect(result.error.message).toContain('still in place');
-    expect(result.error.message).toContain('no undo group that reverses it');
+    expect(error.message).not.toContain('nothing was written');
+    expect(error.message).toContain('already run');
+    expect(error.message).toContain('still in place');
+    expect(error.message).toContain('no undo group that reverses it');
     // The effect is in place, no group exists to reverse it, and — being a
     // post-apply refusal with nothing captured — no group id is named.
     expect(docs.get(THE_LANDING)).toBe('what the apply wrote');
-    expect(result.error.details?.undoGroupId).toBeUndefined();
+    expect(error.details?.undoGroupId).toBeUndefined();
     // The apply ran and its effect is in place, so the log records it: a row with
     // no undo group on it, because the refusal is exactly that nothing could be
     // registered. Before this the change was in the store and absent from the log.
@@ -781,10 +673,9 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.message).toContain("declares undo: 'compensable'");
-    expect(result.error.message).toContain("captured a 'inverse' compensation");
+    const error = expectRefusal(result);
+    expect(error.message).toContain("declares undo: 'compensable'");
+    expect(error.message).toContain("captured a 'inverse' compensation");
   });
 
   it('throws when an apply captures a second undo payload, instead of keeping only the last one', () => {
@@ -807,13 +698,11 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('doc.write');
+    const error = expectRefusal(result, 'internal');
     // The scope's own message does not repeat the command name: the pipeline's
     // apply-threw prefix already names it, and a second naming would stutter.
-    expect(result.error.message).toContain('a second undo payload was captured');
+    expect(error.message).toContain('doc.write');
+    expect(error.message).toContain('a second undo payload was captured');
     // The first capture is kept, so what the apply already changed is still
     // reversible: the group holds the first compensation, not the second. The
     // entry itself is asserted, because a count would also pass an
@@ -859,8 +748,7 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
     expect(rows).toHaveLength(2);
     expect(rows[1]?.summary).toContain('after its dispatch settled');
     expect(rows[1]?.command).toBe('doc.write');
-    // The defect marker is what tells a defect row from an execution of the
-    // command it names.
+    // The defect marker is what tells a defect row from an execution of the command it names.
     expect(rows[1]?.defect).toBe('late-undo-capture');
     expect(rows[0]?.defect).toBeUndefined();
     // **The first late capture is the one reported.** The two late captures
@@ -951,9 +839,7 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.undoGroupId).toBeUndefined();
+    expect(okValue(result).undoGroupId).toBeUndefined();
     expect(undo.groups()).toEqual([]);
   });
 });
@@ -978,12 +864,10 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('postcondition');
-    expect(result.error.message).toContain('the body matches the plan');
-    expect(result.error.details?.undoGroupId).toBe(undo.groups()[0]?.id);
-    expect(result.error.details?.failures).toHaveLength(1);
+    const error = expectRefusal(result, 'postcondition');
+    expect(error.message).toContain('the body matches the plan');
+    expect(error.details?.undoGroupId).toBe(undo.groups()[0]?.id);
+    expect(error.details?.failures).toHaveLength(1);
     // §7: "the undo group stays intact and user-reversible either way".
     expect(undo.groups()[0]?.entries).toHaveLength(1);
     expect(log.length).toBe(1);
@@ -1008,12 +892,10 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('returned a promise');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('returned a promise');
     // The id names a group that really exists, holding the entry that reverses it.
-    const groupId = result.error.details?.undoGroupId ?? '';
+    const groupId = error.details?.undoGroupId ?? '';
     expect(groupId).toMatch(/^grp_/);
     expect(undo.group(groupId!)?.entries).toHaveLength(1);
     // The effect is real and reversible, so the log names it under the same group
@@ -1041,15 +923,13 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('the store transaction refused the second write');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('the store transaction refused the second write');
     // The first write was captured before the throw, so the effect is reversible
     // and the log records it under that group.
     expect(log.length).toBe(1);
-    expect(log.entries()[0]?.undoGroupId).toBe(result.error.details?.undoGroupId);
-    const groupId = result.error.details?.undoGroupId ?? '';
+    expect(log.entries()[0]?.undoGroupId).toBe(error.details?.undoGroupId);
+    const groupId = error.details?.undoGroupId ?? '';
     expect(groupId).toMatch(/^grp_/);
     expect(undo.group(groupId)?.entries).toHaveLength(1);
     expect(undo.undo(groupId).ok).toBe(true);
@@ -1071,31 +951,24 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('the corkboard is not mounted');
-    expect(result.error.message).toContain('Do not retry');
-    // The whole point of naming the group: the command did run, so the caller
-    // needs the handle that reverses it.
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('the corkboard is not mounted');
+    expect(error.message).toContain('Do not retry');
+    // The whole point of naming the group: the command did run, so the caller needs the handle that reverses it.
     const groupId = undo.groups()[0]!.id;
-    expect(result.error.details?.undoGroupId).toBe(groupId);
+    expect(error.details?.undoGroupId).toBe(groupId);
     expect(log.length).toBe(1);
 
-    const undone = undo.undo(groupId);
-    expect(undone.ok).toBe(true);
-    if (!undone.ok) return;
+    const undoneValue = okValue(undo.undo(groupId));
     expect(restored).toEqual([]);
-    expect(undone.value.undone).toHaveLength(1);
+    expect(undoneValue.undone).toHaveLength(1);
   });
 
   it('refuses a view command when the bus was given something that is not view state', () => {
     const { bus } = harness({ view: { selection: 'not an array' } as unknown as ViewState });
     const result = execute(cmd({ name: 'view.setActiveDoc', params: { docId: THE_LANDING } }), bus);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.correctiveHint).toContain('createViewState()');
+    const error = expectRefusal(result, 'internal');
+    expect(error.correctiveHint).toContain('createViewState()');
   });
 });
 
@@ -1136,9 +1009,7 @@ describe('the three view commands, through the shipped registry with no fakes', 
     const { bus, view, log, counts } = harness();
     const result = execute(cmd({ name: 'view.setScroll', params: { nodeId: THE_LANDING } }), bus);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('invalid-params');
+    expectRefusal(result, 'invalid-params');
     expect(view.scroll).toEqual({});
     expect(log.length).toBe(0);
     expect(counts.notified).toBe(0);
@@ -1146,7 +1017,7 @@ describe('the three view commands, through the shipped registry with no fakes', 
 
   it('is the only family with an apply, and the hand-written view list matches the descriptors', () => {
     // `CommandStateFor` is a type, and a type cannot be computed from a table —
-    // so the table is read back and compared. A fourth view command fails here
+    // so the table is read back and compared. A sixth view command fails here
     // rather than being handed a project state.
     const fromDescriptors = COMMAND_NAMES.filter(
       (name) => COMMAND_REGISTRY[name].descriptor.mutates === 'view',
@@ -1159,8 +1030,8 @@ describe('the three view commands, through the shipped registry with no fakes', 
     // the set above is not "everything that happens to have a descriptor". The count below is the five view
     // names; the total is asserted further down, and `test/registry.test.ts` holds the names §9 does not tabulate.
     expect(withApply.length).toBe(5);
-    // The count itself is `test/registry.test.ts`'s job: it reads §9's 89 rows back out of the spec (91 names, because the view row
-    // names three) and holds `COMMAND_NAMES` to them, so a name added without its row fails there rather than here. This is the
+    // The count itself is `test/registry.test.ts`'s job: it reads §9's rows back out of the spec and
+    // holds `COMMAND_NAMES` to them, so a name added without its row fails there rather than here. This is the
     // total, asserted once so a change to `COMMAND_NAMES` is never silent about its size.
     expect(COMMAND_NAMES.length).toBe(100);
   });
@@ -1171,9 +1042,7 @@ describe('the three view commands, through the shipped registry with no fakes', 
       cmd({ name: 'view.setActiveDoc', params: { docId: THE_LANDING }, issuedBy: 'agent', turnId: 't' }),
       bus,
     );
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.grant.via).toBe('auto');
+    expect(okValue(result).grant.via).toBe('auto');
     expect(view.activeDocId).toBe(THE_LANDING);
   });
 

@@ -1,52 +1,44 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
-import { fakeEndpoint, useFakeEndpoint as configureEndpoint } from './endpoint.js';
-import { binderTitle } from './support.js';
+import { agent } from './agent-page.js';
+import type { FakeReply } from './endpoint.js';
+import { answerWith, holdRoute, toolTurns } from './agent-run-support.js';
+import { binderTitle, openSample } from './support.js';
+
+/** A model turn that discovers local passage search and calls `text.search` with `params`, recording the tool text of every request it is sent. */
+export function searchTurn(received: string[], id: string, params: unknown, answer: (tool: string) => string): FakeReply {
+  const turns = toolTurns('find project passages', [() => ({ id, name: 'text.search', params })], (request) => answer(request.tool));
+  return (request) => {
+    if (request.tools !== undefined) received.push(request.tool);
+    return turns(request);
+  };
+}
 
 export async function searchWhileTyping(page: Page, context: BrowserContext): Promise<void> {
   const sent: string[] = [];
   const violations: string[] = [];
   page.on('console', (message) => { if (message.type() === 'error' && /content.security.policy/i.test(message.text())) violations.push(message.text()); });
-  let release!: () => void;
-  let started!: () => void;
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  const entered = new Promise<void>((resolve) => { started = resolve; });
-  let workers = 0;
-  await context.route(/text-search\.worker(?:\.ts|-[^/]+\.js)/, async (route) => {
-    workers++;
-    started();
-    await held;
-    await route.continue();
-  });
-  await fakeEndpoint(page, (request) => {
-    if (request.tools === undefined) return 'Ready.';
-    sent.push(request.tool);
-    if (request.assistantTurns === 0) return { text: '', toolCalls: [{ id: 'discover', name: 'tool.search', arguments: '{"query":"find project passages"}' }] };
-    if (request.assistantTurns === 1) return { text: '', toolCalls: [{ id: 'search', name: 'text.search', arguments: '{"query":"ferry"}' }] };
-    return { text: request.tool.includes('The ferry was late') ? 'The local search returned the ferry passage.' : 'No passage.' };
-  });
+  const worker = await holdRoute(context, /text-search\.worker(?:\.ts|-[^/]+\.js)/);
   try {
-    await configureEndpoint(page);
-    await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
+    await answerWith(page, searchTurn(sent, 'search', { query: 'ferry' }, (tool) => (tool.includes('The ferry was late') ? 'The local search returned the ferry passage.' : 'No passage.')));
+    await openSample(page, { goto: false });
     const panel = page.getByTestId('agent-panel');
-    await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
     await expect(panel.locator('.agent-turn')).toHaveCount(1);
     await expect(panel).toHaveAttribute('data-state', 'idle');
     await binderTitle(page, 'The Landing').click();
-    expect(workers).toBe(0);
-    await panel.getByRole('combobox', { name: 'Intent' }).fill('Find the ferry passage.');
-    await panel.getByRole('button', { name: 'Send', exact: true }).click();
-    await entered;
+    expect(worker.starts()).toBe(0);
+    await agent(page).send('Find the ferry passage.');
+    await worker.started;
     const editor = page.getByRole('textbox', { name: 'Document text' });
     await editor.click();
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.type(' The writer keeps typing.');
     await expect(editor).toContainText('The writer keeps typing.');
     expect(sent).toHaveLength(2);
-    expect(workers).toBe(1);
-    release();
+    expect(worker.starts()).toBe(1);
+    worker.release();
     await expect(panel.locator('.agent-turn').last()).toContainText('The local search returned the ferry passage.');
     await expect(panel).toHaveAttribute('data-state', 'idle');
     expect(sent).toHaveLength(3);
     expect(violations).toEqual([]);
-  } finally { release(); }
+  } finally { worker.release(); }
 }

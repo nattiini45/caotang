@@ -38,17 +38,11 @@ export {
   SAVE_STRINGIFY_OPTIONS,
   SPEC_STRINGIFY_OPTIONS,
   TWO_SPACE_HARD_BREAK,
-  createParseHandlers,
   createSerializeHandlers,
-  warnMergedInlineRuns,
 } from './handlers.js';
-export type {
-  LossWarning,
-  MdastParent,
-  ParseHandlers,
-  PmState,
-  SerializeHandlers,
-} from './handlers.js';
+export type { LossWarning, SerializeHandlers } from './handlers.js';
+export { createParseHandlers, warnMergedInlineRuns } from './parse-handlers.js';
+export type { MdastParent, ParseHandlers, PmState } from './parse-handlers.js';
 export type { DialectCause, DialectNotice } from './dialect.js';
 export { sniffDialect } from './dialect.js';
 export { canonicalizeBody, canonicalizeBodyWithWarnings, insertionOf, parse, parseFragment, parseWithDiagnostics, serialize } from './pipeline.js';
@@ -66,10 +60,19 @@ export type { Lane, LaneOptions } from './lanes.js';
 export {
   bodyOffsetFromPmPos,
   buildProjectionMap,
-  groupLossWarnings,
   pmFromBodyOffset,
   textPositionFor,
-} from './seam.js';
+} from './projection.js';
+export type {
+  PmAssoc,
+  ProjectionBlock,
+  ProjectionMap,
+  ProjectionRun,
+  // Produced and asserted per leaf (2026-10-06): the union existed and
+  // nothing returned it, so no consumer could say which locator located a run.
+  RunMatch,
+} from './projection.js';
+export { groupLossWarnings } from './seam.js';
 export type {
   AgentEditInfo,
   AgentEditOutcome,
@@ -80,13 +83,6 @@ export type {
   GhostController,
   LoadDiagnostics,
   LossWarningGroup,
-  PmAssoc,
-  ProjectionBlock,
-  ProjectionMap,
-  ProjectionRun,
-  // Produced and asserted per leaf (2026-10-06): the union existed and
-  // nothing returned it, so no consumer could say which locator located a run.
-  RunMatch,
   ReviewApi,
   ReviewState,
   ReviewSuggestion,
@@ -137,4 +133,3 @@ export type {
   AnchoredEditRequest,
   AnchoredEditResult,
 } from './anchored-apply.js';
-

@@ -15,10 +15,12 @@ import { geometryProperties } from '../../apps/desktop/src/components/shell/mode
  * geometry writes through the CSSOM.
  */
 
-function memory(initial: Record<string, string> = {}): PreferenceStore & { data: Map<string, string> } {
+/** Both switches off. */
+const OFF = { reduceTransparency: false, reduceMotion: false };
+
+function memory(initial: Record<string, string> = {}): PreferenceStore {
   const data = new Map(Object.entries(initial));
   return {
-    data,
     getItem: (key) => data.get(key) ?? null,
     setItem: (key, value) => void data.set(key, value),
     removeItem: (key) => void data.delete(key),
@@ -26,9 +28,9 @@ function memory(initial: Record<string, string> = {}): PreferenceStore & { data:
 }
 
 test('nothing stored, or anything but "reduced", means both switches off', () => {
-  expect(readModernPreferences(memory())).toEqual({ reduceTransparency: false, reduceMotion: false });
-  expect(readModernPreferences(memory({ [TRANSPARENCY_KEY]: 'on', [MOTION_KEY]: '1' }))).toEqual({ reduceTransparency: false, reduceMotion: false });
-  expect(readModernPreferences(null)).toEqual({ reduceTransparency: false, reduceMotion: false });
+  expect(readModernPreferences(memory())).toEqual(OFF);
+  expect(readModernPreferences(memory({ [TRANSPARENCY_KEY]: 'on', [MOTION_KEY]: '1' }))).toEqual(OFF);
+  expect(readModernPreferences(null)).toEqual(OFF);
 });
 
 test('"reduced" under each key turns that switch on, and only that one', () => {
@@ -44,11 +46,11 @@ test('an unreadable store counts as nothing stored', () => {
     setItem: () => undefined,
     removeItem: () => undefined,
   };
-  expect(readModernPreferences(broken)).toEqual({ reduceTransparency: false, reduceMotion: false });
+  expect(readModernPreferences(broken)).toEqual(OFF);
 });
 
 test('the attributes are present only for a reduction', () => {
-  expect(preferenceAttributes({ reduceTransparency: false, reduceMotion: false })).toEqual({ transparency: null, motion: null });
+  expect(preferenceAttributes(OFF)).toEqual({ transparency: null, motion: null });
   expect(preferenceAttributes({ reduceTransparency: true, reduceMotion: true })).toEqual({ transparency: 'reduced', motion: 'reduced' });
 });
 

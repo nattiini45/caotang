@@ -19,6 +19,7 @@ import type { ProjectSession } from '../app/session.js';
 import { useSession } from '../components/shared.js';
 import type { PackArtifact } from './engines.js';
 import { useAssetRecords } from './hooks.js';
+import { StatusNote } from './MediaChrome.js';
 import { PACK_ARTIFACTS, PACK_TEMPLATES, exportPackOf, packPreviewOf, type PackPreview, type PackShotRow, type PanelIssue } from './prompt-pack-model.js';
 import { fieldKeyOf, type PromptFieldKey } from './prompt-edit-model.js';
 import type { MediaPorts } from './ports.js';
@@ -121,11 +122,7 @@ export function PromptPackPanel({ session, folder, ports, onFix }: PromptPackPan
           <Trans>Export is held while a row is an error, so no file is written from a prompt the vendor would refuse.</Trans>
         </p>
       )}
-      {message === null ? null : (
-        <p className="drop-note" role="status" aria-live="polite">
-          {message}
-        </p>
-      )}
+      <StatusNote message={message} />
 
       {panelIssues.length === 0 ? null : (
         <section className="pp-checks" aria-label={t`Checks for this pack`}>

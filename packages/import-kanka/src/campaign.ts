@@ -3,14 +3,13 @@
  * lives here: Kanka below 2.1 wrote a different entity shape, so an older export is refused rather than half-read.
  */
 
+import { record, text } from './json.js';
+
 export interface KankaInfo {
   kankaVersion: string;
   exportVersion: string;
   started: string;
 }
-
-const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
-const text = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '');
 
 /** `info.json`, or null when the file is not one. */
 export function parseInfo(json: unknown): KankaInfo | null {

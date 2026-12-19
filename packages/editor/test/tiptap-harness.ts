@@ -9,7 +9,10 @@
  * (`scrolledIntoView`, `addToHistory`) needs that, and nothing else in the suite does.
  */
 import type { Editor } from '@tiptap/core';
-import { afterEach } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
+import type { Mock } from 'vitest';
+import { createAutosave, domFlushSignals } from '@caotang/store';
+import type { Autosave, DocumentWriter } from '@caotang/store';
 import {
   createTiptapEditorApi,
   type TiptapEditorInstance,
@@ -17,20 +20,71 @@ import {
 } from '../src/tiptap/index.js';
 
 const mounted: Array<{ host: HTMLElement; instance: TiptapEditorInstance }> = [];
+const schedulers: Autosave[] = [];
 
-/** Every instance a test mounts is destroyed and its host removed afterwards. */
+/** Every scheduler a test made is disposed, then every instance it mounted is destroyed and its host removed. */
 afterEach(() => {
+  for (const autosave of schedulers.splice(0)) autosave.dispose();
   for (const { host, instance } of mounted.splice(0)) {
     instance.destroy();
     host.remove();
   }
 });
 
-/** Mount `body` into a fresh host attached to the document. */
+/** A spy writer that accepts every write, moving the revision on by one as the store does. */
+export const acceptingWriter = (): Mock<DocumentWriter> =>
+  vi.fn<DocumentWriter>(async (request) => ({ revision: request.expectedRevision + 1, changed: true }));
+
+/** A spy writer whose write waits until the test releases the latest one with the store's answer. */
+export const heldWriter = (): { write: Mock<DocumentWriter>; release: (result: { revision: number; changed: boolean }) => void } => {
+  let held: (result: { revision: number; changed: boolean }) => void = () => undefined;
+  const write = vi.fn<DocumentWriter>(
+    () =>
+      new Promise((resolve) => {
+        held = resolve;
+      }),
+  );
+  return { write, release: (result) => held(result) };
+};
+
+/** The store's own scheduler over a spy writer, with the browser's lifecycle signals as the app wires them. */
+export const scheduler = (write: Mock<DocumentWriter> = acceptingWriter()): { autosave: Autosave; write: Mock<DocumentWriter> } => {
+  const autosave = createAutosave({
+    projectId: 'project-1',
+    source: 'write',
+    write,
+    signals: domFlushSignals({ visibility: document, page: window }),
+  });
+  schedulers.push(autosave);
+  return { autosave, write };
+};
+
+/** Lets the store's promise continuations run, which fake timers do not do on their own. */
+export const settle = async (): Promise<void> => {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+};
+
+/** Fake timers for every case of the calling `describe`: PM history groups edits by `Date.now()`, and the store debounces on the clock. */
+export const fakeTimersEach = (): void => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+};
+
+/** Puts the caret at the start of the body and types `text` there, as the writer would. */
+export const typeAtStart = (instance: TiptapEditorInstance, text: string): void => {
+  instance.revealRange({ from: 0, to: 0 });
+  instance.insertAtSelection(text);
+};
+
+/** Mount `body` into a fresh host attached to the document; `editor` is the focus view's Tiptap editor (`tiptapOf`). */
 export const mountInto = async (
   body: string,
   opts: Partial<TiptapMountOptions> = {},
-): Promise<{ host: HTMLElement; instance: TiptapEditorInstance }> => {
+): Promise<{ host: HTMLElement; instance: TiptapEditorInstance; editor: Editor }> => {
   const host = document.createElement('div');
   document.body.append(host);
   const instance = await createTiptapEditorApi().mount(host, {
@@ -39,7 +93,16 @@ export const mountInto = async (
     ...opts,
   });
   mounted.push({ host, instance });
-  return { host, instance };
+  return { host, instance, editor: tiptapOf(focusDom(host)) };
+};
+
+/** `body` mounted over the store's own scheduler (`scheduler(write)`), at revision 4 unless `opts` names another. */
+export const mountStored = async (
+  body: string,
+  { write, ...opts }: Partial<TiptapMountOptions> & { write?: Mock<DocumentWriter> } = {},
+) => {
+  const store = scheduler(write);
+  return { ...store, ...(await mountInto(body, { revision: 4, autosave: store.autosave, ...opts })) };
 };
 
 /** The focus document's ProseMirror root. */

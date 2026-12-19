@@ -1,80 +1,14 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore } from '@caotang/gateway';
-import { createMockProvider } from '@caotang/gateway/mock';
+import { expect, it, vi } from 'vitest';
 import { RUN_LOG_VERSION } from '@caotang/harness';
-import { appendRunEvents, createRun, MemoryIndexedDb, openRuntimeStore, type RunRow } from '@caotang/store';
+import { appendRunEvents, createRun, type RunRow, type RuntimeStore } from '@caotang/store';
 
-import { AgentController, type AgentSnapshot } from '../src/app/agent.js';
-import type { AppDb } from '../src/app/app-db.js';
-import { sampleProjectState } from '../src/app/demo.js';
-import type { ProviderService } from '../src/app/providers.js';
-import { ProjectSession } from '../src/app/session.js';
-import { TaskStore } from '../src/app/task-store.js';
+import { controllerFixture, setupAgentTeardown, when } from './support/agent.js';
 
-const sessions: { session: ProjectSession; controller: AgentController }[] = [];
+setupAgentTeardown();
 
-beforeEach(() => {
-  vi.stubGlobal('document', new EventTarget());
-  vi.stubGlobal('window', new EventTarget());
-});
+const fixture = () => controllerFixture({ background: { locks: false } });
 
-afterEach(async () => {
-  vi.restoreAllMocks();
-  for (const { session, controller } of sessions.splice(0)) {
-    controller.stop();
-    controller.detach();
-    await controller.tasksIdle();
-    await session.close();
-  }
-  vi.unstubAllGlobals();
-});
-
-function memoryDb(): AppDb {
-  const rows = new Map<string, unknown>();
-  return {
-    async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
-    async put(key, value) { rows.set(key, structuredClone(value)); },
-    async list<T>(prefix: string) {
-      return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T }));
-    },
-    async delete(key) { rows.delete(key); },
-    close() {},
-  };
-}
-
-async function fixture() {
-  const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const profile = await profiles.create({ name: 'Mock', kind: 'mock', isActive: true });
-  const providers = {
-    gateway: createGateway({ profiles, keys, clock: createManualClock(0), mock: createMockProvider({ scripts: [] }) }),
-    active: () => profile,
-    persist: async () => undefined,
-  } as unknown as ProviderService;
-  const controller: AgentController = new AgentController(session, providers, () => ({}), () => false, {
-    store: new TaskStore(memoryDb()),
-    locksAvailable: () => false,
-  });
-  sessions.push({ session, controller });
-  return { state, session, controller, providers, store };
-}
-
-function when(controller: AgentController, ready: (snapshot: AgentSnapshot) => boolean): Promise<void> {
-  return new Promise((resolve) => {
-    const check = () => {
-      if (!ready(controller.snapshot())) return;
-      unsubscribe();
-      resolve();
-    };
-    const unsubscribe = controller.subscribe(check);
-    check();
-  });
-}
-
-async function seedRun(store: Awaited<ReturnType<typeof openRuntimeStore>>, projectId: string, index: number, status: RunRow['status']): Promise<string> {
+async function seedRun(store: RuntimeStore, projectId: string, index: number, status: RunRow['status']): Promise<string> {
   const runId = `run_${index}`;
   await createRun(store, {
     schema: RUN_LOG_VERSION,
@@ -94,7 +28,7 @@ async function seedRun(store: Awaited<ReturnType<typeof openRuntimeStore>>, proj
 }
 
 /** Counts readonly transactions that touch the run-event store: each one is a full event-stream read. */
-function eventReads(store: Awaited<ReturnType<typeof openRuntimeStore>>) {
+function eventReads(store: RuntimeStore) {
   const spy = vi.spyOn(store.db, 'transaction');
   return {
     spy,

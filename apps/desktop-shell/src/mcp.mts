@@ -5,14 +5,10 @@
  * folder as its project. It speaks Streamable HTTP on a loopback port with a token this file mints, so no separate binary is
  * installed and no token is ever typed by the writer.
  *
- * **The app and the server are one coordinated writer.** Both write the same folder, and the server's own lock makes the app ask
- * before it saves. The window both could lose a change in is the instant between the app's digest check and its rename, so the app
- * pauses the server for the length of a save: `pause` posts to the server's `/control/pause`, a write tool is refused while it
- * stands, and the answer comes only once the writes already running have finished; `resume` lifts it when the save is done. Each pause
- * is named by a lease every call carries, so a save that stops waiting for its pause can send the cancel that lets it go even when that
- * pause has not been processed yet — the server forgets the lease, and the pause that lands after it never stands. Only the resume that
- * ends a save reads the folder again, and it answers only after the copy it holds is the folder the save left, so a host that reads next
- * is not answered from the project as it was before the save; a cancel reads nothing, because no save of it happened.
+ * **The app and the server are one coordinated writer.** Both write the same folder, and the window both could lose a change in is
+ * the instant between the app's digest check and its rename, so the app pauses the server for the length of a save: `pause` posts to
+ * the server's `/control/pause`, a write tool is refused while it stands, and `resume` lifts it when the save is done. Each pause is
+ * named by a lease, so a save that stops waiting for its pause can cancel it even before the server has processed it.
  *
  * A folder id, never a path, is what the page names: the grant list every folder channel uses resolves it, so the page cannot point
  * this server at a directory the writer never opened.
@@ -21,24 +17,25 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 
-import { ipcMain, utilityProcess, type UtilityProcess } from 'electron';
+import { ipcMain, utilityProcess, type IpcMainInvokeEvent, type UtilityProcess } from 'electron';
 
-import { fromStudioFrame } from './ipc-guard.mjs';
+import { fromStudioFrame, handleGuarded } from './ipc-guard.mjs';
+import { serialQueue } from './util.mjs';
 import type { McpHostRefusal, McpHostReply, McpHostStatus } from './mcp-contract.cjs';
 
 /** What the block says when a server that came up during a save could not be paused, and was stopped rather than left reachable. */
-export const STARTED_UNPAUSED = 'The server started while Caotang was saving and could not be paused, so it was stopped. Start it again.';
+const STARTED_UNPAUSED = 'The server started while Caotang was saving and could not be paused, so it was stopped. Start it again.';
 
 /** What the block says when the server had to be restarted because it did not answer the resume that ends a save. */
-export const RESTARTED_AFTER_RESUME = 'The server did not answer while Caotang finished saving, so it was stopped. Start it again.';
+const RESTARTED_AFTER_RESUME = 'The server did not answer while Caotang finished saving, so it was stopped. Start it again.';
 
 /** What the block says when a server that would not answer a pause, or the resume that lets go of one, was stopped instead. */
-export const STOPPED_UNPAUSED = 'The server stopped answering while Caotang was saving, so it was stopped. Start it again.';
+const STOPPED_UNPAUSED = 'The server stopped answering while Caotang was saving, so it was stopped. Start it again.';
 
 /** How long a start waits for the server to say it is ready before the app calls it failed. */
 const READY_TIMEOUT_MS = 20_000;
 
-/** How long a pause or a resume may take before the save stops waiting for it. */
+/** How long a pause may take before the save stops waiting for it. */
 const PAUSE_TIMEOUT_MS = 2_000;
 
 /**
@@ -78,23 +75,11 @@ export function registerMcpIpc(options: McpHostOptions): McpHost {
     for (const listener of listeners.values()) listener(next);
   };
 
-  const handle = <T,>(channel: string, run: () => Promise<McpHostReply<T>>): void => {
-    ipcMain.handle(`mcp:${channel}`, async (event): Promise<McpHostReply<T>> => {
-      if (!fromStudioFrame(event, options.entryUrl)) return { ok: false, refusal: 'no-folder' };
-      return run();
-    });
-  };
-
-  /**
-   * One operation at a time. A start, a stop, a pause and a resume all touch the same child, and the bugs this file had were mostly
-   * two of them in flight together — a stop landing inside a start, a resume retried while another save paused. The queue is the
-   * whole answer to that: one at a time, in the order they were asked for.
-   */
-  let queue: Promise<unknown> = Promise.resolve();
-  const serial = <T,>(run: () => Promise<T>): Promise<T> => {
-    const next = queue.then(run, run);
-    queue = next.then(() => undefined, () => undefined);
-    return next;
+  const studio = (event: IpcMainInvokeEvent): boolean => fromStudioFrame(event, options.entryUrl);
+  /** A start, a stop, a pause and a resume all touch the same child, so they run one at a time, in the order they were asked for. */
+  const serial = serialQueue();
+  const handle = (name: string, run: (...args: unknown[]) => McpHostReply<McpHostStatus> | Promise<McpHostReply<McpHostStatus>>): void => {
+    handleGuarded<McpHostReply<McpHostStatus>>(`mcp:${name}`, studio, { ok: false, refusal: 'no-folder' }, (_event, ...args) => run(...args));
   };
 
   /**
@@ -130,8 +115,6 @@ export function registerMcpIpc(options: McpHostOptions): McpHost {
     const timer = setTimeout(() => controller.abort(), what === 'pause' ? PAUSE_TIMEOUT_MS : RESUME_TIMEOUT_MS);
     try {
       // A server that does not answer must not hold a save: the app's digest check is the guarantee, and this is the window it closes.
-      // The resume waits longer: it is answered after the server has read the folder again, so the next read a host makes is answered
-      // from what this save wrote.
       const response = await fetch(`${base}/control/${what}`, {
         method: 'POST',
         headers: { authorization: `Bearer ${running.token}`, ...(lease === undefined ? {} : { [CONTROL_LEASE_HEADER]: lease }) },
@@ -179,10 +162,16 @@ export function registerMcpIpc(options: McpHostOptions): McpHost {
     child = forked;
     const since = new Date().toISOString();
     let said = '';
+    /** The server failed: its last line, when it said one, is the detail the block shows as it came. */
+    const failed = (refusal: McpHostRefusal): void => {
+      const last = said.trim().split('\n').slice(-1)[0];
+      publish({ state: 'failed', refusal, folderId, ...(last === undefined ? {} : { detail: last }) });
+    };
 
-    const ready = await new Promise<{ readonly ok: true; readonly url: string } | { readonly ok: false; readonly refusal: McpHostRefusal }>((resolve) => {
+    type Ready = { readonly ok: true; readonly url: string } | { readonly ok: false; readonly refusal: McpHostRefusal };
+    const ready = await new Promise<Ready>((resolve) => {
       let done = false;
-      const finish = (answer: { readonly ok: true; readonly url: string } | { readonly ok: false; readonly refusal: McpHostRefusal }): void => {
+      const finish = (answer: Ready): void => {
         if (done) return;
         done = true;
         clearTimeout(timer);
@@ -211,8 +200,7 @@ export function registerMcpIpc(options: McpHostOptions): McpHost {
     });
 
     if (!ready.ok) {
-      const last = said.trim().split('\n').slice(-1)[0];
-      publish({ state: 'failed', refusal: ready.refusal, folderId, ...(last === undefined ? {} : { detail: last }) });
+      failed(ready.refusal);
       return { ok: false, refusal: ready.refusal };
     }
     const running: McpHostStatus = { state: 'running', url: ready.url, token, allowWrites: allowWrites === true, since, folderId };
@@ -229,15 +217,10 @@ export function registerMcpIpc(options: McpHostOptions): McpHost {
     // something they did not.
     forked.once('exit', () => {
       if (child === forked) child = undefined;
-      if (stopping) return;
-      if (status.state !== 'running') return;
-      const last = said.trim().split('\n').slice(-1)[0];
-      publish({ state: 'failed', refusal: 'failed', folderId, ...(last === undefined ? {} : { detail: last }) });
+      if (!stopping && status.state === 'running') failed('failed');
     });
     return { ok: true, value: running };
   };
-
-  const start = (folderId: unknown, allowWrites: unknown): Promise<McpHostReply<McpHostStatus>> => serial(async () => await begin(folderId, allowWrites));
 
   const stop = (): Promise<McpHostReply<McpHostStatus>> => serial(async () => {
     await stopChild();
@@ -281,18 +264,16 @@ export function registerMcpIpc(options: McpHostOptions): McpHost {
     return { ok: true, value: status };
   });
 
-  ipcMain.handle('mcp:start', async (event, folderId: unknown, allowWrites: unknown): Promise<McpHostReply<McpHostStatus>> => (
-    fromStudioFrame(event, options.entryUrl) ? await start(folderId, allowWrites) : { ok: false, refusal: 'no-folder' }
-  ));
-  handle('stop', () => stop());
-  handle('status', async () => ({ ok: true, value: status }));
-  handle('pause', () => pause());
-  handle('resume', () => resume());
+  handle('start', (folderId, allowWrites) => serial(() => begin(folderId, allowWrites)));
+  handle('stop', stop);
+  handle('status', () => ({ ok: true, value: status }));
+  handle('pause', pause);
+  handle('resume', resume);
 
   ipcMain.removeAllListeners('mcp:subscribe');
   ipcMain.removeAllListeners('mcp:unsubscribe');
   ipcMain.on('mcp:subscribe', (event) => {
-    if (!fromStudioFrame(event, options.entryUrl)) return;
+    if (!studio(event)) return;
     const { sender } = event;
     // One entry per page, not one per mount: the same window mounting the block twice replaces its own listener.
     listeners.set(sender.id, (next) => {
@@ -301,7 +282,7 @@ export function registerMcpIpc(options: McpHostOptions): McpHost {
     sender.once('destroyed', () => listeners.delete(sender.id));
   });
   ipcMain.on('mcp:unsubscribe', (event) => {
-    if (!fromStudioFrame(event, options.entryUrl)) return;
+    if (!studio(event)) return;
     listeners.delete(event.sender.id);
   });
 

@@ -66,7 +66,7 @@ Gotchas that bite:
 
 ```
 apps/desktop/            the app (Vite + React + TS) → dist/ is build output, never edited by hand
-packages/bus/            the command bus — every change goes through it
+packages/bus/            the command bus — every change goes through it; the test bus under /testing
 packages/codex/          codex entries (characters, places, lore, subplots)
 packages/coherence/      findings and coherence checks
 packages/context/        context assembly for agent requests
@@ -81,7 +81,7 @@ packages/gateway/        provider gateway (profiles, roles, endpoints)
 packages/halls/          hall definitions: reading hall.json and halls/index.json with a closed field set and the features' caps (pure)
 packages/harness/        the agent harness — its tools and its registry
 packages/import-rtf/    the RTF reader every RTF-based import shares (standalone .rtf/.rtfd and Scrivener's content.rtf): bytes → the import block list and its losses; no DOM, no dependencies
-packages/ids/           id helpers
+packages/ids/           id helpers, canonical JSON, and the shared guards (isRecord, unknownKeys, messageOf, clamp, escapeXml, bytes, crc32, hex, base64, sync SHA-256)
 packages/machine/       pure lifecycle steps and typed transition tables; exhaustive checks under /testing
 packages/import-read/   the readers every import shares: a namespace-aware XML reader (no DOMParser) and a zip/folder reader over fflate's unzipSync with caps; main thread, Worker and Node; and the plain-text reader (any common encoding, to import blocks)
 packages/i18n/          interface locale, formatter locale, cached Intl formatters, collation, bidi isolation, MessageRef (no React, no Lingui)
@@ -103,7 +103,7 @@ packages/scan/           the deterministic continuity scan as a library, for a w
 packages/sdk/            run the agent from Node against a project folder (@caotang/sdk); owns the Node folder session the MCP server shares
 packages/extensions/     declarative extension bundles: the manifest and bundle readers, the pin, the install-card model and the known-bad list (no store, gateway, vault, DOM or eval)
 packages/skills/         Agent Skills folders: the SKILL.md reader, the caps, the review pin, the model's catalog
-packages/store/          the project store and the manifest
+packages/store/          the project store and the manifest; fixtures, the store's test bus and test stores under /testing (never imported by the app)
 packages/storyboard/     shot cards and animatics
 packages/tasks/          recurring agent tasks: tasks.json, when a task is due, what a task may do (pure; the run and the history are the app's)
 packages/video-prompt-pack/

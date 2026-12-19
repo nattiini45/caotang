@@ -4,17 +4,8 @@
  * anything but canonical base64 of the sizes the protocol names.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createHmac } from 'node:crypto';
-import { Miniflare, Response } from 'miniflare';
-import type { Request as RuntimeRequest } from 'miniflare';
-import { accountOperatorSql } from '../account-policy.mjs';
-import { applyMigrations } from './d1-fixture.js';
-import { workerModules } from './worker-modules.js';
+import { disposeWorkers, ORIGIN, signed, startWorker } from './worker-fixture.js';
 
-const ORIGIN = 'https://studio.example.invalid';
-const SECRET = 'test-only-account-secret-not-a-real-credential';
-const IDS: Record<string, number> = { 'reader-one': 101, 'reader-two': 202 };
-const open: Miniflare[] = [];
 let h: Awaited<ReturnType<typeof runtime>>;
 
 // The runtime boots in the hook, not inside the case: it starts a workerd instance, which on GitHub's Windows
@@ -33,43 +24,19 @@ const nonCanonical = (value: string): string => {
 };
 
 async function runtime(bindings: Record<string, string> = {}) {
-  const instance = new Miniflare({
-    upstream: ORIGIN,
-    modules: workerModules(),
-    compatibilityDate: '2026-07-30',
-    bindings: { PUBLIC_ORIGIN: ORIGIN, GITHUB_CLIENT_ID: 'mock-client', GITHUB_CLIENT_SECRET: 'mock-secret', SESSION_SECRET: SECRET, AUTHENTICATION_MODE: 'accounts', ...bindings },
-    d1Databases: { ACCOUNT_DB: `accounts-${crypto.randomUUID()}` },
-    durableObjects: { ACCOUNT_HUBS: { className: 'AccountHub', useSQLite: true } },
-    serviceBindings: { ASSETS: () => new Response('static shell') },
-    outboundService: async (request: RuntimeRequest) => {
-      const url = new URL(request.url);
-      if (url.href === 'https://github.com/login/oauth/access_token') return Response.json({ access_token: `mock-access-${new URLSearchParams(await request.text()).get('code')}` });
-      if (url.href === 'https://api.github.com/user') {
-        const login = request.headers.get('Authorization')!.replace('Bearer mock-access-', '');
-        return Response.json({ id: IDS[login], login });
-      }
-      throw new Error('Unexpected outbound request in the local test.');
-    },
-  });
-  open.push(instance);
-  await instance.ready;
-  const db = await instance.getD1Database('ACCOUNT_DB');
-  await applyMigrations(db, ['0001_accounts.sql', '0008_project_records.sql']);
-  const invite = (login: string) => db.prepare(accountOperatorSql({ type: 'invite', identity: { id: `github:${IDS[login]}`, login }, limitBytes: 1_000 })).run();
-  const dispatch = (path: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) => instance.dispatchFetch(`${ORIGIN}${path}`, { redirect: 'manual', ...init });
-  const signIn = async (login: string) => {
-    const start = await dispatch('/v1/auth/github');
-    const location = new URL(start.headers.get('Location')!);
-    const pending = start.headers.getSetCookie()[0]!.split(';')[0]!;
-    const finish = await dispatch(`/v1/auth/github/callback?${new URLSearchParams({ code: login, state: location.searchParams.get('state')! })}`, { headers: { Cookie: pending } });
-    const session = finish.headers.getSetCookie().find((value) => value.startsWith('__Host-caotang-session='))!.split(';')[0]!;
-    const account = await (await dispatch('/v1/account', { headers: { Cookie: session } })).json() as { id: string };
-    return { session, accountId: account.id };
-  };
-  return { instance, db, invite, dispatch, signIn };
+  const worker = await startWorker({ bindings }, ['0001_accounts.sql', '0008_project_records.sql']);
+  /** A record write from the app: the session and the account it names, when given, and `If-None-Match: *` unless told otherwise. */
+  const write = (session: string | null, account: string | null, body: string, extra: Record<string, string> = { 'If-None-Match': '*' }) =>
+    worker.dispatch(`/v1/projects/${PROJECT}`, {
+      method: 'PUT',
+      headers: { ...(session === null ? {} : { Cookie: session }), Origin: ORIGIN, 'Content-Type': 'application/json', ...(account === null ? {} : { 'X-Caotang-Account': account }), ...extra },
+      body,
+    });
+  const list = (session: string, account: string) => worker.dispatch('/v1/projects', { headers: { Cookie: session, 'X-Caotang-Account': account } });
+  return { ...worker, db: worker.db!, signIn: worker.signInAccount, write, list };
 }
 
-afterEach(async () => { await Promise.all(open.splice(0).map((instance) => instance.dispose())); });
+afterEach(disposeWorkers);
 
 const PROJECT = 'a1b2c3d4-0000-4000-8000-000000000001';
 
@@ -79,29 +46,21 @@ describe('project records', () => {
     await h.invite('reader-two');
     const one = await h.signIn('reader-one');
     const two = await h.signIn('reader-two');
-    const put = (body: unknown, session = one.session, account = one.accountId) => h.dispatch(`/v1/projects/${PROJECT}`, {
-      method: 'PUT',
-      headers: { Cookie: session, Origin: ORIGIN, 'Content-Type': 'application/json', 'X-Caotang-Account': account, 'If-None-Match': '*' },
-      body: JSON.stringify(body),
-    });
+    const put = (body: unknown, session = one.session, account = one.accountId) => h.write(session, account, JSON.stringify(body));
 
     expect((await put({ wrappedKey: wrappedKey(1), record: record('{"v":1,"name":"The Lighthouse"}') })).status).toBe(201);
     expect((await put({ wrappedKey: wrappedKey(2), record: record('{"v":1,"name":"another"}') })).status).toBe(409);
 
-    const listed = await h.dispatch('/v1/projects', { headers: { Cookie: one.session, 'X-Caotang-Account': one.accountId } });
+    const listed = await h.list(one.session, one.accountId);
     expect(listed.status).toBe(200);
     const body = await listed.json() as { projects: { id: string; wrappedKey: string; record: string; createdAt: number; updatedAt: number }[] };
     expect(body.projects).toHaveLength(1);
     expect(body.projects[0]).toMatchObject({ id: PROJECT, wrappedKey: wrappedKey(1), record: record('{"v":1,"name":"The Lighthouse"}') });
     expect(body.projects[0]!.createdAt).toBeTypeOf('number');
 
-    const other = await h.dispatch('/v1/projects', { headers: { Cookie: two.session, 'X-Caotang-Account': two.accountId } });
+    const other = await h.list(two.session, two.accountId);
     expect((await other.json() as { projects: unknown[] }).projects).toEqual([]);
-    expect((await h.dispatch(`/v1/projects/${PROJECT}`, {
-      method: 'PUT',
-      headers: { Cookie: two.session, Origin: ORIGIN, 'Content-Type': 'application/json', 'X-Caotang-Account': two.accountId, 'If-None-Match': '*' },
-      body: JSON.stringify({ wrappedKey: wrappedKey(3), record: record('theirs') }),
-    })).status).toBe(201);
+    expect((await put({ wrappedKey: wrappedKey(3), record: record('theirs') }, two.session, two.accountId)).status).toBe(201);
     const row = await h.db.prepare('SELECT wrapped_key AS wrappedKey, record FROM project_records WHERE account_id = ? AND project_id = ?').bind(one.accountId, PROJECT).first<{ wrappedKey: string; record: string }>();
     expect(row).toEqual({ wrappedKey: wrappedKey(1), record: record('{"v":1,"name":"The Lighthouse"}') });
   });
@@ -110,26 +69,18 @@ describe('project records', () => {
     await h.invite('reader-one');
     const first = await h.signIn('reader-one');
     const second = await h.signIn('reader-one');
-    const put = (body: unknown, session = first.session, precondition = '') => h.dispatch(`/v1/projects/${PROJECT}`, {
-      method: 'PUT',
-      headers: { Cookie: session, Origin: ORIGIN, 'Content-Type': 'application/json', 'X-Caotang-Account': first.accountId, ...(precondition === '' ? {} : { 'If-None-Match': precondition }) },
-      body: JSON.stringify(body),
-    });
+    const put = (body: unknown, session = first.session) => h.write(session, first.accountId, JSON.stringify(body), {});
     expect((await put({ wrappedKey: wrappedKey(1), record: record('first') })).status).toBe(200);
     expect((await put({ wrappedKey: wrappedKey(1), record: record('renamed') }, second.session)).status).toBe(200);
 
-    const listed = await (await h.dispatch('/v1/projects', { headers: { Cookie: second.session, 'X-Caotang-Account': first.accountId } })).json() as { projects: { record: string }[] };
+    const listed = await (await h.list(second.session, first.accountId)).json() as { projects: { record: string }[] };
     expect(Buffer.from(listed.projects[0]!.record, 'base64').toString('utf8')).toBe('renamed');
   });
 
   it('refuses a body that is not canonical base64 of the sizes the protocol names', async () => {
     await h.invite('reader-one');
     const one = await h.signIn('reader-one');
-    const put = (body: string, contentType = 'application/json') => h.dispatch(`/v1/projects/${PROJECT}`, {
-      method: 'PUT',
-      headers: { Cookie: one.session, Origin: ORIGIN, 'Content-Type': contentType, 'X-Caotang-Account': one.accountId, 'If-None-Match': '*' },
-      body,
-    });
+    const put = (body: string, contentType = 'application/json') => h.write(one.session, one.accountId, body, { 'Content-Type': contentType, 'If-None-Match': '*' });
     const valid = { wrappedKey: wrappedKey(1), record: record('a name!') };
 
     expect((await put(JSON.stringify(valid), 'text/plain')).status).toBe(400);
@@ -160,19 +111,14 @@ describe('project records', () => {
     await h.invite('reader-two');
     const one = await h.signIn('reader-one');
     const two = await h.signIn('reader-two');
-    const put = (account: string | null, session: string | null) => h.dispatch(`/v1/projects/${PROJECT}`, {
-      method: 'PUT',
-      headers: { ...(session === null ? {} : { Cookie: session }), Origin: ORIGIN, 'Content-Type': 'application/json', ...(account === null ? {} : { 'X-Caotang-Account': account }), 'If-None-Match': '*' },
-      body: JSON.stringify({ wrappedKey: wrappedKey(1), record: record('a name') }),
-    });
+    const put = (account: string | null, session: string | null) => h.write(session, account, JSON.stringify({ wrappedKey: wrappedKey(1), record: record('a name') }));
     expect((await put(null, one.session)).status).toBe(412);
     expect((await put(two.accountId, one.session)).status).toBe(412);
     expect((await put(one.accountId, null)).status).toBe(401);
     expect((await h.dispatch('/v1/projects', { headers: {} })).status).toBe(401);
 
     const legacy = await runtime({ AUTHENTICATION_MODE: 'allowlist', ALLOWED_GITHUB_LOGINS: 'reader-one' });
-    const payload = Buffer.from(JSON.stringify({ purpose: 'session', origin: ORIGIN, expires: Date.now() + 60_000, identity: { id: 'github:101', login: 'reader-one' } })).toString('base64url');
-    const cookie = `__Host-caotang-session=${payload}.${createHmac('sha256', SECRET).update(payload).digest('base64url')}`;
+    const cookie = signed({ purpose: 'session', origin: ORIGIN, expires: Date.now() + 60_000, identity: { id: 'github:101', login: 'reader-one' } });
     expect((await legacy.dispatch('/v1/projects', { headers: { Cookie: cookie } })).status).toBe(404);
   });
 });

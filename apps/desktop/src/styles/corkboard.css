@@ -1,0 +1,480 @@
+/* The corkboard, its filters and cards, the empty state, then the inspector. */
+
+/* A hidden panel is hidden, whatever its own display rule says. */
+[hidden] {
+  display: none !important;
+}
+
+.corkboard {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: var(--space-5) 24px 24px;
+  overflow: auto;
+}
+
+.corkboard-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+}
+
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-lg);
+  color: var(--muted);
+}
+
+/* The reading direction as a sign, for transforms that follow it: 1 left to right, -1 right to left. */
+:root {
+  --dir: 1;
+}
+
+:root[dir='rtl'] {
+  --dir: -1;
+}
+
+/* An icon that points along the reading direction opts in with this class; the default is no flip (i18n.md §5.2). */
+.icon-mirror {
+  display: inline-block;
+  transform: scaleX(var(--dir));
+}
+
+.crumbs li + li::before {
+  content: '›';
+  margin-inline-end: var(--space-3);
+}
+
+.corkboard-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.corkboard-controls .segmented {
+  display: inline-flex;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.corkboard-controls .segmented-item {
+  padding: var(--space-2) 10px;
+}
+
+.cards {
+  --card-w: 220px;
+  /* The board scrolls as a whole, so the list is not squeezed to its minimum (and see `.agent.is-open`, ui-modules §3). */
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--card-w), 1fr));
+  align-content: start;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-height: 160px;
+}
+
+.cards.zoom-S {
+  --card-w: 150px;
+}
+
+.cards.zoom-M {
+  --card-w: 220px;
+}
+
+.cards.zoom-L {
+  --card-w: 300px;
+}
+
+.card-slot {
+  min-width: 0;
+}
+
+/* The filter bar's keyword and window fields, the notes read view with agent dividers, the inspector goals,
+   and the editor's session ring (binder-filters §5, ui-modules §4.1, goals-progress §2.1). */
+.filter-keywords,
+.filter-dates {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.filter-field {
+  display: grid;
+  gap: var(--space-2);
+  font-size: 0.85em;
+}
+
+/* The day window is one row that fills its column: the number shrinks to fit the rail, and "days" keeps its place (binder-filters §5). */
+.filter-days {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.filter-days input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.filter-chip {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  padding: 1px var(--space-4);
+  font-size: 0.8em;
+}
+
+.filter-chip[data-kind='any'] {
+  border-style: dashed;
+}
+
+/* A saved filter's term the project no longer holds: the warning colour, so the row says why it matches nothing (binder-filters §2). */
+.filter-chip[data-kind='unknown'] {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.notes-read {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.notes-run {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.notes-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--muted, inherit);
+  font-size: 0.8em;
+}
+
+.notes-divider::before,
+.notes-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+
+.inspector-goals .goal-add {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.demo-choices {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+}
+
+.session-ring {
+  display: inline-flex;
+  color: var(--accent, currentColor);
+  vertical-align: middle;
+  margin-inline-end: var(--space-2);
+}
+
+.session-ring.is-met {
+  color: var(--success, #3fa66a);
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 116px;
+  padding: var(--space-5) var(--space-5) 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  box-shadow: var(--elev-1);
+  cursor: pointer;
+}
+
+.card.is-selected {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.card.is-drop-before {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.card.is-drop-after {
+  box-shadow: inset -3px 0 0 var(--accent);
+}
+
+.card.is-refused {
+  cursor: no-drop;
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.card-grip {
+  color: var(--muted);
+  cursor: grab;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: -2px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.card-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-xl);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-rename {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-xl);
+  padding: var(--space-1) var(--space-3);
+}
+
+.card-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.card-foot {
+  margin-top: auto;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.cards.zoom-S .card {
+  min-height: 56px;
+}
+
+.synopsis-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.synopsis {
+  width: 100%;
+  resize: none;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--text-lg);
+  line-height: 1.5;
+}
+
+.synopsis:hover {
+  border-color: var(--line);
+}
+
+.synopsis:focus {
+  background: var(--paper);
+  border-color: var(--focus);
+}
+
+.synopsis-field .counter {
+  align-self: flex-end;
+}
+
+.synopsis-field.is-card .counter {
+  display: none;
+}
+
+.synopsis-field.is-card:focus-within .counter {
+  display: inline;
+}
+
+.empty-state {
+  margin: var(--space-6) 0;
+  padding: 28px 24px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  text-align: center;
+  color: var(--ink-soft);
+}
+
+.empty-state h2 {
+  margin: 0 0 var(--space-4);
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.empty-text {
+  max-width: 42ch;
+  margin: 0 auto;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-4);
+  margin-top: 14px;
+}
+
+.rail-panel .empty-state {
+  margin: var(--space-5) var(--space-2);
+  padding: 20px 14px;
+  font-size: var(--text-lg);
+}
+
+/* ------------------------------------------------------------------ *
+ * The inspector
+ * ------------------------------------------------------------------ */
+
+.eyebrow {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.inspector-title {
+  margin: var(--space-1) 0 var(--space-2);
+  font-family: var(--manuscript);
+  font-size: 20px;
+}
+
+.inspector-meta {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+.inspector-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: 18px;
+}
+
+.field-label {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--ink-soft);
+}
+
+.notes {
+  resize: vertical;
+  padding: var(--space-4) 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.keyword-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thread-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.thread-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  font-size: var(--text-lg);
+}
+
+.thread-row > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.thread-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.picker-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.picker-button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-lg);
+  text-align: start;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}

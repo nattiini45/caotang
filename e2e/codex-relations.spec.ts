@@ -1,21 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { createProject, waitForSaved } from './support.js';
+import { browserStoreAt, newEntry } from './codex-support.js';
+import { createProject, reopenProject, waitForSaved } from './support.js';
 
-function browserStoreAt(page: Page, version: number): Promise<string> {
-  return page.evaluate((target) => new Promise<string>((resolve) => {
-    const request = (globalThis as unknown as { indexedDB: IDBFactory }).indexedDB.open('caotang', target);
-    request.onsuccess = () => { request.result.close(); resolve('open'); };
-    request.onerror = () => resolve(request.error?.name ?? 'unknown');
-  }), version);
-}
-
-async function newEntry(page: Page, name: string): Promise<void> {
+async function addEntry(page: Page, name: string): Promise<void> {
   const back = page.getByRole('button', { name: '← All entries' });
   if (await back.isVisible()) await back.click();
-  await page.getByRole('button', { name: 'New entry' }).click();
-  const field = page.getByRole('textbox', { name: 'Name', exact: true });
-  await field.fill(name);
-  await field.press('Enter');
+  await newEntry(page, name);
   await waitForSaved(page);
 }
 
@@ -24,8 +14,8 @@ test('a relation is edited on the entry that states it and shows on the entry it
   await createProject(page, 'Harbour Ledger');
   const codex = page.getByRole('tab', { name: 'Codex' });
   await codex.click();
-  await newEntry(page, 'Fenn');
-  await newEntry(page, 'Mara');
+  await addEntry(page, 'Fenn');
+  await addEntry(page, 'Mara');
   expect(await browserStoreAt(page, 6)).toBe('open');
 
   await page.getByRole('button', { name: '← All entries' }).click();
@@ -42,8 +32,7 @@ test('a relation is edited on the entry that states it and shows on the entry it
   await waitForSaved(page);
   expect(await browserStoreAt(page, 8)).toBe('VersionError');
 
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Harbour Ledger' }).getByRole('button', { name: 'Open' }).click();
+  await reopenProject(page, 'Harbour Ledger');
   await codex.click();
   await page.getByRole('button', { name: /^Fenn/ }).click();
   await expect(relations).toContainText('ally');
@@ -82,8 +71,7 @@ test('a relation is edited on the entry that states it and shows on the entry it
   await expect(add).toBeFocused();
   await expect(relations).toContainText('This entry links to nothing yet.');
   await waitForSaved(page);
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Harbour Ledger' }).getByRole('button', { name: 'Open' }).click();
+  await reopenProject(page, 'Harbour Ledger');
   await codex.click();
   await page.getByRole('button', { name: /^Mara/ }).click();
   await expect(linked).not.toContainText('Linked from');

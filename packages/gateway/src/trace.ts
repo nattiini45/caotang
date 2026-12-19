@@ -1,12 +1,22 @@
 import type { Clock } from './clock.js';
 import { ProviderError } from './errors.js';
-import type { GatewayTraceEvent, MovedFrom } from './gateway.js';
+import type { GatewayTraceEvent } from './gateway-types.js';
+import type { MovedFrom } from './route.js';
 import { redactDeep } from './redact.js';
 import type { RequestLogEntry, RequestOutcome } from './request-log.js';
 import type { StreamStats } from './transport.js';
 import type { ChatChunk, ChatRequest, FinishReason, ProfileView, Usage } from './types.js';
 
 const ZERO: Usage = { promptTokens: 0, completionTokens: 0 };
+
+/** Runs one telling of the observer, swallowing what it throws: display only, the call is the writer's and the trace is not. */
+function swallowed(tell: () => void): void {
+  try {
+    tell();
+  } catch {
+    // the trace never changes what the caller gets
+  }
+}
 
 /**
  * The observer's view of one call (`GatewayOptions.observe`). Every event is scrubbed with the secrets known when it is told,
@@ -30,13 +40,7 @@ export function startTrace(
   let content = '';
   let reasoningText = '';
   let failure: { kind: string; message: string } | undefined;
-  const tell = (event: GatewayTraceEvent): void => {
-    try {
-      observe(redactDeep(event, secrets));
-    } catch {
-      // display only: the call is the writer's, the trace is not
-    }
-  };
+  const tell = (event: GatewayTraceEvent): void => swallowed(() => observe(redactDeep(event, secrets)));
   const request = (revealed: readonly string[]): void => {
     if (requested) return;
     requested = true;
@@ -126,7 +130,7 @@ export function traceQueued(
   abandoned: boolean,
 ): void {
   const at = clock.now();
-  try {
+  swallowed(() =>
     observe({
       type: 'queued',
       id,
@@ -139,8 +143,6 @@ export function traceQueued(
       outcome: abandoned ? 'abandoned' : 'cancelled',
       waitedMs: at - queuedAt,
       at,
-    });
-  } catch {
-    // display only: the call is the writer's, the trace is not
-  }
+    }),
+  );
 }

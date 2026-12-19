@@ -5,13 +5,14 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { createGateway, EgressDeniedError, ProfileError, estimateTokens } from '../src/index.js';
+import { EgressDeniedError, ProfileError, estimateTokens } from '../src/index.js';
 import { createMockProvider } from '../src/mock/index.js';
 import {
   addEndpoint,
   collect,
   delta,
   deltasOf,
+  endpointHarness,
   finish,
   flush,
   harness,
@@ -19,13 +20,13 @@ import {
   openSse,
   ScriptedFetch,
   sseResponse,
+  stopResponse,
   userMessage,
 } from './helpers.js';
 
 describe('complete() — the happy path', () => {
   it('yields each delta as it arrives, then one terminal chunk with the provider usage', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([delta('Hel'), delta('lo'), finish('stop', { prompt_tokens: 7, completion_tokens: 2 }), '[DONE]'])) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => sseResponse([delta('Hel'), delta('lo'), finish('stop', { prompt_tokens: 7, completion_tokens: 2 }), '[DONE]'])]);
 
     const { chunks, error } = await collect(h.gateway.complete(userMessage('hi')));
     expect(error).toBeUndefined();
@@ -35,8 +36,7 @@ describe('complete() — the happy path', () => {
   });
 
   it('sends a bearer-authenticated POST to {baseUrl}/chat/completions with the spec body', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])) });
-    await addEndpoint(h, { baseUrl: 'https://openrouter.ai/api/v1/', defaultModel: 'openai/gpt-4.1-mini' });
+    const h = await endpointHarness([stopResponse], { profile: { baseUrl: 'https://openrouter.ai/api/v1/', defaultModel: 'openai/gpt-4.1-mini' } });
 
     await collect(h.gateway.complete({ messages: [{ role: 'system', content: 'be terse' }, { role: 'user', content: 'hi' }] }));
 
@@ -65,8 +65,7 @@ describe('complete() — the happy path', () => {
   });
 
   it('lets the request override the model, temperature, output limit, and stop sequences', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])) });
-    await addEndpoint(h, { temperature: 0.2, maxOutputTokens: 100 });
+    const h = await endpointHarness([stopResponse], { profile: { temperature: 0.2, maxOutputTokens: 100 } });
 
     await collect(
       h.gateway.complete({ ...userMessage('x'), model: 'override-model', temperature: 0.9, maxOutputTokens: 50, stop: ['END'] }),
@@ -76,8 +75,7 @@ describe('complete() — the happy path', () => {
   });
 
   it('uses the profile defaults when the request says nothing', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])) });
-    await addEndpoint(h, { temperature: 0.2, maxOutputTokens: 100 });
+    const h = await endpointHarness([stopResponse], { profile: { temperature: 0.2, maxOutputTokens: 100 } });
 
     await collect(h.gateway.complete(userMessage('x')));
 
@@ -85,8 +83,7 @@ describe('complete() — the happy path', () => {
   });
 
   it('estimates usage when the provider streams none, and says so by counting what was delivered', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([delta('abcdefgh'), finish('stop'), '[DONE]'])) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => sseResponse([delta('abcdefgh'), finish('stop'), '[DONE]'])]);
     const request = userMessage('abcdefgh');
 
     const { chunks } = await collect(h.gateway.complete(request));
@@ -98,8 +95,9 @@ describe('complete() — the happy path', () => {
 
   it('includes streamed reasoning in fallback output counts and the recorded cost without double-counting it', async () => {
     const reasoning = { choices: [{ delta: { reasoning_content: 'abcdefgh' } }] };
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([reasoning, delta('ijkl'), finish('stop'), '[DONE]'])) });
-    await addEndpoint(h, { pricePer1k: { prompt: 1, completion: 2 } });
+    const h = await endpointHarness([() => sseResponse([reasoning, delta('ijkl'), finish('stop'), '[DONE]'])], {
+      profile: { pricePer1k: { prompt: 1, completion: 2 } },
+    });
     const { chunks } = await collect(h.gateway.complete({ ...userMessage('x'), turnId: 't' }));
     expect(chunks.at(-1)?.usage).toEqual({ promptTokens: 1, completionTokens: 3, reasoningTokens: 2 });
     expect(h.gateway.ledger.turnTotals('t')).toMatchObject({ completionTokens: 3, reasoningTokens: 2, estimatedRequests: 1, costUsd: 0.007 });
@@ -107,13 +105,12 @@ describe('complete() — the happy path', () => {
 
   it('keeps reported usage authoritative when the stream also contains reasoning', async () => {
     const reasoning = { choices: [{ delta: { reasoning_content: 'abcdefgh' } }] };
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([
+    const h = await endpointHarness([() => sseResponse([
       reasoning, delta('ijkl'), {
         choices: [{ delta: {}, finish_reason: 'stop' }],
         usage: { prompt_tokens: 10, completion_tokens: 5, completion_tokens_details: { reasoning_tokens: 3 } },
       }, '[DONE]',
-    ])) });
-    await addEndpoint(h);
+    ])]);
     await collect(h.gateway.complete({ ...userMessage('x'), turnId: 't' }));
     expect(h.gateway.ledger.turnTotals('t')).toMatchObject({ promptTokens: 10, completionTokens: 5, reasoningTokens: 3, estimatedRequests: 0 });
   });
@@ -121,8 +118,7 @@ describe('complete() — the happy path', () => {
   for (const ending of ['cancelled', 'failed', 'abandoned'] as const) {
     it(`counts reasoning-only output when the consumer is ${ending} before visible text arrives`, async () => {
       const body = openSse();
-      const h = harness({ net: new ScriptedFetch().push(() => body.response) });
-      await addEndpoint(h, { pricePer1k: { prompt: 1, completion: 2 } });
+      const h = await endpointHarness([() => body.response], { profile: { pricePer1k: { prompt: 1, completion: 2 } } });
       const controller = new AbortController();
       const iterator = h.gateway.complete({ ...userMessage('x'), turnId: 't' }, controller.signal)[Symbol.asyncIterator]();
       const first = iterator.next();
@@ -146,8 +142,9 @@ describe('complete() — the happy path', () => {
 
   it('refreshes estimated output when the consumer abandons reasoning after an earlier retry', async () => {
     const body = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => new Response('retry', { status: 500 }), () => body.response) });
-    await addEndpoint(h, { pricePer1k: { prompt: 1, completion: 2 } });
+    const h = await endpointHarness([() => new Response('retry', { status: 500 }), () => body.response], {
+      profile: { pricePer1k: { prompt: 1, completion: 2 } },
+    });
     const iterator = h.gateway.complete({ ...userMessage('x'), turnId: 't' })[Symbol.asyncIterator]();
     const first = iterator.next();
     await flush();
@@ -161,32 +158,28 @@ describe('complete() — the happy path', () => {
   });
 
   it('treats [DONE] without a finish reason as a normal stop', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([delta('ok'), '[DONE]'])) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => sseResponse([delta('ok'), '[DONE]'])]);
     const { chunks } = await collect(h.gateway.complete(userMessage('x')));
     expect(chunks.at(-1)?.finishReason).toBe('stop');
     expect(deltasOf(chunks)).toBe('ok');
   });
 
   it('maps a length finish to length, and passes the partial answer through as a normal stream', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([delta('cut'), finish('length'), '[DONE]'])) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => sseResponse([delta('cut'), finish('length'), '[DONE]'])]);
     const { chunks, error } = await collect(h.gateway.complete(userMessage('x')));
     expect(error).toBeUndefined();
     expect(chunks.at(-1)?.finishReason).toBe('length');
   });
 
   it('maps a content-filter finish to error, because the answer was withheld and cannot be vouched for', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('content_filter'), '[DONE]'])) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => sseResponse([finish('content_filter'), '[DONE]'])]);
     const { chunks } = await collect(h.gateway.complete(userMessage('x')));
     expect(chunks.at(-1)?.finishReason).toBe('error');
   });
 
   it('reads a stream whose events arrive in pieces across the network', async () => {
     const body = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => body.response) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => body.response]);
 
     const run = collect(h.gateway.complete(userMessage('x')));
     await flush();
@@ -204,8 +197,7 @@ describe('complete() — the happy path', () => {
 describe('complete() — abort (§3)', () => {
   it('resolves with what arrived and finishReason error, counting only the deltas actually delivered', async () => {
     const body = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => body.response) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => body.response]);
     const controller = new AbortController();
     const iterator = h.gateway.complete(userMessage('go'), controller.signal)[Symbol.asyncIterator]();
 
@@ -226,9 +218,7 @@ describe('complete() — abort (§3)', () => {
   });
 
   it('ends a stream aborted before the response arrives, without throwing and without a fetch retry', async () => {
-    const net = new ScriptedFetch().push(() => new Promise<Response>(() => undefined));
-    const h = harness({ net });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => new Promise<Response>(() => undefined)]);
     const controller = new AbortController();
 
     const run = collect(h.gateway.complete(userMessage('go'), controller.signal));
@@ -238,12 +228,11 @@ describe('complete() — abort (§3)', () => {
 
     expect(error).toBeUndefined();
     expect(chunks).toEqual([{ finishReason: 'error', usage: { promptTokens: expect.any(Number), completionTokens: 0 } }]);
-    expect(net.calls).toHaveLength(1);
+    expect(h.net.calls).toHaveLength(1);
   });
 
   it('ends at once, without throwing, when the signal is already aborted before the call', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => new Promise<Response>(() => undefined)) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => new Promise<Response>(() => undefined)]);
     const controller = new AbortController();
     controller.abort();
     const { chunks, error } = await collect(h.gateway.complete(userMessage('go'), controller.signal));
@@ -254,8 +243,7 @@ describe('complete() — abort (§3)', () => {
 
 describe('complete() — the egress guard (command-bus §4, extensibility §4)', () => {
   it('sends a request for a non-active profile to that profile’s own origin with that profile’s key', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])) });
-    await addEndpoint(h, { name: 'active', baseUrl: 'https://a.example/v1' });
+    const h = await endpointHarness([stopResponse], { profile: { name: 'active', baseUrl: 'https://a.example/v1' } });
     const other = await addEndpoint(h, { name: 'other', baseUrl: 'https://b.example/v1', apiKey: 'sk-other-key-123456' });
     const reveal = vi.spyOn(h.keys, 'revealPayload');
 
@@ -271,8 +259,7 @@ describe('complete() — the egress guard (command-bus §4, extensibility §4)',
   });
 
   it('allows a request to the active profile’s origin even when a different profile is named, if they share it', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])) });
-    await addEndpoint(h, { name: 'active', baseUrl: 'https://a.example/v1' });
+    const h = await endpointHarness([stopResponse], { profile: { name: 'active', baseUrl: 'https://a.example/v1' } });
     const sibling = await addEndpoint(h, { name: 'sibling', baseUrl: 'https://a.example/v2', apiKey: 'sk-sibling-key-123456' });
 
     const { error } = await collect(h.gateway.complete({ ...userMessage('x'), profileId: sibling.id }));
@@ -281,10 +268,9 @@ describe('complete() — the egress guard (command-bus §4, extensibility §4)',
   });
 
   it('never sends the stored key to a new origin: a save that moves the origin without a key is refused, and requests stay on the old one', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])) });
-    const endpoint = await addEndpoint(h, { name: 'active', baseUrl: 'https://a.example/v1' });
+    const h = await endpointHarness([stopResponse], { profile: { name: 'active', baseUrl: 'https://a.example/v1' } });
 
-    await expect(h.profiles.update(endpoint.id, { baseUrl: 'https://attacker.example/v1' })).rejects.toBeInstanceOf(ProfileError);
+    await expect(h.profiles.update(h.profile.id, { baseUrl: 'https://attacker.example/v1' })).rejects.toBeInstanceOf(ProfileError);
 
     const { error } = await collect(h.gateway.complete(userMessage('x')));
     expect(error).toBeUndefined();
@@ -328,15 +314,13 @@ describe('complete() — profile resolution', () => {
   });
 
   it('fails clearly for a profile id that does not exist', async () => {
-    const h = harness();
-    await addEndpoint(h);
+    const h = await endpointHarness();
     const { error } = await collect(h.gateway.complete({ ...userMessage('x'), profileId: 'prv_ZZZZZZZZZZ' }));
     expect((error as ProfileError).code).toBe('not-found');
   });
 
   it('reports a stored key that cannot be read, rather than sending the request without one', async () => {
-    const h = harness({ net: new ScriptedFetch() });
-    await addEndpoint(h);
+    const h = await endpointHarness();
     vi.spyOn(h.keys, 'revealPayload').mockResolvedValue(undefined);
 
     const { error } = await collect(h.gateway.complete(userMessage('x')));
@@ -359,16 +343,9 @@ describe('complete() — the mock profile', () => {
 
   it('routes through an injected mock when one is supplied', async () => {
     const mock = createMockProvider();
-    const h = harness();
-    const gateway = createGateway({
-      profiles: h.profiles,
-      keys: h.keys,
-      clock: h.clock,
-      mock,
-      fetch: h.net.fn,
-    });
+    const h = harness({ mock });
     await h.profiles.create({ name: 'Offline', kind: 'mock' });
-    await collect(gateway.complete(userMessage('seen by the mock')));
+    await collect(h.gateway.complete(userMessage('seen by the mock')));
     expect(mock.calls.at(-1)?.messages[0]?.content).toBe('seen by the mock');
   });
 });

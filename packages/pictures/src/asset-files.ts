@@ -7,10 +7,11 @@
  * decodes pixels.
  */
 
+import { EXR_SIGNATURE, FTYP, PSD_SIGNATURE, ascii, startsWith } from './bytes.js';
 import { formatOfMime, IMAGE_FORMATS, isHeif, isSvg, sniffImage } from './files.js';
 import { walkJpeg, walkWebp } from './containers.js';
 import { pixelSize } from './dimensions.js';
-import { LARGE_PHOTO_BYTES, LARGE_PHOTO_PIXELS, PICTURE_MAX_BYTES, PICTURE_MAX_PIXELS, WORKING_COPY_EDGE } from './limits.js';
+import { LARGE_PHOTO_BYTES, LARGE_PHOTO_PIXELS, PICTURE_MAX_BYTES, PICTURE_MAX_PIXELS, WORKING_COPY_EDGE, megabytes } from './limits.js';
 import { readOrientation, type Orientation } from './metadata.js';
 import type { PictureExtension, PictureMime } from './model.js';
 
@@ -24,12 +25,9 @@ export function extensionOfMime(mime: PictureMime): PictureExtension {
   return IMAGE_FORMATS[formatOfMime(mime) ?? 'png'].extension;
 }
 
+/** The MIME type a stored extension names, or `undefined` for one the store does not keep. */
 export function mimeOfExtension(extension: string): PictureMime | undefined {
-  return extension === 'png' ? 'image/png' : extension === 'jpg' ? 'image/jpeg' : extension === 'webp' ? 'image/webp' : undefined;
-}
-
-function startsWith(bytes: Uint8Array, signature: readonly number[], offset = 0): boolean {
-  return signature.every((byte, index) => bytes[offset + index] === byte);
+  return Object.values(IMAGE_FORMATS).find((format) => format.extension === extension)?.mime;
 }
 
 export type RefusedFormat = 'empty' | 'heic' | 'avif' | 'svg' | 'gif' | 'tiff' | 'bmp' | 'psd' | 'exr' | 'unknown';
@@ -38,35 +36,37 @@ export type SniffResult =
   | { readonly ok: true; readonly mime: PictureMime; readonly extension: PictureExtension }
   | { readonly ok: false; readonly format: RefusedFormat; readonly reason: string };
 
+const AVIF_BRANDS = new Set(['avif', 'avis']);
+
+/** The formats a sniff names and refuses, checked in this order after the three stored ones. */
+const REFUSED: readonly { readonly format: RefusedFormat; readonly is: (bytes: Uint8Array) => boolean; readonly reason: string }[] = [
+  { format: 'heic', is: isHeif, reason: 'This is a HEIC photo, which this app cannot open here. Export it as JPEG, or use the iPhone photo picker.' },
+  {
+    format: 'avif',
+    is: (bytes) => startsWith(bytes, FTYP, 4) && AVIF_BRANDS.has(ascii(bytes, 8, 4)),
+    reason: 'AVIF pictures are not supported. Export the picture as PNG, JPEG or WebP.',
+  },
+  { format: 'svg', is: isSvg, reason: 'SVG pictures are not accepted because they can contain scripts. Export it as PNG, JPEG or WebP.' },
+  { format: 'gif', is: (bytes) => startsWith(bytes, [0x47, 0x49, 0x46, 0x38]), reason: 'GIF pictures are not supported. Export the picture as PNG, JPEG or WebP.' },
+  {
+    format: 'tiff',
+    is: (bytes) => startsWith(bytes, [0x49, 0x49, 0x2a, 0x00]) || startsWith(bytes, [0x4d, 0x4d, 0x00, 0x2a]),
+    reason: 'TIFF pictures are not supported. Export the picture as PNG, JPEG or WebP.',
+  },
+  { format: 'bmp', is: (bytes) => startsWith(bytes, [0x42, 0x4d]), reason: 'BMP pictures are not supported. Export the picture as PNG, JPEG or WebP.' },
+  { format: 'psd', is: (bytes) => startsWith(bytes, PSD_SIGNATURE), reason: 'Photoshop (PSD) files are not supported. Export the picture as PNG, JPEG or WebP.' },
+  { format: 'exr', is: (bytes) => startsWith(bytes, EXR_SIGNATURE), reason: 'OpenEXR files are not supported. Export the picture as PNG, JPEG or WebP.' },
+];
+
 /** The format a file's leading bytes name. The bytes decide, never the file name. */
 export function sniffPicture(bytes: Uint8Array): SniffResult {
   if (bytes.length === 0) return { ok: false, format: 'empty', reason: 'The file is empty. Choose a PNG, JPEG or WebP picture.' };
   const format = sniffImage(bytes);
   if (format !== undefined) return { ok: true, mime: IMAGE_FORMATS[format].mime, extension: IMAGE_FORMATS[format].extension };
-  if (isHeif(bytes)) {
-    return { ok: false, format: 'heic', reason: 'This is a HEIC photo, which this app cannot open here. Export it as JPEG, or use the iPhone photo picker.' };
-  }
-  if (startsWith(bytes, [0x66, 0x74, 0x79, 0x70], 4)) {
-    const brand = String.fromCharCode(bytes[8] ?? 0, bytes[9] ?? 0, bytes[10] ?? 0, bytes[11] ?? 0);
-    if (brand === 'avif' || brand === 'avis') {
-      return { ok: false, format: 'avif', reason: 'AVIF pictures are not supported. Export the picture as PNG, JPEG or WebP.' };
-    }
-  }
-  if (isSvg(bytes)) {
-    return { ok: false, format: 'svg', reason: 'SVG pictures are not accepted because they can contain scripts. Export it as PNG, JPEG or WebP.' };
-  }
-  if (startsWith(bytes, [0x47, 0x49, 0x46, 0x38])) return { ok: false, format: 'gif', reason: 'GIF pictures are not supported. Export the picture as PNG, JPEG or WebP.' };
-  if (startsWith(bytes, [0x49, 0x49, 0x2a, 0x00]) || startsWith(bytes, [0x4d, 0x4d, 0x00, 0x2a])) {
-    return { ok: false, format: 'tiff', reason: 'TIFF pictures are not supported. Export the picture as PNG, JPEG or WebP.' };
-  }
-  if (startsWith(bytes, [0x42, 0x4d])) return { ok: false, format: 'bmp', reason: 'BMP pictures are not supported. Export the picture as PNG, JPEG or WebP.' };
-  if (startsWith(bytes, [0x38, 0x42, 0x50, 0x53])) {
-    return { ok: false, format: 'psd', reason: 'Photoshop (PSD) files are not supported. Export the picture as PNG, JPEG or WebP.' };
-  }
-  if (startsWith(bytes, [0x76, 0x2f, 0x31, 0x01])) {
-    return { ok: false, format: 'exr', reason: 'OpenEXR files are not supported. Export the picture as PNG, JPEG or WebP.' };
-  }
-  return { ok: false, format: 'unknown', reason: 'This file is not a PNG, JPEG or WebP picture.' };
+  const refused = REFUSED.find((entry) => entry.is(bytes));
+  return refused === undefined
+    ? { ok: false, format: 'unknown', reason: 'This file is not a PNG, JPEG or WebP picture.' }
+    : { ok: false, format: refused.format, reason: refused.reason };
 }
 
 export type HeaderResult =
@@ -110,10 +110,6 @@ export type ImportDecision =
   | { readonly action: 'ask'; readonly because: readonly ('pixels' | 'bytes')[] }
   | { readonly action: 'accept' };
 
-function mib(bytes: number): string {
-  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
-}
-
 /**
  * The size rules, as one pure decision. The byte cap is checked first, so a file over 16 MiB is refused
  * without reading its header; `width` and `height` are optional for that reason. Every threshold is
@@ -124,7 +120,7 @@ export function decideImportSize(input: { bytes: number; width?: number; height?
     return {
       action: 'refuse',
       reason: 'too-many-bytes',
-      message: `This picture is ${mib(input.bytes)}, and a picture may be at most ${PICTURE_MAX_BYTES / (1024 * 1024)} MB. Shrink or export it smaller first.`,
+      message: `This picture is ${megabytes(input.bytes)}, and a picture may be at most ${megabytes(PICTURE_MAX_BYTES)}. Shrink or export it smaller first.`,
     };
   }
   const pixels = input.width !== undefined && input.height !== undefined ? input.width * input.height : undefined;

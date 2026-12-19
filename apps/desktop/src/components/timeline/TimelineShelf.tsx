@@ -70,7 +70,7 @@ export function TimelineShelf(props: TimelineShelfProps): ReactNode {
   const looseShown = budget > 0 ? loose.slice(0, budget) : [];
   const shown = shownChains.reduce((sum, entry) => sum + entry.rows.length, 0) + looseShown.length;
 
-  const button = (row: Row | { item: TimelineItem; description: string; cycle: boolean }): ReactNode => {
+  const button = (row: Row): ReactNode => {
     const { item } = row;
     const badge = badgeOf(item.findings);
     const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>): void => {

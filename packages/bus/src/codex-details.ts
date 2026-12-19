@@ -21,6 +21,37 @@ export function isCodexDetailObject(value: unknown): value is Record<string, unk
   return prototype === Object.prototype || prototype === null;
 }
 
+/** A codex reference or relation id: `prefix` and ten Crockford base32 characters (`ref_…`, `rel_…`). */
+export function codexDetailId(value: unknown, prefix: 'ref' | 'rel'): string | undefined {
+  const id = isCodexDetailObject(value) ? value['id'] : undefined;
+  return typeof id === 'string' && new RegExp(`^${prefix}_[0-9A-HJKMNP-TV-Z]{10}$`).test(id) ? id : undefined;
+}
+
+/**
+ * The shared preamble of a reference or relation edit: the value must be a plain operation object, `action` must be create, update
+ * or remove, and it carries only `action`, `id` (except on create), `createKeys` (only on create) and the record's own
+ * `fields` (except on remove). Returns the action, id and record narrowed, or the refusal both edits word the same way.
+ */
+export function readCodexEdit(
+  value: unknown,
+  fields: readonly string[],
+  createKeys: readonly string[],
+):
+  | { readonly ok: true; readonly action: 'create' | 'update' | 'remove'; readonly id: unknown; readonly record: Record<string, unknown> }
+  | { readonly ok: false; readonly error: string } {
+  if (!isCodexDetailObject(value)) return { ok: false, error: 'must be an operation object' };
+  const { action, id } = value;
+  if (action !== 'create' && action !== 'update' && action !== 'remove') return { ok: false, error: 'action must be create, update or remove' };
+  for (const key of Object.keys(value)) {
+    if (key === 'action') continue;
+    if (key === 'id' && action !== 'create') continue;
+    if (action === 'create' && createKeys.includes(key)) continue;
+    if (action !== 'remove' && fields.includes(key)) continue;
+    return { ok: false, error: `unexpected field "${key}" for ${action}` };
+  }
+  return { ok: true, action, id, record: value };
+}
+
 export function readCodexDetailField(value: unknown): CodexDetailField | undefined {
   if (!isCodexDetailObject(value)) return undefined;
   const { type, key, label, kind } = value;

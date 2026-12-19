@@ -4,20 +4,13 @@
  * scan the manuscript, click the quote as a writer does, and read the selection of the field.
  */
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
-import { binderTitle, createProject, firstChapter, waitForSaved, showInkSource } from './support.js';
+import { scanManuscript } from './scene-declarations.js';
+import { createProject, makeUnder, showInkSource, waitForSaved } from './support.js';
+import { screenplaySource } from './storyboard-support.js';
 
 const PROJECT = 'Reveal Book';
-
-/** Makes a node from the context menu of the row it goes under, and keeps its default title (ui-modules §2.2). */
-async function makeUnder(page: Page, under: string, item: string): Promise<void> {
-  // The media entries are on chapters, so "under the manuscript" is its first chapter, made when there is none.
-  const parent = under === 'Manuscript' ? await firstChapter(page) : under;
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: item }).click();
-  await page.keyboard.press('Escape');
-}
 
 /** What a field has selected: its start, its end and the text between them. */
 async function selectionOf(field: Locator): Promise<{ from: number; to: number; text: string }> {
@@ -41,8 +34,7 @@ test('a quote of a finding in a dialogue container selects that passage in its I
   await ink.fill(body);
   await waitForSaved(page);
 
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  await scanManuscript(page);
   const quote = page.locator('.finding-quote', { hasText: 'Mara' }).first();
   await expect(quote).toBeVisible();
   const passage = await quotedText(quote);
@@ -54,16 +46,12 @@ test('a quote of a finding in a dialogue container selects that passage in its I
 });
 
 test('a quote of a finding in a screenplay scene opens the Source tab with that passage selected', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await makeUnder(page, 'Manuscript', 'New screenplay scene here');
-  await page.getByRole('radio', { name: 'Source', exact: true }).click();
-  const field = page.getByRole('textbox', { name: 'Fountain source' });
+  const field = await screenplaySource(page, PROJECT);
   await field.fill('INT. LIGHTHOUSE - NIGHT\n\nELENA\nIs anyone there?\n');
   await waitForSaved(page);
 
   // The scene is on its Script tab when the quote is clicked, so the click has to bring the Source tab back.
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  await scanManuscript(page);
   const quote = page.locator('.finding-quote', { hasText: 'ELENA' }).first();
   await expect(quote).toBeVisible();
   const passage = await quotedText(quote);

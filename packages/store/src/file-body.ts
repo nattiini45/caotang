@@ -23,6 +23,9 @@
 
 export type LineEnding = '\n' | '\r\n';
 
+const OPENING_FENCE = /^---[ \t]*\r?\n/;
+const CLOSING_FENCE = /^---[ \t]*(?:\r?\n|$)/m;
+
 /** The line ending of an opening fence line (`---\n` or `---\r\n`). */
 export function fenceLineEnding(openingFence: string): LineEnding {
   return openingFence.endsWith('\r\n') ? '\r\n' : '\n';
@@ -50,12 +53,22 @@ export function readBody(afterClosingFence: string, eol: LineEnding): string {
   return body;
 }
 
+/** A file's front-matter text and its body (sliced by offset, so its own line endings survive), or which fence is missing. */
+export function splitFrontMatter(raw: string): { readonly yaml: string; readonly body: string } | { readonly missing: 'opening' | 'closing' } {
+  const opening = OPENING_FENCE.exec(raw);
+  if (opening === null) return { missing: 'opening' };
+  const rest = raw.slice(opening[0].length);
+  const closing = CLOSING_FENCE.exec(rest);
+  if (closing === null) return { missing: 'closing' };
+  return {
+    yaml: rest.slice(0, closing.index),
+    body: readBody(rest.slice(closing.index + closing[0].length), fenceLineEnding(opening[0])),
+  };
+}
+
 /**
- * Assemble a file from its front-matter block and body.
- *
- * `block` must already end in `eol` (the fence's closing line). An empty body
- * writes the block alone, with no blank line and no terminator, which is how
- * {@link readBody} reads back `''`.
+ * Assemble a file from its front-matter block (already ending in `eol`) and body. An empty body writes the block alone,
+ * which is how {@link readBody} reads back `''`.
  */
 export function composeFile(block: string, body: string, eol: LineEnding): string {
   if (body === '') return block;

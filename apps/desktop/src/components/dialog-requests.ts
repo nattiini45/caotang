@@ -28,16 +28,11 @@ export function closeDialog(): void {
 }
 
 /** The request now open, or `null`. */
-export function currentDialog(): DialogRequest | null {
+function currentDialog(): DialogRequest | null {
   return modalStack.read<DialogRequest>('feature');
-}
-
-/** Calls `listener` whenever a request opens or closes. Returns the unsubscribe. */
-export function subscribeDialog(listener: () => void): () => void {
-  return modalStack.subscribe(listener);
 }
 
 /** The open request, as a React value. Its identity changes only when a request opens or closes. */
 export function useDialogRequest(): DialogRequest | null {
-  return useSyncExternalStore(subscribeDialog, currentDialog, currentDialog);
+  return useSyncExternalStore(modalStack.subscribe, currentDialog, currentDialog);
 }

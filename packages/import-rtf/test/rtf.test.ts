@@ -8,32 +8,16 @@ import { decodeWindows1252 } from '../src/codepage.js';
 import { doc, lossMessages, mdOf, PIXEL_PNG, read } from './helpers.js';
 
 describe('Unicode', () => {
-  it('honours \\uc0 (Cocoa): nothing after \\u is skipped', () => {
-    expect(mdOf(read(doc('\\uc0 na\\u239 ve caf\\u233 \\par')))).toEqual(['naïve café']);
-  });
-
-  it('honours \\uc1 (Word): one fallback character after \\u is skipped, raw or as \\\'hh', () => {
-    expect(mdOf(read(doc('\\uc1 \\u20013?\\u25991\\\'3f!\\par')))).toEqual(['中文!']);
-  });
-
-  it('honours \\uc2 and a \\uc inside a group only for that group', () => {
-    expect(mdOf(read(doc('{\\uc2 \\u8364??}\\u8364?x\\par')))).toEqual(['€€x']);
-  });
-
-  it('assuming \\uc1 in a \\uc0 file would drop a character; the reader does not', () => {
-    expect(mdOf(read(doc('\\uc0\\u8220 Hello\\u8221 \\par')))).toEqual(['“Hello”']);
-  });
-
-  it('joins surrogate pairs written as negative numbers (Word) and as unsigned numbers (Cocoa)', () => {
-    expect(mdOf(read(doc('\\uc1\\u-10179?\\u-8704?\\par\\uc0\\u55357 \\u56832 \\par')))).toEqual(['😀', '😀']);
-  });
-
-  it('writes U+FFFD for a lone surrogate instead of breaking the string', () => {
-    expect(mdOf(read(doc('\\uc0\\u55357 x\\u56832 \\par')))).toEqual(['\uFFFDx\uFFFD']);
-  });
-
-  it('writes one U+FFFD for a high surrogate another high one replaces, and keeps the pair that follows', () => {
-    expect(mdOf(read(doc('\\uc0\\u55357 \\u55357 \\u56832 \\par')))).toEqual(['\uFFFD😀']);
+  it.each([
+    ['honours \\uc0 (Cocoa): nothing after \\u is skipped', '\\uc0 na\\u239 ve caf\\u233 \\par', ['naïve café']],
+    ['honours \\uc1 (Word): one fallback character after \\u is skipped, raw or as \\\'hh', '\\uc1 \\u20013?\\u25991\\\'3f!\\par', ['中文!']],
+    ['honours \\uc2 and a \\uc inside a group only for that group', '{\\uc2 \\u8364??}\\u8364?x\\par', ['€€x']],
+    ['assuming \\uc1 in a \\uc0 file would drop a character; the reader does not', '\\uc0\\u8220 Hello\\u8221 \\par', ['“Hello”']],
+    ['joins surrogate pairs written as negative numbers (Word) and as unsigned numbers (Cocoa)', '\\uc1\\u-10179?\\u-8704?\\par\\uc0\\u55357 \\u56832 \\par', ['😀', '😀']],
+    ['writes U+FFFD for a lone surrogate instead of breaking the string', '\\uc0\\u55357 x\\u56832 \\par', ['\uFFFDx\uFFFD']],
+    ['writes one U+FFFD for a high surrogate another high one replaces, and keeps the pair that follows', '\\uc0\\u55357 \\u55357 \\u56832 \\par', ['\uFFFD😀']],
+  ])('%s', (_name, body, md) => {
+    expect(mdOf(read(doc(body)))).toEqual(md);
   });
 
   it('writes U+FFFD for a high surrogate left open at a paragraph end or at the end of the input, in its own paragraph', () => {
@@ -383,6 +367,20 @@ describe('destinations', () => {
     expect(imported.document.metadata).toEqual({ title: 'The Lighthouse', author: 'Jane' });
   });
 
+  it.each(['constructor', 'hasOwnProperty', 'isPrototypeOf', 'toString', 'valueOf', 'toLocaleString'])(
+    'treats the body control word \\%s as unknown, keeping the text and adding no metadata',
+    (word) => {
+      const imported = read(doc(`one\\${word} two\\par`));
+      expect(mdOf(imported)).toEqual(['onetwo']);
+      expect(imported.document.metadata).toBeUndefined();
+    },
+  );
+
+  it('keeps an Object.prototype name in an \\info group from writing a metadata key or leaking into a title', () => {
+    expect(read(doc('{\\info{\\constructor x}}Body\\par')).document.metadata).toBeUndefined();
+    expect(read(doc('{\\info{\\title \\toString x}}Body\\par')).document.metadata).toEqual({ title: 'x' });
+  });
+
   it('skips \\bin data outside a picture', () => {
     const bytes = new Uint8Array([...new TextEncoder().encode('{\\rtf1 a{\\*\\x\\bin3 '), 0x7b, 0x7d, 0x5c, ...new TextEncoder().encode('}b\\par}')]);
     expect(mdOf(read(bytes))).toEqual(['ab']);
@@ -453,9 +451,12 @@ describe('malformed input and limits', () => {
         return imported.value.document.blocks.length;
       }
     `;
-    const modules = Object.fromEntries(['codepage', 'markdown'].map((name) => [
-      `./${name}.js`, readFileSync(new URL(`../src/${name}.ts`, import.meta.url), 'utf8'),
-    ]));
+    const modules = {
+      ...Object.fromEntries(['codepage', 'destinations', 'group', 'lists', 'markdown', 'pict', 'reader', 'words'].map((name) => [
+        `./${name}.js`, readFileSync(new URL(`../src/${name}.ts`, import.meta.url), 'utf8'),
+      ])),
+      '@caotang/import-core': readFileSync(new URL('../../import-core/src/paths.ts', import.meta.url), 'utf8'),
+    };
     const [small, large] = measureWork<number>(source, [10_000, 40_000].map((count) => ({
       name: 'measuredRead', args: [`{\\rtf1\\ansi\\uc1 ${paragraph.repeat(count)}}`],
     })), modules);

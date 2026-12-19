@@ -38,8 +38,6 @@
  *   standing between a replay and a second unreversible effect.
  */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   COMMAND_REGISTRY,
@@ -61,7 +59,10 @@ import {
   type UndoStore,
   type ValidationSnapshot,
 } from '../src/index.js';
+import { command, type CommandOptions, expectRefusal, okValue } from '../src/testing.js';
 import { BODY, REVISION, THE_LANDING, makeSnapshot } from './fixtures.js';
+import { readSpecRegistry } from './command-bus-spec.js';
+import { descriptorWith } from './rig.js';
 import { canMove } from '@caotang/machine';
 import { callIdTable } from '../src/idempotency.js';
 
@@ -81,20 +82,6 @@ const TURN = 'turn_01HZX';
 const CALL = 'call_abc';
 /** §4: an agent's `write-confirm` command is allowed "inside an approved plan". */
 const AGENT_PLAN: PermissionContext = { approvedPlan: true };
-
-/** A descriptor that passes params through, so a test controls the whole shape. */
-function descriptorWith(overrides: Partial<CommandDescriptor> = {}): CommandDescriptor {
-  return {
-    mutates: 'project',
-    agentRisk: 'write-auto',
-    undo: 'none',
-    validate: (params) =>
-      params !== null && typeof params === 'object'
-        ? ok(params as Record<string, unknown>)
-        : { ok: false, error: { code: 'invalid-params', message: 'params must be an object' } },
-    ...overrides,
-  };
-}
 
 interface Harness {
   bus: BusContext;
@@ -173,47 +160,26 @@ function harness(
   };
 }
 
-let ordinal = 0;
-function cmd(partial: Partial<Command> & Pick<Command, 'name' | 'params'>): Command {
-  ordinal += 1;
-  return {
-    id: `cmd_C6${String(ordinal).padStart(6, '0')}`,
-    issuedBy: 'agent',
-    turnId: TURN,
-    callId: CALL,
-    createdAt: TICK,
-    ...partial,
-  };
-}
+const cmd = ({ name, params, ...options }: CommandOptions & Pick<Command, 'name' | 'params'>): Command =>
+  command(name, params, { issuedBy: 'agent', turnId: TURN, callId: CALL, createdAt: TICK, ...options });
 
 /** §6's own sentence, with the numbers filled in. */
 const conflictMessage = (expected: number, actual: number) => `doc was modified since plan (rev ${expected} → ${actual})`;
 
-const specPath = resolve(__dirname, '../../../docs/architecture/command-bus.md');
-
 /**
  * §9's rows whose Params cell carries `expectedRevision?`, read out of the spec.
  *
- * Cells are split on **unescaped** pipes for the reason `registry.test.ts` gives:
- * §9's params cell contains `type: 'folder'\|'document'`, and a naive split shifts
- * every later column by one. Only the Params cell is read, and only a name whose
- * params cell actually mentions `expectedRevision` counts — which is what makes the
- * expectation a fact about §9 rather than a second copy of it.
+ * The rows come from `command-bus-spec.ts`, the same reader `registry.test.ts`
+ * compares the registry against, so both suites see one parse of §9. Only the
+ * Params cell is read, and only a name whose params cell actually mentions
+ * `expectedRevision` counts — which is what makes the expectation a fact about §9
+ * rather than a second copy of it.
  */
 function specExpectedRevisionRows(): string[] {
-  const spec = readFileSync(specPath, 'utf8');
-  const section = spec.slice(spec.indexOf('## 9. v0.1 command registry'));
-  expect(section.length, '§9 not found in command-bus.md').toBeGreaterThan(0);
-  const names: string[] = [];
-  for (const line of section.split('\n')) {
-    if (!line.startsWith('|')) continue;
-    const cells = line.split(/(?<!\\)\|/).map((c) => c.trim());
-    if (!(cells[2] ?? '').includes('expectedRevision')) continue;
-    for (const name of (cells[1] ?? '').matchAll(/`([a-z][a-zA-Z]*\.[a-zA-Z]+)`/g)) {
-      names.push(name[1] ?? '');
-    }
-  }
-  return names.sort();
+  return readSpecRegistry()
+    .filter((row) => row.params.includes('expectedRevision'))
+    .map((row) => row.name)
+    .sort();
 }
 
 // -------------------------------------------------- §6 optimistic concurrency
@@ -225,16 +191,15 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
       cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'A new opening.', expectedRevision: 4 } }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
+    const error = expectRefusal(result);
     // §6 writes the code as 'conflict'; the bus's ten-code supersession refined
     // that category to 'revision-conflict' and nothing had used it until now.
-    expect(result.error.code).toBe('revision-conflict');
-    expect(result.error.message).toBe(conflictMessage(4, REVISION));
-    expect(result.error.target).toBe(THE_LANDING);
-    expect(result.error.details?.expectedRevision).toBe(4);
-    expect(result.error.details?.actualRevision).toBe(REVISION);
-    expect(result.error.correctiveHint).toContain('edit-anchors.md §3');
+    expect(error.code).toBe('revision-conflict');
+    expect(error.message).toBe(conflictMessage(4, REVISION));
+    expect(error.target).toBe(THE_LANDING);
+    expect(error.details?.expectedRevision).toBe(4);
+    expect(error.details?.actualRevision).toBe(REVISION);
+    expect(error.correctiveHint).toContain('edit-anchors.md §3');
   });
 
   it('writes nothing at all — not the body, not a revision, not a group, not a log row', () => {
@@ -322,8 +287,7 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
       .sort();
 
     // These comic commands name an `expectedRevision` too, but not a `docId` for the pipeline's generic guard:
-    // scriptFromPages finds the document through the book, and derive/letter name it as `doc`. Their own validates
-    // hold the guard, so `guardsRevision` is deliberately not set on them.
+    // scriptFromPages finds the document through the book, and derive/letter name it as `doc`.
     const customGuarded = new Set(['comic.scriptFromPages', 'comic.derive', 'comic.letter']);
     const specGuarded = specExpectedRevisionRows().filter((name) => !customGuarded.has(name));
     // A broken parse must fail on its own count, not hand an empty expectation to
@@ -343,10 +307,8 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
       }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('permission-denied');
-    expect(result.error.code).not.toBe('revision-conflict');
+    const error = expectRefusal(result, 'permission-denied');
+    expect(error.code).not.toBe('revision-conflict');
     expect(h.applied).toEqual([]);
   });
 
@@ -372,10 +334,8 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
       cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'x', expectedRevision: REVISION } }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('no revision for');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('no revision for');
     expect(h.applied).toEqual([]);
   });
 
@@ -389,10 +349,8 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
     });
     const result = h.run(cmd({ name: 'doc.write', params: { expectedRevision: 4 } }));
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('no document to compare');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('no document to compare');
     expect(h.applied).toEqual([]);
   });
 });
@@ -421,9 +379,8 @@ describe('§6 — a replayed callId returns the cached result without re-executi
     h.run(cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'one' } }));
     const replay = h.run(cmd({ name: 'doc.write', id: 'cmd_OTHER', createdAt: TICK + 500, params: { docId: THE_LANDING, body: 'one' } }));
 
-    expect(replay.ok).toBe(true);
-    if (!replay.ok) return;
-    expect(replay.value.commandId).not.toBe('cmd_OTHER');
+    const replayValue = okValue(replay);
+    expect(replayValue.commandId).not.toBe('cmd_OTHER');
     expect(h.applied).toHaveLength(1);
   });
 
@@ -491,13 +448,11 @@ describe('§6 — a replayed callId returns the cached result without re-executi
     h.run(cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'one' } }));
     const second = h.run(cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'two' } }));
 
-    expect(second.ok).toBe(false);
-    if (second.ok) return;
-    expect(second.error.code).toBe('internal');
+    const secondError = expectRefusal(second, 'internal');
     // The actionable half is the second command, so the message names both.
-    expect(second.error.message).toContain('"one"');
-    expect(second.error.message).toContain('"two"');
-    expect(second.error.correctiveHint).toContain('own callId');
+    expect(secondError.message).toContain('"one"');
+    expect(secondError.message).toContain('"two"');
+    expect(secondError.correctiveHint).toContain('own callId');
     expect(h.applied).toHaveLength(1);
   });
 
@@ -506,9 +461,7 @@ describe('§6 — a replayed callId returns the cached result without re-executi
     h.run(cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'one' } }));
     const second = h.run(cmd({ name: 'notes.append', params: { body: 'one' } }));
 
-    expect(second.ok).toBe(false);
-    if (second.ok) return;
-    expect(second.error.code).toBe('internal');
+    expectRefusal(second, 'internal');
     expect(h.applied).toHaveLength(1);
   });
 });
@@ -523,9 +476,7 @@ describe('§6 — the cache boundary is the effect boundary', () => {
     const refused = harness({ descriptor });
     const first = refused.run(cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'one' } }));
 
-    expect(first.ok).toBe(false);
-    if (first.ok) return;
-    expect(first.error.code).toBe('permission-denied');
+    expectRefusal(first, 'permission-denied');
     expect(refused.idempotency.size(TURN)).toBe(0);
 
     // Same cache, same id, same params, same turn — now with the card answered.

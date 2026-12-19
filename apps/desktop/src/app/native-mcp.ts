@@ -22,27 +22,22 @@ export function projectServerAvailable(): boolean {
   return bridge() !== undefined;
 }
 
+type Bridge = NonNullable<ReturnType<typeof bridge>>;
+
+/** Asks the bridge for the server's status; a refusal reads as a failed server. Undefined without a bridge. */
+async function statusFrom(ask: (mcp: Bridge) => ReturnType<Bridge['status']>): Promise<McpHostStatus | undefined> {
+  const mcp = bridge();
+  if (mcp === undefined) return undefined;
+  const reply = await ask(mcp);
+  return reply.ok ? reply.value : { state: 'failed', refusal: reply.refusal };
+}
+
 /** The server as it stands: stopped, starting, running with its address, or failed with the reason. */
-export async function projectServerStatus(): Promise<McpHostStatus | undefined> {
-  const mcp = bridge();
-  if (mcp === undefined) return undefined;
-  const reply = await mcp.status();
-  return reply.ok ? reply.value : { state: 'failed', refusal: reply.refusal };
-}
+export const projectServerStatus = (): Promise<McpHostStatus | undefined> => statusFrom((mcp) => mcp.status());
 
-export async function startProjectServer(folderId: string, allowWrites: boolean): Promise<McpHostStatus | undefined> {
-  const mcp = bridge();
-  if (mcp === undefined) return undefined;
-  const reply = await mcp.start(folderId, allowWrites);
-  return reply.ok ? reply.value : { state: 'failed', refusal: reply.refusal };
-}
+export const startProjectServer = (folderId: string, allowWrites: boolean): Promise<McpHostStatus | undefined> => statusFrom((mcp) => mcp.start(folderId, allowWrites));
 
-export async function stopProjectServer(): Promise<McpHostStatus | undefined> {
-  const mcp = bridge();
-  if (mcp === undefined) return undefined;
-  const reply = await mcp.stop();
-  return reply.ok ? reply.value : { state: 'failed', refusal: reply.refusal };
-}
+export const stopProjectServer = (): Promise<McpHostStatus | undefined> => statusFrom((mcp) => mcp.stop());
 
 /**
  * Stops the server when the project it serves is not `folderId` any more. Called where a project opens or closes, because that is the

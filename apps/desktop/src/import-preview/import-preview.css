@@ -127,7 +127,8 @@ dialog.confirm.import-preview {
 }
 
 .import-preview-row.is-part .import-preview-title,
-.import-preview-row.is-chapter .import-preview-title {
+.import-preview-row.is-chapter .import-preview-title,
+.import-preview-block.is-heading .import-preview-text {
   font-weight: 600;
 }
 
@@ -148,10 +149,6 @@ dialog.confirm.import-preview {
   padding: 4px 0 6px;
   line-height: 22px;
   overflow-wrap: anywhere;
-}
-
-.import-preview-block.is-heading .import-preview-text {
-  font-weight: 600;
 }
 
 .import-preview-marker {

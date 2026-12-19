@@ -13,6 +13,7 @@
  */
 
 import { dateTimeFormat } from '@caotang/i18n';
+import { toHex } from '@caotang/ids';
 import { t } from '@lingui/core/macro';
 import type { ProjectState } from '@caotang/store';
 
@@ -117,25 +118,18 @@ export function unsentDocuments(shadow: Shadow | null, state: ProjectState): Uns
   for (const [docId, record] of state.documents) {
     if (record.body.trim() === '') continue;
     if (shadow !== null && shadow.docs.get(docId)?.body === record.body) continue;
-    const parentId = parentOf(state, docId);
-    out.push({ docId, title: titleOf(state, docId), body: record.body, ...(parentId === undefined ? {} : { parentId }) });
+    const node = state.manifest.tree.find((candidate) => candidate.id === docId);
+    const parentId = node?.parentId ?? undefined;
+    out.push({ docId, title: node?.title ?? 'Untitled', body: record.body, ...(parentId === undefined ? {} : { parentId }) });
   }
   return out;
-}
-
-function titleOf(state: ProjectState, docId: string): string {
-  return state.manifest.tree.find((node) => node.id === docId)?.title ?? 'Untitled';
-}
-
-function parentOf(state: ProjectState, docId: string): string | undefined {
-  return state.manifest.tree.find((node) => node.id === docId)?.parentId ?? undefined;
 }
 
 /** A stop's identifier: eight random bytes in hex. It only has to differ between the stops of one project. */
 export function newStopId(): string {
   const bytes = new Uint8Array(8);
   globalThis.crypto.getRandomValues(bytes);
-  return `stop-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+  return `stop-${toHex(bytes)}`;
 }
 
 /** Every stop's entry for a project, in the order they were first written. `[]` when there is none, or the storage is unavailable. */
@@ -174,18 +168,12 @@ export function writeUnsentEntry(
   stopId: string,
   documents: readonly UnsentDocument[],
 ): boolean {
-  if (storage === undefined) return false;
-  const current = storedEntries(storage, projectId);
-  if (current === null) return false;
-  const index = current.findIndex((entry) => entry.stopId === stopId);
-  let next: readonly UnsentEntry[];
-  if (documents.length === 0) {
-    next = current.filter((entry) => entry.stopId !== stopId);
-  } else {
+  return updateEntries(storage, projectId, (current) => {
+    if (documents.length === 0) return current.filter((entry) => entry.stopId !== stopId);
+    const index = current.findIndex((entry) => entry.stopId === stopId);
     const entry: UnsentEntry = { stopId, savedAt: new Date().toISOString(), documents };
-    next = index < 0 ? [...current, entry] : current.map((existing, position) => (position === index ? entry : existing));
-  }
-  return storeEntries(storage, projectId, next);
+    return index < 0 ? [...current, entry] : current.map((existing, position) => (position === index ? entry : existing));
+  });
 }
 
 /**
@@ -193,10 +181,7 @@ export function writeUnsentEntry(
  * `false` when the browser refused the write or would not give the value up, in which case nothing changed.
  */
 export function addUnsentEntry(storage: UnsentStorage | undefined, projectId: string, entry: UnsentEntry): boolean {
-  if (storage === undefined) return false;
-  const current = storedEntries(storage, projectId);
-  if (current === null) return false;
-  return storeEntries(storage, projectId, [...current.filter((existing) => existing.stopId !== entry.stopId), entry]);
+  return updateEntries(storage, projectId, (current) => [...current.filter((existing) => existing.stopId !== entry.stopId), entry]);
 }
 
 /** Removes one stop's entry, once its words are put back and saved, or discarded. A browser that refuses the removal keeps it: nothing is lost. */
@@ -211,6 +196,20 @@ export function clearUnsentCopy(storage: UnsentStorage | undefined, projectId: s
   } catch {
     // Kept on purpose: an entry that cannot be removed is offered again, so nothing is lost.
   }
+}
+
+/**
+ * Rewrites a project's entries as `change` makes them from the stored ones, or writes nothing when `change` answers `null`. `false` when
+ * there is no storage, the browser would not give the value up (`storedEntries`), or it refused the write.
+ */
+function updateEntries(
+  storage: UnsentStorage | undefined,
+  projectId: string,
+  change: (current: readonly UnsentEntry[]) => readonly UnsentEntry[] | null,
+): boolean {
+  const current = storage === undefined ? null : storedEntries(storage, projectId);
+  const next = current === null ? null : change(current);
+  return storage !== undefined && next !== null && storeEntries(storage, projectId, next);
 }
 
 function storeEntries(storage: UnsentStorage, projectId: string, entries: readonly UnsentEntry[]): boolean {
@@ -258,15 +257,11 @@ export function putBackDocuments(
 
 /** Keeps on a stop's entry the id of the document a put-back made from one of its documents. Best effort: the tab's own record holds regardless. */
 function markRestored(storage: UnsentStorage | undefined, projectId: string, stopId: string, docId: string, restoredAs: string): void {
-  if (storage === undefined) return;
-  const current = storedEntries(storage, projectId);
-  if (current === null || !current.some((entry) => entry.stopId === stopId)) return;
-  const next = current.map((entry) =>
+  updateEntries(storage, projectId, (current) => !current.some((entry) => entry.stopId === stopId) ? null : current.map((entry) =>
     entry.stopId !== stopId
       ? entry
       : { ...entry, documents: entry.documents.map((doc) => (doc.docId === docId ? { ...doc, restoredAs } : doc)) },
-  );
-  storeEntries(storage, projectId, next);
+  ));
 }
 
 /** What putting one kept document back still has to do: make the document, write the body of one an earlier try made, or nothing. */

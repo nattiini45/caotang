@@ -82,7 +82,7 @@ import { DOCX_TEXT_WIDTH_TWIPS } from './picture-profile.js';
 import { stripXmlIllegal } from './xml-text.js';
 
 /** The MIME type a `.docx` is served as. */
-export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+export { DOCX_MIME } from './format-registry.js';
 
 /** The body font. A manuscript is set in a serif face by convention. */
 const BODY_FONT = 'Times New Roman';

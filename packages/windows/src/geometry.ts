@@ -2,38 +2,31 @@ import { minSize, REACHABLE, TITLE_BAR, type Rect, type Size, type SnapZone, typ
 
 export type Direction = 'ltr' | 'rtl';
 
+type ColumnEdge = 'start' | 'half' | 'third' | 'twoThirds' | 'main' | 'end';
+type RowEdge = 'top' | 'middle' | 'bottom';
+
+/** The edges each zone runs between, as [from, to] across and [from, to] down. */
+const ZONE_EDGES: Readonly<Record<SnapZone, readonly [ColumnEdge, ColumnEdge, RowEdge, RowEdge]>> = {
+  'start-half': ['start', 'half', 'top', 'bottom'],
+  'end-half': ['half', 'end', 'top', 'bottom'],
+  'start-third': ['start', 'third', 'top', 'bottom'],
+  'middle-third': ['third', 'twoThirds', 'top', 'bottom'],
+  'end-third': ['twoThirds', 'end', 'top', 'bottom'],
+  'top-start': ['start', 'half', 'top', 'middle'],
+  'top-end': ['half', 'end', 'top', 'middle'],
+  'bottom-start': ['start', 'half', 'middle', 'bottom'],
+  'bottom-end': ['half', 'end', 'middle', 'bottom'],
+  'start-main': ['start', 'main', 'top', 'bottom'],
+  'end-side': ['main', 'end', 'top', 'bottom'],
+};
+
 /** The logical rectangle a snap zone fills on a desktop of `desktop` size. Whole pixels; columns share their edges exactly. */
 export function zoneRect(zone: SnapZone, desktop: Size): Rect {
   const { w, h } = desktop;
-  const half = Math.round(w / 2);
-  const third = Math.round(w / 3);
-  const twoThirds = Math.round((2 * w) / 3);
-  const halfH = Math.round(h / 2);
-  const main = Math.round(w * 0.65);
-  switch (zone) {
-    case 'start-half':
-      return { x: 0, y: 0, w: half, h };
-    case 'end-half':
-      return { x: half, y: 0, w: w - half, h };
-    case 'start-third':
-      return { x: 0, y: 0, w: third, h };
-    case 'middle-third':
-      return { x: third, y: 0, w: twoThirds - third, h };
-    case 'end-third':
-      return { x: twoThirds, y: 0, w: w - twoThirds, h };
-    case 'top-start':
-      return { x: 0, y: 0, w: half, h: halfH };
-    case 'top-end':
-      return { x: half, y: 0, w: w - half, h: halfH };
-    case 'bottom-start':
-      return { x: 0, y: halfH, w: half, h: h - halfH };
-    case 'bottom-end':
-      return { x: half, y: halfH, w: w - half, h: h - halfH };
-    case 'start-main':
-      return { x: 0, y: 0, w: main, h };
-    case 'end-side':
-      return { x: main, y: 0, w: w - main, h };
-  }
+  const across: Record<ColumnEdge, number> = { start: 0, half: Math.round(w / 2), third: Math.round(w / 3), twoThirds: Math.round((2 * w) / 3), main: Math.round(w * 0.65), end: w };
+  const down: Record<RowEdge, number> = { top: 0, middle: Math.round(h / 2), bottom: h };
+  const [from, to, top, bottom] = ZONE_EDGES[zone];
+  return { x: across[from], y: down[top], w: across[to] - across[from], h: down[bottom] - down[top] };
 }
 
 /** The physical (left-based) rectangle to paint for a logical one. */
@@ -55,35 +48,16 @@ export const CORNER = 96;
  * maximise, corners → quarters. `null` means no zone. Zones are logical, so the left edge of a right-to-left desktop is `end`.
  */
 export function zoneAt(px: number, py: number, desktop: Size, dir: Direction): SnapZone | 'maximise' | null {
-  const atLeft = px <= EDGE;
-  const atRight = px >= desktop.w - EDGE;
-  const atTop = py <= EDGE;
-  const atBottom = py >= desktop.h - EDGE;
-  const nearLeft = px <= CORNER;
-  const nearRight = px >= desktop.w - CORNER;
-  const nearTop = py <= CORNER;
-  const nearBottom = py >= desktop.h - CORNER;
-  let side: 'left' | 'right' | null = null;
-  let vertical: 'top' | 'bottom' | null = null;
-  if (atLeft || atRight) {
-    side = atLeft ? 'left' : 'right';
-    vertical = nearTop ? 'top' : nearBottom ? 'bottom' : null;
-  } else if (atTop || atBottom) {
-    if (nearLeft || nearRight) {
-      side = nearLeft ? 'left' : 'right';
-      vertical = atTop ? 'top' : 'bottom';
-    } else if (atTop) {
-      return 'maximise';
-    } else {
-      return null;
-    }
-  } else {
-    return null;
-  }
-  const start = (side === 'left') === (dir === 'ltr');
-  if (vertical === null) return start ? 'start-half' : 'end-half';
-  if (vertical === 'top') return start ? 'top-start' : 'top-end';
-  return start ? 'bottom-start' : 'bottom-end';
+  const sideWithin = (reach: number): 'left' | 'right' | null => (px <= reach ? 'left' : px >= desktop.w - reach ? 'right' : null);
+  const edgeWithin = (reach: number): 'top' | 'bottom' | null => (py <= reach ? 'top' : py >= desktop.h - reach ? 'bottom' : null);
+  const atSide = sideWithin(EDGE);
+  const atEdge = edgeWithin(EDGE);
+  const nearSide = sideWithin(CORNER);
+  // On a side edge a corner's reach picks a quarter; on the top or bottom edge only a corner snaps, and the rest of the top maximises.
+  const [side, vertical]: [typeof atSide, typeof atEdge] = atSide !== null ? [atSide, edgeWithin(CORNER)] : atEdge !== null && nearSide !== null ? [nearSide, atEdge] : [null, null];
+  if (side === null) return atEdge === 'top' ? 'maximise' : null;
+  const start = (side === 'left') === (dir === 'ltr') ? 'start' : 'end';
+  return vertical === null ? `${start}-half` : `${vertical}-${start}`;
 }
 
 /** Snap threshold for edges while dragging (§5.2). */

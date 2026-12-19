@@ -11,18 +11,17 @@
 
 import { isAssetId, PICTURE_LIMITS, type AssetTranscription } from '@caotang/pictures';
 
-import type { CommandDescriptor } from './command.js';
 import {
+  defineCommand,
   invalid,
   isRecord,
   limitExceeded,
   notFound,
-  requireDeclaredParams,
   requireNonBlankString,
   requireString,
   showValue,
 } from './params.js';
-import { err, ok, type CommandError, type Result } from './result.js';
+import { err, ok } from './result.js';
 
 /* ------------------------------------------------------------------ *
  * Param shapes
@@ -67,16 +66,15 @@ const sameValue = (a: unknown, b: unknown): boolean => JSON.stringify(a ?? null)
  * The descriptor
  * ------------------------------------------------------------------ */
 
-export const assetTranscribeDescriptor: CommandDescriptor<AssetTranscribeParams> = {
+export const assetTranscribeDescriptor = defineCommand<AssetTranscribeParams>('asset.transcribe', {
   mutates: 'project',
   // The batch publishes reviewed model output into the project, so the writer confirms it (§2.4's write-confirm row).
   agentRisk: 'write-confirm',
   // One undo group restores the document, the links and the records together; the capture is a before-image, not an inverse command.
   undo: 'compensable',
-  validate: (params, snapshot): Result<AssetTranscribeParams, CommandError> => {
-    const p = requireDeclaredParams('asset.transcribe', params);
-    if (!p.ok) return p;
-    const into = p.value['into'];
+  params: ['into', 'pages', 'title'],
+  validate: (p, snapshot) => {
+    const into = p['into'];
     if (typeof into !== 'string' || !(ASSET_TRANSCRIBE_INTO as readonly string[]).includes(into)) {
       return invalid(
         `params.into must be one of ${ASSET_TRANSCRIBE_INTO.join(', ')}, got ${showValue(into)}`,
@@ -85,7 +83,7 @@ export const assetTranscribeDescriptor: CommandDescriptor<AssetTranscribeParams>
       );
     }
     let title: string | undefined;
-    if (p.value['title'] !== undefined) {
+    if (p['title'] !== undefined) {
       if (into !== 'new-document') {
         return invalid(
           'params.title belongs to a new-document transcription, so it cannot be sent with into "searchable"',
@@ -93,11 +91,11 @@ export const assetTranscribeDescriptor: CommandDescriptor<AssetTranscribeParams>
           'title',
         );
       }
-      const given = requireNonBlankString(p.value, 'title', { blankHint: 'give the new document a title, or leave title out to take it from the first line' });
+      const given = requireNonBlankString(p, 'title', { blankHint: 'give the new document a title, or leave title out to take it from the first line' });
       if (!given.ok) return given;
       title = given.value;
     }
-    const list = p.value['pages'];
+    const list = p['pages'];
     if (!Array.isArray(list) || list.length === 0) {
       return invalid(
         `params.pages must be a non-empty array of pages, got ${showValue(list)}`,
@@ -183,4 +181,4 @@ export const assetTranscribeDescriptor: CommandDescriptor<AssetTranscribeParams>
     }
     return ok({ into: into as AssetTranscribeInto, pages, ...(title === undefined ? {} : { title }) });
   },
-};
+});

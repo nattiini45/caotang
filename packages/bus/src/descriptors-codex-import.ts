@@ -37,7 +37,7 @@ import {
 } from './descriptors.js';
 import { CODEX_RELATION_LABEL_MAX, CODEX_RELATION_MAX } from './codex-relations.js';
 import { ok, type CommandError, type PerOpFailure, type Result } from './result.js';
-import { batchRefusal, invalid, invalidError, isContainer, isRecord, limitExceeded, limitExceededError, notFound, requireDeclaredParams, showValue } from './params.js';
+import { batchRefusal, codePoints, invalid, invalidError, isContainer, isRecord, limitExceeded, limitExceededError, notFound, requireClosedParams, showValue } from './params.js';
 
 /**
  * The most entries one `codex.importBatch` takes. Far above a real campaign (the acceptance fixture is 600), and a ceiling so
@@ -67,13 +67,12 @@ export const CODEX_IMPORT_ENTRY_KEYS = [
   'unattached',
   'cite',
 ] as const;
+const CODEX_IMPORT_PARAMS = ['entries', 'pages', 'parentId'] as const;
 const PAGE_KEYS = ['title', 'body'] as const;
 const CITE_KEYS = ['from', 'to', 'quote'] as const;
 
 /** The folder the pages land in when the caller names none: research, the home of imported wiki pages (codex.md §7.1). */
 const DEFAULT_PAGE_PARENT = 'research';
-
-const codePoints = (text: string): number => [...text].length;
 
 /** The internal shape the nested `binder.importTree` validation may produce: the public batch entries, plus a writer-confirmed row with no citation. */
 export type CodexImportBatchEntryWithUnattached = Omit<CodexImportBatchEntry, 'cite'> & {
@@ -197,8 +196,9 @@ export const codexImportBatch: CodexImportBatchDescriptor = {
   agentRisk: 'never',
   // One restore for the whole batch: every entry it created and every page it made go, newest first.
   undo: 'compensable',
+  params: CODEX_IMPORT_PARAMS,
   validate: ((params, snapshot, options?: { readonly allowUnattached?: boolean }): Result<CodexImportBatchParamsWithUnattached, CommandError> => {
-    const p = requireDeclaredParams('codex.importBatch', params);
+    const p = requireClosedParams('codex.importBatch', CODEX_IMPORT_PARAMS, params);
     if (!p.ok) return p;
     const list = p.value['entries'];
     if (!Array.isArray(list)) {

@@ -31,7 +31,14 @@ async function fixture(available: boolean) {
   });
   const openBrowser = vi.fn<(url: string) => Promise<void>>(async () => {});
   const port = createAccountPort({ vault, call, openBrowser });
-  return { port, vault, call, openBrowser, approve: () => { approved = true; }, get sealed() { return saved; } };
+  const approve = (): void => { approved = true; };
+  /** Begins a sign-in, has the browser approve it, and checks it: the session the port then holds. */
+  const signIn = async () => {
+    await port.begin(ORIGIN);
+    approve();
+    return port.check();
+  };
+  return { port, vault, call, openBrowser, approve, signIn, get sealed() { return saved; } };
 }
 
 describe('the native account port', () => {
@@ -81,9 +88,7 @@ describe('the native account port', () => {
     const h = await fixture(true);
     const key = 'ABCDE-FGHJK-MNPQR-STVWX-YZ012-34567';
     expect(await h.port.rememberKey('account-reader', key)).toBe(false);
-    await h.port.begin(ORIGIN);
-    h.approve();
-    await h.port.check();
+    await h.signIn();
     expect(await h.port.rememberKey('account-reader', 'not a key')).toBe(false);
     expect(await h.port.rememberKey('../account', key)).toBe(false);
     expect(await h.port.rememberKey('account-reader', key)).toBe(true);
@@ -106,9 +111,7 @@ describe('the native account port', () => {
 
   it('reports a sign-out the account server could not complete, after wiping this computer anyway', async () => {
     const h = await fixture(true);
-    await h.port.begin(ORIGIN);
-    h.approve();
-    await h.port.check();
+    await h.signIn();
     await h.port.rememberKey('account-reader', 'ABCDE-FGHJK-MNPQR-STVWX');
     const answer = h.call.getMockImplementation()!;
     h.call.mockImplementation(async (input, init) => new URL(String(input)).pathname === '/v1/auth/logout'
@@ -119,9 +122,7 @@ describe('the native account port', () => {
 
   it('remembers no key without a real OS keychain', async () => {
     const h = await fixture(false);
-    await h.port.begin(ORIGIN);
-    h.approve();
-    await h.port.check();
+    await h.signIn();
     expect(await h.port.keychain()).toBe(false);
     expect(await h.port.rememberKey('account-reader', 'ABCDE-FGHJK-MNPQR-STVWX')).toBe(false);
     expect(h.sealed).toBeUndefined();
@@ -129,9 +130,7 @@ describe('the native account port', () => {
 
   it('allows only an in-memory session when OS sealing is unavailable', async () => {
     const h = await fixture(false);
-    await h.port.begin(ORIGIN);
-    h.approve();
-    expect(await h.port.check()).toEqual({ kind: 'signed-in' });
+    expect(await h.signIn()).toEqual({ kind: 'signed-in' });
     expect(h.sealed).toBeUndefined();
     h.port.reset();
     expect(await h.port.restore(ORIGIN)).toEqual({ kind: 'signed-out' });

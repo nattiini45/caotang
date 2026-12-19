@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { t } from '@lingui/core/macro';
 import { isolate } from '@caotang/i18n';
+import { messageOf } from '@caotang/ids';
 
 import { stepFolderSave, type FolderSaveEvent, type FolderSaveState } from '../app/folder-save-model.js';
 import { folderIsEmpty, pickDirectory, type DirectoryHandleLike } from '../app/fs-access.js';
@@ -22,7 +23,7 @@ export function useFolderSave(session: ProjectSession, report: (message: StatusM
 
   const failed = (error: unknown): void => {
     send({ type: 'fail' });
-    report({ text: t`The folder could not be saved: ${{ error: error instanceof Error ? error.message : String(error) }}`, tone: 'error' });
+    report({ text: t`The folder could not be saved: ${{ error: messageOf(error) }}`, tone: 'error' });
   };
 
   const write = async (folder: DirectoryHandleLike, answers: FolderSaveAnswers): Promise<void> => {
@@ -96,3 +97,6 @@ export function useFolderSave(session: ProjectSession, report: (message: StatusM
 
   return { state, pick, answer, cancel: () => { send({ type: 'cancel' }); } };
 }
+
+/** The folder save as the workspace holds it: its state and the answers its questions take. */
+export type FolderSave = ReturnType<typeof useFolderSave>;

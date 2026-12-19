@@ -38,7 +38,7 @@ import type { DraftFinding } from '@caotang/coherence';
 import { DRAFT_SYSTEM_PREFIX } from './protocol.js';
 import type { CritiqueNote } from './roles.js';
 import { estimateTokens } from '../tokens.js';
-import { isRecord } from '../util.js';
+import { defined, isRecord } from '../util.js';
 
 /**
  * What one caller asks `modelCall` for: where its deltas go, the role and step the request runs as (provider-gateway §6), and
@@ -161,14 +161,14 @@ export async function complete(
   const request: ChatRequest = {
     messages: [...messages],
     turnId: call.turnId,
-    ...(call.agentPath === undefined ? {} : { agentPath: call.agentPath }),
-    ...(call.profileId === undefined ? {} : { profileId: call.profileId }),
-    ...(call.model === undefined ? {} : { model: call.model }),
+    ...defined({ agentPath: call.agentPath }),
+    ...defined({ profileId: call.profileId }),
+    ...defined({ model: call.model }),
     ...(options?.temperature === undefined ? {} : { temperature: options.temperature }),
-    ...(responseFormat === undefined ? {} : { responseFormat }),
+    ...defined({ responseFormat }),
     ...(call.tools === undefined || call.tools.length === 0 ? {} : { tools: call.tools, toolChoice: call.toolChoice ?? 'auto' }),
-    ...(call.thinking === undefined ? {} : { thinking: call.thinking }),
-    ...(call.maxOutputTokens === undefined ? {} : { maxOutputTokens: call.maxOutputTokens }),
+    ...defined({ thinking: call.thinking }),
+    ...defined({ maxOutputTokens: call.maxOutputTokens }),
   };
   const { signal } = call;
   const stopped = (): boolean => signal?.aborted === true;
@@ -199,9 +199,9 @@ export async function complete(
   return {
     text,
     cut: finish === 'length',
-    ...(completionTokens === undefined ? {} : { completionTokens }),
-    ...(toolCalls === undefined ? {} : { toolCalls }),
-    ...(reasoning === undefined ? {} : { reasoning }),
+    ...defined({ completionTokens }),
+    ...defined({ toolCalls }),
+    ...defined({ reasoning }),
   };
 }
 
@@ -371,12 +371,8 @@ export function dialogueRole(targetLines?: number): string {
   return `${DRAFT_SYSTEM_PREFIX} Write the dialogue for the beats described below as Ink: knots (=== name ===), choices (* [text]) and diverts (-> name). Output the Ink only: no commentary and no code fence.${aim}`;
 }
 
-/** dialogue.draft's text: the Ink for one container's beats, streamed. Empty output is returned as it is, and the port refuses it. */
-export async function draftDialogue(call: ModelCall, messages: readonly ChatMessage[]): Promise<DraftedScene> {
-  const reply = await complete(call, messages, 'text');
-  const text = reply.text.trim();
-  return { text, words: wordsOf(text), cut: reply.cut, spend: spendOf(messages, text) };
-}
+/** dialogue.draft's text: the Ink for one container's beats, streamed and read as a scene draft is. */
+export const draftDialogue = draftScene;
 
 /** The role text of one synopsis: at most `maxWords` words, as one plain paragraph. */
 export function synopsisRole(maxWords: number): string {

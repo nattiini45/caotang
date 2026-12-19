@@ -86,8 +86,16 @@ function isMcpError(value: object): value is McpError {
   return !('content' in value) && 'code' in value && 'message' in value;
 }
 
+/** A scripted answer, or the server's error thrown as the wire would throw it. */
+function answered<T extends object>(answer: T | McpError): T {
+  if (!Array.isArray(answer) && isMcpError(answer)) throw new WireError(WIRE_KIND_OF[answer.code], answer.message);
+  return answer as T;
+}
+
+type MockDeps = { readonly serverKey?: string; readonly serverName?: string; readonly elicit?: (ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer> };
+
 /** One scripted server. The first operation is the handshake; every later one is a listing or a call. */
-export function createMockWire(script: MockMcpScript, deps: { readonly serverKey?: string; readonly serverName?: string; readonly elicit?: (ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer> } = {}): McpWire {
+export function createMockWire(script: MockMcpScript, deps: MockDeps = {}): McpWire {
   let opened = false;
   const open = (): void => {
     if (opened) return;
@@ -95,19 +103,20 @@ export function createMockWire(script: MockMcpScript, deps: { readonly serverKey
     script.fail?.('handshake');
     opened = true;
   };
+  /** One recorded step, after the handshake: it is recorded, then given the chance to fail. */
+  const step = (phase: MockPhase, tool?: string): void => {
+    open();
+    script.record?.(tool === undefined ? { phase } : { phase, tool });
+    script.fail?.(phase);
+  };
   return {
     async listTools(_options: WireOptions): Promise<readonly WireTool[]> {
-      open();
-      script.record?.({ phase: 'list' });
-      script.fail?.('list');
+      step('list');
       return script.listTools.map((tool) => ({ ...tool }));
     },
     async callTool(name: string, args: Record<string, unknown>, options: WireOptions): Promise<WireCallResult> {
-      open();
-      script.record?.({ phase: 'call', tool: name });
-      script.fail?.('call');
-      const answer = (await slowCall(script, name, args, options, deps)) ?? script.respond(name, args);
-      if (isMcpError(answer)) throw new WireError(WIRE_KIND_OF[answer.code], answer.message);
+      step('call', name);
+      const answer = answered((await slowCall(script, name, args, options, deps)) ?? script.respond(name, args));
       return {
         content: answer.content,
         isError: answer.isError === true,
@@ -123,33 +132,22 @@ export function createMockWire(script: MockMcpScript, deps: { readonly serverKey
       };
     },
     async listResources(_options: WireOptions): Promise<WireResourceListing> {
-      open();
-      script.record?.({ phase: 'resources' });
-      script.fail?.('resources');
+      step('resources');
       return { resources: (script.resources ?? []).map((resource) => ({ ...resource })), templates: (script.templates ?? []).map((template) => ({ ...template })) };
     },
     async readResource(uri: string, _options: WireOptions): Promise<readonly WireResourceContents[]> {
-      open();
-      script.record?.({ phase: 'read', tool: uri });
-      script.fail?.('read');
+      step('read', uri);
       const answer = script.readResource?.(uri);
       if (answer === undefined) throw new WireError('not-found', `no resource ${uri}`);
-      if (!Array.isArray(answer) && isMcpError(answer)) throw new WireError(WIRE_KIND_OF[answer.code], answer.message);
-      return answer as readonly WireResourceContents[];
+      return answered(answer);
     },
     async listPrompts(_options: WireOptions): Promise<readonly WirePrompt[]> {
-      open();
-      script.record?.({ phase: 'prompts' });
-      script.fail?.('prompts');
+      step('prompts');
       return (script.prompts ?? []).map((prompt) => ({ ...prompt }));
     },
     async getPrompt(name: string, args: Record<string, string>, _options: WireOptions): Promise<WirePromptResult> {
-      open();
-      script.record?.({ phase: 'prompt', tool: name });
-      script.fail?.('prompt');
-      const answer = script.getPrompt?.(name, args) ?? { code: 'server_error' as const, message: `no prompt ${name}` };
-      if (isMcpError(answer)) throw new WireError(WIRE_KIND_OF[answer.code], answer.message);
-      return answer;
+      step('prompt', name);
+      return answered(script.getPrompt?.(name, args) ?? { code: 'server_error' as const, message: `no prompt ${name}` });
     },
     async close(): Promise<void> {
       opened = false;
@@ -161,7 +159,7 @@ export function createMockWire(script: MockMcpScript, deps: { readonly serverKey
  * A scripted slow call held to the limits of `options`, or `undefined` when the script has no slow answer for the tool. The limits are the real wire's:
  * the idle limit (started again by progress), the wall-clock cap, and the signal. Their timers are the ones in scope, so a test can fake them.
  */
-function slowCall(script: MockMcpScript, name: string, args: Record<string, unknown>, options: WireOptions, deps: { readonly serverKey?: string; readonly serverName?: string; readonly elicit?: (ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer> }): Promise<WireCallResult | McpError> | undefined {
+function slowCall(script: MockMcpScript, name: string, args: Record<string, unknown>, options: WireOptions, deps: MockDeps): Promise<WireCallResult | McpError> | undefined {
   if (script.run === undefined) return undefined;
   let ended = false;
   let idle: ReturnType<typeof setTimeout> | undefined;
@@ -233,7 +231,7 @@ function slowCall(script: MockMcpScript, name: string, args: Record<string, unkn
 /** A factory that gives each server its own script, by server key. A server with no script is unreachable. */
 export function createMockWireFactory(scripts: Readonly<Record<string, MockMcpScript>>): WireFactory {
   return (server) => {
-    const script = Object.prototype.hasOwnProperty.call(scripts, server.key) ? scripts[server.key] : undefined;
+    const script = Object.hasOwn(scripts, server.key) ? scripts[server.key] : undefined;
     if (script === undefined) {
       return createMockWire({
         listTools: [],

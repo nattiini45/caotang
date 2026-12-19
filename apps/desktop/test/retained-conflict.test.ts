@@ -1,30 +1,24 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { getBody, getRevision, MemoryIndexedDb, openRuntimeStore, writeProjectState, type AutosaveStatus } from '@caotang/store';
+import { expect, it } from 'vitest';
+import { getBody, getRevision, type AutosaveStatus } from '@caotang/store';
 
 import { IDS, project } from '../../../e2e/unit/fixtures.js';
-import { ProjectSession } from '../src/app/session.js';
 import { shadowOf } from '../src/app/persistence-plan.js';
 import { documentSaveState, saveConflictWords } from '../src/app/save-conflict.js';
 import { saveStateWords } from '../src/app/integrity-model.js';
 import { saveLineOf } from '../src/media/screenplay-model.js';
-import { activateCatalogue, activateEnglish } from '../src/i18n/runtime.js';
+import { activateCatalogue } from '../src/i18n/runtime.js';
+import { setupNodeDom } from './support/env.js';
+import { setupEnglish } from './support/i18n.js';
+import { openSession } from './support/session.js';
 
-beforeEach(() => {
-  vi.stubGlobal('document', new EventTarget());
-  vi.stubGlobal('window', new EventTarget());
-});
-afterEach(() => {
-  activateEnglish();
-  vi.unstubAllGlobals();
-});
+setupNodeDom();
+setupEnglish({ before: false, after: true });
 
 it.each(['read', 'flush'] as const)('keeps both recovery messages after a later producer %s fails', async (failure) => {
   for (const locale of ['en', 'de'] as const) {
     await activateCatalogue(locale);
     const state = project();
-    const store = await openRuntimeStore(new MemoryIndexedDb());
-    await writeProjectState(store, state);
-    const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: shadowOf(state) });
+    const { session, store } = await openSession(state, { written: true, shadow: shadowOf(state) });
     try {
       await session.settle();
       const statuses: AutosaveStatus[] = [];

@@ -319,18 +319,9 @@ export function createEmitter(options: EmitterOptions): Emitter {
 
   async function removeArtifact(path: string): Promise<void> {
     // A path a compile reserved but never wrote (a skipped picture) removes nothing; that is not a failure.
-    if (isBinaryPath(path)) {
-      if (bytes !== undefined) {
-        try {
-          await bytes.removeBytes(path);
-        } catch (error) {
-          if (!(error instanceof ArtifactNotFoundError)) throw error;
-        }
-      }
-      return;
-    }
+    const remove = isBinaryPath(path) ? bytes?.removeBytes.bind(bytes) : artifacts.remove.bind(artifacts);
     try {
-      await artifacts.remove(path);
+      await remove?.(path);
     } catch (error) {
       if (!(error instanceof ArtifactNotFoundError)) throw error;
     }

@@ -33,6 +33,11 @@
  * So "return the cached result" is honoured where re-execution is a double-apply,
  * and deliberately **not** honoured where re-execution is free.
  *
+ * An asynchronous dispatch (`executeAsync`) holds an **in-flight** promise under
+ * the same key from admission until it settles, so a concurrent replay awaits the
+ * one running rather than starting a second, and a dispatch that fails after
+ * admission stays recorded under its id — its effect may already be applied.
+ *
  * ## A `callId` under which two different commands arrive is refused, not merged
  *
  * Rejected first: return the first result anyway. A harness that reuses one id for
@@ -158,6 +163,15 @@ let unserialisableCount = 0;
 export function createIdempotencyCache(): IdempotencyCache {
   const byTurn = new Map<string, Map<string, CallEntry>>();
 
+  function turnOf(turnId: string): Map<string, CallEntry> {
+    let turn = byTurn.get(turnId);
+    if (turn === undefined) {
+      turn = new Map();
+      byTurn.set(turnId, turn);
+    }
+    return turn;
+  }
+
   function lookupAsync(command: Command) {
     const key = keyOf(command);
     if (key === undefined) return undefined;
@@ -186,12 +200,7 @@ export function createIdempotencyCache(): IdempotencyCache {
       if (replay !== undefined) return Promise.resolve(replay);
       const key = keyOf(command);
       if (key === undefined) return apply();
-      let turn = byTurn.get(key.turnId);
-      if (turn === undefined) {
-        turn = new Map();
-        byTurn.set(key.turnId, turn);
-      }
-      const activeTurn = turn;
+      const activeTurn = turnOf(key.turnId);
       const fingerprint = fingerprintOf(command);
       let resolve!: (answer: Result<ExecutionOutcome, CommandError>) => void;
       const result = new Promise<Result<ExecutionOutcome, CommandError>>((accept) => { resolve = accept; });
@@ -221,12 +230,7 @@ export function createIdempotencyCache(): IdempotencyCache {
     record(command, result) {
       const key = keyOf(command);
       if (key === undefined) return;
-      let turn = byTurn.get(key.turnId);
-      if (turn === undefined) {
-        turn = new Map();
-        byTurn.set(key.turnId, turn);
-      }
-      turn.set(key.callId, { kind: 'recorded', fingerprint: fingerprintOf(command), result });
+      turnOf(key.turnId).set(key.callId, { kind: 'recorded', fingerprint: fingerprintOf(command), result });
     },
 
     endTurn(turnId) {

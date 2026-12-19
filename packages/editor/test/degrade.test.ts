@@ -27,11 +27,11 @@
  *
  * ## Why the fixtures are read from the audit's corpus and not re-typed
  *
- * The four §13 degrade entries
- * (`table-gfm`, `footnote-reference`, `image-reference`, `html-raw-block`), and
- * the corpus is the authoritative list. Copying four strings into this file
- * would make a corpus edit leave the product testing a construct that no longer
- * exists, and the lookup below fails loudly instead.
+ * The four §13 degrade entries (`table-gfm`, `footnote-reference`,
+ * `image-reference`, `html-raw-block`), and the corpus is the authoritative
+ * list. Copying four strings into this file would make a corpus edit leave the
+ * product testing a construct that no longer exists, and the lookup below fails
+ * loudly instead.
  *
  * ## The controls, and what each one would have caught
  *
@@ -102,6 +102,15 @@ const loadWith = async (handlers: Record<string, unknown>, body: string): Promis
   return load.stringify(tree) as unknown as PmNode;
 };
 
+/** The product's parse handler table as data, warning into `sink`, with `drop` removed when given. */
+const tableOf = (sink: LossWarning[] = [], drop?: string): Record<string, unknown> => {
+  const table = { ...(createParseHandlers(caotangSchema, sink) as unknown as Record<string, unknown>) };
+  if (drop !== undefined) delete table[drop];
+  return table;
+};
+
+const without = (drop: string): Record<string, unknown> => tableOf([], drop);
+
 /**
  * The same local load, but keeping the warning sink **and** the document.
  *
@@ -111,27 +120,17 @@ const loadWith = async (handlers: Record<string, unknown>, body: string): Promis
  * warning, and a helper that throws the warnings away cannot state the
  * difference. This returns both, so the control reads as a number.
  */
-const diagnoseWith = async (
-  drop: string | null,
-  body: string,
-): Promise<{ doc: PmNode; warnings: LossWarning[] }> => {
+const diagnoseWith = async (drop: string | undefined, body: string): Promise<{ doc: PmNode; warnings: LossWarning[] }> => {
   const warnings: LossWarning[] = [];
-  const table = createParseHandlers(caotangSchema, warnings) as unknown as Record<string, unknown>;
-  if (drop !== null) delete table[drop];
-  const load = unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkProseMirror, { schema: caotangSchema, handlers: table as never });
-  const tree = (await load.run(load.parse(body))) as MdastRoot;
-  return { doc: load.stringify(tree) as unknown as PmNode, warnings };
+  return { doc: await loadWith(tableOf(warnings, drop), body), warnings };
 };
 
-const without = (drop: string): Record<string, unknown> => {
-  const table = createParseHandlers(caotangSchema, []) as unknown as Record<string, unknown>;
-  const copy = { ...table };
-  delete copy[drop];
-  return copy;
-};
+/** One parse handler, to be called directly with a hand-built state. */
+type DirectHandler<T> = (node: unknown, parent: unknown, state: unknown) => T;
+const handlerOf = <T>(name: string, sink: LossWarning[]): DirectHandler<T> => tableOf(sink)[name] as DirectHandler<T>;
+
+/** The tree remark-parse builds for `body`, before any handler runs. */
+const mdastOf = (body: string): MdastRoot => unified().use(remarkParse).use(remarkGfm).parse(body) as MdastRoot;
 
 /** Exact-class types added after the audit's preflight, which the audit does not register (#270). */
 const AFTER_PREFLIGHT: ReadonlySet<string> = new Set(['footnoteReference', 'footnoteDefinition']);
@@ -143,6 +142,29 @@ const LINK_REF = corpusInput('link-reference');
 const TASK_ITEM = corpusInput('list-task-item');
 const HTML_BLOCK = corpusInput('html-raw-block');
 const HTML_INLINE = corpusInput('html-raw-inline');
+
+/** The table fixture's document: one paragraph per row, the header row included. */
+const TABLE_SHAPE = [
+  'doc',
+  {},
+  [],
+  [
+    ['paragraph', {}, [], [['text', {}, [], 'a b', []]]],
+    ['paragraph', {}, [], [['text', {}, [], '1 2', []]]],
+  ],
+];
+
+/** The four constructs that fail to load without a handler, and the library's message. */
+const LOAD_FATAL = [
+  ['table', TABLE, 'unknown markdown node: table'],
+  ['footnoteReference', FOOTNOTE, 'unknown markdown node: footnoteReference'],
+  ['imageReference', IMAGE_REF, 'unknown markdown node: imageReference'],
+  // `html` has a library default, which fails the doc's content check rather than
+  // throwing by name. The message is asserted exactly because the two failure
+  // modes are different, and a control that only matched `/Invalid content/`
+  // would also pass if the throw moved.
+  ['html', HTML_BLOCK, 'Invalid content for node doc'],
+] as const;
 
 describe('§3.3 degrade class — a GFM table', () => {
   it('parses, warns `lossy-structure`, and becomes one paragraph per row', async () => {
@@ -157,39 +179,25 @@ describe('§3.3 degrade class — a GFM table', () => {
         detail: expect.stringContaining('one paragraph per row'),
       },
     ]);
-    expect(shapeOf(doc)).toEqual([
-      'doc',
-      {},
-      [],
-      [
-        ['paragraph', {}, [], [['text', {}, [], 'a b', []]]],
-        ['paragraph', {}, [], [['text', {}, [], '1 2', []]]],
-      ],
-    ]);
-  });
-
-  it('CONTROL: without the handler the same fixture throws the library message', async () => {
-    await expect(loadWith(without('table'), TABLE)).rejects.toThrow(
-      'unknown markdown node: table',
-    );
+    expect(shapeOf(doc)).toEqual(TABLE_SHAPE);
   });
 
   it('the join is a space, and a row of dashes stays a paragraph — the two facts that hold the choice', async () => {
-    // docs/decisions.md settled the cell separator on the ground
-    // that *"a `|` join re-parses as a GFM table"*. **Measured, that is false**,
-    // and false for a structural reason worth writing down: the product emits
-    // **one paragraph per row**, and a paragraph boundary is a *blank line*, so
-    // pipe-joined rows are never on adjacent lines and never re-form a table.
-    // The claimed outcome needs `a | b\n--- | ---\n` — rows sharing lines — and
-    // this shape cannot produce it, not even for a delimiter-shaped row
-    // (measured: `a | b\n\n\--- | ---\n` is two paragraphs).
+    // docs/decisions.md settled the cell separator on the ground that *"a `|`
+    // join re-parses as a GFM table"*. **Measured, that is false**, and false for a
+    // structural reason worth writing down: the product emits **one paragraph per
+    // row**, and a paragraph boundary is a *blank line*, so pipe-joined rows are
+    // never on adjacent lines and never re-form a table. The claimed outcome needs
+    // `a | b\n--- | ---\n` — rows sharing lines — and this shape cannot produce it,
+    // not even for a delimiter-shaped row (measured: `a | b\n\n\--- | ---\n` is
+    // two paragraphs).
     //
     // **So the logged argument holds nothing, and what actually holds the choice
     // is the bytes**: a `|` join leaves the delimiter in the saved text — `a | b`
     // instead of `a b`, and a one-column table saves as `\| a | b |` with the
-    // leading pipe escaped. That is the difference, and it is a *content*
-    // difference rather than a structural one. Asserted here so the choice is
-    // held by a stated fact instead of by an argument that measures false.
+    // leading pipe escaped. That is a *content* difference rather than a structural
+    // one. Asserted here so the choice is held by a stated fact instead of by an
+    // argument that measures false.
     const src = '| a | b |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n';
     const out = serialize(await parse(src));
     expect(out).toBe('a b\n\n1 2\n\n3 4\n');
@@ -198,13 +206,11 @@ describe('§3.3 degrade class — a GFM table', () => {
     // **The space join's own sharp edge, and the one nothing tested.** A row
     // whose cells are all dashes saves as `--- ---`, which is a `thematicBreak` —
     // §5's scene separator — unless the canonical escaping carries it. Measured
-    // both ways: bare `--- ---` parses as a thematicBreak, escaped as a
-    // paragraph. Without the escape a degraded table row would silently become a
-    // scene separator on the next load, which is a construct a writer never wrote.
+    // both ways: bare `--- ---` parses as a thematicBreak, escaped as a paragraph.
+    // Without the escape a degraded table row would silently become a scene
+    // separator on the next load, which is a construct a writer never wrote.
     const tricky = serialize(await parse('| a | b |\n| --- | --- |\n| --- | --- |\n'));
-    const load = unified().use(remarkParse).use(remarkGfm);
-    const blocks = ((load.parse(tricky) as MdastRoot).children ?? []).map((c) => c.type);
-    expect(blocks).toEqual(['paragraph', 'paragraph']);
+    expect(mdastOf(tricky).children.map((c) => c.type)).toEqual(['paragraph', 'paragraph']);
     // And §3.3's invariant is a fixed point, not a shape.
     expect(serialize(await parse(tricky))).toBe(tricky);
   });
@@ -227,16 +233,8 @@ describe('§3.4 footnotes — no longer a degrade (#270)', () => {
     expect(serialize(doc)).toBe(`${FOOTNOTE}\n`);
   });
 
-  it('CONTROL: without the handler the reference still throws the library message', async () => {
-    await expect(loadWith(without('footnoteReference'), FOOTNOTE)).rejects.toThrow(
-      'unknown markdown node: footnoteReference',
-    );
-  });
-
   it('CONTROL: without the definition handler the note is dropped, and the marker cannot be written as a footnote', async () => {
-    // The library's `ignore` default drops a definition without a word, so a missing
-    // handler is invisible unless the note's text is looked for. A marker with no note
-    // is not a footnote in GFM: it saves, and re-parses as text.
+    // The library's default drops a definition silently, and a marker with no note re-parses as text.
     const doc = await loadWith(without('footnoteDefinition'), FOOTNOTE);
     expect(serialize(doc)).toBe('Text[^1]\n');
     expect(serialize(await parse(serialize(doc)))).toBe('Text\\[^1]\n');
@@ -246,8 +244,8 @@ describe('§3.4 footnotes — no longer a degrade (#270)', () => {
 describe('§3.3 degrade class — an image reference', () => {
   it('parses without a warning, shows a direct image, and saves the reference as it was written', async () => {
     const { doc, warnings } = await parseWithDiagnostics(IMAGE_REF);
-    // The reference and its definition are kept in the document's source provenance (source-provenance.ts), so nothing is lost
-    // and nothing is warned.
+    // The reference and its definition are kept in the document's source provenance
+    // (source-provenance.ts), so nothing is lost and nothing is warned.
     expect(warnings).toEqual([]);
     // §3.3: the image shows with the resolved URL, and carries the id of its written source.
     expect(shapeOf(doc)).toEqual([
@@ -265,19 +263,13 @@ describe('§3.3 degrade class — an image reference', () => {
     expect(warnings.map((w) => [w.code, w.mdastType])).toEqual([['lossy-attribute', 'imageReference']]);
   });
 
-  it('CONTROL: without the handler the same fixture throws the library message', async () => {
-    await expect(loadWith(without('imageReference'), IMAGE_REF)).rejects.toThrow(
-      'unknown markdown node: imageReference',
-    );
-  });
-
   it('an undefined reference never reaches a handler at all — measured, not assumed', async () => {
     // This is the finding that shaped the test below it, and it is the reason the
     // fallback is not covered by a fixture: **remark-parse resolves references
     // itself**, so `![alt][nowhere]` arrives as one literal *text* node and the
-    // degrade class is never entered. Nothing is lost and nothing is warned
-    // about, because nothing was a reference. A fixture-based test of the
-    // fallback would have passed by never reaching it.
+    // degrade class is never entered. Nothing is lost and nothing is warned about,
+    // because nothing was a reference. A fixture-based test of the fallback would
+    // have passed by never reaching it.
     const { doc, warnings } = await parseWithDiagnostics('![alt][nowhere]\n');
     expect(warnings).toEqual([]);
     expect(shapeOf(doc)).toEqual(['doc', {}, [], [['paragraph', {}, [], [['text', {}, [], '![alt][nowhere]', []]]]]]);
@@ -286,16 +278,12 @@ describe('§3.3 degrade class — an image reference', () => {
   it('the unresolvable-reference fallback degrades to literal text, called directly', async () => {
     // The branch itself, exercised at the handler rather than through the parse
     // chain, because the parse chain cannot produce the state that reaches it.
-    // §3.3's rule is that behaviour is never silent and a *failed load* is the
-    // one outcome the degrade class exists to prevent — so if a state this
-    // library version ever does produce arrives, the answer is literal text and
-    // a warning, not a throw.
+    // §3.3's rule is that behaviour is never silent and a *failed load* is the one
+    // outcome the degrade class exists to prevent — so if a state this library
+    // version ever does produce arrives, the answer is literal text and a warning,
+    // not a throw.
     const sink: LossWarning[] = [];
-    const handler = createParseHandlers(caotangSchema, sink).imageReference as (
-      node: unknown,
-      parent: unknown,
-      state: unknown,
-    ) => PmNode[];
+    const handler = handlerOf<PmNode[]>('imageReference', sink);
     const built = handler(
       { type: 'imageReference', identifier: 'nowhere', alt: 'alt', referenceType: 'shortcut' },
       { type: 'paragraph' },
@@ -311,10 +299,10 @@ describe('§3.3 degrade class — a GFM task item', () => {
   it('warns `lossy-attribute` per item and keeps the item as a plain list item', async () => {
     const { doc, warnings } = await parseWithDiagnostics(TASK_ITEM);
     // §3's "No tables, no task lists … in v0.1", satisfied by degrading. The
-    // fixture is two items — one ticked, one not — so this asserts **two**
-    // warnings and both positions, which is what a `checked` *attribute* on every
-    // task item means. A handler that warned once per list would pass the
-    // single-item spelling of this fixture and be wrong here.
+    // fixture is two items — one ticked, one not — so this asserts **two** warnings
+    // and both positions, which is what a `checked` *attribute* on every task item
+    // means. A handler that warned once per list would pass the single-item
+    // spelling of this fixture and be wrong here.
     expect(warnings.map((w) => [w.code, w.mdastType, w.position])).toEqual([
       ['lossy-attribute', 'listItem', { line: 1, column: 1 }],
       ['lossy-attribute', 'listItem', { line: 2, column: 1 }],
@@ -337,17 +325,17 @@ describe('§3.3 degrade class — a GFM task item', () => {
       ]],
     ]);
     // §5's canonical spelling of what survives, asserted as **bytes** because the
-    // two items are the whole point: `[ ]` and `[x]` both go, and neither leaves
-    // a trace that the other did not.
+    // two items are the whole point: `[ ]` and `[x]` both go, and neither leaves a
+    // trace that the other did not.
     expect(serialize(doc)).toBe('- undone\n- done\n');
   });
 
   it('CONTROL: a plain list item of the same shape is not a degrade', async () => {
     // The direction that makes the two warnings above a claim rather than a
     // constant. `listItem` is §3.3's *exact-content* row, so a warning on every
-    // list item would train a writer to ignore the banner — and this is the
-    // 08:0x decision's rejected option, one level down: a code that fires on
-    // every list is a code that fires on every checklist.
+    // list item would train a writer to ignore the banner — and this is the 08:0x
+    // decision's rejected option, one level down: a code that fires on every list
+    // is a code that fires on every checklist.
     const { warnings } = await parseWithDiagnostics('- undone\n- done\n');
     expect(warnings).toEqual([]);
   });
@@ -355,10 +343,10 @@ describe('§3.3 degrade class — a GFM task item', () => {
   it('CONTROL: the degraded bytes predate the warning, because the schema has nowhere to put a checkbox', async () => {
     // The regression this slice exists to prevent, stated as the thing that makes
     // it a *visibility* fix rather than a schema fix. §3.3's row for a task item
-    // says the checkbox is lost, and the way to tell a declared loss from a
-    // silent one is to show that the bytes were already lossy before any warning
-    // existed: a document built by hand out of §3.1's `list_item` — which has no
-    // `checked` attr to set — serializes to exactly what the fixture degrades to.
+    // says the checkbox is lost, and the way to tell a declared loss from a silent
+    // one is to show that the bytes were already lossy before any warning existed:
+    // a document built by hand out of §3.1's `list_item` — which has no `checked`
+    // attr to set — serializes to exactly what the fixture degrades to.
     //
     // A document with nowhere to store the checkbox cannot preserve it, so adding
     // a warning cannot change the output. That is also why this control builds the
@@ -387,11 +375,7 @@ describe('§3.3 degrade class — a GFM task item', () => {
     // `if ('checked' in node)` would warn on every list in every document, which
     // is the 08:0x decision's rejected option one level down.
     const sink: LossWarning[] = [];
-    const handler = createParseHandlers(caotangSchema, sink).listItem as (
-      node: unknown,
-      parent: unknown,
-      state: unknown,
-    ) => PmNode;
+    const handler = handlerOf<PmNode>('listItem', sink);
     handler(
       { type: 'listItem', checked: null, children: [] },
       { type: 'bullet_list' },
@@ -413,31 +397,30 @@ describe('§3.3 degrade class — a GFM task item', () => {
 
 describe('§3.3 degrade class — a fence info string', () => {
   it('warns `lossy-attribute` when the fence carries more than its language', async () => {
-    // The same shape as the task item's row, one row over. A fence's info
-    // string is `language meta` — remark parses `js title=x` as
-    // `lang: 'js', meta: 'title=x'` — and §3.1's `code_block` has a slot for
-    // the language and none for the rest, so `title=x` is dropped on load.
+    // The same shape as the task item's row, one row over. A fence's info string is
+    // `language meta` — remark parses `js title=x` as `lang: 'js', meta: 'title=x'`
+    // — and §3.1's `code_block` has a slot for the language and none for the rest,
+    // so `title=x` is dropped on load.
     //
     // The *code* survives byte for byte: the loss is the attribute, and the
-    // warning says which. It is the same row shape as the task item's, and
-    // the preflight measures the same deletion from the other side — a round
-    // trip of this fence reads `degrade`, because the shape it compares
-    // carries the meta and the shape that comes back does not.
+    // warning says which. It is the same row shape as the task item's, and the
+    // preflight measures the same deletion from the other side — a round trip of
+    // this fence reads `degrade`, because the shape it compares carries the meta
+    // and the shape that comes back does not.
     const { doc, warnings } = await parseWithDiagnostics('```js title=x\nconst a = 1;\n```\n');
     expect(warnings.map((w) => [w.code, w.mdastType, w.position])).toEqual([
       ['lossy-attribute', 'code', { line: 1, column: 1 }],
     ]);
-    // The language is kept and the meta is not — which is what §3.1's
-    // `code_block` has a slot for, and what the warning is about.
+    // The language is kept and the meta is not.
     expect(serialize(doc)).toBe('```js\nconst a = 1;\n```\n');
   });
 
   it('CONTROL: a fence with only a language warns nothing', async () => {
-    // The other direction, and the one that keeps the warning from crying
-    // wolf: a code fence is §3.3's *exact-content* row, so a warning on every
-    // fence would train a writer to ignore the banner — which is the 08:0x
-    // decision's rejected option one level down. The warning is about the
-    // part that is dropped, not about fences.
+    // The other direction, and the one that keeps the warning from crying wolf: a
+    // code fence is §3.3's *exact-content* row, so a warning on every fence would
+    // train a writer to ignore the banner — which is the 08:0x decision's rejected
+    // option one level down. The warning is about the part that is dropped, not
+    // about fences.
     const { warnings } = await parseWithDiagnostics('```js\nconst a = 1;\n```\n');
     expect(warnings).toEqual([]);
   });
@@ -446,8 +429,10 @@ describe('§3.3 degrade class — a fence info string', () => {
 describe('§3.3 degrade class — a link reference', () => {
   it('parses without a warning, shows a direct link, and saves the reference and its definition as written', async () => {
     const { doc, warnings } = await parseWithDiagnostics(LINK_REF);
-    // The reference and the definition are kept in the document's source provenance (source-provenance.ts), so nothing is lost
-    // and nothing is warned. Before that, the reference loss was one warning and the definition loss another.
+    // The reference and the definition are kept in the document's source
+    // provenance (source-provenance.ts), so nothing is lost and nothing is warned.
+    // Before that, the reference loss was one warning and the definition loss
+    // another.
     expect(warnings).toEqual([]);
     expect(shapeOf(doc)).toEqual([
       'doc',
@@ -468,11 +453,11 @@ describe('§3.3 degrade class — a link reference', () => {
   });
   it('CONTROL: without the handler the reference still resolves, and silently', async () => {
     // Not a throw. This is the control that matters for this row, because the
-    // library's default is *correct* here: it expands the reference and applies
-    // the `link` mark. A test that only asserted the expansion would have been
-    // green, and §3.3's row would still be unimplemented. So the
-    // control pins what 0.1.5 does on its own, and states the difference as the
-    // number it is: the same document, the same bytes, one warning missing.
+    // library's default is *correct* here: it expands the reference and applies the
+    // `link` mark. A test that only asserted the expansion would have been green,
+    // and §3.3's row would still be unimplemented. So the control pins what 0.1.5
+    // does on its own, and states the difference as the number it is: the same
+    // document, the same bytes, one warning missing.
     const withoutHandler = await diagnoseWith('linkReference', LINK_REF);
     expect(serialize(withoutHandler.doc)).toBe('[text](https://example.com)\n');
     // Only the definition — which the handler owns — is left.
@@ -480,7 +465,7 @@ describe('§3.3 degrade class — a link reference', () => {
       ['lossy-attribute', 'definition'],
     ]);
     // The handler without a provenance capture (the primitive path, `insertionOf`) still expands and still warns twice.
-    const withHandler = await diagnoseWith(null, LINK_REF);
+    const withHandler = await diagnoseWith(undefined, LINK_REF);
     expect(serialize(withHandler.doc)).toBe(serialize(withoutHandler.doc));
     expect(withHandler.warnings).toHaveLength(2);
   });
@@ -506,8 +491,9 @@ describe('§3.3 degrade class — a link reference', () => {
   });
 
   it('a reference whose label carries a mark expands and warns, and keeps its definition', async () => {
-    // The mark cannot be written back inside a reference's brackets without re-deriving the spelling, so the reference is the one
-    // thing that degrades (source-provenance.ts, "What is not kept"). The definition is kept.
+    // The mark cannot be written back inside a reference's brackets without
+    // re-deriving the spelling, so the reference is the one thing that degrades
+    // (source-provenance.ts, "What is not kept"). The definition is kept.
     const { warnings } = await parseWithDiagnostics('see [*em*][d]\n\n[d]: https://e.com\n');
     expect(warnings.map((w) => [w.code, w.mdastType])).toEqual([['lossy-attribute', 'linkReference']]);
   });
@@ -515,8 +501,8 @@ describe('§3.3 degrade class — a link reference', () => {
   it('marks the label, not the paragraph — and puts the link mark last', async () => {
     // Measured ordering, and it is observable in the bytes: `*em*` inside a link
     // reference serializes as `_[em](url)_`, because the `em` mark wraps the link
-    // mark. A handler that prepended the link mark would produce the same text
-    // with the marks swapped, and the swap is visible in the next round trip.
+    // mark. A handler that prepended the link mark would produce the same text with
+    // the marks swapped, and the swap is visible in the next round trip.
     const { doc } = await parseWithDiagnostics('see [*em*][d]\n\n[d]: https://e.com\n');
     expect(serialize(doc)).toBe('see _[em](https://e.com)_\n\n[d]: https://e.com\n');
     const marks: string[] = [];
@@ -527,48 +513,40 @@ describe('§3.3 degrade class — a link reference', () => {
   });
 
   it('an undefined reference never reaches the handler — measured, not assumed', async () => {
-    // The same finding as for `imageReference`, re-measured for this
-    // construct rather than assumed from the sibling: remark-parse resolves
-    // references itself, so `[text][nowhere]` arrives as literal text and no
-    // `linkReference` node is ever created. Nothing was a reference, so nothing
-    // is warned about. This is the measurement that makes the fallback below
-    // honest — a fixture-driven test of it would pass without ever reaching it.
+    // The same finding as for `imageReference`, re-measured for this construct
+    // rather than assumed from the sibling: remark-parse resolves references
+    // itself, so `[text][nowhere]` arrives as literal text and no `linkReference`
+    // node is ever created. Nothing was a reference, so nothing is warned about.
+    // This is the measurement that makes the fallback below honest — a
+    // fixture-driven test of it would pass without ever reaching it.
     const { doc, warnings } = await parseWithDiagnostics('see [text][nowhere]\n');
     expect(warnings).toEqual([]);
     expect(doc.textBetween(0, doc.content.size)).toBe('see [text][nowhere]');
   });
 
-  it('the unresolvable-reference fallback degrades to the link spelling, called directly', async () => {
-    // Called at the handler, for the same reason as the `imageReference` fallback: the parse
-    // chain cannot reach this branch. The spelling matters — the footnote shape
-    // `[^text][ref]` is a *different construct* and would re-parse as a footnote
-    // reference, so a fallback that reused `referenceText` would be worse than
-    // throwing: it would change what the document is.
-    const sink: LossWarning[] = [];
-    const handler = createParseHandlers(caotangSchema, sink).linkReference as (
-      node: unknown,
-      parent: unknown,
-      state: unknown,
-    ) => PmNode[];
-    const state = { definitionById: new Map(), one: () => null, all: () => [] };
-    for (const [referenceType, expected] of [
-      ['shortcut', '[docs]'],
-      ['collapsed', '[docs][]'],
-      ['full', '[docs][label]'],
-    ] as const) {
-      sink.length = 0;
-      const built = handler(
+  // Called at the handler, for the same reason as the `imageReference` fallback:
+  // the parse chain cannot reach this branch. The spelling matters — the footnote
+  // shape `[^text][ref]` is a *different construct* and would re-parse as a
+  // footnote reference, so a fallback that reused `referenceText` would be worse
+  // than throwing: it would change what the document is.
+  it.each([
+    ['shortcut', '[docs]'],
+    ['collapsed', '[docs][]'],
+    ['full', '[docs][label]'],
+  ])(
+    'the unresolvable-reference fallback degrades to the link spelling, called directly: %s',
+    async (referenceType, expected) => {
+      const sink: LossWarning[] = [];
+      const built = handlerOf<PmNode[]>('linkReference', sink)(
         { type: 'linkReference', identifier: 'docs', label: 'label', referenceType },
         { type: 'paragraph' },
-        state,
+        { definitionById: new Map(), one: () => null, all: () => [] },
       );
-      expect(built.map((node) => node.text), referenceType).toEqual([expected]);
-      expect(sink.map((w) => [w.code, w.mdastType]), referenceType).toEqual([
-        ['lossy-attribute', 'linkReference'],
-      ]);
-      expect(sink[0]!.detail, referenceType).toContain('could not be resolved');
-    }
-  });
+      expect(built.map((node) => node.text)).toEqual([expected]);
+      expect(sink.map((w) => [w.code, w.mdastType])).toEqual([['lossy-attribute', 'linkReference']]);
+      expect(sink[0]!.detail).toContain('could not be resolved');
+    },
+  );
 });
 
 describe('§5 canonical dialect — the one option the pipeline does not pin', () => {
@@ -583,22 +561,16 @@ describe('§5 canonical dialect — the one option the pipeline does not pin', (
     //   `- a\n\n- b`  re-parses as ONE loose list with two items (a different
     //                  document, and a `lossy-structure` nobody declared)
     //
-    // So §5's sentence is true per list *position*, not per document, and this test records
-    // the correction. This test exists so the correction cannot be reverted by
-    // someone who finds `*` in a saved file and reads §5 as written.
+    // So §5's sentence is true per list *position*, not per document, and this test
+    // records the correction. This test exists so the correction cannot be reverted
+    // by someone who finds `*` in a saved file and reads §5 as written.
     const { doc } = await parseWithDiagnostics('* a\n- b\n');
     expect(serialize(doc)).toBe('- a\n\n* b\n');
 
-    const reparsesAsTwoLists = async (markdown: string): Promise<number> => {
-      const tree = await unified().use(remarkParse).use(remarkGfm).run(
-        unified().use(remarkParse).use(remarkGfm).parse(markdown),
-      );
-      return ((tree as MdastRoot).children ?? []).filter((node) => node.type === 'list').length;
-    };
-    // Non-vacuity: the assertion below is only meaningful while the alternation
-    // still separates the two spellings, so the control is checked first.
-    expect(await reparsesAsTwoLists('- a\n\n* b\n')).toBe(2);
-    expect(await reparsesAsTwoLists('- a\n\n- b\n')).toBe(1);
+    const lists = (markdown: string): number => mdastOf(markdown).children.filter((node) => node.type === 'list').length;
+    // Non-vacuity: the alternation still separates the two spellings.
+    expect(lists('- a\n\n* b\n')).toBe(2);
+    expect(lists('- a\n\n- b\n')).toBe(1);
   });
 
   it('an ordered list alternates its delimiter the same way', async () => {
@@ -643,25 +615,13 @@ describe('§3.3 degrade class — a raw HTML block', () => {
     expect(serialize(doc)).toBe('\\<div>raw\\</div>\n');
   });
 
-  it('CONTROL: without the handler the document itself fails its content check', async () => {
-    // Not `unknown markdown node: html` — the library *has* a default for `html`,
-    // and it returns an inline text node where `doc` requires `block+`, so the
-    // failure surfaces from `doc.check()` as a content error. The message is
-    // asserted exactly because the two failure modes are different and a
-    // control that only matched `/Invalid content/` would also pass if the
-    // throw moved.
-    await expect(loadWith(without('html'), HTML_BLOCK)).rejects.toThrow(
-      'Invalid content for node doc',
-    );
-  });
-
   it('the inline case keeps BOTH tags, which the library default drops', async () => {
-    // The finding the row names, measured: with the library's own `html`
-    // handler this input is `text with <span>html inside` — the closing tag is
-    // gone. This handler keeps the whole raw value, so the *text* is intact and
-    // the escape is §5's canonical spelling. The row records the measurement
-    // as a fact about 0.1.5's default, which is still true of the audit's
-    // table and no longer true of the product.
+    // The finding the row names, measured: with the library's own `html` handler
+    // this input is `text with <span>html inside` — the closing tag is gone. This
+    // handler keeps the whole raw value, so the *text* is intact and the escape is
+    // §5's canonical spelling. The row records the measurement as a fact about
+    // 0.1.5's default, which is still true of the audit's table and no longer true
+    // of the product.
     const { doc, warnings } = await parseWithDiagnostics(HTML_INLINE);
     expect(doc.textBetween(0, doc.content.size, '\n')).toBe('text with <span>html</span> inside');
     expect(serialize(doc)).toBe('text with \\<span>html\\</span> inside\n');
@@ -670,8 +630,8 @@ describe('§3.3 degrade class — a raw HTML block', () => {
     // value is split by remark-parse), and §3.3's shape is per node: one
     // `mdastType`, one `position`. A writer sees one span and gets two entries,
     // which is a *presentation* question for §4's banner and not something this
-    // slice decides; the alternative — collapsing them here — would mean a
-    // taxonomy field that no longer says what happened..
+    // slice decides; the alternative — collapsing them here — would mean a taxonomy
+    // field that no longer says what happened.
     expect(warnings.map((w) => [w.code, w.mdastType, w.position])).toEqual([
       ['unsupported-node', 'html', { line: 1, column: 11 }],
       ['unsupported-node', 'html', { line: 1, column: 21 }],
@@ -727,14 +687,15 @@ describe('§3.3 degrade class — the invariant is stability, not byte-identity'
     const second = await parseWithDiagnostics(ALL);
     expect(second.warnings).toEqual(first.warnings);
     // The dialect channel is held to the same stability claim, and for the same
-    // reason: it is derived per load from the body, so a shared collector would
-    // be a second way for one load's banner to show another load's spelling.
+    // reason: it is derived per load from the body, so a shared collector would be
+    // a second way for one load's banner to show another load's spelling.
     expect(second.dialect).toEqual(first.dialect);
     expect(shapeOf(second.doc)).toEqual(shapeOf(first.doc));
     // **Document order, with every position** — not handler-registration order,
-    // not type order. The image reference and its definition (lines 9 and 11) are kept in the provenance and warn nothing, and the
-    // footnote on lines 5 and 7 warns nothing: it is exact since #270 (§3.4). The last three are one block plus one inline span,
-    // which the inline case reports as two nodes.
+    // not type order. The image reference and its definition (lines 9 and 11) are
+    // kept in the provenance and warn nothing, and the footnote on lines 5 and 7
+    // warns nothing: it is exact since #270 (§3.4). The last three are one block
+    // plus one inline span, which the inline case reports as two nodes.
     expect(first.warnings.map((w) => [w.code, w.mdastType, w.position])).toEqual([
       ['lossy-structure', 'table', { line: 1, column: 1 }],
       ['unsupported-node', 'html', { line: 13, column: 1 }],
@@ -746,9 +707,10 @@ describe('§3.3 degrade class — the invariant is stability, not byte-identity'
   it('an unrelated load in between does not change a body\'s warnings', async () => {
     // The control for the determinism test above. A module-level collector — the
     // obvious implementation, and the one §3.3's stability claim forbids — passes
-    // every single-parse assertion in this file and fails here.
-    // A body that warns on both sides of #270 and of the source provenance: a reference image keeps its source now and
-    // warns nothing, so the task-list items (two warnings) are the control.
+    // every single-parse assertion in this file and fails here. A body that warns on
+    // both sides of #270 and of the source provenance: a reference image keeps its
+    // source now and warns nothing, so the task-list items (two warnings) are the
+    // control.
     const before = await parseWithDiagnostics(TASK_ITEM);
     await parseWithDiagnostics(TABLE);
     await parseWithDiagnostics(ALL);
@@ -771,6 +733,12 @@ describe('§3.3 degrade class — the invariant is stability, not byte-identity'
     for (const body of [TABLE, FOOTNOTE, IMAGE_REF, LINK_REF, TASK_ITEM, HTML_BLOCK, HTML_INLINE]) {
       expect(shapeOf(await parse(body))).toEqual(shapeOf((await parseWithDiagnostics(body)).doc));
     }
+  });
+});
+
+describe('§3.3 controls — without its handler, each load-fatal construct fails to load', () => {
+  it.each(LOAD_FATAL)('CONTROL: without the %s handler the fixture throws the library message', async (type, body, message) => {
+    await expect(loadWith(without(type), body)).rejects.toThrow(message);
   });
 });
 
@@ -813,7 +781,7 @@ describe('the degrade table is §3.3\'s, and a subset of it', () => {
   });
 
   it('registers each of them as a function, and nothing else', () => {
-    const table = createParseHandlers(caotangSchema, []) as unknown as Record<string, unknown>;
+    const table = tableOf();
     for (const type of DEGRADE_MDAST_TYPES) {
       expect(table[type], `degrade handler for ${type}`).toBeTypeOf('function');
     }
@@ -829,12 +797,12 @@ describe('the degrade table is §3.3\'s, and a subset of it', () => {
   });
 
   it('`linkReference` is registered now, and the reason it was absent is written down', () => {
-    // This test used to assert the *absence* of `linkReference` — the row
-    // was named in the message, and the guard was there to stop one change
-    // taking a later one's subject. The later one has landed, so the guard has changed
-    // rather than been deleted: it now asserts the *presence*, and keeps the
-    // reason, because the absence had a reason and a reader who finds a
-    // registered handler will not know that 0.1.5 already resolved this one.
+    // This test used to assert the *absence* of `linkReference` — the row was named
+    // in the message, and the guard was there to stop one change taking a later
+    // one's subject. The later one has landed, so the guard has changed rather than
+    // been deleted: it now asserts the *presence*, and keeps the reason, because the
+    // absence had a reason and a reader who finds a registered handler will not
+    // know that 0.1.5 already resolved this one.
     //
     // The reason, kept because it is the part that is easy to get wrong: nothing
     // *forced* this handler. 0.1.5's default expands a `linkReference` correctly,
@@ -842,8 +810,7 @@ describe('the degrade table is §3.3\'s, and a subset of it', () => {
     // §3.3's *warning* is the deliverable, and why "it works" was not the bar.
     expect([...DEGRADE_MDAST_TYPES]).toContain('linkReference');
     expect(specDegradeTypes()).toContain('linkReference');
-    const table = createParseHandlers(caotangSchema, []) as unknown as Record<string, unknown>;
-    expect(table.linkReference).toBeTypeOf('function');
+    expect(tableOf()['linkReference']).toBeTypeOf('function');
   });
 });
 
@@ -852,14 +819,13 @@ describe('the product and the audit keep separate handler tables', () => {
     const audit = createAuditParseHandlers(auditSchema) as unknown as Record<string, unknown>;
     // Non-vacuity first: an audit table that had *stopped* registering anything
     // would satisfy "registers none of the degrade handlers" perfectly, so the
-    // comparison is only meaningful while the audit's own exact class is
-    // present. That is the state being protected, asserted before it is used.
+    // comparison is only meaningful while the audit's own exact class is present.
+    // That is the state being protected, asserted before it is used.
     const registered = Object.keys(audit);
     expect(registered.length).toBeGreaterThan(0);
     for (const type of EXACT_CLASS_MDAST_TYPES) {
       if (type === 'text') continue;
-      // The audit is the 2026-10-01 preflight's instrument, and footnotes joined the
-      // exact class after it (#270, §3.4): it still measures the library throwing on them.
+      // Footnotes joined the exact class after the audit's preflight (#270); it still measures the library throwing.
       if (AFTER_PREFLIGHT.has(type)) {
         expect(audit[type], `audit handler for ${type}`).toBeUndefined();
         continue;
@@ -874,29 +840,17 @@ describe('the product and the audit keep separate handler tables', () => {
     // If the audit grew a degrade handler, the test above would fail. This is the
     // other half: proof that the audit's table is still the *instrument* it was
     // built as, so the product's behaviour did not quietly become the thing being
-    // measured. Each message is the 0.1.5 one the audit's own result table
-    // records, and the fixture is the one §2.1 lists as `throws`.
+    // measured. Each message is the 0.1.5 one the audit's own result table records,
+    // and the fixture is the one §2.1 lists as `throws`.
     const { parse: auditParse } = await import('@caotang/editor-audit');
-    await expect(auditParse(TABLE)).rejects.toThrow('unknown markdown node: table');
-    await expect(auditParse(FOOTNOTE)).rejects.toThrow('unknown markdown node: footnoteReference');
-    await expect(auditParse(IMAGE_REF)).rejects.toThrow('unknown markdown node: imageReference');
-    await expect(auditParse(HTML_BLOCK)).rejects.toThrow('Invalid content for node doc');
+    for (const [, body, message] of LOAD_FATAL) await expect(auditParse(body)).rejects.toThrow(message);
   });
 
   it('CONTROL: the same document degrades under the product and fails under the audit', async () => {
     // The two halves above, on one input, as a claim rather than as two lists —
     // the property the delegated decision rests on.
     const { parse: auditParse } = await import('@caotang/editor-audit');
-    const mine = await parse(TABLE);
-    expect(shapeOf(mine)).toEqual([
-      'doc',
-      {},
-      [],
-      [
-        ['paragraph', {}, [], [['text', {}, [], 'a b', []]]],
-        ['paragraph', {}, [], [['text', {}, [], '1 2', []]]],
-      ],
-    ]);
+    expect(shapeOf(await parse(TABLE))).toEqual(TABLE_SHAPE);
     await expect(auditParse(TABLE)).rejects.toThrow();
   });
 });
@@ -907,13 +861,13 @@ describe('the product\'s warnings are its own, not the audit\'s measurements', (
       [TABLE, FOOTNOTE, IMAGE_REF, HTML_BLOCK, HTML_INLINE, LINK_REF, TASK_ITEM].join('\n'),
     );
     // The check is against the **handler table**, not `DEGRADE_MDAST_TYPES`, and
-    // that change is the doing rather than a loosening: a GFM task item is
-    // §3.3's *exact-content* row (the item's content survives) that nevertheless
-    // carries a `lossy-attribute` for the one attribute §3.1 has no slot for, so
-    // its warning names a type in the exact class. The claim being protected is
-    // "no warning is emitted for something the product does not handle" — which is
-    // what the table actually enumerates.
-    const table = createParseHandlers(caotangSchema, []) as unknown as Record<string, unknown>;
+    // that change is the doing rather than a loosening: a GFM task item is §3.3's
+    // *exact-content* row (the item's content survives) that nevertheless carries a
+    // `lossy-attribute` for the one attribute §3.1 has no slot for, so its warning
+    // names a type in the exact class. The claim being protected is "no warning is
+    // emitted for something the product does not handle" — which is what the table
+    // actually enumerates.
+    const table = tableOf();
     expect(Object.keys(table).length).toBeGreaterThan(0);
     for (const warning of warnings satisfies LossWarning[]) {
       expect(table[warning.mdastType], `handler for ${warning.mdastType}`).toBeTypeOf('function');

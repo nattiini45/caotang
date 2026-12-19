@@ -23,4 +23,4 @@ export { FrontMatterError, readFrontMatter, type FieldValue, type ReadFrontMatte
 export { hasScripts, parseSkillFolder, skillIssueText, skillPin, textOfBytes } from './parse.js';
 export { SKILL_CATALOG_HEADER, SKILL_CATALOG_TOKENS, isOffered, oneLine, skillCatalog, type SkillCatalog } from './catalog.js';
 export { findHidden, isHiddenCode, revealHidden, type HiddenFindings } from './reveal.js';
-export { sha256HexOfBytes, sha256HexOfText } from './sha256.js';
+export { sha256HexOfBytes, sha256HexOfText } from '@caotang/ids';

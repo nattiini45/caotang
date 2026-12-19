@@ -1,8 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { standInDomEvents } from './agent-rig.js';
+import { emptyProject, expect, sessionOver, test } from './fixtures.js';
 import { withoutIsolates } from '../support.js';
 
 import { ProjectAssets } from '../../apps/desktop/src/app/project-assets.js';
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { animaticLineOf } from '../../apps/desktop/src/media/board-model.js';
 import {
   assignImageCommand,
@@ -19,10 +19,7 @@ import { addShotNode, addStoryboardFolder } from '../../packages/storyboard/src/
 import {
   MemoryIndexedDb,
   addDocument,
-  createEmptyManifest,
-  createProjectState,
   nodeById,
-  openRuntimeStore,
   type ProjectState,
 } from '../../packages/store/src/index.js';
 
@@ -35,7 +32,7 @@ const ASSET = 'a_ABCDEF2345';
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 
 function board(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Film', NOW, { locale: 'en-US' }));
+  const state = emptyProject('Film', NOW);
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Scene 1 — Shots', id: FOLDER, now: NOW });
   addShotNode(state, { parentId: FOLDER, id: SHOT, title: 'Wide', stored: { shotSize: 'WS', durationSec: 4 }, now: NOW });
   addShotNode(state, { parentId: FOLDER, id: OTHER, title: 'Close', stored: {}, now: NOW });
@@ -111,7 +108,7 @@ test.describe('the animatic line in the board header', () => {
     const state = board();
     const timed = animaticLineOf(state, FOLDER);
     expect(timed.text).toContain('left out');
-    const empty = createProjectState(createEmptyManifest('Film', NOW, { locale: 'en-US' }));
+    const empty = emptyProject('Film', NOW);
     addStoryboardFolder(empty, { parentId: 'manuscript', title: 'Empty', id: 'n_EMPTY00001', now: NOW });
     expect(animaticLineOf(empty, 'n_EMPTY00001')).toMatchObject({ seconds: 0, timed: 0, untimed: 0, text: '0 s of animatic' });
   });
@@ -265,31 +262,13 @@ test.describe('the notice after a drop on the board', () => {
 });
 
 test.describe('a drop of several pictures in a session: one command, one undo step', () => {
-  const globals = globalThis as unknown as Record<string, unknown>;
-  let previous: { document: unknown; window: unknown } | null = null;
-
-  test.beforeAll(() => {
-    previous = { document: globals['document'], window: globals['window'] };
-    globals['document'] = new EventTarget();
-    globals['window'] = new EventTarget();
-  });
-
-  test.afterAll(() => {
-    if (previous === null) return;
-    globals['document'] = previous.document;
-    globals['window'] = previous.window;
-  });
-
-  async function sessionOver(state: ProjectState): Promise<ProjectSession> {
-    const store = await openRuntimeStore(new MemoryIndexedDb());
-    return new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-  }
+  standInDomEvents();
 
   const imageOf = (state: ProjectState, id: string): unknown => (nodeById(state, id)?.shot as { image?: string } | undefined)?.image;
 
-  test('puts each picture on the shot named for it, and one Undo takes every picture back', async () => {
+  test('puts each picture on the shot named for it, and one Undo takes every picture back', async ({ store }) => {
     const state = threeShots();
-    const session = await sessionOver(state);
+    const session = await sessionOver(state, store);
     expect(session.newestUndoGroupId()).toBeNull();
 
     const verdicts = planPictureDrop(named('3.png', '001.png'), SHOTS);
@@ -312,9 +291,9 @@ test.describe('a drop of several pictures in a session: one command, one undo st
     expect(session.newestUndoGroupId()).toBeNull();
   });
 
-  test('imports nothing, and leaves no file, when one of the files is not a picture', async () => {
+  test('imports nothing, and leaves no file, when one of the files is not a picture', async ({ store }) => {
     const state = threeShots();
-    const session = await sessionOver(state);
+    const session = await sessionOver(state, store);
     const result = await session.importShotImages([
       { nodeId: SHOT, bytes: PNG },
       { nodeId: OTHER, bytes: Uint8Array.from([0x25, 0x50, 0x44, 0x46]) },

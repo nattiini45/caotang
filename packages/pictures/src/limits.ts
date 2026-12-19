@@ -1,7 +1,4 @@
-/**
- * The import's limits (pictures.md §6.1, §6.4). `PICTURE_MAX_BYTES` is the old `COVER_MAX_BYTES`, unchanged at 16 MB, and now
- * the one cap every picture import keeps.
- */
+/** The import's limits (pictures.md §6.1, §6.4): one cap every picture import keeps. */
 
 /** The largest file an import takes. Above it the import refuses, with the reason. */
 export const PICTURE_MAX_BYTES = 16 * 1024 * 1024;
@@ -15,3 +12,8 @@ export const LARGE_PHOTO_BYTES = 8 * 1024 * 1024;
 
 /** The long edge of a working copy, in pixels. */
 export const WORKING_COPY_EDGE = 4096;
+
+/** A byte count in megabytes to one decimal, as a refusal names it. */
+export function megabytes(bytes: number): string {
+  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
+}

@@ -2,6 +2,7 @@ import { redact, usageFor, type ChatMessage } from '@caotang/gateway';
 
 import type { ModelHookEstimate } from './agent/cards.js';
 import type { CallParams } from './types.js';
+import { isRecord } from './util.js';
 
 export const MODEL_HOOK_REWRITE_PENDING = 'The original call did not run. A model hook proposed a rewrite for your approval.';
 
@@ -97,15 +98,20 @@ const CONTINUE_SCHEMA = {
   },
 } as const;
 
+/** The reply schema a hook's model is held to, and how it is told to answer, for a plain verdict and for each mode. */
+const VERDICT_PROMPT = { schema: MODEL_HOOK_VERDICT_SCHEMA, guidance: 'Do not quote the supplied text.' };
+const MODE_PROMPTS: Readonly<Record<ModelHookMode, { readonly schema: object; readonly guidance: string }>> = {
+  transform: { schema: TRANSFORM_SCHEMA, guidance: 'Do not quote the supplied text in the reason. For transform, give the complete replacement, keeping any unchanged words.' },
+  continue: { schema: CONTINUE_SCHEMA, guidance: 'Do not quote the supplied text. For continue, give a nonempty reason that explains what remains to be done.' },
+};
+
 export function modelHookMessages(prompt: string, tool: string, prose: string, mode?: ModelHookMode): readonly ChatMessage[] | undefined {
   const instruction = prompt.trim();
   if (instruction === '' || instruction.length > MODEL_HOOK_PROMPT_MAX || prose.length > MODEL_HOOK_INPUT_MAX) return undefined;
   const safeInstruction = redact(instruction);
   const safeProse = redact(prose);
   if (safeInstruction.length > MODEL_HOOK_PROMPT_MAX || safeProse.length > MODEL_HOOK_INPUT_MAX) return undefined;
-  const schema = mode === 'transform' ? TRANSFORM_SCHEMA : mode === 'continue' ? CONTINUE_SCHEMA : MODEL_HOOK_VERDICT_SCHEMA;
-  const guidance = mode === 'transform' ? 'Do not quote the supplied text in the reason. For transform, give the complete replacement, keeping any unchanged words.'
-    : mode === 'continue' ? 'Do not quote the supplied text. For continue, give a nonempty reason that explains what remains to be done.' : 'Do not quote the supplied text.';
+  const { schema, guidance } = mode === undefined ? VERDICT_PROMPT : MODE_PROMPTS[mode];
   return [
     {
       role: 'system',
@@ -127,10 +133,9 @@ export function readModelHookVerdict(text: string, mode?: ModelHookMode): ModelH
   } catch {
     return undefined;
   }
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
-  const fields = raw as Record<string, unknown>;
-  const { decision, reason, replacement } = fields;
-  if (Object.keys(fields).length !== (decision === 'transform' ? 3 : 2) || typeof reason !== 'string' || reason.length > REASON_MAX) return undefined;
+  if (!isRecord(raw)) return undefined;
+  const { decision, reason, replacement } = raw;
+  if (Object.keys(raw).length !== (decision === 'transform' ? 3 : 2) || typeof reason !== 'string' || reason.length > REASON_MAX) return undefined;
   const members = new Set<string>();
   for (const token of text.matchAll(/"(?:[^"\\]|\\.)*"/g)) {
     if (!/^\s*:/.test(text.slice(token.index + token[0].length))) continue;

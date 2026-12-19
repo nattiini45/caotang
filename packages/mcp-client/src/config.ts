@@ -19,9 +19,7 @@
  */
 
 import { isLoopbackHost } from '@caotang/gateway/loopback';
-import { CROCKFORD_ALPHABET } from '@caotang/ids';
-
-import { hasOwn, isRecord } from './util.js';
+import { CROCKFORD_ALPHABET, isRecord } from '@caotang/ids';
 
 /** A8: at most twenty servers per install, a save-time clamp. */
 export const MCP_SERVER_LIMIT = 20;
@@ -231,18 +229,11 @@ function parseStoredServer(entry: unknown, now: string, position: string): Store
   const pinnedTools: Record<string, ToolPin> = {};
   const rawPins = entry['pinnedTools'];
   if (rawPins !== undefined && !isRecord(rawPins)) return reject('its pinnedTools must be an object');
-  for (const [qualified, pin] of Object.entries(isRecord(rawPins) ? rawPins : {})) {
-    if (!isRecord(pin) || typeof pin['hash'] !== 'string' || !/^[0-9a-f]{64}$/.test(pin['hash'])) {
-      warnings.push(`dropped the pin for ${qualified} on MCP server ${label}: it needs review again`);
-      continue;
-    }
-    pinnedTools[qualified] = {
-      hash: pin['hash'],
-      firstSeen: typeof pin['firstSeen'] === 'string' ? pin['firstSeen'] : now,
-      lastReviewedAt: typeof pin['lastReviewedAt'] === 'string' ? pin['lastReviewedAt'] : now,
-      // The server's own name for the tool, which a pin written before it was kept does not have (the field is optional).
-      ...(typeof pin['toolName'] === 'string' ? { toolName: pin['toolName'] } : {}),
-    };
+  for (const [qualified, raw] of Object.entries(isRecord(rawPins) ? rawPins : {})) {
+    // The server's own name for the tool is kept, which a pin written before it was kept does not have (the field is optional).
+    const pin = storedPin(raw, now, true);
+    if (pin === undefined) warnings.push(`dropped the pin for ${qualified} on MCP server ${label}: it needs review again`);
+    else pinnedTools[qualified] = pin;
   }
 
   const pinnedPrompts = parsePinMap(entry['pinnedPrompts'], 'prompt', label, now, warnings);
@@ -272,19 +263,24 @@ function parsePinMap(value: unknown, what: string, label: string, now: string, w
   if (value === undefined) return undefined;
   if (!isRecord(value)) return 'invalid';
   const pins: Record<string, ToolPin> = {};
-  for (const [name, pin] of Object.entries(value)) {
+  for (const [name, raw] of Object.entries(value)) {
     if (name === '__proto__') continue;
-    if (!isRecord(pin) || typeof pin['hash'] !== 'string' || !/^[0-9a-f]{64}$/.test(pin['hash'])) {
-      warnings.push(`dropped the pin for ${what} ${name} on MCP server ${label}: it needs review again`);
-      continue;
-    }
-    pins[name] = {
-      hash: pin['hash'],
-      firstSeen: typeof pin['firstSeen'] === 'string' ? pin['firstSeen'] : now,
-      lastReviewedAt: typeof pin['lastReviewedAt'] === 'string' ? pin['lastReviewedAt'] : now,
-    };
+    const pin = storedPin(raw, now, false);
+    if (pin === undefined) warnings.push(`dropped the pin for ${what} ${name} on MCP server ${label}: it needs review again`);
+    else pins[name] = pin;
   }
   return Object.keys(pins).length === 0 ? undefined : pins;
+}
+
+/** One saved pin, or undefined when its hash is not a SHA-256 hex digest. A missing date is the load's. */
+function storedPin(pin: unknown, now: string, keepToolName: boolean): ToolPin | undefined {
+  if (!isRecord(pin) || typeof pin['hash'] !== 'string' || !/^[0-9a-f]{64}$/.test(pin['hash'])) return undefined;
+  return {
+    hash: pin['hash'],
+    firstSeen: typeof pin['firstSeen'] === 'string' ? pin['firstSeen'] : now,
+    lastReviewedAt: typeof pin['lastReviewedAt'] === 'string' ? pin['lastReviewedAt'] : now,
+    ...(keepToolName && typeof pin['toolName'] === 'string' ? { toolName: pin['toolName'] } : {}),
+  };
 }
 
 function parseAuth(value: unknown): McpAuth | undefined {
@@ -360,7 +356,7 @@ export function parseServerImport(text: string, options: { existing: readonly Mc
       refused.push({ entry: label, reason });
     };
     if (!isRecord(entry)) return reject('it is not an object');
-    const refusedField = REFUSED_IMPORT_FIELDS.find((field) => hasOwn(entry, field));
+    const refusedField = REFUSED_IMPORT_FIELDS.find((field) => Object.hasOwn(entry, field));
     if (refusedField !== undefined) return reject(`it sets "${refusedField}", which an import cannot carry — set it in the server card`);
     const unknownField = Object.keys(entry).find((field) => !IMPORT_FIELDS.includes(field));
     if (unknownField !== undefined) return reject(`it sets "${unknownField}", which is not an MCP server field`);

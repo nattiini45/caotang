@@ -6,6 +6,7 @@
  */
 
 import type { ProjectMacro } from '@caotang/bus';
+import { okValue } from '@caotang/bus/testing';
 import { describe, expect, it } from 'vitest';
 
 import { expandMacro, macroEntry, macroPin } from '../src/index.js';
@@ -131,9 +132,8 @@ describe('a reviewed macro', () => {
         const outcome = run(harness, 'macro.revise-chapter', given, { turnId, permission: { approvedPlan: true } });
         expect(outcome.ok).toBe(true);
       } else {
-        const plan = expandMacro(item, given);
-        if (!plan.ok) throw new Error(plan.error.message);
-        const result = harness.executePlan(plan.value, { turnId, callId: callId('plan') });
+        const plan = okValue(expandMacro(item, given));
+        const result = harness.executePlan(plan, { turnId, callId: callId('plan') });
         expect(result.ok && result.value.status).toBe('applied');
       }
       harness.endTurn(turnId);

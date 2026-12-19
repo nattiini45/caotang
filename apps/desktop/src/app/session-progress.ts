@@ -8,6 +8,7 @@
 
 import { plural, t } from '@lingui/core/macro';
 import { localDayKey } from '@caotang/gateway';
+import { clamp } from '@caotang/ids';
 import { numberFormat } from '@caotang/i18n';
 import { listProjectIds, readSessions, RuntimeStoreStaleError, type RuntimeStore, type SessionRecord } from '@caotang/store';
 
@@ -161,6 +162,5 @@ export function crossedTarget(
 
 /** The session ring's stroke offset for a share of the circle (goals-progress §2.1), clamped to 0 through 1. */
 export function ringOffset(fraction: number, circumference: number): number {
-  const clamped = Math.min(1, Math.max(0, fraction));
-  return circumference * (1 - clamped);
+  return circumference * (1 - clamp(fraction, 0, 1));
 }

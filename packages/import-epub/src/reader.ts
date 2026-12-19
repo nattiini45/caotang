@@ -12,8 +12,9 @@ import { decodePlainText } from '@caotang/import-read/text';
 import { openZip, type ImportArchive } from '@caotang/import-read/zip';
 import type { XmlElement } from '@caotang/import-read/xml';
 
-import { containerOpfPath, dirOf, encryptionIsDrm, parseOpf, resolveHref, type EpubLandmark, type EpubOpf } from './opf.js';
+import { containerOpfPath, encryptionIsDrm, parseOpf, type EpubLandmark, type EpubOpf } from './opf.js';
 import { parseLandmarks, parseNav, parseNcx, type EpubNavEntry } from './nav.js';
+import { resolvePicture } from './pictures.js';
 
 /** A chapter the navigation names: its unit (an archive path, with `#fragment` when the file holds several) and its title. */
 export interface EpubChapter {
@@ -201,13 +202,7 @@ export async function readEpubArchive(archive: ImportArchive, options: EpubReadO
 
     losses.push(...walked.value.losses.map((loss) => ({ ...loss, ...(loss.blockIndex === undefined ? {} : { blockIndex: loss.blockIndex + offset }) })));
     remoteImages.push(...walked.value.remoteImages);
-    dropped.scripts += walked.value.dropped.scripts;
-    dropped.styles += walked.value.dropped.styles;
-    dropped.iframes += walked.value.dropped.iframes;
-    dropped.forms += walked.value.dropped.forms;
-    dropped.eventAttrs += walked.value.dropped.eventAttrs;
-    dropped.unsafeLinks += walked.value.dropped.unsafeLinks;
-    dropped.media += walked.value.dropped.media;
+    for (const key of Object.keys(dropped) as (keyof HtmlDropped)[]) dropped[key] += walked.value.dropped[key];
 
     const collectedNotes = collectHtmlFootnotes(walked.value.noterefs, walked.value.notes, offset, nextNoteLabel);
     footnotes.push(...collectedNotes.footnotes);
@@ -284,22 +279,3 @@ async function readNavigation(archive: ImportArchive, opf: EpubOpf): Promise<{ t
   return { toc: [], landmarks: opf.guide };
 }
 
-/** A picture's bytes: a `data:` URI decodes, a relative path reads from the zip beside the page. */
-async function resolvePicture(archive: ImportArchive, pagePath: string, target: string): Promise<{ name: string; bytes: Uint8Array } | null> {
-  const data = target.match(/^data:[^;,]*;base64,(.*)$/i);
-  if (data !== null) {
-    try {
-      const binary = atob(data[1] ?? '');
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-      return { name: 'picture', bytes };
-    } catch {
-      return null;
-    }
-  }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('//')) return null; // remote: listed, never fetched
-  const resolved = resolveHref(dirOf(pagePath), target);
-  const read = await archive.read(resolved);
-  if (!read.ok) return null;
-  return { name: resolved.split('/').pop() ?? resolved, bytes: read.value };
-}

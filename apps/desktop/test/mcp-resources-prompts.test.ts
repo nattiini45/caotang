@@ -1,26 +1,12 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { MemoryIndexedDb, openRuntimeStore } from '@caotang/store';
+import { expect, it, vi } from 'vitest';
 import { createMcpClient, createMockWireFactory, type MockMcpScript, type WireTool } from '@caotang/mcp-client';
 import { AgentController } from '../src/app/agent.js';
 import { sampleProjectState } from '../src/app/demo-sample.js';
 import { ProviderService } from '../src/app/providers.js';
-import { ProjectSession } from '../src/app/session.js';
+import { setupAgentTeardown, track } from './support/agent.js';
+import { openSession } from './support/session.js';
 
-const sessions: { session: ProjectSession; controller: AgentController }[] = [];
-
-beforeEach(() => {
-  vi.stubGlobal('document', new EventTarget());
-  vi.stubGlobal('window', new EventTarget());
-});
-
-afterEach(async () => {
-  vi.restoreAllMocks();
-  for (const { session, controller } of sessions.splice(0)) {
-    controller.detach();
-    await session.close();
-  }
-  vi.unstubAllGlobals();
-});
+setupAgentTeardown('detach');
 
 const STORY_KEY = 's_AAAAAAAAAA';
 
@@ -60,13 +46,11 @@ function scripts(): Record<string, MockMcpScript> {
 
 async function fixture() {
   const opened = await openFixtureClient(scripts());
-  const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null, mcp: { client: opened.client } });
+  const { session } = await openSession(sampleProjectState(), { mcp: { client: opened.client } });
   const providers = (await ProviderService.open({ db: null, vault: null })).service;
   await providers.addProfile({ name: 'Mock', kind: 'mock', isActive: true, defaultModel: 'mock/echo-1' });
   const controller = new AgentController(session, providers);
-  sessions.push({ session, controller });
+  track(session, controller);
   return { controller, session, opened };
 }
 

@@ -6,29 +6,27 @@
  * evals can assert on it without string matching.
  *
  * **The nine codes are a logged supersession of §7's five, kept deliberately**
- *. §7's own union is a union of
- * *categories*; `not-found` and `cycle` are the two distinctions §9's rows
- * depend on — `binder.move`'s row requires a cycle check, and a cycle reported
- * as a plain `validation` is correct but lossy.
+ * §7's own union is a union of categories; `not-found` and `cycle` are the two
+ * distinctions §9's rows depend on — `binder.move`'s row requires a cycle check,
+ * and a cycle reported as a plain `validation` is correct but lossy.
  *
- * **The two fields §7 requires are both here, and
- * they are the two that carry behaviour: §4 requires a refusal to name "the
- * corrective path" and §7 forbids "a bare code", which is exactly what
- * `correctiveHint` is; `details` is where §2's per-op batch failures go — and,
- * where a post-apply failure names the undo group that reverses it.
+ * **The two fields §7 requires are both here, and they are the two that carry
+ * behaviour:** §4 requires a refusal to name "the corrective path" and §7 forbids
+ * "a bare code", which is exactly what `correctiveHint` is; `details` is where §2's
+ * per-op batch failures go — and, where a post-apply failure names the undo group
+ * that reverses it.
  *
- * **`postcondition` is the tenth code, added, and the one
- * place the supersession was not a refinement.** §7 lists `postcondition` as a
- * category of its own, §3 puts the check between `apply` and undo
- * registration, and so the code that reports it has to exist. Delegated 2
- * justified the finer enum as *"a strict refinement"* — and this is a category
- * the nine did not cover at all, so the pipeline either reports a failed
- * postcondition as `internal` — indistinguishable from a crash, and §7 hands the
- * retry-vs-report decision to the harness's verify ladder, which cannot make
- * that decision on a code that cannot say what failed — or adds the distinction
- * §7 already names. The ninth code's own docs/decisions.md had already ruled
- * `internal` out for this case: of a `resolveCommand` refusal it says "not a
- * validation failure … and **not a postcondition**".
+ * **`postcondition` is the tenth code, added, and the one place the
+ * supersession was not a refinement.** §7 lists `postcondition` as a category of
+ * its own, §3 puts the check between `apply` and undo registration, and so the
+ * code that reports it has to exist. Delegated 2 justified the finer enum as *"a
+ * strict refinement"* — and this is a category the nine did not cover at all, so the
+ * pipeline either reports a failed postcondition as `internal` — indistinguishable
+ * from a crash, and §7 hands the retry-vs-report decision to the harness's verify
+ * ladder, which cannot make that decision on a code that cannot say what failed —
+ * or adds the distinction §7 already names. The ninth code's own docs/decisions.md
+ * had already ruled `internal` out for this case: of a `resolveCommand` refusal it
+ * says "not a validation failure … and **not a postcondition**".
  */
 
 import type { MessageRef } from '@caotang/i18n';
@@ -86,7 +84,7 @@ export interface CommandErrorDetails {
    */
   failures?: PerOpFailure[];
   /**
-   * §3's pipeline,: the command this refusal is about, and the §5 undo
+   * §3's pipeline: the command this refusal is about, and the §5 undo
    * group that reverses it. Both are present on every failure that happened
    * **after** `apply` **and had a capture to register** — a refusal that names no
    * way back leaves the caller with a committed effect it cannot undo, and §7's

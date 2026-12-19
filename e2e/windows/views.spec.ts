@@ -1,8 +1,8 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { test } from '../test.js';
 
 import { NO_PIN } from '../classic-pin.js';
-import { waitForSaved } from '../support.js';
+import { fromStart, layoutSaved, live, reopen, task, taskbar, win, windowedProject, windowedScene } from './windows-support.js';
 
 /**
  * Every view a window (window-manager.md §3.1, §4, W-4, #989): Start opens each surface as a window of its own and a second open brings
@@ -11,10 +11,6 @@ import { waitForSaved } from '../support.js';
  */
 
 test.use({ storageState: NO_PIN });
-
-const win = (page: Page, kind: string): Locator => page.getByTestId(`wm-window-${kind}`);
-const taskbar = (page: Page): Locator => page.getByRole('toolbar', { name: 'Windows' });
-const live = (page: Page): Locator => page.getByTestId('wm-live');
 
 /** Start's entries in order, with the window kind each opens. */
 const START = [
@@ -32,47 +28,6 @@ const START = [
   ['Agent', 'agent'],
 ] as const;
 
-async function project(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    localStorage.setItem('caotang.interface', 'modern');
-    localStorage.setItem('caotang.modern.windows', 'on');
-  });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
-  await page.getByLabel('Project name').fill('Harbour Book');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(win(page, 'binder')).toBeVisible();
-}
-
-/** A chapter with one scene, written in, open in the page. */
-async function scene(page: Page): Promise<void> {
-  const binder = win(page, 'binder');
-  await binder.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await binder.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await win(page, 'document').getByRole('textbox', { name: 'Document text' }).fill('The boat came in with the tide.');
-  await waitForSaved(page);
-}
-
-async function start(page: Page, item: string): Promise<void> {
-  await page.getByTestId('wm-start').click();
-  const menu = page.getByRole('menu', { name: 'Start' });
-  await expect(menu).toBeVisible();
-  await menu.getByRole('menuitem', { name: item, exact: true }).click();
-}
-
-/**
- * Start by keyboard: a desktop with every window open paints slowly in WebKit, so the pointer's stability check may never settle there;
- * the keys reach the same items.
- */
-async function startByKeys(page: Page, item: string): Promise<void> {
-  await page.getByTestId('wm-start').press('Enter');
-  const entry = page.getByRole('menu', { name: 'Start' }).getByRole('menuitem', { name: item, exact: true });
-  await entry.focus();
-  await entry.press('Enter');
-}
-
 async function palette(page: Page, query: string, label: string): Promise<void> {
   await page.keyboard.press('ControlOrMeta+k');
   const dialog = page.getByRole('dialog', { name: 'Search and commands' });
@@ -82,14 +37,14 @@ async function palette(page: Page, query: string, label: string): Promise<void> 
 }
 
 test('Start opens every surface as a window of its own, and a second open brings it forward', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
+  await windowedProject(page);
   await page.getByTestId('wm-start').click();
   const menu = page.getByRole('menu', { name: 'Start' });
   await expect(menu.getByRole('menuitem')).toHaveText([...START.map(([label]) => label), 'Arrange side by side', 'Arrange in three columns', 'Arrange in a grid', 'Arrange beside the agent', 'Search…', 'Projects', 'Settings']);
   await page.keyboard.press('Escape');
 
   for (const [label, kind] of START) {
-    await startByKeys(page, label);
+    await fromStart(page, label, { keys: true });
     await expect(win(page, kind)).toHaveCount(1);
     await expect(win(page, kind)).toBeVisible();
     await expect(win(page, kind)).toHaveAttribute('data-focused', '');
@@ -100,24 +55,24 @@ test('Start opens every surface as a window of its own, and a second open brings
   await expect(taskbar(page).getByRole('button')).toHaveText(['Binder', 'Harbour Book', 'Scene info', 'Agent', 'Board', 'Timeline', 'Codex', 'Pictures', 'Sources', 'Findings', 'Activity', 'Trace']);
 
   // A second open brings the window forward instead of opening another.
-  await startByKeys(page, 'Board');
+  await fromStart(page, 'Board', { keys: true });
   await expect(win(page, 'board')).toHaveCount(1);
   await expect(win(page, 'board')).toHaveAttribute('data-focused', '');
   await expect(live(page)).toHaveText('Board focused');
 
   // A minimised window comes back from Start (the taskbar button of the window in front minimises it).
-  const codex = taskbar(page).getByRole('button', { name: 'Codex', exact: true });
+  const codex = task(page, 'Codex');
   await codex.press('Enter');
   await expect(win(page, 'codex')).toHaveAttribute('data-focused', '');
   await codex.press('Enter');
   await expect(win(page, 'codex')).toBeHidden();
-  await startByKeys(page, 'Codex');
+  await fromStart(page, 'Codex', { keys: true });
   await expect(win(page, 'codex')).toBeVisible();
   await expect(live(page)).toHaveText('Codex restored');
 });
 
 test('Start is reachable by keyboard, and the taskbar buttons have a context menu', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
+  await windowedProject(page);
   await page.getByTestId('wm-start').focus();
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: 'Start' });
@@ -127,7 +82,7 @@ test('Start is reachable by keyboard, and the taskbar buttons have a context men
   await page.keyboard.press('Enter');
   await expect(win(page, 'board')).toBeVisible();
 
-  const button = taskbar(page).getByRole('button', { name: 'Board', exact: true });
+  const button = task(page, 'Board');
   await button.click({ button: 'right' });
   const context = page.getByRole('menu', { name: 'Window' });
   await expect(context.getByRole('menuitem')).toHaveText(['Minimise', 'Maximise', 'Snap to the start half', 'Snap to the end half', 'Close', 'Close the others']);
@@ -142,14 +97,14 @@ test('Start is reachable by keyboard, and the taskbar buttons have a context men
   await expect(win(page, 'binder')).toHaveCount(0);
   await expect(win(page, 'document')).toHaveCount(0);
 
-  await taskbar(page).getByRole('button', { name: 'Binder', exact: true }).click({ button: 'right' });
+  await task(page, 'Binder').click({ button: 'right' });
   await context.getByRole('menuitem', { name: 'Open' }).click();
   await expect(win(page, 'binder')).toBeVisible();
 });
 
 test('the views leave the document window: choosing one in the palette or the binder opens its window', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
-  await scene(page);
+  await windowedProject(page);
+  await windowedScene(page, 'The Landing', 'The boat came in with the tide.');
   await palette(page, 'Board', 'Board');
   await expect(win(page, 'board').locator('.corkboard')).toBeVisible();
   // The page keeps its scene.
@@ -172,8 +127,8 @@ test('the views leave the document window: choosing one in the palette or the bi
 });
 
 test('the palette opens a window by name and applies an arrangement', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
-  await scene(page);
+  await windowedProject(page);
+  await windowedScene(page, 'The Landing', 'The boat came in with the tide.');
   await palette(page, 'timeline window', 'Timeline window');
   await expect(win(page, 'timeline')).toBeVisible();
   await expect(win(page, 'timeline')).toHaveAttribute('data-focused', '');
@@ -185,8 +140,8 @@ test('the palette opens a window by name and applies an arrangement', { tag: '@m
 });
 
 test('Scene info from the palette and Edit synopsis from the binder open the Scene info window (#998)', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
-  await scene(page);
+  await windowedProject(page);
+  await windowedScene(page, 'The Landing', 'The boat came in with the tide.');
   await expect(win(page, 'inspector')).toHaveCount(0);
   await palette(page, 'Scene info', 'Scene info');
   await expect(win(page, 'inspector')).toBeVisible();
@@ -200,14 +155,13 @@ test('Scene info from the palette and Edit synopsis from the binder open the Sce
 });
 
 test('a reload keeps the Board and Codex windows where they were', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
-  await start(page, 'Board');
-  await start(page, 'Codex');
+  await windowedProject(page);
+  await fromStart(page, 'Board');
+  await fromStart(page, 'Codex');
   await win(page, 'codex').getByRole('button', { name: 'Minimise Codex' }).click();
   await expect(win(page, 'codex')).toBeHidden();
-  await expect(page.getByTestId('windowed-desktop')).toHaveAttribute('data-layout-save', 'saved');
-  await page.reload();
-  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await layoutSaved(page);
+  await reopen(page);
   await expect(win(page, 'board')).toBeVisible();
   await expect(win(page, 'board')).toHaveAttribute('data-focused', '');
   await expect(win(page, 'codex')).toHaveAttribute('data-state', 'minimised');

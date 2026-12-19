@@ -23,6 +23,8 @@
 
 import type { KeyVaultPort, SealedEntry } from './vault.js';
 import { EgressDeniedError } from '../errors.js';
+import { defaultRandomBytes } from '../guards.js';
+import { openedPayload, payloadOf } from './vault-payload.js';
 
 /** What is sealed for one profile: the API key, plus the generic profile's custom headers. */
 export interface KeyPayload {
@@ -82,18 +84,9 @@ function additionalData(profileId: string): Uint8Array<ArrayBuffer> {
   return encoder.encode(`caotang:provider-key:${profileId}`);
 }
 
-function defaultRandomBytes(n: number): Uint8Array<ArrayBuffer> {
-  const out = new Uint8Array(n);
-  globalThis.crypto.getRandomValues(out);
-  return out;
-}
-
 /** The v2 plaintext: a JSON envelope. `customHeaders` is written only when it holds entries. */
 function encodePayload(payload: KeyPayload): Uint8Array<ArrayBuffer> {
-  const headers = payload.customHeaders;
-  const body: { v: 2; apiKey: string; customHeaders?: Record<string, string> } = { v: 2, apiKey: payload.apiKey };
-  if (headers !== undefined && Object.keys(headers).length > 0) body.customHeaders = { ...headers };
-  return encoder.encode(JSON.stringify(body));
+  return encoder.encode(JSON.stringify({ v: 2, ...payloadOf(payload.apiKey, payload.customHeaders) }));
 }
 
 /** Decodes sealed plaintext: a v2 envelope, or a v1 bare key (which never starts with `{`). */
@@ -101,16 +94,7 @@ function decodePayload(plain: string): { payload: KeyPayload; legacy: boolean } 
   if (plain.startsWith('{')) {
     try {
       const parsed = JSON.parse(plain) as { v?: unknown; apiKey?: unknown; customHeaders?: unknown };
-      if (parsed.v === 2 && typeof parsed.apiKey === 'string') {
-        const headers = parsed.customHeaders;
-        return {
-          payload: {
-            apiKey: parsed.apiKey,
-            ...(headers !== null && typeof headers === 'object' ? { customHeaders: { ...(headers as Record<string, string>) } } : {}),
-          },
-          legacy: false,
-        };
-      }
+      if (parsed.v === 2 && typeof parsed.apiKey === 'string') return { payload: openedPayload(parsed.apiKey, parsed.customHeaders), legacy: false };
     } catch {
       // A key that happens to start with '{' but is not a v2 envelope is a v1 key.
     }
@@ -152,20 +136,25 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
     );
     return { iv, ciphertext: new Uint8Array(sealed) };
   };
-  const seal = async (profileId: string, payload: KeyPayload): Promise<void> => {
-    await port.putEntry(profileId, await encrypt(profileId, payload));
-  };
 
   // The revisions this store's own v1 → v2 rewrites produced, by profile: the revision read before the rewrite, and every
   // revision a rewrite of that same entry wrote. Memory only, and any put or removal forgets the profile, so an approval of the
   // v1 revision survives only a rewrite this store made of unchanged credentials (provider-gateway §7).
   const resealed = new Map<string, { readonly from: string; readonly to: Set<string> }>();
+  /**
+   * The revision a v1 → v2 rewrite replaced, while the entry still holds the rewritten bytes: an approval of that earlier
+   * revision still names this entry (provider-gateway §7), and no other approval explains the revision.
+   */
+  const rewrittenFrom = (profileId: string, revision: string): string | undefined => {
+    const migrated = resealed.get(profileId);
+    return migrated !== undefined && migrated.to.has(revision) ? migrated.from : undefined;
+  };
   const write = async (profileId: string, payload: KeyPayload): Promise<void> => {
     resealed.delete(profileId);
-    await seal(profileId, payload);
+    await port.putEntry(profileId, await encrypt(profileId, payload));
   };
 
-  const revisionOf = async (entry: Awaited<ReturnType<KeyVaultPort['getEntry']>>): Promise<string> => {
+  const revisionOf = async (entry: SealedEntry | undefined): Promise<string> => {
     if (entry === undefined) return 'empty';
     const sealed = new Uint8Array(entry.iv.length + entry.ciphertext.length);
     sealed.set(entry.iv);
@@ -174,87 +163,73 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
     return btoa(String.fromCharCode(...new Uint8Array(digest)));
   };
 
+  /** The entry's plaintext, or undefined when the wrapping key is gone or the tag check fails: a corrupt entry, or one moved between profiles. */
+  const decrypt = async (profileId: string, entry: SealedEntry): Promise<string | undefined> => {
+    const key = await port.getWrappingKey();
+    if (key === undefined) return undefined;
+    try {
+      const opened = await subtle.decrypt(
+        { name: 'AES-GCM', iv: entry.iv, additionalData: additionalData(profileId) },
+        key,
+        entry.ciphertext,
+      );
+      return decoder.decode(opened);
+    } catch {
+      return undefined;
+    }
+  };
+
+  /** The v1 → v2 lazy rewrite under a fresh IV. A failed rewrite leaves the readable v1 entry where it was, for the next reveal to retry. */
+  const migrate = async (profileId: string, entry: SealedEntry, payload: KeyPayload): Promise<void> => {
+    try {
+      const next = await encrypt(profileId, payload);
+      if (port.replaceEntryIf === undefined) {
+        await port.putEntry(profileId, next);
+        return;
+      }
+      if (!await port.replaceEntryIf(profileId, entry, next)) return;
+      const previous = await revisionOf(entry);
+      const rewritten = await revisionOf(next);
+      const known = resealed.get(profileId);
+      if (known?.from === previous) known.to.add(rewritten);
+      else resealed.set(profileId, { from: previous, to: new Set([rewritten]) });
+    } catch {
+      // The reveal still answered.
+    }
+  };
+
   const open = async (profileId: string, expectedRevision?: string): Promise<KeyPayload | undefined> => {
     const entry = await port.getEntry(profileId);
     if (expectedRevision !== undefined) {
       const revision = await revisionOf(entry);
-      const migrated = resealed.get(profileId);
-      if (revision !== expectedRevision && !(migrated?.from === expectedRevision && migrated.to.has(revision))) {
+      if (revision !== expectedRevision && rewrittenFrom(profileId, revision) !== expectedRevision) {
         throw new EgressDeniedError('The approved provider credentials changed. This attempt was not sent.');
       }
     }
     if (entry === undefined) return undefined;
-    const key = await port.getWrappingKey();
-    let plain: string | undefined;
-    if (key !== undefined) {
-      try {
-        const opened = await subtle.decrypt(
-          { name: 'AES-GCM', iv: entry.iv, additionalData: additionalData(profileId) },
-          key,
-          entry.ciphertext,
-        );
-        plain = decoder.decode(opened);
-      } catch {
-        // A failed tag check means the entry is corrupt or was moved between profiles.
-        // Either way the honest answer is "no usable key", not a partial one.
-      }
-    }
+    const plain = await decrypt(profileId, entry);
     if (plain === undefined) {
       if (expectedRevision !== undefined) throw new EgressDeniedError('The approved provider credentials cannot be read. No request was sent.');
       return undefined;
     }
     const { payload, legacy } = decodePayload(plain);
-    if (legacy && expectedRevision === undefined) {
-      // v1 → v2 lazy migration: re-seal under a fresh IV. A failed rewrite leaves the
-      // readable v1 entry where it was, which is safe to try again next time.
-      try {
-        const next = await encrypt(profileId, payload);
-        if (port.replaceEntryIf === undefined) {
-          await port.putEntry(profileId, next);
-          return payload;
-        }
-        if (!await port.replaceEntryIf(profileId, entry, next)) return payload;
-        const previous = await revisionOf(entry);
-        const rewritten = await revisionOf(next);
-        const known = resealed.get(profileId);
-        if (known?.from === previous) known.to.add(rewritten);
-        else resealed.set(profileId, { from: previous, to: new Set([rewritten]) });
-      } catch {
-        // The reveal still answered; the migration retries on the next reveal.
-      }
-    }
+    if (legacy && expectedRevision === undefined) await migrate(profileId, entry, payload);
     return payload;
   };
 
   return {
     // The browser's own store keeps its keys in this origin's storage, which is the only address they can be read at, so the
-    // address a host would record is one this store already implies.
-    async put(profileId, apiKey, _origin) {
-      await write(profileId, { apiKey });
-    },
+    // address a host would record — on a first save or a move to a new endpoint alike — is one this store already implies.
+    put: (profileId, apiKey) => write(profileId, { apiKey }),
+    putPayload: (profileId, payload) => write(profileId, payload),
+    putPayloadForNewOrigin: (profileId, payload) => write(profileId, payload),
 
-    async putPayload(profileId, payload, _origin) {
-      await write(profileId, payload);
-    },
-
-    // This store's keys cannot be read at any other address: the browser holds them for its own origin alone, so the address
-    // a host would record is one this store already implies.
-    async putPayloadForNewOrigin(profileId, payload, _origin) {
-      await write(profileId, payload);
-    },
-
-    async reveal(profileId) {
-      return (await open(profileId))?.apiKey;
-    },
-
-    async revealPayload(profileId, expectedRevision) {
-      return open(profileId, expectedRevision);
-    },
+    reveal: async (profileId) => (await open(profileId))?.apiKey,
+    revealPayload: (profileId, expectedRevision) => open(profileId, expectedRevision),
 
     async credentialRevision(profileId) {
       const revision = await revisionOf(await port.getEntry(profileId));
-      const migrated = resealed.get(profileId);
-      return migrated !== undefined && migrated.to.has(revision) ? migrated.from : revision;
+      return rewrittenFrom(profileId, revision) ?? revision;
     },
 
     async has(profileId) {

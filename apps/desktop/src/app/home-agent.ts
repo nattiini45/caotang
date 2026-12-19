@@ -11,6 +11,7 @@ import { err, ok, refusal, type ToolValue } from '@caotang/bus';
 import { createEmptyManifest, createProjectState, HOME_AGENT_SESSION_PROJECT_ID, type RuntimeStore } from '@caotang/store';
 import { HOME_SURFACE, homeToolEntries, type HomeToolName } from '@caotang/harness/home';
 import type { HarnessOptions } from '@caotang/harness';
+import { messageOf } from '@caotang/ids';
 
 import { createProject, createNativeProject, type Opened } from './lifecycle.js';
 import { pickNativeFolder } from './native-folders.js';
@@ -30,8 +31,7 @@ export interface HomeAgentActions {
   readonly onOpened: (opened: Opened) => void;
 }
 
-const text = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-const failed = (tool: HomeToolName, error: unknown) => err(refusal('io-error', `The action did not finish: ${text(error)}. Nothing was written.`, { target: tool }));
+const failed = (tool: HomeToolName, error: unknown) => err(refusal('io-error', `The action did not finish: ${messageOf(error)}. Nothing was written.`, { target: tool }));
 
 function value(data: ToolValue['data'], summary: string, recordEffect?: () => void): ToolValue {
   recordEffect?.();

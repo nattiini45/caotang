@@ -35,13 +35,14 @@ export {
   COMIC_LETTERING_FONT_FILES,
   COMIC_NEUE_FONT_NAME,
   DEVANAGARI_FONT_FILE,
-  DEVANAGARI_FONT_NAME,
   EMOJI_COMMON_FONT_FILE,
   EMOJI_FONT_FILE,
   EMOJI_FONT_NAME,
   HEBREW_FONT_FILE,
   HEBREW_FONT_NAME,
+  SHAPED_SCRIPT_FONTS,
   type ComicLetteringFace,
+  type ShapedScriptFont,
 } from './font-files.js';
 export { TYPE3_CODES, type3Objects, type3Place, type Type3Font, type Type3Fonts, type Type3Glyph, type Type3Pool } from './type3.js';
 export { EMBOLDEN_RATIO, emboldenOf, emboldenedExtra } from './embolden.js';
@@ -76,7 +77,6 @@ export {
 } from './emoji.js';
 export {
   arabicFontMaps,
-  devanagariFontMaps,
   indicFontMaps,
   type IndicScriptName,
   emojiFontHasSequence,
@@ -106,10 +106,7 @@ export {
 export { srgbIccProfile } from './icc.js';
 export {
   clustersOf,
-  devanagariFontPrints,
-  devanagariRuns,
   hasBrahmic,
-  hasDevanagari,
   INDIC_SCRIPTS,
   INDIC_SCRIPT_NAMES,
   indicFontPrints,
@@ -117,10 +114,8 @@ export {
   indicScriptOf,
   indicUnitScript,
   isBrahmic,
-  isDevanagariUnit,
   joinConjuncts,
   startsWithBrahmicMark,
-  type DevanagariRun,
   type IndicRun,
   type IndicScript,
   type ShapedScript,

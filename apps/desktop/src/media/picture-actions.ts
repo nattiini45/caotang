@@ -38,16 +38,25 @@ export function removePlacement(session: ProjectSession, report: Report, linkId:
   return landed(report, session.dispatch('asset.unlink', { linkId }));
 }
 
-/** *Make document-level* is one compound command and therefore one Undo, including when an existing placement is merged. */
-export function makeDocumentLevel(session: Pick<ProjectSession, 'dispatch' | 'state'>, report: Report, linkId: string, name: string): boolean {
-  const plan = documentLevelPlanOf(session.state.manifest.assetLinks ?? [], linkId);
-  if (plan.kind === 'refused') {
+type Refused = { readonly kind: 'refused'; readonly text: string };
+
+const isRefused = (plan: { readonly kind: string }): plan is Refused => plan.kind === 'refused';
+
+/** A planned gesture: a refused plan is reported, else its one dispatch runs and, once it lands, `done` is said. */
+function runPlan<P extends { readonly kind: string }>(report: Report, plan: P | Refused, run: (plan: P) => Outcome, done: (plan: P) => string): boolean {
+  if (isRefused(plan)) {
     report({ text: plan.text, tone: 'error' });
     return false;
   }
-  if (!landed(report, session.dispatch('asset.makeDocumentLevel', { linkId }))) return false;
-  report({ text: documentLevelDone(plan, name), tone: 'info' });
+  if (!landed(report, run(plan))) return false;
+  report({ text: done(plan), tone: 'info' });
   return true;
+}
+
+/** *Make document-level* is one compound command and therefore one Undo, including when an existing placement is merged. */
+export function makeDocumentLevel(session: Pick<ProjectSession, 'dispatch' | 'state'>, report: Report, linkId: string, name: string): boolean {
+  const plan = documentLevelPlanOf(session.state.manifest.assetLinks ?? [], linkId);
+  return runPlan(report, plan, () => session.dispatch('asset.makeDocumentLevel', { linkId }), (landedPlan) => documentLevelDone(landedPlan, name));
 }
 
 /**
@@ -64,13 +73,7 @@ export function repinPicture(
   node: { readonly id: string; readonly type: string },
 ): boolean {
   const plan = repinPlanOf(session.state.manifest.assetLinks ?? [], linkId, caret, node);
-  if (plan.kind === 'refused') {
-    report({ text: plan.text, tone: 'error' });
-    return false;
-  }
-  if (!landed(report, session.dispatch('asset.repin', { linkId: plan.linkId, selection: { ...plan.selection } }))) return false;
-  report({ text: repinDone(name), tone: 'info' });
-  return true;
+  return runPlan(report, plan, (repin) => session.dispatch('asset.repin', { linkId: repin.linkId, selection: { ...repin.selection } }), () => repinDone(name));
 }
 
 export function deletePicture(session: ProjectSession, report: Report, assetId: string): boolean {

@@ -1,7 +1,10 @@
-/** Shape guards shared by the load-time and save-time readers. */
+/** Shape guards and load-notice helpers shared by the load-time and save-time readers. */
+import { isRecord } from '@caotang/ids';
+import type { LoadNotice } from '@caotang/store';
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+/** A value a draft or manifest actually gives: neither absent nor null. */
+export function isGiven<T>(value: T): value is NonNullable<T> {
+  return value !== undefined && value !== null;
 }
 
 export function isWholeNumber(value: unknown): value is number {
@@ -41,6 +44,30 @@ export function noticeText(value: unknown): string {
 export function keptValues(source: Record<string, unknown>, keys: readonly string[]): Readonly<Record<string, unknown>> | undefined {
   if (keys.length === 0) return undefined;
   return Object.fromEntries(keys.map((key) => [key, source[key]]));
+}
+
+/** The notice for a field the reader does not know (project-format §6). */
+export function unknownFieldNotice(path: string, key: string): LoadNotice {
+  return { path: `${path}.${noticeText(key)}`, message: `unknown field "${noticeText(key)}" is kept in memory and dropped on next save` };
+}
+
+/**
+ * The load-time walk of a manifest list (project-format §6): absent is an empty list, a value that is not a list is one notice, and an
+ * entry that is not an object is dropped with a notice. `read` takes each object entry with its path and returns the notices it raises.
+ * Never throws, so a broken list never blocks a project load.
+ */
+export function readManifestList(
+  raw: unknown,
+  list: { readonly field: string; readonly noun: string; readonly plural: string },
+  read: (entry: Record<string, unknown>, path: string) => readonly LoadNotice[],
+): LoadNotice[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) return [{ path: list.field, message: `${list.field} is not a list; no ${list.plural} were loaded` }];
+  return raw.flatMap((entry, position) => {
+    const path = `${list.field}[${position}]`;
+    if (!isRecord(entry)) return [{ path, message: `${list.noun} is not an object; dropped on load and not written back` }];
+    return read(entry, path);
+  });
 }
 
 function describeJson(value: unknown): string {

@@ -37,19 +37,12 @@ describe('spansOverlap: an edit reaches the user’s text only when it changes a
 });
 
 describe('shrinkSpan: the scope follows the user’s text and does not grow to cover an agent’s', () => {
-  it('an insertion at the scope’s start moves the start, so the inserted text is not the user’s', () => {
-    const shrunk = shrinkSpan({ from: 1, to: 6 }, new Mapping([new StepMap([1, 0, 3])]));
-    expect(shrunk).toEqual({ from: 4, to: 9 });
-  });
-
-  it('an insertion at the scope’s end leaves the end where it was', () => {
-    const shrunk = shrinkSpan({ from: 1, to: 6 }, new Mapping([new StepMap([6, 0, 3])]));
-    expect(shrunk).toEqual({ from: 1, to: 6 });
-  });
-
-  it('a deletion of the whole scope leaves an insertion point, where the user’s inverse inserts the text back', () => {
-    const shrunk = shrinkSpan({ from: 1, to: 6 }, new Mapping([new StepMap([1, 5, 0])]));
-    expect(shrunk).toEqual({ from: 1, to: 1 });
+  it.each([
+    ['an insertion at the scope’s start moves the start, so the inserted text is not the user’s', [1, 0, 3], { from: 4, to: 9 }],
+    ['an insertion at the scope’s end leaves the end where it was', [6, 0, 3], { from: 1, to: 6 }],
+    ['a deletion of the whole scope leaves an insertion point, where the user’s inverse inserts the text back', [1, 5, 0], { from: 1, to: 1 }],
+  ])('%s', (_name, ranges, expected) => {
+    expect(shrinkSpan({ from: 1, to: 6 }, new Mapping([new StepMap(ranges)]))).toEqual(expected);
   });
 });
 

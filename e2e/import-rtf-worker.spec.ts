@@ -4,24 +4,14 @@
  * `TextDecoder`, so this also checks that each browser decodes GBK and the Windows code page the same way Node does.
  */
 
-import { fileURLToPath } from 'node:url';
-
 import { expect, test } from '@playwright/test';
 
 import { readRtf } from '../packages/import-rtf/src/rtf.js';
 
 import type * as Summary from './import-rtf-summary.js';
 import { rtfSummary, type RtfInput, type RtfSummary } from './import-rtf-summary.js';
+import { fsUrl, inWorker, openUnderPolicy, violationsOf } from './import-worker-csp.js';
 import type * as RtfModule from '../packages/import-rtf/src/rtf.js';
-
-declare global {
-  interface Window {
-    __cspViolations?: string[];
-  }
-}
-
-const fsUrl = (relative: string): string =>
-  `/@fs/${fileURLToPath(new URL(relative, import.meta.url)).replaceAll('\\', '/').replace(/^\/+/, '')}`;
 
 const PNG = '89504e470d0a1a0a0000000d49484452';
 const RTF = [
@@ -46,16 +36,7 @@ test('the RTF reader gives the same answers in Node, on the main thread and in a
   // Node.
   expect(rtfSummary(input, readRtf)).toEqual(expected);
 
-  await page.addInitScript(() => {
-    window.__cspViolations = [];
-    document.addEventListener('securitypolicyviolation', (event) => {
-      window.__cspViolations?.push(`${event.effectiveDirective} refused ${event.blockedURI || '(inline)'}`);
-    });
-  });
-  await page.goto('/');
-  const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
-  expect(policy).toContain("worker-src 'self'");
-  expect(policy).not.toContain('unsafe-eval');
+  await openUnderPolicy(page);
 
   // The main thread, under the page's policy.
   const mainThread = await page.evaluate(
@@ -69,20 +50,7 @@ test('the RTF reader gives the same answers in Node, on the main thread and in a
   expect(mainThread).toEqual(expected);
 
   // A module Worker from this origin.
-  const inWorker = await page.evaluate(
-    async ({ workerUrl, data }) =>
-      new Promise<unknown>((resolve) => {
-        const worker = new Worker(workerUrl, { type: 'module' });
-        worker.onmessage = (event: MessageEvent) => {
-          resolve(event.data);
-          worker.terminate();
-        };
-        worker.onerror = (event) => resolve({ error: event.message || 'the worker failed to start' });
-        worker.postMessage(data);
-      }),
-    { workerUrl: fsUrl('./import-rtf.worker.ts'), data: input },
-  );
-  expect(inWorker).toEqual({ summary: expected, violations: [], isWorker: true });
+  expect(await inWorker(page, fsUrl('./import-rtf.worker.ts'), input)).toEqual({ summary: expected, violations: [], isWorker: true });
 
-  expect(await page.evaluate(() => window.__cspViolations ?? ['the violation listener was not installed'])).toEqual([]);
+  expect(await violationsOf(page)).toEqual([]);
 });

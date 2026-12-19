@@ -10,6 +10,7 @@
  */
 import { ABOUT_TOLERANCE_PERCENT } from './limits.js';
 import { MILLISECONDS_PER_DAY, dayNumber, type LocalDay } from './day.js';
+import { isGiven } from './guards.js';
 
 /**
  * goals-progress §9.2: `chars` counts the non-whitespace code points of a body
@@ -39,14 +40,14 @@ export function goalCharsOf(body: string): number {
  * root, is a minimum (`at-least`), and recurs, so it takes no deadline. A daily target is the app's session target (session-target.ts),
  * not a goal kind. An absent kind is `project`.
  */
-export type GoalKind = 'project' | 'weekly' | 'monthly';
+export const GOAL_KINDS = ['project', 'weekly', 'monthly'] as const;
 
-export const GOAL_KINDS: readonly GoalKind[] = ['project', 'weekly', 'monthly'];
+export type GoalKind = (typeof GOAL_KINDS)[number];
 
 /** goals-progress §2.2: Ulysses' comparator triple, adopted verbatim. */
-export type GoalComparator = 'at-least' | 'at-most' | 'about';
+export const GOAL_COMPARATORS = ['at-least', 'at-most', 'about'] as const;
 
-export const GOAL_COMPARATORS: readonly GoalComparator[] = ['at-least', 'at-most', 'about'];
+export type GoalComparator = (typeof GOAL_COMPARATORS)[number];
 
 /**
  * The rules a weekly or monthly goal keeps (goals-progress §9.3), as the reasons it breaks them. Empty for a project goal, and for a session
@@ -62,22 +63,21 @@ export function sessionGoalProblems(goal: {
   readonly resetDay?: unknown;
 }): string[] {
   if (goal.kind !== 'weekly' && goal.kind !== 'monthly') {
-    return goal.resetDay === undefined || goal.resetDay === null ? [] : ['a project goal does not reset, so it takes no reset day'];
+    return isGiven(goal.resetDay) ? ['a project goal does not reset, so it takes no reset day'] : [];
   }
   const problems: string[] = [];
   if (goal.nodeId !== 'manuscript') problems.push(`a ${goal.kind} goal counts the whole project, so it attaches to the manuscript root`);
   if (goal.metric !== 'words') problems.push(`a ${goal.kind} goal counts words, because a session records words`);
   if (goal.comparator !== 'at-least') problems.push(`a ${goal.kind} goal is a minimum, so its comparator is at-least`);
   if (goal.hasDeadline) problems.push(`a ${goal.kind} goal recurs, so it takes no deadline`);
-  if (goal.resetDay !== undefined && goal.resetDay !== null && !isResetDayOf(goal.kind, goal.resetDay)) {
-    problems.push(
-      goal.kind === 'weekly'
-        ? 'a weekly goal resets on a weekday, 0 (Sunday) to 6 (Saturday)'
-        : 'a monthly goal resets on a day from 1 to 28, or on "last" for the last day of the month',
-    );
-  }
+  if (isGiven(goal.resetDay) && !isResetDayOf(goal.kind, goal.resetDay)) problems.push(RESET_DAY_RULE[goal.kind]);
   return problems;
 }
+
+const RESET_DAY_RULE: Readonly<Record<'weekly' | 'monthly', string>> = {
+  weekly: 'a weekly goal resets on a weekday, 0 (Sunday) to 6 (Saturday)',
+  monthly: 'a monthly goal resets on a day from 1 to 28, or on "last" for the last day of the month',
+};
 
 /**
  * The day a weekly or monthly goal starts its window on (goals-progress §9.3). For a weekly goal, a weekday: 0 is Sunday and 6 is
@@ -169,15 +169,7 @@ function dayOfNumber(day: number): LocalDay {
   return new Date(day * MILLISECONDS_PER_DAY).toISOString().slice(0, 10);
 }
 
-/**
- * A project goal as this package reads and writes it (goals-progress §2.2).
- *
- * CROSS-SCOPE REQUEST (packages/store): the store's `ProjectGoal` in manifest.ts is the
- * pre-spec shape `{id, name, target, createdAt, updatedAt}`, and its `projectGoal()`
- * serializer writes `"name": undefined` for a goal of this shape, which is not valid JSON.
- * Nothing here writes a goal to the store until the store takes this shape. The request
- * is recorded as a KNOWN GAP in test/known-gaps.test.ts.
- */
+/** A project goal as this package reads and writes it (goals-progress §2.2); test/known-gaps.test.ts pins its manifest round trip. */
 export interface ProjectGoal {
   readonly id: string;
   /** The manuscript root or any folder. A dangling id is kept and flagged, never dropped. */
@@ -288,8 +280,12 @@ export function goalProgress(goal: ProjectGoal, probe: GoalProbe, today: LocalDa
   // Open question for the spec (goals-progress §2.2): an `about` goal below its band aims at
   // the exact target, but the goal is met from the band's lower edge, 90% of target. So this pace
   // can ask for up to 10% of the target more words than the goal needs. Not decided here.
-  const daysLeft = Math.max(1, untilDeadline);
-  const perDay = Math.ceil(Math.max(0, goal.target - current) / daysLeft);
+  return openWithPace(current, goal.target, Math.max(1, untilDeadline));
+}
+
+/** An open goal and its pace: `ceil(max(0, target − current) / max(1, daysLeft))` words a day. */
+function openWithPace(current: number, target: number, daysLeft: number): GoalProgress {
+  const perDay = Math.ceil(Math.max(0, target - current) / Math.max(1, daysLeft));
   return { current, met: false, state: 'open', pace: { perDay, daysLeft } };
 }
 
@@ -310,9 +306,7 @@ function sessionGoalProgress(
   });
   const current = probe.wordsWrittenIn?.(window) ?? 0;
   if (goalMet(goal.comparator, current, goal.target)) return { current, met: true, state: 'met' };
-  const daysLeft = dayNumber(window.to) - dayNumber(today) + 1;
-  const perDay = Math.ceil(Math.max(0, goal.target - current) / Math.max(1, daysLeft));
-  return { current, met: false, state: 'open', pace: { perDay, daysLeft } };
+  return openWithPace(current, goal.target, dayNumber(window.to) - dayNumber(today) + 1);
 }
 
 /**

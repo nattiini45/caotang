@@ -39,6 +39,7 @@ import { CODEX_TYPES, type CodexEntry, type CodexIncludePolicy, type ProjectStat
 
 import { scanImport, type ImportHit } from './agent/untrusted.js';
 import { locatePassage, nfcProblem } from './tools/codex-import.js';
+import { codePointLength, defined, firstCodePoints } from './util.js';
 
 /** The writer's answer to a collision, made in the preview. */
 export type CodexImportCollisionChoice = 'skip' | 'rename' | 'page-only';
@@ -121,14 +122,51 @@ function heldTerms(state: ProjectState): Map<string, string> {
   return terms;
 }
 
-const codePoints = (text: string): number => [...text].length;
-
 /** A description within the limit: whole when it fits, else cut at the last paragraph boundary that fits, else at the limit. */
 export function fitDescription(text: string): { readonly value: string; readonly cut: boolean } {
-  if (codePoints(text) <= CODEX_DESCRIPTION_MAX) return { value: text, cut: false };
-  const head = [...text].slice(0, CODEX_DESCRIPTION_MAX).join('');
+  if (codePointLength(text) <= CODEX_DESCRIPTION_MAX) return { value: text, cut: false };
+  const head = firstCodePoints(text, CODEX_DESCRIPTION_MAX);
   const boundary = head.lastIndexOf('\n\n');
   return { value: (boundary > 0 ? head.slice(0, boundary) : head).trimEnd(), cut: true };
+}
+
+/** A row's aliases fitted to codex.md §2: trimmed, repeats of the name or of each other dropped, at most the cap; each change noted. */
+function fitAliases(name: string, raws: readonly string[], notes: string[]): string[] {
+  const seen = new Set([name.toLowerCase()]);
+  const aliases: string[] = [];
+  for (const raw of raws) {
+    const alias = raw.trim();
+    if (alias === '' || seen.has(alias.toLowerCase())) continue;
+    if (codePointLength(alias) > CODEX_ALIAS_CHARS_MAX) {
+      notes.push(`the alias "${alias}" is over ${CODEX_ALIAS_CHARS_MAX} characters and is left out`);
+      continue;
+    }
+    seen.add(alias.toLowerCase());
+    aliases.push(alias);
+  }
+  if (aliases.length <= CODEX_ALIASES_MAX) return aliases;
+  notes.push(`${aliases.length - CODEX_ALIASES_MAX} aliases over the ${CODEX_ALIASES_MAX} an entry holds are left out: ${aliases.slice(CODEX_ALIASES_MAX).join(', ')}`);
+  return aliases.slice(0, CODEX_ALIASES_MAX);
+}
+
+/** A row's keywords fitted to codex.md §2: trimmed, cut to the length cap, repeats dropped, at most the cap; each change noted. */
+function fitKeywords(raws: readonly string[], notes: string[]): string[] {
+  const seen = new Set<string>();
+  const keywords: string[] = [];
+  for (const raw of raws) {
+    let keyword = raw.trim();
+    if (keyword === '') continue;
+    if (codePointLength(keyword) > KEYWORD_CHARS_MAX) {
+      keyword = firstCodePoints(keyword, KEYWORD_CHARS_MAX);
+      notes.push(`the keyword "${raw.trim()}" is cut to ${KEYWORD_CHARS_MAX} characters`);
+    }
+    if (seen.has(keyword.toLowerCase())) continue;
+    seen.add(keyword.toLowerCase());
+    keywords.push(keyword);
+  }
+  if (keywords.length <= KEYWORDS_MAX) return keywords;
+  notes.push(`${keywords.length - KEYWORDS_MAX} keywords over the ${KEYWORDS_MAX} an entry holds are left out`);
+  return keywords.slice(0, KEYWORDS_MAX);
 }
 
 /** The page a row without one gets: its name as the title and a heading, its description as the text. */
@@ -180,42 +218,11 @@ export function planCodexImportBatch(state: ProjectState, rows: readonly CodexIm
     // The fields, fitted to codex.md §2.
     const type = row.type !== undefined && (CODEX_TYPES as readonly string[]).includes(row.type) ? row.type : 'other';
     if (row.type !== undefined && type !== row.type) notes.push(`type "${row.type}" is not a codex type, so the entry is "other"`);
-    const seen = new Set([name.toLowerCase()]);
-    let aliases: string[] = [];
-    for (const raw of row.aliases ?? []) {
-      const alias = raw.trim();
-      if (alias === '' || seen.has(alias.toLowerCase())) continue;
-      if (codePoints(alias) > CODEX_ALIAS_CHARS_MAX) {
-        notes.push(`the alias "${alias}" is over ${CODEX_ALIAS_CHARS_MAX} characters and is left out`);
-        continue;
-      }
-      seen.add(alias.toLowerCase());
-      aliases.push(alias);
-    }
-    if (aliases.length > CODEX_ALIASES_MAX) {
-      notes.push(`${aliases.length - CODEX_ALIASES_MAX} aliases over the ${CODEX_ALIASES_MAX} an entry holds are left out: ${aliases.slice(CODEX_ALIASES_MAX).join(', ')}`);
-      aliases = aliases.slice(0, CODEX_ALIASES_MAX);
-    }
-    const keywordSeen = new Set<string>();
-    let keywords: string[] = [];
-    for (const raw of row.keywords ?? []) {
-      let keyword = raw.trim();
-      if (keyword === '') continue;
-      if (codePoints(keyword) > KEYWORD_CHARS_MAX) {
-        keyword = [...keyword].slice(0, KEYWORD_CHARS_MAX).join('');
-        notes.push(`the keyword "${raw.trim()}" is cut to ${KEYWORD_CHARS_MAX} characters`);
-      }
-      if (keywordSeen.has(keyword.toLowerCase())) continue;
-      keywordSeen.add(keyword.toLowerCase());
-      keywords.push(keyword);
-    }
-    if (keywords.length > KEYWORDS_MAX) {
-      notes.push(`${keywords.length - KEYWORDS_MAX} keywords over the ${KEYWORDS_MAX} an entry holds are left out`);
-      keywords = keywords.slice(0, KEYWORDS_MAX);
-    }
+    let aliases = fitAliases(name, row.aliases ?? [], notes);
+    const keywords = fitKeywords(row.keywords ?? [], notes);
     const rawDescription = row.description ?? '';
     const fitted = fitDescription(rawDescription);
-    if (fitted.cut) notes.push(`the description is cut to ${codePoints(fitted.value)} characters at a paragraph boundary; the full text stays on the page`);
+    if (fitted.cut) notes.push(`the description is cut to ${codePointLength(fitted.value)} characters at a paragraph boundary; the full text stays on the page`);
 
     // Collisions: never a merge. Only the writer's answer moves a colliding row on.
     const collidingTerm = (terms: readonly string[]): string | undefined => {
@@ -229,6 +236,8 @@ export function planCodexImportBatch(state: ProjectState, rows: readonly CodexIm
       return undefined;
     };
     const collision = collidingTerm([name, ...aliases]);
+    /** The collision as a plan field, when the row met one. */
+    const met = defined({ collision });
     let finalName = name;
     let outcome: CodexImportRowOutcome = 'create';
     if (collision !== undefined) {
@@ -262,7 +271,7 @@ export function planCodexImportBatch(state: ProjectState, rows: readonly CodexIm
     if (row.attachTo !== undefined && outcome !== 'page-only') {
       const node = nodes.get(row.attachTo);
       if (node === undefined || node.type !== 'document') {
-        refuse(`attachTo "${row.attachTo}" is not a document of this project`, collision === undefined ? {} : { collision });
+        refuse(`attachTo "${row.attachTo}" is not a document of this project`, met);
         continue;
       }
       body = state.documents.get(node.id)?.body ?? '';
@@ -286,20 +295,20 @@ export function planCodexImportBatch(state: ProjectState, rows: readonly CodexIm
     if (outcome === 'page-only') {
       pages.push(page!);
       pageRow.push(index);
-      plans.push({ index, name: row.name, outcome, ...(collision === undefined ? {} : { collision }), reasons, notes, flags });
+      plans.push({ index, name: row.name, outcome, ...met, reasons, notes, flags });
       continue;
     }
 
     const unlocatable = nfcProblem(body);
     if (unlocatable !== undefined) {
-      refuse(`the text it attaches to ${unlocatable}`, collision === undefined ? {} : { collision });
+      refuse(`the text it attaches to ${unlocatable}`, met);
       continue;
     }
     // Located by the names the source used: a renamed row's page still says "Hamlet", not "Hamlet (Kanka)".
     const probe = { id: 'probe', name, aliases, caseSensitive: row.caseSensitive === true, exclude: [...(row.exclude ?? [])] } as unknown as CodexEntry;
     const passage = locatePassage(body, probe);
     if (passage === undefined) {
-      refuse(`its ${page === undefined ? 'document' : 'page'} names "${name}" nowhere, so there is no passage to cite`, collision === undefined ? {} : { collision });
+      refuse(`its ${page === undefined ? 'document' : 'page'} names "${name}" nowhere, so there is no passage to cite`, met);
       continue;
     }
 
@@ -313,27 +322,28 @@ export function planCodexImportBatch(state: ProjectState, rows: readonly CodexIm
     }
     entries.push({
       name: finalName,
-      ...(aliases.length === 0 ? {} : { aliases }),
+      ...defined({ aliases: aliases.length === 0 ? undefined : aliases }),
       type,
-      ...(fitted.value === '' ? {} : { description: fitted.value }),
+      ...defined({ description: fitted.value === '' ? undefined : fitted.value }),
       includePolicy,
-      ...(row.caseSensitive === undefined ? {} : { caseSensitive: row.caseSensitive }),
-      ...(row.exclude === undefined || row.exclude.length === 0 ? {} : { exclude: [...row.exclude] }),
-      ...(keywords.length === 0 ? {} : { keywords }),
+      ...defined({
+        caseSensitive: row.caseSensitive,
+        exclude: row.exclude === undefined || row.exclude.length === 0 ? undefined : [...row.exclude],
+        keywords: keywords.length === 0 ? undefined : keywords,
+      }),
       ...target,
       cite: { from: passage.from, to: passage.to, quote: passage.quote },
     });
     entryRow.push(index);
     for (const term of [finalName, ...aliases]) claimed.set(term.toLowerCase(), finalName);
-    plans.push({ index, name: row.name, outcome, finalName, includePolicy, ...(collision === undefined ? {} : { collision }), reasons, notes, flags });
+    plans.push({ index, name: row.name, outcome, finalName, includePolicy, ...met, reasons, notes, flags });
   }
 
   let params: CodexImportBatchParams | undefined;
   if (!plans.some((plan) => plan.outcome === 'refused') && (entries.length > 0 || pages.length > 0)) {
     const candidate: CodexImportBatchParams = {
       entries,
-      ...(pages.length === 0 ? {} : { pages }),
-      ...(options.parentId === undefined ? {} : { parentId: options.parentId }),
+      ...defined({ pages: pages.length === 0 ? undefined : pages, parentId: options.parentId }),
     };
     // The bus's own validate, before the preview offers Import: what it would refuse is listed now, against the row it came from.
     const checked = COMMAND_REGISTRY['codex.importBatch'].descriptor.validate(candidate, state);
@@ -358,7 +368,7 @@ export function planCodexImportBatch(state: ProjectState, rows: readonly CodexIm
     rows: plans,
     refused: plans.filter((plan) => plan.outcome === 'refused').map((plan) => ({ index: plan.index, name: plan.name, reasons: plan.reasons })),
     batch,
-    ...(params === undefined ? {} : { params }),
+    ...defined({ params }),
     counts: { create: count('create'), rename: count('rename'), skip: count('skip'), pageOnly: count('page-only'), refused: count('refused'), pages: params?.pages?.length ?? 0 },
     scan: { total: hitTotal, hits },
   };

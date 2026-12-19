@@ -1,4 +1,5 @@
 import type { CodexEntry } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -15,19 +16,6 @@ import {
   validateContainer,
 } from '../src/index.js';
 import { TAVERN } from './fixtures.js';
-
-const entry = (over: Partial<CodexEntry> & Pick<CodexEntry, 'id' | 'name' | 'type'>): CodexEntry => ({
-  aliases: [],
-  description: '',
-  includePolicy: 'detected',
-  caseSensitive: false,
-  exclude: [],
-  attachments: [],
-  keywords: [],
-  origin: 'manual',
-  sources: [],
-  ...over,
-});
 
 describe('the container kinds', () => {
   it('names the two Ink-body node types, the branching marker and the body extension', () => {
@@ -65,10 +53,10 @@ describe('readDialogueMeta', () => {
 
 describe('speaker resolution', () => {
   const entries: CodexEntry[] = [
-    entry({ id: 'c_ALICE00001', name: 'Alice', type: 'character', aliases: ['Al'] }),
-    entry({ id: 'c_ALBERT0001', name: 'Albert', type: 'character', aliases: ['Al'] }),
-    entry({ id: 'c_LANTERN001', name: 'Lantern', type: 'object' }),
-    entry({ id: 'c_EXACT00001', name: 'Mab', type: 'character', caseSensitive: true }),
+    codexEntry({ id: 'c_ALICE00001', name: 'Alice', type: 'character', aliases: ['Al'] }),
+    codexEntry({ id: 'c_ALBERT0001', name: 'Albert', type: 'character', aliases: ['Al'] }),
+    codexEntry({ id: 'c_LANTERN001', name: 'Lantern', type: 'object' }),
+    codexEntry({ id: 'c_EXACT00001', name: 'Mab', type: 'character', caseSensitive: true }),
   ];
 
   it('resolves a cue by name, regardless of case, through the canonical form', () => {
@@ -99,10 +87,10 @@ describe('speaker resolution', () => {
 
 describe('speakersOf', () => {
   const entries: CodexEntry[] = [
-    entry({ id: 'c_ALICE00001', name: 'Alice', type: 'character', aliases: ['Al'] }),
-    entry({ id: 'c_BOB0000001', name: 'Bob', type: 'character' }),
-    entry({ id: 'c_ALBERT0001', name: 'Albert', type: 'character', aliases: ['Bert', 'Alb'] }),
-    entry({ id: 'c_ALBERTA001', name: 'Alberta', type: 'character', aliases: ['Alb'] }),
+    codexEntry({ id: 'c_ALICE00001', name: 'Alice', type: 'character', aliases: ['Al'] }),
+    codexEntry({ id: 'c_BOB0000001', name: 'Bob', type: 'character' }),
+    codexEntry({ id: 'c_ALBERT0001', name: 'Albert', type: 'character', aliases: ['Bert', 'Alb'] }),
+    codexEntry({ id: 'c_ALBERTA001', name: 'Alberta', type: 'character', aliases: ['Alb'] }),
   ];
 
   it('returns the speakers in body order, once each, resolved to their codex entry', () => {

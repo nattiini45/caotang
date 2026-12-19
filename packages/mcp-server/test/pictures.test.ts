@@ -17,7 +17,7 @@ import { addDocument, addFolder, createEmptyManifest, createProjectState, writeP
 import { buildMcpServer, createToolRuntime, NodeArtifactFs, openProject } from '../src/index.js';
 import { PICTURES_LIST, PICTURES_VIEW, PICTURE_MAX_SENT_BYTES, VIEW_MAX_EDGE } from '../src/pictures.js';
 import { ASSETS_URI, assetUri, changeOf } from '../src/resources.js';
-import { CHAPTER_ONE, LANDING, OPENED, acceptConfirm, connectClient, folderBytes, removeDir, resultJson, startOver, tempDir, type Fixture } from './support.js';
+import { CHAPTER_ONE, LANDING, OPENED, acceptConfirm, callTool, connectClient, folderBytes, removeDir, resultJson, startOver, tempDir, withClient, type Fixture } from './support.js';
 
 const HARBOUR = 'a_HARB000001';
 const KESTREL = 'a_KEST000002';
@@ -109,6 +109,19 @@ async function open(root: string, allowWrites: boolean): Promise<Fixture> {
   return fixture;
 }
 
+/**
+ * One picture test's whole setup: builds the picture folder with ~pictureFolder~, opens a server over it (kept for the block's
+ * ~afterEach~ cleanup) and connects a real client through the shared harness, which closes the client whatever the body does.
+ */
+async function withPictureServer<T>(
+  label: string,
+  body: (fixture: Fixture, client: Client) => Promise<T>,
+  allowWrites = false,
+): Promise<T> {
+  const fixture = await open(await pictureFolder(label), allowWrites);
+  return withClient(fixture, (client) => body(fixture, client));
+}
+
 type Contents = Awaited<ReturnType<Client['readResource']>>['contents'][number];
 
 async function contentsOf(client: Client, uri: string): Promise<Contents> {
@@ -146,9 +159,7 @@ const asBody = (result: unknown): ToolBody => resultJson(result as { content: re
 
 describe('the picture tools in the tool list', () => {
   it.each([false, true])('lists pictures.list and pictures.view with a read-only hint and no write posture, with allowWrites %s', async (allowWrites) => {
-    const fixture = await open(await pictureFolder('pic-list'), allowWrites);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
+    await withPictureServer('pic-list', async (_fixture, client) => {
       const { tools } = await client.listTools();
       for (const name of [PICTURES_LIST, PICTURES_VIEW]) {
         const tool = tools.find((candidate) => candidate.name === name);
@@ -158,40 +169,32 @@ describe('the picture tools in the tool list', () => {
       }
       expect(tools.find((tool) => tool.name === PICTURES_VIEW)?.description).toMatch(/cannot resize/u);
       // The reads are this module's own: no import or transcribe, and the sweep has no tool at all. The three metadata writes are
-      // registry rows served by the mapping, so they appear only where writes are allowed (tools.ts).
+      // registry rows served by the mapping, so they appear only where writes are allowed (tools/registry.ts).
       expect(tools.filter((tool) => tool.name.startsWith('pictures.') || tool.name.startsWith('asset.')).map((tool) => tool.name).sort()).toEqual(
         allowWrites ? ['pictures.annotate', 'pictures.attach', PICTURES_LIST, 'pictures.place', PICTURES_VIEW] : [PICTURES_LIST, PICTURES_VIEW],
       );
-    } finally {
-      await client.close();
-    }
+    }, allowWrites);
   }, SERVER_FIXTURE_TIMEOUT);
 
   it('refuses a write tool on a read-only server, and has no picture write to call on either', async () => {
-    const fixture = await open(await pictureFolder('pic-denied'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
-      const denied = await client.callTool({ name: 'notes.append', arguments: { doc: LANDING, text: 'x' } });
+    await withPictureServer('pic-denied', async (_fixture, client) => {
+      const denied = await callTool(client, 'notes.append', { doc: LANDING, text: 'x' });
       expect(denied.isError).toBe(true);
       expect(JSON.stringify(denied)).toContain('read-only');
       for (const name of ['pictures.annotate', 'pictures.attach', 'pictures.import', 'asset.sweep']) {
-        const refused = await client.callTool({ name, arguments: {} }).then(
+        const refused = await callTool(client, name, {}).then(
           (result) => result.isError === true,
           () => true,
         );
         expect(refused, name).toBe(true);
       }
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 });
 
 describe('caotang://assets', () => {
   it('serves the registry as JSON: the records and the links, without file names or hashes', async () => {
-    const fixture = await open(await pictureFolder('pic-assets'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
+    await withPictureServer('pic-assets', async (_fixture, client) => {
       const body = await jsonOf(client, ASSETS_URI);
       expect(body.pictures.map((picture) => picture.id)).toEqual([HARBOUR, KESTREL, MAP, BIG, HALF_ONE, HALF_TWO, SWAPPED, ABSENT]);
       expect(body.pictures[0]).toMatchObject({ mime: 'image/png', bytes: 96, width: 640, height: 480, caption: 'The harbour at dusk', alt: 'Boats in a harbour', tags: ['harbour', 'dusk'] });
@@ -200,15 +203,11 @@ describe('caotang://assets', () => {
       expect(body.links[0]).toMatchObject({ assetId: HARBOUR, role: 'reference', target: { kind: 'node', nodeId: LANDING }, note: 'Use for the arrival' });
       const text = JSON.stringify(body);
       expect(text).not.toMatch(/sha256|\.png|\.jpg/u);
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 
   it('is listed after the timeline resources, and every picture is listed by id with its type and size', async () => {
-    const fixture = await open(await pictureFolder('pic-listed'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
+    await withPictureServer('pic-listed', async (_fixture, client) => {
       const { resources } = await client.listResources();
       const uris = resources.map((resource) => resource.uri);
       expect(uris.slice(0, 6)).toEqual(['caotang://project', 'caotang://binder', 'caotang://codex', 'caotang://timeline', 'caotang://timeline.csv', ASSETS_URI]);
@@ -217,9 +216,7 @@ describe('caotang://assets', () => {
       expect(uris.filter((uri) => uri.startsWith('caotang://asset/'))).toHaveLength(8);
       const { resourceTemplates } = await client.listResourceTemplates();
       expect(resourceTemplates.map((template) => template.uriTemplate)).toContain('caotang://asset/{id}');
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 
   it('is an empty registry for a project with no pictures', async () => {
@@ -239,18 +236,14 @@ describe('caotang://assets', () => {
 
 describe('caotang://asset/{id}', () => {
   it('serves a picture as a blob with the type its record names', async () => {
-    const fixture = await open(await pictureFolder('pic-blob'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
+    await withPictureServer('pic-blob', async (_fixture, client) => {
       const png = await contentsOf(client, assetUri(HARBOUR));
       expect(png).toMatchObject({ uri: assetUri(HARBOUR), mimeType: 'image/png' });
       expect('blob' in png && png.blob).toBe(base64Of(FILES[`${HARBOUR}.png`] ?? new Uint8Array()));
       const jpeg = await contentsOf(client, assetUri(KESTREL));
       expect(jpeg).toMatchObject({ mimeType: 'image/jpeg' });
       expect('blob' in jpeg && jpeg.blob).toBe(base64Of(JPEG_BYTES));
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 
   it('serves a picture of exactly the largest size, and completes an id on a caption or a tag', async () => {
@@ -272,16 +265,12 @@ describe('caotang://asset/{id}', () => {
   }, SERVER_FIXTURE_TIMEOUT);
 
   it('refuses an unknown id with -32602 and the way to find one', async () => {
-    const fixture = await open(await pictureFolder('pic-unknown'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
+    await withPictureServer('pic-unknown', async (_fixture, client) => {
       const error = await rejection(client.readResource({ uri: assetUri(UNKNOWN) }));
       expect(error.code).toBe(-32602);
       expect(error.message).toContain(`There is no picture ${UNKNOWN}`);
       expect(error.message).toContain('caotang://assets');
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 
   it.each(['..%2Fcaotang.json', '%2E%2E%2Fcaotang.json', '../caotang.json', `${HARBOUR}%2F..%2Fcaotang.json`, 'assets%2F' + HARBOUR + '.png', `${HARBOUR}.png`, 'a_short'])(
@@ -302,27 +291,21 @@ describe('caotang://asset/{id}', () => {
   );
 
   it('never reads a file a damaged record points at, such as the manifest itself', async () => {
-    const fixture = await open(await pictureFolder('pic-damaged'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
+    await withPictureServer('pic-damaged', async (fixture, client) => {
       const damaged = fixture.session.state.manifest.assets?.find((entry) => entry.id === HARBOUR);
       if (damaged === undefined) throw new Error('no record');
       damaged.file = '../caotang.json';
       const error = await rejection(client.readResource({ uri: assetUri(HARBOUR) }));
       expect(error.message).toContain('does not name the file its id and type give');
       expect(error.message).not.toContain('"tree"');
-      const viewed = await client.callTool({ name: PICTURES_VIEW, arguments: { assetIds: [HARBOUR] } });
+      const viewed = await callTool(client, PICTURES_VIEW, { assetIds: [HARBOUR] });
       expect(viewed.isError).toBe(true);
       expect(JSON.stringify(viewed)).not.toContain('"tree"');
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 
   it('refuses a picture over what one message carries, with its size and the remedy, and never claims a downscale', async () => {
-    const fixture = await open(await pictureFolder('pic-big'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
+    await withPictureServer('pic-big', async (_fixture, client) => {
       const error = await rejection(client.readResource({ uri: assetUri(BIG) }));
       expect(error.code).toBe(-32600);
       expect(error.message).toContain('4.0 MiB (4194304 bytes)');
@@ -333,74 +316,62 @@ describe('caotang://asset/{id}', () => {
       expect(error.message).not.toMatch(/downscaled|was resized/u);
       // It is still listed, with its size, so the writer can see what it is and what to do about it.
       expect((await client.listResources()).resources.find((resource) => resource.uri === assetUri(BIG))?.size).toBe(4 * MIB);
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 
   it('validates the type from the bytes: a file that is not the type recorded is refused, and so is a file the folder lacks', async () => {
-    const fixture = await open(await pictureFolder('pic-mime'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
+    await withPictureServer('pic-mime', async (_fixture, client) => {
       const swapped = await rejection(client.readResource({ uri: assetUri(SWAPPED) }));
       expect(swapped.message).toContain('is not the image/png the project records');
       const absent = await rejection(client.readResource({ uri: assetUri(ABSENT) }));
       expect(absent.code).toBe(-32602);
       expect(absent.message).toContain("is not in the project's assets folder");
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 });
 
 describe('pictures.list', () => {
   it('lists every picture with its links and uses, and narrows by a target or a tag', async () => {
-    const fixture = await open(await pictureFolder('pic-tool-list'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
-      const all = asBody(await client.callTool({ name: PICTURES_LIST, arguments: {} }));
+    await withPictureServer('pic-tool-list', async (_fixture, client) => {
+      const all = asBody(await callTool(client, PICTURES_LIST, {}));
       expect(all.summary).toContain('The Lighthouse Keeper');
       expect(all.data.pictures).toHaveLength(8);
       expect(all.data.omitted).toBeNull();
       expect(all.data.pictures[0]).toMatchObject({ id: HARBOUR, caption: 'The harbour at dusk', links: [{ id: 'l_JETTY00001', target: { kind: 'node', nodeId: LANDING } }] });
       expect(JSON.stringify(all)).not.toMatch(/sha256|\.png/u);
 
-      const onLanding = asBody(await client.callTool({ name: PICTURES_LIST, arguments: { target: LANDING } }));
-      expect(onLanding.data.pictures.map((picture) => picture.id)).toEqual([HARBOUR]);
-      const onProject = asBody(await client.callTool({ name: PICTURES_LIST, arguments: { target: 'project' } }));
-      expect(onProject.data.pictures.map((picture) => picture.id)).toEqual([KESTREL]);
-      const tagged = asBody(await client.callTool({ name: PICTURES_LIST, arguments: { tag: 'BIRD' } }));
-      expect(tagged.data.pictures.map((picture) => picture.id)).toEqual([KESTREL]);
-      expect(tagged.summary).toContain('1 of 8 listed');
-    } finally {
-      await client.close();
-    }
+      // One row for each way a list narrows: a node target, the project target, and a tag.
+      const narrows: readonly { readonly args: Record<string, unknown>; readonly ids: readonly string[]; readonly summary?: string }[] = [
+        { args: { target: LANDING }, ids: [HARBOUR] },
+        { args: { target: 'project' }, ids: [KESTREL] },
+        { args: { tag: 'BIRD' }, ids: [KESTREL], summary: '1 of 8 listed' },
+      ];
+      for (const row of narrows) {
+        const narrowed = asBody(await callTool(client, PICTURES_LIST, row.args));
+        expect(narrowed.data.pictures.map((picture) => picture.id), JSON.stringify(row.args)).toEqual(row.ids);
+        if (row.summary !== undefined) expect(narrowed.summary).toContain(row.summary);
+      }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 
   it('refuses a target that is not a node and a parameter the tool does not have, as tool results', async () => {
-    const fixture = await open(await pictureFolder('pic-tool-bad'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
-      const target = await client.callTool({ name: PICTURES_LIST, arguments: { target: 'n_NOTHING001' } });
+    await withPictureServer('pic-tool-bad', async (_fixture, client) => {
+      const target = await callTool(client, PICTURES_LIST, { target: 'n_NOTHING001' });
       expect(target.isError).toBe(true);
       expect(JSON.stringify(target)).toContain('binder.read_tree');
-      expect((await client.callTool({ name: PICTURES_LIST, arguments: { colour: 'red' } })).isError).toBe(true);
-      expect((await client.callTool({ name: PICTURES_LIST, arguments: { tag: ' ' } })).isError).toBe(true);
-    } finally {
-      await client.close();
-    }
+      expect((await callTool(client, PICTURES_LIST, { colour: 'red' })).isError).toBe(true);
+      expect((await callTool(client, PICTURES_LIST, { tag: ' ' })).isError).toBe(true);
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 
   it('cuts a long answer at whole pictures and says how many were left out', async () => {
-    const fixture = await open(await pictureFolder('pic-tool-cap'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
+    await withPictureServer('pic-tool-cap', async (fixture, client) => {
       const assets = fixture.session.state.manifest.assets;
       if (assets === undefined) throw new Error('no records');
       for (let index = 0; index < 120; index += 1) {
         assets.push(record(`a_BULK${String(index).padStart(6, '0')}`, { width: 10, height: 10 }, 96, { caption: 'x'.repeat(500) }));
       }
-      const body = asBody(await client.callTool({ name: PICTURES_LIST, arguments: {} }));
+      const body = asBody(await callTool(client, PICTURES_LIST, {}));
       const left = body.data.omitted;
       expect(typeof left).toBe('number');
       expect(body.data.pictures.length + (left ?? 0)).toBe(128);
@@ -408,18 +379,14 @@ describe('pictures.list', () => {
       expect(JSON.stringify(body.data.pictures).length).toBeLessThan(8000 * 4 + 4000);
       expect(body.summary).toContain('were left out');
       expect(body.summary).toContain('narrow it with target or tag');
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 });
 
 describe('pictures.view', () => {
   it('sends the stored pictures as image blocks, with their text, in the order asked', async () => {
-    const fixture = await open(await pictureFolder('pic-view'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
-      const result = await client.callTool({ name: PICTURES_VIEW, arguments: { assetIds: [KESTREL, HARBOUR, KESTREL] } });
+    await withPictureServer('pic-view', async (_fixture, client) => {
+      const result = await callTool(client, PICTURES_VIEW, { assetIds: [KESTREL, HARBOUR, KESTREL] });
       expect(result.isError).not.toBe(true);
       const content = result.content as { type: string; data?: string; mimeType?: string; text?: string }[];
       expect(content.map((block) => block.type)).toEqual(['text', 'image', 'image']);
@@ -430,32 +397,24 @@ describe('pictures.view', () => {
       expect(body.data.pictures[1]).toMatchObject({ caption: 'The harbour at dusk', alt: 'Boats in a harbour', width: 640, height: 480 });
       expect(body.summary).toContain('sent as stored');
       expect(body.notes).toBeUndefined();
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 
   it('accepts maxPx and says it did not apply it, never claiming a resize', async () => {
-    const fixture = await open(await pictureFolder('pic-maxpx'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
-      const result = await client.callTool({ name: PICTURES_VIEW, arguments: { assetIds: [HARBOUR], maxPx: 256 } });
+    await withPictureServer('pic-maxpx', async (_fixture, client) => {
+      const result = await callTool(client, PICTURES_VIEW, { assetIds: [HARBOUR], maxPx: 256 });
       expect(result.isError).not.toBe(true);
       const notes = asBody(result).notes ?? [];
       expect(notes.join(' ')).toContain('maxPx 256 was not applied');
       expect(JSON.stringify(asBody(result))).not.toMatch(/downscaled|resized to/u);
-      const bad = await client.callTool({ name: PICTURES_VIEW, arguments: { assetIds: [HARBOUR], maxPx: 0 } });
+      const bad = await callTool(client, PICTURES_VIEW, { assetIds: [HARBOUR], maxPx: 0 });
       expect(bad.isError).toBe(true);
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 
   it('refuses a picture whose long edge is over the limit before sending any, naming its size and the remedy', async () => {
-    const fixture = await open(await pictureFolder('pic-edge-view'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
-      const result = await client.callTool({ name: PICTURES_VIEW, arguments: { assetIds: [HARBOUR, MAP] } });
+    await withPictureServer('pic-edge-view', async (_fixture, client) => {
+      const result = await callTool(client, PICTURES_VIEW, { assetIds: [HARBOUR, MAP] });
       expect(result.isError).toBe(true);
       expect((result.content as { type: string }[]).map((block) => block.type)).toEqual(['text']);
       const text = JSON.stringify(result);
@@ -464,68 +423,56 @@ describe('pictures.view', () => {
       expect(text).toContain('Caotang app');
       expect(text).toContain('limit-exceeded');
       expect(text).not.toMatch(/downscaled|was resized/u);
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 
   it('refuses a picture over the byte limit, and pictures that fit one at a time but not together', async () => {
-    const fixture = await open(await pictureFolder('pic-bytes-view'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
-      const big = await client.callTool({ name: PICTURES_VIEW, arguments: { assetIds: [BIG] } });
+    await withPictureServer('pic-bytes-view', async (_fixture, client) => {
+      const big = await callTool(client, PICTURES_VIEW, { assetIds: [BIG] });
       expect(big.isError).toBe(true);
       expect(JSON.stringify(big)).toContain('4.0 MiB (4194304 bytes)');
       expect(JSON.stringify(big)).toContain('cannot shrink a picture');
-      const alone = await client.callTool({ name: PICTURES_VIEW, arguments: { assetIds: [HALF_ONE] } });
+      const alone = await callTool(client, PICTURES_VIEW, { assetIds: [HALF_ONE] });
       expect(alone.isError).not.toBe(true);
-      const together = await client.callTool({ name: PICTURES_VIEW, arguments: { assetIds: [HALF_ONE, HALF_TWO] } });
+      const together = await callTool(client, PICTURES_VIEW, { assetIds: [HALF_ONE, HALF_TWO] });
       expect(together.isError).toBe(true);
       expect((together.content as { type: string }[]).every((block) => block.type === 'text')).toBe(true);
       expect(JSON.stringify(together)).toContain('so none was sent');
-    } finally {
-      await client.close();
-    }
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 
-  it('refuses an unknown id, a file that is not the type recorded, a missing file, too many ids and a stray parameter', async () => {
-    const fixture = await open(await pictureFolder('pic-view-bad'), false);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
-      const call = async (args: Record<string, unknown>) => JSON.stringify(await client.callTool({ name: PICTURES_VIEW, arguments: args }));
-      expect(await call({ assetIds: [UNKNOWN] })).toContain('not-found');
-      expect(await call({ assetIds: ['../caotang.json'] })).toContain('invalid-params');
-      expect(await call({ assetIds: [SWAPPED] })).toContain('is not the image/png');
-      expect(await call({ assetIds: [ABSENT] })).toContain('not in the project');
-      expect(await call({ assetIds: [HARBOUR, KESTREL, MAP, BIG, SWAPPED] })).toContain('at most 4');
-      expect(await call({ assetIds: [] })).toContain('one to four');
-      expect(await call({})).toContain('one to four');
-      expect(await call({ assetIds: [HARBOUR], colour: 'red' })).toContain('is not a parameter');
-    } finally {
-      await client.close();
-    }
+  it.each([
+    { name: 'an unknown id', args: { assetIds: [UNKNOWN] }, says: 'not-found' },
+    { name: 'a path as an id', args: { assetIds: ['../caotang.json'] }, says: 'invalid-params' },
+    { name: 'a file that is not the type recorded', args: { assetIds: [SWAPPED] }, says: 'is not the image/png' },
+    { name: 'a missing file', args: { assetIds: [ABSENT] }, says: 'not in the project' },
+    { name: 'more than four ids', args: { assetIds: [HARBOUR, KESTREL, MAP, BIG, SWAPPED] }, says: 'at most 4' },
+    { name: 'an empty list', args: { assetIds: [] }, says: 'one to four' },
+    { name: 'no ids at all', args: {}, says: 'one to four' },
+    { name: 'a stray parameter', args: { assetIds: [HARBOUR], colour: 'red' }, says: 'is not a parameter' },
+  ])('pictures.view refuses $name', async ({ args, says }) => {
+    await withPictureServer('pic-view-bad', async (_fixture, client) => {
+      const result = await callTool(client, PICTURES_VIEW, args);
+      expect(JSON.stringify(result)).toContain(says);
+    });
   }, SERVER_FIXTURE_TIMEOUT);
 });
 
 describe('a picture read writes nothing', () => {
   it.each([false, true])('leaves every byte of the folder as it was, with allowWrites %s', async (allowWrites) => {
-    const fixture = await open(await pictureFolder('pic-nowrite'), allowWrites);
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
+    await withPictureServer('pic-nowrite', async (fixture, client) => {
       const before = folderBytes(fixture.root);
       const logged = fixture.session.harness.log.length;
-      await client.callTool({ name: PICTURES_LIST, arguments: {} });
-      await client.callTool({ name: PICTURES_VIEW, arguments: { assetIds: [HARBOUR] } });
-      await client.callTool({ name: PICTURES_VIEW, arguments: { assetIds: [BIG] } });
+      await callTool(client, PICTURES_LIST, {});
+      await callTool(client, PICTURES_VIEW, { assetIds: [HARBOUR] });
+      await callTool(client, PICTURES_VIEW, { assetIds: [BIG] });
       await jsonOf(client, ASSETS_URI);
       await contentsOf(client, assetUri(HARBOUR));
       await rejection(client.readResource({ uri: assetUri(BIG) }));
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(folderBytes(fixture.root)).toEqual(before);
       expect(fixture.session.harness.log.length).toBe(logged);
-    } finally {
-      await client.close();
-    }
+    }, allowWrites);
   }, SERVER_FIXTURE_TIMEOUT);
 });
 
@@ -564,7 +511,7 @@ describe('what a log row changes for the pictures', () => {
       };
 
       // A real write the server accepts touches the registry's resource, because links follow the tree and the bodies.
-      const renamed = await client.callTool({ name: 'binder.restructure', arguments: { ops: [{ action: 'rename', node: LANDING, title: 'The Arrival' }] } });
+      const renamed = await callTool(client, 'binder.restructure', { ops: [{ action: 'rename', node: LANDING, title: 'The Arrival' }] });
       expect(renamed.isError).not.toBe(true);
       await waitFor(ASSETS_URI);
       updated.length = 0;
@@ -578,7 +525,7 @@ describe('what a log row changes for the pictures', () => {
       await waitFor(ASSETS_URI);
       await waitFor(assetUri(HARBOUR));
       expect((await jsonOf(client, ASSETS_URI)).pictures[0]).toMatchObject({ caption: 'The harbour at dawn' });
-      const called = asBody(await client.callTool({ name: PICTURES_LIST, arguments: { tag: 'dusk' } }));
+      const called = asBody(await callTool(client, PICTURES_LIST, { tag: 'dusk' }));
       expect(called.data.pictures[0]).toMatchObject({ caption: 'The harbour at dawn' });
 
       // A picture added to the registry is read at once, and the list is announced as changed.
@@ -622,7 +569,7 @@ describe('over stdio', () => {
       expect(blob).toMatchObject({ mimeType: 'image/png' });
       expect('blob' in blob && blob.blob).toBe(base64Of(FILES[`${HARBOUR}.png`] ?? new Uint8Array()));
       expect((await rejection(host.client.readResource({ uri: assetUri(BIG) }))).message).toContain('cannot shrink a picture');
-      const viewed = await host.client.callTool({ name: PICTURES_VIEW, arguments: { assetIds: [HARBOUR] } });
+      const viewed = await callTool(host.client, PICTURES_VIEW, { assetIds: [HARBOUR] });
       expect((viewed.content as { type: string }[]).map((block) => block.type)).toEqual(['text', 'image']);
     } finally {
       await host.close();

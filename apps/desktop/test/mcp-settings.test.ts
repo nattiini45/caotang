@@ -1,9 +1,9 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createMockWire, EMPTY_MCP_SETTINGS, type McpSettings } from '@caotang/mcp-client';
 import { McpApp, type McpKeyPort, type McpSettingsPort } from '../src/app/mcp.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
+import { setupEnglish } from './support/i18n.js';
 
-beforeEach(activateEnglish);
+setupEnglish();
 
 function fixture(close?: () => Promise<void>) {
   let value = EMPTY_MCP_SETTINGS;
@@ -38,6 +38,14 @@ async function add(app: McpApp, token?: string) {
   const outcome = await app.addServer({ name: 'Shelf', url: 'https://shelf.example/mcp', ...(token === undefined ? {} : { token }) });
   if (!outcome.ok) throw new Error(outcome.message);
   return outcome.server;
+}
+
+/** A server added and connected with the master switch on. */
+async function connected(app: McpApp) {
+  const server = await add(app);
+  await app.client.setMasterEnabled(true);
+  await app.connect(server.key);
+  return server;
 }
 
 it('asks the settings store to publish its slice only after saving', async () => {
@@ -189,9 +197,7 @@ it('never deletes a named credential when removing or changing its server is ref
 
 it('returns review, trust, selection and master-switch save refusals without granting unsaved permissions', async () => {
   const { app, save } = fixture();
-  const server = await add(app);
-  await app.client.setMasterEnabled(true);
-  await app.connect(server.key);
+  const server = await connected(app);
   const review = app.client.review(server.key)!;
   save.mockResolvedValueOnce('Review was not saved.');
   expect(await app.client.approveReview(server.key, review.fingerprint)).toEqual({ ok: false, error: 'Review was not saved.' });
@@ -210,9 +216,7 @@ it('returns review, trust, selection and master-switch save refusals without gra
 
 it.each([null, 'Approval storage refused.'])('serializes a disconnect with its pending review save: %s', async (refusal) => {
   const { app, save, settings, writes } = fixture();
-  const server = await add(app);
-  await app.client.setMasterEnabled(true);
-  await app.connect(server.key);
+  const server = await connected(app);
   let finish!: (refusal: string | null) => void;
   save.mockResolvedValue('Rollback storage refused.');
   save.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
@@ -242,9 +246,7 @@ it.each([
     prompts: [{ name: 'recap', description: 'Original prompt.' }],
     respond: () => ({ content: [] }),
   }));
-  const server = await add(app);
-  await app.client.setMasterEnabled(true);
-  await app.connect(server.key);
+  const server = await connected(app);
   const review = app.client.review(server.key)!;
   let finish!: (refusal: string | null) => void;
   save.mockResolvedValue('Rollback storage refused.');
@@ -279,9 +281,7 @@ it.each([
 
 it('keeps the live connection when a disruptive settings change is refused', async () => {
   const { app, save } = fixture();
-  const server = await add(app);
-  await app.client.setMasterEnabled(true);
-  await app.connect(server.key);
+  const server = await connected(app);
   await app.client.approveReview(server.key, app.client.review(server.key)!.fingerprint);
   const before = app.client.settings();
   save.mockResolvedValue('Settings storage is full.');
@@ -298,9 +298,7 @@ it.each(['master-off', 'remove', 'disable'])('publishes the committed %s before 
   const gate = new Promise<void>((resolve) => { finishClose = resolve; });
   const close = vi.fn(() => gate);
   const { app, wire, settings } = fixture(close);
-  const server = await add(app);
-  await app.client.setMasterEnabled(true);
-  await app.connect(server.key);
+  const server = await connected(app);
   const changed = action === 'master-off'
     ? app.client.setMasterEnabled(false)
     : action === 'remove'

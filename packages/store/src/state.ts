@@ -14,16 +14,15 @@
  * produce a diff.
  */
 
-import { FIXED_ROOT_IDS, type Manifest, type NodeType, type TreeNode } from './manifest.js';
-import type { CoherenceState } from './coherence-state.js';
-import { newId } from '@caotang/ids';
-import { RENORMALIZE_THRESHOLD as BUS_RENORMALIZE_THRESHOLD, renormalizeTreeSiblings, siblingOrderInTree } from '@caotang/bus';
-import { nextSiblingOrder } from './create.js';
-import { countBody, WORD_RULE_VERSION, wordRuleInUse } from './word-count.js';
-import { isBodyType } from './paths.js';
+import { isRecord, newId } from '@caotang/ids';
+import { siblingOrderInTree } from '@caotang/bus';
 import type { SkillFile } from '@caotang/skills';
 import type { SourcesFileData } from '@caotang/sources';
-
+import type { Manifest, NodeType, TreeNode } from './manifest.js';
+import type { CoherenceState } from './coherence-state.js';
+import { emptyDerived, isFixedRoot, nextSiblingOrder } from './create.js';
+import { countBody, WORD_RULE_VERSION, wordRuleInUse } from './word-count.js';
+import { isBodyType } from './paths.js';
 import { refuseReferenceToRemoval } from './asset-removals.js';
 import { cloneAgentFiles, emptyAgentFiles, type AgentFiles } from './agent-files.js';
 
@@ -132,8 +131,6 @@ export interface ProjectState {
   sources?: SourcesFileData;
 }
 
-export type { CoherenceState, CoherenceFindingState } from './coherence-state.js';
-
 /**
  * The one constructor every project state goes through.
  *
@@ -153,14 +150,8 @@ export type { CoherenceState, CoherenceFindingState } from './coherence-state.js
  * that counted an empty `documents` map would produce a count map that is empty
  * for a different reason than the one it is checking.
  */
-export function createProjectState(manifest: Manifest, options: CreateStateOptions = {}): ProjectState {
-  if (!isDerived(manifest.derived)) {
-    manifest.derived = {
-      wordCounts: {},
-      computedAt: isoNow(options.now),
-      ...(wordRuleInUse() === WORD_RULE_VERSION ? { ruleVersion: WORD_RULE_VERSION } : {}),
-    };
-  }
+export function createProjectState(manifest: Manifest, options: { readonly now?: Date } = {}): ProjectState {
+  if (!isDerived(manifest.derived)) manifest.derived = emptyDerived(isoNow(options.now));
   return {
     manifest,
     documents: new Map(),
@@ -174,11 +165,6 @@ export function createProjectState(manifest: Manifest, options: CreateStateOptio
     agentFiles: emptyAgentFiles(),
     removedAgentFiles: new Set(),
   };
-}
-
-export interface CreateStateOptions {
-  /** Only used to stamp a `derived` block this call has to invent. */
-  readonly now?: Date;
 }
 
 /**
@@ -204,12 +190,11 @@ export function cloneProjectState(state: ProjectState): ProjectState {
 }
 
 function isDerived(value: unknown): value is Manifest['derived'] {
-  if (typeof value !== 'object' || value === null) return false;
-  const candidate = value as Record<string, unknown>;
   return (
-    typeof candidate.computedAt === 'string' &&
-    typeof candidate.wordCounts === 'object' &&
-    candidate.wordCounts !== null
+    isRecord(value) &&
+    typeof value.computedAt === 'string' &&
+    typeof value.wordCounts === 'object' &&
+    value.wordCounts !== null
   );
 }
 
@@ -259,21 +244,8 @@ export function rebuildDerived(state: ProjectState, options: { now?: Date } = {}
  * with no previous value is not a *re*-computation of anything, and §2's
  * `computedAt` says when the block was last rebuilt.
  */
-export function putBodyCount(state: ProjectState, id: string, body: string): void {
+function putBodyCount(state: ProjectState, id: string, body: string): void {
   state.manifest.derived.wordCounts[id] = countBody(body).words;
-}
-
-/**
- * Record one document's §9 count and stamp the recompute.
- *
- * `setBody` is the caller — §9's "per revision". The stamp moves with the count
- * because a count recomputed at revision *n* beside a `computedAt` naming
- * revision *n-1* is the corpus's standing "field reporting a different number
- * from the one it counted".
- */
-export function recordBodyCount(state: ProjectState, id: string, body: string, now?: Date): void {
-  putBodyCount(state, id, body);
-  state.manifest.derived.computedAt = isoNow(now);
 }
 
 export function nodeById(state: ProjectState, id: string): TreeNode | undefined {
@@ -339,7 +311,8 @@ export function setBody(
   record.body = body;
   record.revision = getRevisionFloor(state, id) + 1;
   (state.revisionFloors ??= new Map()).set(id, record.revision);
-  recordBodyCount(state, id, body, options.now);
+  putBodyCount(state, id, body);
+  state.manifest.derived.computedAt = isoNow(options.now);
 }
 
 export interface AddDocumentOptions {
@@ -360,21 +333,26 @@ export interface AddDocumentOptions {
   id?: string;
 }
 
-/**
- * Add a document node plus its record. Order is gap-encoded at
- * `maxSiblingOrder + 10` (§2), so inserting a scene between two others does not
- * renumber the siblings around it.
- */
-export function addDocument(state: ProjectState, options: AddDocumentOptions): TreeNode {
+/** Options for a node that holds no body: a folder (the default type), or a shot card (storyboard.md §2.1). */
+export interface AddNodeOptions {
+  parentId: string;
+  title: string;
+  type?: NodeType;
+  kind?: string;
+  now?: Date;
+  id?: string;
+}
+
+/** A new node at `maxSiblingOrder + 10` (§2's gap encoding), under a fresh or a free given id. */
+function newNode(state: ProjectState, options: AddDocumentOptions, type: NodeType): TreeNode {
   const taken = new Set(state.manifest.tree.map((n) => n.id));
   const id = options.id ?? newId('n', { taken });
   if (taken.has(id)) throw new Error(`node id "${id}" is already in use`);
-
-  const created = options.now?.toISOString() ?? new Date().toISOString();
-  const node: TreeNode = {
+  const created = isoNow(options.now);
+  return {
     id,
     parentId: options.parentId,
-    type: options.type ?? 'document',
+    type,
     title: options.title,
     order: nextSiblingOrder(state.manifest.tree, options.parentId),
     status: options.status ?? null,
@@ -386,7 +364,16 @@ export function addDocument(state: ProjectState, options: AddDocumentOptions): T
     createdAt: created,
     updatedAt: created,
   };
+}
 
+/**
+ * Add a document node plus its record. Order is gap-encoded at
+ * `maxSiblingOrder + 10` (§2), so inserting a scene between two others does not
+ * renumber the siblings around it.
+ */
+export function addDocument(state: ProjectState, options: AddDocumentOptions): TreeNode {
+  const node = newNode(state, options, options.type ?? 'document');
+  const { id } = node;
   const body = options.body ?? '';
   // Checked before the node is added, so a refused document leaves nothing behind (asset-removals.ts).
   refuseReferenceToRemoval(state, '', body);
@@ -399,7 +386,6 @@ export function addDocument(state: ProjectState, options: AddDocumentOptions): T
   // document is missing from the map until its first keystroke, and the loader's
   // rebuild would add it on the next open, so the two producers of one field
   // would disagree about a document that never moved.
-  //
   // **No stamp, and that is measured rather than tidiness.** `binder.create` is
   // the only production caller and its undo is an *inverse*, not a compensation:
   // `exit-gate.test.ts`'s §5.1 "snapshotOf(state) === before" was measured red
@@ -413,51 +399,19 @@ export function addDocument(state: ProjectState, options: AddDocumentOptions): T
   return node;
 }
 
-/** Options for a node that holds no body: a folder, or a shot card (storyboard.md §2.1). */
-export interface AddNodeOptions {
-  parentId: string;
-  title: string;
-  /** Defaults to a `folder`. A `shot` is the other type this builds, and it has no body record. */
-  type?: NodeType;
-  kind?: string;
-  now?: Date;
-  id?: string;
-}
-
 /**
  * Add a node that holds no body: a folder, or a shot. Neither has a file in `docs/` (storyboard.md §2.1: a shot's
  * content is its metadata and its image), so neither gets a record, and a save writes it as structure only.
  */
 export function addNode(state: ProjectState, options: AddNodeOptions): TreeNode {
-  const taken = new Set(state.manifest.tree.map((n) => n.id));
-  const id = options.id ?? newId('n', { taken });
-  if (taken.has(id)) throw new Error(`node id "${id}" is already in use`);
-
-  const created = options.now?.toISOString() ?? new Date().toISOString();
-  const node: TreeNode = {
-    id,
-    parentId: options.parentId,
-    type: options.type ?? 'folder',
-    ...(options.kind === undefined ? {} : { kind: options.kind }),
-    title: options.title,
-    order: nextSiblingOrder(state.manifest.tree, options.parentId),
-    status: null,
-    label: null,
-    keywords: [],
-    synopsis: '',
-    notes: '',
-    createdAt: created,
-    updatedAt: created,
-  };
+  const { parentId, title, kind, now, id } = options;
+  const node = newNode(state, { parentId, title, kind, now, id }, options.type ?? 'folder');
   state.manifest.tree.push(node);
   return node;
 }
 
 /** Add a folder node (structure only — folders have no file in `docs/`). */
-export function addFolder(
-  state: ProjectState,
-  options: { parentId: string; title: string; now?: Date; id?: string },
-): TreeNode {
+export function addFolder(state: ProjectState, options: Omit<AddNodeOptions, 'type' | 'kind'>): TreeNode {
   return addNode(state, { ...options, type: 'folder' });
 }
 
@@ -507,9 +461,7 @@ export interface RemovedNode {
  * validated is a rule that a second caller does not have.
  */
 export function removeNode(state: ProjectState, id: string): RemovedNode[] {
-  if ((FIXED_ROOT_IDS as readonly string[]).includes(id)) {
-    throw new Error(`"${id}" is a fixed root and cannot be deleted`);
-  }
+  if (isFixedRoot(id)) throw new Error(`"${id}" is a fixed root and cannot be deleted`);
   if (!nodeById(state, id)) throw new Error(`no node "${id}"`);
 
   const doomed = new Set<string>([id]);
@@ -527,22 +479,14 @@ export function removeNode(state: ProjectState, id: string): RemovedNode[] {
 
   const removed: RemovedNode[] = [];
   const kept: TreeNode[] = [];
-  for (let index = 0; index < tree.length; index += 1) {
-    const node = tree[index];
-    if (node === undefined) continue;
-    if (!doomed.has(node.id)) {
-      kept.push(node);
-      continue;
-    }
-    removed.push({
-      node,
-      index,
-      record: isBodyType(node.type) ? state.documents.get(node.id) : undefined,
-    });
-  }
+  tree.forEach((node, index) => {
+    if (!doomed.has(node.id)) kept.push(node);
+    else removed.push({ node, index, record: isBodyType(node.type) ? state.documents.get(node.id) : undefined });
+  });
 
   for (const entry of removed) {
     if (entry.record !== undefined) removeDocument(state, entry.node.id);
+    // An id the tree no longer holds keeps no count, or the undo of a create could not restore the manifest exactly.
     // The count goes with the record it describes — see the header on why this
     // clause reversed the decision the header used to record.
     delete state.manifest.derived.wordCounts[entry.node.id];
@@ -565,32 +509,12 @@ export function moveNode(
   if (!node) throw new Error(`no node "${id}"`);
   if (node.id === 'root') throw new Error('the root cannot be moved');
   node.parentId = target.parentId;
-  if (target.order !== undefined) node.order = target.order;
-  else node.order = nextSiblingOrder(state.manifest.tree, target.parentId);
+  node.order = target.order ?? nextSiblingOrder(state.manifest.tree, target.parentId);
 }
 
 /**
- * Compact a sibling set back to 10, 20, 30 … — the §2 renormalization, applied
- * explicitly rather than as a side effect of a move.
- */
-export function renormalizeSiblings(state: ProjectState, parentId: string | null): void {
-  renormalizeTreeSiblings(state.manifest.tree, parentId);
-}
-
-/**
- * project-format §2: *"Renormalize … only when a sibling exceeds order `1_000_000`"*.
- * The algorithm lives in the bus (`siblingOrderInTree`), where the timeline batch's projection reads it too, so a projected move and a real one cannot disagree.
- */
-export const RENORMALIZE_THRESHOLD = BUS_RENORMALIZE_THRESHOLD;
-
-/**
- * A node's position among its siblings — the value `binder.move`'s `index` is in.
- *
- * §9's `index` is a **position**, and this is what makes that safe: orders are
- * gap-encoded and deliberately *not* renumbered by a move, so no arithmetic on
- * `order` is stable across moves, while a position is. The inverse of a move is a
- * move, and it can only carry a position — this is the function that produces
- * the one the inverse needs.
+ * A node's position among its siblings — the value `binder.move`'s `index` is in. Orders are gap-encoded and not
+ * renumbered by a move, so a position, not an order, is what an inverse move can carry.
  */
 export function siblingIndex(state: ProjectState, parentId: string | null, id: string): number {
   return state.manifest.tree
@@ -599,6 +523,10 @@ export function siblingIndex(state: ProjectState, parentId: string | null, id: s
     .findIndex((n) => n.id === id);
 }
 
+/**
+ * The `order` that puts a node at `index` among `parentId`'s children, with `movingId` left out of the sibling set — §2's
+ * gap encoding (`siblingOrderInTree` in the bus, which the timeline batch's projection shares).
+ */
 /**
  * The `order` that puts a node at `index` among `parentId`'s children —
  * project-format §2's gap-encoding, all three of its clauses.

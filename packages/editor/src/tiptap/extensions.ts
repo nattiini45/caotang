@@ -80,6 +80,7 @@
 import { Extension } from '@tiptap/core';
 import type { Extensions } from '@tiptap/core';
 import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
+import type { PluginSpec } from '@tiptap/pm/state';
 import Blockquote from '@tiptap/extension-blockquote';
 import Bold from '@tiptap/extension-bold';
 import BulletList from '@tiptap/extension-bullet-list';
@@ -109,53 +110,51 @@ import { slashMenu } from './slash-menu.js';
 import { FootnoteBehaviour, footnoteNodes } from './footnotes.js';
 import type { FootnoteOrphan } from './footnotes.js';
 
+/** The meta an accept of review marks carries, so the update it causes is not mistaken for the writer's edit (§15). */
+export const REVIEW_ACCEPT = 'caotangReviewAccept';
+
 /** The marks a container may carry on its children when the review layer is on (editor-engine §15, the library's README). */
 const REVIEW_BLOCK_MARKS = 'insertion modification deletion';
 
 /** §3.1's list item name. Tiptap's list extensions look it up by option, not by name. */
 const LIST_ITEM = 'list_item';
 
+/** An attribute the document carries for the save path (source provenance) that is never rendered nor read from HTML. */
+const HIDDEN = { default: undefined, rendered: false, parseHTML: () => undefined };
+
 export { isAppLocalSource } from './local-source.js';
+
+type PluginProps = NonNullable<PluginSpec<unknown>['props']>;
+
+/** A plugin that adds only props, keyed by `name`. */
+const propsPlugin = (name: string, props: PluginProps): Plugin => new Plugin({ key: new PluginKey(name), props });
+
+/** An extension that adds nothing but that plugin. */
+const propsExtension = (name: string, props: PluginProps): Extension =>
+  Extension.create({ name, addProseMirrorPlugins: () => [propsPlugin(name, props)] });
 
 /**
  * §10's paste policy (§10 names it as a v0.1 scope item). The transform runs on the HTML
  * before ProseMirror parses it, so no block or image the clipboard carries reaches the
  * schema. Only the focus document pastes, so the ghost does not carry it.
  */
-const CaotangPaste = Extension.create({
-  name: 'caotangPaste',
-  addProseMirrorPlugins() {
-    return [
-      new Plugin({
-        key: new PluginKey('caotangPaste'),
-        props: { transformPastedHTML: plainPasteHtml },
-      }),
-    ];
-  },
-});
+const CaotangPaste = propsExtension('caotangPaste', { transformPastedHTML: plainPasteHtml });
 
-const DocumentBoundaryKeys = Extension.create({
-  name: 'caotangDocumentBoundaryKeys',
-  addProseMirrorPlugins() {
-    return [new Plugin({
-      key: new PluginKey('caotangDocumentBoundaryKeys'),
-      props: {
-        handleKeyDown(view, event) {
-          if (event.isComposing || view.composing || !event.ctrlKey || event.metaKey || event.altKey) return false;
-          if (event.key !== 'Home' && event.key !== 'End') return false;
-          const { state } = view;
-          const boundary = event.key === 'Home' ? Selection.atStart(state.doc) : Selection.atEnd(state.doc);
-          const selection = event.shiftKey ? TextSelection.between(state.selection.$anchor, boundary.$head) : boundary;
-          const moved = !selection.eq(state.selection);
-          view.dispatch(state.tr.setSelection(selection).scrollIntoView());
-          // A transaction that leaves the model's selection where it was writes nothing to the DOM, and the DOM caret can
-          // still be where a native click put it while the library has not read that click yet. The handler has taken the
-          // command over, so it puts the DOM caret at the boundary itself rather than leaving the writer's key undone (#665).
-          if (!moved) view.focus();
-          return true;
-        },
-      },
-    })];
+/** Ctrl+Home and Ctrl+End (with Shift, extending the selection) go to the document's ends. */
+const DocumentBoundaryKeys = propsExtension('caotangDocumentBoundaryKeys', {
+  handleKeyDown(view, event) {
+    if (event.isComposing || view.composing || !event.ctrlKey || event.metaKey || event.altKey) return false;
+    if (event.key !== 'Home' && event.key !== 'End') return false;
+    const { state } = view;
+    const boundary = event.key === 'Home' ? Selection.atStart(state.doc) : Selection.atEnd(state.doc);
+    const selection = event.shiftKey ? TextSelection.between(state.selection.$anchor, boundary.$head) : boundary;
+    const moved = !selection.eq(state.selection);
+    view.dispatch(state.tr.setSelection(selection).scrollIntoView());
+    // A transaction that leaves the model's selection where it was writes nothing to the DOM, and the DOM caret can
+    // still be where a native click put it while the library has not read that click yet. The handler has taken the
+    // command over, so it puts the DOM caret at the boundary itself rather than leaving the writer's key undone (#665).
+    if (!moved) view.focus();
+    return true;
   },
 });
 
@@ -171,17 +170,14 @@ const CaotangPictures = (controller: PictureController, labels: EditorLabels): E
         ...controller.plugins(),
         aloneImages(),
         slashMenu(controller, labels),
-        new Plugin({
-          key: new PluginKey('caotangPictureKeys'),
-          props: {
-            handleKeyDown(view, event) {
-              const { selection } = view.state;
-              if (event.key !== 'Enter' || !('node' in selection)) return false;
-              const picked = (selection as { node: { type: { name: string } } }).node;
-              if (picked.type.name !== 'image') return false;
-              view.nodeDOM(selection.from)?.dispatchEvent(new Event(EDIT_PICTURE_EVENT));
-              return true;
-            },
+        propsPlugin('caotangPictureKeys', {
+          handleKeyDown(view, event) {
+            const { selection } = view.state;
+            if (event.key !== 'Enter' || !('node' in selection)) return false;
+            const picked = (selection as { node: { type: { name: string } } }).node;
+            if (picked.type.name !== 'image') return false;
+            view.nodeDOM(selection.from)?.dispatchEvent(new Event(EDIT_PICTURE_EVENT));
+            return true;
           },
         }),
       ];
@@ -244,7 +240,7 @@ export const caotangExtensions = (options: CaotangExtensionOptions = {}): Extens
       content: 'block+ footnote_definition*',
       ...blockMarks,
       addAttributes() {
-        return { provenance: { default: undefined, rendered: false, parseHTML: () => undefined } };
+        return { provenance: HIDDEN };
       },
     }),
     Paragraph,
@@ -273,7 +269,7 @@ export const caotangExtensions = (options: CaotangExtensionOptions = {}): Extens
       priority: 50,
       inclusive: false,
       addAttributes() {
-        return { href: { isRequired: true }, title: { default: null }, prov: { default: undefined, rendered: false, parseHTML: () => undefined } };
+        return { href: { isRequired: true }, title: { default: null }, prov: HIDDEN };
       },
     }).configure({ openOnClick: false, autolink: false, linkOnPaste: false }),
     Image.extend({
@@ -282,7 +278,7 @@ export const caotangExtensions = (options: CaotangExtensionOptions = {}): Extens
           src: { isRequired: true },
           alt: { default: null },
           title: { default: null },
-          prov: { default: undefined, rendered: false, parseHTML: () => undefined },
+          prov: HIDDEN,
         };
       },
       // With a picture port the view resolves the bytes, so a picture the project holds shows and one it does not has a placeholder.

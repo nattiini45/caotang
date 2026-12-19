@@ -10,38 +10,16 @@
 
 import { SKILL_FILE, SKILL_LIMITS, isSkillJunk, isSkillName, skillFilesProblem, skillPathProblem, textOfBytes, type SkillFile } from '@caotang/skills';
 
-import { ArtifactNotFoundError, joinPath, type ArtifactFs } from './artifact-fs.js';
+import type { ArtifactFs } from './artifact-fs.js';
+import { listTree, notTakenNotice, removeFiles, writeFolderFiles, type FolderNotice, type FolderWrite } from './folder-files.js';
 import { SKILLS_DIR, skillFilePath } from './paths.js';
 
 /** How deep a skill folder is read. Real skills are two levels (`references/x.md`); more is a folder that is not a skill. */
 const MAX_DEPTH = 8;
 
-export interface SkillsNotice {
-  /** The skill folder's project path. */
-  readonly path: string;
-  readonly message: string;
-  readonly say: string;
-}
-
-export interface ReadSkills {
-  readonly skills: Map<string, SkillFile[]>;
-  readonly notices: SkillsNotice[];
-}
-
-/** Every file under `dir`, as paths relative to `base`, skipping what an operating system leaves behind. Stops past `limit` files. */
-async function listTree(fs: ArtifactFs, base: string, dir: string, depth: number, out: string[], limit: number): Promise<boolean> {
-  const here = dir === '' ? base : joinPath(base, dir);
-  for (const name of (await fs.listFiles(here)).sort()) {
-    if (isSkillJunk(name)) continue;
-    out.push(dir === '' ? name : `${dir}/${name}`);
-    if (out.length > limit) return false;
-  }
-  if (depth >= MAX_DEPTH) return true;
-  for (const name of (await fs.listDirs(here)).sort()) {
-    const next = dir === '' ? name : `${dir}/${name}`;
-    if (!(await listTree(fs, base, next, depth + 1, out, limit))) return false;
-  }
-  return true;
+/** Every file of one skill folder, skipping what an operating system leaves behind. Stops past `limit` files. */
+function listSkill(fs: ArtifactFs, folder: string, limit: number) {
+  return listTree(fs, `${SKILLS_DIR}/${folder}`, { limit, maxDepth: MAX_DEPTH, skip: isSkillJunk });
 }
 
 /**
@@ -53,9 +31,8 @@ export async function listSkillFilePaths(fs: ArtifactFs): Promise<string[]> {
   const out: string[] = [];
   for (const folder of await fs.listDirs(SKILLS_DIR)) {
     if (!isSkillName(folder)) continue;
-    const paths: string[] = [];
     // Past the cap the rest is not listed: the load did not take the folder, and no save writes into it.
-    await listTree(fs, `${SKILLS_DIR}/${folder}`, '', 0, paths, SKILL_LIMITS.maxFilesPerSkill);
+    const { paths } = await listSkill(fs, folder, SKILL_LIMITS.maxFilesPerSkill);
     for (const path of paths) out.push(skillFilePath(folder, path));
   }
   return out;
@@ -73,10 +50,8 @@ export function isSkillFilePath(path: string): boolean {
 
 /** Reads one skill folder's files, or says why it is not taken. */
 async function readFolder(fs: ArtifactFs, folder: string): Promise<{ files: SkillFile[] } | { problem: string } | undefined> {
-  const base = `${SKILLS_DIR}/${folder}`;
-  const paths: string[] = [];
   // A folder with one file over the file cap is read to its end, so the problem names the right file.
-  const complete = await listTree(fs, base, '', 0, paths, SKILL_LIMITS.maxFilesPerSkill + 1);
+  const { paths, complete } = await listSkill(fs, folder, SKILL_LIMITS.maxFilesPerSkill + 1);
   if (!paths.includes(SKILL_FILE)) return undefined;
   if (!complete) return { problem: `the skill “${folder}” has more than ${SKILL_LIMITS.maxFilesPerSkill} files, and a skill may have at most ${SKILL_LIMITS.maxFilesPerSkill}.` };
   const files: SkillFile[] = [];
@@ -99,9 +74,9 @@ async function readFolder(fs: ArtifactFs, folder: string): Promise<{ files: Skil
  * taken; a folder with no `SKILL.md` is not a skill and is ignored; a name that is not a skill name is left alone, since a skill by
  * that name could never be offered.
  */
-export async function readSkills(fs: ArtifactFs): Promise<ReadSkills> {
+export async function readSkills(fs: ArtifactFs): Promise<{ readonly skills: Map<string, SkillFile[]>; readonly notices: FolderNotice[] }> {
   const skills = new Map<string, SkillFile[]>();
-  const notices: SkillsNotice[] = [];
+  const notices: FolderNotice[] = [];
   if (!(await fs.exists(SKILLS_DIR))) return { skills, notices };
   const folders = (await fs.listDirs(SKILLS_DIR)).sort();
   for (const folder of folders) {
@@ -117,51 +92,15 @@ export async function readSkills(fs: ArtifactFs): Promise<ReadSkills> {
     }
     const read = await readFolder(fs, folder);
     if (read === undefined) continue;
-    if ('problem' in read) {
-      notices.push({
-        path,
-        message: `${read.problem} It was not taken and is left as it is`,
-        say: `${read.problem.charAt(0).toUpperCase()}${read.problem.slice(1)} It was not opened, and its files are left as they are.`,
-      });
-      continue;
-    }
-    skills.set(folder, read.files);
+    if ('problem' in read) notices.push(notTakenNotice(path, read.problem));
+    else skills.set(folder, read.files);
   }
   return { skills, notices };
 }
 
-const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, index) => byte === b[index]);
-
-/** Whether `path` already holds exactly `bytes`. A file that cannot be read is not held, so the writer writes it. */
-async function holdsBytes(fs: ArtifactFs, path: string, bytes: Uint8Array): Promise<boolean> {
-  try {
-    return same(await fs.readBytes(path), bytes);
-  } catch {
-    return false;
-  }
-}
-
-export interface SkillsWrite {
-  readonly guard: (path: string) => Promise<void>;
-  readonly written: string[];
-  readonly pruned: string[];
-}
-
 /** Writes the skill files whose bytes the folder does not already hold. A text file is written as text, so any file system keeps it so. */
-export async function writeSkillFiles(fs: ArtifactFs, skills: ReadonlyMap<string, readonly SkillFile[]>, out: SkillsWrite): Promise<void> {
-  for (const [folder, files] of skills) {
-    for (const file of files) {
-      const path = skillFilePath(folder, file.path);
-      if (await holdsBytes(fs, path, file.bytes)) continue;
-      await out.guard(path);
-      const slash = path.lastIndexOf('/');
-      await fs.ensureDir(path.slice(0, slash));
-      const text = textOfBytes(file.bytes);
-      if (text === undefined) await fs.writeBytesAtomic(path, file.bytes);
-      else await fs.writeAtomic(path, text);
-      out.written.push(path);
-    }
-  }
+export async function writeSkillFiles(fs: ArtifactFs, skills: ReadonlyMap<string, readonly SkillFile[]>, out: FolderWrite): Promise<void> {
+  await writeFolderFiles(fs, skills, skillFilePath, out, textOfBytes);
 }
 
 /**
@@ -172,20 +111,9 @@ export async function removeSkillFiles(
   fs: ArtifactFs,
   skills: ReadonlyMap<string, readonly SkillFile[]>,
   removed: Set<string>,
-  out: SkillsWrite,
+  out: FolderWrite,
 ): Promise<void> {
   const held = new Set<string>();
   for (const [folder, files] of skills) for (const file of files) held.add(skillFilePath(folder, file.path));
-  for (const path of [...removed].sort()) {
-    if (!held.has(path) && (await fs.exists(path))) {
-      await out.guard(path);
-      try {
-        await fs.remove(path);
-        out.pruned.push(path);
-      } catch (cause) {
-        if (!(cause instanceof ArtifactNotFoundError)) throw cause;
-      }
-    }
-    removed.delete(path);
-  }
+  await removeFiles(fs, removed, async (path) => !held.has(path) && (await fs.exists(path)), out);
 }

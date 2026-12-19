@@ -44,77 +44,38 @@ import { describe, expect, it } from 'vitest';
 import {
   COMMAND_REGISTRY,
   createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
   execute,
-  ok,
   type ApplyContext,
-  type BusContext,
   type Command,
   type CommandApply,
   type CommandDescriptor,
-  type CommandRegistry,
   type ActivityEntry,
-  type ExecutionOutcome,
 } from '@caotang/bus';
+import { command, type CommandOptions, createTestBus, expectRefusal } from '../src/testing.js';
 
 import { makeSnapshot, THE_LANDING } from './fixtures.js';
+import { entryFor, fake, registryWith, type FakeApply } from './rig.js';
 
 const TICK = 1_760_000_000_000;
 
-interface Harness {
-  readonly bus: BusContext;
-  readonly log: ReturnType<typeof createActivityLog>;
-  readonly notified: ExecutionOutcome[];
-}
-
-function harness(): Harness {
-  const undo = createUndoStore();
-  const log = createActivityLog();
-  const notified: ExecutionOutcome[] = [];
-  const bus: BusContext = {
-    state: { name: 'project state, never handed to a view command' },
-    view: createViewState(),
+/** A bus with no inverse dispatcher, inside an approved plan (§4's flow facts). */
+const harness = () =>
+  createTestBus(COMMAND_REGISTRY, { name: 'project state, never handed to a view command' }, {
     read: () => makeSnapshot({}),
     // §4's flow facts, as a *context object* — `checkPermission` takes the object,
     // not a function to call. Present so an *agent* command can be dispatched,
     // which `entriesForGroup` needs: §5 makes one agent turn one group, and a turn
     // is the thing whose rows the checkpoint row reads.
     permission: { approvedPlan: true },
-    undo,
-    log,
-    idempotency: createIdempotencyCache(),
-    notify: (outcome) => notified.push(outcome),
-  };
-  return { bus, log, notified };
-}
-
-type FakeApply = (state: unknown, params: Record<string, unknown>, context: ApplyContext) => unknown;
-
-function entryFor(descriptor: Partial<CommandDescriptor>, apply: FakeApply) {
-  return {
-    descriptor: {
-      mutates: 'project' as const,
-      agentRisk: 'write-confirm' as const,
-      undo: 'none' as const,
-      validate: (params: unknown) => ok(params as Record<string, unknown>),
-      ...descriptor,
-    },
-    apply: apply as CommandApply<never, unknown>,
-  };
-}
+    dispatchInverses: false,
+  });
 
 /** An apply that reports, the way all sixteen shipped ones do. */
 function reporting(
   descriptor: Partial<CommandDescriptor>,
   apply: FakeApply,
 ): { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> } {
-  return entryFor(descriptor, (state, params, context) => {
-    const result = apply(state, params, context);
-    context.report({ affected: [], summary: `the apply for ${context.name}` });
-    return result;
-  });
+  return fake(descriptor, apply, (name) => `the apply for ${name}`);
 }
 
 /**
@@ -125,35 +86,12 @@ function reporting(
  * refuses one. Getting this wrong fails loudly, which is the point, but it is a
  * confusing way to learn it.
  */
-function selfReporting(
-  descriptor: Partial<CommandDescriptor>,
-  apply: FakeApply,
-): { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> } {
-  return entryFor(descriptor, apply);
-}
-
+const selfReporting = entryFor;
 /** The same, minus the report. §8's refusal subject and nothing else. */
-function silent(
-  descriptor: Partial<CommandDescriptor>,
-  apply: FakeApply,
-): { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> } {
-  return entryFor(descriptor, apply);
-}
+const silent = entryFor;
 
-function registryWith(entry: { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> }): CommandRegistry {
-  return { ...COMMAND_REGISTRY, 'doc.write': entry } as CommandRegistry;
-}
-
-let ordinal = 0;
-function cmd(partial: Partial<Command> & Pick<Command, 'name' | 'params'>): Command {
-  ordinal += 1;
-  return {
-    id: `cmd_B19A${String(ordinal).padStart(6, '0')}`,
-    issuedBy: 'user',
-    createdAt: TICK,
-    ...partial,
-  };
-}
+const cmd = ({ name, params, ...options }: CommandOptions & Pick<Command, 'name' | 'params'>): Command =>
+  command(name, params, { createdAt: TICK, ...options });
 
 const wrote = (_s: unknown, p: Record<string, unknown>) => ({ written: p.body });
 const captured = (_s: unknown, p: Record<string, unknown>, context: ApplyContext) => {
@@ -168,15 +106,14 @@ describe('§8 — a dispatch whose apply reported nothing', () => {
 
     const result = execute(cmd({ name: 'doc.write', params: { body: 'x' } }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
+    const error = expectRefusal(result);
     // Not a validation or a permission problem: the effect exists and the bus is
     // reporting a defect in the apply, which is what `internal` is for.
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('doc.write');
-    expect(result.error.message).toContain('did not report');
-    expect(result.error.message).toContain('activity log');
-    expect(result.error.correctiveHint).toContain('context.report');
+    expect(error.code).toBe('internal');
+    expect(error.message).toContain('doc.write');
+    expect(error.message).toContain('did not report');
+    expect(error.message).toContain('activity log');
+    expect(error.correctiveHint).toContain('context.report');
     // The effect exists, so the executed command gets its row — marked as the
     // bus can mark it, with no affected list and a digest that says nothing was
     // reported. Before this a refusal that left an effect wrote nothing, and the
@@ -195,10 +132,9 @@ describe('§8 — a dispatch whose apply reported nothing', () => {
 
     const result = execute(cmd({ name: 'doc.write', params: { body: 'x' } }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.details?.undoGroupId).toMatch(/^grp_/);
-    expect(result.error.message).toContain('registered for undo');
+    const error = expectRefusal(result);
+    expect(error.details?.undoGroupId).toMatch(/^grp_/);
+    expect(error.message).toContain('registered for undo');
   });
 
   it('says plainly that there was no group to name, rather than implying one', () => {
@@ -210,10 +146,9 @@ describe('§8 — a dispatch whose apply reported nothing', () => {
 
     const result = execute(cmd({ name: 'doc.write', params: { body: 'x' } }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.details?.undoGroupId).toBeUndefined();
-    expect(result.error.message).toContain('Nothing was registered for undo');
+    const error = expectRefusal(result);
+    expect(error.details?.undoGroupId).toBeUndefined();
+    expect(error.message).toContain('Nothing was registered for undo');
     // The row is written, and it names no group, because there is none.
     expect(log.entries()[0]?.undoGroupId).toBeUndefined();
   });
@@ -252,17 +187,15 @@ describe('§8 — one report per dispatch', () => {
 
     const result = execute(cmd({ name: 'doc.write', params: { body: 'x' } }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('twice');
-    expect(result.error.details?.undoGroupId).toMatch(/^grp_/);
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('twice');
+    expect(error.details?.undoGroupId).toMatch(/^grp_/);
     // One row, carrying the group the refusal names: the apply captured a
     // compensation before its second report threw, so the effect is reversible and
     // the log says where it is. The row's report is the first one, which the apply
     // did make.
     expect(log.length).toBe(1);
-    expect(log.entries()[0]?.undoGroupId).toBe(result.error.details?.undoGroupId);
+    expect(log.entries()[0]?.undoGroupId).toBe(error.details?.undoGroupId);
     expect(log.entries()[0]?.summary).toBe('the first report');
   });
 
@@ -285,8 +218,8 @@ describe('§8 — one report per dispatch', () => {
   it('copies the affected list, so an apply that keeps editing it cannot rewrite the row', () => {
     // **The escape this pins.** `createActivityScope.report()` copies the array for
     // the reason its own comment gives, and with the copy removed **the whole suite
-    // is green** — 737 passing, measured against `vitest run` with no filter
-    //. The reason nothing caught it is the reason the
+    // is green** — 737 passing, measured against `vitest run` with no filter.
+    // The reason nothing caught it is the reason the
     // copy is easy to delete: all sixteen shipped applies pass a fresh literal, so
     // no fixture in the repo is an apply that builds a list, hands it over, and
     // keeps editing it. That is ordinary code, and the row §8 writes is the audit
@@ -332,8 +265,7 @@ describe('§3 and §8 — one declaration, two consumers', () => {
     const row = log.entries()[0]!;
     expect(row.affected).toEqual(affected);
     const outcome = notified[0]!;
-    // §3's "command id + affected node ids" — both halves, and the ids are the
-    // row's array rather than a re-derivation.
+    // §3's "command id + affected node ids" — both halves, and the ids are the row's array rather than a re-derivation.
     expect(outcome.commandId).toBe(command.id);
     expect(outcome.affected).toBe(row.affected);
   });
@@ -355,9 +287,7 @@ describe('§3 and §8 — one declaration, two consumers', () => {
 
     const result = execute(cmd({ name: 'doc.write', params: { body: 'x' } }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('postcondition');
+    expectRefusal(result, 'postcondition');
     expect(log.length).toBe(1);
     expect(log.entries()[0]?.summary).toBe('the apply for doc.write');
   });
@@ -432,9 +362,8 @@ describe('the caller names the source, and a refusal that left an effect is logg
 
     const result = execute(command, bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.details?.commandId).toBe(command.id);
-    expect(result.error.details?.undoGroupId).toBeUndefined();
+    const error = expectRefusal(result);
+    expect(error.details?.commandId).toBe(command.id);
+    expect(error.details?.undoGroupId).toBeUndefined();
   });
 });

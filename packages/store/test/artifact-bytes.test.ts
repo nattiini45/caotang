@@ -67,15 +67,17 @@ describe('binary files through ArtifactFs', () => {
 });
 
 describe('joinPath', () => {
-  it('joins a directory and a name, dropping trailing slashes from the directory', () => {
-    expect(joinPath('', 'a.md')).toBe('a.md');
-    expect(joinPath('.', 'a.md')).toBe('a.md');
-    expect(joinPath('docs', 'a.md')).toBe('docs/a.md');
-    expect(joinPath('docs/', 'a.md')).toBe('docs/a.md');
-    expect(joinPath('docs///', 'a.md')).toBe('docs/a.md');
-    expect(joinPath('/', 'a.md')).toBe('/a.md');
-    expect(joinPath('///', 'a.md')).toBe('/a.md');
-    expect(joinPath('dös/ünï/', 'ä.md')).toBe('dös/ünï/ä.md');
+  it.each([
+    ['', 'a.md', 'a.md'],
+    ['.', 'a.md', 'a.md'],
+    ['docs', 'a.md', 'docs/a.md'],
+    ['docs/', 'a.md', 'docs/a.md'],
+    ['docs///', 'a.md', 'docs/a.md'],
+    ['/', 'a.md', '/a.md'],
+    ['///', 'a.md', '/a.md'],
+    ['dös/ünï/', 'ä.md', 'dös/ünï/ä.md'],
+  ])('joins %j and %j, dropping trailing slashes from the directory', (dir, name, joined) => {
+    expect(joinPath(dir, name)).toBe(joined);
   });
 
   it('joins in linear time when the directory is a long run of slashes', () => {

@@ -26,7 +26,7 @@
  */
 
 import type { ParagraphAnchor } from './model.js';
-import { blockHashOf, captureParagraphAnchor, normalizeBlockText, paragraphBlocks, type ParagraphBlock } from './paragraphs.js';
+import { blockAt, blockHashOf, captureParagraphAnchor, normalizeBlockText, paragraphBlocks, splitBodyLines, type ParagraphBlock } from './paragraphs.js';
 
 /** §2.3 step 2's verify floor, the same number edit-anchors.ts's ladder uses (`FUZZY_SIMILARITY_FLOOR`). */
 export const SIMILARITY_FLOOR = 0.85;
@@ -50,10 +50,10 @@ export interface ParagraphLinkRef {
   readonly anchor: ParagraphAnchor;
 }
 
-export type AnchorOutcome =
-  | { readonly status: 'mapped'; readonly anchor: ParagraphAnchor }
-  | { readonly status: 'moved'; readonly anchor: ParagraphAnchor }
-  | { readonly status: 'orphaned'; readonly anchor: ParagraphAnchor };
+export interface AnchorOutcome {
+  readonly status: 'mapped' | 'moved' | 'orphaned';
+  readonly anchor: ParagraphAnchor;
+}
 
 export interface AnchorResult {
   readonly linkId: string;
@@ -131,30 +131,6 @@ function levenshtein(a: string, b: string): number {
 /* ------------------------------------------------------------------ *
  * The bounded diff — Myers over lines, with a work cap
  * ------------------------------------------------------------------ */
-
-interface Line {
-  /** Start offset of the line's text, terminator excluded. */
-  readonly start: number;
-  /** End offset of the line's text, terminator excluded. */
-  readonly end: number;
-  /** Length of the line's terminator (`\n`, `\r\n`, `\r`, or 0 at the end of the body). */
-  readonly term: number;
-  readonly text: string;
-}
-
-function splitLines(body: string): Line[] {
-  const lines: Line[] = [];
-  let i = 0;
-  while (i <= body.length) {
-    let lineEnd = i;
-    while (lineEnd < body.length && body[lineEnd] !== '\n' && body[lineEnd] !== '\r') lineEnd += 1;
-    const term = lineEnd >= body.length ? 0 : body[lineEnd] === '\r' && body[lineEnd + 1] === '\n' ? 2 : 1;
-    lines.push({ start: i, end: lineEnd, term, text: body.slice(i, lineEnd) });
-    if (lineEnd >= body.length) break;
-    i = lineEnd + term;
-  }
-  return lines;
-}
 
 interface DiffOp {
   readonly type: 'equal' | 'delete' | 'insert';
@@ -243,14 +219,10 @@ const CHAR_WORK_CAP = 500_000;
  * (the whole point of "the mapped range must overlap surviving characters of the old block").
  * A region too big to refine is one `point` segment — the guarded resolver decides those.
  */
-function buildSegments(oldBody: string, newBody: string, ops: DiffOp[] | null): Segment[] {
-  const oldLines = splitLines(oldBody);
-  const newLines = splitLines(newBody);
+function buildSegments(oldBody: string, newBody: string, ops: readonly DiffOp[]): Segment[] {
+  const oldLines = splitBodyLines(oldBody);
+  const newLines = splitBodyLines(newBody);
   const segments: Segment[] = [];
-  if (ops === null) {
-    segments.push({ kind: 'point', oldStart: 0, oldEnd: oldBody.length, at: newBody.length });
-    return segments;
-  }
   const pushEqual = (oldStart: number, oldEnd: number, newStart: number, newEnd: number): void => {
     const last = segments[segments.length - 1];
     if (last !== undefined && last.kind === 'equal' && last.oldEnd === oldStart && last.newEnd === newStart) {
@@ -439,10 +411,6 @@ function guardedResolve(
  * The mapping itself
  * ------------------------------------------------------------------ */
 
-function blockAtOffset(blocks: readonly ParagraphBlock[], offset: number): ParagraphBlock | undefined {
-  return blocks.find((b) => offset >= b.start && offset <= b.end) ?? blocks.find((b) => b.start > offset) ?? blocks[blocks.length - 1];
-}
-
 function mapOne(
   newBody: string,
   anchor: ParagraphAnchor,
@@ -450,28 +418,19 @@ function mapOne(
   offsets: OffsetMap | undefined,
   oldBlocks: readonly ParagraphBlock[],
 ): AnchorOutcome {
-  const oldBlock = blockAtOffset(oldBlocks, anchor.from);
+  const oldBlock = blockAt(oldBlocks, anchor.from);
   if (oldBlock === undefined || offsets === undefined) {
     // No old body to diff (an external adoption, a reload): straight to the guarded resolver.
     return guardedResolve(newBody, anchor, oldBlock?.text, revision);
   }
   const mappedFrom = offsets.map(oldBlock.start);
   const mappedTo = offsets.map(oldBlock.end);
-  const newBlocks = paragraphBlocks(newBody);
-  const newBlock = blockAtOffset(newBlocks, mappedFrom);
-  // §2.3's trigger order: when the old block's characters are ALL gone, the guarded ladder runs —
-  // a surviving quote elsewhere is exactly the lookalike case the ladder's runner-up guard exists
-  // for, so it must not be accepted as a step-2 verify.
-  const survived = survivingOverlap(offsets, oldBlock.start, oldBlock.end, mappedFrom, mappedTo);
-  if (survived === 0) return guardedResolve(newBody, anchor, oldBlock.text, revision);
-  if (newBlock !== undefined) {
-    const quoteLength = anchor.to - anchor.from;
-    const candidate = newBody.slice(newBlock.start, Math.min(newBlock.end, newBlock.start + quoteLength));
-    const quoteScore = similarity(candidate, anchor.exact);
-    if (quoteScore >= SIMILARITY_FLOOR || survived > 0) {
-      const recaptured = captureParagraphAnchor(newBody, newBlock.start, revision);
-      if (recaptured !== undefined) return { status: 'mapped', anchor: recaptured };
-    }
+  const newBlock = blockAt(paragraphBlocks(newBody), mappedFrom);
+  // §2.3's trigger order: only surviving characters verify step 2. When they are ALL gone the guarded ladder runs, because
+  // a surviving quote elsewhere is exactly the lookalike case its runner-up guard exists for.
+  if (newBlock !== undefined && survivingOverlap(offsets, oldBlock.start, oldBlock.end, mappedFrom, mappedTo) > 0) {
+    const recaptured = captureParagraphAnchor(newBody, newBlock.start, revision);
+    if (recaptured !== undefined) return { status: 'mapped', anchor: recaptured };
   }
   return guardedResolve(newBody, anchor, oldBlock.text, revision);
 }
@@ -489,8 +448,8 @@ export function mapParagraphLinks(input: MapParagraphLinksInput): AnchorMapping 
       diff: 'computed',
     };
   }
-  const oldLines = splitLines(oldBody);
-  const newLines = splitLines(newBody);
+  const oldLines = splitBodyLines(oldBody);
+  const newLines = splitBodyLines(newBody);
   const ops = diffLines(
     oldLines.map((l) => l.text),
     newLines.map((l) => l.text),

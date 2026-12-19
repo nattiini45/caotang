@@ -2,6 +2,7 @@ import { devices, expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 
 import { NO_PIN } from './classic-pin.js';
+import { dismissStorageNotice } from './modern-support.js';
 import { waitForSaved } from './support.js';
 
 test.use({ storageState: NO_PIN });
@@ -15,8 +16,7 @@ async function start(page: Page, width = 390): Promise<void> {
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByTestId('modern-stage')).toBeVisible();
   await waitForSaved(page);
-  const banner = page.getByTestId('storage-banner');
-  if (await banner.isVisible()) await banner.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await dismissStorageNotice(page);
 }
 
 for (const width of [390, 1280, 320]) {

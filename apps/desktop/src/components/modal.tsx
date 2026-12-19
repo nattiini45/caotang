@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useSyncExternalStore, type ComponentPropsWithRef, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { useCallback, useEffect, useRef, useSyncExternalStore, type ComponentPropsWithRef, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 
 import { modalStack, type ModalPriority } from './modal-stack.js';
@@ -139,4 +139,45 @@ export function useModalDialog(ref: RefObject<HTMLDialogElement | null>, open = 
 export function Modal(props: ComponentPropsWithRef<'dialog'>): ReactNode {
   const dialog = <dialog {...props} />;
   return typeof document === 'undefined' ? dialog : createPortal(dialog, document.getElementById('root') ?? document.body);
+}
+
+export interface DialogShellProps extends Omit<ComponentPropsWithRef<'dialog'>, 'title' | 'onCancel' | 'open' | 'ref'> {
+  readonly title: ReactNode;
+  readonly titleId?: string;
+  /** The id of the text under the title, for a dialog whose description is that text. */
+  readonly textId?: string;
+  readonly open?: boolean;
+  readonly priority?: ModalPriority;
+  /** The control that takes the focus as the dialog opens. */
+  readonly focus?: RefObject<HTMLElement | null>;
+  /** Escape's answer. Without it Escape does nothing, for a notice that must not be dismissed. */
+  readonly onCancel?: () => void;
+  readonly actions: ReactNode;
+  readonly children: ReactNode;
+}
+
+/**
+ * The modal question every confirm-shaped dialog draws: a native <dialog> on the modal stack, so focus is trapped, with its title, its
+ * text and its row of actions (`.confirm-body`, `.confirm-text`, `.confirm-actions`).
+ */
+export function DialogShell({ title, titleId, textId, open = true, priority = 'dialog', focus, onCancel, actions, children, className = 'confirm', ...dialog }: DialogShellProps): ReactNode {
+  const ref = useRef<HTMLDialogElement>(null);
+  useModalDialog(ref, open, priority, focus);
+  return (
+    <Modal
+      ref={ref}
+      className={className}
+      {...dialog}
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel?.();
+      }}
+    >
+      <form method="dialog" className="confirm-body">
+        <h2 id={titleId}>{title}</h2>
+        <div className="confirm-text" id={textId}>{children}</div>
+        <div className="confirm-actions">{actions}</div>
+      </form>
+    </Modal>
+  );
 }

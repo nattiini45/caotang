@@ -1,11 +1,9 @@
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { AgentController, GoalRecoveryView } from '../src/app/agent.js';
 import { GoalRecovery } from '../src/components/GoalRecovery.js';
 import { activateEnglish } from '../src/i18n/runtime.js';
 import type { GoalWatchReview, GoalWatchView } from '../src/app/goal-watch.js';
+import { renderMarkup } from './support/dom.js';
 
 const goal: GoalRecoveryView = {
   goalId: 'g_7QK4M2N8RT', intent: 'Keep every scene as it is.', status: 'interrupted', nextIteration: 2,
@@ -15,7 +13,7 @@ const goal: GoalRecoveryView = {
 
 function render(change: Partial<GoalRecoveryView>, unavailable: string | null = 'Web Locks are unavailable.', activeGoalId: string | null = null): string {
   const agent = {} as AgentController;
-  return renderToStaticMarkup(<I18nProvider i18n={i18n}><GoalRecovery agent={agent} goals={[{ ...goal, ...change }]} unavailable={unavailable} activeGoalId={activeGoalId} /></I18nProvider>);
+  return renderMarkup(<GoalRecovery agent={agent} goals={[{ ...goal, ...change }]} unavailable={unavailable} activeGoalId={activeGoalId} />);
 }
 
 it.each([

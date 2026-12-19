@@ -29,7 +29,9 @@
 .source-shelf-head h2,
 .source-reader-head h3,
 .source-shelf-head p,
-.source-reader-head p {
+.source-reader-head p,
+.source-inspector header h3,
+.source-inspector header p {
   margin: 0;
 }
 
@@ -38,7 +40,9 @@
 .source-row-meta,
 .source-row-facts,
 .source-reader-counts,
-.source-limitation {
+.source-limitation,
+.source-inspector header p,
+.source-inspector-facts {
   color: var(--muted);
   font-size: 0.9em;
 }
@@ -224,24 +228,12 @@
   background: var(--panel);
 }
 
-
 .source-inspector {
   overflow: auto;
   padding: 10px;
   border: 1px solid var(--line);
   border-radius: var(--radius, 8px);
   background: var(--panel);
-}
-
-.source-inspector header h3,
-.source-inspector header p {
-  margin: 0;
-}
-
-.source-inspector header p,
-.source-inspector-facts {
-  color: var(--muted);
-  font-size: 0.9em;
 }
 
 .source-inspector form {
@@ -288,7 +280,6 @@
 }
 
 .source-inspector input {
-  box-sizing: border-box;
   inline-size: 100%;
   min-inline-size: 0;
 }
@@ -296,7 +287,6 @@
 .source-inspector [data-slot='field-error'] {
   color: var(--danger);
 }
-
 
 .source-highlight-layer {
   position: absolute;

@@ -36,6 +36,15 @@ function legacyManifest(): Manifest {
   return manifest;
 }
 
+/** The open of a written project whose identifier block a hand edit replaced; a fresh mint would take {@link LATER}. */
+function openWithIdentifier(identifier: unknown) {
+  const parsed = JSON.parse(serializeManifest(createEmptyManifest('Kept', NOW, { uuid: () => FIRST, locale: 'en' }))) as {
+    project: { identifier?: unknown };
+  };
+  parsed.project.identifier = identifier;
+  return readProject(new MemoryArtifactFs(), { manifestText: JSON.stringify(parsed), uuid: () => LATER, locale: 'en' });
+}
+
 describe('minting and the language default', () => {
   it('mints a urn:uuid identifier from the random part it is given', () => {
     expect(mintIdentifier(() => FIRST)).toBe(`urn:uuid:${FIRST}`);
@@ -164,15 +173,7 @@ describe('the validator tolerates the new fields, and drops only what it cannot 
   });
 
   it('drops a malformed ISBN and keeps the uuid, so a bad ISBN never changes the book\'s identity', async () => {
-    const parsed = JSON.parse(serializeManifest(createEmptyManifest('Kept', NOW, { uuid: () => FIRST, locale: 'en' }))) as {
-      project: { identifier?: unknown };
-    };
-    parsed.project.identifier = { uuid: `urn:uuid:${FIRST}`, isbn: 123 };
-    const opened = await readProject(new MemoryArtifactFs(), {
-      manifestText: JSON.stringify(parsed),
-      uuid: () => LATER,
-      locale: 'en',
-    });
+    const opened = await openWithIdentifier({ uuid: `urn:uuid:${FIRST}`, isbn: 123 });
     expect(opened.state.manifest.project.identifier).toEqual({ uuid: `urn:uuid:${FIRST}` });
     const paths = opened.notices.map((notice) => notice.path);
     expect(paths).toContain('project.identifier.isbn');
@@ -180,15 +181,7 @@ describe('the validator tolerates the new fields, and drops only what it cannot 
   });
 
   it('makes a new identifier only when the block holds no uuid string at all', async () => {
-    const parsed = JSON.parse(serializeManifest(createEmptyManifest('Kept', NOW, { uuid: () => FIRST, locale: 'en' }))) as {
-      project: { identifier?: unknown };
-    };
-    parsed.project.identifier = { uuid: 42 };
-    const opened = await readProject(new MemoryArtifactFs(), {
-      manifestText: JSON.stringify(parsed),
-      uuid: () => LATER,
-      locale: 'en',
-    });
+    const opened = await openWithIdentifier({ uuid: 42 });
     expect(opened.state.manifest.project.identifier).toEqual({ uuid: `urn:uuid:${LATER}` });
     expect(opened.notices.map((notice) => notice.path)).toContain('project.identifier.uuid');
   });

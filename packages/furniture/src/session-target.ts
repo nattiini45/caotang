@@ -7,6 +7,7 @@
  * Nothing is recomputed from history when the target changes, because progress is a
  * sum over the log and the target is only the comparison.
  */
+import { clamp } from '@caotang/ids';
 import type { SessionRecord } from '@caotang/store';
 
 import { localDayOfInstant, type LocalDay } from './day.js';
@@ -30,7 +31,7 @@ export interface SessionTargetProgress {
  */
 export function clampDailyTarget(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
-  return Math.min(MAX_DAILY_TARGET_WORDS, Math.max(0, Math.floor(value)));
+  return clamp(Math.floor(value), 0, MAX_DAILY_TARGET_WORDS);
 }
 
 /** Today's progress against the target. `today` is injected; the function reads no clock. */

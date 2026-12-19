@@ -238,11 +238,9 @@ msgstr "Origin file"
 msgid "Original PDFs stay byte-for-byte on this machine. Nothing is uploaded."
 msgstr "Original PDFs stay byte-for-byte on this machine. Nothing is uploaded."
 
-#. The Sources inspector. count is a number of annotations or pages.
+#. A source annotation's row. Interpolated values: number is the page number.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceInspector.tsx
-#: apps/desktop/src/components/SourceReader.tsx
+#: apps/desktop/src/components/SourceAnnotationItem.tsx
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Page {number}"
 msgstr "Page {number}"
@@ -408,8 +406,8 @@ msgstr "The import did not finish. The PDFs are still ready to try again."
 msgid "The re-extraction found no text, so nothing changed."
 msgstr "The re-extraction found no text, so nothing changed."
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceReader.tsx
+#. The Sources shelf's PDF reader.
+#: apps/desktop/src/components/use-source-pdf.ts
 msgid "The stored PDF file is missing."
 msgstr "The stored PDF file is missing."
 
@@ -423,8 +421,8 @@ msgstr "The stored projection could not be read, so nothing changed."
 msgid "This passage is repeated or does not match the stored page text. Select more of it so Caotang knows which one you mean."
 msgstr "This passage is repeated or does not match the stored page text. Select more of it so Caotang knows which one you mean."
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceReader.tsx
+#. The Sources shelf's PDF reader.
+#: apps/desktop/src/components/use-source-pdf.ts
 msgid "This source has no stored file."
 msgstr "This source has no stored file."
 

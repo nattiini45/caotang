@@ -14,7 +14,7 @@ import type { CalendarLens, TimelineLabels, TimelineModel } from '@caotang/timel
 
 import { modeLabel, storyPartLabel } from '../../app/findings-model.js';
 import { SEVERITY_GLYPH, agendaOf, badgeOf, type AgendaColumn, type AgendaSort } from '../../app/timeline-model.js';
-import type { Declared, MetaIntent, MetaRow, ProposalPart } from '../../app/timeline-proposals.js';
+import type { Change, Declared, MetaIntent, MetaRow, ProposalPart } from '../../app/timeline-proposals.js';
 import { accessibleText } from '../../i18n/accessible-text.js';
 import { UserText } from '../../i18n/UserText.js';
 import { ValueField } from './ValueField.js';
@@ -44,27 +44,35 @@ export interface AgendaEdit {
   readonly onMeta: (nodeId: string, intent: MetaIntent) => void;
 }
 
-const COLUMNS: readonly AgendaColumn[] = ['title', 'day', 'end', 'duration', 'reading', 'mode', 'pov', 'findings'];
+const COLUMN_LABEL: Readonly<Record<AgendaColumn, () => string>> = {
+  title: () => t`Scene`,
+  day: () => t`Day`,
+  end: () => t`Ends`,
+  duration: () => t`Days long`,
+  reading: () => t`Reading order`,
+  mode: () => t`Mode`,
+  pov: () => t`Point of view`,
+  findings: () => t`Findings`,
+};
 
-function columnLabel(column: AgendaColumn): string {
-  switch (column) {
-    case 'title':
-      return t`Scene`;
-    case 'day':
-      return t`Day`;
-    case 'end':
-      return t`Ends`;
-    case 'duration':
-      return t`Days long`;
-    case 'reading':
-      return t`Reading order`;
-    case 'mode':
-      return t`Mode`;
-    case 'pov':
-      return t`Point of view`;
-    case 'findings':
-      return t`Findings`;
-  }
+const COLUMNS = Object.keys(COLUMN_LABEL) as readonly AgendaColumn[];
+
+/** What an editable cell shows: the tray row's value once it proposes one, else what the scene declares. */
+function proposedOr<T>(change: Change<T> | undefined, declared: T | null | undefined): T | null | undefined {
+  return change === undefined ? declared : change.to;
+}
+
+/** An editable select cell; each option is its value and its words. */
+function ChoiceCell({ label, value, options, onChoose }: { readonly label: string; readonly value: string; readonly options: readonly (readonly [value: string, words: string])[]; readonly onChoose: (value: string) => void }): ReactNode {
+  return (
+    <select aria-label={accessibleText(label)} value={value} onChange={(event) => onChoose(event.target.value)}>
+      {options.map(([option, words]) => (
+        <option key={option} value={option}>
+          {words}
+        </option>
+      ))}
+    </select>
+  );
 }
 
 export function Agenda({ model, lens, labels, language, povName, activeDocId, onOpen, onOpenFindings, edit }: AgendaProps): ReactNode {
@@ -74,6 +82,7 @@ export function Agenda({ model, lens, labels, language, povName, activeDocId, on
   const chooseSort = (column: AgendaColumn): void =>
     setSort((current) => (current?.column === column ? (current.direction === 'ascending' ? { column, direction: 'descending' } : undefined) : { column, direction: 'ascending' }));
   const dayText = (day: number | undefined): string => (day === undefined ? '\u2014' : lens.label(day, 'long'));
+  const span = COLUMNS.length + (edit === undefined ? 1 : 2);
   if (groups.length === 0) {
     return (
       <p className="tl-empty" id="tl-agenda" tabIndex={-1} data-testid="timeline-agenda">
@@ -92,7 +101,7 @@ export function Agenda({ model, lens, labels, language, povName, activeDocId, on
             {COLUMNS.map((column) => (
               <th key={column} scope="col" aria-sort={sort?.column === column ? sort.direction : 'none'}>
                 <button type="button" className="tl-sort" onClick={() => chooseSort(column)}>
-                  {columnLabel(column)}
+                  {COLUMN_LABEL[column]()}
                   <span aria-hidden="true">{sort?.column === column ? (sort.direction === 'ascending' ? ' \u25b2' : ' \u25bc') : ''}</span>
                 </button>
               </th>
@@ -115,15 +124,17 @@ export function Agenda({ model, lens, labels, language, povName, activeDocId, on
           return (
             <tbody key={group.part} data-part={group.part}>
               <tr>
-                <th scope="rowgroup" colSpan={COLUMNS.length + (edit === undefined ? 1 : 2)} className="tl-agenda-group">
+                <th scope="rowgroup" colSpan={span} className="tl-agenda-group">
                   {t`${{ name }} (${plural(count, { one: '# scene', other: '# scenes' })})`}
                 </th>
               </tr>
               {rows.map(({ item, day, end }) => {
                 const badge = badgeOf(item.findings);
                 const openCount = badge?.count ?? 0;
-                const proposed = edit?.rowOf(item.nodeId);
+                const tray = edit?.rowOf(item.nodeId);
+                const proposed = tray?.row;
                 const declared = edit?.declared(item.nodeId);
+                const shownDay = proposed?.day === undefined ? day : (proposed.day.to ?? undefined);
                 return (
                   <tr key={item.nodeId} data-node={item.nodeId} aria-current={item.nodeId === activeDocId ? 'true' : undefined}>
                     <th scope="row">
@@ -138,13 +149,11 @@ export function Agenda({ model, lens, labels, language, povName, activeDocId, on
                         <>
                           <ValueField
                             label={accessibleText(t`Day for ${{ title: item.title }}`)}
-                            value={proposed?.row.day !== undefined ? proposed.row.day.to : (declared?.day ?? null)}
+                            value={proposedOr(proposed?.day, declared?.day) ?? null}
                             clearable
                             onCommit={(value) => edit.onMeta(item.nodeId, { day: value })}
                           />
-                          {(proposed?.row.day !== undefined ? proposed.row.day.to : day) === null || (proposed?.row.day === undefined && day === undefined) ? null : (
-                            <span className="tl-hint"> {dayText(proposed?.row.day !== undefined ? (proposed.row.day.to ?? undefined) : day)}</span>
-                          )}
+                          {shownDay === undefined ? null : <span className="tl-hint"> {dayText(shownDay)}</span>}
                         </>
                       )}
                     </td>
@@ -155,7 +164,7 @@ export function Agenda({ model, lens, labels, language, povName, activeDocId, on
                       ) : (
                         <ValueField
                           label={accessibleText(t`Days long for ${{ title: item.title }}`)}
-                          value={proposed?.row.duration !== undefined ? proposed.row.duration.to : (declared?.duration ?? null)}
+                          value={proposedOr(proposed?.duration, declared?.duration) ?? null}
                           clearable
                           min={0}
                           onCommit={(value) => edit.onMeta(item.nodeId, { duration: value })}
@@ -167,35 +176,24 @@ export function Agenda({ model, lens, labels, language, povName, activeDocId, on
                       {edit === undefined ? (
                         labels.modeName(item.mode)
                       ) : (
-                        <select
-                          aria-label={accessibleText(t`Mode for ${{ title: item.title }}`)}
-                          value={proposed?.row.mode !== undefined ? (proposed.row.mode.to ?? 'linear') : (declared?.mode ?? 'linear')}
-                          onChange={(event) => edit.onMeta(item.nodeId, { mode: event.target.value })}
-                        >
-                          {TIMELINE_MODES.map((mode) => (
-                            <option key={mode} value={mode}>
-                              {modeLabel(mode)}
-                            </option>
-                          ))}
-                        </select>
+                        <ChoiceCell
+                          label={t`Mode for ${{ title: item.title }}`}
+                          value={proposedOr(proposed?.mode, declared?.mode) ?? 'linear'}
+                          options={TIMELINE_MODES.map((mode) => [mode, modeLabel(mode)] as const)}
+                          onChoose={(mode) => edit.onMeta(item.nodeId, { mode })}
+                        />
                       )}
                     </td>
                     <td>
                       {edit === undefined ? (
                         item.pov === undefined ? '\u2014' : <UserText value={povName(item.pov)} lang={language} />
                       ) : (
-                        <select
-                          aria-label={accessibleText(t`Point of view for ${{ title: item.title }}`)}
-                          value={proposed?.row.pov !== undefined ? (proposed.row.pov.to ?? '') : (declared?.pov ?? '')}
-                          onChange={(event) => edit.onMeta(item.nodeId, { pov: event.target.value === '' ? null : event.target.value })}
-                        >
-                          <option value="">{t`No point of view declared`}</option>
-                          {edit.povChoices.map((choice) => (
-                            <option key={choice.id} value={choice.id}>
-                              {choice.name}
-                            </option>
-                          ))}
-                        </select>
+                        <ChoiceCell
+                          label={t`Point of view for ${{ title: item.title }}`}
+                          value={proposedOr(proposed?.pov, declared?.pov) ?? ''}
+                          options={[['', t`No point of view declared`], ...edit.povChoices.map((choice) => [choice.id, choice.name] as const)]}
+                          onChoose={(pov) => edit.onMeta(item.nodeId, { pov: pov === '' ? null : pov })}
+                        />
                       )}
                     </td>
                     <td>
@@ -217,30 +215,17 @@ export function Agenda({ model, lens, labels, language, povName, activeDocId, on
                       {edit === undefined ? (
                         labels.partName(item.part)
                       ) : (
-                        <select
-                          aria-label={accessibleText(t`Story part for ${{ title: item.title }}`)}
-                          value={proposed?.row.part !== undefined ? (proposed.row.part.to ?? '') : (declared?.part ?? '')}
-                          onChange={(event) => edit.onMeta(item.nodeId, { part: event.target.value === '' ? null : (event.target.value as ProposalPart) })}
-                        >
-                          <option value="">{t`Inherit the folder’s part (${{ part: labels.partName(item.part) }})`}</option>
-                          <option value="main">{storyPartLabel('main')}</option>
-                          {STORY_PARTS.map((part) => (
-                            <option key={part} value={part}>
-                              {storyPartLabel(part)}
-                            </option>
-                          ))}
-                        </select>
+                        <ChoiceCell
+                          label={t`Story part for ${{ title: item.title }}`}
+                          value={proposedOr(proposed?.part, declared?.part) ?? ''}
+                          options={[['', t`Inherit the folder’s part (${{ part: labels.partName(item.part) }})`], ...(['main', ...STORY_PARTS] as const).map((part) => [part, storyPartLabel(part)] as const)]}
+                          onChoose={(part) => edit.onMeta(item.nodeId, { part: part === '' ? null : (part as ProposalPart) })}
+                        />
                       )}
                     </td>
                     {edit === undefined ? null : (
                       <td data-testid="agenda-proposed">
-                        {proposed === undefined ? (
-                          '\u2014'
-                        ) : (
-                          <span>
-                            {t`Change ${{ number: proposed.number }}`}
-                          </span>
-                        )}
+                        {tray === undefined ? '\u2014' : <span>{t`Change ${{ number: tray.number }}`}</span>}
                       </td>
                     )}
                   </tr>
@@ -248,7 +233,7 @@ export function Agenda({ model, lens, labels, language, povName, activeDocId, on
               })}
               {count > limit ? (
                 <tr>
-                  <td colSpan={COLUMNS.length + (edit === undefined ? 1 : 2)}>
+                  <td colSpan={span}>
                     <button type="button" className="button is-quiet" onClick={() => setShown((now) => ({ ...now, [group.part]: limit + PAGE }))}>
                       {t`Show ${{ more: Math.min(PAGE, count - limit) }} more scenes of ${{ name }}`}
                     </button>

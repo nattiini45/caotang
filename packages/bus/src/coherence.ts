@@ -15,6 +15,7 @@
  */
 
 import { canMove, defineMachine, type MachineTable } from '@caotang/machine';
+import { codePoints } from './params.js';
 
 /** §5.2.1's `timelineMode` enum. Absent is `linear`, which is stored as absence. */
 export const TIMELINE_MODES = [
@@ -414,10 +415,6 @@ function applyKnowledgeLinks(
 /** The key two handles are compared by: trimmed, and without regard to case, as the finding's fact group lowercases it. */
 function threadKey(id: string): string {
   return id.trim().toLowerCase();
-}
-
-function codePoints(text: string): number {
-  return [...text].length;
 }
 
 /**

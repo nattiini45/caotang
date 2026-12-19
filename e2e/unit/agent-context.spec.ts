@@ -3,10 +3,8 @@
  * document would send under the budgets the writer typed, and the sentence that says why there is none.
  */
 
-import { expect, test } from '@playwright/test';
-
 import { contextPreviewOf } from '../../apps/desktop/src/app/context-preview.js';
-import { IDS, project } from './fixtures.js';
+import { expect, IDS, project, test } from './fixtures.js';
 
 test.describe('the Context section’s prompt preview (ui-modules §5.2, context-assembly §5)', () => {
   test('shows the prompt of a scene draft of the open document, under the budget the writer typed', () => {

@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { accessibleText } from '../src/i18n/accessible-text.js';
 import { catalogueTags, interfaceCatalogueForId, interfaceCatalogueForTag, pseudoCatalogues, sameLanguageSetting } from '../src/i18n/catalogues.js';
 import { readListedLanguages, recordListedLanguages } from '../src/i18n/listed-languages.js';
+import { memoryStorage } from './support/env.js';
 
 describe('the catalogue table', () => {
   it('leaves the pseudo catalogues out of a production build and lists them in dev, English first', () => {
@@ -31,19 +32,8 @@ describe('the catalogue table', () => {
   });
 });
 
-function memoryStorage(initial?: string): Storage {
-  const values = new Map<string, string>(initial === undefined ? [] : [['caotang.listedLanguages', initial]]);
-  return {
-    get length() {
-      return values.size;
-    },
-    clear: () => values.clear(),
-    getItem: (key) => values.get(key) ?? null,
-    key: (index) => [...values.keys()][index] ?? null,
-    removeItem: (key) => void values.delete(key),
-    setItem: (key, value) => void values.set(key, String(value)),
-  };
-}
+/** Device storage holding `stored` as the listed languages. */
+const holding = (stored: string): Storage => memoryStorage({ 'caotang.listedLanguages': stored });
 
 describe('the listed-languages hysteresis', () => {
   afterEach(() => {
@@ -60,10 +50,10 @@ describe('the listed-languages hysteresis', () => {
 
   it('reads a malformed stored value as nothing listed, and drops entries that are not tags', () => {
     for (const stored of ['not json', '42', 'null', '{"de":true}']) {
-      vi.stubGlobal('localStorage', memoryStorage(stored));
+      vi.stubGlobal('localStorage', holding(stored));
       expect(readListedLanguages()).toEqual([]);
     }
-    vi.stubGlobal('localStorage', memoryStorage('[1, "de", null, "en"]'));
+    vi.stubGlobal('localStorage', holding('[1, "de", null, "en"]'));
     expect(readListedLanguages()).toEqual(['de', 'en']);
   });
 

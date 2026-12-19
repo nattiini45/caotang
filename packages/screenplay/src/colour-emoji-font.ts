@@ -13,18 +13,10 @@
 import { type3Objects, type3Place, type Type3Glyph } from '@caotang/pdf-fonts';
 import type { ColourEmoji } from '@caotang/pdf-fonts/colour';
 
-import { EMOJI_SIZE } from './emoji-font.js';
+import { byCodePoints, EMOJI_SIZE } from './emoji-font.js';
 import { LAYOUT } from './paginate.js';
 import type { PdfColourEmojiFont, PdfColourGlyph } from './pdf.js';
 import { unitColumns } from './width.js';
-
-/** Code point order, so the same units always give the same fonts. */
-function byCodePoints(a: string, b: string): number {
-  const x = [...a].map((ch) => ch.codePointAt(0) ?? 0);
-  const y = [...b].map((ch) => ch.codePointAt(0) ?? 0);
-  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return (x[i] ?? 0) - (y[i] ?? 0);
-  return x.length - y.length;
-}
 
 /**
  * The Type 3 fonts for a set of emoji units (render-pdf.ts collects them). A unit the asset has no picture for is left out, and

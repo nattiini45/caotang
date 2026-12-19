@@ -198,37 +198,15 @@ describe('the failures carry exact JSON paths', () => {
 });
 
 describe('the checker fails closed on what it cannot check', () => {
-  it('refuses unevaluatedProperties rather than passing it', () => {
-    expect(validateArguments({ type: 'object', unevaluatedProperties: false }, {})).toEqual({
-      ok: false,
-      unsupported: 'unevaluatedProperties',
-    });
-  });
-
-  it('refuses a $ref into another document', () => {
-    expect(validateArguments({ $ref: 'https://example.test/other.json' }, {})).toEqual({
-      ok: false,
-      unsupported: 'a $ref to another document',
-    });
-  });
-
-  it('refuses a $ref that does not resolve', () => {
-    expect(validateArguments({ $ref: '#/$defs/missing' }, {})).toEqual({ ok: false, unsupported: 'a $ref that does not resolve' });
-  });
-
-  it('refuses a type it does not know', () => {
-    expect(validateArguments({ type: 'date' }, '2026')).toEqual({ ok: false, unsupported: 'type "date"' });
-  });
-
-  it('refuses a malformed type keyword', () => {
-    expect(validateArguments({ type: 5 }, 1)).toEqual({ ok: false, unsupported: 'a "type" that is not a name or a list of names' });
-  });
-
-  it('refuses a pattern that is not a regular expression', () => {
-    expect(validateArguments({ type: 'string', pattern: '(' }, 'x')).toEqual({
-      ok: false,
-      unsupported: 'a pattern that is not a valid regular expression',
-    });
+  it.each<[string, unknown, unknown, string]>([
+    ['refuses unevaluatedProperties rather than passing it', { type: 'object', unevaluatedProperties: false }, {}, 'unevaluatedProperties'],
+    ['refuses a $ref into another document', { $ref: 'https://example.test/other.json' }, {}, 'a $ref to another document'],
+    ['refuses a $ref that does not resolve', { $ref: '#/$defs/missing' }, {}, 'a $ref that does not resolve'],
+    ['refuses a type it does not know', { type: 'date' }, '2026', 'type "date"'],
+    ['refuses a malformed type keyword', { type: 5 }, 1, 'a "type" that is not a name or a list of names'],
+    ['refuses a pattern that is not a regular expression', { type: 'string', pattern: '(' }, 'x', 'a pattern that is not a valid regular expression'],
+  ])('%s', (_title, schema, value, unsupported) => {
+    expect(validateArguments(schema, value)).toEqual({ ok: false, unsupported });
   });
 
   it('refuses a self-reference that never consumes the value', () => {
@@ -254,18 +232,11 @@ describe('the checker stays within its work budget, and runs no pattern that can
     expect(performance.now() - started).toBeLessThan(1000);
   });
 
-  it('refuses a pattern that repeats a group which alternates', () => {
-    expect(validateArguments({ type: 'string', pattern: '^(a|aa)+$' }, `${'a'.repeat(26)}!`)).toEqual({
-      ok: false,
-      unsupported: 'a pattern with nested repetition',
-    });
-  });
-
-  it('refuses a repetition nested inside a repeated group even when the inner one is bounded', () => {
-    expect(validateArguments({ type: 'string', pattern: '^((ab){2,3}c)+$' }, 'abababc')).toEqual({
-      ok: false,
-      unsupported: 'a pattern with nested repetition',
-    });
+  it.each([
+    ['refuses a pattern that repeats a group which alternates', '^(a|aa)+$', `${'a'.repeat(26)}!`],
+    ['refuses a repetition nested inside a repeated group even when the inner one is bounded', '^((ab){2,3}c)+$', 'abababc'],
+  ])('%s', (_title, pattern, value) => {
+    expect(validateArguments({ type: 'string', pattern }, value)).toEqual({ ok: false, unsupported: 'a pattern with nested repetition' });
   });
 
   it('still checks a repeated group that does not nest, and a flat pattern, as before', () => {

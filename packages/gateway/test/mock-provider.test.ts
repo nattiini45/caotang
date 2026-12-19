@@ -16,6 +16,28 @@ const req = (content: string, extra: Partial<ChatRequest> = {}): ChatRequest => 
   ...extra,
 });
 
+/** A script that answers every request with `respond`. */
+const always = (respond: MockScript['respond']): MockScript => ({ match: () => true, respond });
+
+/** What a provider running `scripts` streams for the request `go`, and the error it raised, if any. */
+const run = (...scripts: MockScript[]) => collect(createMockProvider({ scripts }).complete(req('go')));
+
+/** The chunks a provider running `scripts` streams for the request `go`. */
+const chunksOf = async (...scripts: MockScript[]): Promise<ChatChunk[]> => (await run(...scripts)).chunks;
+
+/** A stream of `script` the caller aborts once two deltas have arrived: the deltas it got, and its terminal chunk. */
+async function abortedAfterTwo(script: MockScript): Promise<{ deltas: string[]; terminal?: ChatChunk }> {
+  const controller = new AbortController();
+  const deltas: string[] = [];
+  let terminal: ChatChunk | undefined;
+  for await (const chunk of createMockProvider({ scripts: [script] }).complete(req('go'), controller.signal)) {
+    if (chunk.delta) deltas.push(chunk.delta);
+    if (deltas.length === 2) controller.abort();
+    if (chunk.finishReason !== undefined) terminal = chunk;
+  }
+  return { deltas, terminal };
+}
+
 describe('mock provider', () => {
   it('answers a Background compaction request with four deterministic demo sections instead of refusing history', async () => {
     const provider = appMockProvider();
@@ -114,12 +136,8 @@ describe('mock provider', () => {
   });
 
   it('emits a finishReason on the terminal chunk', async () => {
-    const p = createMockProvider();
-    const seen: string[] = [];
-    for await (const chunk of p.complete(req('hi'))) {
-      if (chunk.finishReason) seen.push(chunk.finishReason);
-    }
-    expect(seen).toEqual(['stop']);
+    const { chunks } = await collect(createMockProvider().complete(req('hi')));
+    expect(chunks.flatMap((chunk) => (chunk.finishReason ? [chunk.finishReason] : []))).toEqual(['stop']);
   });
 
   it('toolJson answers a structured-output request with a tool call', async () => {
@@ -132,27 +150,15 @@ describe('mock provider', () => {
   });
 
   it('streams word-sized deltas', async () => {
-    const p = createMockProvider({ scripts: [stream('one two three')] });
-    const deltas: string[] = [];
-    for await (const chunk of p.complete(req('go'))) {
-      if (chunk.delta) deltas.push(chunk.delta);
-    }
+    const deltas = (await chunksOf(stream('one two three'))).flatMap((chunk) => (chunk.delta ? [chunk.delta] : []));
     expect(deltas.join('')).toBe('one two three');
     expect(deltas.length).toBe(3);
   });
 
   it('aborts mid-stream without a zombie request (§3)', async () => {
-    const controller = new AbortController();
-    const p = createMockProvider({ scripts: [stream('a b c d e f')] });
-    const deltas: string[] = [];
-    let finish: string | undefined;
-    for await (const chunk of p.complete(req('go'), controller.signal)) {
-      if (chunk.delta) deltas.push(chunk.delta);
-      if (deltas.length === 2) controller.abort();
-      if (chunk.finishReason) finish = chunk.finishReason;
-    }
+    const { deltas, terminal } = await abortedAfterTwo(stream('a b c d e f'));
     expect(deltas.length).toBeLessThan(6);
-    expect(finish).toBe('error');
+    expect(terminal?.finishReason).toBe('error');
   });
 
   it('records call history for eval assertions', async () => {
@@ -176,10 +182,7 @@ describe('mock provider', () => {
 
 describe('mock provider — terminal chunk (§8 fix)', () => {
   it('ends an iterable script with one terminal chunk carrying finishReason and usage', async () => {
-    const p = createMockProvider({ scripts: [stream('one two three')] });
-    const chunks: ChatChunk[] = [];
-    for await (const chunk of p.complete(req('go'))) chunks.push(chunk);
-
+    const chunks = await chunksOf(stream('one two three'));
     const terminals = chunks.filter((c) => c.finishReason !== undefined);
     expect(terminals).toEqual([
       {
@@ -191,26 +194,17 @@ describe('mock provider — terminal chunk (§8 fix)', () => {
   });
 
   it('keeps a finish reason the script declares, and still attaches usage to it, without duplicating it', async () => {
-    const script: MockScript = {
-      match: () => true,
-      async *respond(): AsyncIterable<ChatChunk> {
-        yield { delta: 'cut ' };
-        yield { delta: 'short', finishReason: 'length' };
-      },
-    };
-    const p = createMockProvider({ scripts: [script] });
-    const chunks: ChatChunk[] = [];
-    for await (const chunk of p.complete(req('go'))) chunks.push(chunk);
-
+    const chunks = await chunksOf(always(async function* (): AsyncIterable<ChatChunk> {
+      yield { delta: 'cut ' };
+      yield { delta: 'short', finishReason: 'length' };
+    }));
     expect(chunks.filter((c) => c.finishReason !== undefined)).toEqual([
       { finishReason: 'length', usage: { promptTokens: estimateTokens('go'), completionTokens: estimateTokens('cut short') } },
     ]);
   });
 
   it('scripts a reply the provider cut at its output limit: a declared `length` finish ends the stream', async () => {
-    const p = createMockProvider({ scripts: [{ match: () => true, respond: () => ({ content: '{"steps": [{"tool"', finishReason: 'length' }) }] });
-    const chunks: ChatChunk[] = [];
-    for await (const chunk of p.complete(req('go'))) chunks.push(chunk);
+    const chunks = await chunksOf(always(() => ({ content: '{"steps": [{"tool"', finishReason: 'length' })));
     expect(chunks.at(-1)).toEqual({
       finishReason: 'length',
       usage: { promptTokens: estimateTokens('go'), completionTokens: estimateTokens('{"steps": [{"tool"') },
@@ -219,18 +213,14 @@ describe('mock provider — terminal chunk (§8 fix)', () => {
 
   it('scripts a native reply the provider cut: its calls ride the terminal chunk with the `length` finish', async () => {
     const toolCalls = [{ id: 'call_1', name: 'doc.read', argumentsJson: '{"doc": "The Fr' }];
-    const p = createMockProvider({ scripts: [{ match: () => true, respond: () => ({ content: '', toolCalls, finishReason: 'length' }) }] });
-    const chunks: ChatChunk[] = [];
-    for await (const chunk of p.complete(req('go'))) chunks.push(chunk);
+    const chunks = await chunksOf(always(() => ({ content: '', toolCalls, finishReason: 'length' })));
     const terminals = chunks.filter((c) => c.finishReason !== undefined);
     expect(terminals).toHaveLength(1);
     expect(terminals[0]).toMatchObject({ finishReason: 'length', toolCalls });
   });
 
   it('gives a non-iterable response the same terminal chunk', async () => {
-    const p = createMockProvider({ scripts: [{ match: () => true, respond: () => ({ content: 'hello there' }) }] });
-    const chunks: ChatChunk[] = [];
-    for await (const chunk of p.complete(req('go'))) chunks.push(chunk);
+    const chunks = await chunksOf(always(() => ({ content: 'hello there' })));
     expect(chunks.at(-1)).toEqual({
       finishReason: 'stop',
       usage: { promptTokens: estimateTokens('go'), completionTokens: estimateTokens('hello there') },
@@ -240,16 +230,7 @@ describe('mock provider — terminal chunk (§8 fix)', () => {
 
 describe('mock provider — abort usage (§3 fix)', () => {
   it('reports completion tokens for the deltas actually delivered, not for the whole script', async () => {
-    const controller = new AbortController();
-    const p = createMockProvider({ scripts: [stream('alpha beta gamma delta epsilon zeta')] });
-    const deltas: string[] = [];
-    let terminal: ChatChunk | undefined;
-    for await (const chunk of p.complete(req('go'), controller.signal)) {
-      if (chunk.delta) deltas.push(chunk.delta);
-      if (deltas.length === 2) controller.abort();
-      if (chunk.finishReason !== undefined) terminal = chunk;
-    }
-
+    const { deltas, terminal } = await abortedAfterTwo(stream('alpha beta gamma delta epsilon zeta'));
     const delivered = deltas.join('');
     expect(terminal).toEqual({
       finishReason: 'error',
@@ -258,29 +239,30 @@ describe('mock provider — abort usage (§3 fix)', () => {
     expect(terminal?.usage?.completionTokens).toBeLessThan(estimateTokens('alpha beta gamma delta epsilon zeta'));
   });
 
-  it('reports zero completion tokens when aborted before anything is delivered', async () => {
+  it.each([
+    ['reports zero completion tokens when aborted before anything is delivered', stream('never delivered')],
+    // A failing script too: the caller asked for the stop, so it ends with a terminal error chunk rather than raising.
+    ['ends an aborted stream with a terminal error chunk rather than raising, because the caller asked for the stop', fail('network')],
+  ])('%s', async (_name, script) => {
     const controller = new AbortController();
     controller.abort();
-    const p = createMockProvider({ scripts: [stream('never delivered')] });
-    const chunks: ChatChunk[] = [];
-    for await (const chunk of p.complete(req('go'), controller.signal)) chunks.push(chunk);
+    const { chunks, error } = await collect(createMockProvider({ scripts: [script] }).complete(req('go'), controller.signal));
+    expect(error).toBeUndefined();
     expect(chunks).toEqual([{ finishReason: 'error', usage: { promptTokens: estimateTokens('go'), completionTokens: 0 } }]);
   });
 });
 
 describe('mock provider — completeOnce surfaces an error finish (§3 fix)', () => {
+  const failureOf = (script: MockScript): Promise<unknown> => createMockProvider({ scripts: [script] }).completeOnce(req('go')).catch((e: unknown) => e);
+
   it('throws a provider error for an error finish instead of returning a normal message', async () => {
-    const script: MockScript = { match: () => true, respond: () => ({ content: 'cut short', finishReason: 'error' }) };
-    const p = createMockProvider({ scripts: [script] });
-    const error = await p.completeOnce(req('go')).catch((e: unknown) => e);
+    const error = await failureOf(always(() => ({ content: 'cut short', finishReason: 'error' })));
     expect(error).toBeInstanceOf(ProviderError);
     expect((error as ProviderError).kind).toBe('provider');
   });
 
   it('throws the error kind a scripted failure names, not a generic one', async () => {
-    const p = createMockProvider({ scripts: [fail('rate-limit')] });
-    const error = await p.completeOnce(req('go')).catch((e: unknown) => e);
-    expect((error as ProviderError).kind).toBe('rate_limit');
+    expect(((await failureOf(fail('rate-limit'))) as ProviderError).kind).toBe('rate_limit');
   });
 
   it('returns the message for a normal finish', async () => {
@@ -300,12 +282,7 @@ describe('mock provider — completeOnce surfaces an error finish (§3 fix)', ()
 
 describe('mock provider — determinism and the spec error scripts', () => {
   it('yields byte-identical chunk sequences for the same request', async () => {
-    const collectAll = async (): Promise<ChatChunk[]> => {
-      const out: ChatChunk[] = [];
-      for await (const chunk of createMockProvider({ scripts: [stream('same every time')] }).complete(req('go'))) out.push(chunk);
-      return out;
-    };
-    expect(JSON.stringify(await collectAll())).toBe(JSON.stringify(await collectAll()));
+    expect(JSON.stringify(await chunksOf(stream('same every time')))).toBe(JSON.stringify(await chunksOf(stream('same every time'))));
   });
 });
 
@@ -319,8 +296,7 @@ describe('mock provider — fail(mode) raises the §4 error each spec mode names
   ];
 
   it.each(cases)('fail(%s) raises kind %s with the gateway’s message, before any output', async (mode, kind, message) => {
-    const p = createMockProvider({ scripts: [fail(mode)] });
-    const { chunks, error } = await collect(p.complete(req('go')));
+    const { chunks, error } = await run(fail(mode));
     expect(chunks).toEqual([]);
     expect(error).toBeInstanceOf(ProviderError);
     expect((error as ProviderError).kind).toBe(kind);
@@ -330,37 +306,20 @@ describe('mock provider — fail(mode) raises the §4 error each spec mode names
 
 describe('mock provider — a scripted error is a ProviderError, as the gateway raises it (§4)', () => {
   it('raises before any delta, so partial text from a failing script never reaches the caller', async () => {
-    const script: MockScript = { match: () => true, respond: () => ({ content: 'half an answer', error: { kind: 'network' } }) };
-    const { chunks, error } = await collect(createMockProvider({ scripts: [script] }).complete(req('go')));
+    const { chunks, error } = await run(always(() => ({ content: 'half an answer', error: { kind: 'network' } })));
     expect(chunks).toEqual([]);
     expect((error as ProviderError).kind).toBe('network');
   });
 
   it('carries the status, detail, and Retry-After the script names', async () => {
-    const script: MockScript = {
-      match: () => true,
-      respond: () => ({ content: '', error: { kind: 'rate_limit', status: 429, retryAfterMs: 7_000, detail: 'slow down' } }),
-    };
-    const { error } = await collect(createMockProvider({ scripts: [script] }).complete(req('go')));
+    const { error } = await run(always(() => ({ content: '', error: { kind: 'rate_limit', status: 429, retryAfterMs: 7_000, detail: 'slow down' } })));
     expect((error as ProviderError).status).toBe(429);
     expect((error as ProviderError).retryAfterMs).toBe(7_000);
     expect((error as ProviderError).detail).toBe('slow down');
   });
 
   it('words a provider failure with the status and excerpt the script gives', async () => {
-    const script: MockScript = {
-      match: () => true,
-      respond: () => ({ content: '', error: { kind: 'provider', status: 503, detail: 'upstream down' } }),
-    };
-    const { error } = await collect(createMockProvider({ scripts: [script] }).complete(req('go')));
+    const { error } = await run(always(() => ({ content: '', error: { kind: 'provider', status: 503, detail: 'upstream down' } })));
     expect((error as ProviderError).message).toBe(providerMessages.provider(MOCK_BASE_URL, 503, 'upstream down'));
-  });
-
-  it('ends an aborted stream with a terminal error chunk rather than raising, because the caller asked for the stop', async () => {
-    const controller = new AbortController();
-    controller.abort();
-    const { chunks, error } = await collect(createMockProvider({ scripts: [fail('network')] }).complete(req('go'), controller.signal));
-    expect(error).toBeUndefined();
-    expect(chunks).toEqual([{ finishReason: 'error', usage: { promptTokens: estimateTokens('go'), completionTokens: 0 } }]);
   });
 });

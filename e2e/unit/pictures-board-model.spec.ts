@@ -1,5 +1,3 @@
-import { expect, test } from '@playwright/test';
-
 import {
   NO_FILTERS,
   PICTURE_DRAG_TYPE,
@@ -24,11 +22,15 @@ import {
   toggledSelection,
   usedInLines,
   withTags,
+  type BoardFilters,
   type ImportReport,
+  type PictureEntry,
 } from '../../apps/desktop/src/media/picture-board-model.js';
 import { foldText } from '../../packages/furniture/src/index.js';
-import { addDocument, addFolder, createEmptyManifest, createProjectState, type ProjectState } from '../../packages/store/src/index.js';
+import { addDocument, addFolder, type ProjectState } from '../../packages/store/src/index.js';
 import type { AssetLink, ReadAssetLink, ReadAssetRecord, AssetRecord } from '../../packages/pictures/src/index.js';
+
+import { emptyProject, expect, test } from './fixtures.js';
 
 /**
  * What the picture board, the Inspector's strip and the corkboard read of a project (pictures.md §5): the filters, the batch selection,
@@ -48,12 +50,17 @@ function link(id: string, assetId: string, target: AssetLink['target'], role: As
 }
 
 function project(records: ReadAssetRecord[], links: ReadAssetLink[] = []): ProjectState {
-  const state = createProjectState(createEmptyManifest('Board', NOW, { locale: 'en-US' }), { now: NOW });
+  const state = emptyProject('Board', NOW, { now: NOW });
   addFolder(state, { id: 'ch1', parentId: 'manuscript', title: 'Chapter 1', now: NOW });
   addDocument(state, { id: 'sc1', parentId: 'ch1', title: 'The Lamp', body: 'One.\n\nTwo.', now: NOW });
   state.manifest.assets = records;
   state.manifest.assetLinks = links;
   return state;
+}
+
+/** The ids of the entries the board shows under `filters` (every other filter off), in board order. */
+function shown(entries: readonly PictureEntry[], filters: Partial<BoardFilters> = {}): string[] {
+  return filterEntries(entries, { ...NO_FILTERS, ...filters }).map((entry) => entry.id);
 }
 
 test.describe('naming a picture', () => {
@@ -119,20 +126,19 @@ test.describe('filters', () => {
   const links = [link('l_0000000001', 'a_AAAAAAAAAA', { kind: 'node', nodeId: 'sc1' }), link('l_0000000002', 'a_BBBBBBBBBB', { kind: 'project' })];
   const state = project(records, links);
   const entries = entriesOf(state, null);
-  const ids = (found: readonly { id: string }[]): string[] => found.map((entry) => entry.id);
 
   test('no filter keeps every picture, and says it is off', () => {
-    expect(ids(filterEntries(entries, NO_FILTERS))).toHaveLength(3);
+    expect(shown(entries)).toHaveLength(3);
     expect(filtersActive(NO_FILTERS)).toBe(false);
   });
 
   test('a tag, a target, a source and unused each narrow the board, and they combine', () => {
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, tag: 'lamp' }))).toEqual(['a_AAAAAAAAAA']);
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, target: 'sc1' }))).toEqual(['a_AAAAAAAAAA']);
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, target: 'project' }))).toEqual(['a_BBBBBBBBBB']);
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, source: 'paste' }))).toEqual(['a_BBBBBBBBBB']);
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, unused: true }))).toEqual(['a_CCCCCCCCCC']);
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, tag: 'lamp', source: 'paste' }))).toEqual([]);
+    expect(shown(entries, { tag: 'lamp' })).toEqual(['a_AAAAAAAAAA']);
+    expect(shown(entries, { target: 'sc1' })).toEqual(['a_AAAAAAAAAA']);
+    expect(shown(entries, { target: 'project' })).toEqual(['a_BBBBBBBBBB']);
+    expect(shown(entries, { source: 'paste' })).toEqual(['a_BBBBBBBBBB']);
+    expect(shown(entries, { unused: true })).toEqual(['a_CCCCCCCCCC']);
+    expect(shown(entries, { tag: 'lamp', source: 'paste' })).toEqual([]);
     expect(filtersActive({ ...NO_FILTERS, tag: 'lamp' })).toBe(true);
   });
 
@@ -167,11 +173,10 @@ test.describe('searching the transcriptions', () => {
     record('a_DDDDDDDDDD', { transcription: { at: '2026-10-01T09:00:00.000Z' } }),
   ];
   const entries = entriesOf(project(records), null);
-  const ids = (found: readonly { id: string }[]): string[] => found.map((entry) => entry.id);
 
   test('an exact substring of the transcription narrows the board and counts as active', () => {
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, text: 'glow at dusk' }))).toEqual(['a_AAAAAAAAAA']);
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, text: 'harbour' }))).toEqual(['a_BBBBBBBBBB']);
+    expect(shown(entries, { text: 'glow at dusk' })).toEqual(['a_AAAAAAAAAA']);
+    expect(shown(entries, { text: 'harbour' })).toEqual(['a_BBBBBBBBBB']);
     expect(filtersActive({ ...NO_FILTERS, text: 'harbour' })).toBe(true);
   });
 
@@ -181,24 +186,24 @@ test.describe('searching the transcriptions', () => {
       const expected = entries
         .filter((entry) => entry.record.transcription?.text !== undefined && foldText(entry.record.transcription.text).includes(folded))
         .map((entry) => entry.id);
-      expect(ids(filterEntries(entries, { ...NO_FILTERS, text: needle })), needle).toEqual(expected);
+      expect(shown(entries, { text: needle }), needle).toEqual(expected);
     }
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, text: 'Café' }))).toEqual(['a_BBBBBBBBBB']);
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, text: "keeper's glow" }))).toEqual(['a_AAAAAAAAAA']);
+    expect(shown(entries, { text: 'Café' })).toEqual(['a_BBBBBBBBBB']);
+    expect(shown(entries, { text: "keeper's glow" })).toEqual(['a_AAAAAAAAAA']);
   });
 
   test('a needle nothing contains hides every picture', () => {
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, text: 'zzz' }))).toEqual([]);
+    expect(shown(entries, { text: 'zzz' })).toEqual([]);
   });
 
   test('an empty needle keeps every picture, untranscribed ones included, and is not active', () => {
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, text: '' }))).toHaveLength(4);
+    expect(shown(entries, { text: '' })).toHaveLength(4);
     expect(filtersActive({ ...NO_FILTERS, text: '' })).toBe(false);
   });
 
   test('the text combines with the transcribed filter, and a transcription without text does not match', () => {
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, text: 'a' }))).toEqual(['a_AAAAAAAAAA', 'a_BBBBBBBBBB']);
-    expect(ids(filterEntries(entries, { ...NO_FILTERS, text: 'lamp', transcribed: true }))).toEqual(['a_AAAAAAAAAA']);
+    expect(shown(entries, { text: 'a' })).toEqual(['a_AAAAAAAAAA', 'a_BBBBBBBBBB']);
+    expect(shown(entries, { text: 'lamp', transcribed: true })).toEqual(['a_AAAAAAAAAA']);
   });
 });
 

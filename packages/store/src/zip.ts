@@ -59,28 +59,18 @@
 // never statically imports `fflate` and the app's main bundle does not carry it.
 import type { unzipSync as UnzipSync, zipSync as ZipSync } from 'fflate/browser';
 import { skillPathProblem } from '@caotang/skills';
-import { MemoryArtifactFs, type ArtifactFs } from './artifact-fs.js';
-import {
-  CODEX_DIR,
-  DOCS_DIR,
-  EXPORTS_DIR,
-  GITIGNORE_FILE,
-  MANIFEST_FILE,
-  SESSIONS_FILE,
-  SKILLS_DIR,
-  bodyFile,
-  isBodyType,
-} from './paths.js';
+import { MemoryArtifactFs } from './artifact-fs.js';
+import { EXPORTS_DIR, MANIFEST_FILE, SESSIONS_FILE, SKILLS_DIR, bodyFile, isBodyType } from './paths.js';
 import { isSourceArtifactPath, SOURCES_FILE_NAME } from './source-paths.js';
 import { writeProject } from './write.js';
 import { parseSessionsLog, writeSessionsFile, type SessionRecord } from './sessions.js';
 import { cloneProjectState, type ProjectState } from './state.js';
-import type { LoadResult } from './read.js';
 
 /** The folder the bundle carries binary files in: the storyboard's image store (storyboard.md §2.2). */
 const ASSETS_DIR = 'assets';
 
 const encoder = new TextEncoder();
+/** Lenient, for parsing the session log only: its parser skips a damaged line rather than refusing the bundle. */
 /**
  * ⚠ **The bundle is a text bundle, and this decoder is why.**
  *
@@ -156,28 +146,20 @@ export const ZIP_ENGINE = {
   load: loadZipEngine,
 } as const;
 
-/**
- * The bundle's file extension, §7: `<project-name>.caotang` (docs/decisions.md).
- */
+/** The bundle's file extension, §7: `<project-name>.caotang` (docs/decisions.md). */
 export const BUNDLE_EXTENSION = '.caotang';
 
+/** coherence.md §3's and agent-harness.md §12's root file names; their own modules hold the same values. */
 /** coherence.md §3's file name, at the bundle root. The coherence module's own constant has the same value (model.ts). */
-export const COHERENCE_FILE_NAME = 'coherence.json';
-
+const COHERENCE_FILE_NAME = 'coherence.json';
 /** agent-harness.md §12's file name, at the bundle root. The tasks module's own constant has the same value. */
-export const TASKS_FILE_NAME = 'tasks.json';
-
-export { SOURCES_FILE_NAME, isSourceArtifactPath } from './source-paths.js';
-
-function sourceArtifactPathProblem(path: string): string | undefined {
-  if (isSourceArtifactPath(path)) return undefined;
-  return 'a source artifact path must be sources/<source id>.<extension> or sources/<source id>.text.json';
-}
+const TASKS_FILE_NAME = 'tasks.json';
 
 /** §7: "export is lossless both ways" — the round-trip the module exists for. */
 export interface ExportZipOptions {
   /** Stamped on `project.modifiedAt` and on every zip entry's mtime. */
   now?: Date;
+  /** The whole session log (never a tail: §4's history must survive a bundle); a shrink throws `SessionsShrinkError`. */
   /**
    * The session log to carry, in full — `readSessions(store, projectId)` from
    * the runtime store, per `sessions.ts`'s projection contract.
@@ -191,6 +173,11 @@ export interface ExportZipOptions {
    * it).
    */
   sessions?: readonly SessionRecord[];
+  /**
+   * The live root files as text, each written at the zip root when present: `coherence.json` (coherence.md §3), `tasks.json`
+   * (agent-harness.md §12, definitions only) and `sources.json` (sources-and-evidence.md §2.2). Their `.bak.N` generations
+   * and corrupt copies are recovery files and stay out of the bundle, as the manifest's do.
+   */
   /**
    * The project's coherence file, as text (coherence.md §3): `coherence.json` at the zip root, beside `caotang.json`. It
    * is the live file only; its `.bak.N` generations are recovery copies and stay out of the bundle, as the manifest's do.
@@ -314,33 +301,13 @@ export function buildToc(state: ProjectState, projectName?: string): string {
 }
 
 /**
- * A filename-safe stem for the project name.
- *
- * §7 puts `<project-name>` in a filename, and `project.name` is free text
- * (§2 constrains its length, not its characters). A name carrying a slash or a
- * drive letter would write outside the download directory, so the stem is
- * reduced to characters that are legal in a filename on every platform Caotang
- * targets, and a name that reduces to nothing falls back to the project id.
+ * A stem legal as a filename on every platform: `project.name` is free text, and a slash or drive letter would write
+ * outside the download directory. A name that reduces to nothing falls back to the project id.
  */
-export function bundleStem(name: string, projectId: string): string {
+function bundleStem(name: string, projectId: string): string {
   let cleaned = name
-    // The class is control characters and `no-control-regex` flags the escapes
-    // exactly as it flags the literal bytes — measured, both forms, ESLint
-    // 10.11.0, docs/decisions.md. It is a true positive, so the
-    // suppression stays and says why; the alternative spellings that silence it
-    // are recorded in the same entry. The regex is
-    // written in escapes, because the literal-byte spelling made this whole
-    // file binary-classified and therefore invisible to `rg` and to the Grep
-    // tool — see test/searchable-sources.test.ts.
-    //
-    // What the rule actually *reports*, which
-    // the lines above do not say: it names only `\x00, \x1f`, and a class of
-    // `\u007f` alone is clean in both spellings. So the suppression is justified
-    // by the C0 members alone, and **DEL is in this class on no lint's
-    // authority** — nothing in the lint layer can see it missing, because a
-    // class without it produces the identical message. DEL is pinned by
-    // `zip.test.ts` and by nothing else. Both claims above re-measured on ESLint
-    // 10.12.0 and still true, which is why they stand.
+    // C0 controls and DEL (DEL is pinned only by zip.test.ts), as escapes so the file stays searchable
+    // (test/searchable-sources.test.ts). The lint finding is a true positive (docs/decisions.md).
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .replace(/[<>:"/\\|?*]/g, '-')
@@ -422,8 +389,11 @@ export async function exportProjectZip(
     await fs.writeBytesAtomic(path, bytes);
   }
   for (const [path, bytes] of Object.entries(options.sourceFiles ?? {})) {
-    const problem = sourceArtifactPathProblem(path);
-    if (problem !== undefined) throw new Error(`${problem}, so "${path}" is not written into the bundle`);
+    if (!isSourceArtifactPath(path)) {
+      throw new Error(
+        `a source artifact path must be sources/<source id>.<extension> or sources/<source id>.text.json, so "${path}" is not written into the bundle`,
+      );
+    }
     await fs.writeBytesAtomic(path, bytes);
   }
 
@@ -441,19 +411,13 @@ export async function exportProjectZip(
     await writeSessionsFile(fs, options.sessions, { newline: options.newline });
   }
 
-  // The findings file rides at the root, beside `caotang.json` (coherence.md §3). It is written as the module serialised it,
-  // so a bundle round-trips the bytes the writer's own save would have written.
-  if (options.coherence !== undefined) {
-    await fs.writeAtomic(COHERENCE_FILE_NAME, options.coherence);
-  }
-  if (options.tasks !== undefined) {
-    await fs.writeAtomic(TASKS_FILE_NAME, options.tasks);
-  }
+  // The root files are written as their modules serialised them, so a bundle round-trips the bytes a save would write.
   if (options.sources !== undefined && options.sourcesBytes !== undefined) {
     throw new Error('a bundle cannot carry sources.json as both text and bytes');
   }
-  if (options.sources !== undefined) {
-    await fs.writeAtomic(SOURCES_FILE_NAME, options.sources);
+  const rootFiles = { [COHERENCE_FILE_NAME]: options.coherence, [TASKS_FILE_NAME]: options.tasks, [SOURCES_FILE_NAME]: options.sources };
+  for (const [path, text] of Object.entries(rootFiles)) {
+    if (text !== undefined) await fs.writeAtomic(path, text);
   }
   if (options.sourcesBytes !== undefined) {
     await fs.writeBytesAtomic(SOURCES_FILE_NAME, new Uint8Array(options.sourcesBytes));
@@ -640,7 +604,7 @@ export async function importProjectZip(bytes: Uint8Array): Promise<ImportZipResu
     // An asset is an image, so it is written as its bytes whatever they happen to decode to.
     const isAsset = name.startsWith(`${ASSETS_DIR}/`);
     if (isAsset) assets[name] = contents.slice();
-    const isSourceArtifact = sourceArtifactPathProblem(name) === undefined;
+    const isSourceArtifact = isSourceArtifactPath(name);
     if (isSourceArtifact) sourceFiles[name] = contents.slice();
     const text = isAsset || isSourceArtifact ? undefined : textOf(contents);
     if (name === SOURCES_FILE_NAME) {
@@ -683,7 +647,3 @@ export async function importProjectZip(bytes: Uint8Array): Promise<ImportZipResu
     sourceFiles,
   };
 }
-
-/** Re-exported so a caller can stage a directory write without importing paths. */
-export { CODEX_DIR, DOCS_DIR, EXPORTS_DIR, GITIGNORE_FILE, MANIFEST_FILE, SESSIONS_FILE };
-export type { ArtifactFs, LoadResult };

@@ -15,7 +15,7 @@
  */
 
 import { getBody, getRevision, nodeById, type ProjectState } from '@caotang/store';
-import { newId, type RandomBytes } from '@caotang/ids';
+import { isRecord, newId, unknownKeys, type RandomBytes } from '@caotang/ids';
 
 import type { ShotCommand } from './commands.js';
 import { ANCHOR_MAX_EXACT_CHARS, captureTextAnchor, locateQuote } from './anchors.js';
@@ -30,10 +30,13 @@ import {
   type DialogueCoverage,
   type ShotMeta,
 } from './model.js';
-import { checkEnum, checkShotMeta, isPlainObject, writeShotMeta } from './shot-meta.js';
-import { ok, refuse, type StoryboardRefusal, type StoryboardResult } from './result.js';
+import { checkShotMeta, writeShotMeta } from './shot-meta.js';
+import { firstLineOf, ok, refuse, type StoryboardRefusal, type StoryboardResult } from './result.js';
 
-/** The fields a proposed shot may carry. Closed, so a field the schema lacks is refused rather than dropped. */
+/**
+ * The fields a proposed shot may carry. Closed, so a field the schema lacks is refused rather than dropped. `dialogueQuotes` is
+ * verbatim scene text the shot covers, which this module turns into anchors.
+ */
 export const PROPOSED_SHOT_FIELDS = [
   'shotSize',
   'cameraAngle',
@@ -44,23 +47,6 @@ export const PROPOSED_SHOT_FIELDS = [
   'transition',
   'dialogueQuotes',
 ] as const;
-
-/**
- * The shape the model proposes, as the loop stages it. `dialogueQuotes` is verbatim scene text
- * that the shot covers; this module turns each quote into an anchor.
- */
-export interface DeriveProposal {
-  readonly shots: ReadonlyArray<{
-    readonly shotSize?: string;
-    readonly cameraAngle?: string;
-    readonly cameraMovement?: string;
-    readonly lens?: string;
-    readonly action?: string;
-    readonly durationSec?: number;
-    readonly transition?: string;
-    readonly dialogueQuotes?: readonly string[];
-  }>;
-}
 
 export interface DeriveRequest {
   /** The resolved id of a screenplay scene document. The harness resolves a title to it, as `doc.read` does. */
@@ -115,14 +101,7 @@ export interface DeriveOptions {
 
 /** The title a shot card takes: its action's first line, cut to {@link DERIVE_TITLE_CHARS}. */
 export function shotTitleOf(action: string | undefined): string {
-  const line = (action ?? '')
-    .split('\n')
-    .map((text) => text.trim())
-    .find((text) => text !== '');
-  if (line === undefined) return 'Shot';
-  const chars = [...line];
-  if (chars.length <= DERIVE_TITLE_CHARS) return line;
-  return `${chars.slice(0, DERIVE_TITLE_CHARS - 1).join('')}…`;
+  return firstLineOf(action ?? '', DERIVE_TITLE_CHARS) ?? 'Shot';
 }
 
 /** Prefixes a refusal with the shot it is about, so the model knows which item to fix. */
@@ -137,7 +116,7 @@ interface ParsedShot {
 
 /** Checks the proposal's shape and each shot's values. Nothing here touches the scene. */
 function parseProposal(raw: unknown): StoryboardResult<ParsedShot[]> {
-  if (!isPlainObject(raw) || !Array.isArray(raw.shots)) {
+  if (!isRecord(raw) || !Array.isArray(raw.shots)) {
     return refuse('proposal-malformed', 'the proposal must be an object with a list of shots');
   }
   const items: unknown[] = raw.shots;
@@ -158,26 +137,19 @@ function parseProposal(raw: unknown): StoryboardResult<ParsedShot[]> {
   const parsed: ParsedShot[] = [];
   for (const [index, item] of items.entries()) {
     const number = index + 1;
-    if (!isPlainObject(item)) return refuse('proposal-malformed', `shot ${number} is not an object`);
-    for (const key of Object.keys(item)) {
-      if (!(PROPOSED_SHOT_FIELDS as readonly string[]).includes(key)) {
-        return refuse(
-          'proposal-unknown-field',
-          `shot ${number} has the field "${key}", which is not in the shot schema. The fields are ${PROPOSED_SHOT_FIELDS.join(', ')}.`,
-        );
-      }
+    if (!isRecord(item)) return refuse('proposal-malformed', `shot ${number} is not an object`);
+    const [unknown] = unknownKeys(item, PROPOSED_SHOT_FIELDS);
+    if (unknown !== undefined) {
+      return refuse(
+        'proposal-unknown-field',
+        `shot ${number} has the field "${unknown}", which is not in the shot schema. The fields are ${PROPOSED_SHOT_FIELDS.join(', ')}.`,
+      );
     }
 
+    // checkShotMeta checks the closed lists first, in their order, then the other fields.
     const meta: Record<string, unknown> = {};
-    for (const field of ['shotSize', 'cameraAngle', 'cameraMovement', 'transition'] as const) {
-      const value = item[field];
-      if (value === undefined) continue;
-      const refusal = checkEnum(field, value);
-      if (refusal !== undefined) return inShot(refusal, number);
-      meta[field] = value;
-    }
-    for (const field of ['lens', 'action', 'durationSec'] as const) {
-      if (item[field] !== undefined) meta[field] = item[field];
+    for (const field of PROPOSED_SHOT_FIELDS) {
+      if (field !== 'dialogueQuotes' && item[field] !== undefined) meta[field] = item[field];
     }
     const shotRefusal = checkShotMeta(meta);
     if (shotRefusal !== undefined) return inShot(shotRefusal, number);
@@ -237,18 +209,10 @@ export function planDerive(state: ProjectState, request: DeriveRequest, proposal
     const unanchored: UnanchoredQuote[] = [];
     for (const quote of shot.quotes) {
       const location = locateQuote(body, quote);
-      if (location.status === 'one') {
-        const anchor = captureTextAnchor(body, location.from, location.to, revision);
-        if (anchor !== undefined) {
-          dialogue.push({ kind: 'fountain-element', docId: scene.id, anchor });
-          continue;
-        }
-        unanchored.push({ quote, reason: 'not-found' });
-      } else if (location.status === 'many') {
-        unanchored.push({ quote, reason: 'ambiguous', count: location.count });
-      } else {
-        unanchored.push({ quote, reason: 'not-found' });
-      }
+      const anchor = location.status === 'one' ? captureTextAnchor(body, location.from, location.to, revision) : undefined;
+      if (anchor !== undefined) dialogue.push({ kind: 'fountain-element', docId: scene.id, anchor });
+      else if (location.status === 'many') unanchored.push({ quote, reason: 'ambiguous', count: location.count });
+      else unanchored.push({ quote, reason: 'not-found' });
     }
 
     const meta: Record<string, unknown> = { ...shot.meta };

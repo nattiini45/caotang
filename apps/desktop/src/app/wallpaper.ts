@@ -11,6 +11,7 @@
  * one loads. Every storage access is guarded: a failed store only loses the memory.
  */
 
+import { localStore } from './local-store.js';
 import { PICTURE_KEY, WALLPAPER_KEY } from './wallpaper-boot.js';
 import { tint, type GlassAlphas, type PictureGlass, type Scheme } from './wallpaper-glass.js';
 
@@ -19,7 +20,6 @@ export { PICTURE_KEY, WALLPAPER_KEY } from './wallpaper-boot.js';
 export const WALLPAPERS = ['harbour', 'mountains', 'dunes', 'lake', 'meadow', 'tide'] as const;
 export type BuiltInWallpaper = (typeof WALLPAPERS)[number];
 export const DEFAULT_WALLPAPER: BuiltInWallpaper = 'harbour';
-
 
 export interface KeptPicture {
   readonly shown: boolean;
@@ -32,14 +32,6 @@ export interface WallpaperChoice {
 }
 
 export type WallpaperStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-
-function local(): WallpaperStore | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
 
 function isBuiltIn(value: unknown): value is BuiltInWallpaper {
   return typeof value === 'string' && (WALLPAPERS as readonly string[]).includes(value);
@@ -69,7 +61,7 @@ export function parsePicture(raw: string | null): KeptPicture | null {
 // What this visit chose and the store could not keep.
 let unkept: WallpaperChoice | null = null;
 
-export function readWallpaper(store: WallpaperStore | null = local()): WallpaperChoice {
+export function readWallpaper(store: WallpaperStore | null = localStore()): WallpaperChoice {
   if (unkept !== null) return unkept;
   try {
     const builtIn = store?.getItem(WALLPAPER_KEY) ?? null;
@@ -140,7 +132,7 @@ export function subscribeWallpaper(listener: () => void): () => void {
 }
 
 /** Keeps and applies a new choice. Returns whether this browser kept it (otherwise it holds for this visit). */
-export function setWallpaper(choice: WallpaperChoice, store: WallpaperStore | null = local()): boolean {
+export function setWallpaper(choice: WallpaperChoice, store: WallpaperStore | null = localStore()): boolean {
   let kept = store !== null;
   try {
     if (choice.builtIn === DEFAULT_WALLPAPER) store?.removeItem(WALLPAPER_KEY);

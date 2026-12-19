@@ -27,7 +27,7 @@ function sources(dir: string = appSource): { path: string; text: string }[] {
 const ENTER_CHECK = /\bkey\s*[!=]==?\s*['"]Enter['"]/;
 
 /** The keymap reads plain facts, not an event: its guard is the `composing` fact, checked before any key. */
-const KEYMAP = 'apps/desktop/src/app/keymap.ts';
+const KEYMAP = 'apps/desktop/src/app/keymap/resolve.ts';
 
 describe('Enter handlers leave a composing input method alone (#188)', () => {
   const files = sources();

@@ -11,7 +11,6 @@ import {
   dismissFinding,
   emptyCoherenceFile,
   runChecks,
-  runDeterministic,
   setFindingStatusForAgent,
   type CoherenceFile,
   type DialogueFacts,
@@ -19,7 +18,7 @@ import {
   type SceneMeta,
 } from '../src/index.js';
 
-import { LATER, NOW, buildState, detect, entry } from './fixtures.js';
+import { LATER, NOW, buildState, detect, entry, runScan } from './fixtures.js';
 
 const CHECK = ['medium.speaker-parity'] as const;
 const SCENE = 'sHall';
@@ -171,7 +170,7 @@ describe('medium.speaker-parity in a scan', () => {
   const dialogue = factsOf({ [COURT]: [{ name: 'Marisol', entryId: MARISOL }, { name: 'Ben', entryId: BEN }] });
   const entries = [entry(MARISOL, 'Marisol'), entry(BEN, 'Ben')];
   const scanFull = (state: ProjectState, file: CoherenceFile, now = NOW) =>
-    runDeterministic(state, file, { scope: { mode: 'full' }, now, detector: detect, dialogue });
+    runScan(state, file, { now, dialogue });
 
   it('keeps a dismissal when the text around the cue changes, because the group is the character and not the position', () => {
     const found = scanFull(stateOf(HALL, entries), fileLinking());
@@ -190,7 +189,7 @@ describe('medium.speaker-parity in a scan', () => {
     const found = scanFull(stateOf(HALL, entries), fileLinking());
     expect(found.file.findings.filter((finding) => finding.checkId === 'medium.speaker-parity' && finding.status === 'open')).toHaveLength(1);
 
-    const partial = runDeterministic(stateOf(HALL, entries), found.file, { scope: { mode: 'doc', docIds: [SCENE] }, now: LATER, detector: detect, dialogue });
+    const partial = runScan(stateOf(HALL, entries), found.file, { scope: { mode: 'doc', docIds: [SCENE] }, now: LATER, dialogue });
     expect(partial.run.checkIds).not.toContain('medium.speaker-parity');
     expect(partial.run.notes).toContain('speaker parity not run: it runs on a full scan');
     expect(partial.file.findings.filter((finding) => finding.checkId === 'medium.speaker-parity' && finding.status === 'open')).toHaveLength(1);
@@ -223,7 +222,7 @@ Wait.
 
   it('leaves the open findings alone when a full scan was given no dialogue speakers', () => {
     const found = scanFull(stateOf(HALL, entries), fileLinking());
-    const blind = runDeterministic(stateOf(HALL, entries), found.file, { scope: { mode: 'full' }, now: LATER, detector: detect });
+    const blind = runScan(stateOf(HALL, entries), found.file, { now: LATER });
     expect(blind.run.checkIds).not.toContain('medium.speaker-parity');
     expect(blind.run.notes).toContain('speaker parity not run: the dialogue speakers were not read for this run');
     expect(blind.file.findings.filter((finding) => finding.checkId === 'medium.speaker-parity' && finding.status === 'open')).toHaveLength(1);

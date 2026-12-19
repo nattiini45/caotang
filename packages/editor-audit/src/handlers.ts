@@ -24,17 +24,7 @@
  * library's API surface, not a Caotang workaround; `corpus.test.ts` pins it.
  */
 import type { NodeType, Schema } from '@tiptap/pm/model';
-import type {
-  Code,
-  Delete,
-  Emphasis,
-  Heading,
-  Image,
-  InlineCode,
-  Link,
-  List,
-  Strong,
-} from 'mdast';
+import type { Code, Delete, Emphasis, Heading, Image, InlineCode, Link, List, Strong } from 'mdast';
 import { fromPmMark, fromPmNode, toPmMark, toPmNode } from '@handlewithcare/remark-prosemirror';
 
 /** §3.3's `LossWarning`, verbatim. */
@@ -72,19 +62,9 @@ export const SPEC_STRINGIFY_OPTIONS = {
  * Every value is §5's own, with the three-character rule/fence spellings
  * reduced to the one character remark expands them from. `bullet`,
  * `emphasis`, `strong` and `listItemIndent` are already single tokens and are
- * byte-for-byte §5's..
+ * taken from `SPEC_STRINGIFY_OPTIONS` byte-for-byte.
  */
-export const CANONICAL_STRINGIFY_OPTIONS = {
-  bullet: '-',
-  emphasis: '_',
-  strong: '*',
-  rule: '*',
-  fence: '`',
-  listItemIndent: 'one',
-} as const;
-
-/** Alias kept for the pipeline import sites. */
-export const STRINGIFY_OPTIONS = CANONICAL_STRINGIFY_OPTIONS;
+export const CANONICAL_STRINGIFY_OPTIONS = { ...SPEC_STRINGIFY_OPTIONS, rule: '*', fence: '`' } as const;
 
 /**
  * The exact-class mdast types §3.3 maps, as data. The corpus asserts every one
@@ -225,11 +205,7 @@ export const createParseHandlers = (schema: Schema): ParseHandlers => ({
   blockquote: toPmNode(schema.nodes.blockquote!),
   list: listHandler(schema),
   listItem: toPmNode(schema.nodes.list_item!),
-  image: toPmNode(schema.nodes.image!, (node: Image) => ({
-    src: node.url,
-    alt: node.alt ?? null,
-    title: node.title ?? null,
-  })),
+  image: toPmNode(schema.nodes.image!, (node: Image) => ({ src: node.url, alt: node.alt ?? null, title: node.title ?? null })),
   break: toPmNode(schema.nodes.hard_break!),
   thematicBreak: toPmNode(schema.nodes.horizontal_rule!),
 
@@ -237,20 +213,12 @@ export const createParseHandlers = (schema: Schema): ParseHandlers => ({
   emphasis: toPmMark(schema.marks.em!),
   strong: toPmMark(schema.marks.strong!),
   delete: toPmMark(schema.marks.strike!),
-  link: toPmMark(schema.marks.link!, (node: Link) => ({
-    href: node.url,
-    title: node.title ?? null,
-  })),
-
+  link: toPmMark(schema.marks.link!, (node: Link) => ({ href: node.url, title: node.title ?? null })),
   // --- the two `value`-carrying leaves, hand-written ------------------------
   // `inlineCode` is a text node carrying the `code` MARK (§3.2 makes inline
   // code a mark, not a node).
   inlineCode: (node: InlineCode) => [schema.text(node.value, [schema.marks.code!.create()])],
-  code: (node: Code) =>
-    schema.nodes.code_block!.create(
-      { language: node.lang ?? null },
-      node.value ? schema.text(node.value) : undefined,
-    ),
+  code: (node: Code) => schema.nodes.code_block!.create({ language: node.lang ?? null }, node.value ? schema.text(node.value) : undefined),
 });
 
 /**
@@ -262,19 +230,13 @@ export const createParseHandlers = (schema: Schema): ParseHandlers => ({
  */
 export const createSerializeHandlers = () => ({
   paragraph: fromPmNode('paragraph'),
-  heading: fromPmNode('heading', (node) => ({
-    // mdast types `depth` as the literal union 1–6; §3.1's `level` attr is a
-    // plain number. The cast is at the boundary between the two, not a blanket
-    // `any`, and remark-parse only ever produces 1–6 from a `#`×N run.
-    depth: node.attrs.level as Heading['depth'],
-  })),
+  // mdast types `depth` as the literal union 1–6; §3.1's `level` attr is a
+  // plain number. The cast is at the boundary between the two, not a blanket
+  // `any`, and remark-parse only ever produces 1–6 from a `#`×N run.
+  heading: fromPmNode('heading', (node) => ({ depth: node.attrs.level as Heading['depth'] })),
   blockquote: fromPmNode('blockquote'),
   bullet_list: fromPmNode('list', () => ({ ordered: false, spread: false })),
-  ordered_list: fromPmNode('list', (node) => ({
-    ordered: true,
-    start: (node.attrs.start as number | null) ?? 1,
-    spread: false,
-  })),
+  ordered_list: fromPmNode('list', (node) => ({ ordered: true, start: (node.attrs.start as number | null) ?? 1, spread: false })),
   list_item: fromPmNode('listItem'),
   horizontal_rule: fromPmNode('thematicBreak'),
   hard_break: fromPmNode('break'),
@@ -283,7 +245,6 @@ export const createSerializeHandlers = () => ({
     alt: (node.attrs.alt as string | null) ?? undefined,
     title: (node.attrs.title as string | null) ?? undefined,
   })),
-
   // The two `value`-carrying leaves again, on the way out. `fromPmMark` and
   // `fromPmNode` both emit `children`, which remark-stringify does not read for
   // these two types — it reads `value`.
@@ -296,17 +257,9 @@ export const createSerializeHandlers = () => ({
     type: 'inlineCode' as const,
     value: children.map((child) => child.value ?? '').join(''),
   }),
-
   // --- marks ---------------------------------------------------------------
   em: fromPmMark('emphasis'),
   strong: fromPmMark('strong'),
   strike: fromPmMark('delete'),
-  link: fromPmMark('link', (mark) => ({
-    url: mark.attrs.href as string,
-    title: (mark.attrs.title as string | null) ?? undefined,
-  })),
+  link: fromPmMark('link', (mark) => ({ url: mark.attrs.href as string, title: (mark.attrs.title as string | null) ?? undefined })),
 });
-
-export type SerializeHandlers = ReturnType<typeof createSerializeHandlers>;
-export { fromPmMark, fromPmNode, toPmMark, toPmNode };
-export type { Delete, Emphasis, Strong };

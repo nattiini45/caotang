@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseCoherenceFile, readFinding } from '../src/index.js';
+import { readFinding } from '../src/index.js';
 
-import { NOW } from './fixtures.js';
+import { NOW, parsedOk, rawFile } from './fixtures.js';
 
 const PASSAGE = { docId: 'sA', quote: 'Elena is thirty-four.', from: 0, to: 21 };
 
@@ -42,9 +42,8 @@ describe('llm findings carry one or two passages (§3)', () => {
   });
 
   it('drops the malformed llm finding from a file and says so', () => {
-    const raw = { formatVersion: 1, findings: [llmFinding([])], runs: [], sceneMeta: {}, worldRules: [], reviewState: {} };
-    const outcome = parseCoherenceFile(JSON.stringify(raw));
-    expect(outcome.kind === 'ok' && outcome.file.findings).toEqual([]);
-    expect(outcome.kind === 'ok' && outcome.notices.map((n) => n.code)).toEqual(['dropped-finding']);
+    const outcome = parsedOk(rawFile({ findings: [llmFinding([])] }));
+    expect(outcome.file.findings).toEqual([]);
+    expect(outcome.notices.map((n) => n.code)).toEqual(['dropped-finding']);
   });
 });

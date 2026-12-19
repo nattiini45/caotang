@@ -1,6 +1,19 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, countOf, createProject, dragVisibleElement, projectTrace, rejected, trace, traceNames, waitForSaved } from './support.js';
+import { chapterWithScenes as chapterOf, deleteByKeyboard } from './binder-flow.js';
+import {
+  binderRow,
+  binderTitle,
+  countOf,
+  createProject,
+  dragVisibleElement,
+  projectTrace,
+  rejected,
+  reopenProject,
+  trace,
+  traceNames,
+  waitForSaved,
+} from './support.js';
 
 /**
  * ui-modules §2: the binder's gestures, the keyboard map, the delete confirmation and the
@@ -13,17 +26,19 @@ function binderToolbar(page: Page) {
 }
 
 /** A chapter with two scenes in it, built from the binder the way a writer would. */
-async function chapterWithScenes(page: Page): Promise<void> {
-  await createProject(page, 'Binder Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  for (const scene of ['Scene A', 'Scene B']) {
-    await binderToolbar(page).getByRole('button', { name: 'New document' }).click();
-    const field = page.getByRole('textbox', { name: 'Rename Untitled' });
-    await field.fill(scene);
-    await page.keyboard.press('Enter');
-    await expect(binderRow(page, scene)).toBeVisible();
-  }
+const chapterWithScenes = (page: Page): Promise<void> => chapterOf(page, 'Binder Book', ['Scene A', 'Scene B']);
+
+/** The toolbar's New folder, named `title` in the rename field it opens. */
+async function newFolder(page: Page, title: string): Promise<void> {
+  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
+  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
+  await page.keyboard.press('Enter');
+}
+
+/** A second chapter, made from the manuscript section so it sits beside Chapter 1 rather than inside it. */
+async function chapterBeside(page: Page, title: string): Promise<void> {
+  await page.locator('.row.is-section', { hasText: 'Manuscript' }).click();
+  await newFolder(page, title);
 }
 
 /** The titles of the binder's rows, top to bottom, sections excluded. */
@@ -66,9 +81,7 @@ test('New document with nothing selected is refused in words, and makes no loose
   expect(await projectTrace(page)).toEqual([]);
 
   // The writer's way in: a chapter from New folder (the manuscript is the folder's place with nothing selected), then the document.
-  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Chapter 1');
-  await page.keyboard.press('Enter');
+  await newFolder(page, 'Chapter 1');
   await expect(binderRow(page, 'Chapter 1')).toHaveAttribute('aria-level', '2');
   await binderToolbar(page).getByRole('button', { name: 'New document' }).click();
   await expect(page.getByRole('textbox', { name: 'Rename Untitled' })).toBeFocused();
@@ -199,11 +212,7 @@ test('after a keyboard delete is confirmed, focus goes to the row that takes the
   await chapterWithScenes(page);
   await binderTitle(page, 'Scene A').click();
 
-  await page.keyboard.press('Delete');
-  await expect(page.getByRole('dialog', { name: 'Delete “Scene A”?' })).toBeVisible();
-  // The keyboard path: Tab from Cancel to Delete, and Enter confirms.
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Enter');
+  await deleteByKeyboard(page, 'Scene A');
 
   await expect(binderRow(page, 'Scene A')).toHaveCount(0);
   await expect(binderRow(page, 'Scene B')).toBeFocused();
@@ -241,11 +250,7 @@ test('a document dropped on the upper edge of another moves there, and the trace
 
 test('a document dropped on a folder moves into it, and the trace names the new parent', async ({ page }) => {
   await chapterWithScenes(page);
-  // A second chapter, made from the manuscript section so it sits beside Chapter 1.
-  await page.locator('.row.is-section', { hasText: 'Manuscript' }).click();
-  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Chapter 2');
-  await page.keyboard.press('Enter');
+  await chapterBeside(page, 'Chapter 2');
   await expect(binderRow(page, 'Chapter 2')).toBeVisible();
 
   // The middle of the folder's row is "into": the scene is appended to it.
@@ -287,30 +292,28 @@ test.describe('a drop the browser delivers to the tree instead of the row (#655)
     });
   }
 
-  /** A `dragover` over one row at an edge, reporting whether the row took it. */
-  async function dragOverRow(page: Page, title: string, edge: 'before' | 'into' | 'after'): Promise<boolean> {
-    return binderRow(page, title).evaluate((element, edge) => {
+  /**
+   * Delivers one event of the drag to `target`, at the upper edge of its box (or its middle), and reports whether
+   * the target took it. A `drop` on the tree is a release the browser delivered above the row.
+   */
+  async function dispatch(target: Locator, type: 'dragover' | 'drop' | 'dragend', edge: 'before' | 'into' = 'before'): Promise<boolean> {
+    return target.evaluate((element, { type, edge }) => {
       const rect = element.getBoundingClientRect();
-      const clientY = edge === 'before' ? rect.top + 2 : edge === 'after' ? rect.bottom - 2 : rect.top + rect.height / 2;
-      const event = new DragEvent('dragover', {
+      const clientY = edge === 'before' ? rect.top + 2 : rect.top + rect.height / 2;
+      const event = new DragEvent(type, {
         bubbles: true, cancelable: true, clientX: rect.left + 20, clientY,
         dataTransfer: (globalThis as unknown as { __drag?: DataTransfer }).__drag,
       });
       element.dispatchEvent(event);
       return event.defaultPrevented;
-    }, edge);
+    }, { type, edge });
   }
 
-  /** The release, delivered where the browser's own target was: the tree above the row, or the row itself. */
-  async function release(page: Page, on: 'tree' | 'row', title?: string): Promise<void> {
-    const target = on === 'tree' ? page.locator('.binder-tree') : binderRow(page, title ?? '');
-    await target.evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      element.dispatchEvent(new DragEvent('drop', {
-        bubbles: true, cancelable: true, clientX: rect.left + 20, clientY: rect.top + 2,
-        dataTransfer: (globalThis as unknown as { __drag?: DataTransfer }).__drag,
-      }));
-    });
+  /** Scene B dragged over the upper edge of Scene A, which takes it and shows where it would land. */
+  async function dragBOverA(page: Page): Promise<void> {
+    await startDrag(page, 'Scene B');
+    expect(await dispatch(binderRow(page, 'Scene A'), 'dragover')).toBe(true);
+    await expect(binderRow(page, 'Scene A')).toHaveClass(/is-drop-before/);
   }
 
   test('resolves the move from the row whose dragover it accepted', async ({ page }) => {
@@ -318,10 +321,8 @@ test.describe('a drop the browser delivers to the tree instead of the row (#655)
     expect(await binderTitles(page)).toEqual(['Chapter 1', 'Scene A', 'Scene B']);
     const before = await countOf(page, 'binder.move');
 
-    await startDrag(page, 'Scene B');
-    expect(await dragOverRow(page, 'Scene A', 'before')).toBe(true);
-    await expect(binderRow(page, 'Scene A')).toHaveClass(/is-drop-before/);
-    await release(page, 'tree');
+    await dragBOverA(page);
+    await dispatch(page.locator('.binder-tree'), 'drop');
 
     await expect.poll(() => binderTitles(page)).toEqual(['Chapter 1', 'Scene B', 'Scene A']);
     const moves = (await trace(page)).filter((row) => row.command === 'binder.move');
@@ -333,10 +334,8 @@ test.describe('a drop the browser delivers to the tree instead of the row (#655)
     await chapterWithScenes(page);
     const before = await countOf(page, 'binder.move');
 
-    await startDrag(page, 'Scene B');
-    expect(await dragOverRow(page, 'Scene A', 'before')).toBe(true);
-    await expect(binderRow(page, 'Scene A')).toHaveClass(/is-drop-before/);
-    await release(page, 'row', 'Scene A');
+    await dragBOverA(page);
+    await dispatch(binderRow(page, 'Scene A'), 'drop');
 
     await expect.poll(() => binderTitles(page)).toEqual(['Chapter 1', 'Scene B', 'Scene A']);
     expect(await countOf(page, 'binder.move')).toBe(before + 1);
@@ -346,14 +345,10 @@ test.describe('a drop the browser delivers to the tree instead of the row (#655)
     await chapterWithScenes(page);
     const names = await traceNames(page);
 
-    await startDrag(page, 'Scene B');
-    expect(await dragOverRow(page, 'Scene A', 'before')).toBe(true);
-    await expect(binderRow(page, 'Scene A')).toHaveClass(/is-drop-before/);
+    await dragBOverA(page);
     // The browser ends the drag where the writer let go of a refused release: nothing is accepted any more.
-    await binderRow(page, 'Scene B').evaluate((element) => {
-      element.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: (globalThis as unknown as { __drag?: DataTransfer }).__drag }));
-    });
-    await release(page, 'tree');
+    await dispatch(binderRow(page, 'Scene B'), 'dragend');
+    await dispatch(page.locator('.binder-tree'), 'drop');
 
     await expect(binderRow(page, 'Scene A')).not.toHaveClass(/is-drop-before/);
     expect(await binderTitles(page)).toEqual(['Chapter 1', 'Scene A', 'Scene B']);
@@ -366,8 +361,8 @@ test.describe('a drop the browser delivers to the tree instead of the row (#655)
 
     // A folder over its own child is refused, and the refusal is the whole answer.
     await startDrag(page, 'Chapter 1');
-    expect(await dragOverRow(page, 'Scene A', 'into')).toBe(false);
-    await release(page, 'tree');
+    expect(await dispatch(binderRow(page, 'Scene A'), 'dragover', 'into')).toBe(false);
+    await dispatch(page.locator('.binder-tree'), 'drop');
 
     expect(await binderTitles(page)).toEqual(['Chapter 1', 'Scene A', 'Scene B']);
     expect(await traceNames(page)).toEqual(names);
@@ -400,11 +395,7 @@ test('Ctrl+Enter opens the selected scene in the editor, and the arrow keys sele
 
 test('the arrow keys move the selection through the visible rows, and Left and Right fold a folder', async ({ page }) => {
   await chapterWithScenes(page);
-  // A second folder beside Chapter 1: made from the manuscript section, so it is a sibling and not a child.
-  await page.locator('.row.is-section', { hasText: 'Manuscript' }).click();
-  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Chapter 2');
-  await page.keyboard.press('Enter');
+  await chapterBeside(page, 'Chapter 2');
   await binderTitle(page, 'Chapter 1').click();
 
   await page.keyboard.press('ArrowDown');
@@ -429,18 +420,14 @@ test('a new folder from the toolbar goes beside the chapter the selection is in'
 
   // Scene B is selected and sits in Chapter 1; a folder made from here is a chapter beside Chapter 1, in the manuscript.
   await binderTitle(page, 'Scene B').click();
-  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Chapter 2');
-  await page.keyboard.press('Enter');
+  await newFolder(page, 'Chapter 2');
   await expect(binderRow(page, 'Chapter 2')).toBeVisible();
   // Level 2 is a section's child; a folder inside Chapter 1 would be level 3.
   await expect(binderRow(page, 'Chapter 2')).toHaveAttribute('aria-level', '2');
 
   // The same from a chapter: with Chapter 1 selected, the new folder lands beside it, in the manuscript.
   await binderTitle(page, 'Chapter 1').click();
-  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Chapter 3');
-  await page.keyboard.press('Enter');
+  await newFolder(page, 'Chapter 3');
   await expect(binderRow(page, 'Chapter 3')).toBeVisible();
   await expect(binderRow(page, 'Chapter 3')).toHaveAttribute('aria-level', '2');
 });
@@ -468,9 +455,7 @@ test('a part: a folder moved into the folder above holds chapters, says so, and 
 
   // A new folder beside Chapter 1, named as a part, then moved above it with Alt+Up.
   await binderTitle(page, 'Chapter 1').click();
-  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Part One');
-  await page.keyboard.press('Enter');
+  await newFolder(page, 'Part One');
   await binderTitle(page, 'Part One').click();
   await page.keyboard.press('Alt+ArrowUp');
   await expect.poll(() => binderTitles(page)).toEqual(['Part One', 'Chapter 1', 'Scene A', 'Scene B']);
@@ -486,8 +471,7 @@ test('a part: a folder moved into the folder above holds chapters, says so, and 
 
   // The nesting is the project's: it is there after a reload.
   await waitForSaved(page);
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Binder Book' }).getByRole('button', { name: 'Open' }).click();
+  await reopenProject(page, 'Binder Book');
   await expect(binderRow(page, 'Chapter 1')).toHaveAttribute('aria-level', '3');
   await expect(binderRow(page, 'Part One')).toHaveAttribute('data-role', 'part');
 });
@@ -497,8 +481,7 @@ test('with nothing selected after a load, Tab reaches the tree and the arrow key
   await waitForSaved(page);
 
   // A reload leaves nothing selected, since view state is not persisted.
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Binder Book' }).getByRole('button', { name: 'Open' }).click();
+  await reopenProject(page, 'Binder Book');
   await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
 
   // Tab from the top of the page until a binder row has focus. With no row in the tab order, Tab walks

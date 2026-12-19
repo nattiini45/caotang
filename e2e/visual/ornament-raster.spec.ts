@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { NO_PIN } from '../classic-pin.js';
+import { masks } from './visual-support.js';
+import { blur, dismissBanner, lighthouse, still } from './still.js';
 
 /**
  * The ornaments sit on the pixel grid, so their text rasterizes the same whichever layer it is painted in (#644).
@@ -19,21 +21,12 @@ test.use({ storageState: NO_PIN, actionTimeout: 15_000 });
 
 test('the ornament rasterizes the same with and without its own compositing layer', async ({ page }) => {
   test.setTimeout(90_000);
-  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
-  await page.clock.install({ time: new Date('2026-06-01T09:00:00Z') });
-  await page.addInitScript(() => {
-    localStorage.setItem('caotang.interface', 'modern');
-    localStorage.setItem('caotang.theme', 'dark');
-  });
+  await still(page, { scheme: 'dark', shell: 'modern', theme: true });
   await page.goto('/');
-  await page.getByLabel('Project name').fill('The Lighthouse Keeper');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page.getByTestId('modern-stage')).toBeVisible();
-  const banner = page.getByTestId('storage-banner');
-  await banner.getByRole('button', { name: 'Dismiss' }).click();
-  await expect(banner).toBeHidden();
+  await lighthouse(page);
+  await dismissBanner(page);
   await page.mouse.move(1300, 450);
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await blur(page);
   await expect
     .poll(() =>
       page.evaluate(
@@ -46,11 +39,7 @@ test('the ornament rasterizes the same with and without its own compositing laye
     )
     .toBe(0);
 
-  const options: Parameters<Page['screenshot']>[0] = {
-    animations: 'disabled',
-    caret: 'hide',
-    mask: [page.getByTestId('save-state'), page.locator('time')],
-  };
+  const options: Parameters<Page['screenshot']>[0] = { animations: 'disabled', caret: 'hide', mask: masks(page) };
   const shot = async (): Promise<Buffer> => {
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
     return page.screenshot(options);

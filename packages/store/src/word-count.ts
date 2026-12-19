@@ -89,7 +89,7 @@ function segmentedWords(token: string, seg: Intl.Segmenter | undefined): number 
     for (const part of seg.segment(token)) if (part.isWordLike) n++;
     return n;
   }
-  // No segmenter: each unspaced character is a word, and so is each run of the
+  // No segmenter: each unspaced character is a word, and so is each run of the rest.
   // rest. Never throws and never counts fewer than the whitespace split.
   let inRun = false;
   for (const ch of token) {

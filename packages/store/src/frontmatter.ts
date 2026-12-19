@@ -42,35 +42,16 @@ const RESERVED_PLAIN = new Set(['null', '~', 'true', 'false', 'yes', 'no', 'on',
 /** Numbers/bools that a plain scalar would be re-read as, not as our string. */
 const NUMBER_LIKE = /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/;
 
-function quote(value: string): string {
-  return JSON.stringify(value);
-}
-
-function emitScalar(value: string | number | boolean | null): string {
-  if (value === null) return 'null';
-  if (typeof value === 'boolean') return String(value);
-  if (typeof value === 'number') return String(value);
-  if (NEEDS_QUOTING.test(value) || RESERVED_PLAIN.has(value) || NUMBER_LIKE.test(value)) {
-    return quote(value);
-  }
+export function emitScalar(value: string | number | boolean | null): string {
+  if (typeof value !== 'string') return String(value);
+  if (NEEDS_QUOTING.test(value) || RESERVED_PLAIN.has(value) || NUMBER_LIKE.test(value)) return JSON.stringify(value);
   return value;
 }
 
-function emitFlowSequence(values: readonly string[]): string {
+export function emitFlowSequence(values: readonly string[]): string {
   if (values.length === 0) return '[]';
-  return `[${values.map((v) => (NEEDS_QUOTING.test(v) ? quote(v) : v)).join(', ')}]`;
+  return `[${values.map((v) => (NEEDS_QUOTING.test(v) ? JSON.stringify(v) : v)).join(', ')}]`;
 }
-
-/**
- * Scalar and flow-sequence emitters, shared with the codex redundancy codec.
- *
- * Two front-matter shapes are spec'd (project-format §3 for documents, codex.md
- * §3 for codex entries) and both need to decide the same questions about the
- * same subset of YAML — does this string need quotes, is this empty list `[]`,
- * is this a block scalar. A second emitter would be a second thing to keep
- * honest, so the question is answered once here.
- */
-export { emitScalar, emitFlowSequence };
 
 /**
  * Block-scalar choice.
@@ -96,8 +77,8 @@ function blockStyle(value: string): 'folded' | 'literal' | null {
  */
 export function formatFrontMatter(fm: DocumentFrontMatter): string {
   const lines: string[] = [`id: ${emitScalar(fm.id)}`, `title: ${emitScalar(fm.title)}`];
-  lines.push(`status: ${fm.status === null ? 'null' : emitScalar(fm.status)}`);
-  lines.push(`label: ${fm.label === null ? 'null' : emitScalar(fm.label)}`);
+  lines.push(`status: ${emitScalar(fm.status)}`);
+  lines.push(`label: ${emitScalar(fm.label)}`);
   lines.push(`keywords: ${emitFlowSequence(fm.keywords)}`);
 
   const style = blockStyle(fm.synopsis);
@@ -190,7 +171,7 @@ function parseBlockScalar(indicator: string, blockLines: readonly string[]): str
 
   let value: string;
   if (folded) {
-    // Folding joins consecutive non-empty lines with a space and turns a blank
+    // Folding joins consecutive non-empty lines with a space and turns a blank line into a newline.
     // line into a single newline — the standard YAML rule, in miniature.
     const parts: string[] = [];
     for (const line of content) {
@@ -328,7 +309,7 @@ export function parseFrontMatterFields(input: string): ReadonlyMap<string, Front
     if (value.startsWith('[') && value.endsWith(']')) {
       fields.set(key, { inline: parseFlowSequence(value) });
     } else if (value === '') {
-      // A key with no inline value may carry a block sequence or a nested block
+      // A key with no inline value may carry a block sequence or a nested block; with none under it, it is null.
       // (the Markdown import, epic #263). With no block under it, it is null.
       const block = readBlockValue(lines, i + 1);
       if (block) {

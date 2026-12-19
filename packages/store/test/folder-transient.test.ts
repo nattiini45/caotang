@@ -23,11 +23,10 @@ const STAMP = new Date('2026-10-14T09:00:00.000Z');
 const ENC = new TextEncoder();
 const PATH = 'docs/n_KEEP000001.md';
 
-/**
- * A memory folder whose first `failures` reads of `path` fail with `code`, as a file another program briefly holds does. The reads that
- * follow are the real ones. Returns how many failures are left to give.
- */
-function briefHold(fs: MemoryArtifactFs, failures: number, code: string): () => number {
+/** A folder holding {@link PATH}, whose first `failures` reads of it fail with `code`. Returns how many failures are left to give. */
+function briefHold(failures: number, code: string): { fs: MemoryArtifactFs; left: () => number } {
+  const fs = new MemoryArtifactFs();
+  fs.putFile(PATH, 'The ferry was late.');
   let left = failures;
   const real = fs.readBytes.bind(fs);
   fs.readBytes = async (path: string): Promise<Uint8Array> => {
@@ -37,31 +36,25 @@ function briefHold(fs: MemoryArtifactFs, failures: number, code: string): () => 
     }
     return real(path);
   };
-  return () => left;
+  return { fs, left: () => left };
 }
 
 describe('a brief hold on a project file is retried, and is not read as a change', () => {
   it('reads the file once another program has let go of it, after a few transient failures', async () => {
-    const fs = new MemoryArtifactFs();
-    fs.putFile(PATH, 'The ferry was late.');
-    const left = briefHold(fs, 3, 'EBUSY');
+    const { fs, left } = briefHold(3, 'EBUSY');
     expect(await digestOfFile(fs, PATH)).toBe(await digestOfBytes(ENC.encode('The ferry was late.')));
     expect(left()).toBe(0);
   });
 
   it('gives up after the retries and passes the transient error on, so a hold that never ends is not read as a file that is gone', async () => {
-    const fs = new MemoryArtifactFs();
-    fs.putFile(PATH, 'The ferry was late.');
-    const left = briefHold(fs, 100, 'EPERM');
+    const { fs, left } = briefHold(100, 'EPERM');
     await expect(digestOfFile(fs, PATH)).rejects.toMatchObject({ code: 'EPERM' });
     // Six attempts in all: the first and five retries.
     expect(left()).toBe(100 - 6);
   });
 
   it('passes any other read failure on at once, with no retry', async () => {
-    const fs = new MemoryArtifactFs();
-    fs.putFile(PATH, 'The ferry was late.');
-    const left = briefHold(fs, 100, 'ENOSPC');
+    const { fs, left } = briefHold(100, 'ENOSPC');
     await expect(digestOfFile(fs, PATH)).rejects.toMatchObject({ code: 'ENOSPC' });
     expect(left()).toBe(99);
   });
@@ -71,22 +64,26 @@ describe('a brief hold on a project file is retried, and is not read as a change
     expect(await digestOfFile(fs, 'docs/n_NONE000001.md')).toBeUndefined();
   });
 
-  it('names the transient codes the retry and the MCP server’s read both use', () => {
-    expect(isTransientFileError(Object.assign(new Error('x'), { code: 'EBUSY' }))).toBe(true);
-    expect(isTransientFileError(Object.assign(new Error('x'), { code: 'EPERM' }))).toBe(true);
-    expect(isTransientFileError(Object.assign(new Error('x'), { code: 'EACCES' }))).toBe(true);
-    expect(isTransientFileError(Object.assign(new Error('x'), { code: 'ENOENT' }))).toBe(false);
-    expect(isTransientFileError(new Error('x'))).toBe(false);
-    expect(isTransientFileError(undefined)).toBe(false);
+  it.each([
+    ['EBUSY', Object.assign(new Error('x'), { code: 'EBUSY' }), true],
+    ['EPERM', Object.assign(new Error('x'), { code: 'EPERM' }), true],
+    ['EACCES', Object.assign(new Error('x'), { code: 'EACCES' }), true],
+    ['ENOENT', Object.assign(new Error('x'), { code: 'ENOENT' }), false],
+    ['an error with no code', new Error('x'), false],
+    ['undefined', undefined, false],
+  ])('names whether %s is a transient code the retry and the MCP server’s read both use', (_label, error, transient) => {
+    expect(isTransientFileError(error)).toBe(transient);
   });
 });
 
 describe('a change is said in one set of words, shared by the folder question and the MCP server’s refusals', () => {
-  it('joins items as a sentence does: one, two and three', () => {
-    expect(joinWords([])).toBe('');
-    expect(joinWords(['a'])).toBe('a');
-    expect(joinWords(['a', 'b'])).toBe('a and b');
-    expect(joinWords(['a', 'b', 'c'])).toBe('a, b and c');
+  it.each([
+    [[], ''],
+    [['a'], 'a'],
+    [['a', 'b'], 'a and b'],
+    [['a', 'b', 'c'], 'a, b and c'],
+  ])('joins %j as a sentence does', (items, joined) => {
+    expect(joinWords(items)).toBe(joined);
   });
 
   it('names each changed, removed and added file by its title, and joins them', async () => {

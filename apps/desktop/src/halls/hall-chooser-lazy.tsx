@@ -8,12 +8,10 @@
 import type { ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 
-import type { ProjectSession } from '../app/session.js';
 import { LazyBoundary, lazyView } from '../components/lazy-view.js';
 import { applyHall } from './apply-hall.js';
 import { HallChooser as ChooserBody, type HallChooserProps } from './HallChooser.js';
 import { chooserCatalogueReady } from './chooser-catalogue.js';
-import type { HallChoice } from './chooser-model.js';
 
 export type { HallChooserProps } from './HallChooser.js';
 export type { HallChoice } from './chooser-model.js';
@@ -24,9 +22,7 @@ const Chooser = lazyView(async () => {
 });
 
 /** Applies the hall the writer picked, once the project exists; the chunk is already here because the chooser was. */
-export async function applyChosenHall(session: ProjectSession, choice: HallChoice): Promise<readonly string[]> {
-  return await applyHall(session, choice);
-}
+export const applyChosenHall = applyHall;
 
 export function HallChooser(props: HallChooserProps): ReactNode {
   return (

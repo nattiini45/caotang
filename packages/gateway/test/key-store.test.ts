@@ -18,15 +18,13 @@ import { KEY } from './helpers.js';
 const bytesOf = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 
 /** True when `needle`'s bytes appear contiguously inside `haystack`. */
-function containsBytes(haystack: Uint8Array, needle: Uint8Array): boolean {
-  outer: for (let i = 0; i + needle.length <= haystack.length; i += 1) {
-    for (let j = 0; j < needle.length; j += 1) {
-      if (haystack[i + j] !== needle[j]) continue outer;
-    }
-    return true;
-  }
-  return false;
-}
+const containsBytes = (haystack: Uint8Array, needle: Uint8Array): boolean => Buffer.from(haystack).includes(Buffer.from(needle));
+
+/** A key store over an in-memory vault, and the vault itself. */
+const memoryStore = () => {
+  const port = createMemoryVaultPort();
+  return { port, store: createKeyStore(port) };
+};
 
 describe('AES-GCM key store on WebCrypto', () => {
   it('round-trips a key: what is put is what reveal returns', async () => {
@@ -46,8 +44,7 @@ describe('AES-GCM key store on WebCrypto', () => {
   });
 
   it('generates the wrapping key non-extractable, so script cannot export it', async () => {
-    const port = createMemoryVaultPort();
-    const store = createKeyStore(port);
+    const { port, store } = memoryStore();
     await store.put('prv_CCCCCCCCCC', KEY, 'https://api.example.com');
     const wrapping = await port.getWrappingKey();
     expect(wrapping).toBeDefined();
@@ -57,8 +54,7 @@ describe('AES-GCM key store on WebCrypto', () => {
   });
 
   it('stores ciphertext that contains neither the key text nor its bytes', async () => {
-    const port = createMemoryVaultPort();
-    const store = createKeyStore(port);
+    const { port, store } = memoryStore();
     await store.put('prv_DDDDDDDDDD', KEY, 'https://api.example.com');
     const entry = await port.getEntry('prv_DDDDDDDDDD');
     expect(entry).toBeDefined();
@@ -71,8 +67,7 @@ describe('AES-GCM key store on WebCrypto', () => {
   });
 
   it('keeps custom header values out of the ciphertext too', async () => {
-    const port = createMemoryVaultPort();
-    const store = createKeyStore(port);
+    const { port, store } = memoryStore();
     await store.putPayload('prv_DDDDDDDDDD', { apiKey: KEY, customHeaders: { 'x-proxy-secret': 'hunter2-value' } }, 'https://api.example.com');
     const entry = await port.getEntry('prv_DDDDDDDDDD');
     expect(containsBytes(entry!.ciphertext, bytesOf('hunter2-value'))).toBe(false);
@@ -80,8 +75,7 @@ describe('AES-GCM key store on WebCrypto', () => {
   });
 
   it('seals the same key differently each time, because every seal takes a fresh IV', async () => {
-    const port = createMemoryVaultPort();
-    const store = createKeyStore(port);
+    const { port, store } = memoryStore();
     await store.put('prv_EEEEEEEEEE', KEY, 'https://api.example.com');
     const first = await port.getEntry('prv_EEEEEEEEEE');
     await store.put('prv_EEEEEEEEEE', KEY, 'https://api.example.com');
@@ -92,8 +86,7 @@ describe('AES-GCM key store on WebCrypto', () => {
   });
 
   it('refuses to open an entry moved to another profile, because the profile id is authenticated', async () => {
-    const port = createMemoryVaultPort();
-    const store = createKeyStore(port);
+    const { port, store } = memoryStore();
     await store.put('prv_FFFFFFFFFF', KEY, 'https://api.example.com');
     const stolen = await port.getEntry('prv_FFFFFFFFFF');
     await port.putEntry('prv_GGGGGGGGGG', stolen!);
@@ -102,8 +95,7 @@ describe('AES-GCM key store on WebCrypto', () => {
   });
 
   it('returns nothing for a corrupted entry rather than a partial key', async () => {
-    const port = createMemoryVaultPort();
-    const store = createKeyStore(port);
+    const { port, store } = memoryStore();
     await store.put('prv_HHHHHHHHHH', KEY, 'https://api.example.com');
     const entry = await port.getEntry('prv_HHHHHHHHHH');
     const flipped = new Uint8Array(entry!.ciphertext);
@@ -125,8 +117,7 @@ describe('AES-GCM key store on WebCrypto', () => {
   });
 
   it('shares one wrapping key between two saves that race, so neither entry is stranded', async () => {
-    const port = createMemoryVaultPort();
-    const store = createKeyStore(port);
+    const { store } = memoryStore();
     await Promise.all([store.put('prv_JJJJJJJJJJ', 'sk-first-key-111111', 'https://api.example.com'), store.put('prv_KKKKKKKKKK', 'sk-second-key-22222', 'https://api.example.com')]);
     expect(await store.reveal('prv_JJJJJJJJJJ')).toBe('sk-first-key-111111');
     expect(await store.reveal('prv_KKKKKKKKKK')).toBe('sk-second-key-22222');
@@ -172,8 +163,7 @@ describe('AES-GCM key store on WebCrypto', () => {
   });
 
   it('opens a v1 entry transparently and lazily rewrites it as v2 under a fresh IV', async () => {
-    const port = createMemoryVaultPort();
-    const store = createKeyStore(port);
+    const { port, store } = memoryStore();
     // Plant a genuine v1 entry: the bare key bytes, sealed the way the pre-payload store sealed them.
     await store.put('prv_V111111111', KEY, 'https://api.example.com'); // establishes the wrapping key
     const wrapping = (await port.getWrappingKey())!;

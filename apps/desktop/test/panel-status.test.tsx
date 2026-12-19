@@ -1,21 +1,15 @@
-import { lazy, type ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { lazy } from 'react';
+import { describe, expect, it } from 'vitest';
 
 import { Icon } from '../src/components/shell/modern/icons.js';
 import { PanelGlyph } from '../src/components/panel-glyph.js';
 import { EmptyState } from '../src/components/shared.js';
 import { ChunkLoadError, LazyBoundary } from '../src/components/lazy-view.js';
-import { activateCatalogue, activateEnglish } from '../src/i18n/runtime.js';
+import { activateCatalogue } from '../src/i18n/runtime.js';
+import { renderMarkup as markup } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
 
-beforeEach(activateEnglish);
-afterEach(activateEnglish);
-
-function markup(node: ReactNode): string {
-  return renderToStaticMarkup(<I18nProvider i18n={i18n}>{node}</I18nProvider>);
-}
+setupEnglish({ after: true });
 
 describe('panel status glyphs', () => {
   it('keeps control icons decorative and names status glyphs without relying on CSS', () => {

@@ -16,17 +16,14 @@ export { buildPreview } from './preview.js';
 export { meterOf } from './meter.js';
 export { describeDrop } from './drops.js';
 export { SYSTEM_PROMPT_VERSION } from './layers/system.js';
-export { FOCUS_MARKER } from './layers/focus.js';
 export {
   STATIC_NONCE,
   UNTRUSTED_CLOSE,
   UNTRUSTED_OPEN,
   UNTRUSTED_RULE,
-  closingOf,
   defuseMarkers,
   neutralise,
   nonceFor,
-  openingOf,
   revealInvisible,
   scanForInjection,
   sourceLabel,
@@ -36,11 +33,10 @@ export {
   type UntrustedSource,
 } from './untrusted.js';
 
-export { entryWithheld, withhold, withheldState, scrubbed, scrubMemory, withheldReadPolicy, type WithheldView } from './withheld.js';
+export { entryWithheld, withhold, withheldState, scrubbed, scrubMemory, type WithheldView } from './withheld.js';
 export {
   deserializeContextConfig,
   projectContextInput,
-  serializeContextConfig,
   type ProjectedContextInput,
   type SerializedContextConfig,
 } from './projection.js';
@@ -48,23 +44,18 @@ export { ContextError, type ContextErrorCode } from './errors.js';
 
 export {
   ANTECEDENT_CHARS,
-  DEFAULT_CONTEXT_BUDGET,
   DEFAULT_CONTINUATION_CHARS,
   DEFAULT_INSTRUCTIONS_BUDGET,
   DEFAULT_MAX_OUTPUT_TOKENS,
   PREVIEW_CHARS,
   RESERVED_TOKENS,
   SCOPE_DOCUMENT_LIMIT,
-  SCOPE_OVERHEAD_TOKENS,
-  SCOPE_TAIL_CHARS,
-  TURN_LIMIT,
   profileFor,
   type ToolProfile,
 } from './profiles.js';
 
 export { CHARS_PER_TOKEN, charsFor, estimateTokens, tokensForChars } from './tokens.js';
 export { stableStringify } from './canonical.js';
-export { passageAttachments, RECORD_EXCERPT_CHARS, type PassagePlan } from './passages.js';
 
 export {
   LAYER_IDS,

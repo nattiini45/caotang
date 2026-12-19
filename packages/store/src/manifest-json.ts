@@ -17,10 +17,12 @@
  * marking a v1 artifact v2 only if it emits codex data a v1-only build would lose.
  */
 
-import { CHAR_LIMIT_MAX, CITATION_STYLE_IDS, EPUB_IMAGE_MAX_PX_MAX, EPUB_IMAGE_MAX_PX_MIN, PICTURE_MODES, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, type HookCheck, type ProjectHook, type ProjectMacro } from '@caotang/bus';
+import type { HookCheck, ProjectHook, ProjectMacro } from '@caotang/bus';
+import { isRecord } from '@caotang/ids';
 import type { PermissionRule } from './agent-rules.js';
 import { jsonValueProblem } from './json-value.js';
 import { requiredManifestVersion } from './manifest.js';
+import { RECIPE_OPTION_CHECKS } from './validate-project.js';
 import type {
   CodexEntry,
   Derived,
@@ -74,6 +76,10 @@ function str(value: string, field: string): string {
     throw new Error(`cannot write "${field}": expected a string, got ${describeValue(value)}`);
   }
   return JSON.stringify(value);
+}
+
+function strOrNull(value: string | null, field: string): string {
+  return value === null ? 'null' : str(value, field);
 }
 
 function scalar(value: string | number | boolean | null, field: string): string {
@@ -143,8 +149,25 @@ function objectArray(items: readonly string[], depth: number): string {
   return `[\n${items.map((i) => `${inner}${i}`).join(',\n')}\n${INDENT.repeat(depth)}]`;
 }
 
+/** An object written one `"key": value` member per line. `depth` is the indent level of the key itself. */
+function objectBlock(members: readonly string[], depth: number): string {
+  if (members.length === 0) return '{}';
+  const inner = INDENT.repeat(depth + 1);
+  return `{\n${members.map((m) => `${inner}${m}`).join(',\n')}\n${INDENT.repeat(depth)}}`;
+}
+
+/** One `"key": value` member of an object block. */
+function member(name: string, value: string): string {
+  return `${key(name)}: ${value}`;
+}
+
 function oneLine(pairs: readonly [string, string][]): string {
   return `{ ${pairs.map(([k, v]) => `${key(k)}: ${v}`).join(', ')} }`;
+}
+
+/** {@link oneLine}, or `{}` when there is nothing to write. */
+function inlineOrEmpty(pairs: readonly [string, string][]): string {
+  return pairs.length === 0 ? '{}' : oneLine(pairs);
 }
 
 function term(t: VocabularyTerm): string {
@@ -163,35 +186,30 @@ function term(t: VocabularyTerm): string {
  * written without the gate seeing it too — the two halves cannot drift apart into a field the
  * writer writes and the load does not know.
  */
-export const OPTIONAL_NODE_FIELDS: readonly OptionalNodeField[] = [
-  { key: 'kind', value: (node: TreeNode) => node.kind, write: (value) => str(value as string, 'node.kind') },
-  { key: 'shot', value: (node: TreeNode) => node.shot, write: (value) => criterion(value, 'node.shot') },
-  { key: 'dialogue', value: (node: TreeNode) => node.dialogue, write: (value) => criterion(value, 'node.dialogue') },
-  { key: 'comic', value: (node: TreeNode) => node.comic, write: (value) => criterion(value, 'node.comic') },
-  { key: 'comicPage', value: (node: TreeNode) => node.comicPage, write: (value) => criterion(value, 'node.comicPage') },
-  { key: 'showMeta', value: (node: TreeNode) => node.showMeta, write: (value) => criterion(value, 'node.showMeta') },
-  { key: 'episodeMeta', value: (node: TreeNode) => node.episodeMeta, write: (value) => criterion(value, 'node.episodeMeta') },
-  { key: 'publish', value: (node: TreeNode) => node.publish, write: (value) => criterion(value, 'node.publish') },
-  { key: 'style', value: (node: TreeNode) => node.style, write: (value) => str(value as string, 'node.style') },
-  { key: 'createdAt', value: (node: TreeNode) => node.createdAt, write: (value) => str(value as string, 'node.createdAt') },
-  { key: 'updatedAt', value: (node: TreeNode) => node.updatedAt, write: (value) => str(value as string, 'node.updatedAt') },
-];
+export const OPTIONAL_NODE_FIELDS: readonly OptionalNodeField[] = (
+  [
+    ['kind', 'string'],
+    ['shot', 'json'],
+    ['dialogue', 'json'],
+    ['comic', 'json'],
+    ['comicPage', 'json'],
+    ['showMeta', 'json'],
+    ['episodeMeta', 'json'],
+    ['publish', 'json'],
+    ['style', 'string'],
+    ['createdAt', 'string'],
+    ['updatedAt', 'string'],
+  ] as const
+).map(([key, as]) => ({
+  key,
+  value: (node: TreeNode) => node[key],
+  write: (value: unknown) => (as === 'string' ? str(value as string, `node.${key}`) : criterion(value, `node.${key}`)),
+}));
 
 /** One optional node field: where its value is, and how it is written. */
 interface OptionalNodeField {
   /** The manifest key it is written under. */
-  readonly key:
-    | 'kind'
-    | 'shot'
-    | 'dialogue'
-    | 'comic'
-    | 'comicPage'
-    | 'showMeta'
-    | 'episodeMeta'
-    | 'publish'
-    | 'style'
-    | 'createdAt'
-    | 'updatedAt';
+  readonly key: 'kind' | 'shot' | 'dialogue' | 'comic' | 'comicPage' | 'showMeta' | 'episodeMeta' | 'publish' | 'style' | 'createdAt' | 'updatedAt';
   /** The node's value for it, or `undefined` when the node does not carry it. */
   readonly value: (node: TreeNode) => unknown;
   /** The text the serializer writes for it. */
@@ -201,12 +219,12 @@ interface OptionalNodeField {
 function node(n: TreeNode): string {
   const pairs: [string, string][] = [
     ['id', str(n.id, 'node.id')],
-    ['parentId', n.parentId === null ? 'null' : str(n.parentId, 'node.parentId')],
+    ['parentId', strOrNull(n.parentId, 'node.parentId')],
     ['type', str(n.type, 'node.type')],
     ['title', str(n.title, 'node.title')],
     ['order', scalar(n.order, 'node.order')],
-    ['status', n.status === null ? 'null' : str(n.status, 'node.status')],
-    ['label', n.label === null ? 'null' : str(n.label, 'node.label')],
+    ['status', strOrNull(n.status, 'node.status')],
+    ['label', strOrNull(n.label, 'node.label')],
     ['keywords', inlineArray(n.keywords, 'node.keywords')],
     ['synopsis', str(n.synopsis, 'node.synopsis')],
     ['notes', str(n.notes, 'node.notes')],
@@ -215,7 +233,6 @@ function node(n: TreeNode): string {
   // timestamps): a project with no media nodes and no timestamps round-trips with no new key. A shot's and a
   // container's metadata is held as an object the storyboard and dialogue engines read, so it is written as one line of
   // JSON: one node, one line, as the tree rule asks, and the key order is the one the engine gave it.
-  //
   // The table is the writer's own record of them, so the load's gate can build its fixture from it and a field added to
   // a node cannot be written without the gate seeing it too.
   for (const field of OPTIONAL_NODE_FIELDS) {
@@ -265,6 +282,7 @@ function codexEntry(c: CodexEntry): string {
     ['origin', str(c.origin, 'codex.origin')],
     ['sources', objectArray(c.sources.map(source), 2)],
   ];
+  // A §5.4-rebuilt entry has no timestamps (the redundancy file carries none): omitted, not invented.
   // An entry restored by the §5.4 rebuild has no recorded timestamps, because
   // codex.md §3's redundancy file does not carry them. Omitted rather than
   // invented — same rule as the additive tree-node timestamps above.
@@ -370,7 +388,6 @@ function pictureArray(entries: readonly object[], unreadable: readonly unknown[]
  * diff. A step's params and the macro's param spec are written as the JSON they are, in the key order they hold.
  */
 function macroBlock(m: ProjectMacro): string {
-  const inner = INDENT.repeat(3);
   const steps = m.steps.map((step) =>
     oneLine([
       ['tool', str(step.tool, 'macro.step.tool')],
@@ -378,16 +395,17 @@ function macroBlock(m: ProjectMacro): string {
       ['expect', str(step.expect, 'macro.step.expect')],
     ]),
   );
-  return [
-    '{',
-    `${inner}"id": ${str(m.id, 'macro.id')},`,
-    `${inner}"slug": ${str(m.slug, 'macro.slug')},`,
-    `${inner}"name": ${str(m.name, 'macro.name')},`,
-    `${inner}"description": ${str(m.description, 'macro.description')},`,
-    `${inner}"params": ${criterion(m.params, 'macro.params')},`,
-    `${inner}"steps": ${objectArray(steps, 3)}`,
-    `${INDENT.repeat(2)}}`,
-  ].join('\n');
+  return objectBlock(
+    [
+      member('id', str(m.id, 'macro.id')),
+      member('slug', str(m.slug, 'macro.slug')),
+      member('name', str(m.name, 'macro.name')),
+      member('description', str(m.description, 'macro.description')),
+      member('params', criterion(m.params, 'macro.params')),
+      member('steps', objectArray(steps, 3)),
+    ],
+    2,
+  );
 }
 
 /**
@@ -416,18 +434,13 @@ function hookCheck(check: HookCheck, depth: number): string {
  * hook round-trips with no new key.
  */
 function hookBlock(h: ProjectHook): string {
-  const inner = INDENT.repeat(4);
-  const lines = [
-    `${inner}"id": ${str(h.id, 'hook.id')},`,
-    `${inner}"name": ${str(h.name, 'hook.name')},`,
-    `${inner}"event": ${str(h.event, 'hook.event')},`,
-  ];
-  if (h.matcher !== undefined) lines.push(`${inner}"matcher": ${criterion(h.matcher, 'hook.matcher')},`);
-  lines.push(`${inner}"handler": { "kind": "check", "check": ${hookCheck(h.handler.check, 4)} },`);
-  if (h.onBlock !== undefined) lines.push(`${inner}"onBlock": ${str(h.onBlock, 'hook.onBlock')},`);
-  if (h.failClosed !== undefined) lines.push(`${inner}"failClosed": ${scalar(h.failClosed, 'hook.failClosed')},`);
-  lines.push(`${inner}"enabled": ${scalar(h.enabled, 'hook.enabled')}`);
-  return ['{', ...lines, `${INDENT.repeat(3)}}`].join('\n');
+  const members = [member('id', str(h.id, 'hook.id')), member('name', str(h.name, 'hook.name')), member('event', str(h.event, 'hook.event'))];
+  if (h.matcher !== undefined) members.push(member('matcher', criterion(h.matcher, 'hook.matcher')));
+  members.push(member('handler', `{ "kind": "check", "check": ${hookCheck(h.handler.check, 4)} }`));
+  if (h.onBlock !== undefined) members.push(member('onBlock', str(h.onBlock, 'hook.onBlock')));
+  if (h.failClosed !== undefined) members.push(member('failClosed', scalar(h.failClosed, 'hook.failClosed')));
+  members.push(member('enabled', scalar(h.enabled, 'hook.enabled')));
+  return objectBlock(members, 3);
 }
 
 const AGENT_KNOWN = new Set(['rules', 'hooks']);
@@ -450,55 +463,39 @@ function hasAgentBlock(agent: Manifest['agent']): agent is NonNullable<Manifest[
 
 function agentBlock(agent: NonNullable<Manifest['agent']>): string {
   const members: string[] = [];
-  if (agent.rules !== undefined && agent.rules.length > 0) members.push(`${INDENT.repeat(2)}"rules": ${objectArray(agent.rules.map(agentRule), 2)}`);
-  if (agent.hooks !== undefined && agent.hooks.length > 0) members.push(`${INDENT.repeat(2)}"hooks": ${objectArray(agent.hooks.map(hookBlock), 2)}`);
-  for (const [name, value] of agentExtras(agent)) members.push(`${INDENT.repeat(2)}${key(name)}: ${criterion(value, `agent.${name}`)}`);
-  return [`${INDENT}"agent": {`, members.join(',\n'), `${INDENT}},`].join('\n');
+  if (agent.rules !== undefined && agent.rules.length > 0) members.push(member('rules', objectArray(agent.rules.map(agentRule), 2)));
+  if (agent.hooks !== undefined && agent.hooks.length > 0) members.push(member('hooks', objectArray(agent.hooks.map(hookBlock), 2)));
+  for (const [name, value] of agentExtras(agent)) members.push(member(name, criterion(value, `agent.${name}`)));
+  return objectBlock(members, 1);
 }
 
 /** Best-effort inline rendering for a free-form map (saved-filter criteria). */
 function inlineObject(value: Record<string, unknown>): string {
-  const parts = Object.entries(value).map(([k, v]) => `${key(k)}: ${criterion(v, `filter.criteria.${k}`)}`);
-  if (parts.length === 0) return '{}';
-  return `{ ${parts.join(', ')} }`;
+  return inlineOrEmpty(Object.entries(value).map(([k, v]): [string, string] => [k, criterion(v, `filter.criteria.${k}`)]));
 }
 
 function projectIdentity(p: ProjectIdentity): string {
-  // The EPUB floor (epub-metadata.md) is written only when present, in the order it
-  // is specified, so a project that never set one round-trips with no new key.
-  const lines = [
-    `${INDENT}"project": {`,
-    `${INDENT}${INDENT}"id": ${str(p.id, 'project.id')},`,
-    `${INDENT}${INDENT}"name": ${str(p.name, 'project.name')},`,
-    `${INDENT}${INDENT}"createdAt": ${str(p.createdAt, 'project.createdAt')},`,
-    `${INDENT}${INDENT}"modifiedAt": ${str(p.modifiedAt, 'project.modifiedAt')}`,
+  // The EPUB floor (epub-metadata.md) only when present, in its specified order.
+  const members = [
+    member('id', str(p.id, 'project.id')),
+    member('name', str(p.name, 'project.name')),
+    member('createdAt', str(p.createdAt, 'project.createdAt')),
+    member('modifiedAt', str(p.modifiedAt, 'project.modifiedAt')),
   ];
-  const optional: string[] = [];
-  if (p.language !== undefined) optional.push(`${INDENT}${INDENT}"language": ${str(p.language, 'project.language')}`);
-  if (p.identifier !== undefined) optional.push(`${INDENT}${INDENT}"identifier": ${projectIdentifier(p.identifier)}`);
-  if (p.coverAssetId !== undefined) {
-    optional.push(
-      `${INDENT}${INDENT}"coverAssetId": ${p.coverAssetId === null ? 'null' : str(p.coverAssetId, 'project.coverAssetId')}`,
-    );
-  }
-  if (p.author !== undefined) optional.push(`${INDENT}${INDENT}"author": ${str(p.author, 'project.author')}`);
-  if (optional.length > 0) {
-    lines[lines.length - 1] = `${lines[lines.length - 1]},`;
-    optional.forEach((line, i) => lines.push(i === optional.length - 1 ? line : `${line},`));
-  }
-  lines.push(`${INDENT}},`);
-  return lines.join('\n');
+  if (p.language !== undefined) members.push(member('language', str(p.language, 'project.language')));
+  if (p.identifier !== undefined) members.push(member('identifier', projectIdentifier(p.identifier)));
+  if (p.coverAssetId !== undefined) members.push(member('coverAssetId', strOrNull(p.coverAssetId, 'project.coverAssetId')));
+  if (p.author !== undefined) members.push(member('author', str(p.author, 'project.author')));
+  return objectBlock(members, 1);
 }
 
 /** `{ "uuid": …, "isbn": … }` on one line, the isbn only when set (epub-metadata.md). */
 function projectIdentifier(id: NonNullable<ProjectIdentity['identifier']>): string {
   // `isbn: null` is written as null, not omitted: it is the one value a writer sets to
   // say "no ISBN yet", and dropping the key would make the save say something else.
-  const fields = [`"uuid": ${str(id.uuid, 'project.identifier.uuid')}`];
-  if (id.isbn !== undefined) {
-    fields.push(`"isbn": ${id.isbn === null ? 'null' : str(id.isbn, 'project.identifier.isbn')}`);
-  }
-  return `{ ${fields.join(', ')} }`;
+  const fields: [string, string][] = [['uuid', str(id.uuid, 'project.identifier.uuid')]];
+  if (id.isbn !== undefined) fields.push(['isbn', strOrNull(id.isbn, 'project.identifier.isbn')]);
+  return oneLine(fields);
 }
 
 /** exporter.md §2's recipe, in the key order it is specified in. */
@@ -521,51 +518,12 @@ function exportRecipe(r: ExportRecipe): string {
  */
 function recipeOptions(o: NonNullable<ExportRecipe['options']>): string {
   const pairs: [string, string][] = [];
-  if (typeof o.titlePage === 'boolean') pairs.push(['titlePage', String(o.titlePage)]);
-  if (typeof o.toc === 'boolean') pairs.push(['toc', String(o.toc)]);
-  if (typeof o.author === 'string') pairs.push(['author', str(o.author, 'recipe.options.author')]);
-  const limit: unknown = o.charLimit;
-  if (typeof limit === 'number' && Number.isSafeInteger(limit) && limit >= 1 && limit <= CHAR_LIMIT_MAX) {
-    pairs.push(['charLimit', String(limit)]);
+  for (const [name, ok] of RECIPE_OPTION_CHECKS) {
+    const value: unknown = o[name];
+    if (value === undefined || !ok(value)) continue;
+    pairs.push([name, typeof value === 'string' ? str(value, `recipe.options.${name}`) : String(value)]);
   }
-  const numbers: unknown = o.sceneNumbers;
-  // The placements the bus accepts, from its own export, so a placement it gains is written, not dropped.
-  if (typeof numbers === 'string' && (SCENE_NUMBER_OPTIONS as readonly string[]).includes(numbers)) {
-    pairs.push(['sceneNumbers', str(numbers, 'recipe.options.sceneNumbers')]);
-  }
-  if (typeof o.continued === 'boolean') pairs.push(['continued', String(o.continued)]);
-  if (o.pageSize === 'A4' || o.pageSize === 'Letter') {
-    pairs.push(['pageSize', str(o.pageSize, 'recipe.options.pageSize')]);
-  }
-  const font: unknown = o.scriptFont;
-  if (typeof font === 'string' && (RECIPE_SCRIPT_FONTS as readonly string[]).includes(font)) {
-    pairs.push(['scriptFont', str(font, 'recipe.options.scriptFont')]);
-  }
-  if (typeof o.paperFrames === 'boolean') pairs.push(['paperFrames', String(o.paperFrames)]);
-  if (typeof o.bleed === 'boolean') pairs.push(['bleed', String(o.bleed)]);
-  if (typeof o.cropMarks === 'boolean') pairs.push(['cropMarks', String(o.cropMarks)]);
-  if (typeof o.contentsLabel === 'string') pairs.push(['contentsLabel', str(o.contentsLabel, 'recipe.options.contentsLabel')]);
-  if (typeof o.pictures === 'string' && (PICTURE_MODES as readonly string[]).includes(o.pictures)) pairs.push(['pictures', str(o.pictures, 'recipe.options.pictures')]);
-  const imageMax: unknown = o.epubImageMaxPx;
-  if (typeof imageMax === 'number' && Number.isSafeInteger(imageMax) && imageMax >= EPUB_IMAGE_MAX_PX_MIN && imageMax <= EPUB_IMAGE_MAX_PX_MAX) {
-    pairs.push(['epubImageMaxPx', String(imageMax)]);
-  }
-  if (typeof o.epubKeepWebp === 'boolean') pairs.push(['epubKeepWebp', String(o.epubKeepWebp)]);
-  if (typeof o.keepPictureMetadata === 'boolean') pairs.push(['keepPictureMetadata', String(o.keepPictureMetadata)]);
-  if (typeof o.timelinePictures === 'boolean') pairs.push(['timelinePictures', String(o.timelinePictures)]);
-  if (typeof o.colourEmoji === 'boolean') pairs.push(['colourEmoji', String(o.colourEmoji)]);
-  if (o.notes === 'footnote' || o.notes === 'endnote') pairs.push(['notes', str(o.notes, 'recipe.options.notes')]);
-  const width = o.teleprompterWidth;
-  if (typeof width === 'number' && Number.isSafeInteger(width) && width >= 1) pairs.push(['teleprompterWidth', String(width)]);
-  if (typeof o.frontMatter === 'boolean') pairs.push(['frontMatter', String(o.frontMatter)]);
-  if (o.htmlMode === 'standalone' || o.htmlMode === 'fragment') pairs.push(['htmlMode', str(o.htmlMode, 'recipe.options.htmlMode')]);
-  if (typeof o.css === 'string') pairs.push(['css', str(o.css, 'recipe.options.css')]);
-  if (typeof o.siteUrl === 'string') pairs.push(['siteUrl', str(o.siteUrl, 'recipe.options.siteUrl')]);
-  if (o.pdfProfile === 'pdfa-2u') pairs.push(['pdfProfile', str(o.pdfProfile, 'recipe.options.pdfProfile')]);
-  if (typeof o.citationStyle === 'string' && (CITATION_STYLE_IDS as readonly string[]).includes(o.citationStyle)) {
-    pairs.push(['citationStyle', str(o.citationStyle, 'recipe.options.citationStyle')]);
-  }
-  return pairs.length === 0 ? '{}' : oneLine(pairs);
+  return inlineOrEmpty(pairs);
 }
 
 /**
@@ -574,55 +532,29 @@ function recipeOptions(o: NonNullable<ExportRecipe['options']>): string {
  */
 function timelineSettings(timeline: NonNullable<Manifest['timeline']>): string {
   const members: string[] = [];
-  if (timeline.lens !== undefined) members.push(`${INDENT.repeat(2)}"lens": ${str(timeline.lens, 'timeline.lens')}`);
+  if (timeline.lens !== undefined) members.push(member('lens', str(timeline.lens, 'timeline.lens')));
   if (timeline.calendar !== undefined) {
     const lines = Object.entries(timeline.calendar).map(([name, value]) => {
       const field = `timeline.calendar.${name}`;
-      const items = Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === 'object' && item !== null && !Array.isArray(item))
+      const items = Array.isArray(value) && value.length > 0 && value.every(isRecord)
         ? objectArray(value.map((item) => criterion(item, field)), 3)
         : criterion(value, field);
-      return `${INDENT.repeat(3)}${key(name)}: ${items}`;
+      return member(name, items);
     });
-    members.push(
-      lines.length === 0
-        ? `${INDENT.repeat(2)}"calendar": {}`
-        : `${INDENT.repeat(2)}"calendar": {\n${lines.join(',\n')}\n${INDENT.repeat(2)}}`,
-    );
+    members.push(member('calendar', objectBlock(lines, 2)));
   }
-  return `${INDENT}"timeline": {\n${members.join(',\n')}\n${INDENT}},`;
+  return objectBlock(members, 1);
 }
 
 function derived(d: Derived): string {
-  const keys = Object.keys(d.wordCounts).sort();
-  const body =
-    keys.length === 0
-      ? `${INDENT.repeat(2)}"wordCounts": {},`
-      : [
-          `${INDENT.repeat(2)}"wordCounts": {`,
-          keys
-            .map(
-              (k, i) =>
-                // The count goes through `scalar`, whose number branch refuses a
-                // non-finite value rather than writing it bare (`wordCounts` is
-                // JSON, and a bare `Infinity` is not). The loader drops a count
-                // that is not a number (validate.ts), so this is the second guard.
-                `${INDENT.repeat(3)}${key(k)}: ${scalar(d.wordCounts[k] ?? 0, `derived.wordCounts.${k}`)}${
-                  i < keys.length - 1 ? ',' : ''
-                }`,
-            )
-            .join('\n'),
-          `${INDENT.repeat(2)}},`,
-        ].join('\n');
-  return [
-    `${INDENT}"derived": {`,
-    body,
-    // Only a version above 1 is written, so a project that was never rebuilt keeps its bytes.
-    `${INDENT.repeat(2)}"computedAt": ${str(d.computedAt, 'derived.computedAt')}${d.ruleVersion !== undefined && d.ruleVersion > 1 ? ',' : ''}`,
-    ...(d.ruleVersion !== undefined && d.ruleVersion > 1
-      ? [`${INDENT.repeat(2)}"ruleVersion": ${scalar(d.ruleVersion, 'derived.ruleVersion')}`]
-      : []),
-    `${INDENT}},`,
-  ].join('\n');
+  // A count goes through `scalar`, which refuses a non-finite value rather than writing it bare; the loader drops one first.
+  const counts = Object.keys(d.wordCounts)
+    .sort()
+    .map((k) => member(k, scalar(d.wordCounts[k] ?? 0, `derived.wordCounts.${k}`)));
+  const members = [member('wordCounts', objectBlock(counts, 2)), member('computedAt', str(d.computedAt, 'derived.computedAt'))];
+  // Only a version above 1 is written, so a project that was never rebuilt keeps its bytes.
+  if (d.ruleVersion !== undefined && d.ruleVersion > 1) members.push(member('ruleVersion', scalar(d.ruleVersion, 'derived.ruleVersion')));
+  return objectBlock(members, 1);
 }
 
 /**
@@ -650,78 +582,61 @@ export function serializeManifest(
     );
   }
 
-  const hasDetailFields = (manifest.codexDetailFields?.length ?? 0) > 0;
   const version = format === PRODUCTION_FORMAT ? requiredManifestVersion(manifest) : from;
-  const parts: string[] = ['{', `${INDENT}"app": ${str(manifest.app, 'manifest.app')},`];
-  parts.push(`${INDENT}"formatVersion": ${String(version)},`);
-  parts.push(projectIdentity(manifest.project));
-  parts.push(
+  const vocabulary = objectBlock(
     [
-      `${INDENT}"vocabulary": {`,
-      `${INDENT.repeat(2)}"statuses": ${objectArray(manifest.vocabulary.statuses.map(term), 2)},`,
-      `${INDENT.repeat(2)}"labels": ${objectArray(manifest.vocabulary.labels.map(term), 2)}`,
-      `${INDENT}},`,
-    ].join('\n'),
+      member('statuses', objectArray(manifest.vocabulary.statuses.map(term), 2)),
+      member('labels', objectArray(manifest.vocabulary.labels.map(term), 2)),
+    ],
+    1,
   );
-  parts.push(`${INDENT}"tree": ${objectArray(manifest.tree.map(node), 1)},`);
-  parts.push(derived(manifest.derived));
+  const members = [
+    member('app', str(manifest.app, 'manifest.app')),
+    member('formatVersion', String(version)),
+    member('project', projectIdentity(manifest.project)),
+    member('vocabulary', vocabulary),
+    member('tree', objectArray(manifest.tree.map(node), 1)),
+    member('derived', derived(manifest.derived)),
+  ];
 
   // Additive arrays are written only when present (the picture registry's only when it holds an entry, pictures.md §2.1): absence is a valid v1 state
   // and a load→write cycle must not invent entries the author never made.
-  if (manifest.codex !== undefined) {
-    parts.push(`${INDENT}"codex": ${objectArray(manifest.codex.map(codexEntry), 1)},`);
-  }
-  if (manifest.codexDetailFields !== undefined && hasDetailFields) {
+  if (manifest.codex !== undefined) members.push(member('codex', objectArray(manifest.codex.map(codexEntry), 1)));
+  if (manifest.codexDetailFields !== undefined && manifest.codexDetailFields.length > 0) {
     const fields = manifest.codexDetailFields.map(({ type, key: fieldKey, label, kind }) => oneLine([
       ['type', str(type, 'codexDetailFields.type')],
       ['key', str(fieldKey, 'codexDetailFields.key')],
       ['label', str(label, 'codexDetailFields.label')],
       ['kind', str(kind, 'codexDetailFields.kind')],
     ]));
-    parts.push(`${INDENT}"codexDetailFields": ${objectArray(fields, 1)},`);
+    members.push(member('codexDetailFields', objectArray(fields, 1)));
   }
-  if (manifest.filters !== undefined) {
-    parts.push(`${INDENT}"filters": ${objectArray(manifest.filters.map(savedFilter), 1)},`);
-  }
-  if (manifest.goals !== undefined) {
-    parts.push(`${INDENT}"goals": ${objectArray(manifest.goals.map(projectGoal), 1)},`);
-  }
+  if (manifest.filters !== undefined) members.push(member('filters', objectArray(manifest.filters.map(savedFilter), 1)));
+  if (manifest.goals !== undefined) members.push(member('goals', objectArray(manifest.goals.map(projectGoal), 1)));
   if ((manifest.assets?.length ?? 0) > 0 || (manifest.unreadableAssets?.length ?? 0) > 0) {
-    parts.push(`${INDENT}"assets": ${pictureArray(manifest.assets ?? [], manifest.unreadableAssets, ASSET_RECORD_KEYS, 'assets')},`);
+    members.push(member('assets', pictureArray(manifest.assets ?? [], manifest.unreadableAssets, ASSET_RECORD_KEYS, 'assets')));
   }
   if ((manifest.assetLinks?.length ?? 0) > 0 || (manifest.unreadableAssetLinks?.length ?? 0) > 0) {
-    parts.push(`${INDENT}"assetLinks": ${pictureArray(manifest.assetLinks ?? [], manifest.unreadableAssetLinks, ASSET_LINK_KEYS, 'assetLinks')},`);
+    members.push(member('assetLinks', pictureArray(manifest.assetLinks ?? [], manifest.unreadableAssetLinks, ASSET_LINK_KEYS, 'assetLinks')));
   }
-  if (manifest.recipes !== undefined) {
-    parts.push(`${INDENT}"recipes": ${objectArray(manifest.recipes.map(exportRecipe), 1)},`);
-  }
-  if (manifest.disabledSkills !== undefined) {
-    parts.push(`${INDENT}"disabledSkills": ${inlineArray(manifest.disabledSkills, 'disabledSkills')},`);
-  }
-  if (manifest.macros !== undefined && manifest.macros.length > 0) {
-    parts.push(`${INDENT}"macros": ${objectArray(manifest.macros.map(macroBlock), 1)},`);
-  }
-  if (hasAgentBlock(manifest.agent)) {
-    parts.push(agentBlock(manifest.agent));
-  }
+  if (manifest.recipes !== undefined) members.push(member('recipes', objectArray(manifest.recipes.map(exportRecipe), 1)));
+  if (manifest.disabledSkills !== undefined) members.push(member('disabledSkills', inlineArray(manifest.disabledSkills, 'disabledSkills')));
+  if (manifest.macros !== undefined && manifest.macros.length > 0) members.push(member('macros', objectArray(manifest.macros.map(macroBlock), 1)));
+  if (hasAgentBlock(manifest.agent)) members.push(member('agent', agentBlock(manifest.agent)));
   if (manifest.hall !== undefined) {
     const pairs: [string, string][] = [
       ['id', str(manifest.hall.id, 'hall.id')],
       ['version', scalar(manifest.hall.version, 'hall.version')],
     ];
     if (manifest.hall.starter !== undefined) pairs.push(['starter', str(manifest.hall.starter, 'hall.starter')]);
-    parts.push(`${INDENT}"hall": ${oneLine(pairs)},`);
+    members.push(member('hall', oneLine(pairs)));
   }
   if (manifest.codexTypeLabels !== undefined && Object.keys(manifest.codexTypeLabels).length > 0) {
     const pairs = Object.entries(manifest.codexTypeLabels).map(([type, label]): [string, string] => [type, str(label, `codexTypeLabels.${type}`)]);
-    parts.push(`${INDENT}"codexTypeLabels": ${oneLine(pairs)},`);
+    members.push(member('codexTypeLabels', oneLine(pairs)));
   }
   if (manifest.timeline !== undefined && (manifest.timeline.lens !== undefined || manifest.timeline.calendar !== undefined)) {
-    parts.push(timelineSettings(manifest.timeline));
+    members.push(member('timeline', timelineSettings(manifest.timeline)));
   }
-
-  // Drop the trailing comma of the last member, then close.
-  const last = parts.length - 1;
-  parts[last] = (parts[last] as string).replace(/,$/, '');
-  return `${parts.join('\n')}\n}\n`;
+  return `${objectBlock(members, 0)}\n`;
 }

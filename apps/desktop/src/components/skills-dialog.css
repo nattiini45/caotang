@@ -135,7 +135,6 @@
 
 .skills-editor {
   width: 100%;
-  box-sizing: border-box;
   font-family: var(--mono, ui-monospace, monospace);
   font-size: 0.88rem;
   padding: 0.55rem 0.7rem;

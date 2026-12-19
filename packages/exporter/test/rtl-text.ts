@@ -6,8 +6,8 @@
  */
 
 import { NO_TEXT } from '@caotang/pdf-fonts';
-import { PDFArray, PDFDict, PDFName, PDFRawStream, type PDFDocument } from 'pdf-lib';
-import { unzlibSync } from 'fflate';
+import { PDFDict, PDFName, PDFRawStream, type PDFDocument } from 'pdf-lib';
+import { inflated, pageContent } from './pdf-read.js';
 
 /** One run of glyphs drawn in an Arabic or Hebrew font: where the first glyph is, and what the glyphs copy as. */
 export interface DrawnRun {
@@ -17,10 +17,6 @@ export interface DrawnRun {
   readonly drawn: readonly string[];
   /** The run as a reader puts it together: the glyphs' texts, last drawn first. */
   readonly word: string;
-}
-
-function inflated(stream: PDFRawStream): Uint8Array {
-  return stream.dict.get(PDFName.of('Filter')) === PDFName.of('FlateDecode') ? unzlibSync(stream.contents) : stream.contents;
 }
 
 /** The CID to text map of a Type 0 font's ToUnicode CMap. */
@@ -41,13 +37,6 @@ function toUnicodeMap(pdf: PDFDocument, font: PDFDict): Map<number, string> {
   return map;
 }
 
-/** One page's content stream, decompressed, as text. */
-function contentOf(pdf: PDFDocument, index: number): string {
-  const contents = pdf.getPage(index).node.Contents();
-  const streams = contents instanceof PDFArray ? contents.asArray().map((ref) => pdf.context.lookup(ref)) : [contents];
-  return streams.map((stream) => (stream instanceof PDFRawStream ? new TextDecoder('latin1').decode(inflated(stream)) : '')).join('\n');
-}
-
 /** The runs of glyphs a page draws in fonts whose BaseFont contains one of `fonts`, in the order they are drawn. */
 export function drawnRuns(pdf: PDFDocument, fonts: readonly string[] = ['NotoSansArabic', 'NotoSansHebrew'], index = 0): DrawnRun[] {
   const resources = pdf.getPage(index).node.Resources();
@@ -62,7 +51,7 @@ export function drawnRuns(pdf: PDFDocument, fonts: readonly string[] = ['NotoSan
     }
   }
   const runs: DrawnRun[] = [];
-  for (const block of contentOf(pdf, index).matchAll(/BT\s+\/(\S+) [\d.]+ Tf([\s\S]*?)ET/g)) {
+  for (const block of pageContent(pdf, index).matchAll(/BT\s+\/(\S+) [\d.]+ Tf([\s\S]*?)ET/g)) {
     const map = texts.get(block[1] ?? '');
     if (map === undefined) continue;
     // The marks after a word's last letter are written after the word, between /Span BMC and EMC: they are drawn first, at its left end.
@@ -103,7 +92,7 @@ export function drawnWords(pdf: PDFDocument, fonts: readonly string[] = ['NotoSa
   };
   // The marks after a word's last letter are written after the word in marked content of their own, and are the first drawn.
   let finals: string[] | undefined;
-  for (const op of contentOf(pdf, index).matchAll(/\/(\S+) [\d.]+ Tf|<([0-9A-F]+)> Tj|\((?:[^()\\]|\\.)*\) Tj|(\/Span BMC)|(EMC)/g)) {
+  for (const op of pageContent(pdf, index).matchAll(/\/(\S+) [\d.]+ Tf|<([0-9A-F]+)> Tj|\((?:[^()\\]|\\.)*\) Tj|(\/Span BMC)|(EMC)/g)) {
     if (op[3] !== undefined) finals = [];
     else if (op[4] !== undefined) {
       if (finals !== undefined) drawn = [...finals, ...drawn];

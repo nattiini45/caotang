@@ -1,5 +1,7 @@
 /** The fallback fonts both PDFs set text in: where they live, and what the compile log calls them. */
 
+import type { ShapedScript } from './brahmic.js';
+
 /** The CJK font's file name in `@caotang/font-noto-cjk` (vendor/noto-sans-cjk). */
 export const CJK_FONT_FILE = 'NotoSansMonoCJKsc-Regular.woff';
 
@@ -39,77 +41,58 @@ export const COLOUR_EMOJI_FILE = 'NotoColorEmoji.bin';
 /** The colour emoji's name, as the compile log names it. */
 export const COLOUR_EMOJI_NAME = 'Noto Color Emoji';
 
-/** The Arabic font's file name in `@caotang/font-noto-arabic` (vendor/noto-sans-arabic). */
-export const ARABIC_FONT_FILE = 'NotoSansArabic-Regular.ttf';
+/** A script's font: one static TrueType file of a `@caotang/font-noto-*` package (vendor/noto-sans-*). */
+export interface ShapedScriptFont {
+  /** The file name in its package. */
+  readonly file: string;
+  readonly pkg: string;
+  /** The font's name, as the compile log names it. */
+  readonly name: string;
+  /** The PostScript name the font's `name` table gives. */
+  readonly postscriptName: string;
+  /** The font's resource name in a PDF page, and the six-letter tag of its subset. */
+  readonly resource: string;
+  readonly tag: string;
+  /** The script's name, as the compile log names it. */
+  readonly label: string;
+}
 
-/** The Arabic font's name, as the compile log names it. */
-export const ARABIC_FONT_NAME = 'Noto Sans Arabic';
+/** Every script font is Noto Sans <Script>, named after its key: only the subset tag and the script's label differ. */
+function scriptFont(script: ShapedScript, tag: string, label: string): ShapedScriptFont {
+  const title = `${script.charAt(0).toUpperCase()}${script.slice(1)}`;
+  const postscriptName = `NotoSans${title}-Regular`;
+  return {
+    file: `${postscriptName}.ttf`,
+    pkg: `@caotang/font-noto-${script}`,
+    name: `Noto Sans ${title}`,
+    postscriptName,
+    resource: `Noto${title}`,
+    tag,
+    label,
+  };
+}
 
-/** The Hebrew font's file name in `@caotang/font-noto-hebrew` (vendor/noto-sans-hebrew). */
-export const HEBREW_FONT_FILE = 'NotoSansHebrew-Regular.ttf';
+/** The fonts of the shaped scripts: Arabic and Hebrew, and the Indic scripts in the order their fonts are embedded. */
+export const SHAPED_SCRIPT_FONTS: Readonly<Record<ShapedScript, ShapedScriptFont>> = {
+  arabic: scriptFont('arabic', 'CAOTAR', 'Arabic'),
+  hebrew: scriptFont('hebrew', 'CAOTHE', 'Hebrew'),
+  devanagari: scriptFont('devanagari', 'CAOTDV', 'Devanagari'),
+  bengali: scriptFont('bengali', 'CAOTBN', 'Bengali'),
+  gurmukhi: scriptFont('gurmukhi', 'CAOTGM', 'Gurmukhi'),
+  gujarati: scriptFont('gujarati', 'CAOTGJ', 'Gujarati'),
+  oriya: scriptFont('oriya', 'CAOTOR', 'Odia'),
+  tamil: scriptFont('tamil', 'CAOTTM', 'Tamil'),
+  telugu: scriptFont('telugu', 'CAOTTL', 'Telugu'),
+  kannada: scriptFont('kannada', 'CAOTKN', 'Kannada'),
+  malayalam: scriptFont('malayalam', 'CAOTML', 'Malayalam'),
+  sinhala: scriptFont('sinhala', 'CAOTSN', 'Sinhala'),
+};
 
-/** The Hebrew font's name, as the compile log names it. */
-export const HEBREW_FONT_NAME = 'Noto Sans Hebrew';
-
-/** The Devanagari font's file name in `@caotang/font-noto-devanagari` (vendor/noto-sans-devanagari). */
-export const DEVANAGARI_FONT_FILE = 'NotoSansDevanagari-Regular.ttf';
-
-/** The Devanagari font's name, as the compile log names it. */
-export const DEVANAGARI_FONT_NAME = 'Noto Sans Devanagari';
-
-/** The Bengali font's file name in `@caotang/font-noto-bengali` (vendor/noto-sans-bengali). */
-export const BENGALI_FONT_FILE = 'NotoSansBengali-Regular.ttf';
-
-/** The Bengali font's name, as the compile log names it. */
-export const BENGALI_FONT_NAME = 'Noto Sans Bengali';
-
-/** The Gurmukhi font's file name in `@caotang/font-noto-gurmukhi` (vendor/noto-sans-gurmukhi). */
-export const GURMUKHI_FONT_FILE = 'NotoSansGurmukhi-Regular.ttf';
-
-/** The Gurmukhi font's name, as the compile log names it. */
-export const GURMUKHI_FONT_NAME = 'Noto Sans Gurmukhi';
-
-/** The Gujarati font's file name in `@caotang/font-noto-gujarati` (vendor/noto-sans-gujarati). */
-export const GUJARATI_FONT_FILE = 'NotoSansGujarati-Regular.ttf';
-
-/** The Gujarati font's name, as the compile log names it. */
-export const GUJARATI_FONT_NAME = 'Noto Sans Gujarati';
-
-/** The Odia font's file name in `@caotang/font-noto-oriya` (vendor/noto-sans-oriya). */
-export const ORIYA_FONT_FILE = 'NotoSansOriya-Regular.ttf';
-
-/** The Odia font's name, as the compile log names it. */
-export const ORIYA_FONT_NAME = 'Noto Sans Oriya';
-
-/** The Tamil font's file name in `@caotang/font-noto-tamil` (vendor/noto-sans-tamil). */
-export const TAMIL_FONT_FILE = 'NotoSansTamil-Regular.ttf';
-
-/** The Tamil font's name, as the compile log names it. */
-export const TAMIL_FONT_NAME = 'Noto Sans Tamil';
-
-/** The Telugu font's file name in `@caotang/font-noto-telugu` (vendor/noto-sans-telugu). */
-export const TELUGU_FONT_FILE = 'NotoSansTelugu-Regular.ttf';
-
-/** The Telugu font's name, as the compile log names it. */
-export const TELUGU_FONT_NAME = 'Noto Sans Telugu';
-
-/** The Kannada font's file name in `@caotang/font-noto-kannada` (vendor/noto-sans-kannada). */
-export const KANNADA_FONT_FILE = 'NotoSansKannada-Regular.ttf';
-
-/** The Kannada font's name, as the compile log names it. */
-export const KANNADA_FONT_NAME = 'Noto Sans Kannada';
-
-/** The Malayalam font's file name in `@caotang/font-noto-malayalam` (vendor/noto-sans-malayalam). */
-export const MALAYALAM_FONT_FILE = 'NotoSansMalayalam-Regular.ttf';
-
-/** The Malayalam font's name, as the compile log names it. */
-export const MALAYALAM_FONT_NAME = 'Noto Sans Malayalam';
-
-/** The Sinhala font's file name in `@caotang/font-noto-sinhala` (vendor/noto-sans-sinhala). */
-export const SINHALA_FONT_FILE = 'NotoSansSinhala-Regular.ttf';
-
-/** The Sinhala font's name, as the compile log names it. */
-export const SINHALA_FONT_NAME = 'Noto Sans Sinhala';
+export const ARABIC_FONT_FILE = SHAPED_SCRIPT_FONTS.arabic.file;
+export const ARABIC_FONT_NAME = SHAPED_SCRIPT_FONTS.arabic.name;
+export const HEBREW_FONT_FILE = SHAPED_SCRIPT_FONTS.hebrew.file;
+export const HEBREW_FONT_NAME = SHAPED_SCRIPT_FONTS.hebrew.name;
+export const DEVANAGARI_FONT_FILE = SHAPED_SCRIPT_FONTS.devanagari.file;
 
 /**
  * The comic lettering faces in `@caotang/font-comic-lettering` (vendor/comic-lettering): Comic Neue for balloon and caption text with

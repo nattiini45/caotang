@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { applyEdit, advance, canAdvance, dependencyBadges, groupCards, planCardOf, RESOLVE_BADGE, type EditableSteps, type StatusCard } from '../../src/index.js';
 import type { PlanPreflight, PlanStep } from '../../src/index.js';
+import { editableSteps } from '../plan-fixture.js';
 
 const card = (status: StatusCard['status'], id = 'c1', turnId = 'turn-1'): StatusCard => ({ id, turnId, callId: id, tool: 'meta.set', risk: 'write-auto', status, args: {} });
 
@@ -41,17 +42,7 @@ const steps: PlanStep[] = [
   { tool: 'scene.draft', params: { doc: 'The Storm', instruction: 'Rain.', mode: 'continue' }, expect: 'the storm continues' },
 ];
 
-function editable(over: Partial<EditableSteps> = {}): EditableSteps {
-  return {
-    steps,
-    origins: steps.map((_, index) => index),
-    proposals: steps.map(() => undefined),
-    stale: steps.map(() => false),
-    superseded: [],
-    completed: [],
-    ...over,
-  };
-}
+const editable = (over: Partial<EditableSteps> = {}): EditableSteps => editableSteps(steps, over);
 
 describe('plan edits (agent-harness §2)', () => {
   it('attributes a change to the writer when they edit a hook’s replacement', () => {

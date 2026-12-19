@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from '../test.js';
 
 import { NO_PIN } from '../classic-pin.js';
+import { desktop, fromStart, layoutSaved, live, task, win } from './windows-support.js';
 
 /**
  * The no-project desktop (window-manager.md §7, W-5, #990): with Windows on and no project open, the projects screen is the Projects
@@ -11,27 +12,10 @@ import { NO_PIN } from '../classic-pin.js';
 
 test.use({ storageState: NO_PIN });
 
-const win = (page: Page, kind: string): Locator => page.getByTestId(`wm-window-${kind}`);
-const task = (page: Page, name: string): Locator => page.getByRole('toolbar', { name: 'Windows' }).getByRole('button', { name, exact: true });
-const live = (page: Page): Locator => page.getByTestId('wm-live');
 const homeDesktop = (page: Page): Locator => page.locator('[data-testid="windowed-desktop"][data-desktop="home"]');
 
-async function noProject(page: Page, windows = true): Promise<void> {
-  await page.addInitScript((on) => {
-    localStorage.setItem('caotang.interface', 'modern');
-    if (on) localStorage.setItem('caotang.modern.windows', 'on');
-  }, windows);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
-}
-
-/** The desktop says when its debounced layout write has landed (data-layout-save), so a reload never races the save. */
-async function layoutSaved(page: Page): Promise<void> {
-  await expect(page.getByTestId('windowed-desktop')).toHaveAttribute('data-layout-save', 'saved');
-}
-
 test('without a project the desktop holds the Projects window beside the home agent', { tag: '@modern' }, async ({ page }) => {
-  await noProject(page);
+  await desktop(page);
   await expect(homeDesktop(page)).toBeVisible();
   const projects = win(page, 'projects');
   const agent = win(page, 'agent');
@@ -62,7 +46,7 @@ test('without a project the desktop holds the Projects window beside the home ag
 });
 
 test('the home agent answers without a key and creates a project only after approval', { tag: '@modern' }, async ({ page }) => {
-  await noProject(page);
+  await desktop(page);
   const agent = win(page, 'agent');
   const intent = agent.getByRole('combobox', { name: 'Intent' });
   await expect(intent).toBeEnabled();
@@ -113,14 +97,13 @@ test('the home agent answers without a key and creates a project only after appr
   await expect(win(page, 'binder')).toBeVisible();
   await expect(homeDesktop(page)).toHaveCount(0);
 
-  await page.getByTestId('wm-start').click();
-  await page.getByRole('menu', { name: 'Start' }).getByRole('menuitem', { name: 'Projects' }).click();
+  await fromStart(page, 'Projects');
   await expect(homeDesktop(page)).toBeVisible();
   await expect(win(page, 'projects')).toContainText('Harbour Book');
 });
 
 test('closed home windows reopen from the taskbar', { tag: '@modern' }, async ({ page }) => {
-  await noProject(page);
+  await desktop(page);
   const agent = win(page, 'agent');
   await expect(agent.getByTestId('home-agent-panel')).toBeVisible();
   await win(page, 'projects').getByRole('button', { name: 'Minimise Projects' }).click();
@@ -144,7 +127,7 @@ test('closed home windows reopen from the taskbar', { tag: '@modern' }, async ({
 });
 
 test('the no-project desktop moves by keyboard and comes back after a reload as it was left', { tag: '@modern' }, async ({ page }) => {
-  await noProject(page);
+  await desktop(page);
   const projects = win(page, 'projects');
   await projects.getByRole('button', { name: 'Minimise Projects' }).focus();
   await page.keyboard.press('Control+Alt+ArrowLeft');
@@ -165,7 +148,7 @@ test('the no-project desktop moves by keyboard and comes back after a reload as 
 });
 
 test('a project has its own agent window, and leaving it brings the no-project desktop back', { tag: '@modern' }, async ({ page }) => {
-  await noProject(page);
+  await desktop(page);
   await win(page, 'agent').getByRole('button', { name: 'Minimise Agent' }).click();
   await expect(win(page, 'agent')).toBeHidden();
   await layoutSaved(page);
@@ -181,22 +164,21 @@ test('a project has its own agent window, and leaving it brings the no-project d
   await expect(agent.getByRole('group', { name: 'Mode' })).toBeVisible();
   await expect(agent.getByTestId('home-agent')).toHaveCount(0);
 
-  await page.getByTestId('wm-start').click();
-  await page.getByRole('menu', { name: 'Start' }).getByRole('menuitem', { name: 'Projects' }).click();
+  await fromStart(page, 'Projects');
   await expect(homeDesktop(page)).toBeVisible();
   await expect(win(page, 'projects').getByText('Harbour Book')).toBeVisible();
   await expect(win(page, 'agent')).toHaveAttribute('data-state', 'minimised');
 });
 
 test('with Windows off the projects screen is unchanged', { tag: '@modern' }, async ({ page }) => {
-  await noProject(page, false);
+  await desktop(page, false);
   await expect(page.getByLabel('Project name')).toBeVisible();
   await expect(page.getByTestId('home-frame')).toHaveCount(0);
   await expect(page.getByTestId('windowed-desktop')).toHaveCount(0);
 });
 
 test('a narrow window keeps the projects screen as it was', { tag: '@modern' }, async ({ page }) => {
-  await noProject(page);
+  await desktop(page);
   await page.setViewportSize({ width: 800, height: 900 });
   await expect(page.getByLabel('Project name')).toBeVisible();
   await expect(page.getByTestId('home-frame')).toHaveCount(0);

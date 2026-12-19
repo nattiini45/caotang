@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { NO_PIN } from '../classic-pin.js';
+import { STILL } from './still.js';
 
 test.use({ storageState: NO_PIN });
 
@@ -25,10 +26,10 @@ for (const shell of ['classic', 'modern'] as const) {
       await expect(settings.getByRole('heading', { name: 'Hooks', exact: true })).toBeVisible();
       await page.mouse.move(2, 2);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await expect(settings).toHaveScreenshot(`${shell}-${theme}-hooks.png`, { animations: 'disabled', caret: 'hide', maxDiffPixels: 0 });
+      await expect(settings).toHaveScreenshot(`${shell}-${theme}-hooks.png`, STILL);
       await settings.getByRole('button', { name: 'Add hook', exact: true }).click();
       await expect(settings.getByRole('form', { name: 'New hook', exact: true })).toBeVisible();
-      await expect(settings).toHaveScreenshot(`${shell}-${theme}-hook-editor.png`, { animations: 'disabled', caret: 'hide', maxDiffPixels: 0 });
+      await expect(settings).toHaveScreenshot(`${shell}-${theme}-hook-editor.png`, STILL);
     });
   }
 }

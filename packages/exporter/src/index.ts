@@ -17,13 +17,10 @@
 
 export { exportJobMachine, type ExportJob, type ExportJobState, type ExportJobEvent } from './export-job.js';
 
+export { BINARY_FORMATS, EXPORT_MIME, TEXT_PROOF_FORMATS, hasTextProof, isBinaryFormat } from './format-registry.js';
 export {
-  BINARY_FORMATS,
   EXPORT_FORMATS,
   MEDIA_FORMATS,
-  TEXT_PROOF_FORMATS,
-  hasTextProof,
-  isBinaryFormat,
   isExportFormat,
   isMediaFormat,
   type CompileLogEntry,
@@ -83,7 +80,7 @@ export {
 export { rewriteMarkdownImages, type MarkdownPicturesMode } from './markdown-pictures.js';
 
 export { COLOUR_EMOJI_FORMATS, COLOUR_EMOJI_HINT, COLOUR_EMOJI_LABEL, colourEmojiDefault } from './colour-emoji-option.js';
-export { createExporter, EXPORT_MIME, recipesOf, type ExportDispatch, type ExporterOptions, type ExporterService } from './exporter.js';
+export { createExporter, recipesOf, type ExportDispatch, type ExporterOptions, type ExporterService } from './exporter.js';
 // The metadata and the stored images an export reads, the same for every host that compiles (epub-metadata.md).
 export { assetRecordsOf, exportMetadataOf } from './export-metadata.js';
 export { SCENE_STYLE_ROWS, type SceneStyleRow } from './scene-style.js';

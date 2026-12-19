@@ -10,7 +10,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./descriptors-sources-validate": "./src/descriptors-sources-validate.ts",
-    "./descriptors-sources-import-validate": "./src/descriptors-sources-import-validate.ts"
+    "./descriptors-sources-import-validate": "./src/descriptors-sources-import-validate.ts",
+    "./testing": "./src/testing.ts"
   },
   "dependencies": {
     "@caotang/comic": "workspace:*",

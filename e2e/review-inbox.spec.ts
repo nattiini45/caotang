@@ -1,33 +1,61 @@
-import { fileURLToPath } from 'node:url';
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
-import type * as UiAgentModule from '../apps/desktop/test/ui-agent-fixture.js';
 import type * as TaskStoreModule from '../apps/desktop/src/app/task-store.js';
 import type * as AgentModule from '../apps/desktop/src/app/agent.js';
 import type { PlanStep } from '../packages/harness/src/index.js';
 
+import { agent } from './agent-page.js';
+import { pressThroughSdk } from './agent-run-support.js';
 import { holdCancellingTask, releaseTaskStartup } from './task-cancellation.js';
 import { openSaveSettings } from './save-channel-fixture.js';
 import { idOf, projectTrace, chooseInterfaceLanguage} from './support.js';
 import { openReviewInbox, queuedReviewProject, storedReviewTasks } from './queued-review.js';
 
-type UiAgent = typeof UiAgentModule;
 interface HeldQueueSave {
   started: boolean;
   release: () => void;
   restore: () => void;
 }
-const uiAgentUrl = `/@fs/${fileURLToPath(new URL('../apps/desktop/test/ui-agent-fixture.ts', import.meta.url)).replaceAll('\\', '/').replace(/^\/+/, '')}`;
+type HeldSaveName = 'heldAcknowledgment' | 'heldReviewSave';
+/**
+ * Holds the first task save `name` stands for until it is released: `heldAcknowledgment` an acknowledged task's, `heldReviewSave` a
+ * queued review's first. The handle reads whether it started, releases it, and restores the store's own save.
+ */
+async function holdTaskSave(page: Page, name: HeldSaveName) {
+  await page.evaluate(async (name) => {
+    const path = '/src/app/task-store.ts';
+    const { TaskStore } = await import(path) as typeof TaskStoreModule;
+    const save = TaskStore.prototype.save;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const handle: HeldQueueSave = { started: false, release, restore: () => { TaskStore.prototype.save = save; } };
+    (window as unknown as Record<HeldSaveName, HeldQueueSave>)[name] = handle;
+    TaskStore.prototype.save = async function (task) {
+      const matches = name === 'heldAcknowledgment' ? task.acknowledged === true : task.kind === 'review' && task.status === 'queued';
+      if (matches && !handle.started) {
+        handle.started = true;
+        await held;
+      }
+      await save.call(this, task);
+    };
+  }, name);
+  return {
+    started: () => page.evaluate((name) => (window as unknown as Record<HeldSaveName, HeldQueueSave>)[name].started, name),
+    release: () => page.evaluate((name) => (window as unknown as Record<HeldSaveName, HeldQueueSave>)[name].release(), name),
+    dispose: () => page.evaluate((name) => {
+      const held = (window as unknown as Record<HeldSaveName, HeldQueueSave>)[name];
+      held.release();
+      held.restore();
+    }, name),
+  };
+}
 
 test('the Inbox stays reachable after keyboard dismissal, and an agent cannot discard a task without a person', async ({ page }) => {
   const task = await holdCancellingTask(page);
   await expect(task.getByTestId('task-status')).toBeFocused();
   await releaseTaskStartup(page);
   await expect(task).toHaveAttribute('data-state', 'cancelled');
-  const entries = await page.evaluate(async (url) => (await import(url) as UiAgent).agent.snapshot(), uiAgentUrl);
-  const dismiss = entries.find((entry) => entry.label === 'Dismiss Draft five openings.');
-  expect(dismiss).toBeDefined();
-  const refused = await page.evaluate(async ({ url, ref }) => (await import(url) as UiAgent).agent.act({ steps: [{ ref, action: 'press' }] }), { url: uiAgentUrl, ref: dismiss!.ref });
+  const { entry: dismiss, result: refused } = await pressThroughSdk(page, 'Dismiss Draft five openings.');
   expect(refused.ok).toBe(false);
   expect(dismiss?.confirm).toContain('Published findings stay');
   await expect(task).toHaveCount(1);
@@ -58,10 +86,7 @@ test('a costed queued review publishes a real report, opens its findings and ret
   await preview.getByRole('button', { name: 'First prompt for this background review' }).click();
   await expect(preview.locator('pre')).toContainText('The ferry left at noon.');
   expect(requests).toHaveLength(0);
-  const entries = await page.evaluate(async (url) => (await import(url) as UiAgent).agent.snapshot(), uiAgentUrl);
-  const approval = entries.find((entry) => entry.label === 'Queue this review');
-  expect(approval).toBeDefined();
-  const refused = await page.evaluate(async ({ url, ref }) => (await import(url) as UiAgent).agent.act({ steps: [{ ref, action: 'press' }] }), { url: uiAgentUrl, ref: approval!.ref });
+  const { result: refused } = await pressThroughSdk(page, 'Queue this review');
   expect(refused.ok).toBe(false);
   expect(requests).toHaveLength(0);
   await expect(preview).toBeVisible();
@@ -94,31 +119,16 @@ test('a costed queued review publishes a real report, opens its findings and ret
   const before = requests.length;
   const open = task.getByRole('button', { name: /^See findings/ });
   const history = page.getByTestId('run-history');
-  await page.evaluate(async () => {
-    const path = '/src/app/task-store.ts';
-    const { TaskStore } = await import(path) as typeof TaskStoreModule;
-    const save = TaskStore.prototype.save;
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    const handle: HeldQueueSave = { started: false, release, restore: () => { TaskStore.prototype.save = save; } };
-    (window as unknown as { heldAcknowledgment: HeldQueueSave }).heldAcknowledgment = handle;
-    TaskStore.prototype.save = async function (task) {
-      if (task.acknowledged === true && !handle.started) {
-        handle.started = true;
-        await held;
-      }
-      await save.call(this, task);
-    };
-  });
+  const acknowledgment = await holdTaskSave(page, 'heldAcknowledgment');
   try {
     await open.focus();
     await page.keyboard.press('Enter');
     await expect(history.locator('[data-run]')).toHaveCount(1);
     await expect(history.locator('[data-run]')).toBeFocused();
     await expect(page.locator('article.finding')).toHaveCount(1);
-    await expect.poll(() => page.evaluate(() => (window as unknown as { heldAcknowledgment: HeldQueueSave }).heldAcknowledgment.started)).toBe(true);
+    await expect.poll(acknowledgment.started).toBe(true);
     await editor.focus();
-    await page.evaluate(() => (window as unknown as { heldAcknowledgment: HeldQueueSave }).heldAcknowledgment.release());
+    await acknowledgment.release();
     await expect.poll(async () => (await storedReviewTasks(page))[0]?.acknowledged).toBe(true);
     await expect(editor).toBeFocused();
     await history.getByRole('button', { name: 'Back to Review Inbox' }).focus();
@@ -126,11 +136,7 @@ test('a costed queued review publishes a real report, opens its findings and ret
     await expect(open).toBeFocused();
     await expect(task).toContainText('Review report opened');
   } finally {
-    await page.evaluate(() => {
-      const held = (window as unknown as { heldAcknowledgment: HeldQueueSave }).heldAcknowledgment;
-      held.release();
-      held.restore();
-    });
+    await acknowledgment.dispose();
   }
   await page.reload();
   const projectRow = page.getByRole('listitem').filter({ hasText: 'Ferry Notebook' });
@@ -157,8 +163,7 @@ test('a mixed review publishes its report but leaves a native write on the ordin
   ] };
   const { requests } = await queuedReviewProject(page, plan);
   await openReviewInbox(page);
-  await page.getByRole('combobox', { name: 'Intent' }).fill('Review the ferry times, then keep a note.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await agent(page).send('Review the ferry times, then keep a note.');
   const offer = page.getByTestId('plan-offer');
   await expect(offer.getByTestId('queued-review-details')).toBeVisible();
   await expect(offer).toContainText('other-model');
@@ -186,32 +191,17 @@ test('cancelling a review while its first durable save is held never admits a mo
   const { requests } = await queuedReviewProject(page);
   await page.getByRole('tab', { name: 'Findings', exact: true }).click();
   await page.getByRole('button', { name: 'Queue a review', exact: true }).click();
-  await page.evaluate(async () => {
-    const path = '/src/app/task-store.ts';
-    const { TaskStore } = await import(path) as typeof TaskStoreModule;
-    const save = TaskStore.prototype.save;
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    const handle: HeldQueueSave = { started: false, release, restore: () => { TaskStore.prototype.save = save; } };
-    (window as unknown as { heldReviewSave: HeldQueueSave }).heldReviewSave = handle;
-    TaskStore.prototype.save = async function (task) {
-      if (!handle.started && task.kind === 'review' && task.status === 'queued') {
-        handle.started = true;
-        await held;
-      }
-      await save.call(this, task);
-    };
-  });
+  const reviewSave = await holdTaskSave(page, 'heldReviewSave');
   try {
     const preview = page.getByTestId('queued-review-plan');
     await preview.getByRole('button', { name: 'Queue this review', exact: true }).click();
-    await expect.poll(() => page.evaluate(() => (window as unknown as { heldReviewSave: HeldQueueSave }).heldReviewSave.started)).toBe(true);
+    await expect.poll(reviewSave.started).toBe(true);
     expect(requests).toHaveLength(0);
     await preview.getByRole('button', { name: 'Cancel queue request' }).click();
     await expect(preview).toContainText('Cancelling the queue request. Waiting for its save to settle.');
     await expect(preview.getByRole('button', { name: 'Cancel queue request' })).toBeDisabled();
     expect(requests).toHaveLength(0);
-    await page.evaluate(() => (window as unknown as { heldReviewSave: HeldQueueSave }).heldReviewSave.release());
+    await reviewSave.release();
     await expect(preview).toHaveCount(0);
     await openReviewInbox(page);
     await expect(page.locator('[data-task]')).toHaveCount(0);
@@ -221,11 +211,7 @@ test('cancelling a review while its first durable save is held never admits a mo
     expect(requests).toHaveLength(0);
     expect(await projectTrace(page)).not.toContain('doc.replace');
   } finally {
-    await page.evaluate(() => {
-      const held = (window as unknown as { heldReviewSave: HeldQueueSave }).heldReviewSave;
-      held.release();
-      held.restore();
-    });
+    await reviewSave.dispose();
   }
 });
 
@@ -280,8 +266,7 @@ test('separate review steps have scope-named prompt controls before either revie
     plan.steps.push({ tool: 'coherence.review', params: { scope: { mode: 'doc', docIds: [await idOf(page, title)] } }, expect: `Review ${title}` });
   }
   await openReviewInbox(page);
-  await page.getByRole('combobox', { name: 'Intent' }).fill('Plan two separate ferry reviews.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await agent(page).send('Plan two separate ferry reviews.');
   const offer = page.getByTestId('plan-offer');
   await expect(offer.getByTestId('queued-review-details')).toHaveCount(2);
   await expect(offer.getByRole('button', { name: 'Run in background', exact: true })).toHaveCount(0);

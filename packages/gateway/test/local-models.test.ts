@@ -20,6 +20,7 @@ import {
   START,
   userMessage,
   type Harness,
+  type HarnessOptions,
 } from './helpers.js';
 
 /** A local profile on the preset's default address. */
@@ -30,10 +31,17 @@ const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
 /** What a browser rejects `fetch` with for a CORS refusal, a refused connection and a Local Network Access denial: the same thing. */
-const failedToFetch = (): TypeError => new TypeError('Failed to fetch');
+const rejected = (): Promise<Response> => Promise.reject(new TypeError('Failed to fetch'));
 
 /** The answer to the no-CORS reachability request: an opaque response, as a browser gives for a server that answers. */
 const opaque = (): Response => new Response(null, { status: 200 });
+
+/** A harness whose one profile is the preset's local server, with the network answering `responses` in order. */
+async function localServer(preset: string, responses: Parameters<ScriptedFetch['push']>, options: Omit<HarnessOptions, 'net'> = {}) {
+  const net = new ScriptedFetch().push(...responses);
+  const h = harness({ net, ...options });
+  return { net, h, local: await addLocal(h, preset) };
+}
 
 async function failureOf(h: Harness): Promise<ProviderError> {
   const { error } = await collect(h.gateway.complete(userMessage('x')));
@@ -130,13 +138,7 @@ describe('a local call that fails names the preset’s own fix', () => {
   ];
 
   it.each(cases)('%s: a CORS refusal (the server answers a no-CORS request) says %s’s fix', async (preset, product, fix) => {
-    const net = new ScriptedFetch().push(
-      () => Promise.reject(failedToFetch()),
-      () => opaque(),
-    );
-    const h = harness({ net });
-    await addLocal(h, preset);
-
+    const { net, h } = await localServer(preset, [rejected, opaque]);
     const error = await failureOf(h);
     expect(error.kind).toBe('network');
     expect(error.message).toContain(product);
@@ -151,13 +153,7 @@ describe('a local call that fails names the preset’s own fix', () => {
   });
 
   it('says nothing is listening, with the address, when neither the request nor a no-CORS probe gets through', async () => {
-    const net = new ScriptedFetch().push(
-      () => Promise.reject(failedToFetch()),
-      () => Promise.reject(failedToFetch()),
-    );
-    const h = harness({ net });
-    await addLocal(h, 'ollama');
-
+    const { net, h } = await localServer('ollama', [rejected, rejected]);
     const error = await failureOf(h);
     expect(error.message).toBe(providerMessages.localRefused('Ollama', '127.0.0.1:11434'));
     expect(error.message).toContain('Is Ollama running?');
@@ -168,23 +164,14 @@ describe('a local call that fails names the preset’s own fix', () => {
     const refused = new TypeError('fetch failed', {
       cause: Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:1234'), { code: 'ECONNREFUSED' }),
     });
-    const net = new ScriptedFetch().push(() => Promise.reject(refused));
-    const h = harness({ net });
-    await addLocal(h, 'lmstudio');
-
+    const { net, h } = await localServer('lmstudio', [() => Promise.reject(refused)]);
     const error = await failureOf(h);
     expect(error.message).toContain('Nothing is listening on 127.0.0.1:1234');
     expect(net.calls).toHaveLength(1);
   });
 
   it('says the browser blocked access when the loopback permission is denied', async () => {
-    const net = new ScriptedFetch().push(
-      () => Promise.reject(failedToFetch()),
-      () => Promise.reject(failedToFetch()),
-    );
-    const h = harness({ net, loopbackPermission: async () => 'denied' });
-    await addLocal(h, 'ollama');
-
+    const { h } = await localServer('ollama', [rejected, rejected], { loopbackPermission: async () => 'denied' });
     const error = await failureOf(h);
     expect(error.message).toBe(providerMessages.localDenied('Ollama'));
     expect(error.message).toMatch(/site settings/);
@@ -194,27 +181,19 @@ describe('a local call that fails names the preset’s own fix', () => {
     const denied = Object.assign(new Error('Permission was denied for this request to access the `loopback` address space.'), {
       name: 'NotAllowedError',
     });
-    const net = new ScriptedFetch().push(() => Promise.reject(denied));
-    const h = harness({ net });
-    await addLocal(h, 'llamacpp');
-
+    const { net, h } = await localServer('llamacpp', [() => Promise.reject(denied)]);
     expect((await failureOf(h)).message).toBe(providerMessages.localDenied('llama-server'));
     expect(net.calls).toHaveLength(1);
   });
 
   it('does not retry any of them: a failure is one attempt, not three with a backoff', async () => {
-    const net = new ScriptedFetch().push(
-      () => Promise.reject(failedToFetch()),
-      () => opaque(),
-    );
-    const h = harness({ net });
-    await addLocal(h, 'ollama');
+    const { h } = await localServer('ollama', [rejected, opaque]);
     await failureOf(h);
     expect(h.gateway.requestLog.entries().map((entry) => entry.outcome)).toEqual(['failed']);
   });
 
   it('leaves a hosted profile’s failure as the generic network message', async () => {
-    const net = new ScriptedFetch().push(() => Promise.reject(failedToFetch()));
+    const net = new ScriptedFetch().push(rejected);
     const h = harness({ net, retry: { maxRetries: 0 } });
     await addEndpoint(h);
 
@@ -224,9 +203,7 @@ describe('a local call that fails names the preset’s own fix', () => {
   });
 
   it('keeps an abort as an abort: a cancelled local call is not blamed on CORS', async () => {
-    const net = new ScriptedFetch().push(() => new Promise<Response>(() => undefined));
-    const h = harness({ net });
-    await addLocal(h, 'ollama');
+    const { h } = await localServer('ollama', [() => new Promise<Response>(() => undefined)]);
     const controller = new AbortController();
     const run = collect(h.gateway.complete(userMessage('x'), controller.signal));
     await flush();
@@ -237,10 +214,7 @@ describe('a local call that fails names the preset’s own fix', () => {
   });
 
   it('reads a 404 about a missing model as the model’s problem, not as a wrong address', async () => {
-    const net = new ScriptedFetch().push(() => json(404, { error: { message: 'model "llama3.2" not found, try pulling it first' } }));
-    const h = harness({ net });
-    await addLocal(h, 'ollama');
-
+    const { h } = await localServer('ollama', [() => json(404, { error: { message: 'model "llama3.2" not found, try pulling it first' } })]);
     const error = await failureOf(h);
     expect(error.kind).toBe('provider');
     expect(error.message).toContain('not found, try pulling it first');
@@ -248,9 +222,7 @@ describe('a local call that fails names the preset’s own fix', () => {
   });
 
   it('keeps the endpoint message for a 404 that is about the address', async () => {
-    const net = new ScriptedFetch().push(() => json(404, { error: 'page not found' }));
-    const h = harness({ net });
-    await addLocal(h, 'ollama');
+    const { h } = await localServer('ollama', [() => json(404, { error: 'page not found' })]);
     expect((await failureOf(h)).kind).toBe('endpoint');
   });
 });
@@ -328,10 +300,7 @@ describe('the longer deadlines of a local preset', () => {
 
 describe('the model list of a local server', () => {
   it('is read without a key, on the loopback origin', async () => {
-    const net = new ScriptedFetch().push(() => json(200, { data: [{ id: 'llama3.2' }, { id: 'qwen3' }] }));
-    const h = harness({ net });
-    const local = await addLocal(h, 'ollama');
-
+    const { net, h, local } = await localServer('ollama', [() => json(200, { data: [{ id: 'llama3.2' }, { id: 'qwen3' }] })]);
     const models = await h.gateway.listModels(local.id);
     expect(models.map((m) => m.id)).toEqual(['llama3.2', 'qwen3']);
     expect(net.calls[0]?.url).toBe('http://127.0.0.1:11434/v1/models');
@@ -339,12 +308,7 @@ describe('the model list of a local server', () => {
   });
 
   it('names the fix when the listing is blocked, as a chat call is', async () => {
-    const net = new ScriptedFetch().push(
-      () => Promise.reject(failedToFetch()),
-      () => opaque(),
-    );
-    const h = harness({ net });
-    const local = await addLocal(h, 'lmstudio');
+    const { h, local } = await localServer('lmstudio', [rejected, opaque]);
     await expect(h.gateway.listModels(local.id)).rejects.toThrow(/Enable CORS/);
   });
 });
@@ -363,9 +327,7 @@ describe('capabilities and the window of a local server', () => {
   });
 
   it('takes the window the server’s own model list reports over the fallback', async () => {
-    const net = new ScriptedFetch().push(() => json(200, { data: [{ id: 'llama3.2', context_length: 131_072 }] }));
-    const h = harness({ net });
-    const local = await addLocal(h, 'ollama');
+    const { h, local } = await localServer('ollama', [() => json(200, { data: [{ id: 'llama3.2', context_length: 131_072 }] })]);
     await h.gateway.listModels(local.id);
     expect(h.gateway.modelLimits(local.id, 'llama3.2').contextWindow).toBe(131_072);
     expect(h.gateway.modelLimits(local.id, 'unlisted').contextWindow).toBe(4_096);

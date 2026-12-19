@@ -135,6 +135,9 @@ function rig(): Rig {
   return Object.assign(state, { host });
 }
 
+/** The recording context of the rig's first page. */
+const contextOf = (r: Rig): RecordingContext => r.surfaces[0]?.context as RecordingContext;
+
 const speech = (text: string, extra: Record<string, unknown> = {}) => ({ id: 'bl_0000000001', kind: 'speech', text, rect: [0.1, 0.1, 0.5, 0.25], ...extra });
 
 function pageOf(balloons: Record<string, unknown>[] = [speech('Where **were** you?')], assetId: string | null = 'a_PICTURE0001'): ComicPage {
@@ -195,7 +198,7 @@ describe('the page loop over the raster', () => {
   it('draws the picture inside the panel on a white page', async () => {
     const r = rig();
     await run(r, [pageOf([])]);
-    const context = r.surfaces[0]?.context as RecordingContext;
+    const context = contextOf(r);
     expect(context.fills[0]).toEqual({ style: '#ffffff', rect: [0, 0, r.surfaces[0]?.width, 1988] });
     expect(context.images).toHaveLength(1);
     expect(context.images[0]?.width).toBeGreaterThan(0);
@@ -231,7 +234,7 @@ describe('the lettering', () => {
   it('draws the stored words in capitals in Comic Neue, bold-italic where the writer emphasised, and in ink', async () => {
     const r = rig();
     await run(r, [pageOf()]);
-    const texts = (r.surfaces[0]?.context as RecordingContext).texts;
+    const texts = contextOf(r).texts;
     expect(texts.map((entry) => entry.text).join('')).toBe('WHERE WERE YOU?');
     expect(texts.every((entry) => entry.font.includes(`"${COMIC_NEUE_FAMILY}"`))).toBe(true);
     const emphasised = texts.find((entry) => entry.text.includes('WERE'));
@@ -242,7 +245,7 @@ describe('the lettering', () => {
   it('draws a sound effect in Bangers', async () => {
     const r = rig();
     await run(r, [pageOf([{ id: 'bl_0000000002', kind: 'sfx', text: 'BOOM', rect: [0.2, 0.4, 0.5, 0.2] }])]);
-    const texts = (r.surfaces[0]?.context as RecordingContext).texts;
+    const texts = contextOf(r).texts;
     expect(texts.length).toBeGreaterThan(0);
     expect(texts.every((entry) => entry.font.includes(`"${BANGERS_FAMILY}"`))).toBe(true);
   });
@@ -250,16 +253,16 @@ describe('the lettering', () => {
   it('draws nothing for a balloon with no text, and lets the capitals policy off', async () => {
     const r = rig();
     await run(r, [pageOf([speech('   ')])]);
-    expect((r.surfaces[0]?.context as RecordingContext).texts).toEqual([]);
+    expect(contextOf(r).texts).toEqual([]);
     const off = rig();
     await run(off, [pageOf([speech('Where were you?')])], { settings: { ...SETTINGS, capsTransform: false } });
-    expect((off.surfaces[0]?.context as RecordingContext).texts.map((entry) => entry.text).join('')).toBe('Where were you?');
+    expect(contextOf(off).texts.map((entry) => entry.text).join('')).toBe('Where were you?');
   });
 
   it('draws a right-to-left line from its right edge, in the right direction', async () => {
     const r = rig();
     await run(r, [pageOf([speech('שלום עולם')])]);
-    const context = r.surfaces[0]?.context as RecordingContext;
+    const context = contextOf(r);
     expect(context.direction).toBe('rtl');
     expect(context.texts.length).toBeGreaterThan(0);
   });
@@ -269,7 +272,7 @@ describe('the lettering', () => {
     const long = 'This is far too much to say in one small balloon. '.repeat(20);
     const { notes } = await run(r, [pageOf([speech(long, { rect: [0.1, 0.1, 0.1, 0.03] })])]);
     expect(notes.join('\n')).toMatch(/comic page 1, panel 1, balloon 1: the text does not fit at 4\.5 pt/);
-    expect((r.surfaces[0]?.context as RecordingContext).strokes).toContain('#d91a1a');
+    expect(contextOf(r).strokes).toContain('#d91a1a');
   });
 });
 
@@ -278,24 +281,22 @@ describe('the pictures', () => {
     const r = rig();
     const { notes } = await run(r, [pageOf([], 'a_MISSING0001')]);
     expect(notes.join('\n')).toContain('comic page 1: image a_MISSING0001 could not be read');
-    expect((r.surfaces[0]?.context as RecordingContext).fills.some((fill) => fill.style === '#e6e6e6')).toBe(true);
+    expect(contextOf(r).fills.some((fill) => fill.style === '#e6e6e6')).toBe(true);
   });
 
-  it('draws a picture the browser cannot decode, or that throws, as a grey frame and says so', async () => {
-    for (const mode of ['null', 'throw'] as const) {
-      const r = rig();
-      r.decodeResult = mode;
-      const { notes } = await run(r, [pageOf([])]);
-      expect(notes.join('\n')).toContain('is not a picture this browser can read');
-      expect((r.surfaces[0]?.context as RecordingContext).fills.some((fill) => fill.style === '#e6e6e6')).toBe(true);
-    }
+  it.each(['null', 'throw'] as const)('draws a picture the browser cannot decode (%s) as a grey frame and says so', async (mode) => {
+    const r = rig();
+    r.decodeResult = mode;
+    const { notes } = await run(r, [pageOf([])]);
+    expect(notes.join('\n')).toContain('is not a picture this browser can read');
+    expect(contextOf(r).fills.some((fill) => fill.style === '#e6e6e6')).toBe(true);
   });
 
   it('draws a panel with no picture with only its frame', async () => {
     const r = rig();
     await run(r, [pageOf([], null)]);
     expect(r.decoded).toHaveLength(0);
-    expect((r.surfaces[0]?.context as RecordingContext).images).toHaveLength(0);
+    expect(contextOf(r).images).toHaveLength(0);
   });
 });
 

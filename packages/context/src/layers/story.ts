@@ -20,7 +20,7 @@ import type { TreeNode } from '@caotang/store';
 
 import { newBlock, type Block, type BlockItem } from '../block.js';
 import { dropRecord } from '../drops.js';
-import { manuscriptDocuments, synopsisOf, type TreeIndex } from '../tree.js';
+import { aroundInManuscript, leadingInto, synopsisOf, type TreeIndex } from '../tree.js';
 import { LAYER_NAMES, type DropRecord } from '../types.js';
 
 export interface StoryPlan {
@@ -29,7 +29,7 @@ export interface StoryPlan {
   readonly drops: readonly DropRecord[];
 }
 
-export interface StoryOptions {
+interface StoryOptions {
   /** The call asks for the forward outline (§4). */
   readonly includeForward: boolean;
 }
@@ -53,20 +53,12 @@ function synopsisItem(node: TreeNode, reason: string, group: string): BlockItem 
  * outside the manuscript, nothing precedes it and the layer says why.
  */
 export function storyBlock(tree: TreeIndex, focus: TreeNode | undefined, options: StoryOptions): StoryPlan {
-  const sequence = manuscriptDocuments(tree);
   const notes: string[] = [];
   const drops: DropRecord[] = [];
+  const { found, earlier, later } = focus === undefined ? { found: false, earlier: [], later: [] } : aroundInManuscript(tree, focus);
+  if (focus === undefined) notes.push('There is no focus document, so no earlier scenes are sent.');
+  else if (!found) notes.push('The focus is not a manuscript document, so no earlier scenes are sent.');
 
-  let position = -1;
-  if (focus === undefined) {
-    notes.push('There is no focus document, so no earlier scenes are sent.');
-  } else {
-    position = sequence.findIndex((node) => node.id === focus.id);
-    if (position === -1) notes.push('The focus is not a manuscript document, so no earlier scenes are sent.');
-  }
-
-  const earlier = position === -1 ? [] : sequence.slice(0, position);
-  const later = position === -1 ? [] : sequence.slice(position + 1);
   const nearestEarlier = [...earlier].reverse();
 
   const items: BlockItem[] = nearestEarlier.map((node) => synopsisItem(node, 'earlier scene', 'prior'));
@@ -124,11 +116,7 @@ export function storyBlock(tree: TreeIndex, focus: TreeNode | undefined, options
  * fewer, starting at the first manuscript document, has neither, and the layer is empty.
  */
 export function scopeStoryBlock(tree: TreeIndex, scope: readonly TreeNode[], limit: number): StoryPlan {
-  const sequence = manuscriptDocuments(tree);
-  const inScope = new Set(scope.map((node) => node.id));
-  const first = scope[0];
-  const position = first === undefined ? -1 : sequence.findIndex((node) => node.id === first.id);
-  const earlier = position === -1 ? [] : sequence.slice(0, position).filter((node) => !inScope.has(node.id));
+  const earlier = leadingInto(tree, scope);
   const beyond = scope.slice(limit);
 
   const items: BlockItem[] = [

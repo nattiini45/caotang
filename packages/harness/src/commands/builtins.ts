@@ -11,6 +11,7 @@ import { EXPORT_FORMATS } from '@caotang/bus';
 
 import type { PlanStep } from '../plan.js';
 import { SYNOPSIS_MAX_DOCS } from '../tools/ports.js';
+import { defined, quote } from '../util.js';
 import type { BuiltinCommand, BuiltinCommandName, DocLookup, ParsedSlash, SlashArgument, SlashContext, SlashResolution } from './slash.js';
 
 const arg = (name: string, hint: string, kind: SlashArgument['kind'], required: boolean, values?: readonly string[]): SlashArgument => ({
@@ -18,7 +19,7 @@ const arg = (name: string, hint: string, kind: SlashArgument['kind'], required: 
   hint,
   kind,
   required,
-  ...(values === undefined ? {} : { values }),
+  ...defined({ values }),
 });
 
 const DRAFT_MODES = ['draft', 'continue'] as const;
@@ -51,11 +52,10 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { kind: 'builtin', name: 'context', description: 'Show what the next request would send, with no model call', args: [] },
 ];
 
-const quote = (title: string): string => `“${title}”`;
 const named = (list: readonly string[]): string => list.map(quote).join(', ');
 
 function ask(command: BuiltinCommandName, missing: SlashArgument, message: string, candidates?: readonly string[]): SlashResolution {
-  return { kind: 'ask', command, missing, message: `/${command}: ${message}`, ...(candidates === undefined ? {} : { candidates }) };
+  return { kind: 'ask', command, missing, message: `/${command}: ${message}`, ...defined({ candidates }) };
 }
 
 const argOf = (command: BuiltinCommand, name: string): SlashArgument => command.args.find((candidate) => candidate.name === name) ?? (command.args[0] as SlashArgument);
@@ -98,7 +98,7 @@ function draft(command: BuiltinCommand, parsed: ParsedSlash, context: SlashConte
     }
   }
   const instruction = parsed.brief ?? (mode === 'continue' ? 'Continue the scene from where it stops.' : 'Draft the scene from its synopsis and notes.');
-  const params = { doc: found.id, instruction, ...(mode === undefined ? {} : { mode }), ...(words === undefined ? {} : { target_words: words }) };
+  const params = { doc: found.id, instruction, ...defined({ mode }), ...defined({ target_words: words }) };
   const about = words === undefined ? '' : ` (about ${words} words)`;
   const intent = `${mode === 'continue' ? 'Continue' : 'Draft'} ${quote(found.title)}${about}`;
   return planOf('draft', intent, step('scene.draft', params, mode === 'continue' ? `${quote(found.title)} continues with new text` : `${quote(found.title)} holds a new draft`));
@@ -121,7 +121,7 @@ function synopses(command: BuiltinCommand, parsed: ParsedSlash, context: SlashCo
   return planOf(
     'synopses',
     `Fill the ${docs.length === 1 ? 'synopsis' : 'synopses'} of ${named(titles)}`,
-    step('synopsis.fill', { docs: docs.map((doc) => doc.id), ...(source === undefined ? {} : { source }) }, `${named(titles)} ${docs.length === 1 ? 'has a synopsis' : 'have synopses'}`),
+    step('synopsis.fill', { docs: docs.map((doc) => doc.id), ...defined({ source }) }, `${named(titles)} ${docs.length === 1 ? 'has a synopsis' : 'have synopses'}`),
   );
 }
 
@@ -177,29 +177,27 @@ function compile(command: BuiltinCommand, parsed: ParsedSlash, context: SlashCon
   );
 }
 
+type Resolver = (command: BuiltinCommand, parsed: ParsedSlash, context: SlashContext) => SlashResolution;
+
+const RESOLVERS: Readonly<Record<BuiltinCommandName, Resolver>> = {
+  help: (_command, parsed) => {
+    const word = parsed.head[0];
+    const topic = word?.startsWith('/') === true ? word.slice(1) : word;
+    return { kind: 'session', action: 'help', command: 'help', ...(topic === undefined || topic === '' ? {} : { arg: topic.toLowerCase() }) };
+  },
+  plan: (command, parsed) =>
+    parsed.raw === ''
+      ? ask('plan', argOf(command, 'request'), 'say what to plan, as in /plan tighten the opening of chapter 2.')
+      : { kind: 'intent', intent: parsed.raw, command: 'plan', forcePlan: true },
+  draft,
+  synopses,
+  scan: coherence,
+  review: coherence,
+  compile,
+  restore: (_command, parsed) => ({ kind: 'session', action: 'restore', command: 'restore', ...(parsed.head[0] === undefined ? {} : { arg: parsed.head[0].toLowerCase() }) }),
+  context: () => ({ kind: 'session', action: 'context', command: 'context' }),
+};
+
 export function resolveBuiltin(command: BuiltinCommand, parsed: ParsedSlash, context: SlashContext): SlashResolution {
-  switch (command.name) {
-    case 'help': {
-      const word = parsed.head[0];
-      const topic = word?.startsWith('/') === true ? word.slice(1) : word;
-      return { kind: 'session', action: 'help', command: 'help', ...(topic === undefined || topic === '' ? {} : { arg: topic.toLowerCase() }) };
-    }
-    case 'plan':
-      return parsed.raw === ''
-        ? ask('plan', argOf(command, 'request'), 'say what to plan, as in /plan tighten the opening of chapter 2.')
-        : { kind: 'intent', intent: parsed.raw, command: 'plan', forcePlan: true };
-    case 'draft':
-      return draft(command, parsed, context);
-    case 'synopses':
-      return synopses(command, parsed, context);
-    case 'scan':
-    case 'review':
-      return coherence(command, parsed, context);
-    case 'compile':
-      return compile(command, parsed, context);
-    case 'restore':
-      return { kind: 'session', action: 'restore', command: 'restore', ...(parsed.head[0] === undefined ? {} : { arg: parsed.head[0].toLowerCase() }) };
-    case 'context':
-      return { kind: 'session', action: 'context', command: 'context' };
-  }
+  return RESOLVERS[command.name](command, parsed, context);
 }

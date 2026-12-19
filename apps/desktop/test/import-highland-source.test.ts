@@ -4,45 +4,17 @@
  * chapter), and the commit is one binder.importTree with the document kind. The reader itself is covered in
  * packages/import-highland and the Worker dispatch in import-highland-session.test.ts.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { COMMAND_REGISTRY } from '@caotang/bus';
-import { createEmptyManifest, createProjectState } from '@caotang/store';
 
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
-import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, buildCommit, initialSettings, type CommitInput, type ImportPreviewSource, type PreviewPlan } from '../src/import-preview/model.js';
+import { NO_EDITS, initialSettings, type ImportPreviewSource } from '../src/import-preview/model.js';
 import { HIGHLAND_OPTIONS, highlandPreviewSource } from '../src/import-preview/highland-source.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { flattenTree } from '../src/import-preview/shape.js';
 import { textZip } from '../../../packages/import-read/test/zip-fixtures.js';
+import { chosenPictures, commitOf, importProject, loadedSource, planOf, setupImportPreview } from './support/import-preview.js';
 
-/** An in-process stand-in for the preview's `'self'` Worker, running the same reader session the real Worker runs. */
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  pinFormatLocale(undefined);
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 const SCRIPT = [
   'Title: The Landing',
@@ -69,40 +41,7 @@ function package_(extra: Record<string, string> = {}): Uint8Array {
   });
 }
 
-async function loaded(bytes: Uint8Array, fileName = 'story.highland'): Promise<ImportPreviewSource> {
-  const source = highlandPreviewSource(fileName, bytes);
-  await source.load?.(() => undefined, new AbortController().signal);
-  return source;
-}
-
-function planOf(source: ImportPreviewSource): PreviewPlan {
-  return source.plan(initialSettings(source.chips(), source.options()), NO_EDITS.overrides);
-}
-
-/** A project the command's own whole-batch validation can read. */
-function project(): ReturnType<typeof createProjectState> {
-  const now = new Date('2026-11-01T10:00:00Z');
-  return createProjectState(createEmptyManifest('Fixture', now), { now });
-}
-
-function commitOf(source: ImportPreviewSource, plan: PreviewPlan): ReturnType<typeof buildCommit> {
-  const settings = initialSettings(source.chips(), source.options());
-  const input: CommitInput = {
-    plan,
-    edits: NO_EDITS,
-    destination: 'manuscript',
-    mapping: {},
-    statuses: [],
-    labels: [],
-    statusAnswers: {},
-    labelAnswers: {},
-    codexRows: [],
-    codexAnswers: {},
-    codexHeld: [],
-    pictures: source.picturesOption === undefined || settings.options[source.picturesOption] === true ? (source.pictures?.() ?? []) : [],
-  };
-  return buildCommit(input, PREVIEW_HELPERS);
-}
+const loaded = (bytes: Uint8Array, fileName = 'story.highland'): Promise<ImportPreviewSource> => loadedSource(highlandPreviewSource(fileName, bytes));
 
 describe('the Highland preview source', () => {
   it('makes screenplay documents under their sections, and reports the bin as a loss', async () => {
@@ -111,14 +50,7 @@ describe('the Highland preview source', () => {
     expect(plan.counts.scenes).toBeGreaterThanOrEqual(2);
     expect(plan.losses.some((loss) => loss.message.startsWith('bin/'))).toBe(true);
     // Every scene node carries the screenplay kind; the sections are folders.
-    const kinds: string[] = [];
-    const walk = (nodes: readonly { role: string; kind?: string; children?: readonly unknown[] }[]): void => {
-      for (const node of nodes) {
-        if (node.role === 'scene') kinds.push(node.kind ?? 'prose');
-        walk((node.children ?? []) as typeof nodes);
-      }
-    };
-    walk(plan.tree);
+    const kinds = flattenTree(plan.tree).flatMap((node) => (node.role === 'scene' ? [node.kind ?? 'prose'] : []));
     expect(kinds.length).toBeGreaterThan(0);
     expect(kinds.every((kind) => kind === 'screenplay')).toBe(true);
     expect(source.metadata?.().title).toBe('The Landing');
@@ -127,7 +59,7 @@ describe('the Highland preview source', () => {
   it('commits one binder.importTree whose documents carry the screenplay kind and whose pictures ride along', async () => {
     const source = await loaded(package_());
     const plan = planOf(source);
-    const commit = commitOf(source, plan);
+    const commit = commitOf(plan, { pictures: chosenPictures(source) });
     const documents = commit.params.nodes.filter((node) => node.type === 'document');
     expect(documents.length).toBeGreaterThan(0);
     expect(documents.every((node) => node.kind === 'screenplay')).toBe(true);
@@ -144,20 +76,20 @@ describe('the Highland preview source', () => {
     const script = ['INT. ROOM - DAY', '', 'Mara looks. ![the map](assets/harbour map, final.png)'].join('\n');
     const source = await loaded(textZip({ 'text.fountain': script, 'assets/harbour map, final.png': 'picture-bytes' }));
     const plan = planOf(source);
-    const commit = commitOf(source, plan);
+    const commit = commitOf(plan, { pictures: chosenPictures(source) });
     expect(commit.pictures.map((picture) => picture.ref)).toEqual(['import:highland-image-0']);
     expect(source.pictures?.()[0]?.name).toBe('harbour map, final.png');
     const bodies = commit.params.nodes.map((node) => node.body ?? '').join('\n');
     expect(bodies).toContain('![the map](import:highland-image-0)');
     // The command's own validation takes the whole batch: a path-shaped ref with a space would refuse it.
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate(commit.params, project() as never).ok).toBe(true);
+    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate(commit.params, importProject() as never).ok).toBe(true);
   });
 
   it('keeps the words of a picture the package does not carry, names it, and leaves no import token behind', async () => {
     const script = ['INT. ROOM - DAY', '', 'Mara looks. ![the map](assets/missing.png)', '', 'She waits. ![the lamp](../assets/referenced.png)'].join('\n');
     const source = await loaded(textZip({ 'text.fountain': script, 'assets/referenced.png': 'placed-picture-bytes' }));
     const plan = planOf(source);
-    const commit = commitOf(source, plan);
+    const commit = commitOf(plan, { pictures: chosenPictures(source) });
     const bodies = commit.params.nodes.map((node) => node.body ?? '').join('\n');
     // The missing picture's alt text stays; no ref that resolves to nothing is written into the screenplay.
     expect(bodies).toContain('Mara looks. the map');
@@ -181,30 +113,16 @@ describe('the Highland preview source', () => {
     expect(plan.tree.some((node) => node.title === 'Pictures')).toBe(false);
     expect(plan.counts.images).toBe(0);
     expect(plan.losses.some((loss) => loss.message.includes('left out, as you chose'))).toBe(true);
-    const commit = commitOf(source, plan);
+    const commit = commitOf(plan, { pictures: chosenPictures(source) });
     expect(commit.pictures).toEqual([]);
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate(commit.params, project() as never).ok).toBe(true);
+    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate(commit.params, importProject() as never).ok).toBe(true);
   });
 
   it('leaves the pictures out when the pictures option is off', async () => {
     const source = await loaded(package_());
     const plan = planOf(source);
     const settings = initialSettings(source.chips(), source.options());
-    const input: CommitInput = {
-      plan,
-      edits: NO_EDITS,
-      destination: 'manuscript',
-      mapping: {},
-      statuses: [],
-      labels: [],
-      statusAnswers: {},
-      labelAnswers: {},
-      codexRows: [],
-      codexAnswers: {},
-      codexHeld: [],
-      pictures: [],
-    };
-    const commit = buildCommit(input, PREVIEW_HELPERS);
+    const commit = commitOf(plan);
     expect(commit.pictures).toEqual([]);
     expect(settings.options[source.picturesOption ?? '']).toBe(true);
   });

@@ -1,13 +1,14 @@
 import { countBody, getBody, type CodexEntry, type DocumentRecord, type ProjectState, type TreeNode } from '@caotang/store';
 import { focusScope } from '@caotang/codex';
 
-import { resolveFocus, resolveScope } from './assemble.js';
+import { isScopedTool, resolveFocus, resolveScope } from './assemble.js';
 import { overrideIds, pinnedNodes } from './overrides.js';
 import { profileFor, SCOPE_DOCUMENT_LIMIT, TURN_LIMIT } from './profiles.js';
-import { enclosingFolders, earlierSiblings, indexTree, manuscriptDocuments } from './tree.js';
+import { aroundInManuscript, enclosingFolders, earlierSiblings, indexTree, leadingInto, type TreeIndex } from './tree.js';
 import { utcClock } from './layers/turns.js';
 import { memoryReadable, summaryPrefix } from './session-summary.js';
 import { entryWithheld, scrubbed, scrubbedRow, scrubbedTurn, withheldReadPolicy } from './withheld.js';
+import { definedOf, ROW_ID_FIELDS, TURN_FIELDS } from './fields.js';
 import type { ActivityEntry } from '@caotang/bus';
 import { LAYER_IDS, type AgentTask, type AppSnapshot, type ContextConfig, type ContextOverrides, type LayerId, type ModelLimits, type RecentTurn, type SessionSummary } from './types.js';
 
@@ -30,27 +31,29 @@ export interface ProjectedContextInput {
 
 const PIN_WINDOW = 3;
 
-function bodyReads(task: AgentTask, state: ProjectState, hidden: ReadonlySet<string>): Set<string> {
+/** What a call may read once the withheld nodes are gone: the tree without them, the task's scope without them, and the focus unless it is withheld. */
+function readView(task: AgentTask, state: ProjectState, hidden: ReadonlySet<string>): { tree: TreeIndex; readable: AgentTask; focus: TreeNode | undefined } {
   const fullTree = indexTree(state.manifest.tree);
   const tree = hidden.size === 0 ? fullTree : indexTree(state.manifest.tree.filter((node) => !hidden.has(node.id)));
   const readable = task.scope === undefined ? task : { ...task, scope: task.scope.filter((id) => !hidden.has(id)) };
+  const resolved = resolveFocus(task, fullTree);
+  return { tree, readable, focus: resolved !== undefined && !hidden.has(resolved.id) ? resolved : undefined };
+}
+
+function bodyReads(task: AgentTask, state: ProjectState, hidden: ReadonlySet<string>): Set<string> {
+  const { tree, readable, focus } = readView(task, state, hidden);
   const ids = new Set<string>();
-  const focus = resolveFocus(task, fullTree);
-  if (focus !== undefined && !hidden.has(focus.id)) ids.add(focus.id);
+  if (focus !== undefined) ids.add(focus.id);
   for (const node of resolveScope(readable, tree).slice(0, SCOPE_DOCUMENT_LIMIT)) ids.add(node.id);
   for (const node of pinnedNodes(readable.overrides, tree).nodes.slice(0, PIN_WINDOW)) ids.add(node.id);
   return ids;
 }
 
 function synopsisReads(task: AgentTask, state: ProjectState, hidden: ReadonlySet<string>): Set<string> {
-  const fullTree = indexTree(state.manifest.tree);
-  const tree = hidden.size === 0 ? fullTree : indexTree(state.manifest.tree.filter((node) => !hidden.has(node.id)));
-  const readable = task.scope === undefined ? task : { ...task, scope: task.scope.filter((id) => !hidden.has(id)) };
+  const { tree, readable, focus } = readView(task, state, hidden);
   const excluded = overrideIds(task.overrides, 'exclude', 'doc');
   const profile = profileFor(task.tool);
   const ids = new Set<string>();
-  const resolved = resolveFocus(task, fullTree);
-  const focus = resolved !== undefined && !hidden.has(resolved.id) ? resolved : undefined;
   if (focus !== undefined) ids.add(focus.id);
   for (const node of pinnedNodes(readable.overrides, tree).nodes.slice(0, PIN_WINDOW)) ids.add(node.id);
   if (profile.layers.includes('L3') && focus !== undefined) {
@@ -58,20 +61,13 @@ function synopsisReads(task: AgentTask, state: ProjectState, hidden: ReadonlySet
     for (const node of earlierSiblings(tree, focus)) if (!excluded.has(node.id)) ids.add(node.id);
   }
   if (profile.layers.includes('L4')) {
-    const sequence = manuscriptDocuments(tree);
-    if (task.tool === 'continuity.scan' || task.tool === 'delegate') {
-      const scope = resolveScope(readable, tree);
-      const inScope = new Set(scope.map((node) => node.id));
-      const first = scope[0];
-      const position = first === undefined ? -1 : sequence.findIndex((node) => node.id === first.id);
-      const earlier = position === -1 ? [] : sequence.slice(0, position).filter((node) => !inScope.has(node.id));
-      for (const node of [...scope.slice(SCOPE_DOCUMENT_LIMIT), ...earlier]) if (!excluded.has(node.id)) ids.add(node.id);
-    } else if (focus !== undefined) {
-      const position = sequence.findIndex((node) => node.id === focus.id);
-      const earlier = position === -1 ? [] : sequence.slice(0, position);
-      for (const node of earlier) if (!excluded.has(node.id)) ids.add(node.id);
-      if (task.includeForwardOutline === true && position !== -1) for (const node of sequence.slice(position + 1)) if (!excluded.has(node.id)) ids.add(node.id);
-    }
+    // The synopses L4 sends: past a scope's tail window and leading into it, or around the focus.
+    const scope = isScopedTool(task.tool) ? resolveScope(readable, tree) : [];
+    const around = focus === undefined || isScopedTool(task.tool) ? undefined : aroundInManuscript(tree, focus);
+    const story = around === undefined
+      ? [...scope.slice(SCOPE_DOCUMENT_LIMIT), ...leadingInto(tree, scope)]
+      : [...around.earlier, ...(task.includeForwardOutline === true ? around.later : [])];
+    for (const node of story) if (!excluded.has(node.id)) ids.add(node.id);
   }
   return ids;
 }
@@ -80,11 +76,7 @@ function codexDescriptionReads(task: AgentTask, state: ProjectState, hidden: Rea
   const pins = overrideIds(task.overrides, 'include', 'codex');
   if (!profileFor(task.tool).layers.includes('L2') && pins.size === 0) return new Set();
   const entries = state.manifest.codex ?? [];
-  const fullTree = indexTree(state.manifest.tree);
-  const tree = hidden.size === 0 ? fullTree : indexTree(state.manifest.tree.filter((node) => !hidden.has(node.id)));
-  const readable = task.scope === undefined ? task : { ...task, scope: task.scope.filter((id) => !hidden.has(id)) };
-  const resolved = resolveFocus(task, fullTree);
-  const focus = resolved !== undefined && !hidden.has(resolved.id) ? resolved : undefined;
+  const { tree, readable, focus } = readView(task, state, hidden);
   const scopeNodes = resolveScope(readable, tree).slice(0, SCOPE_DOCUMENT_LIMIT);
   const exclusions = overrideIds(task.overrides, 'exclude', 'codex');
   const focusDocs = scopeNodes.length > 0 ? scopeNodes.map((node) => node.id) : focus === undefined ? [] : [focus.id];
@@ -116,7 +108,7 @@ function projectAgentFiles(state: ProjectState): ProjectState['agentFiles'] {
   const files = state.agentFiles;
   return {
     ...(files.instructions === undefined ? {} : { instructions: { path: files.instructions.path, text: files.instructions.text } }),
-    ...(files.index === undefined ? {} : { index: files.index }),
+    ...definedOf(files, ['index']),
     memory: [],
     declined: new Map([...files.declined.keys()].map((path) => [path, ''] as const)),
     unreadable: [...files.unreadable],
@@ -127,14 +119,7 @@ function projectTurn(turn: RecentTurn): RecentTurn {
   return {
     turnId: turn.turnId,
     intent: turn.intent,
-    ...(turn.outcome === undefined ? {} : { outcome: turn.outcome }),
-    ...(turn.undoGroupId === undefined ? {} : { undoGroupId: turn.undoGroupId }),
-    ...(turn.restoredAt === undefined ? {} : { restoredAt: turn.restoredAt }),
-    ...(turn.restoredFromStep === undefined ? {} : { restoredFromStep: turn.restoredFromStep }),
-    ...(turn.rewound === undefined ? {} : { rewound: turn.rewound }),
-    ...(turn.hidden === undefined ? {} : { hidden: turn.hidden }),
-    ...(turn.external === undefined ? {} : { external: turn.external }),
-    ...(turn.readPolicy === undefined ? {} : { readPolicy: turn.readPolicy }),
+    ...definedOf(turn, ['outcome', ...TURN_FIELDS]),
   };
 }
 
@@ -144,9 +129,7 @@ function projectActivity(row: ActivityEntry): ActivityEntry {
     command: row.command,
     issuedBy: row.issuedBy,
     source: row.source,
-    ...(row.turnId === undefined ? {} : { turnId: row.turnId }),
-    ...(row.callId === undefined ? {} : { callId: row.callId }),
-    ...(row.undoGroupId === undefined ? {} : { undoGroupId: row.undoGroupId }),
+    ...definedOf(row, ROW_ID_FIELDS),
     affected: row.affected.map((node) => ({ nodeId: node.nodeId, title: node.title })),
     summary: row.summary,
   };
@@ -159,7 +142,7 @@ function projectSummary(summary: SessionSummary, text: string): SessionSummary {
     text,
     origin: summary.origin,
     external: summary.external,
-    ...(summary.readPolicy === undefined ? {} : { readPolicy: summary.readPolicy }),
+    ...definedOf(summary, ['readPolicy']),
   };
 }
 
@@ -189,13 +172,13 @@ function projectState(task: AgentTask, state: ProjectState, hidden: ReadonlySet<
     manifest: {
       app: state.manifest.app,
       formatVersion: state.manifest.formatVersion,
-      project: { id: identity.id, name: identity.name, createdAt: identity.createdAt, modifiedAt: identity.modifiedAt, ...(identity.language === undefined ? {} : { language: identity.language }) },
+      project: { id: identity.id, name: identity.name, createdAt: identity.createdAt, modifiedAt: identity.modifiedAt, ...definedOf(identity, ['language']) },
       vocabulary: {
         statuses: state.manifest.vocabulary.statuses.map((term) => ({ id: term.id, name: term.name, color: '' })),
         labels: state.manifest.vocabulary.labels.map((term) => ({ id: term.id, name: term.name, color: '' })),
       },
       tree: state.manifest.tree.map((node) => projectNode(node, hidden, focusId, synopsisIds)),
-      derived: { wordCounts, computedAt: state.manifest.derived.computedAt, ...(state.manifest.derived.ruleVersion === undefined ? {} : { ruleVersion: state.manifest.derived.ruleVersion }) },
+      derived: { wordCounts, computedAt: state.manifest.derived.computedAt, ...definedOf(state.manifest.derived, ['ruleVersion']) },
       codex: (state.manifest.codex ?? []).map((entry) => projectEntry(entry, hidden, descriptionIds)),
       ...(state.manifest.filters === undefined ? {} : { filters: state.manifest.filters.map(() => ({ id: '', name: '', criteria: {}, createdAt: '', updatedAt: '' })) }),
       ...(state.manifest.goals === undefined ? {} : { goals: state.manifest.goals.map(() => ({ id: '', nodeId: '', metric: 'words' as const, comparator: 'at-least' as const, target: 0, createdAt: '', updatedAt: '' })) }),
@@ -223,15 +206,14 @@ function serializeResponseFormat(format: NonNullable<ContextConfig['responseForm
   return format === 'text' ? 'text' : { jsonSchemaHint: format.jsonSchemaHint };
 }
 
-export function serializeContextConfig(config: ContextConfig, turns: readonly RecentTurn[] | undefined): SerializedContextConfig {
+function serializeContextConfig(config: ContextConfig, turns: readonly RecentTurn[] | undefined): SerializedContextConfig {
   const formatTime = config.formatTime ?? utcClock;
   const restoredTimes: Record<string, string> = {};
   for (const turn of turns ?? []) if (turn.restoredAt !== undefined) restoredTimes[String(turn.restoredAt)] = formatTime(turn.restoredAt);
   return {
-    ...(config.contextBudget === undefined ? {} : { contextBudget: config.contextBudget }),
+    ...definedOf(config, ['contextBudget']),
     ...(config.layerBudgets === undefined ? {} : { layerBudgets: serializeLayerBudgets(config.layerBudgets) }),
-    ...(config.continuationChars === undefined ? {} : { continuationChars: config.continuationChars }),
-    ...(config.focusFlowUp === undefined ? {} : { focusFlowUp: config.focusFlowUp }),
+    ...definedOf(config, ['continuationChars', 'focusFlowUp']),
     ...(config.responseFormat === undefined ? {} : { responseFormat: serializeResponseFormat(config.responseFormat) }),
     ...(config.model === undefined ? {} : { model: serializeModel(config.model) }),
     restoredTimes,
@@ -240,11 +222,10 @@ export function serializeContextConfig(config: ContextConfig, turns: readonly Re
 
 function serializeModel(model: ModelLimits): ModelLimits {
   return {
-    ...(model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow }),
+    ...definedOf(model, ['contextWindow']),
     ...(model.pricePer1k === undefined ? {} : { pricePer1k: { prompt: model.pricePer1k.prompt, completion: model.pricePer1k.completion } }),
-    ...(model.maxOutputTokens === undefined ? {} : { maxOutputTokens: model.maxOutputTokens }),
-    ...(model.thinkingTokens === undefined ? {} : { thinkingTokens: model.thinkingTokens }),
-    ...(model.cache === undefined ? {} : { cache: { readMultiplier: model.cache.readMultiplier, ...(model.cache.writeMultiplier === undefined ? {} : { writeMultiplier: model.cache.writeMultiplier }), ...(model.cache.minTokens === undefined ? {} : { minTokens: model.cache.minTokens }) } }),
+    ...definedOf(model, ['maxOutputTokens', 'thinkingTokens']),
+    ...(model.cache === undefined ? {} : { cache: { readMultiplier: model.cache.readMultiplier, ...definedOf(model.cache, ['writeMultiplier', 'minTokens']) } }),
   };
 }
 
@@ -266,17 +247,14 @@ function projectOverrides(overrides: ContextOverrides): ContextOverrides {
 
 function projectTask(task: AgentTask): AgentTask {
   return {
-    ...(task.conversation === undefined ? {} : { conversation: task.conversation }),
+    ...definedOf(task, ['conversation']),
     ...(task.overrides === undefined ? {} : { overrides: projectOverrides(task.overrides) }),
     tool: task.tool,
     instruction: task.instruction,
-    ...(task.params === undefined ? {} : { params: task.params }),
-    ...(task.focus === undefined ? {} : { focus: task.focus }),
-    ...(task.mode === undefined ? {} : { mode: task.mode }),
+    ...definedOf(task, ['params', 'focus', 'mode']),
     ...(task.selection === undefined ? {} : { selection: { from: task.selection.from, to: task.selection.to, exact: task.selection.exact } }),
     ...(task.scope === undefined ? {} : { scope: [...task.scope] }),
-    ...(task.includeForwardOutline === undefined ? {} : { includeForwardOutline: task.includeForwardOutline }),
-    ...(task.compact === undefined ? {} : { compact: task.compact }),
+    ...definedOf(task, ['includeForwardOutline', 'compact']),
   };
 }
 
@@ -296,7 +274,7 @@ export function projectContextInput(task: AgentTask, app: AppSnapshot, config: C
   const blockedIds = new Set(readable.filter((turn) => readPolicy !== undefined && !memoryReadable(turn, readPolicy)).map((turn) => turn.turnId));
 
   const turns = app.turns === undefined ? undefined : readable.map((turn) => {
-    if (!recentIds.has(turn.turnId)) return { turnId: turn.turnId, intent: '', ...(turn.readPolicy === undefined ? {} : { readPolicy: turn.readPolicy }) };
+    if (!recentIds.has(turn.turnId)) return { turnId: turn.turnId, intent: '', ...definedOf(turn, ['readPolicy']) };
     return blockedIds.has(turn.turnId) ? scrubbedTurn(turn) : projectTurn(turn);
   });
   const activity = app.activity === undefined ? undefined : app.activity
@@ -307,16 +285,14 @@ export function projectContextInput(task: AgentTask, app: AppSnapshot, config: C
   const projectedApp: AppSnapshot = {
     state: projectState(task, app.state, hidden),
     ...(app.tools === undefined ? {} : { tools: app.tools.map((tool) => ({ name: tool.name, signature: tool.signature })) }),
-    ...(app.session === undefined ? {} : { session: { todayWords: app.session.todayWords, ...(app.session.target === undefined ? {} : { target: app.session.target }) } }),
+    ...(app.session === undefined ? {} : { session: { todayWords: app.session.todayWords, ...definedOf(app.session, ['target']) } }),
     ...(turns === undefined ? {} : { turns }),
     ...(sessionSummary === undefined ? {} : { sessionSummary }),
-    ...(app.sessionKeepTurns === undefined ? {} : { sessionKeepTurns: app.sessionKeepTurns }),
-    ...(app.readPolicy === undefined ? {} : { readPolicy: app.readPolicy }),
+    ...definedOf(app, ['sessionKeepTurns', 'readPolicy']),
     ...(activity === undefined ? {} : { activity }),
     ...(hidden.size === 0 ? {} : { withheld: hidden }),
     ...(app.instructions === undefined ? {} : { instructions: projectInstructions(app.instructions) }),
-    ...(app.memoryIndex === undefined ? {} : { memoryIndex: app.memoryIndex }),
-    ...(app.nonce === undefined ? {} : { nonce: app.nonce }),
+    ...definedOf(app, ['memoryIndex', 'nonce']),
   };
   return { task: projectTask(task), app: projectedApp, config: serializeContextConfig(config, turns) };
 }

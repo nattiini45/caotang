@@ -1,10 +1,7 @@
 /*
  * Scene info (docs/architecture/modern-interface.md §5.3, §6, §7.5, §8.2, §8.4; #308): thick glass, a popover from the title capsule or
- * docked beside the page. In the `modern-shell` chunk's stylesheet, loaded only while Modern is on.
- *
- * Rules as in shell-modern.css: every selector starts with :root[data-shell='modern'] and only logical properties are used (checked by
- * test/modern-css.test.ts). The popover's place is set by script (scene-info-model.ts, through the CSSOM, §11); the docked panel's
- * place is here, at the stage's --info-end, and the page's room is the stage's --area-end, both from #306's modernLayout (§8.4).
+ * docked beside the page. The popover's place is set by script (scene-info-model.ts, §11); the docked panel sits at the stage's
+ * --info-end and the page's room is its --area-end, both from modernLayout (§8.4).
  */
 
 :root[data-shell='modern'] .scene-info {
@@ -24,7 +21,8 @@
   box-shadow: var(--elev-glass);
 }
 
-:root[data-shell='modern'] .scene-info:focus-visible {
+:root[data-shell='modern'] .scene-info:focus-visible,
+:root[data-shell='modern'] .scene-info .inspector-disclosure > summary:focus-visible {
   outline: var(--focus-width) solid var(--focus);
   outline-offset: var(--focus-offset);
 }
@@ -103,11 +101,6 @@
   cursor: pointer;
 }
 
-:root[data-shell='modern'] .scene-info .inspector-disclosure > summary:focus-visible {
-  outline: var(--focus-width) solid var(--focus);
-  outline-offset: var(--focus-offset);
-}
-
 :root[data-shell='modern'] .scene-info .inspector-disclosure[open] {
   padding-block-end: var(--space-4);
 }
@@ -157,9 +150,8 @@
 
 /* ---- What the accessibility gate (#313) found in Scene info: the inspector's notes on the glass, and its controls (§9.3, §9.5). ---- */
 
-/* The inspector's field notes and complaints (--warn, --danger) are Classic's paper colours, about 3:1 on thick glass over the light
-   wallpaper. On the glass they take a deeper amber and red that keep 4.5:1 over every wallpaper colour, on the bare glass and on a
-   disclosure's scrim alike; dark takes paler ones. Opaque (Reduce transparency) they are far above it. */
+/* The inspector's --warn and --danger are Classic's paper colours, about 3:1 on thick glass; here they take a deeper amber and red
+   (paler in dark) that keep 4.5:1 over every wallpaper colour. */
 :root[data-shell='modern']:not([data-theme='dark']) .scene-info {
   --warn: #3f2e00;
   --danger: #521c14;

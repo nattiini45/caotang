@@ -101,17 +101,17 @@ export async function folderIsEmpty(root: DirectoryHandleLike): Promise<boolean>
   return true;
 }
 
-function isNotFound(error: unknown): boolean {
-  return (error as { name?: string } | null)?.name === 'NotFoundError';
+function errorNamed(error: unknown, name: string): boolean {
+  return (error as { name?: string } | null)?.name === name;
 }
 
-function isTypeMismatch(error: unknown): boolean {
-  return (error as { name?: string } | null)?.name === 'TypeMismatchError';
+function splitDir(dir: string): string[] {
+  return dir.split('/').filter((segment) => segment.length > 0);
 }
 
 /** Split `a/b/c.md` into the directory segments and the basename. */
 function splitPath(path: string): { segments: string[]; name: string } {
-  const parts = path.split('/').filter((segment) => segment.length > 0);
+  const parts = splitDir(path);
   const name = parts.pop() ?? '';
   return { segments: parts, name };
 }
@@ -127,62 +127,78 @@ async function walk(
     try {
       cursor = await cursor.getDirectoryHandle(segment, { create });
     } catch (error) {
-      if (isNotFound(error) && !create) return undefined;
+      if (errorNamed(error, 'NotFoundError') && !create) return undefined;
       throw error;
     }
   }
   return cursor;
 }
 
+/** The handle of the file at `path`, or `null` when it or a folder on the way is missing. */
+async function fileAt(root: DirectoryHandleLike, path: string): Promise<FileHandleLike | null> {
+  const { segments, name } = splitPath(path);
+  const directory = await walk(root, segments, false);
+  if (!directory) return null;
+  try {
+    return await directory.getFileHandle(name);
+  } catch (error) {
+    if (errorNamed(error, 'NotFoundError')) return null;
+    throw error;
+  }
+}
+
+/** Writes a file, making the folders on the way. A writable stream commits on close, which is the atomic-replace the port asks for. */
+async function writeFile(root: DirectoryHandleLike, path: string, data: string | Uint8Array): Promise<void> {
+  const { segments, name } = splitPath(path);
+  const directory = await walk(root, segments, true);
+  if (!directory) throw new Error(`could not create the folder for ${path}`);
+  const handle = await directory.getFileHandle(name, { create: true });
+  const writable = await handle.createWritable();
+  await writable.write(data);
+  await writable.close();
+}
+
+/** Removes a file. "No-op when absent" is the port's rule, and the browser says the same thing. */
+async function removeFile(root: DirectoryHandleLike, path: string): Promise<void> {
+  const { segments, name } = splitPath(path);
+  const directory = await walk(root, segments, false);
+  if (!directory) return;
+  try {
+    await directory.removeEntry(name);
+  } catch (error) {
+    if (!errorNamed(error, 'NotFoundError')) throw error;
+  }
+}
+
+/** The sorted names of the files or of the folders in `dir`, or none when it is missing. */
+async function namesIn(root: DirectoryHandleLike, dir: string, kind: 'file' | 'directory'): Promise<string[]> {
+  const directory = await walk(root, splitDir(dir), false);
+  if (!directory) return [];
+  const names: string[] = [];
+  for await (const [name, handle] of directory.entries()) {
+    if (handle.kind === kind) names.push(name);
+  }
+  return names.sort();
+}
+
 export function folderArtifactFs(root: DirectoryHandleLike): ArtifactFs {
   return {
     async read(path) {
-      const { segments, name } = splitPath(path);
-      const directory = await walk(root, segments, false);
-      if (!directory) throw new ArtifactNotFoundError(path);
-      let handle: FileHandleLike;
-      try {
-        handle = await directory.getFileHandle(name);
-      } catch (error) {
-        if (isNotFound(error)) throw new ArtifactNotFoundError(path);
-        throw error;
-      }
+      const handle = await fileAt(root, path);
+      if (handle === null) throw new ArtifactNotFoundError(path);
       return (await handle.getFile()).text();
     },
 
-    // The byte half of the port is folderBytes', so the two never disagree about a path.
-    // A writable stream commits on close, which is the atomic-replace the port asks for.
     async readBytes(path) {
       const bytes = await folderBytes(root).readBytes(path);
       if (bytes === null) throw new ArtifactNotFoundError(path);
       return bytes;
     },
 
-    async writeBytesAtomic(path, bytes) {
-      await folderBytes(root).writeBytes(path, bytes);
-    },
-
-    async writeAtomic(path, contents) {
-      const { segments, name } = splitPath(path);
-      const directory = await walk(root, segments, true);
-      if (!directory) throw new Error(`could not create the folder for ${path}`);
-      const handle = await directory.getFileHandle(name, { create: true });
-      const writable = await handle.createWritable();
-      await writable.write(contents);
-      await writable.close();
-    },
-
-    async listFiles(dir) {
-      const directory = await walk(root, splitDir(dir), false);
-      if (!directory) return [];
-      return collect(directory, 'file');
-    },
-
-    async listDirs(dir) {
-      const directory = await walk(root, splitDir(dir), false);
-      if (!directory) return [];
-      return collect(directory, 'directory');
-    },
+    writeBytesAtomic: (path, bytes) => writeFile(root, path, bytes),
+    writeAtomic: (path, contents) => writeFile(root, path, contents),
+    listFiles: (dir) => namesIn(root, dir, 'file'),
+    listDirs: (dir) => namesIn(root, dir, 'directory'),
 
     async exists(path) {
       const { segments, name } = splitPath(path);
@@ -194,13 +210,13 @@ export function folderArtifactFs(root: DirectoryHandleLike): ArtifactFs {
         return true;
       } catch (error) {
         // A browser answers a name that is a folder with TypeMismatchError, not NotFoundError: the folder check below settles it.
-        if (!isNotFound(error) && !isTypeMismatch(error)) throw error;
+        if (!errorNamed(error, 'NotFoundError') && !errorNamed(error, 'TypeMismatchError')) throw error;
       }
       try {
         await directory.getDirectoryHandle(name);
         return true;
       } catch (error) {
-        if (isNotFound(error)) return false;
+        if (errorNamed(error, 'NotFoundError')) return false;
         throw error;
       }
     },
@@ -209,17 +225,7 @@ export function folderArtifactFs(root: DirectoryHandleLike): ArtifactFs {
       await walk(root, splitDir(dir), true);
     },
 
-    async remove(path) {
-      const { segments, name } = splitPath(path);
-      const directory = await walk(root, segments, false);
-      if (!directory) return;
-      try {
-        await directory.removeEntry(name);
-      } catch (error) {
-        // "No-op when absent" is the port's rule, and the browser says the same thing.
-        if (!isNotFound(error)) throw error;
-      }
-    },
+    remove: (path) => removeFile(root, path),
   };
 }
 
@@ -237,54 +243,14 @@ export interface FolderBytes {
 
 export function folderBytes(root: DirectoryHandleLike): FolderBytes {
   return {
-    async writeBytes(path, bytes) {
-      const { segments, name } = splitPath(path);
-      const directory = await walk(root, segments, true);
-      if (!directory) throw new Error(`could not create the folder for ${path}`);
-      const handle = await directory.getFileHandle(name, { create: true });
-      const writable = await handle.createWritable();
-      await writable.write(bytes);
-      await writable.close();
-    },
-
+    writeBytes: (path, bytes) => writeFile(root, path, bytes),
     async readBytes(path) {
-      const { segments, name } = splitPath(path);
-      const directory = await walk(root, segments, false);
-      if (!directory) return null;
-      let handle: FileHandleLike;
-      try {
-        handle = await directory.getFileHandle(name);
-      } catch (error) {
-        if (isNotFound(error)) return null;
-        throw error;
-      }
-      return new Uint8Array(await (await handle.getFile()).arrayBuffer());
+      const handle = await fileAt(root, path);
+      return handle === null ? null : new Uint8Array(await (await handle.getFile()).arrayBuffer());
     },
-
-    async removeBytes(path) {
-      const { segments, name } = splitPath(path);
-      const directory = await walk(root, segments, false);
-      if (!directory) return;
-      try {
-        await directory.removeEntry(name);
-      } catch (error) {
-        // Absent is not an error here either: an undo of a compile whose file never landed.
-        if (!isNotFound(error)) throw error;
-      }
-    },
+    // Absent is not an error here either: an undo of a compile whose file never landed.
+    removeBytes: (path) => removeFile(root, path),
   };
-}
-
-function splitDir(dir: string): string[] {
-  return dir.split('/').filter((segment) => segment.length > 0);
-}
-
-async function collect(directory: DirectoryHandleLike, kind: 'file' | 'directory'): Promise<string[]> {
-  const names: string[] = [];
-  for await (const [name, handle] of directory.entries()) {
-    if (handle.kind === kind) names.push(name);
-  }
-  return names.sort();
 }
 
 /**

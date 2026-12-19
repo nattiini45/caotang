@@ -11,6 +11,7 @@ import {
   sealedLength,
   type FileContext,
 } from '../src/index.js';
+import { flipped } from './helpers.js';
 
 const ctx: FileContext = { projectId: 'p_ONE', pathHash: 'a'.repeat(52), version: 3 };
 const text = new TextEncoder().encode('The ferry was late, as always.');
@@ -73,9 +74,7 @@ describe('seal and open a file', () => {
     const key = generateProjectKey();
     const sealed = await sealFile(key, ctx, text);
     for (let i = 0; i < sealed.length; i++) {
-      const altered = sealed.slice();
-      altered[i] = (altered[i] ?? 0) ^ 1;
-      await expect(openFile(key, ctx, altered), `byte ${i}`).rejects.toBeInstanceOf(Error);
+      await expect(openFile(key, ctx, flipped(sealed, i)), `byte ${i}`).rejects.toBeInstanceOf(Error);
     }
   }, EXHAUSTIVE_SEAL_TIMEOUT);
 

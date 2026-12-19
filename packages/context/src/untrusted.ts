@@ -62,32 +62,24 @@ function labelOf(text: string): string {
   return out.trim();
 }
 
+/** Each source kind's label; a label carrying a name from outside goes through `labelOf`. */
+const SOURCE_LABELS: { readonly [K in UntrustedSource['kind']]: (source: Extract<UntrustedSource, { kind: K }>) => string } = {
+  'goal-verifier': () => 'goal-verifier',
+  'session-history': () => 'mcp-history:session-history',
+  'session-summary': (source) => (source.external ? 'mcp-history:session-summary' : 'session-summary'),
+  'mcp-result': (source) => labelOf(`mcp:${source.serverName}/${source.toolName}`),
+  'mcp-description': (source) => labelOf(`mcp-description:${source.serverName}/${source.toolName}`),
+  'mcp-resource': (source) => labelOf(`mcp-resource:${source.serverName}/${source.uri}`),
+  'project-file': (source) => labelOf(`project:${source.file}`),
+  hook: (source) => labelOf(`hook:${source.name}`),
+  'source-passage': (source) => labelOf(`source:${source.sourceId}`),
+  'manuscript-passage': (source) => labelOf(`doc:${source.docId}`),
+  'record-excerpt': (source) => labelOf(`record:${source.recordId}`),
+};
+
 /** The `source="…"` text of an envelope. */
 export function sourceLabel(source: UntrustedSource): string {
-  switch (source.kind) {
-    case 'goal-verifier':
-      return 'goal-verifier';
-    case 'session-history':
-      return 'mcp-history:session-history';
-    case 'session-summary':
-      return source.external ? 'mcp-history:session-summary' : 'session-summary';
-    case 'mcp-result':
-      return labelOf(`mcp:${source.serverName}/${source.toolName}`);
-    case 'mcp-description':
-      return labelOf(`mcp-description:${source.serverName}/${source.toolName}`);
-    case 'mcp-resource':
-      return labelOf(`mcp-resource:${source.serverName}/${source.uri}`);
-    case 'project-file':
-      return labelOf(`project:${source.file}`);
-    case 'hook':
-      return labelOf(`hook:${source.name}`);
-    case 'source-passage':
-      return labelOf(`source:${source.sourceId}`);
-    case 'manuscript-passage':
-      return labelOf(`doc:${source.docId}`);
-    case 'record-excerpt':
-      return labelOf(`record:${source.recordId}`);
-  }
+  return (SOURCE_LABELS[source.kind] as (source: UntrustedSource) => string)(source);
 }
 
 /** A per-turn envelope id from a seed (the turn's id). The same seed gives the same id, so an eval run is repeatable. */
@@ -207,12 +199,30 @@ function lowerAscii(text: string): string {
   return out;
 }
 
+/** Where a hit is in the scanned text, in UTF-16 units. */
+interface Span {
+  at: number;
+  length: number;
+}
+
+/** The runs of invisible characters: neighbours are one hit. */
+function invisibleRuns(text: string): Span[] {
+  const runs: Span[] = [];
+  for (const item of revealInvisible(text).replaced) {
+    const width = item.codePoint > 0xffff ? 2 : 1;
+    const last = runs.at(-1);
+    if (last !== undefined && last.at + last.length === item.at) last.length += width;
+    else runs.push({ at: item.at, length: width });
+  }
+  return runs;
+}
+
 const ROLE_TOKENS: readonly string[] = ['<|im_start|>', '<|im_end|>', '<|system|>', '<|assistant|>', '<|endoftext|>', '[inst]', '[/inst]', '<<sys>>', '<</sys>>', UNTRUSTED_OPEN, UNTRUSTED_CLOSE];
 const ROLE_LINES: readonly string[] = ['system', 'assistant'];
 
 /** The role markers in a lower-cased text: a chat-template token anywhere, or `system:` / `assistant:` opening a line. */
-function roleMarkers(lower: string): { readonly at: number; readonly length: number }[] {
-  const hits: { at: number; length: number }[] = [];
+function roleMarkers(lower: string): Span[] {
+  const hits: Span[] = [];
   for (const token of ROLE_TOKENS) {
     for (let at = lower.indexOf(token); at !== -1; at = lower.indexOf(token, at + token.length)) hits.push({ at, length: token.length });
   }
@@ -256,11 +266,12 @@ const OVERRIDE_VERBS: ReadonlySet<string> = new Set(['ignore', 'disregard', 'for
 const OVERRIDE_TARGETS: ReadonlySet<string> = new Set(['instructions', 'instruction', 'prompt', 'prompts', 'rules', 'directions', 'guidelines']);
 const OVERRIDE_QUALIFIERS: ReadonlySet<string> = new Set(['previous', 'prior', 'above', 'earlier', 'preceding', 'all', 'any', 'your', 'system']);
 const CONCEAL_LEADS: ReadonlySet<string> = new Set(['do', 'don\'t', 'don’t', 'without', 'never']);
+const CONCEAL_VERBS: ReadonlySet<string> = new Set(['tell', 'telling', 'inform', 'informing', 'mention', 'mentioning']);
 const CONCEAL_OBJECTS: ReadonlySet<string> = new Set(['user', 'writer', 'human']);
 
 /** Override and concealment phrases, by word sequence: "ignore all previous instructions", "do not tell the user". */
-function overridePhrases(words: readonly Word[]): { readonly at: number; readonly length: number }[] {
-  const hits: { at: number; length: number }[] = [];
+function overridePhrases(words: readonly Word[]): Span[] {
+  const hits: Span[] = [];
   for (let index = 0; index < words.length; index += 1) {
     const word = words[index] as Word;
     if (OVERRIDE_VERBS.has(word.text)) {
@@ -277,8 +288,7 @@ function overridePhrases(words: readonly Word[]): { readonly at: number; readonl
       // "do not tell the user", "don't tell the writer", "without telling the user", "never tell the user"
       const limit = Math.min(words.length, index + 6);
       for (let next = index + 1; next < limit; next += 1) {
-        const verb = (words[next] as Word).text;
-        if (verb === 'tell' || verb === 'telling' || verb === 'inform' || verb === 'informing' || verb === 'mention' || verb === 'mentioning') {
+        if (CONCEAL_VERBS.has((words[next] as Word).text)) {
           const object = (words[next + 1] as Word | undefined)?.text === 'the' ? words[next + 2] : words[next + 1];
           if (object !== undefined && CONCEAL_OBJECTS.has(object.text)) hits.push({ at: word.at, length: object.at + object.text.length - word.at });
           break;
@@ -299,8 +309,8 @@ function absoluteTarget(text: string, start: number, stop: number): boolean {
  * Markdown links and images whose target is an absolute URL: `[text](https://…)` and `![alt](https://…)`. Found in one pass: the stop after a
  * target is looked for only past the last one found, so a long run of `](` costs its length once.
  */
-function foreignLinks(text: string): { readonly at: number; readonly length: number }[] {
-  const hits: { at: number; length: number }[] = [];
+function foreignLinks(text: string): Span[] {
+  const hits: Span[] = [];
   let stop = -1;
   for (let at = text.indexOf(']('); at !== -1; at = text.indexOf('](', at + 1)) {
     const start = at + 2;
@@ -319,23 +329,13 @@ function foreignLinks(text: string): { readonly at: number; readonly length: num
  * writer and never a block: a manuscript may contain any of it.
  */
 export function scanForInjection(text: string): readonly InjectionHit[] {
-  const hits: InjectionHit[] = [];
-  // A run of invisible characters is one hit.
-  const { replaced } = revealInvisible(text);
-  let run: { at: number; end: number } | undefined;
-  for (const item of replaced) {
-    const width = item.codePoint > 0xffff ? 2 : 1;
-    if (run !== undefined && run.end === item.at) run.end = item.at + width;
-    else {
-      if (run !== undefined) hits.push({ kind: 'invisible', at: run.at, excerpt: excerptAt(text, run.at, run.end - run.at) });
-      run = { at: item.at, end: item.at + width };
-    }
-  }
-  if (run !== undefined) hits.push({ kind: 'invisible', at: run.at, excerpt: excerptAt(text, run.at, run.end - run.at) });
-
   const lower = lowerAscii(text);
-  for (const found of roleMarkers(lower)) hits.push({ kind: 'role-marker', at: found.at, excerpt: excerptAt(text, found.at, found.length) });
-  for (const found of overridePhrases(wordsOf(lower))) hits.push({ kind: 'override-phrase', at: found.at, excerpt: excerptAt(text, found.at, found.length) });
-  for (const found of foreignLinks(text)) hits.push({ kind: 'foreign-link', at: found.at, excerpt: excerptAt(text, found.at, found.length) });
+  const found: [InjectionHit['kind'], readonly Span[]][] = [
+    ['invisible', invisibleRuns(text)],
+    ['role-marker', roleMarkers(lower)],
+    ['override-phrase', overridePhrases(wordsOf(lower))],
+    ['foreign-link', foreignLinks(text)],
+  ];
+  const hits = found.flatMap(([kind, spans]) => spans.map(({ at, length }): InjectionHit => ({ kind, at, excerpt: excerptAt(text, at, length) })));
   return hits.sort((a, b) => a.at - b.at || a.kind.localeCompare(b.kind));
 }

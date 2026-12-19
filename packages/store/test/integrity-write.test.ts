@@ -12,16 +12,13 @@ import { describe, expect, it } from 'vitest';
 import {
   MANIFEST_FILE,
   MemoryArtifactFs,
-  addDocument,
-  addFolder,
-  createEmptyManifest,
-  createProjectState,
   readProject,
   removeNode,
   setBody,
   writeProject,
   type ProjectState,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const STAMP = new Date('2026-10-08T09:00:00.000Z');
 const CHAPTER = 'n_CHAPTR0001';
@@ -41,19 +38,25 @@ class CountingFs extends MemoryArtifactFs {
   }
 }
 
-function twoDocuments(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Integrity Book', STAMP));
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: STAMP, id: CHAPTER });
-  addDocument(state, { parentId: CHAPTER, title: 'Kept', body: 'The ferry was late.', now: STAMP, id: KEPT });
-  addDocument(state, { parentId: CHAPTER, title: 'Gone', body: 'Cut before the save.', now: STAMP, id: GONE });
-  return state;
+/** A counting folder already holding a chapter with two documents, and the state it was written from. */
+async function savedTwoDocuments(): Promise<{ fs: CountingFs; state: ProjectState }> {
+  const fs = new CountingFs();
+  const state = projectWith({
+    title: 'Integrity Book',
+    now: STAMP,
+    nodes: [
+      { type: 'folder', title: 'Chapter 1', id: CHAPTER },
+      { parentId: CHAPTER, title: 'Kept', body: 'The ferry was late.', id: KEPT },
+      { parentId: CHAPTER, title: 'Gone', body: 'Cut before the save.', id: GONE },
+    ],
+  });
+  await writeProject(fs, state, { now: STAMP });
+  return { fs, state };
 }
 
 describe('a save writes the documents that changed, and no others', () => {
   it('a body the file already holds is not written again', async () => {
-    const fs = new CountingFs();
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
+    const { fs, state } = await savedTwoDocuments();
     fs.writes.clear();
 
     setBody(state, KEPT, 'The ferry was late, and the light was late with it.');
@@ -66,9 +69,7 @@ describe('a save writes the documents that changed, and no others', () => {
   });
 
   it('a save with nothing changed writes no document at all', async () => {
-    const fs = new CountingFs();
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
+    const { fs, state } = await savedTwoDocuments();
     fs.writes.clear();
 
     const report = await writeProject(fs, state, { now: STAMP });
@@ -78,9 +79,7 @@ describe('a save writes the documents that changed, and no others', () => {
   });
 
   it('the store’s own writer, given no digests, writes over a body another program changed: that is its unguarded behaviour, so the caller’s guard must refuse first (folder-digests.test.ts refuses it with expectedDigests)', async () => {
-    const fs = new CountingFs();
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
+    const { fs, state } = await savedTwoDocuments();
     await fs.writeAtomic(`docs/${KEPT}.md`, 'Changed by another program.\n');
 
     await writeProject(fs, state, { now: STAMP });
@@ -91,9 +90,7 @@ describe('a save writes the documents that changed, and no others', () => {
 
 describe('a deleted document’s file goes after the manifest that stops naming it', () => {
   it('a manifest write that fails leaves the deleted file in place, and the project still loads', async () => {
-    const fs = new CountingFs();
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
+    const { fs, state } = await savedTwoDocuments();
 
     removeNode(state, GONE);
     fs.refuseManifest = true;
@@ -106,9 +103,7 @@ describe('a deleted document’s file goes after the manifest that stops naming 
   });
 
   it('the next save that succeeds removes the file, and the manifest and the folder agree', async () => {
-    const fs = new CountingFs();
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
+    const { fs, state } = await savedTwoDocuments();
     removeNode(state, GONE);
     fs.refuseManifest = true;
     await expect(writeProject(fs, state, { now: STAMP, pruneDocumentIds: [GONE] })).rejects.toThrow('simulated failure');
@@ -126,9 +121,7 @@ describe('a deleted document’s file goes after the manifest that stops naming 
   });
 
   it('a save that names no deleted document removes nothing from docs/', async () => {
-    const fs = new CountingFs();
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
+    const { fs, state } = await savedTwoDocuments();
     removeNode(state, GONE);
 
     const report = await writeProject(fs, state, { now: STAMP, pruneDocumentIds: [] });

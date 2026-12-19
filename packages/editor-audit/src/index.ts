@@ -7,9 +7,6 @@ export {
   SPEC_STRINGIFY_OPTIONS,
   createParseHandlers,
   createSerializeHandlers,
-  toPmMark,
-  toPmNode,
   type LossWarning,
 } from './handlers.js';
-export { fromProseMirror } from '@handlewithcare/remark-prosemirror';
 export { measure, parse, serialize, type Class, type ConstructResult } from './trace.js';

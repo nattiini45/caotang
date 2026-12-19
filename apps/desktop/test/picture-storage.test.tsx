@@ -4,19 +4,13 @@
  * DOM, so the steps run against a stand-in session and the dialogs are read from their rendered markup.
  */
 import { crc32, deflateSync } from 'node:zlib';
-import type { ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { CommandError, ExecutionOutcome, Result } from '@caotang/bus';
 import type { PictureBytes } from '@caotang/pictures';
-import { createEmptyManifest, createProjectState, type ProjectState } from '@caotang/store';
 
 import { explain } from '../src/components/actions.js';
 import type { Report, StatusMessage } from '../src/components/shared.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { isUsableThumbnail, makeThumbnail, THUMB_EDGE } from '../src/app/picture-thumbs.js';
 import { RelinkConfirm, RelinkNotice, SweepConfirm, WorkingCopyConfirm, beginSweep, confirmRelink, confirmSweep, confirmWorkingCopies } from '../src/media/PictureStorage.js';
 import { entriesOf } from '../src/media/picture-board-model.js';
@@ -27,19 +21,11 @@ import {
   workingCopyChoiceOf,
   workingCopyLabel,
 } from '../src/media/picture-storage-model.js';
+import { renderMarkup as markup, words } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
+import { assetId as id, stateWithPictures } from './support/pictures.js';
 
-const NOW = new Date('2026-10-09T09:00:00.000Z');
-
-beforeEach(() => activateEnglish());
-
-function markup(node: ReactNode): string {
-  return renderToStaticMarkup(<I18nProvider i18n={i18n}>{node}</I18nProvider>);
-}
-
-/** The visible words of a markup string, without the isolate marks writer text carries. */
-function words(html: string): string {
-  return html.replace(/<[^>]+>/g, ' ').replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ');
-}
+setupEnglish();
 
 /* ------------------------------------------------------------------ *
  * Stand-ins
@@ -58,21 +44,6 @@ function refused(message: string, correctiveHint?: string): Result<ExecutionOutc
   return { ok: false, error: { code: 'io-error', message, ...(correctiveHint === undefined ? {} : { correctiveHint }) } as CommandError };
 }
 
-const id = (word: string): string => `a_${word.padEnd(10, '0').slice(0, 10)}`;
-
-function projectWith(records: readonly Record<string, unknown>[]): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW, { uuid: () => '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d', locale: 'en-US' }));
-  (state.manifest as unknown as { assets: unknown }).assets = records.map((record) => ({
-    mime: 'image/png',
-    sha256: 'f'.repeat(64),
-    bytes: 1000,
-    createdAt: NOW.toISOString(),
-    updatedAt: NOW.toISOString(),
-    ...record,
-  }));
-  return state;
-}
-
 function record(word: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return { id: id(word), file: `${id(word)}.png`, width: 6000, height: 4000, ...extra };
 }
@@ -82,7 +53,7 @@ function record(word: string, extra: Record<string, unknown> = {}): Record<strin
  * ------------------------------------------------------------------ */
 
 describe('Store working copies on the board', () => {
-  const state = projectWith([
+  const state = stateWithPictures([
     record('BIG', { caption: 'The harbour' }),
     record('HUGE', { width: 9000, height: 3000, caption: 'The chart' }),
     record('SMALL', { width: 1200, height: 800 }),
@@ -209,7 +180,7 @@ describe('Sweep unused files', () => {
  * ------------------------------------------------------------------ */
 
 describe('Re-link renamed pictures', () => {
-  const state = projectWith([record('OLD1', { caption: 'The harbour' }), record('OLD2')]);
+  const state = stateWithPictures([record('OLD1', { caption: 'The harbour' }), record('OLD2')]);
   const pairs = [
     { assetId: id('OLD1'), file: `${id('NEW1')}.png` },
     { assetId: id('OLD2'), file: `${id('NEW2')}.png` },

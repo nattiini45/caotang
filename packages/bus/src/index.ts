@@ -45,13 +45,11 @@ export type {
   ExportCompileParams,
   ExportCompileSelectionParams,
   MetaPatch,
-  SceneStyle,
   NotesAppendParams,
   NotesSetParams,
   Postcondition,
   ProjectDeleteNodeParams,
   ProjectRestoreRunParams,
-  UndoKind,
   UndoPayload,
   UndoScope,
   ValidationAgentFiles,
@@ -271,6 +269,7 @@ export {
 export type { ResolvedRegistration } from './registry.js';
 export {
   COMMAND_REGISTRY,
+  DECLARED_PARAMS,
   buildRegistry,
   isCommandName,
   lookupCommand,
@@ -296,8 +295,7 @@ export {
   viewSetScrollApply,
   viewSetSelectionApply,
 } from './view.js';
-export { DECLARED_PARAMS, VARIOUS_PARAM_NAMES } from './params.js';
-export { HINT_READ_TREE } from './params.js';
+export { HINT_READ_TREE, VARIOUS_PARAM_NAMES } from './params.js';
 // The saved-filter and project-goal params, named by the store and the harness's tool descriptors.
 export type {
   BinderDeleteFilterParams,

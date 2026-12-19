@@ -28,10 +28,10 @@ import './narrow-modern.css';
 
 import { isImeEnter } from '../../../app/keymap.js';
 import type { NarrowPanel } from '../../../app/narrow-model.js';
-import { railTabId } from '../ClassicShell.js';
+import { RailTabList, railTabId } from '../ClassicShell.js';
 import type { RailTab, ShellRegions } from '../regions.js';
 import { ASK_ID, COMPANION_ID } from './companion-actions.js';
-import { SidebarPanel, SidebarTabList } from './binder-sidebar.js';
+import { SidebarPanel } from './binder-sidebar.js';
 import { Icon } from './icons.js';
 import { BINDER_BUTTON_ID, DRAWER_ID } from './narrow-ids.js';
 import { shownPanel, syncNarrow, type NarrowState } from './narrow-sync.js';
@@ -52,9 +52,18 @@ const EMPTY: NarrowState = { panel: null, agent: false, info: false, rail: 'bind
 const MARK = 'data-narrow-inert';
 
 /** The element each panel is; what stays reachable while it is open. */
+const PANEL_IDS: Readonly<Record<NarrowPanel, string>> = { rail: DRAWER_ID, inspector: SCENE_INFO_ID, agent: COMPANION_ID };
+
 function panelElement(panel: NarrowPanel): HTMLElement | null {
-  const id = panel === 'rail' ? DRAWER_ID : panel === 'inspector' ? SCENE_INFO_ID : COMPANION_ID;
-  return document.getElementById(id);
+  return document.getElementById(PANEL_IDS[panel]);
+}
+
+/** Lifts `inert` wherever this layout set it, even off a stage that has moved on. */
+function liftInert(): void {
+  for (const element of Array.from(document.querySelectorAll(`[${MARK}]`))) {
+    element.removeAttribute('inert');
+    element.removeAttribute(MARK);
+  }
 }
 
 /** Whether focus can land on an element now: drawn, and not inside anything inert. */
@@ -109,10 +118,7 @@ export function NarrowPanels({ regions, pageId, lastAgent = null }: { regions: S
   useLayoutEffect(
     () => () => {
       if (last.current.panel === 'agent') setPanel(null);
-      for (const element of Array.from(document.querySelectorAll(`[${MARK}]`))) {
-        element.removeAttribute('inert');
-        element.removeAttribute(MARK);
-      }
+      liftInert();
     },
     [setPanel],
   );
@@ -122,13 +128,7 @@ export function NarrowPanels({ regions, pageId, lastAgent = null }: { regions: S
   useLayoutEffect(() => {
     const stage = drawer.current?.closest('.modern-stage') ?? document.querySelector('.modern-stage');
     const open = modal === null ? null : panelElement(modal);
-    // Lifted wherever this set it, even off a stage that has moved on.
-    if (modal === null) {
-      for (const element of Array.from(document.querySelectorAll(`[${MARK}]`))) {
-        element.removeAttribute('inert');
-        element.removeAttribute(MARK);
-      }
-    }
+    if (modal === null) liftInert();
     if (stage !== null) {
       for (const child of Array.from(stage.children)) {
         if (!(child instanceof HTMLElement)) continue;
@@ -209,7 +209,7 @@ export function NarrowPanels({ regions, pageId, lastAgent = null }: { regions: S
             <Icon name="close" />
           </button>
         </div>
-        <SidebarTabList tab={tab} findingsBadge={regions.findingsBadge} onSelect={choose} className="modern-drawer-tabs" />
+        <RailTabList tabs={DRAWER_TABS} current={tab} findingsBadge={regions.findingsBadge} onSelect={choose} className="rail-tabs modern-drawer-tabs" />
         <SidebarPanel
           regions={regions}
           tab={tab}

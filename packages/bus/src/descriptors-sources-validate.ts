@@ -1,8 +1,8 @@
 /** The source shelf's metadata commands — sources-and-evidence.md §2.4. Bytes and projections never travel in params. */
 
 import { CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
-import type { CommandDescriptor, ValidationSnapshot } from './command.js';
-import { invalid, isRecord, limitExceeded, notFound, requireDeclaredParams, requireNonBlankString } from './params.js';
+import type { ValidationSnapshot } from './command.js';
+import { defineCommand, invalid, isRecord, limitExceeded, notFound, requireNonBlankString } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
 import type { SourceAnchorParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceAnnotateParams, SourceDeleteParams, SourceMetaPatch, SourceReanchorParams, SourceRenameParams, SourceRetextParams, SourceSetMetaParams } from './descriptors-sources.js';
 
@@ -34,7 +34,6 @@ const extraKeys = (op: Record<string, unknown>, keys: readonly string[]) => Obje
 function sourcesOf(snapshot: ValidationSnapshot) {
   return snapshot.sources ?? { sources: [], annotations: [] };
 }
-
 
 function validAnchor(value: unknown): value is SourceAnchorParams {
   if (!isRecord(value) || !isRecord(value['address'])) return false;
@@ -131,15 +130,14 @@ function validateDelete(op: Record<string, unknown>, snapshot: ValidationSnapsho
   return ok({ action: 'delete', annotationId: annotationId.value });
 }
 
-const sourceAnnotate: CommandDescriptor<SourceAnnotateParams> = {
+const sourceAnnotate = defineCommand<SourceAnnotateParams>('source.annotate', {
   mutates: 'project',
   // A highlight is the writer's ordinary annotation. For an agent it is a write that needs approval (§2.4).
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot): Result<SourceAnnotateParams, CommandError> => {
-    const p = requireDeclaredParams('source.annotate', params);
-    if (!p.ok) return p;
-    const rawOps = p.value['ops'];
+  params: ['ops'],
+  validate: (p, snapshot) => {
+    const rawOps = p['ops'];
     if (!Array.isArray(rawOps) || rawOps.length === 0) return invalid('params.ops must be a non-empty list of annotation operations', 'pass at least one annotation operation', 'ops');
     if (rawOps.length > SOURCE_ANNOTATION_BATCH_MAX) return limitExceeded(`params.ops has ${rawOps.length} operations; one batch is limited to ${SOURCE_ANNOTATION_BATCH_MAX}`, 'split the batch', 'ops');
     const ops: SourceAnnotationOp[] = [];
@@ -167,8 +165,7 @@ const sourceAnnotate: CommandDescriptor<SourceAnnotateParams> = {
     if (existing + creates - deletes > SOURCE_ANNOTATIONS_MAX) return limitExceeded(`the shelf already holds ${existing} annotations; the cap is ${SOURCE_ANNOTATIONS_MAX}`, 'delete annotations you no longer need', 'ops');
     return ok({ ops });
   },
-};
-
+});
 
 function sourceParam(value: Record<string, unknown>, snapshot: ValidationSnapshot) {
   const sourceId = idParam(value, 'sourceId');
@@ -189,34 +186,32 @@ function sameList(left: readonly unknown[] | undefined, right: readonly unknown[
   return left?.length === right?.length && (left ?? []).every((entry, index) => entry === right?.[index]);
 }
 
-const sourceRename: CommandDescriptor<SourceRenameParams> = {
+const sourceRename = defineCommand<SourceRenameParams>('source.rename', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot): Result<SourceRenameParams, CommandError> => {
-    const p = requireDeclaredParams('source.rename', params);
-    if (!p.ok) return p;
-    const found = sourceParam(p.value, snapshot);
+  params: ['sourceId', 'title'],
+  validate: (p, snapshot) => {
+    const found = sourceParam(p, snapshot);
     if (!found.ok) return found;
-    if (typeof p.value['title'] !== 'string') return invalid('params.title must be a string', 'pass the source title', 'title');
-    const title = p.value['title'].trim();
+    if (typeof p['title'] !== 'string') return invalid('params.title must be a string', 'pass the source title', 'title');
+    const title = p['title'].trim();
     if (title === '') return invalid('params.title must not be blank', 'pass the source title', 'title');
     if ([...title].length > SOURCE_TITLE_MAX) return limitExceeded(`a source title is limited to ${SOURCE_TITLE_MAX} characters`, 'shorten the title', 'title');
     if (title === found.value.source.title) return invalid('the source already has that title', 'change the title before saving', 'title');
     return ok({ sourceId: found.value.sourceId, title });
   },
-};
+});
 
-const sourceSetMeta: CommandDescriptor<SourceSetMetaParams> = {
+const sourceSetMeta = defineCommand<SourceSetMetaParams>('source.setMeta', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot): Result<SourceSetMetaParams, CommandError> => {
-    const p = requireDeclaredParams('source.setMeta', params);
-    if (!p.ok) return p;
-    const found = sourceParam(p.value, snapshot);
+  params: ['sourceId', 'patch'],
+  validate: (p, snapshot) => {
+    const found = sourceParam(p, snapshot);
     if (!found.ok) return found;
-    const raw = p.value['patch'];
+    const raw = p['patch'];
     if (!isRecord(raw)) return invalid('params.patch must be an object', 'pass the metadata fields to change', 'patch');
     const extra = extraKeys(raw, ['authors', 'year', 'bibliographyKey', 'tags']);
     if (extra.length > 0) return invalid(`a source metadata patch does not take ${extra.map((key) => `"${key}"`).join(', ')}`, 'pass only authors, year, bibliographyKey and tags', 'patch');
@@ -252,21 +247,20 @@ const sourceSetMeta: CommandDescriptor<SourceSetMetaParams> = {
     for (const key of Object.keys(patch)) if (!changed.includes(key)) delete patch[key];
     return ok({ sourceId: found.value.sourceId, patch: patch as SourceMetaPatch });
   },
-};
+});
 
-const sourceDelete: CommandDescriptor<SourceDeleteParams> = {
+const sourceDelete = defineCommand<SourceDeleteParams>('source.delete', {
   mutates: 'project',
   // Deleting a source also removes its annotations, so an agent needs the writer's confirmation (§2.4).
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot): Result<SourceDeleteParams, CommandError> => {
-    const p = requireDeclaredParams('source.delete', params);
-    if (!p.ok) return p;
-    const sourceId = idParam(p.value, 'sourceId');
+  params: ['sourceId', 'deleteCitations'],
+  validate: (p, snapshot) => {
+    const sourceId = idParam(p, 'sourceId');
     if (!sourceId.ok) return sourceId;
     if (!SOURCE_ID_PATTERN.test(sourceId.value)) return invalid(`params.sourceId "${sourceId.value}" is not a source id`, SOURCE_HINT, 'sourceId');
     if (!sourcesOf(snapshot).sources.some((source) => source.id === sourceId.value)) return noSource(sourceId.value);
-    const deleteCitations = p.value['deleteCitations'];
+    const deleteCitations = p['deleteCitations'];
     if (deleteCitations !== undefined && typeof deleteCitations !== 'boolean') return invalid('params.deleteCitations must be a boolean', 'pass deleteCitations as true only when the citations may be deleted with the source', 'deleteCitations');
     const citations = sourcesOf(snapshot).annotations.filter((annotation) => annotation.sourceId === sourceId.value && annotation.kind === 'citation').length;
     if (citations > 0 && deleteCitations !== true) {
@@ -278,39 +272,35 @@ const sourceDelete: CommandDescriptor<SourceDeleteParams> = {
     }
     return ok({ sourceId: sourceId.value, ...(deleteCitations === undefined ? {} : { deleteCitations }) });
   },
-};
+});
 
-
-const sourceRetext: CommandDescriptor<SourceRetextParams> = {
+const sourceRetext = defineCommand<SourceRetextParams>('source.retext', {
   mutates: 'project',
   // Re-extraction rewrites the reading projection and can rewrite anchors, so an agent needs the writer's confirmation (§5.4).
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot): Result<SourceRetextParams, CommandError> => {
-    const p = requireDeclaredParams('source.retext', params);
-    if (!p.ok) return p;
-    const sourceId = idParam(p.value, 'sourceId');
+  params: ['sourceId', 'stagingId'],
+  validate: (p, snapshot) => {
+    const sourceId = idParam(p, 'sourceId');
     if (!sourceId.ok) return sourceId;
     if (!SOURCE_ID_PATTERN.test(sourceId.value)) return invalid(`params.sourceId "${sourceId.value}" is not a source id`, SOURCE_HINT, 'sourceId');
     const source = sourcesOf(snapshot).sources.find((candidate) => candidate.id === sourceId.value);
     if (source === undefined) return noSource(sourceId.value);
     if (source.text === undefined) return invalid('this source has no reading projection to re-extract — a scan carries no text', 're-extract a source that has a projection', 'sourceId');
-    const stagingId = requireNonBlankString(p.value, 'stagingId', { maxChars: 64 });
+    const stagingId = requireNonBlankString(p, 'stagingId', { maxChars: 64 });
     if (!stagingId.ok) return stagingId;
     return ok({ sourceId: sourceId.value, stagingId: stagingId.value });
   },
-};
+});
 
-
-const sourceReanchor: CommandDescriptor<SourceReanchorParams> = {
+const sourceReanchor = defineCommand<SourceReanchorParams>('source.reanchor', {
   mutates: 'project',
   // Re-pointing an anchor rewrites what a highlight or citation means, so an agent needs the writer's confirmation (§5.5).
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot): Result<SourceReanchorParams, CommandError> => {
-    const p = requireDeclaredParams('source.reanchor', params);
-    if (!p.ok) return p;
-    const annotationId = idParam(p.value, 'annotationId');
+  params: ['annotationId', 'anchor'],
+  validate: (p, snapshot) => {
+    const annotationId = idParam(p, 'annotationId');
     if (!annotationId.ok) return annotationId;
     if (!ANNOTATION_ID_PATTERN.test(annotationId.value)) return invalid(`params.annotationId "${annotationId.value}" is not an annotation id`, ANNOTATION_HINT, 'annotationId');
     const annotation = sourcesOf(snapshot).annotations.find((candidate) => candidate.id === annotationId.value);
@@ -318,12 +308,12 @@ const sourceReanchor: CommandDescriptor<SourceReanchorParams> = {
     const source = sourcesOf(snapshot).sources.find((candidate) => candidate.id === annotation.sourceId);
     if (source === undefined) return invalid('the source the annotation belongs to is no longer on the shelf', ANCHOR_HINT, 'anchor');
     if (source.text === undefined) return invalid(`the source "${source.title}" has no selectable text, so the annotation cannot be re-anchored`, 'choose a source with a reading projection', 'anchor');
-    if (!validAnchor(p.value['anchor'])) return invalid('params.anchor is not a complete passage anchor', ANCHOR_HINT, 'anchor');
-    const anchor = p.value['anchor'];
+    if (!validAnchor(p['anchor'])) return invalid('params.anchor is not a complete passage anchor', ANCHOR_HINT, 'anchor');
+    const anchor = p['anchor'];
     if (source.sha256 !== undefined && anchor.sourceSha !== source.sha256) return invalid('params.anchor does not belong to the source’s saved bytes', ANCHOR_HINT, 'anchor');
     if (anchor.textSha !== source.text.sha256) return invalid('params.anchor does not belong to the source’s reading projection', ANCHOR_HINT, 'anchor');
     return ok({ annotationId: annotationId.value, anchor });
   },
-};
+});
 
 export const sourceValidationCommands = { sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete, sourceRetext, sourceReanchor } as const;

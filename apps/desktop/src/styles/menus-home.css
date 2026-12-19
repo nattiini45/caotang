@@ -1,0 +1,317 @@
+/* ------------------------------------------------------------------ *
+ * Menus and the confirm dialog
+ * ------------------------------------------------------------------ */
+
+.menu {
+  position: fixed;
+  z-index: 50;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+  box-shadow: var(--elev-2);
+}
+
+.menu-item {
+  display: block;
+  width: 100%;
+  padding: 7px 10px 7px 10px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-lg);
+  text-align: start;
+  cursor: pointer;
+}
+
+.menu-item:hover:not(:disabled),
+.menu-item:focus-visible {
+  background: var(--panel);
+  outline: none;
+}
+
+.menu-item.is-checked {
+  padding-inline-start: 26px;
+  position: relative;
+}
+
+.menu-item.is-checked::before {
+  content: '✓';
+  position: absolute;
+  inset-inline-start: 9px;
+}
+
+/* An item's own key, at the end of its row. */
+.menu-key {
+  float: inline-end;
+  margin-inline-start: 18px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.menu-item.is-danger {
+  color: var(--danger);
+}
+
+.menu-item:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.menu-rule {
+  height: 1px;
+  margin: var(--space-2) var(--space-3);
+  background: var(--line);
+}
+
+.menu-empty {
+  margin: 0;
+  padding: var(--space-4) 10px;
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+dialog.confirm {
+  width: min(460px, calc(100vw - 32px));
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+
+dialog.confirm:has(.folder-file-preview) {
+  width: min(760px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.folder-file-preview {
+  margin-top: var(--space-4);
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--paper);
+}
+
+.folder-file-preview .field-note {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.folder-diff {
+  max-height: min(28vh, 14rem);
+  overflow: auto;
+  margin: 0;
+  font: 12px/1.45 var(--mono, ui-monospace, monospace);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.folder-diff-line {
+  display: block;
+  min-height: 1em;
+}
+
+.folder-diff-line.is-folder {
+  color: var(--danger);
+}
+
+.folder-diff-line.is-tab {
+  color: var(--accent);
+}
+
+.folder-diff-line.is-context,
+.folder-diff-line.is-note {
+  color: var(--muted);
+}
+
+.folder-diff-line.is-note {
+  font-style: italic;
+}
+
+.confirm-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px 22px 18px;
+}
+
+.confirm h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.confirm-text p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
+
+.confirm-actions {
+  display: flex;
+  /* A question with three or four answers wraps them, rather than pushing the first out of the dialog. */
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.confirm .button.is-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .confirm .button.is-danger {
+    color: #1b0f0c;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * The projects screen
+ * ------------------------------------------------------------------ */
+
+.home {
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 56px 24px 80px;
+}
+
+.home-head h1 {
+  margin: 0;
+  font-size: 30px;
+  letter-spacing: -0.02em;
+}
+
+.lede {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+}
+
+.home-section {
+  margin-top: 36px;
+}
+
+.home-section h2 {
+  margin: 0 0 var(--space-5);
+  font-size: var(--text-sm);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* An empty state inside a section is a sentence, not a section label. */
+.home-section .empty-state h2 {
+  margin: 0 0 var(--space-4);
+  font-size: 15px;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink);
+}
+
+.new-project {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.new-project label {
+  flex: 1;
+}
+
+.project-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+}
+
+.project-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: 14px var(--space-6);
+  border-top: 1px solid var(--line);
+}
+
+.project-row:first-child {
+  border-top: none;
+}
+
+.project-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.project-meta .project-name {
+  margin: 0;
+  font-weight: 600;
+}
+
+.project-actions {
+  display: flex;
+  gap: var(--space-3);
+  flex-shrink: 0;
+}
+
+.bring-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.home .status-line {
+  position: static;
+  transform: none;
+  margin-top: var(--space-6);
+  max-width: none;
+}
+
+@media (max-width: 599px) {
+  .home {
+    display: flex;
+    flex-flow: column;
+  }
+
+  :root:not([data-shell='modern']) .home .project-row:not(.is-renaming) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  :root:not([data-shell='modern']) .home .project-row:not(.is-renaming) > .project-actions {
+    flex-wrap: wrap;
+  }
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  color: var(--muted);
+}
+
+.fatal {
+  max-width: 40rem;
+  margin: 12vh auto;
+  padding: 24px;
+}
+
+.fatal h1 {
+  font-size: 22px;
+}

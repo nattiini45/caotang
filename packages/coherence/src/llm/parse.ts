@@ -9,6 +9,8 @@
  * this is how the engine makes them true instead of trusting them.
  */
 
+import { isRecord } from '@caotang/ids';
+
 import { EVIDENCE_QUOTE_LIMIT, LLM_CATEGORIES, type Evidence, type LlmCategory } from '../model.js';
 import { MalformedReplyError } from '../errors.js';
 import { codePointLength, codePointPrefix } from '../text.js';
@@ -20,10 +22,6 @@ type Obj = Record<string, unknown>;
 const FENCE = '```';
 const JSON_TAG = /^json$/i;
 const NOTE_CHARS = 300;
-
-function isRecord(value: unknown): value is Obj {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function isOffset(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
@@ -129,31 +127,19 @@ function readSpan(
   index: number,
   notes: string[],
 ): ExtractedSpan | undefined {
-  if (!isRecord(raw)) {
-    notes.push(`span ${index} is not an object and was dropped`);
+  const drop = (why: string): undefined => {
+    notes.push(`span ${index} ${why}`);
     return undefined;
-  }
-  if (raw.docId !== undefined && raw.docId !== document.docId) {
-    notes.push(`span ${index} names another document, not ${sceneNameOf(document)}; dropped`);
-    return undefined;
-  }
-  if (!(LLM_CATEGORIES as readonly unknown[]).includes(raw.category)) {
-    notes.push(`span ${index} has a category outside the enum; dropped`);
-    return undefined;
-  }
+  };
+  if (!isRecord(raw)) return drop('is not an object and was dropped');
+  if (raw.docId !== undefined && raw.docId !== document.docId) return drop(`names another document, not ${sceneNameOf(document)}; dropped`);
+  if (!(LLM_CATEGORIES as readonly unknown[]).includes(raw.category)) return drop('has a category outside the enum; dropped');
   if (typeof raw.quote !== 'string' || raw.quote === '' || codePointLength(raw.quote) > EVIDENCE_QUOTE_LIMIT) {
-    notes.push(`span ${index} has an empty or over-long quote; dropped`);
-    return undefined;
+    return drop('has an empty or over-long quote; dropped');
   }
-  if (!isOffset(raw.from) || !isOffset(raw.to)) {
-    notes.push(`span ${index} has non-integer offsets; dropped`);
-    return undefined;
-  }
+  if (!isOffset(raw.from) || !isOffset(raw.to)) return drop('has non-integer offsets; dropped');
   const located = locateQuote(document.body, raw.quote, raw.from, raw.to);
-  if (located === undefined) {
-    notes.push(`span ${index} is not a verbatim slice of the document; dropped`);
-    return undefined;
-  }
+  if (located === undefined) return drop('is not a verbatim slice of the document; dropped');
   return {
     docId: document.docId,
     from: located.from,
@@ -209,6 +195,8 @@ type EvidenceCheck =
   | { readonly ok: true; readonly evidence: Evidence[] }
   | { readonly ok: false; readonly reason: 'not-verbatim' | 'not-the-pair' };
 
+const NOT_VERBATIM: EvidenceCheck = { ok: false, reason: 'not-verbatim' };
+
 /**
  * A verdict's passages are kept only when they are verbatim, and when they are the
  * pair's own two passages, in either order, each overlapping the span it stands for.
@@ -216,18 +204,18 @@ type EvidenceCheck =
  * text the pair does not contain (§5.3 Stage 2: the evidence is the pair).
  */
 function checkedEvidence(raw: unknown, known: VerificationKnown, pair: { readonly a: SpanRange; readonly b: SpanRange }): EvidenceCheck {
-  if (!Array.isArray(raw) || raw.length !== 2) return { ok: false, reason: 'not-verbatim' };
+  if (!Array.isArray(raw) || raw.length !== 2) return NOT_VERBATIM;
   const items: Evidence[] = [];
   for (const item of raw) {
-    if (!isRecord(item) || typeof item.docId !== 'string' || typeof item.quote !== 'string') return { ok: false, reason: 'not-verbatim' };
-    if (!isOffset(item.from) || !isOffset(item.to)) return { ok: false, reason: 'not-verbatim' };
+    if (!isRecord(item) || typeof item.docId !== 'string' || typeof item.quote !== 'string') return NOT_VERBATIM;
+    if (!isOffset(item.from) || !isOffset(item.to)) return NOT_VERBATIM;
     const body = known.bodies.get(item.docId);
-    if (body === undefined || item.quote === '' || codePointLength(item.quote) > EVIDENCE_QUOTE_LIMIT) return { ok: false, reason: 'not-verbatim' };
-    if (body.slice(item.from, item.to) !== item.quote) return { ok: false, reason: 'not-verbatim' };
+    if (body === undefined || item.quote === '' || codePointLength(item.quote) > EVIDENCE_QUOTE_LIMIT) return NOT_VERBATIM;
+    if (body.slice(item.from, item.to) !== item.quote) return NOT_VERBATIM;
     items.push({ docId: item.docId, quote: item.quote, from: item.from, to: item.to });
   }
   const [first, second] = items;
-  if (first === undefined || second === undefined) return { ok: false, reason: 'not-verbatim' };
+  if (first === undefined || second === undefined) return NOT_VERBATIM;
   if (overlaps(first, pair.a) && overlaps(second, pair.b)) return { ok: true, evidence: [first, second] };
   if (overlaps(second, pair.a) && overlaps(first, pair.b)) return { ok: true, evidence: [second, first] };
   return { ok: false, reason: 'not-the-pair' };

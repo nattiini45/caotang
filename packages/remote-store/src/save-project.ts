@@ -13,6 +13,7 @@ import { BatchedSave } from './batched-save.js';
 import type { EncryptedRemoteArtifactFs, RemoteChange } from './encrypted-remote-fs.js';
 import { RemoteUnavailableError } from './blob-store.js';
 import { RemoteConflictError } from './errors.js';
+import { sameBytes } from './http-client.js';
 
 export type HostedSaveOutcome =
   | { readonly kind: 'written'; readonly report: WriteReport }
@@ -40,12 +41,6 @@ export interface SaveAssets {
   readonly files: Readonly<Record<string, Uint8Array>>;
   /** The paths this device deleted while the session was open. */
   readonly removed?: readonly string[];
-}
-
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let index = 0; index < a.length; index += 1) if (a[index] !== b[index]) return false;
-  return true;
 }
 
 /**

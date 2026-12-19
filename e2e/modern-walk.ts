@@ -2,10 +2,12 @@ import { expect, type BrowserContextOptions, type Locator, type Page } from '@pl
 import { test as base } from './test.js';
 
 import { NO_PIN, classicPin } from './classic-pin.js';
+import { storageKept } from './modern-support.js';
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
 
-import { SCENE, type Route, type Setup, type Step, type Target } from './modern-homes.js';
-import { binderTitle, createProject, idOf, projectIdOf, waitForSaved, waitForShell } from './support.js';
+import { SCENE, type Route, type Setup, type Step, type Target } from './modern-routes.js';
+import { binderMenu, binderTitle, createProject, idbGet, idbPut, idOf, newScene, openSettings, projectIdOf, waitForSaved, waitForShell } from './support.js';
+import { fromStart } from './windows/windows-support.js';
 
 /**
  * The walker for MODERN_HOMES (e2e/modern-homes.ts) and the surfaces of the Modern gate (e2e/modern-gate.spec.ts): it sets a
@@ -18,7 +20,7 @@ export const PROJECT = 'Gate Book';
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** The locator for a target. */
-export function locate(page: Page, target: Target): Locator {
+function locate(page: Page, target: Target): Locator {
   const scope: Page | Locator = target.within === undefined ? page : locate(page, target.within);
   const pattern = target.pattern === undefined ? undefined : new RegExp(target.pattern);
   let found: Locator;
@@ -38,22 +40,15 @@ export function locate(page: Page, target: Target): Locator {
   return found.first();
 }
 
-/** The browser keeps this origin's storage, so the storage banner stays away (a route that wants it asks for the other answer). */
-async function storageKept(page: Page, kept: boolean): Promise<void> {
-  await page.addInitScript((answer: boolean) => {
-    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
-    if (storage === undefined) return;
-    const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
-    proto['persisted'] = async () => answer;
-    proto['persist'] = async () => answer;
-  }, kept);
+/** Opens Settings › Appearance from either shell: Classic's toolbar, or Modern's **⋯**, named More. */
+export async function openAppearance(page: Page): Promise<Locator> {
+  const classic = (await page.locator('.toolbar').getByRole('button', { name: 'Settings', exact: true }).count()) > 0;
+  return openSettings(page, { shell: classic ? 'classic' : 'modern', tab: 'appearance' });
 }
 
 /** Settings › Appearance › Interface › Modern, from Classic's toolbar, then Settings closed. */
 export async function switchToModern(page: Page): Promise<void> {
-  await page.locator('.toolbar').getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
+  const settings = await openAppearance(page);
   await settings.getByRole('group', { name: 'Interface', exact: true }).getByRole('radio', { name: /^Modern/ }).check();
   await waitForShell(page, 'modern');
   await settings.getByRole('button', { name: 'Close' }).click();
@@ -77,6 +72,15 @@ async function windowed(page: Page): Promise<boolean> {
   return (await page.getByTestId('windowed-desktop').count()) > 0;
 }
 
+/** The demo agent's edits are marked for review (Settings › Writing); the choice applies to a document opened after it. */
+export async function markEditsForReview(page: Page): Promise<void> {
+  const settings = await openSettings(page, { tab: 'writing' });
+  await settings.getByRole('combobox', { name: 'When you apply an agent edit' }).selectOption('suggestions');
+  await settings.getByRole('button', { name: 'Save writing settings' }).click();
+  await expect(settings.getByText(/Saved\./)).toBeVisible();
+  await settings.getByRole('button', { name: 'Close' }).click();
+}
+
 /**
  * Builds the project a setup starts from, in Classic, the way a writer would: a new project, and for 'scene' Chapter 1 with one scene.
  * 'findings' adds a second scene, FINDINGS_SCENE, declared on day one and after SCENE, which is declared on day five, and runs the scan,
@@ -84,37 +88,16 @@ async function windowed(page: Page): Promise<boolean> {
  */
 async function buildProject(page: Page, setup: Exclude<Setup, 'home'>): Promise<void> {
   await createProject(page, PROJECT);
-  if (setup === 'draft') {
-    // The demo agent's edits are marked for review (Settings › Writing); the choice applies to a document opened after it.
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const settings = page.getByTestId('settings');
-    await settings.getByRole('button', { name: 'Writing' }).click();
-    await settings.getByRole('combobox', { name: 'When you apply an agent edit' }).selectOption('suggestions');
-    await settings.getByRole('button', { name: 'Save writing settings' }).click();
-    await expect(settings.getByText(/Saved\./)).toBeVisible();
-    await settings.getByRole('button', { name: 'Close' }).click();
-  }
-  if (setup === 'scene' || setup === 'findings' || setup === 'draft') {
-    await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(SCENE);
-    await page.keyboard.press('Enter');
-    await page.getByRole('textbox', { name: 'Document text' }).fill(SCENE_TEXT);
-    await waitForSaved(page);
-  }
+  if (setup === 'draft') await markEditsForReview(page);
+  if (setup === 'empty') return;
+  await newScene(page, SCENE, { text: SCENE_TEXT });
   if (setup === 'draft') {
     // The scene the demo agent drafts into, left empty (packages/gateway/src/mock: DEMO_INTENTS.draftScene names it).
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(DRAFT_SCENE);
-    await page.keyboard.press('Enter');
+    await newScene(page, DRAFT_SCENE);
     await waitForSaved(page);
   }
   if (setup === 'findings') {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(FINDINGS_SCENE);
-    await page.keyboard.press('Enter');
-    await page.getByRole('textbox', { name: 'Document text' }).fill('The lamp went out before the boat came in.');
-    await waitForSaved(page);
+    await newScene(page, FINDINGS_SCENE, { text: 'The lamp went out before the boat came in.' });
     const declare = async (title: string, day: string): Promise<void> => {
       await binderTitle(page, title).click();
       const meta = page.getByTestId('scene-meta');
@@ -240,7 +223,7 @@ export async function showBinder(page: Page): Promise<void> {
  * pointer leaves it over the tab bar, and WebKit then fires the bar's pointerenter) takes the first press as "open it for real", as
  * #307 has it, so a writer presses Manuscript again: the walk does the same, up to three times.
  */
-export async function closeBinder(page: Page): Promise<void> {
+async function closeBinder(page: Page): Promise<void> {
   if (await windowed(page)) return;
   const nav = page.getByTestId('modern-binder');
   const manuscript = page.getByRole('navigation', { name: 'Binder' }).getByRole('button', { name: 'Binder', exact: true });
@@ -250,8 +233,8 @@ export async function closeBinder(page: Page): Promise<void> {
   }).toPass({ intervals: [100, 250, 500], timeout: 6_000 });
 }
 
-/** **⋯**: the top ornament's More (M4's provisional one, or #306's). */
-export async function openMore(page: Page): Promise<Locator> {
+/** **⋯**: the top ornament's More. */
+async function openMore(page: Page): Promise<Locator> {
   await page.getByTestId('modern-top-ornament').getByRole('button', { name: 'More', exact: true }).click();
   const menu = page.getByRole('menu', { name: 'More' });
   await expect(menu).toBeVisible();
@@ -298,31 +281,9 @@ async function staleTab(page: Page): Promise<void> {
   const sceneId = await idOf(page, SCENE);
   const other = await page.context().newPage();
   await other.goto('/');
-  await other.evaluate(
-    async ([pid, docId]) => {
-      const idb = (globalThis as unknown as { indexedDB: IDBFactory }).indexedDB;
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = idb.open('caotang');
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      const tx = db.transaction('documents', 'readwrite');
-      const documents = tx.objectStore('documents');
-      const row = await new Promise<{ revision: number }>((resolve, reject) => {
-        const request = documents.get([pid, docId]);
-        request.onsuccess = () => resolve(request.result as { revision: number });
-        request.onerror = () => reject(request.error);
-      });
-      documents.put({ ...row, body: 'Written in another tab.\n', revision: row.revision + 1 });
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error);
-      });
-      db.close();
-    },
-    [projectId, sceneId] as const,
-  );
+  const row = await idbGet<{ revision: number }>(other, 'caotang', 'documents', [projectId, sceneId]);
+  if (row === undefined) throw new Error(`no stored document for ${SCENE}`);
+  await idbPut(other, 'caotang', 'documents', { ...row, body: 'Written in another tab.\n', revision: row.revision + 1 });
   await other.close();
   const text = page.locator(`${(await windowed(page)) ? '[data-testid="wm-window-document"]' : '#modern-page'}`).getByRole('textbox', { name: 'Document text' });
   await text.click();
@@ -346,94 +307,95 @@ async function demoDraft(page: Page): Promise<Locator> {
   return agent;
 }
 
-async function provoke(page: Page, what: Extract<Step, { provoke: unknown }>['provoke']): Promise<void> {
-  switch (what) {
-    case 'stale-tab':
-      await staleTab(page);
-      return;
-    case 'draft':
-      await demoDraft(page);
-      return;
-    case 'marked-change': {
-      // Approving the plan writes the draft into the scene, marked for review (the 'draft' setup's Writing choice).
-      const agent = await demoDraft(page);
-      const approve = agent.getByTestId('plan-card').getByRole('button', { name: 'Approve', exact: true });
-      await expect(approve).toBeEnabled();
-      await approve.click();
-      await expect(page.getByTestId('review-bar')).toBeVisible();
-      return;
-    }
-    case 'storage-banner':
-      await expect(page.getByTestId('storage-banner')).toBeVisible();
-      return;
-    case 'deleted-scene': {
-      await showBinder(page);
-      await binderTitle(page, SCENE).click({ button: 'right' });
-      await page.getByRole('menu', { name: `Actions for ${SCENE}` }).getByRole('menuitem', { name: 'Delete' }).click();
-      await page.getByRole('dialog', { name: `Delete “${SCENE}”?` }).getByRole('button', { name: 'Delete', exact: true }).click();
-      await expect(binderTitle(page, SCENE)).toHaveCount(0);
-      return;
-    }
-    case 'screenplay':
-    case 'storyboard':
-    case 'dialogue': {
-      const item = { screenplay: 'New screenplay scene here', storyboard: 'New storyboard here', dialogue: 'New dialogue here' }[what];
-      await showBinder(page);
-      await binderTitle(page, 'Chapter 1').click({ button: 'right' });
-      await page.getByRole('menu', { name: 'Actions for Chapter 1' }).getByRole('menuitem', { name: item }).click();
-      // The new node's title is in rename mode; Escape keeps its name.
-      await page.keyboard.press('Escape');
-      // Then Manuscript closes the sidebar it opened, so the route starts on the new item's page with the sidebar shut, as a writer
-      // who goes on to work in it would have it (a pointer that left through the row's menu does not close it by itself).
-      await closeBinder(page);
-      return;
-    }
-  }
+/** A media item made from Chapter 1's binder menu: the route starts on its page. */
+async function mediaItem(page: Page, item: string): Promise<void> {
+  await showBinder(page);
+  // The new node's title is in rename mode; the menu's Escape keeps its name.
+  await binderMenu(page, 'Chapter 1', item);
+  // Then Manuscript closes the sidebar it opened, so the route starts on the new item's page with the sidebar shut, as a writer
+  // who goes on to work in it would have it (a pointer that left through the row's menu does not close it by itself).
+  await closeBinder(page);
 }
 
-/** Runs one step. */
-export async function runStep(page: Page, step: Step): Promise<void> {
-  if ('more' in step) {
+const PROVOKE: Record<Extract<Step, { provoke: unknown }>['provoke'], (page: Page) => Promise<void>> = {
+  'stale-tab': staleTab,
+  draft: async (page) => {
+    await demoDraft(page);
+  },
+  'marked-change': async (page) => {
+    // Approving the plan writes the draft into the scene, marked for review (the 'draft' setup's Writing choice).
+    const agent = await demoDraft(page);
+    const approve = agent.getByTestId('plan-card').getByRole('button', { name: 'Approve', exact: true });
+    await expect(approve).toBeEnabled();
+    await approve.click();
+    await expect(page.getByTestId('review-bar')).toBeVisible();
+  },
+  'storage-banner': async (page) => {
+    await expect(page.getByTestId('storage-banner')).toBeVisible();
+  },
+  'deleted-scene': async (page) => {
+    await showBinder(page);
+    await binderMenu(page, SCENE, 'Delete', { keepOpen: true });
+    await page.getByRole('dialog', { name: `Delete “${SCENE}”?` }).getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(binderTitle(page, SCENE)).toHaveCount(0);
+  },
+  screenplay: (page) => mediaItem(page, 'New screenplay scene here'),
+  storyboard: (page) => mediaItem(page, 'New storyboard here'),
+  dialogue: (page) => mediaItem(page, 'New dialogue here'),
+};
+
+/** The key that names a step's kind; each kind of step has exactly one. */
+type StepKind = 'more' | 'menuHas' | 'palette' | 'offers' | 'press' | 'click' | 'type' | 'start' | 'binder' | 'provoke' | 'viewport' | 'see';
+type StepOf<K extends StepKind> = Extract<Step, { readonly [P in K]: unknown }>;
+
+/** What each kind of step does. */
+const STEPS: { readonly [K in StepKind]: (page: Page, step: StepOf<K>) => Promise<void> } = {
+  more: async (page, step) => {
     const menu = await openMore(page);
     await withDownload(page, step.download, () => menuItem(menu, step.more).click());
-  } else if ('menuHas' in step) {
+  },
+  menuHas: async (page, step) => {
     const menu = await openMore(page);
     await expect(menuItem(menu, step.menuHas)).toBeVisible();
     await page.keyboard.press('Escape');
-  } else if ('palette' in step) {
+  },
+  palette: async (page, step) => {
     const option = await paletteOption(page, step.palette, step.option ?? step.palette);
     await withDownload(page, step.download, () => option.click());
-  } else if ('offers' in step) {
+  },
+  offers: async (page, step) => {
     await paletteOption(page, step.offers, step.offers, step.detail);
     await page.keyboard.press('Escape');
     await expect(paletteOf(page)).toHaveCount(0);
-  } else if ('press' in step) {
+  },
+  press: async (page, step) => {
     if (step.on !== undefined) await locate(page, step.on).click();
     if (step.focus !== undefined) await locate(page, step.focus).focus();
     await page.keyboard.press(step.press);
-  } else if ('click' in step) {
-    await locate(page, step.click).click(step.right === true ? { button: 'right' } : {});
-  } else if ('type' in step) {
-    await page.keyboard.type(step.type);
-  } else if ('start' in step) {
-    await page.getByTestId('wm-start').click();
-    const menu = page.getByRole('menu', { name: 'Start' });
-    await expect(menu).toBeVisible();
-    await menu.getByRole('menuitem', { name: step.start, exact: true }).click();
-  } else if ('binder' in step) {
-    await showBinder(page);
-  } else if ('provoke' in step) {
-    await provoke(page, step.provoke);
-  } else if ('viewport' in step) {
+  },
+  click: (page, step) => locate(page, step.click).click(step.right === true ? { button: 'right' } : {}),
+  type: (page, step) => page.keyboard.type(step.type),
+  start: (page, step) => fromStart(page, step.start),
+  binder: (page) => showBinder(page),
+  provoke: (page, step) => PROVOKE[step.provoke](page),
+  viewport: async (page, step) => {
     await page.setViewportSize(step.viewport);
     // Below 960 px the stage takes the narrow layout and loads its panels' chunk (#312): the walk goes on once its button is there.
     if (step.viewport.width < 960) await expect(page.getByTestId('modern-narrow-binder')).toBeVisible();
-  } else {
+  },
+  see: async (page, step) => {
     const target = locate(page, step.see);
     if (step.gone === true) await expect(target).toHaveCount(0);
     else if (step.focused === true) await expect(target).toBeFocused();
     else await expect(target).toBeVisible();
-  }
+  },
+};
+
+/** Runs one step. */
+export async function runStep(page: Page, step: Step): Promise<void> {
+  const kind = (Object.keys(STEPS) as StepKind[]).find((key) => key in step);
+  if (kind === undefined) throw new Error(`a step of no known kind: ${JSON.stringify(step)}`);
+  await (STEPS[kind] as (page: Page, step: Step) => Promise<void>)(page, step);
 }
 
 /** Walks a route from its setup; `windowed` walks it on the windowed desktop (MODERN_HOMES' windowed column, W-4). */

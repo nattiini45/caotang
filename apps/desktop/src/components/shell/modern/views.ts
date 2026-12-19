@@ -29,25 +29,26 @@ export function orderViews(hint?: readonly string[]): ModernView[] {
   return [...first, ...ORNAMENT_VIEWS.filter((name) => !first.includes(name))];
 }
 
-
 /** The Classic id a view's radio keeps (Classic's `center-editor`, `center-corkboard`), so tests and links still find it. */
 export function viewControlId(view: ModernView): string {
   return view === 'codex' ? 'center-codex' : `center-${CENTER_OF[view]}`;
 }
 
-/** The view the page shows for the workspace's view state. */
-export function modernViewOf(rail: RailTab, center: CenterMode): ModernView {
-  if (rail === 'codex') return 'codex';
-  switch (center) {
-    case 'editor':
-      return 'write';
-    case 'corkboard':
-      return 'board';
-    default:
-      return center;
-  }
+/** The view each centre mode (and the palette's Codex) shows: Write is the editor, Board the corkboard, the rest are themselves. */
+const VIEW_OF: Readonly<Record<CenterMode | 'codex', ModernView>> = {
+  editor: 'write',
+  corkboard: 'board',
+  codex: 'codex',
+  timeline: 'timeline',
+  pictures: 'pictures',
+  sources: 'sources',
+};
+
+export function viewOfCenter(center: CenterMode | 'codex'): ModernView {
+  return VIEW_OF[center];
 }
 
-/** The rail tab to go back to when the Codex view is left: the binder, the tab Modern's sidebar opens on. */
-
-
+/** The view the page shows for the workspace's view state. */
+export function modernViewOf(rail: RailTab, center: CenterMode): ModernView {
+  return viewOfCenter(rail === 'codex' ? 'codex' : center);
+}

@@ -1,34 +1,21 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { binderRow, binderTitle, createProject, traceNames, waitForSaved } from './support.js';
+import { codexEntry } from './codex-support.js';
+import { chapterWithScenes } from './scene-declarations.js';
+import { binderTitle, traceNames, waitForSaved } from './support.js';
 
 /**
  * The inspector's codex section (codex.md §8): attach a codex entry to the open document from the inspector, see the entries
  * the document mentions as chips, and open one of them in the codex tab. Each attach is the bus's `codex.attach`.
  */
 
-/** A chapter with one scene, built from the binder. */
-async function chapterWithScene(page: Page, scene: string): Promise<void> {
-  await createProject(page, 'Codex Chips');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-  await page.keyboard.press('Enter');
-  await expect(binderRow(page, scene)).toBeVisible();
-}
-
 test('an entry attached from the inspector is listed on the document, and a mention chip opens that entry in the codex', async ({
   page,
 }) => {
-  await chapterWithScene(page, 'The Harbour');
+  await chapterWithScenes(page, 'Codex Chips', ['The Harbour']);
 
   // The entry, made in the codex panel.
-  await page.getByRole('tab', { name: 'Codex' }).click();
-  await page.getByRole('button', { name: 'New entry' }).click();
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Elena');
-  await page.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
-  await page.getByRole('button', { name: '← All entries' }).click();
+  await codexEntry(page, 'Elena');
 
   // Attached to the scene from the inspector, not from the codex panel.
   await page.getByRole('tab', { name: 'Binder' }).click();

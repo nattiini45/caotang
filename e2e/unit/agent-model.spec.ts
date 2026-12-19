@@ -37,6 +37,33 @@ function fold(events: readonly AgentEvent[], intent = 'Draft it.') {
   return events.reduce((turn, event) => reduceTurn(turn, event), newTurnView(TURN, intent));
 }
 
+/** A step of a card, as the loop shows it: a scene draft, or any other step. */
+function stepOf(index: number, tool: string, params: Record<string, unknown>, status: PlanStepView['status'] = 'ready'): PlanStepView {
+  return { index, origin: index, tool, expect: 'it happens', risk: 'write-confirm', params, status, badges: [], stale: false, cut: false };
+}
+
+function cardOf(steps: readonly PlanStepView[], extra: Partial<PlanCardView> = {}): PlanCardView {
+  return { id: `${TURN}:card`, turnId: TURN, kind: 'plan', revision: 0, previewRevision: 0, from: 0, steps, approvable: true, canAcceptCut: false, cut: false, ...extra };
+}
+
+/** An applied turn's report, with `extra` over it. */
+function reportOf(extra: Partial<TurnReport>): TurnReport {
+  return {
+    turnId: TURN,
+    status: 'applied',
+    summary: 'Applied.',
+    steps: [],
+    cards: [],
+    trace: [],
+    tokens: { promptTokens: 0, completionTokens: 0, requests: 0 },
+    dropped: [],
+    modelCalls: 1,
+    mode: 'ask',
+    budgetUse: EMPTY_BUDGET_USE,
+    ...extra,
+  };
+}
+
 test('a turn moves through its phases, and each status card keeps its place as it changes', () => {
   const turn = fold([
     { type: 'turn', turnId: TURN, phase: 'started' },
@@ -55,32 +82,13 @@ test('a turn moves through its phases, and each status card keeps its place as i
 });
 
 test('a plan card is replaced by the next one, and a draft is shown as the ghost until the turn reports', () => {
-  const plan = (revision: number): PlanCardView => ({
-    id: `${TURN}:card`,
-    turnId: TURN,
-    kind: 'plan',
-    revision,
-    previewRevision: revision,
-    from: 0,
-    steps: [],
-    approvable: true,
-    canAcceptCut: false,
-    cut: false,
-  });
-  const report: TurnReport = {
-    turnId: TURN,
-    status: 'applied',
+  const plan = (revision: number): PlanCardView => cardOf([], { revision, previewRevision: revision });
+  const report = reportOf({
     summary: 'Applied: drafted “The Friend” (7 words).',
-    steps: [],
-    cards: [],
-    trace: [],
     undoGroupId: 'grp_9',
     tokens: { promptTokens: 10, completionTokens: 5, requests: 2 },
-    dropped: [],
     modelCalls: 2,
-    mode: 'ask',
-    budgetUse: EMPTY_BUDGET_USE,
-  };
+  });
   const turn = fold([
     { type: 'plan', turnId: TURN, card: plan(0) },
     { type: 'plan', turnId: TURN, card: plan(1) },
@@ -96,7 +104,7 @@ test('a plan card is replaced by the next one, and a draft is shown as the ghost
 });
 
 test('a turn carries the mode it started in, whether its plan card was approved by the mode, and the mode it ended in (agent-harness §4)', () => {
-  const card: PlanCardView = { id: 'p', turnId: TURN, kind: 'plan', revision: 0, previewRevision: 0, from: 0, steps: [], approvable: true, canAcceptCut: false, cut: false };
+  const card = cardOf([], { id: 'p' });
   const started = fold([{ type: 'turn', turnId: TURN, phase: 'started', mode: 'accept-edits' }]);
   expect(started.mode).toBe('accept-edits');
   expect(started.planAuto).toBe(false);
@@ -106,20 +114,7 @@ test('a turn carries the mode it started in, whether its plan card was approved 
   expect(shown.planAuto).toBe(true);
   // The next card is the writer's again unless it says otherwise.
   expect(reduceTurn(shown, { type: 'plan', turnId: TURN, card }).planAuto).toBe(false);
-  const report: TurnReport = {
-    turnId: TURN,
-    status: 'applied',
-    summary: 'Applied.',
-    steps: [],
-    cards: [],
-    trace: [],
-    tokens: { promptTokens: 0, completionTokens: 0, requests: 0 },
-    dropped: [],
-    modelCalls: 1,
-    mode: 'ask',
-    budgetUse: EMPTY_BUDGET_USE,
-  };
-  expect(reduceTurn(shown, { type: 'report', turnId: TURN, report }).mode).toBe('ask');
+  expect(reduceTurn(shown, { type: 'report', turnId: TURN, report: reportOf({}) }).mode).toBe('ask');
 });
 
 test('the streamed text keeps only its tail, and clears when a card or the report arrives', () => {
@@ -131,11 +126,7 @@ test('the streamed text keeps only its tail, and clears when a card or the repor
   expect(streaming.streamed.length).toBe(STREAM_TAIL_CHARS);
   expect(streaming.streamed.endsWith('END')).toBe(true);
 
-  const cleared = reduceTurn(streaming, {
-    type: 'plan',
-    turnId: TURN,
-    card: { id: 'p', turnId: TURN, kind: 'confirm', revision: 0, previewRevision: 0, from: 0, steps: [], approvable: true, canAcceptCut: false, cut: false },
-  });
+  const cleared = reduceTurn(streaming, { type: 'plan', turnId: TURN, card: cardOf([], { id: 'p', kind: 'confirm' }) });
   expect(cleared.streamed).toBe('');
 });
 
@@ -212,30 +203,24 @@ test('a scene reference resolves to the same document as the harness resolves it
   expect(documentIdFor(state.manifest.tree, 'Chapter 1')).toBeNull();
 });
 
-/** A step of a card, as the loop shows it: a scene draft, or any other step. */
-function stepOf(index: number, tool: string, params: Record<string, unknown>, status: PlanStepView['status'] = 'ready'): PlanStepView {
-  return { index, origin: index, tool, expect: 'it happens', risk: 'write-confirm', params, status, badges: [], stale: false, cut: false };
-}
-
-function cardOf(steps: readonly PlanStepView[]): PlanCardView {
-  return { id: `${TURN}:card`, turnId: TURN, kind: 'plan', revision: 0, previewRevision: 0, from: 0, steps, approvable: true, canAcceptCut: false, cut: false };
-}
-
 function draftOf(docTitle: string, callId: string, docId: string | null): GhostView {
   return { callId, docTitle, docId, text: `Prose for ${docTitle}.`, words: 3, cut: false };
 }
 
+type SceneOf = Parameters<typeof draftCheckOf>[0]['sceneOf'];
+const FRIEND = { docId: 'doc_friend', title: 'The Friend' };
+
+/** The draft check of a card of `steps`, whose every scene reference is `scene`, with its drafts on screen and previewed as `seen` says. */
+function checkOf(steps: readonly PlanStepView[], ghosts: readonly GhostView[], seen: { onScreen: boolean; previewed: boolean }, scene: ReturnType<SceneOf> = FRIEND) {
+  return draftCheckOf({ card: cardOf(steps), ghosts, sceneOf: () => scene, onScreen: () => seen.onScreen, previewed: () => seen.previewed });
+}
+
+const friendCheck = (steps: readonly PlanStepView[], ghosts: readonly GhostView[], seen: boolean) => checkOf(steps, ghosts, { onScreen: seen, previewed: seen });
+
 test('a drafted scene can be approved only once its draft has been on screen, and the card says which draft is still unseen', () => {
-  const card = cardOf([stepOf(0, 'scene.draft', { doc: 'The Friend' })]);
+  const steps = [stepOf(0, 'scene.draft', { doc: 'The Friend' })];
   const friend = draftOf('The Friend', 'c1', 'doc_friend');
-  const check = (previewed: boolean, onScreen: boolean) =>
-    draftCheckOf({
-      card,
-      ghosts: [friend],
-      sceneOf: (ref) => (ref === 'The Friend' ? { docId: 'doc_friend', title: 'The Friend' } : null),
-      onScreen: () => onScreen,
-      previewed: () => previewed,
-    });
+  const check = (previewed: boolean, onScreen: boolean) => checkOf(steps, [friend], { onScreen, previewed });
 
   const unseen = check(false, false);
   expect(unseen.blocked).toBe('Open “\u2068The Friend\u2069” to read the draft for step 1 before you approve it.');
@@ -245,16 +230,10 @@ test('a drafted scene can be approved only once its draft has been on screen, an
 });
 
 test('a screenplay scene’s draft counts as previewed where the card shows it, because no prose editor can show it', () => {
-  const card = cardOf([stepOf(0, 'scene.draft', { doc: 'The Lamp' })]);
+  const steps = [stepOf(0, 'scene.draft', { doc: 'The Lamp' })];
   const lamp = draftOf('The Lamp', 'c1', 'doc_lamp');
   const check = (kind: string | undefined) =>
-    draftCheckOf({
-      card,
-      ghosts: [lamp],
-      sceneOf: (ref) => (ref === 'The Lamp' ? { docId: 'doc_lamp', title: 'The Lamp', ...(kind === undefined ? {} : { kind }) } : null),
-      onScreen: () => false,
-      previewed: () => false,
-    });
+    checkOf(steps, [lamp], { onScreen: false, previewed: false }, { docId: 'doc_lamp', title: 'The Lamp', ...(kind === undefined ? {} : { kind }) });
 
   // The screenplay draft is not on screen in an editor, yet the card holds it, so the card can be approved.
   const screenplay = check('screenplay');
@@ -267,51 +246,25 @@ test('a screenplay scene’s draft counts as previewed where the card shows it, 
 });
 
 test('a draft that names no scene, or that has no draft, holds the card, and a step the card already refuses does not', () => {
-  const unknown = draftCheckOf({
-    card: cardOf([stepOf(0, 'scene.draft', { doc: 'Nowhere Town' })]),
-    ghosts: [draftOf('Nowhere Town', 'c1', null)],
-    sceneOf: () => null,
-    onScreen: () => false,
-    previewed: () => false,
-  });
+  const unknown = checkOf([stepOf(0, 'scene.draft', { doc: 'Nowhere Town' })], [draftOf('Nowhere Town', 'c1', null)], { onScreen: false, previewed: false }, null);
   expect(unknown.blocked).toContain('“\u2068Nowhere Town\u2069”, which is not a scene in this project');
 
-  const missing = draftCheckOf({
-    card: cardOf([stepOf(0, 'scene.draft', { doc: 'The Friend' })]),
-    ghosts: [],
-    sceneOf: () => ({ docId: 'doc_friend', title: 'The Friend' }),
-    onScreen: () => true,
-    previewed: () => true,
-  });
+  const missing = friendCheck([stepOf(0, 'scene.draft', { doc: 'The Friend' })], [], true);
   expect(missing.blocked).toContain('has no draft to show yet');
 
-  const refused = draftCheckOf({
-    card: cardOf([stepOf(0, 'scene.draft', { doc: 'The Friend' }, 'refused')]),
-    ghosts: [],
-    sceneOf: () => ({ docId: 'doc_friend', title: 'The Friend' }),
-    onScreen: () => false,
-    previewed: () => false,
-  });
+  const refused = friendCheck([stepOf(0, 'scene.draft', { doc: 'The Friend' }, 'refused')], [], false);
   expect(refused.blocked).toBeNull();
 });
 
 test('two drafts of one scene hold the card, and a step that has run is not checked at all', () => {
-  const twice = draftCheckOf({
-    card: cardOf([stepOf(0, 'scene.draft', { doc: 'The Friend' }), stepOf(1, 'scene.draft', { doc: 'the friend' })]),
-    ghosts: [draftOf('The Friend', 'c1', 'doc_friend'), draftOf('the friend', 'c2', 'doc_friend')],
-    sceneOf: () => ({ docId: 'doc_friend', title: 'The Friend' }),
-    onScreen: () => true,
-    previewed: () => true,
-  });
+  const twice = friendCheck(
+    [stepOf(0, 'scene.draft', { doc: 'The Friend' }), stepOf(1, 'scene.draft', { doc: 'the friend' })],
+    [draftOf('The Friend', 'c1', 'doc_friend'), draftOf('the friend', 'c2', 'doc_friend')],
+    true,
+  );
   expect(twice.blocked).toBe('Steps 1 and 2 both draft “\u2068The Friend\u2069”. Drop one of them.');
 
-  const ran = draftCheckOf({
-    card: cardOf([stepOf(0, 'scene.draft', { doc: 'The Friend' }, 'done')]),
-    ghosts: [],
-    sceneOf: () => ({ docId: 'doc_friend', title: 'The Friend' }),
-    onScreen: () => false,
-    previewed: () => false,
-  });
+  const ran = friendCheck([stepOf(0, 'scene.draft', { doc: 'The Friend' }, 'done')], [], false);
   expect(ran.steps).toEqual([]);
   expect(ran.blocked).toBeNull();
 });

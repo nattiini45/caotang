@@ -47,10 +47,13 @@ import {
   type RuntimeStore,
 } from '@caotang/store';
 
+import { messageOf } from '@caotang/ids';
+
 import { activeAppDb, type AppDb } from './app-db.js';
 import { folderArtifactFs, isSameFolder, type DirectoryHandleLike } from './fs-access.js';
 import { nativeFolderId } from './native-folders.js';
-import { CoherenceFolderError, type CoherencePort, type ProjectSession } from './session.js';
+import type { ProjectSession } from './session.js';
+import { CoherenceFolderError, type CoherencePort } from './session-coherence.js';
 
 /* lingui-set comment="Interpolated values: error" */
 
@@ -268,8 +271,4 @@ export async function attachCoherence(session: ProjectSession, store: RuntimeSto
     },
   };
   session.attachCoherence({ file: reconciled.file, writable, notices: messages }, port);
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

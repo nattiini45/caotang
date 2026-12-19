@@ -16,12 +16,12 @@
  * (shaper.ts `withMarkGlyphs`; the ones after a word's last letter are flagged `final` for the writers).
  */
 
-import { arabicFontMaps, hebrewFontMaps } from './coverage.js';
+import { arabicFontMaps, hebrewFontMaps, inRanges, type Ranges } from './coverage.js';
 
 export type RtlScript = 'arabic' | 'hebrew';
 
 /** Arabic blocks: Arabic, Arabic Supplement, Arabic Extended-B and -A, and the two presentation forms. */
-const ARABIC_BLOCKS: readonly (readonly [number, number])[] = [
+const ARABIC_BLOCKS: Ranges = [
   [0x0600, 0x06ff],
   [0x0750, 0x077f],
   [0x0870, 0x08ff],
@@ -30,17 +30,15 @@ const ARABIC_BLOCKS: readonly (readonly [number, number])[] = [
 ];
 
 /** The Hebrew block, and the Hebrew presentation forms. */
-const HEBREW_BLOCKS: readonly (readonly [number, number])[] = [
+const HEBREW_BLOCKS: Ranges = [
   [0x0590, 0x05ff],
   [0xfb1d, 0xfb4f],
 ];
 
-const within = (code: number, blocks: readonly (readonly [number, number])[]): boolean => blocks.some(([lo, hi]) => code >= lo && code <= hi);
-
 /** The script whose block holds a code point, or undefined. Whether the font has a glyph is {@link rtlFontPrints}. */
 export function rtlScriptOf(code: number): RtlScript | undefined {
-  if (within(code, ARABIC_BLOCKS)) return 'arabic';
-  if (within(code, HEBREW_BLOCKS)) return 'hebrew';
+  if (inRanges(code, ARABIC_BLOCKS)) return 'arabic';
+  if (inRanges(code, HEBREW_BLOCKS)) return 'hebrew';
   return undefined;
 }
 
@@ -51,9 +49,11 @@ export function hasRtlScript(text: string): boolean {
   return RTL_BLOCK.test(text);
 }
 
+const FONT_MAPS: Readonly<Record<RtlScript, (ch: string) => boolean>> = { arabic: arabicFontMaps, hebrew: hebrewFontMaps };
+
 /** Whether the font of a script has a glyph for a character. */
 export function rtlFontMaps(script: RtlScript, ch: string): boolean {
-  return script === 'arabic' ? arabicFontMaps(ch) : hebrewFontMaps(ch);
+  return FONT_MAPS[script](ch);
 }
 
 /** The script of a character the Arabic or Hebrew font prints, or undefined when it lies outside both blocks or the font has no glyph. */
@@ -71,16 +71,12 @@ export function isRtlMark(ch: string): boolean {
 
 /** A text without its marks: the text that is shaped and measured. */
 export function withoutMarks(text: string): string {
-  let out = '';
-  for (const ch of text) if (!isRtlMark(ch)) out += ch;
-  return out;
+  return [...text].filter((ch) => !isRtlMark(ch)).join('');
 }
 
 /** How many marks a text holds. */
 export function countMarks(text: string): number {
-  let n = 0;
-  for (const ch of text) if (isRtlMark(ch)) n += 1;
-  return n;
+  return [...text].filter(isRtlMark).length;
 }
 
 const LETTER = /^[\p{L}\p{M}]/u;

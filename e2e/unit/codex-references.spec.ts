@@ -1,15 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { contextPreviewOf } from '../../apps/desktop/src/app/context-preview.js';
 import { stepPreviewOf } from '../../apps/desktop/src/app/plan-preview.js';
+import { codexEntry } from '../../packages/store/src/testing.js';
 import { IDS, project } from './fixtures.js';
 
 test('the prompt preview includes codex descriptions without external research references', () => {
   const state = project();
-  const entry = {
-    id: 'c_0000000001', name: 'Fenn', aliases: [], type: 'character', description: 'A keeper of the tide logs.',
-    includePolicy: 'always' as const, caseSensitive: false, exclude: [], attachments: [], keywords: [],
-    origin: 'manual' as const, sources: [],
-  };
+  const entry = codexEntry({ id: 'c_0000000001', name: 'Fenn', description: 'A keeper of the tide logs.', includePolicy: 'always' });
   state.manifest.codex = [entry];
   const budgets = { layerBudgets: {} };
   const before = contextPreviewOf(state, IDS.sceneA, budgets);

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, composeAndConfirm, createProject, trace } from './support.js';
+import { binderRow, binderTitle, composeAndConfirm, createProject, inspector, projectWithScene, trace } from './support.js';
 
 /**
  * i18n §7.3, issue #188: a writer typing Chinese, Japanese or Korean confirms a candidate with Enter, and that Enter reaches the
@@ -12,17 +12,9 @@ import { binderRow, binderTitle, composeAndConfirm, createProject, trace } from 
  * last one), then `compositionend`. The agent's Intent box and a queued message's edit field are in agent-stop-queue.spec.ts.
  */
 
-function inspector(page: Page): Locator {
-  return page.getByRole('complementary', { name: 'Inspector' });
-}
-
 /** A chapter with one scene in it, the scene selected, so the inspector shows a document. */
 async function selectedScene(page: Page): Promise<void> {
-  await createProject(page, 'Composition Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
+  await projectWithScene(page, 'Composition Book');
   await expect(binderRow(page, 'The Landing')).toBeVisible();
   await binderTitle(page, 'The Landing').click();
 }

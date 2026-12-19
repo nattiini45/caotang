@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { emptyProject, expect, test } from './fixtures.js';
 
 import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { commitShotCommand } from '../../apps/desktop/src/media/commit.js';
@@ -14,14 +14,14 @@ import {
   type ShotDraft,
 } from '../../apps/desktop/src/media/storyboard-model.js';
 import { applyStoryboardCommands, addShotNode, addStoryboardFolder, shotsIn } from '../../packages/storyboard/src/index.js';
-import { createEmptyManifest, createProjectState, type ProjectState } from '../../packages/store/src/index.js';
+import { type ProjectState } from '../../packages/store/src/index.js';
 
 const NOW = new Date('2026-10-08T09:00:00Z');
 const FOLDER = 'n_SBFOLDER01';
 
 /** A project with one storyboard folder, and the shots the test names, in the order given. */
 function storyboard(shots: readonly { id: string; title: string; stored?: unknown }[]): ProjectState {
-  const state = createProjectState(createEmptyManifest('Film', NOW, { locale: 'en-US' }));
+  const state = emptyProject('Film', NOW);
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Scene 1 — Shots', id: FOLDER, now: NOW });
   for (const shot of shots) {
     addShotNode(state, { parentId: FOLDER, id: shot.id, title: shot.title, stored: shot.stored ?? {}, now: NOW });
@@ -44,6 +44,13 @@ function planMove(state: ProjectState, shotId: string, index: number): ShotComma
   const planned = moveShotCommand(state, shotId, index);
   if (!planned.ok) throw new Error(planned.refusal.message);
   return planned.value;
+}
+
+/** The refusal of a plan the test expects to be refused. */
+function refusalOf(planned: { ok: true } | { ok: false; refusal: { code: string; message: string } }): { code: string; message: string } {
+  expect(planned.ok).toBe(false);
+  if (planned.ok) throw new Error('the plan was not refused');
+  return planned.refusal;
 }
 
 /** Applies one planned command to a copy, the way the bus applies it, and returns the copy. */
@@ -140,11 +147,7 @@ test.describe('reordering', () => {
 
   test('a shot moved earlier and a shot moved to the front or the end all land where the card shows', () => {
     const state = storyboard(THREE);
-    const step = (id: string, index: number): string[] => {
-      const planned = moveShotCommand(state, id, index);
-      if (!planned.ok) throw new Error(planned.refusal.message);
-      return titlesIn(applied(state, planned.value));
-    };
+    const step = (id: string, index: number): string[] => titlesIn(applied(state, planMove(state, id, index)));
     expect(step(THREE[1].id, 0)).toEqual(['Close', 'Wide', 'Insert']);
     expect(step(THREE[2].id, 0)).toEqual(['Insert', 'Wide', 'Close']);
     expect(step(THREE[0].id, 2)).toEqual(['Close', 'Insert', 'Wide']);
@@ -152,19 +155,14 @@ test.describe('reordering', () => {
 
   test('a position outside the folder is refused, and the refusal says the range', () => {
     const state = storyboard(THREE);
-    const planned = moveShotCommand(state, THREE[0].id, 3);
-    expect(planned.ok).toBe(false);
-    if (planned.ok) return;
-    expect(planned.refusal.code).toBe('out-of-range');
-    expect(planned.refusal.message).toContain('1 to 3');
+    const refusal = refusalOf(moveShotCommand(state, THREE[0].id, 3));
+    expect(refusal.code).toBe('out-of-range');
+    expect(refusal.message).toContain('1 to 3');
   });
 
   test('a node that is not a shot cannot be moved', () => {
     const state = storyboard(THREE);
-    const planned = moveShotCommand(state, FOLDER, 0);
-    expect(planned.ok).toBe(false);
-    if (planned.ok) return;
-    expect(planned.refusal.code).toBe('not-a-shot');
+    expect(refusalOf(moveShotCommand(state, FOLDER, 0)).code).toBe('not-a-shot');
   });
 });
 
@@ -202,36 +200,26 @@ test.describe('editing a shot', () => {
 
   test('an enum value outside its list is refused, and the refusal names the list', () => {
     const state = storyboard([{ id: 'n_SHOTA00001', title: 'Wide' }]);
-    const planned = shotEditCommand(state, 'n_SHOTA00001', { ...draftOf(cardOf(state, 'Wide')), shotSize: 'XXL' });
-    expect(planned.ok).toBe(false);
-    if (planned.ok) return;
-    expect(planned.refusal.code).toBe('enum-invalid');
-    expect(planned.refusal.message).toContain('v1 values');
+    const refusal = refusalOf(shotEditCommand(state, 'n_SHOTA00001', { ...draftOf(cardOf(state, 'Wide')), shotSize: 'XXL' }));
+    expect(refusal.code).toBe('enum-invalid');
+    expect(refusal.message).toContain('v1 values');
   });
 
   test('an action over the limit is refused, and the refusal says how far over', () => {
     const state = storyboard([{ id: 'n_SHOTA00001', title: 'Wide' }]);
-    const planned = shotEditCommand(state, 'n_SHOTA00001', { ...draftOf(cardOf(state, 'Wide')), action: 'x'.repeat(1001) });
-    expect(planned.ok).toBe(false);
-    if (planned.ok) return;
-    expect(planned.refusal.code).toBe('action-too-long');
-    expect(planned.refusal.message).toContain('1001 characters');
+    const refusal = refusalOf(shotEditCommand(state, 'n_SHOTA00001', { ...draftOf(cardOf(state, 'Wide')), action: 'x'.repeat(1001) }));
+    expect(refusal.code).toBe('action-too-long');
+    expect(refusal.message).toContain('1001 characters');
   });
 
   test('a value the load kept as unknown must be picked from the list before the shot saves', () => {
     const state = storyboard([{ id: 'n_SHOTA00001', title: 'Wide', stored: { shotSize: 'XXL' } }]);
-    const planned = shotEditCommand(state, 'n_SHOTA00001', draftOf(cardOf(state, 'Wide')));
-    expect(planned.ok).toBe(false);
-    if (planned.ok) return;
-    expect(planned.refusal.code).toBe('enum-invalid');
+    expect(refusalOf(shotEditCommand(state, 'n_SHOTA00001', draftOf(cardOf(state, 'Wide')))).code).toBe('enum-invalid');
   });
 
   test('a shot the state no longer holds is refused by name', () => {
     const state = storyboard(THREE);
-    const planned = shotEditCommand(state, 'n_GONE000001', draftOf(cardOf(state, 'Wide')));
-    expect(planned.ok).toBe(false);
-    if (planned.ok) return;
-    expect(planned.refusal.code).toBe('not-a-shot');
+    expect(refusalOf(shotEditCommand(state, 'n_GONE000001', draftOf(cardOf(state, 'Wide')))).code).toBe('not-a-shot');
   });
 });
 
@@ -292,10 +280,8 @@ test.describe('adding a shot', () => {
 
   test('a new shot is refused outside a storyboard folder, and the refusal says which kind of folder it needs', () => {
     const state = storyboard(THREE);
-    const planned = newShotParams(state, 'manuscript');
-    expect(planned.ok).toBe(false);
-    if (planned.ok) return;
-    expect(planned.refusal.code).toBe('not-a-storyboard');
-    expect(planned.refusal.message).toContain('storyboard folder');
+    const refusal = refusalOf(newShotParams(state, 'manuscript'));
+    expect(refusal.code).toBe('not-a-storyboard');
+    expect(refusal.message).toContain('storyboard folder');
   });
 });

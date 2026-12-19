@@ -9,11 +9,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DAY_OFFSET_LIMIT,
   STORY_PARTS,
-  assembleInput,
   effectiveStoryPart,
-  emptyCoherenceFile,
-  parseCoherenceFile,
-  runChecks,
   serializeCoherenceFile,
   type CoherenceFile,
   type DeterministicCheckId,
@@ -23,14 +19,10 @@ import {
 } from '../src/index.js';
 import { DAY_OFFSET_LIMIT as BUS_DAY_OFFSET_LIMIT, STORY_PARTS as BUS_STORY_PARTS } from '@caotang/bus';
 
-import { NOW, buildState, detect, entry } from './fixtures.js';
-
-function withMeta(sceneMeta: Record<string, SceneMeta>, knowledge: KnowledgeFact[] = []): CoherenceFile {
-  return { ...emptyCoherenceFile(), sceneMeta, knowledge };
-}
+import { NOW, buildState, checkDrafts, entry, parsedOk, rawFile, withMeta } from './fixtures.js';
 
 function run(state: ReturnType<typeof buildState>, file: CoherenceFile, ids: readonly DeterministicCheckId[]): DraftFinding[] {
-  return runChecks(assembleInput(state, file, { detector: detect }).input, ids).drafts;
+  return checkDrafts(state, file, ids).drafts;
 }
 
 const GAP = ['timeline.gap'] as const;
@@ -44,45 +36,38 @@ describe('the shared vocabulary (§5.2.2)', () => {
 });
 
 describe('the coherence.json codec with negative days and parts (§5.2.2)', () => {
-  const fileOf = (sceneMeta: Record<string, unknown>): string =>
-    JSON.stringify({ formatVersion: 1, findings: [], runs: [], sceneMeta, worldRules: [], knowledge: [], reviewState: {} });
+  const fileOf = (sceneMeta: Record<string, unknown>): string => rawFile({ sceneMeta, knowledge: [] });
 
   it('loads a negative day offset, down to the limit, without a notice', () => {
-    const outcome = parseCoherenceFile(fileOf({ a: { dayOffset: -14 }, b: { dayOffset: -3650 }, c: { dayOffset: -10_000_000 } }));
-    expect(outcome.kind).toBe('ok');
-    if (outcome.kind !== 'ok') return;
+    const outcome = parsedOk(fileOf({ a: { dayOffset: -14 }, b: { dayOffset: -3650 }, c: { dayOffset: -10_000_000 } }));
     expect(outcome.file.sceneMeta).toEqual({ a: { dayOffset: -14 }, b: { dayOffset: -3650 }, c: { dayOffset: -10_000_000 } });
     expect(outcome.notices).toEqual([]);
   });
 
   it('drops a day offset out of range or not whole with the malformed notice, keeping the other fields', () => {
-    const outcome = parseCoherenceFile(fileOf({ a: { dayOffset: -10_000_001, durationDays: 2 }, b: { dayOffset: '-3' } }));
-    expect(outcome.kind).toBe('ok');
-    if (outcome.kind !== 'ok') return;
+    const outcome = parsedOk(fileOf({ a: { dayOffset: -10_000_001, durationDays: 2 }, b: { dayOffset: '-3' } }));
     expect(outcome.file.sceneMeta).toEqual({ a: { durationDays: 2 }, b: {} });
     expect(outcome.notices.map((notice) => notice.code)).toEqual(['dropped-scene-meta', 'dropped-scene-meta']);
   });
 
   it('still drops a negative duration', () => {
-    const outcome = parseCoherenceFile(fileOf({ a: { dayOffset: -3, durationDays: -1 } }));
-    expect(outcome.kind === 'ok' && outcome.file.sceneMeta['a']).toEqual({ dayOffset: -3 });
+    const outcome = parsedOk(fileOf({ a: { dayOffset: -3, durationDays: -1 } }));
+    expect(outcome.file.sceneMeta['a']).toEqual({ dayOffset: -3 });
   });
 
   it('round-trips a story part and a negative day through save and load', () => {
     const file = withMeta({ pro: { dayOffset: -3650, storyPart: 'prologue', timelineMode: 'backstory' }, epi: { storyPart: 'epilogue' } });
     const text = serializeCoherenceFile(file);
-    const outcome = parseCoherenceFile(text);
-    expect(outcome.kind === 'ok' && outcome.file.sceneMeta).toEqual(file.sceneMeta);
-    expect(outcome.kind === 'ok' && outcome.notices).toEqual([]);
+    const outcome = parsedOk(text);
+    expect(outcome.file.sceneMeta).toEqual(file.sceneMeta);
+    expect(outcome.notices).toEqual([]);
     // The part is written after the fields an older build knows, so a file without parts serializes as it always did.
     const pro = JSON.stringify(JSON.parse(text).sceneMeta.pro);
     expect(pro.indexOf('"storyPart"')).toBeGreaterThan(pro.indexOf('"timelineMode"'));
   });
 
   it('reads an unknown part as the main story and names every unknown value once', () => {
-    const outcome = parseCoherenceFile(fileOf({ a: { storyPart: 'coda', dayOffset: 1 }, b: { storyPart: 'coda' }, c: { storyPart: 7 } }));
-    expect(outcome.kind).toBe('ok');
-    if (outcome.kind !== 'ok') return;
+    const outcome = parsedOk(fileOf({ a: { storyPart: 'coda', dayOffset: 1 }, b: { storyPart: 'coda' }, c: { storyPart: 7 } }));
     expect(outcome.file.sceneMeta).toEqual({ a: { dayOffset: 1 }, b: {}, c: {} });
     const notices = outcome.notices.filter((notice) => notice.code === 'unknown-story-part');
     expect(notices).toHaveLength(1);
@@ -90,23 +75,21 @@ describe('the coherence.json codec with negative days and parts (§5.2.2)', () =
   });
 
   it('loads and saves the additive mainStory mark, and reads an interim `main` part as that mark (timeline.md §2.3)', () => {
-    const outcome = parseCoherenceFile(fileOf({ a: { mainStory: true, dayOffset: 1 }, b: { storyPart: 'main' }, c: { mainStory: 'yes' } }));
-    expect(outcome.kind).toBe('ok');
-    if (outcome.kind !== 'ok') return;
+    const outcome = parsedOk(fileOf({ a: { mainStory: true, dayOffset: 1 }, b: { storyPart: 'main' }, c: { mainStory: 'yes' } }));
     expect(outcome.file.sceneMeta).toEqual({ a: { dayOffset: 1, mainStory: true }, b: { mainStory: true }, c: {} });
     expect(outcome.notices.filter((notice) => notice.code === 'unknown-story-part')).toEqual([]);
     expect(outcome.notices.map((notice) => notice.code)).toEqual(['dropped-scene-meta']);
-    const again = parseCoherenceFile(serializeCoherenceFile(outcome.file));
-    expect(again.kind === 'ok' && again.file.sceneMeta).toEqual(outcome.file.sceneMeta);
+    const again = parsedOk(serializeCoherenceFile(outcome.file));
+    expect(again.file.sceneMeta).toEqual(outcome.file.sceneMeta);
   });
 
   it('loads a file written before the change unchanged, and saves it byte for byte', () => {
     const old = withMeta({ s1: { dayOffset: 0, durationDays: 2, timelineMode: 'flashback' }, s2: { dayOffset: 40, after: ['s1'] } });
     const text = serializeCoherenceFile(old);
-    const outcome = parseCoherenceFile(text);
-    expect(outcome.kind === 'ok' && outcome.file.sceneMeta).toEqual(old.sceneMeta);
-    expect(outcome.kind === 'ok' && outcome.notices).toEqual([]);
-    if (outcome.kind === 'ok') expect(serializeCoherenceFile(outcome.file)).toBe(text);
+    const outcome = parsedOk(text);
+    expect(outcome.file.sceneMeta).toEqual(old.sceneMeta);
+    expect(outcome.notices).toEqual([]);
+    expect(serializeCoherenceFile(outcome.file)).toBe(text);
   });
 });
 

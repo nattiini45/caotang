@@ -10,29 +10,27 @@
  * captures one before-image of the nodes and declarations it touched, and the restore writes them back.
  */
 
-import type { CommandDescriptor, ValidationSnapshot } from './command.js';
-import { invalid, limitExceeded, requireDeclaredParams, showValue } from './params.js';
-import { ok, type CommandError, type Result } from './result.js';
+import { defineCommand, invalid, limitExceeded, showValue } from './params.js';
+import { ok } from './result.js';
 import { TIMELINE_LABEL_MAX, parseTimelineOps, projectTimelineBatch, type TimelineApplyParams } from './timeline.js';
 
-export const timelineApply: CommandDescriptor<TimelineApplyParams> = {
+export const timelineApply = defineCommand<TimelineApplyParams>('timeline.apply', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params: unknown, snapshot: ValidationSnapshot): Result<TimelineApplyParams, CommandError> => {
-    const p = requireDeclaredParams('timeline.apply', params);
-    if (!p.ok) return p;
-    const label = p.value['label'];
+  params: ['ops', 'label'],
+  validate: (p, snapshot) => {
+    const label = p['label'];
     if (label !== undefined) {
       if (typeof label !== 'string') return invalid(`params.label must be a string, got ${showValue(label)}`, 'pass label as text, or leave it out', 'label');
       if ([...label].length > TIMELINE_LABEL_MAX) {
         return limitExceeded(`params.label is ${[...label].length} characters, limit ${TIMELINE_LABEL_MAX}`, `shorten label to ${TIMELINE_LABEL_MAX} characters`, 'label');
       }
     }
-    const ops = parseTimelineOps(p.value['ops']);
+    const ops = parseTimelineOps(p['ops']);
     if (!ops.ok) return ops;
     const projection = projectTimelineBatch(snapshot, ops.value);
     if (!projection.ok) return projection;
     return ok({ ops: ops.value, ...(label === undefined ? {} : { label }) });
   },
-};
+});

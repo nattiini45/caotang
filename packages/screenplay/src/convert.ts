@@ -176,29 +176,28 @@ function formsOf(target: LineElementType, words: string, dual: boolean): readonl
 
 const BLOCK_TYPES: ReadonlySet<ScreenplayElementType> = new Set(['character', 'parenthetical', 'dialogue']);
 
+/** Whether the converted line takes a blank line above it: always under text, only under a dialogue block, or never. */
+const BLANK_ABOVE: Readonly<Record<LineElementType, 'always' | 'under-block' | 'never'>> = {
+  scene_heading: 'always',
+  character: 'always',
+  transition: 'always',
+  action: 'under-block',
+  centered: 'under-block',
+  page_break: 'under-block',
+  parenthetical: 'never',
+  dialogue: 'never',
+  note: 'never',
+};
+
 /**
  * Whether a blank line goes above the converted line. A heading, a cue and a transition start a block (fountain.io), so they
  * get one under any text. Action, a centered line and a page break need one only under a dialogue block, which would read
  * them as dialogue. A note is transparent, and a parenthetical and dialogue belong to the block above them.
  */
 function needsBlankAbove(target: LineElementType, above: ScreenplayElementType | null): boolean {
-  if (above === null) return false;
-  switch (target) {
-    case 'scene_heading':
-    case 'character':
-    case 'transition':
-      return true;
-    case 'action':
-    case 'centered':
-    case 'page_break':
-      return BLOCK_TYPES.has(above);
-    case 'parenthetical':
-    case 'dialogue':
-    case 'note':
-      return false;
-    default:
-      return assertNever(target);
-  }
+  const rule = BLANK_ABOVE[target];
+  if (above === null || rule === 'never') return false;
+  return rule === 'always' || BLOCK_TYPES.has(above);
 }
 
 /** A letter the parser reads as words, put where the words go while a form is checked on an empty line. */

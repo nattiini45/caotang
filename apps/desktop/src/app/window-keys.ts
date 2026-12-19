@@ -33,36 +33,23 @@ export function resolveWindowKey(facts: KeyFacts): WindowKeyAction | null {
   if (facts.composing === true || facts.altGraph || facts.meta) return null;
   if (facts.ctrl && !facts.alt && (facts.code === 'Backquote' || facts.key === '`')) return facts.shift ? 'window-previous' : 'window-next';
   if (!facts.ctrl || !facts.alt || facts.shift) return null;
-  switch (chordKey(facts.key, facts.code)) {
-    case '1':
-      return 'preset-side-by-side';
-    case '2':
-      return 'preset-three-columns';
-    case '3':
-      return 'preset-grid';
-    case '4':
-      return 'preset-write-agent';
-    case 'PageDown':
-      return 'tab-next';
-    case 'PageUp':
-      return 'tab-previous';
-    case 'n':
-      return 'tab-detach';
-    case 'ArrowLeft':
-      return 'window-snap-left';
-    case 'ArrowRight':
-      return 'window-snap-right';
-    case 'ArrowUp':
-      return 'window-maximise';
-    case 'ArrowDown':
-      return 'window-restore';
-    case 'm':
-      return 'window-minimise';
-    case 'w':
-      return 'window-close';
-    case ' ':
-      return 'window-menu';
-    default:
-      return null;
-  }
+  return CTRL_ALT_CHORDS.get(chordKey(facts.key, facts.code)) ?? null;
 }
+
+/** The Ctrl+Alt chords, by the key {@link chordKey} reads. */
+const CTRL_ALT_CHORDS = new Map<string, WindowKeyAction>([
+  ['1', 'preset-side-by-side'],
+  ['2', 'preset-three-columns'],
+  ['3', 'preset-grid'],
+  ['4', 'preset-write-agent'],
+  ['PageDown', 'tab-next'],
+  ['PageUp', 'tab-previous'],
+  ['n', 'tab-detach'],
+  ['ArrowLeft', 'window-snap-left'],
+  ['ArrowRight', 'window-snap-right'],
+  ['ArrowUp', 'window-maximise'],
+  ['ArrowDown', 'window-restore'],
+  ['m', 'window-minimise'],
+  ['w', 'window-close'],
+  [' ', 'window-menu'],
+]);

@@ -24,7 +24,9 @@
   font-size: var(--text-lg);
 }
 
-.goal-watch-spend dd {
+.goal-watch-spend dd,
+.goal-independent-review h4,
+.goal-independent-review p {
   margin: 0;
 }
 
@@ -96,11 +98,6 @@
   padding-block: var(--space-3);
   border-block: 1px solid var(--line-strong);
   overflow-wrap: anywhere;
-}
-
-.goal-independent-review h4,
-.goal-independent-review p {
-  margin: 0;
 }
 
 .goal-independent-review h4 {

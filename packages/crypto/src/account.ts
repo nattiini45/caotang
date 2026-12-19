@@ -114,21 +114,34 @@ export interface SetupAccountResult {
   readonly recoveryKey: string;
 }
 
-/** Creates the account's master key, wraps it under the passphrase KEK and returns the printable recovery key. */
-export async function setupAccountKeys(options: SetupAccountOptions): Promise<SetupAccountResult> {
-  const kdf = options.resolveKdf(options.descriptor);
+/**
+ * A format-2 record: a fresh salt, the passphrase's KEK under `descriptor`, and the master key wrapped under it with its
+ * verifier. `master` is asked for after the KEK is derived, so a new key draws its randomness after the salt.
+ */
+async function wrapRecord(
+  options: { readonly passphrase: string; readonly accountId: string; readonly resolveKdf: ResolveKdf; readonly random?: RandomBytes },
+  descriptor: KdfDescriptor,
+  masterOf: () => SecretKey,
+): Promise<{ record: AccountKeyRecord; master: SecretKey }> {
+  const kdf = options.resolveKdf(descriptor);
   const salt = generateSalt(options.random);
   const kek = await deriveKek(kdf, options.passphrase, salt);
-  const master = generateMasterKey(options.random);
+  const master = masterOf();
   const wrapped = await wrapMasterKey(kek, master, options.accountId, options.random);
   const record: AccountKeyRecord = {
     format: ACCOUNT_RECORD_FORMAT,
     accountId: options.accountId,
-    kdf: options.descriptor,
+    kdf: descriptor,
     salt: encodeBase64(salt),
     wrappedMaster: encodeBase64(wrapped),
     verifier: encodeBase64(await accountVerifier(master, options.accountId)),
   };
+  return { record, master };
+}
+
+/** Creates the account's master key, wraps it under the passphrase KEK and returns the printable recovery key. */
+export async function setupAccountKeys(options: SetupAccountOptions): Promise<SetupAccountResult> {
+  const { record, master } = await wrapRecord(options, options.descriptor, () => generateMasterKey(options.random));
   return { record, master, recoveryKey: await encodeRecoveryKey(master) };
 }
 
@@ -189,22 +202,7 @@ export async function changeAccountPassphrase(options: ChangePassphraseOptions):
     throw new CryptoError('invalid-argument', 'a rotation of this account is waiting to be finished; finish it before changing the passphrase');
   }
   const master = await unlockAccountKeys({ passphrase: options.oldPassphrase, accountId: options.accountId, record: options.record, resolveKdf: options.resolveKdf });
-  const descriptor = options.newDescriptor ?? options.record.kdf;
-  const kdf = options.resolveKdf(descriptor);
-  const salt = generateSalt(options.random);
-  const kek = await deriveKek(kdf, options.newPassphrase, salt);
-  const wrapped = await wrapMasterKey(kek, master, options.accountId, options.random);
-  return {
-    record: {
-      format: ACCOUNT_RECORD_FORMAT,
-      accountId: options.accountId,
-      kdf: descriptor,
-      salt: encodeBase64(salt),
-      wrappedMaster: encodeBase64(wrapped),
-      verifier: encodeBase64(await accountVerifier(master, options.accountId)),
-    },
-    master,
-  };
+  return wrapRecord({ ...options, passphrase: options.newPassphrase }, options.newDescriptor ?? options.record.kdf, () => master);
 }
 
 /**
@@ -271,20 +269,11 @@ export async function beginAccountRotation(options: RotateAccountOptions): Promi
     throw new CryptoError('invalid-argument', 'a rotation of this account is waiting to be finished; finish it before starting another');
   }
   const retired = await unlockAccountKeys({ passphrase: options.passphrase, accountId: options.accountId, record: options.record, resolveKdf: options.resolveKdf });
-  const descriptor = options.newDescriptor ?? options.record.kdf;
-  const kdf = options.resolveKdf(descriptor);
-  const salt = generateSalt(options.random);
-  const kek = await deriveKek(kdf, options.passphrase, salt);
-  const master = generateMasterKey(options.random);
-  const wrapped = await wrapMasterKey(kek, master, options.accountId, options.random);
+  const { record, master } = await wrapRecord(options, options.newDescriptor ?? options.record.kdf, () => generateMasterKey(options.random));
   return {
     record: {
+      ...record,
       format: ACCOUNT_RECORD_FORMAT_ROTATING,
-      accountId: options.accountId,
-      kdf: descriptor,
-      salt: encodeBase64(salt),
-      wrappedMaster: encodeBase64(wrapped),
-      verifier: encodeBase64(await accountVerifier(master, options.accountId)),
       retired: encodeBase64(await aeadSeal(master.export(), associatedData(ROTATE_RETIRED, options.accountId), retired.export(), options.random)),
     },
     master,

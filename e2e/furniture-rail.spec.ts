@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { binderRow, createProject } from './support.js';
+import { binderRow, createProject, newScene } from './support.js';
 
 /**
  * The rail's keyboard and focus behaviour (ui-modules §0.4): the rail tabs and the centre's radio group answer the arrow keys,
@@ -49,10 +49,7 @@ test('the centre view radio group moves with the arrow keys, and the view it sel
 test('a menu gives focus back to the control that opened it when it closes', async ({ page }) => {
   await createProject(page, 'Menu Focus');
   // A document goes inside a chapter, so the chapter is made first and New document puts the scene in it.
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Lamp');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'The Lamp');
   await expect(binderRow(page, 'The Lamp')).toBeVisible();
 
   const chip = binderRow(page, 'The Lamp').getByRole('button', { name: /^Status of The Lamp/ });

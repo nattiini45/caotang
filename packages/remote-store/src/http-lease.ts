@@ -10,8 +10,7 @@
  * (`X-Caotang-Account`), which the server checks as a precondition beside the cookie: a browser whose cookie moved to
  * another account gets a refusal to read again rather than another project's lease.
  */
-import { RemoteSessionError } from './http-project-records.js';
-import { RemoteUnavailableError } from './blob-store.js';
+import { attemptsOf, checkAccountId, checkDevice, checkOrigin, checkProjectId, refuseSession, withRetries } from './http-client.js';
 
 export interface LeaseState {
   /** Whether this device holds the lease now. A refusal to take it is an answer, not an error. */
@@ -58,53 +57,28 @@ export interface HttpLeaseOptions {
   readonly attempts?: number;
 }
 
-const DEVICE = /^[A-Za-z0-9_-]{1,64}$/;
-
 export function createHttpLease(options: HttpLeaseOptions): ProjectLease {
-  let origin: URL;
-  try {
-    origin = new URL(options.origin);
-  } catch {
-    throw new RangeError('Use the server’s HTTPS origin without a path.');
-  }
-  if (origin.protocol !== 'https:' || origin.origin !== options.origin) throw new RangeError('Use the server’s HTTPS origin without a path.');
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(options.projectId)) throw new RangeError('Use a project id of at most 64 letters, digits, - and _.');
-  if (options.accountId === '') throw new RangeError('Use the account id this browser is signed in as.');
-  if (!DEVICE.test(options.device)) throw new RangeError('Use a device label of at most 64 letters, digits, - and _.');
-  const attempts = options.attempts ?? 3;
-  if (!Number.isSafeInteger(attempts) || attempts < 1) throw new RangeError('Use at least one attempt.');
+  checkOrigin(options.origin);
+  checkProjectId(options.projectId);
+  checkAccountId(options.accountId);
+  checkDevice(options.device);
+  const attempts = attemptsOf(options.attempts);
   const call = options.fetch ?? fetch;
   const url = `${options.origin}/v1/projects/${options.projectId}/lease`;
   const headers = { 'X-Caotang-Account': options.accountId, 'X-Caotang-Device': options.device };
 
-  async function request(method: string, extra: Record<string, string> = {}): Promise<Response> {
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
-      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 200 * attempt));
-      let response: Response;
-      try {
-        response = await call(url, { method, credentials: 'include', cache: 'no-store', headers: { ...headers, ...extra } });
-      } catch {
-        continue;
-      }
-      if (response.status === 503) {
-        await response.body?.cancel();
-        continue;
-      }
-      return response;
-    }
-    throw new RemoteUnavailableError();
-  }
+  const request = (method: string, extra: Record<string, string> = {}): Promise<Response> =>
+    withRetries(attempts, () => call(url, { method, credentials: 'include', cache: 'no-store', headers: { ...headers, ...extra } }));
 
   return {
     take: async (takeOptions): Promise<LeaseState> => {
       const extra: Record<string, string> = {};
-      if (takeOptions?.takeover === true) extra['X-Caotang-Takeover'] = '1';
-      if (takeOptions?.takeover === 'idle') extra['X-Caotang-Takeover'] = 'idle';
+      if (takeOptions?.takeover) extra['X-Caotang-Takeover'] = takeOptions.takeover === true ? '1' : 'idle';
       if (takeOptions?.active !== undefined && Number.isFinite(takeOptions.active)) {
         extra['X-Caotang-Active'] = String(Math.min(Math.max(0, Math.round(takeOptions.active)), 86_400_000));
       }
       const response = await request('POST', extra);
-      if (response.status === 401 || response.status === 412) throw new RemoteSessionError(response.status);
+      refuseSession(response);
       if (response.status === 400 && takeOptions?.takeover === 'idle') {
         await response.body?.cancel();
         throw new LeaseModeUnsupported();
@@ -122,12 +96,9 @@ export function createHttpLease(options: HttpLeaseOptions): ProjectLease {
     },
     release: async (): Promise<void> => {
       const response = await request('DELETE');
-      if (response.status === 401 || response.status === 412) throw new RemoteSessionError(response.status);
-      if (response.status === 204 || response.status === 409) {
-        await response.body?.cancel();
-        return;
-      }
+      refuseSession(response);
       await response.body?.cancel();
+      if (response.status === 204 || response.status === 409) return;
       throw new Error(`the server refused to release the project lease (HTTP ${response.status})`);
     },
   };

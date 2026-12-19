@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import type { PendingCard, PlanCardView, TurnReport } from '@caotang/harness';
+import type { Decision, PendingCard, PlanCardView, TurnReport } from '@caotang/harness';
 
-import { allowsAutoWrites, askBackFor, decisionFor, explainDecision, withAskBack, withoutAutoWrites } from '../src/approval.js';
+import { allowsAutoWrites, askBackFor, explainDecision, withAskBack, withoutAutoWrites, type NamedPolicy } from '../src/approval.js';
 
 const card = (over: Partial<PlanCardView> = {}): PendingCard => ({
   kind: 'confirm',
@@ -21,6 +21,9 @@ const card = (over: Partial<PlanCardView> = {}): PendingCard => ({
     ...over,
   },
 });
+
+/** The decision a built-in policy gives a card. */
+const decisionFor = (policy: NamedPolicy, pending: PendingCard): Decision => explainDecision(policy, pending).decision;
 
 describe('the built-in policies', () => {
   it('read-only and auto cancel every card', () => {

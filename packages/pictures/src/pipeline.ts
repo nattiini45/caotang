@@ -20,11 +20,11 @@
  */
 
 import { isLargePhoto, pixelSize, type PixelSize } from './dimensions.js';
-import { stripPrivateMetadata, type StrippedPart } from './exif.js';
+import { MalformedMetadata, stripPrivateMetadata, type StrippedPart } from './exif.js';
 import { IMAGE_FORMATS, isHeif, isSvg, sniffImage, unsupportedFormatName, type ImageFormat } from './files.js';
 import { sha256Hex } from './hash.js';
-import { LARGE_PHOTO_BYTES, PICTURE_MAX_BYTES, PICTURE_MAX_PIXELS, WORKING_COPY_EDGE } from './limits.js';
-import type { AssetWorkingCopy as WorkingCopyOf } from './model.js';
+import { LARGE_PHOTO_BYTES, PICTURE_MAX_BYTES, PICTURE_MAX_PIXELS, WORKING_COPY_EDGE, megabytes } from './limits.js';
+import type { AssetWorkingCopy as WorkingCopyOf, PictureExtension, PictureMime } from './model.js';
 
 /** What the host can decode. Every method is optional; an absent one is a browser that cannot. */
 export interface PictureDecoder {
@@ -43,8 +43,8 @@ export type LargePhotoChoice = 'keep' | 'working-copies';
 export interface PreparedPicture {
   readonly bytes: Uint8Array;
   readonly format: ImageFormat;
-  readonly extension: 'png' | 'jpg' | 'webp';
-  readonly mime: 'image/png' | 'image/jpeg' | 'image/webp';
+  readonly extension: PictureExtension;
+  readonly mime: PictureMime;
   readonly sha256: string;
   readonly size: PixelSize | undefined;
   /** What the metadata strip took out; empty when there was nothing to take. */
@@ -55,7 +55,7 @@ export interface PreparedPicture {
   readonly convertedFromHeic?: true;
 }
 
-export type PictureRefusalCode = 'empty' | 'format' | 'svg' | 'heic' | 'too-large' | 'too-many-pixels';
+export type PictureRefusalCode = 'empty' | 'format' | 'svg' | 'heic' | 'too-large' | 'too-many-pixels' | 'malformed-metadata';
 
 export interface PictureRefusal {
   readonly code: PictureRefusalCode;
@@ -64,10 +64,6 @@ export interface PictureRefusal {
 }
 
 export type PrepareResult = { readonly ok: true; readonly picture: PreparedPicture } | { readonly ok: false; readonly refusal: PictureRefusal };
-
-function megabytes(bytes: number): string {
-  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
-}
 
 function megapixels(size: PixelSize): string {
   return `${Math.round((size.width * size.height) / 100_000) / 10} megapixels`;
@@ -88,7 +84,7 @@ export async function preparePicture(
   const what = options.what ?? 'the image';
   if (input.length === 0) return refuse('empty', `${what} is empty`, 'choose a PNG, JPEG or WebP image');
   if (input.length > PICTURE_MAX_BYTES) {
-    return refuse('too-large', `${what} is ${megabytes(input.length)}, and a picture may be at most ${PICTURE_MAX_BYTES / (1024 * 1024)} MB`, 'use a smaller image of the same picture');
+    return refuse('too-large', `${what} is ${megabytes(input.length)}, and a picture may be at most ${megabytes(PICTURE_MAX_BYTES)}`, 'use a smaller image of the same picture');
   }
 
   // 1–2. Sniff, and convert HEIC where the host can.
@@ -139,7 +135,13 @@ export async function preparePicture(
   }
 
   // 4. The metadata strip, lossless.
-  const strip = stripPrivateMetadata(bytes, format);
+  let strip: ReturnType<typeof stripPrivateMetadata>;
+  try {
+    strip = stripPrivateMetadata(bytes, format);
+  } catch (error) {
+    if (!(error instanceof MalformedMetadata)) throw error;
+    return refuse('malformed-metadata', `${what} is a WebP whose ${error.message}`, 'export the picture again from the program that made it');
+  }
   bytes = strip.bytes;
 
   // 5. The hash of the bytes as stored.

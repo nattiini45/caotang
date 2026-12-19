@@ -69,6 +69,42 @@ const GUESS_SAMPLE_BYTES = 4096;
 /** The five values cp1252 leaves undefined — their presence rules the encoding out. */
 const UNDEFINED_CP1252 = new Set([0x81, 0x8d, 0x8f, 0x90, 0x9d]);
 
+/** The UTF-16 a byte-order mark names. */
+function utf16Bom(bytes: Uint8Array): 'utf-16le' | 'utf-16be' | undefined {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return 'utf-16le';
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return 'utf-16be';
+  return undefined;
+}
+
+/**
+ * UTF-16 without a BOM: NUL bytes concentrated on one byte parity (`48 00` per ASCII character little-endian, `00 48`
+ * big-endian); NULs on both parities are binary. Sixteen pairs is the least evidence the test runs on.
+ */
+function utf16Parity(sample: Uint8Array): 'utf-16le' | 'utf-16be' | undefined {
+  // Sixteen pairs is the smallest sample the parity test runs on: a handful of
+  // bytes is not enough evidence to call a file UTF-16 on NUL placement alone.
+  if (sample.length < 32) return undefined;
+  const pairs = Math.floor(sample.length / 2);
+  let evenNul = 0;
+  let oddNul = 0;
+  for (let i = 0; i < pairs; i += 1) {
+    if (sample[i * 2] === 0x00) evenNul += 1;
+    if (sample[i * 2 + 1] === 0x00) oddNul += 1;
+  }
+  if (oddNul / pairs > 0.4 && evenNul / pairs < 0.05) return 'utf-16le';
+  if (evenNul / pairs > 0.4 && oddNul / pairs < 0.05) return 'utf-16be';
+  return undefined;
+}
+
+/** The bytes as UTF-8 text (a leading BOM dropped), or `undefined` when they are not valid UTF-8. */
+export function strictUtf8(bytes: Uint8Array): string | undefined {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * A deterministic best guess at what a non-UTF-8 file's bytes are.
  *
@@ -92,26 +128,9 @@ const UNDEFINED_CP1252 = new Set([0x81, 0x8d, 0x8f, 0x90, 0x9d]);
  * one-megabyte file costs the same as a one-kilobyte one.
  */
 export function guessEncoding(bytes: Uint8Array): EncodingGuess {
-  if (bytes.length >= 2) {
-    if (bytes[0] === 0xff && bytes[1] === 0xfe) return 'utf-16le';
-    if (bytes[0] === 0xfe && bytes[1] === 0xff) return 'utf-16be';
-  }
-
   const sample = bytes.length > GUESS_SAMPLE_BYTES ? bytes.subarray(0, GUESS_SAMPLE_BYTES) : bytes;
-
-  // Sixteen pairs is the smallest sample the parity test runs on: a handful of
-  // bytes is not enough evidence to call a file UTF-16 on NUL placement alone.
-  if (sample.length >= 32) {
-    const pairs = Math.floor(sample.length / 2);
-    let evenNul = 0;
-    let oddNul = 0;
-    for (let i = 0; i < pairs; i += 1) {
-      if (sample[i * 2] === 0x00) evenNul += 1;
-      if (sample[i * 2 + 1] === 0x00) oddNul += 1;
-    }
-    if (oddNul / pairs > 0.4 && evenNul / pairs < 0.05) return 'utf-16le';
-    if (evenNul / pairs > 0.4 && oddNul / pairs < 0.05) return 'utf-16be';
-  }
+  const utf16 = utf16Bom(bytes) ?? utf16Parity(sample);
+  if (utf16 !== undefined) return utf16;
 
   let high = 0;
   let notText = 0;
@@ -143,19 +162,10 @@ export function decodeForPreview(bytes: Uint8Array): DecodedPreview {
   if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
     return { encoding: 'utf-8', text: new TextDecoder('utf-8').decode(bytes) };
   }
-  if (bytes.length >= 2) {
-    if (bytes[0] === 0xff && bytes[1] === 0xfe) {
-      return { encoding: 'utf-16le', text: new TextDecoder('utf-16le').decode(bytes) };
-    }
-    if (bytes[0] === 0xfe && bytes[1] === 0xff) {
-      return { encoding: 'utf-16be', text: new TextDecoder('utf-16be').decode(bytes) };
-    }
-  }
-  try {
-    return { encoding: 'utf-8', text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) };
-  } catch {
-    // Not UTF-8 — fall through to the guess.
-  }
+  const bom = utf16Bom(bytes);
+  if (bom !== undefined) return { encoding: bom, text: new TextDecoder(bom).decode(bytes) };
+  const utf8 = strictUtf8(bytes);
+  if (utf8 !== undefined) return { encoding: 'utf-8', text: utf8 };
   const guess = guessEncoding(bytes);
   if (guess === 'utf-16le' || guess === 'utf-16be') {
     return { encoding: guess, text: new TextDecoder(guess).decode(bytes) };
@@ -172,6 +182,17 @@ function decodeIn(bytes: Uint8Array, encoding: DecodableEncoding, fatal: boolean
   return new TextDecoder(encoding, { fatal }).decode(bytes);
 }
 
+const ENCODING_NAMES: Record<Exclude<DecodableEncoding, 'utf-8'>, string> = {
+  'utf-16le': 'UTF-16, little-endian',
+  'utf-16be': 'UTF-16, big-endian',
+  'windows-1252': 'Windows-1252',
+  'iso-8859-15': 'ISO-8859-15',
+  gb18030: 'GB18030',
+  big5: 'Big5',
+  shift_jis: 'Shift JIS',
+  'euc-kr': 'EUC-KR',
+};
+
 /**
  * The name a guess is reported under in a load notice, e.g. "its bytes look
  * like Windows-1252". `'unknown'` has no name; callers phrase that case
@@ -179,24 +200,7 @@ function decodeIn(bytes: Uint8Array, encoding: DecodableEncoding, fatal: boolean
  * decoded as.
  */
 export function encodingName(encoding: Exclude<DecodableEncoding, 'utf-8'>): string {
-  switch (encoding) {
-    case 'utf-16le':
-      return 'UTF-16, little-endian';
-    case 'utf-16be':
-      return 'UTF-16, big-endian';
-    case 'windows-1252':
-      return 'Windows-1252';
-    case 'iso-8859-15':
-      return 'ISO-8859-15';
-    case 'gb18030':
-      return 'GB18030';
-    case 'big5':
-      return 'Big5';
-    case 'shift_jis':
-      return 'Shift JIS';
-    case 'euc-kr':
-      return 'EUC-KR';
-  }
+  return ENCODING_NAMES[encoding];
 }
 
 /**
@@ -305,36 +309,15 @@ function scoredCandidates(bytes: Uint8Array): ScoredEncodingCandidate[] {
  */
 export function detectEncoding(bytes: Uint8Array): EncodingDetection {
   if (bytes.length === 0) return { best: 'utf-8', certain: true, candidates: [] };
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
-    return { best: 'utf-16le', certain: true, candidates: [{ encoding: 'utf-16le', score: 1 }] };
-  }
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
-    return { best: 'utf-16be', certain: true, candidates: [{ encoding: 'utf-16be', score: 1 }] };
-  }
-
-  const sample = bytes.subarray(0, GUESS_SAMPLE_BYTES);
-  if (decodesCleanlyAsUtf8(bytes)) return { best: 'utf-8', certain: true, candidates: [] };
-
-  // The same parity test guessEncoding runs: NULs concentrated on one byte parity are UTF-16
-  // without a BOM. Sixteen pairs is the smallest sample that test runs on.
-  if (sample.length >= 32) {
-    const pairs = Math.floor(sample.length / 2);
-    let evenNul = 0;
-    let oddNul = 0;
-    for (let i = 0; i < pairs; i += 1) {
-      if (sample[i * 2] === 0x00) evenNul += 1;
-      if (sample[i * 2 + 1] === 0x00) oddNul += 1;
-    }
-    const scored = scoredCandidates(bytes);
-    if (oddNul / pairs > 0.4 && evenNul / pairs < 0.05) {
-      return { best: 'utf-16le', certain: false, candidates: [{ encoding: 'utf-16le', score: 0.95 }, ...scored] };
-    }
-    if (evenNul / pairs > 0.4 && oddNul / pairs < 0.05) {
-      return { best: 'utf-16be', certain: false, candidates: [{ encoding: 'utf-16be', score: 0.95 }, ...scored] };
-    }
-  }
+  const bom = utf16Bom(bytes);
+  if (bom !== undefined) return { best: bom, certain: true, candidates: [{ encoding: bom, score: 1 }] };
+  if (strictUtf8(bytes) !== undefined) return { best: 'utf-8', certain: true, candidates: [] };
 
   const scored = scoredCandidates(bytes);
+  const parity = utf16Parity(bytes.subarray(0, GUESS_SAMPLE_BYTES));
+  if (parity !== undefined) {
+    return { best: parity, certain: false, candidates: [{ encoding: parity, score: 0.95 }, ...scored] };
+  }
   const best = scored[0];
   return {
     best: best !== undefined && best.score >= BEST_SCORE_FLOOR ? best.encoding : 'unknown',
@@ -359,14 +342,4 @@ export function decodeAs(bytes: Uint8Array, encoding: DecodableEncoding): Decode
  */
 export function decodeStrict(bytes: Uint8Array, encoding: DecodableEncoding): string {
   return decodeIn(bytes, encoding, true);
-}
-
-/** Whether the bytes are already valid UTF-8 — the check {@link decodeForPreview} runs before guessing. */
-function decodesCleanlyAsUtf8(bytes: Uint8Array): boolean {
-  try {
-    new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    return true;
-  } catch {
-    return false;
-  }
 }

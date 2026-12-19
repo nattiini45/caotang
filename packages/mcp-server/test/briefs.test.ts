@@ -25,17 +25,21 @@ import {
   STORM,
   STORM_BODY,
   acceptConfirm,
+  callTool,
   cancelConfirm,
   coherenceOnDisk,
   connectClient,
+  dataOf,
   declineConfirm,
   folderBytes,
+  refusalText,
   removeDir,
   resultJson,
   seedWriting,
-  startFixture,
   startOver,
   tempDir,
+  withClient,
+  withServer,
   type Answer,
   type Fixture,
 } from './support.js';
@@ -47,17 +51,6 @@ const RULE = 'No semicolons in dialogue.';
 const SECRET = 'n_SECRET0001';
 const SECRET_BODY = 'The keeper buried the ledger under the third stone.';
 
-/** The data of a successful result. */
-function dataOf(result: { content: readonly unknown[]; isError?: boolean | undefined }): Record<string, unknown> {
-  expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
-  return resultJson(result)['data'] as Record<string, unknown>;
-}
-
-/** The refusal's text, for a result with `isError` set. */
-function refusalText(result: { content: readonly unknown[]; isError?: boolean | undefined }): string {
-  expect(result.isError).toBe(true);
-  return JSON.stringify(resultJson(result));
-}
 
 interface Brief {
   readonly briefId: string;
@@ -151,7 +144,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     expect(folderBytes(readOnly.root)).toEqual(before);
     // Apply is not listed here, so a call to it is not found.
     // A read-only server holds the guard in front of the tool: the write is refused as a write, and nothing is written.
-    const stray = await roClient.callTool({ name: 'scene.apply', arguments: { doc: LANDING, text: 'x', mode: 'continue', briefId: brief.briefId } });
+    const stray = await callTool(roClient, 'scene.apply', { doc: LANDING, text: 'x', mode: 'continue', briefId: brief.briefId });
     expect(refusalText(stray)).toContain('this server is read-only');
     expect(getBody(readOnly.session.state, LANDING)).toBe(LANDING_BODY);
   });
@@ -159,7 +152,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
   it('writes a continuation once the host confirms it: the question names the title and the word change and carries no prose', async () => {
     const brief = dataOf(await rwClient.callTool({ name: 'scene.brief', arguments: { doc: LANDING, instruction: 'Elena steps ashore.', mode: 'continue' } })) as unknown as Brief;
     const prose = 'Elena stepped onto the wet stones, and the island looked back.';
-    const done = await rwClient.callTool({ name: 'scene.apply', arguments: { ...brief.applyWith, text: prose } });
+    const done = await callTool(rwClient, 'scene.apply', { ...brief.applyWith, text: prose });
     const data = dataOf(done);
     expect(asked).toHaveLength(1);
     expect(asked[0]).toContain('continue "The Landing" (+11 words)');
@@ -200,7 +193,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     const before = folderBytes(writable.root);
     for (const refuse of [declineConfirm, cancelConfirm]) {
       answer = refuse;
-      const result = await rwClient.callTool({ name: 'scene.apply', arguments: { ...brief.applyWith, text: 'Never written.' } });
+      const result = await callTool(rwClient, 'scene.apply', { ...brief.applyWith, text: 'Never written.' });
       expect(JSON.stringify(result.content)).toMatch(/declined|cancelled/);
       expect(folderBytes(writable.root)).toEqual(before);
     }
@@ -212,14 +205,14 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
 
   it('refuses a handle it does not hold, or whose document changed, before the host is asked, and writes nothing', async () => {
     const before = folderBytes(writable.root);
-    const unknown = await rwClient.callTool({ name: 'scene.apply', arguments: { doc: STORM, text: 'x', mode: 'continue', briefId: 'b_0000000000' } });
+    const unknown = await callTool(rwClient, 'scene.apply', { doc: STORM, text: 'x', mode: 'continue', briefId: 'b_0000000000' });
     expect(refusalText(unknown)).toContain('is not one this server holds');
     expect(refusalText(unknown)).toContain('scene.brief');
 
     const brief = dataOf(await rwClient.callTool({ name: 'scene.brief', arguments: { doc: STORM, instruction: 'More rain.', mode: 'continue' } })) as unknown as Brief;
     dataOf(await rwClient.callTool({ name: 'scene.apply', arguments: { ...brief.applyWith, text: 'First.' } }));
     asked.length = 0;
-    const stale = await rwClient.callTool({ name: 'scene.apply', arguments: { ...brief.applyWith, text: 'Second.' } });
+    const stale = await callTool(rwClient, 'scene.apply', { ...brief.applyWith, text: 'Second.' });
     const text = refusalText(stale);
     expect(text).toContain('\\"The Storm\\" has changed since the brief');
     expect(text).not.toContain(STORM);
@@ -230,7 +223,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
 
 
   it('writes a synopsis batch over a real MCP client, confirms once, and refuses malformed replies before asking', async () => {
-    const result = await rwClient.callTool({ name: 'synopsis.brief', arguments: { docs: [LANDING, STORM], max_words: 20 } });
+    const result = await callTool(rwClient, 'synopsis.brief', { docs: [LANDING, STORM], max_words: 20 });
     const brief = dataOf(result) as unknown as Brief & { readonly calls: readonly { readonly doc: { readonly id: string }; readonly messages: readonly { readonly content: string }[] }[] };
     expect(brief.applyTool).toBe('synopsis.apply');
     expect(brief.calls).toHaveLength(2);
@@ -241,10 +234,10 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
       { docId: STORM, synopsis: 'The lamp fails in rain.' },
     ] });
     asked.length = 0;
-    const malformed = await rwClient.callTool({ name: 'synopsis.apply', arguments: { ...brief.applyWith, reply: 'not json' } });
+    const malformed = await callTool(rwClient, 'synopsis.apply', { ...brief.applyWith, reply: 'not json' });
     expect(refusalText(malformed)).toContain('not valid JSON');
     expect(asked).toEqual([]);
-    const short = await rwClient.callTool({ name: 'synopsis.apply', arguments: { ...brief.applyWith, reply: JSON.stringify({ items: [{ docId: LANDING, synopsis: 'Only one.' }] }) } });
+    const short = await callTool(rwClient, 'synopsis.apply', { ...brief.applyWith, reply: JSON.stringify({ items: [{ docId: LANDING, synopsis: 'Only one.' }] }) });
     expect(refusalText(short)).toContain('no synopsis was drafted for');
     expect(refusalText(short)).toContain('The Storm');
     expect(asked).toEqual([]);
@@ -268,9 +261,9 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
       { shotSize: 'CU', action: 'Elena asks about the light.', durationSec: 3, dialogueQuotes: [] },
     ] });
     asked.length = 0;
-    const notJson = await rwClient.callTool({ name: 'shots.apply', arguments: { ...brief.applyWith, reply: 'Here are the shots.' } });
+    const notJson = await callTool(rwClient, 'shots.apply', { ...brief.applyWith, reply: 'Here are the shots.' });
     expect(refusalText(notJson)).toContain('not JSON');
-    const noShots = await rwClient.callTool({ name: 'shots.apply', arguments: { ...brief.applyWith, reply: '{"shots":[]}' } });
+    const noShots = await callTool(rwClient, 'shots.apply', { ...brief.applyWith, reply: '{"shots":[]}' });
     expect(refusalText(noShots)).toContain('no shots were proposed');
     expect(asked).toEqual([]);
 
@@ -281,7 +274,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     const folder = writable.session.state.manifest.tree.find((node) => node.type === 'folder' && node.title === 'Harbour — Shots');
     expect(folder).toBeDefined();
     expect(writable.session.state.manifest.tree.filter((node) => node.parentId === folder?.id)).toHaveLength(2);
-    const second = await rwClient.callTool({ name: 'shots.apply', arguments: { ...brief.applyWith, reply } });
+    const second = await callTool(rwClient, 'shots.apply', { ...brief.applyWith, reply });
     expect(refusalText(second)).toContain('already has its shots folder');
     expect(asked).toHaveLength(1);
     expect(writable.session.state.manifest.tree.filter((node) => node.type === 'folder' && node.title === 'Harbour — Shots')).toHaveLength(1);
@@ -303,7 +296,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     expect(brief.outputSchema).toMatchObject({ type: 'object', additionalProperties: false });
     const reply = JSON.stringify({ subject: 'Elena', action: 'waits at the harbour', context: 'night', style: 'quiet realism' });
     asked.length = 0;
-    const malformed = await rwClient.callTool({ name: 'prompt.apply', arguments: { ...brief.applyWith, reply: 'not json' } });
+    const malformed = await callTool(rwClient, 'prompt.apply', { ...brief.applyWith, reply: 'not json' });
     expect(refusalText(malformed)).toContain('prompt.draft reply is not usable');
     expect(asked).toEqual([]);
     dataOf(await rwClient.callTool({ name: 'prompt.apply', arguments: { ...brief.applyWith, reply } }));
@@ -322,11 +315,11 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     expect(variantBrief.outputSchema).toMatchObject({ required: ['alternatives'] });
     const variantReply = JSON.stringify({ alternatives: ['hard noon light', 'soft dawn light', 'blue night light'] });
     asked.length = 0;
-    const malformedVariant = await rwClient.callTool({ name: 'prompt.apply', arguments: { ...variantBrief.applyWith, reply: 'not json', pick: 'x' } });
+    const malformedVariant = await callTool(rwClient, 'prompt.apply', { ...variantBrief.applyWith, reply: 'not json', pick: 'x' });
     expect(refusalText(malformedVariant)).toContain('prompt.variant reply is not usable');
-    const missingPick = await rwClient.callTool({ name: 'prompt.apply', arguments: { ...variantBrief.applyWith, reply: variantReply } });
+    const missingPick = await callTool(rwClient, 'prompt.apply', { ...variantBrief.applyWith, reply: variantReply });
     expect(refusalText(missingPick)).toContain('needs pick');
-    const wrongPick = await rwClient.callTool({ name: 'prompt.apply', arguments: { ...variantBrief.applyWith, reply: variantReply, pick: 'candlelight' } });
+    const wrongPick = await callTool(rwClient, 'prompt.apply', { ...variantBrief.applyWith, reply: variantReply, pick: 'candlelight' });
     expect(refusalText(wrongPick)).toContain('not one of the three alternatives');
     expect(asked).toEqual([]);
     dataOf(await rwClient.callTool({ name: 'prompt.apply', arguments: { ...variantBrief.applyWith, reply: variantReply, pick: 'soft dawn light' } }));
@@ -347,7 +340,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     expect(brief.outputSchema).toMatchObject({ title: 'Continuity findings' });
     expect(brief.messages.map((message) => message.content).join('\n')).toContain(LANDING_BODY);
     asked.length = 0;
-    const malformed = await rwClient.callTool({ name: 'continuity.apply', arguments: { ...brief.applyWith, reply: 'not json' } });
+    const malformed = await callTool(rwClient, 'continuity.apply', { ...brief.applyWith, reply: 'not json' });
     expect(refusalText(malformed)).toContain('not valid JSON');
     expect(folderBytes(writable.root)).toEqual(before);
     const reply = JSON.stringify({ findings: [{ aspect: 'timeline', severity: 'major', docs: ['The Landing'], quote: 'The ferry was late', note: 'The next chapter says it was early.' }] });
@@ -404,7 +397,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
       expect(folderBytes(root)).toEqual(before);
       expect(asked).toEqual([]);
 
-      const malformed = await client.callTool({ name: 'coherence.apply', arguments: { ...extracted.applyWith, extraction, verification: ['not json'] } });
+      const malformed = await callTool(client, 'coherence.apply', { ...extracted.applyWith, extraction, verification: ['not json'] });
       expect(refusalText(malformed)).toContain('the reply is not JSON');
       expect(folderBytes(root)).toEqual(before);
       expect(asked).toEqual([]);
@@ -421,7 +414,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
           factGroup: { entity: 'Elena', attribute: 'arrival' },
         }],
       });
-      const direct = await client.callTool({ name: 'coherence.apply', arguments: { ...brief.applyWith, extraction, verification: [verification] } });
+      const direct = await callTool(client, 'coherence.apply', { ...brief.applyWith, extraction, verification: [verification] });
       expect(refusalText(direct)).toContain('has not formed verification prompts');
       const done = dataOf(await client.callTool({ name: 'coherence.apply', arguments: { ...extracted.applyWith, extraction, verification: [verification] } }));
       expect(done).toMatchObject({ phase: 'complete', status: 'complete', findingsUpserted: 1 });
@@ -444,20 +437,20 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
   });
 
   it('refuses what scene.draft would refuse, with the in-app words, in a brief and in an apply', async () => {
-    const refused = await rwClient.callTool({ name: 'scene.brief', arguments: { doc: LANDING, instruction: 'Again.' } });
+    const refused = await callTool(rwClient, 'scene.brief', { doc: LANDING, instruction: 'Again.' });
     expect(refusalText(refused)).toContain('mode draft needs an empty document');
     const brief = dataOf(await rwClient.callTool({ name: 'scene.brief', arguments: { doc: BLANK_TWO, instruction: 'Again.' } })) as unknown as Brief;
     const filled = dataOf(await rwClient.callTool({ name: 'scene.brief', arguments: { doc: BLANK_TWO, instruction: 'x', mode: 'continue' } })) as unknown as Brief;
     dataOf(await rwClient.callTool({ name: 'scene.apply', arguments: { ...filled.applyWith, text: 'Now it has text.' } }));
     asked.length = 0;
-    const late = await rwClient.callTool({ name: 'scene.apply', arguments: { ...brief.applyWith, text: 'Draft over text.' } });
+    const late = await callTool(rwClient, 'scene.apply', { ...brief.applyWith, text: 'Draft over text.' });
     expect(refusalText(late)).toContain('has changed since the brief');
     expect(asked).toEqual([]);
     // The reply is held to the in-app output limit, and the limit is in the schema the host reads.
     const schema = (await rwClient.listTools()).tools.find((tool) => tool.name === 'scene.apply')?.inputSchema as unknown as { properties: { text: { maxLength: number } } };
     expect(schema.properties.text.maxLength).toBe(16384);
     const fresh = dataOf(await rwClient.callTool({ name: 'scene.brief', arguments: { doc: BLANK_TWO, instruction: 'x', mode: 'continue' } })) as unknown as Brief;
-    const long = await rwClient.callTool({ name: 'scene.apply', arguments: { ...fresh.applyWith, text: 'a'.repeat(16385) } });
+    const long = await callTool(rwClient, 'scene.apply', { ...fresh.applyWith, text: 'a'.repeat(16385) });
     expect(refusalText(long)).toContain('limit 16384');
   });
 
@@ -467,7 +460,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     expect(brief.messages[0]?.content).toContain('Ink');
     expect(brief.messages.map((message) => message.content).join('\n')).toContain('The ferryman nods.');
 
-    const broken = await rwClient.callTool({ name: 'dialogue.apply', arguments: { ...brief.applyWith, ink: ['=== reply ===', '* [Unclosed choice', '-> END'].join('\n') } });
+    const broken = await callTool(rwClient, 'dialogue.apply', { ...brief.applyWith, ink: ['=== reply ===', '* [Unclosed choice', '-> END'].join('\n') });
     expect(refusalText(broken)).toMatch(/compile/i);
     expect(asked).toEqual([]);
     expect(getBody(writable.session.state, FERRYMAN)).toBe(FERRYMAN_BODY);
@@ -483,7 +476,7 @@ describe('the host-model pairs over the 2026-07-28 revision', () => {
     const silent = await connectClient(writable.url, writable.token);
     try {
       const before = folderBytes(writable.root);
-      const refused = await silent.callTool({ name: 'scene.apply', arguments: { ...brief.applyWith, text: 'Unconfirmed.' } });
+      const refused = await callTool(silent, 'scene.apply', { ...brief.applyWith, text: 'Unconfirmed.' });
       expect(refusalText(refused)).toContain('needs your confirmation');
       expect(folderBytes(writable.root)).toEqual(before);
     } finally {
@@ -525,7 +518,7 @@ describe('the host-model pairs over a 2025-era connection', () => {
       expect(asked[0]).not.toContain('stepped ashore');
       expect(getBody(fixture.session.state, LANDING)).toBe(`${LANDING_BODY}\n\nShe stepped ashore.`);
       // The same handle is stale once the text moved.
-      const stale = await client.callTool({ name: 'scene.apply', arguments: { ...brief.applyWith, text: 'Again.' } });
+      const stale = await callTool(client, 'scene.apply', { ...brief.applyWith, text: 'Again.' });
       expect(refusalText(stale)).toContain('has changed since the brief');
       expect(asked).toHaveLength(1);
     } finally {
@@ -542,7 +535,7 @@ describe('the host-model pairs over a 2025-era connection', () => {
     try {
       const brief = dataOf(await client.callTool({ name: 'scene.brief', arguments: { doc: LANDING, instruction: 'x', mode: 'continue' } })) as unknown as Brief;
       const before = folderBytes(fixture.root);
-      const result = await client.callTool({ name: 'scene.apply', arguments: { ...brief.applyWith, text: 'Declined.' } });
+      const result = await callTool(client, 'scene.apply', { ...brief.applyWith, text: 'Declined.' });
       expect(JSON.stringify(result.content)).toContain('declined');
       expect(folderBytes(fixture.root)).toEqual(before);
     } finally {
@@ -575,82 +568,81 @@ describe('the project’s rules hold for the host-model pairs', () => {
     return root;
   }
 
+  /** An answer that accepts and records each question's params as the JSON the assertions read. */
+  const accepting = (asked: string[]): Answer => (params) => {
+    asked.push(JSON.stringify(params));
+    return { action: 'accept', content: { confirmed: true } };
+  };
+
+  /** Starts a ruled project, serves it with a real client (recording its questions when `answer` is given), and cleans up after. */
+  async function withRuled<T>(
+    rules: unknown,
+    allowWrites: boolean,
+    body: (client: Client, root: string, asked: string[]) => Promise<T>,
+    answer?: (asked: string[]) => Answer,
+  ): Promise<T> {
+    const root = await ruled(rules);
+    const server = await startOver(root, allowWrites);
+    const asked: string[] = [];
+    try {
+      return await withClient(server, (client) => body(client, root, asked), answer?.(asked));
+    } finally {
+      await server.stop();
+      removeDir(root);
+    }
+  }
+
   it('keeps a read-denied chapter out of every message of a brief, and refuses a brief of it', async () => {
-    const root = await ruled([HIDE]);
-    const server = await startOver(root, false);
-    const client = await connectClient(server.url, server.token);
-    try {
-        const brief = await client.callTool({ name: 'scene.brief', arguments: { doc: OPEN, instruction: 'Carry on.', mode: 'continue', include_forward_outline: true } });
-        const text = JSON.stringify(brief);
-        expect(text).toContain('Fog.');
-        expect(text).not.toContain(SECRET_BODY);
-        expect(text).not.toContain('Secret');
-        const refused = await client.callTool({ name: 'scene.brief', arguments: { doc: SECRET, instruction: 'Carry on.', mode: 'continue' } });
-        expect(refusalText(refused)).toContain('Private');
-        expect(JSON.stringify(refused)).not.toContain(SECRET_BODY);
-    } finally {
-      await client.close();
-      await server.close();
-      removeDir(root);
-    }
+    await withRuled([HIDE], false, async (client) => {
+      const brief = await callTool(client, 'scene.brief', { doc: OPEN, instruction: 'Carry on.', mode: 'continue', include_forward_outline: true });
+      const text = JSON.stringify(brief);
+      expect(text).toContain('Fog.');
+      expect(text).not.toContain(SECRET_BODY);
+      expect(text).not.toContain('Secret');
+      const refused = await callTool(client, 'scene.brief', { doc: SECRET, instruction: 'Carry on.', mode: 'continue' });
+      expect(refusalText(refused)).toContain('Private');
+      expect(JSON.stringify(refused)).not.toContain(SECRET_BODY);
+    });
   });
 
-  it('does not name a read-denied document an apply reaches by a title prefix, and writes nothing', async () => {
-    const root = await ruled([HIDE]);
-    const server = await startOver(root, true);
-    const asked: string[] = [];
-    const client = await connectClient(server.url, server.token, (params) => {
-      asked.push(JSON.stringify(params));
-      return { action: 'accept', content: { confirmed: true } };
-    });
-    try {
-      const brief = dataOf(await client.callTool({ name: 'scene.brief', arguments: { doc: OPEN, instruction: 'More.', mode: 'continue' } })) as unknown as Brief;
-      const before = folderBytes(root);
-      const refused = await client.callTool({ name: 'scene.apply', arguments: { ...brief.applyWith, doc: 'The Secret S', text: 'More fog.' } });
-      expect(refusalText(refused)).toContain('off limits');
-      expect(JSON.stringify(refused)).not.toContain('Secret');
-      expect(asked).toEqual([]);
-      expect(folderBytes(root)).toEqual(before);
-    } finally {
-      await client.close();
-      await server.close();
-      removeDir(root);
-    }
-  });
-
-  it('refuses an apply into a locked chapter that the rule names for scene.draft, and writes nothing', async () => {
-    const root = await ruled([LOCK]);
-    const server = await startOver(root, true);
-    const asked: string[] = [];
-    const client = await connectClient(server.url, server.token, (params) => {
-      asked.push(JSON.stringify(params));
-      return { action: 'accept', content: { confirmed: true } };
-    });
-    try {
-      const brief = dataOf(await client.callTool({ name: 'scene.brief', arguments: { doc: OPEN, instruction: 'More.', mode: 'continue' } })) as unknown as Brief;
-      const before = folderBytes(root);
-      const refused = await client.callTool({ name: 'scene.apply', arguments: { ...brief.applyWith, text: 'More fog.' } });
-      expect(refusalText(refused)).toContain('Locked for my editor');
-      expect(asked).toEqual([]);
-      expect(folderBytes(root)).toEqual(before);
-    } finally {
-      await client.close();
-      await server.close();
-      removeDir(root);
-    }
+  it.each([
+    {
+      name: 'does not name a read-denied document an apply reaches by a title prefix, and writes nothing',
+      rules: [HIDE],
+      doc: 'The Secret S',
+      says: 'off limits',
+      hides: 'Secret',
+    },
+    {
+      name: 'refuses an apply into a locked chapter that the rule names for scene.draft, and writes nothing',
+      rules: [LOCK],
+      doc: undefined,
+      says: 'Locked for my editor',
+      hides: undefined,
+    },
+  ])('$name', async ({ rules, doc, says, hides }) => {
+    await withRuled(
+      rules,
+      true,
+      async (client, root, asked) => {
+        const brief = dataOf(await callTool(client, 'scene.brief', { doc: OPEN, instruction: 'More.', mode: 'continue' })) as unknown as Brief;
+        const before = folderBytes(root);
+        const refused = await callTool(client, 'scene.apply', { ...brief.applyWith, ...(doc === undefined ? {} : { doc }), text: 'More fog.' });
+        expect(refusalText(refused)).toContain(says);
+        if (hides !== undefined) expect(JSON.stringify(refused)).not.toContain(hides);
+        expect(asked).toEqual([]);
+        expect(folderBytes(root)).toEqual(before);
+      },
+      accepting,
+    );
   });
 });
 
 describe('a server that starts with writes off, and a project with nothing to brief', () => {
   it('serves briefs from an empty project and says so when the document is missing', async () => {
-    const fixture = await startFixture({ label: 'briefs-empty', allowWrites: false, seed: true });
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
-      const missing = await client.callTool({ name: 'scene.brief', arguments: { doc: 'Nowhere', instruction: 'x' } });
+    await withServer('briefs-empty', { allowWrites: false, seed: true }, async (_fixture, client) => {
+      const missing = await callTool(client, 'scene.brief', { doc: 'Nowhere', instruction: 'x' });
       expect(refusalText(missing)).toContain('not-found');
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    });
   });
 });

@@ -4,7 +4,8 @@
  * two hold. The only device-local state a hosted project has is the queue of saves the account has not taken, and an open sends nothing.
  */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { MemoryArtifactFs, MemoryIndexedDb, listProjectIds, openRuntimeStore, writeProject, type ProjectState, type RuntimeStore } from '@caotang/store';
+import { MemoryArtifactFs, listProjectIds, writeProject, type ProjectState, type RuntimeStore } from '@caotang/store';
+import { closeOpenedStores, openTestStore } from '@caotang/store/testing';
 
 import { setActiveAppDb } from '../src/app/app-db.js';
 import { type Opened } from '../src/app/lifecycle.js';
@@ -13,6 +14,8 @@ import { HostedTarget, type HostedQueuePort } from '../src/app/hosted-target.js'
 import { forgetHostedTarget, hostedTargetFor } from '../src/app/hosted-target-registry.js';
 import type { HostedProjectSource } from '../src/app/studio-host.js';
 import { IDS, project } from '../../../e2e/unit/fixtures.js';
+import { stubNodeDom } from './support/env.js';
+import { memoryDb } from './support/session.js';
 
 /** One project for the whole file: a fixture built twice makes a second project id, and these tests are about one project. */
 const BOOK = project();
@@ -30,9 +33,8 @@ let opened: Opened[];
 let lastTarget: HostedTarget | null = null;
 
 beforeEach(async () => {
-  vi.stubGlobal('document', new EventTarget());
-  vi.stubGlobal('window', new EventTarget());
-  store = await openRuntimeStore(new MemoryIndexedDb());
+  stubNodeDom();
+  store = await openTestStore();
   opened = [];
   lastTarget = null;
 });
@@ -40,7 +42,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const one of opened) await one.session.closeSafely();
   forgetHostedTarget(SOURCE.projectId);
-  store.close();
+  closeOpenedStores();
   vi.unstubAllGlobals();
 });
 
@@ -91,6 +93,17 @@ async function open(state: ProjectState = BOOK, holding: readonly string[] = [])
   const result = await openHostedProject(store, SOURCE, async () => target);
   opened.push(result);
   return result;
+}
+
+/** Opens the account's project, optionally writes `offline` into scene A's copy in this browser, and closes it again. */
+async function openAndClose(offline?: string): Promise<void> {
+  const first = await open();
+  if (offline !== undefined) {
+    first.session.state.documents.get(IDS.sceneA)!.body = offline;
+    await first.session.persistence.settle();
+  }
+  await first.session.closeSafely();
+  opened = opened.filter((one) => one !== first);
 }
 
 /** The account's project with one document's kind changed, as another device's save would leave it. */
@@ -149,9 +162,7 @@ it('warns instead of replacing the editor when settling left new work only in me
 });
 
 it('opens the same project again in place, not as a second copy of itself whose id it would save into the account', async () => {
-  const first = await open();
-  await first.session.closeSafely();
-  opened = opened.filter((one) => one !== first);
+  await openAndClose();
 
   const second = await open();
   expect(second.session.projectId).toBe(BOOK.manifest.project.id);
@@ -159,11 +170,7 @@ it('opens the same project again in place, not as a second copy of itself whose 
 });
 
 it('takes the account’s words over this browser’s copy without asking, because the account is where the project lives', async () => {
-  const first = await open();
-  first.session.state.documents.get(IDS.sceneA)!.body = 'Five words, written offline';
-  await first.session.persistence.settle();
-  await first.session.closeSafely();
-  opened = opened.filter((one) => one !== first);
+  await openAndClose('Five words, written offline');
 
   // The account never took those words, and it is not asked about them: an unsent change is the queue's business, and this one never
   // reached it, so the account's text is what the writer sees.
@@ -174,9 +181,7 @@ it('takes the account’s words over this browser’s copy without asking, becau
 });
 
 it('opens the account’s kind change as the account’s own, with nothing of the copy left to compete with it', async () => {
-  const first = await open();
-  await first.session.closeSafely();
-  opened = opened.filter((one) => one !== first);
+  await openAndClose();
 
   const second = await open(asScreenplay());
   expect(second.session.state.documents.get(IDS.sceneA)?.body).toBe('INT. HARBOUR - NIGHT');
@@ -187,24 +192,13 @@ it('opens the account’s kind change as the account’s own, with nothing of th
 it('keeps every record this browser keys by the project’s id when the account’s words replace the copy’s', async () => {
   // The writer's recurring tasks, their run history, the consents they gave and the skills they pinned are this browser's, keyed by the
   // project's id: refreshing the copy must not sweep them away.
-  const rows = new Map<string, unknown>([[`task:${BOOK.manifest.project.id}:task_one`, { id: 'task_one' }]]);
-  const db = {
-    get: async (key: string) => rows.get(key) as never,
-    put: async (key: string, value: unknown) => { rows.set(key, value); },
-    list: async (prefix: string) => [...rows.keys()].filter((key) => key.startsWith(prefix)).sort().map((key) => ({ key, value: rows.get(key) })),
-    delete: async (key: string) => { rows.delete(key); },
-    close: () => undefined,
-  };
-  setActiveAppDb(db as never);
+  const db = memoryDb({ rows: [[`task:${BOOK.manifest.project.id}:task_one`, { id: 'task_one' }]] });
+  setActiveAppDb(db);
   try {
-    const first = await open();
-    first.session.state.documents.get(IDS.sceneA)!.body = 'Five words, written offline';
-    await first.session.persistence.settle();
-    await first.session.closeSafely();
-    opened = opened.filter((one) => one !== first);
+    await openAndClose('Five words, written offline');
 
     await open();
-    expect([...rows.keys()]).toEqual([`task:${BOOK.manifest.project.id}:task_one`]);
+    expect([...db.rows.keys()]).toEqual([`task:${BOOK.manifest.project.id}:task_one`]);
   } finally {
     setActiveAppDb(null);
   }

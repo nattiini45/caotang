@@ -1,7 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { binderTitle, createProject, projectTrace, waitForSaved } from './support.js';
+import { newFolderChapter as newChapter, newTypedScene as newScene, answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
+import { createProject, projectTrace } from './support.js';
 
 /**
  * An overnight run (agent-harness §14), as a writer meets it: the dialog that refuses to start without its hard
@@ -10,30 +11,9 @@ import { binderTitle, createProject, projectTrace, waitForSaved } from './suppor
  * queue, the staging and the review are the app's own.
  */
 
-async function nameIt(page: Page, title: string): Promise<void> {
-  const field = page.getByRole('textbox', { name: 'Rename Untitled' });
-  await expect(field).toBeFocused();
-  await field.fill(title);
-  await page.keyboard.press('Enter');
-}
-
-async function newChapter(page: Page, title: string): Promise<void> {
-  await page.getByRole('button', { name: 'New folder' }).click();
-  await nameIt(page, title);
-  await expect(binderTitle(page, title)).toBeVisible();
-}
-
-async function newScene(page: Page, title: string, text: string): Promise<void> {
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await nameIt(page, title);
-  await page.getByRole('textbox', { name: 'Document text' }).fill(text);
-  await waitForSaved(page);
-}
-
 test('two queued jobs stage overnight; the writer applies one and discards the other in the morning', async ({ page }) => {
   const plan = { steps: [{ tool: 'synopsis.fill', params: { docs: ['Scene one'], source: 'text', max_words: 20 }, expect: 'The scene has a synopsis' }] };
-  await fakeEndpoint(page, planThenAnswer(plan, 'Done.', 'A synopsis drafted overnight.'));
-  await useFakeEndpoint(page);
+  await answerWith(page, planThenAnswer(plan, 'Done.', 'A synopsis drafted overnight.'));
   await createProject(page, 'Overnight Book');
   await newChapter(page, 'Act one');
   await newScene(page, 'Scene one', 'Scene one has some text.');

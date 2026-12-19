@@ -8,6 +8,7 @@
 import { TRACE_REVIEWS, type TraceMessage, type TraceRecord, type TraceStore, type TraceText } from '@caotang/harness';
 import { t } from '@lingui/core/macro';
 import { formatCount } from '../i18n/locale.js';
+import { definedFields } from './defined.js';
 
 /* lingui-set comment="Trace bar sentences. Interpolated values: startMs and durationMs are milliseconds." */
 
@@ -114,6 +115,8 @@ const jsonOf = (value: unknown): string => {
   }
 };
 
+const callsOf = (calls: TraceMessage['toolCalls']): string[] => (calls ?? []).map((call) => `${call.name}(${textOf(call.argumentsJson)})`);
+
 function viewOf(id: string, message: TraceMessage | undefined, cut: number, contentCut: number): TraceMessageView {
   if (message === undefined) return { id, role: 'unknown', text: '', chars: 0, calls: [] };
   const text = textOf(message.content);
@@ -122,7 +125,7 @@ function viewOf(id: string, message: TraceMessage | undefined, cut: number, cont
     role: message.role,
     text,
     chars: text.length + contentCut,
-    calls: (message.toolCalls ?? []).map((call) => `${call.name}(${textOf(call.argumentsJson)})`),
+    calls: callsOf(message.toolCalls),
     ...(cut > 0 ? { cut } : {}),
   };
 }
@@ -147,27 +150,34 @@ export function turnTimeline(store: TraceStore, turnId: string): TraceTimeline {
 
   for (const record of records as readonly TraceRecord[]) {
     last = Math.max(last, record.at);
+    const startMs = record.at - t0;
+    const note = (kind: TraceNoteRow['kind'], key: string, text: string): void => {
+      rows.push({ kind, key, startMs, text });
+    };
+    const callRow = (call: { readonly callId: number; readonly callIndex?: number; readonly agentPath?: string }, fields: Omit<TraceCallRow, 'kind' | 'key' | 'callId' | 'startMs' | 'tries' | 'replyCalls'>): void => {
+      calls.set(call.callId, rows.length);
+      rows.push({
+        kind: 'call',
+        key: `call-${call.callId}`,
+        callId: call.callId,
+        ...definedFields({ callIndex: call.callIndex, agentPath: call.agentPath }),
+        startMs,
+        tries: [],
+        replyCalls: [],
+        ...fields,
+      });
+    };
     switch (record.kind) {
       case 'turn.start':
         intent = textOf(record.intent);
         break;
       case 'model.request':
-        calls.set(record.callId, rows.length);
-        rows.push({
-          kind: 'call',
-          key: `call-${record.callId}`,
-          callId: record.callId,
-          ...(record.callIndex === undefined ? {} : { callIndex: record.callIndex }),
-          ...(record.agentPath === undefined ? {} : { agentPath: record.agentPath }),
+        callRow(record, {
           model: record['gen_ai.request.model'],
-          ...(record.role === undefined ? {} : { role: record.role }),
-          ...(record.thinking === undefined ? {} : { thinking: record.thinking }),
+          ...definedFields({ role: record.role, thinking: record.thinking }),
           profileId: record.profileId,
-          startMs: record.at - t0,
-          tries: [],
           messages: record.messages.map((id) => viewOf(id, store.message(id), store.messageCut(id), store.messageContentCut(id))),
           tools: (record.tools ?? []).map((tool) => tool.name),
-          replyCalls: [],
         });
         break;
       case 'model.response': {
@@ -175,20 +185,11 @@ export function turnTimeline(store: TraceStore, turnId: string): TraceTimeline {
         completionTokens += record['gen_ai.usage.output_tokens'];
         // A reply whose request was never recorded (recording was turned off and on during the call) still gets a row, so the rows and the totals agree.
         if (!calls.has(record.callId)) {
-          calls.set(record.callId, rows.length);
-          rows.push({
-            kind: 'call',
-            key: `call-${record.callId}`,
-            callId: record.callId,
-            ...(record.callIndex === undefined ? {} : { callIndex: record.callIndex }),
-            ...(record.agentPath === undefined ? {} : { agentPath: record.agentPath }),
+          callRow(record, {
             model: 'unknown model',
             profileId: 'unknown',
-            startMs: record.at - t0,
-            tries: [],
             messages: [],
             tools: [],
-            replyCalls: [],
             note: 'The reply was recorded without its request, because recording was turned off and on again during the call.',
           });
         }
@@ -204,7 +205,7 @@ export function turnTimeline(store: TraceStore, turnId: string): TraceTimeline {
           tries: record.tries.map((entry) => ({ attempt: entry.attempt, outcome: entry.outcome, ...(entry.status === undefined ? {} : { status: entry.status }) })),
           reply: textOf(record.content),
           ...(record.reasoningText === undefined ? {} : { reasoning: textOf(record.reasoningText) }),
-          replyCalls: (record.toolCalls ?? []).map((call) => `${call.name}(${textOf(call.argumentsJson)})`),
+          replyCalls: callsOf(record.toolCalls),
           ...(record.error === undefined ? {} : { error: `${record.error.kind}: ${textOf(record.error.message)}` }),
           ...(record.truncated === undefined ? {} : { cut: record.truncated.chars }),
         }));
@@ -220,7 +221,7 @@ export function turnTimeline(store: TraceStore, turnId: string): TraceTimeline {
           risk: record.risk,
           ...(record.agentPath === undefined ? {} : { agentPath: record.agentPath }),
           params: jsonOf(record.params),
-          startMs: record.at - t0,
+          startMs,
           ...(record.truncated === undefined ? {} : { paramsCut: record.truncated.chars }),
         });
         break;
@@ -238,56 +239,31 @@ export function turnTimeline(store: TraceStore, turnId: string): TraceTimeline {
         rows.push({
           kind: 'rule.approved',
           key: `rule-approved-${record.seq}`,
-          startMs: record.at - t0,
+          startMs,
           callId: record.callId,
           text: t`Automatically approved ${{ tool: record.tool }} using your Settings rule for ${{ ruleTool: record.rule.tool }}.`,
           rule: jsonOf(record.rule),
         });
         break;
       case 'card':
-        rows.push({
-          kind: 'card',
-          key: `card-${record.seq}`,
-          startMs: record.at - t0,
-          text: `${record.card.kind} card for ${record.card.tools.join(', ')}: ${record.card.decision}${record.card.edits > 0 ? `, ${record.card.edits} edit${record.card.edits === 1 ? '' : 's'}` : ''}${record.card.retries > 0 ? `, ${record.card.retries} redraft${record.card.retries === 1 ? '' : 's'}` : ''}`,
-        });
+        note('card', `card-${record.seq}`, `${record.card.kind} card for ${record.card.tools.join(', ')}: ${record.card.decision}${record.card.edits > 0 ? `, ${record.card.edits} edit${record.card.edits === 1 ? '' : 's'}` : ''}${record.card.retries > 0 ? `, ${record.card.retries} redraft${record.card.retries === 1 ? '' : 's'}` : ''}`);
         break;
       case 'context': {
         const tokens = record.layers.reduce((sum, layer) => sum + layer.tokens, 0);
-        rows.push({
-          kind: 'context',
-          key: `context-${record.seq}`,
-          startMs: record.at - t0,
-          text: `Context for call ${record.callIndex}: ${formatCount(tokens)} tokens in ${record.layers.filter((layer) => layer.tokens > 0).length} layers${record.dropped.length === 0 ? '' : `, ${record.dropped.length} left out`}`,
-        });
+        note('context', `context-${record.seq}`, `Context for call ${record.callIndex}: ${formatCount(tokens)} tokens in ${record.layers.filter((layer) => layer.tokens > 0).length} layers${record.dropped.length === 0 ? '' : `, ${record.dropped.length} left out`}`);
         break;
       }
       case 'tool.progress':
-        rows.push({
-          kind: 'progress',
-          key: `progress-${record.seq}`,
-          startMs: record.at - t0,
-          text: `Progress on ${record.callId}: ${record.total === undefined ? record.progress : `${record.progress} of ${record.total}`}${record.message === undefined ? '' : `, the server says: ${textOf(record.message)}`}`,
-        });
+        note('progress', `progress-${record.seq}`, `Progress on ${record.callId}: ${record.total === undefined ? record.progress : `${record.progress} of ${record.total}`}${record.message === undefined ? '' : `, the server says: ${textOf(record.message)}`}`);
         break;
       case 'model.queued':
-        rows.push({
-          kind: 'queued',
-          key: `queued-${record.callId}`,
-          startMs: record.at - t0,
-          text: `A call to ${record['gen_ai.request.model']} ${record.outcome === 'abandoned' ? 'was abandoned' : 'was cancelled'} after waiting ${formatCount(record.waitedMs)} ms for a free slot. Nothing was sent to the provider.`,
-        });
+        note('queued', `queued-${record.callId}`, `A call to ${record['gen_ai.request.model']} ${record.outcome === 'abandoned' ? 'was abandoned' : 'was cancelled'} after waiting ${formatCount(record.waitedMs)} ms for a free slot. Nothing was sent to the provider.`);
         break;
       case 'ladder':
-        rows.push({ kind: 'ladder', key: `ladder-${record.seq}`, startMs: record.at - t0, text: `Verify ladder, attempt ${record.attempt}: ${textOf(record.reason)}` });
+        note('ladder', `ladder-${record.seq}`, `Verify ladder, attempt ${record.attempt}: ${textOf(record.reason)}`);
         break;
       case 'hook':
-        rows.push({
-          kind: 'hook',
-          key: `hook-${record.seq}`,
-          startMs: record.at - t0,
-          text: `Hook “${textOf(record.name)}” ${record.action === 'block' ? 'stopped' : record.action === 'warn' ? 'warned about' : 'added a note to'} ${record.tool} (${record.event}): ${textOf(record.text)}`,
-        });
+        note('hook', `hook-${record.seq}`, `Hook “${textOf(record.name)}” ${record.action === 'block' ? 'stopped' : record.action === 'warn' ? 'warned about' : 'added a note to'} ${record.tool} (${record.event}): ${textOf(record.text)}`);
         break;
       case 'turn.end':
         status = (record.report as { status?: string }).status;

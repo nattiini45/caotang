@@ -9,19 +9,20 @@ export {
   atWordBoundary,
   canonical,
   caseFold,
+  compareText,
   estimateTokens,
   isLatinTerm,
-  isWordCodePoint,
   tokensForChars,
 } from './text.js';
 
 export { CODEX_TYPE_ORDER, compareCodex, sortCodex } from './order.js';
 
+export { binderOrder, childrenOf } from './tree.js';
+
 export {
   compileCodex,
   countMentions,
   detect,
-  detectCompiled,
   firstMentionOffsets,
   scanMentions,
   type CompiledCodex,
@@ -55,11 +56,8 @@ export {
 } from './candidates.js';
 
 export {
-  CODEX_READ_DEFAULT_LIMIT,
   CODEX_READ_MAX_LIMIT,
-  CODEX_READ_PREVIEW,
   CODEX_READ_TOKEN_CAP,
-  CODEX_READ_WINDOW,
   codexRead,
   type CodexEntryLinks,
   type CodexMatchField,

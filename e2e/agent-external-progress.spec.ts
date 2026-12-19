@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, useFakeEndpoint as chooseFakeEndpoint, type FakeAnswer, type FakeReply } from './endpoint.js';
+import { sendIntent } from './agent-page.js';
+import { answerWith } from './agent-run-support.js';
+import type { FakeAnswer, FakeReply } from './endpoint.js';
+import { call, connectStoryBible, loaded, SEARCH_LORE, WRITE_NOTE } from './story-bible-flow.js';
+import { mcpFixture, openSample } from './support.js';
 
 /**
  * A long external call in the agent panel (extensibility §3.3, §6): the server’s progress shows on the call’s running card as a bar and its
@@ -10,10 +14,6 @@ import { fakeEndpoint, useFakeEndpoint as chooseFakeEndpoint, type FakeAnswer, t
  */
 
 const FIXTURE_URL = 'https://tools.example.com/mcp';
-const call = (id: string, name: string, args: unknown) => ({ id, name, arguments: JSON.stringify(args) });
-
-/** The qualified name of a loaded server tool, from the tools the request declares. */
-const loaded = (tools: readonly string[] | undefined, tool: string): string => tools?.find((name) => name.startsWith('mcp__') && name.endsWith(`__${tool}`)) ?? `missing_${tool}`;
 
 const model: FakeReply = (request): FakeAnswer | string => {
   const intent = (text: string): boolean => request.user.includes(`Request: ${text}`);
@@ -33,63 +33,28 @@ const model: FakeReply = (request): FakeAnswer | string => {
 
 /** A fixture server whose `tool` reports two stages of progress and then holds until the call is stopped. */
 async function fixtureServer(page: Page, tool: string): Promise<void> {
-  await page.addInitScript(
-    ({ url, slowTool }) => {
-      (globalThis as unknown as { __caotangMcpFixture: unknown }).__caotangMcpFixture = {
-        [url]: {
-          tools: [
-            { name: 'search_lore', description: 'Finds entries in the story bible.', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } },
-            { name: 'write_note', description: 'Writes a note into the story bible.', inputSchema: { type: 'object' } },
-          ],
-          content: [{ type: 'text', text: 'Hanne keeps the light.' }],
-          slow: {
-            tool: slowTool,
-            progress: [
-              { progress: 1, total: 4, message: 'Reading the shelf' },
-              { progress: 2, total: 4, message: 'Cross-checking the entries' },
-            ],
-            hold: true,
-          },
-        },
-      };
+  await mcpFixture(page, {
+    [FIXTURE_URL]: {
+      tools: [SEARCH_LORE, WRITE_NOTE],
+      content: [{ type: 'text', text: 'Hanne keeps the light.' }],
+      slow: {
+        tool,
+        progress: [
+          { progress: 1, total: 4, message: 'Reading the shelf' },
+          { progress: 2, total: 4, message: 'Cross-checking the entries' },
+        ],
+        hold: true,
+      },
     },
-    { url: FIXTURE_URL, slowTool: tool },
-  );
+  });
 }
 
-/** Connects the fixture server as a person would: switch on, add, connect, approve the tool list, trust its reads. */
-async function connectServer(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'MCP & tools' }).click();
-  await settings.getByTestId('mcp-master').check();
-  const form = settings.getByRole('form', { name: 'Add a server' });
-  await form.getByLabel('Name').fill('Story bible');
-  await form.getByLabel('Server address (https://…, or http://localhost…)').fill(FIXTURE_URL);
-  await form.getByRole('button', { name: 'Add server' }).click();
-  const bible = settings.locator('[data-server="Story bible"]');
-  await bible.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect(bible.getByTestId('mcp-state')).toHaveText('Connected');
-  await bible.getByRole('button', { name: 'Approve this tool list' }).click();
-  await expect(bible.getByTestId('mcp-state')).toHaveText('Healthy');
-  await bible.getByRole('checkbox', { name: 'Trusted for reads: Story bible' }).check();
-  await settings.getByRole('button', { name: 'Close' }).click();
-}
 
 async function ready(page: Page, slowTool: string): Promise<void> {
   await fixtureServer(page, slowTool);
-  await fakeEndpoint(page, model);
-  await chooseFakeEndpoint(page);
-  await connectServer(page);
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await answerWith(page, model);
+  await connectStoryBible(page, FIXTURE_URL);
+  await openSample(page, { goto: false });
 }
 
 const cancelledCalls = (page: Page): Promise<number> =>

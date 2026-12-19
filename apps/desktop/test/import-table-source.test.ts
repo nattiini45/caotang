@@ -1,83 +1,37 @@
 /** The CSV/TSV import on the shared preview (#288): delimiter and encoding reads, role mapping, codex rows and timeline scene metadata. */
 import { readFileSync } from 'node:fs';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { COMMAND_REGISTRY } from '@caotang/bus';
 import { emptyCoherenceFile } from '@caotang/coherence';
 import { createEmptyManifest, createProjectState } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
-import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, NO_OVERRIDES, buildCommit, codexBatchRefusal, initialSettings, type CommitInput, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { NO_EDITS, NO_OVERRIDES, codexBatchRefusal, initialSettings, type CommitInput, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
 import { tablePreviewSource } from '../src/import-preview/table-source.js';
+import { InProcessWorker, bytesOf, commitOf, openedSource, settingsWith, setupImportPreview } from './support/import-preview.js';
 
-class InProcessWorker {
-  static reads = 0;
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    if (message.kind === 'read') InProcessWorker.reads += 1;
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-  InProcessWorker.reads = 0;
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  pinFormatLocale(undefined);
-  vi.unstubAllGlobals();
-});
-
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
-const settingsWith = (base: PreviewSettings, chips: Record<string, string>): PreviewSettings => ({ chips: { ...base.chips, ...chips }, options: { ...base.options } });
+setupImportPreview();
 
 async function open(bytes: Uint8Array, fileName = 'table.csv') {
-  const opened = tablePreviewSource(fileName, bytes);
-  if (!opened.ok) throw new Error(opened.message);
-  await opened.source.load?.(() => {}, new AbortController().signal);
-  return opened.source;
+  return openedSource(tablePreviewSource(fileName, bytes));
 }
 
-function commitOf(plan: PreviewPlan, source: Awaited<ReturnType<typeof open>>, codexAnswers: CommitInput["codexAnswers"] = {}, edits: CommitInput["edits"] = NO_EDITS) {
-  const input: CommitInput = {
-    plan,
-    edits,
-    destination: 'manuscript',
-    mapping: {},
-    statuses: [],
-    labels: [],
-    statusAnswers: {},
-    labelAnswers: {},
-    codexRows: source.codexRows?.() ?? [],
-    codexAnswers,
-    codexHeld: [],
-    pictures: [],
-  };
-  return buildCommit(input, PREVIEW_HELPERS);
+/** The source's default settings with these chips, read. */
+async function prepared(source: Awaited<ReturnType<typeof open>>, chips: Record<string, string> = {}): Promise<PreviewSettings> {
+  const settings = settingsWith(initialSettings(source.chips(), source.options()), chips);
+  await source.prepare?.(settings, new AbortController().signal);
+  return settings;
 }
+
+const TIMELINE = { 'table-mode': 'timeline' };
+
+/** The commit of a plan with the source's codex rows. */
+const committed = (plan: PreviewPlan, source: Awaited<ReturnType<typeof open>>, input: Partial<CommitInput> = {}): ReturnType<typeof commitOf> => commitOf(plan, { codexRows: source.codexRows?.() ?? [], ...input });
 
 function project(withCodex = false) {
   const state = createProjectState(createEmptyManifest('Fixture', new Date('2026-11-01T10:00:00Z')));
-  if (withCodex) {
-    state.manifest.codex = [
-      { id: 'c_ADA0000001', name: 'Ada', aliases: [], type: 'character', description: '', includePolicy: 'detected', caseSensitive: false, exclude: [], attachments: [], keywords: [], origin: 'manual', sources: [], createdAt: '', updatedAt: '' },
-      { id: 'c_BOB0000001', name: 'Bob', aliases: [], type: 'character', description: '', includePolicy: 'detected', caseSensitive: false, exclude: [], attachments: [], keywords: [], origin: 'manual', sources: [], createdAt: '', updatedAt: '' },
-    ];
-  }
+  if (withCodex) state.manifest.codex = [codexEntry({ id: 'c_ADA0000001', name: 'Ada', createdAt: '', updatedAt: '' }), codexEntry({ id: 'c_BOB0000001', name: 'Bob', createdAt: '', updatedAt: '' })];
   return { ...state, coherence: emptyCoherenceFile() };
 }
 
@@ -85,8 +39,7 @@ describe('the CSV/TSV preview', () => {
   it('reads a semicolon CSV with quoted newlines and maps codex rows', async () => {
     const text = 'Name;Aliases;Type;Description;Tags\n"Ada";"A.;The Countess";person;"line one\nline two";math;inventor\n';
     const source = await open(bytesOf(text), 'codex.csv');
-    const settings = initialSettings(source.chips(), source.options());
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source);
     const grid = source.grid?.(settings);
     expect(grid?.columns.slice(0, 4).map((column) => column.value)).toEqual(['name', 'aliases', 'type', 'description']);
     expect(grid?.rows[0]?.[3]).toBe('line one\nline two');
@@ -98,16 +51,14 @@ describe('the CSV/TSV preview', () => {
     expect(rows[0]).toMatchObject({ name: 'Ada', type: 'character', aliases: ['A.', 'The Countess'], keywords: ['math'] });
     expect(rows[0]?.page?.body).toContain('line one\nline two');
 
-    const commit = commitOf(plan, source);
+    const commit = committed(plan, source);
     expect(commit.params.codex?.entries[0]).toMatchObject({ name: 'Ada', type: 'character' });
     expect(commit.params.codex?.pages).toHaveLength(1);
   });
 
-
   it('words an unknown type as a keyword without contradicting the chosen mapping', async () => {
     const source = await open(bytesOf('Name,Type\nAda,Vampire\n'));
-    const settings = initialSettings(source.chips(), source.options());
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source);
     const plan = source.plan(settings, NO_OVERRIDES);
     const warning = plan.losses.map((loss) => loss.message).join('\n');
     expect(warning).toContain('kept as a keyword');
@@ -116,17 +67,14 @@ describe('the CSV/TSV preview', () => {
 
   it("uses the writer's type mapping for a formula-guarded type value", async () => {
     const source = await open(bytesOf("Name,Type\nAda,'=character\n"));
-    const initial = initialSettings(source.chips(), source.options());
-    const settings = settingsWith(initial, { 'table-type-0': 'location' });
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source, { 'table-type-0': 'location' });
     source.plan(settings, NO_OVERRIDES);
     expect(source.codexRows?.()[0]?.type).toBe('location');
   });
 
   it('keeps a text table whose first letters are PK on the delimited-text reader', async () => {
     const source = await open(bytesOf('PK,Description\nAda,First\n'), 'pk.csv');
-    const settings = initialSettings(source.chips(), source.options());
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source);
     expect(source.chips().some((chip) => chip.id === 'table-delimiter')).toBe(true);
     expect(source.grid?.(settings).rows).toEqual([['Ada', 'First']]);
   });
@@ -139,9 +87,7 @@ describe('the CSV/TSV preview', () => {
     ].join('\n');
     const bytes = new Uint8Array([0xff, 0xfe, ...[...csv].flatMap((ch) => [ch.charCodeAt(0), 0])]);
     const source = await open(bytes, 'timeline.csv');
-    const initial = initialSettings(source.chips(), source.options());
-    const settings = settingsWith(initial, { 'table-mode': 'timeline' });
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source, TIMELINE);
     const grid = source.grid?.(settings);
     expect(grid?.columns.slice(0, 13).map((column) => column.value)).toEqual(['order', 'part', 'title', 'folder', 'start', 'duration', 'end', 'ignore', 'ignore', 'pov', 'participants', 'ignore', 'arc']);
 
@@ -154,7 +100,7 @@ describe('the CSV/TSV preview', () => {
     expect(first?.sceneMeta).toMatchObject({ dayOffset: -14, durationDays: 2, pov: 'Ada', expectedPresent: ['Ada', 'Bob'], mainStory: true });
     expect(first?.sceneMeta?.threads?.[0]?.payoff).toMatch(/^pending-node:scene-/);
 
-    const commit = commitOf(plan, source, Object.fromEntries((source.codexRows?.() ?? []).map((row) => [row.id, { action: 'skip' as const }])));
+    const commit = committed(plan, source, { codexAnswers: Object.fromEntries((source.codexRows?.() ?? []).map((row) => [row.id, { action: 'skip' as const }])) });
     const scene = commit.params.nodes.find((node) => node.title === 'Opening');
     expect(scene?.sceneMeta).toMatchObject({ dayOffset: -14, durationDays: 2 });
     expect(scene?.sceneMeta?.threads?.[0]?.payoff).toMatch(/^pending:import:\d+$/);
@@ -167,19 +113,13 @@ describe('the CSV/TSV preview', () => {
     }
   });
 
-
-
-
-
   it('leaves scene metadata off rows that declare none, so a project without coherence can import them', async () => {
     const source = await open(bytesOf('Title,Body\nOnly scene,Text\n'));
-    const initial = initialSettings(source.chips(), source.options());
-    const settings = settingsWith(initial, { 'table-mode': 'timeline' });
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source, TIMELINE);
     const plan = source.plan(settings, NO_OVERRIDES);
     const scene = plan.tree[0]?.children?.[0];
     expect(scene?.sceneMeta).toBeUndefined();
-    const commit = commitOf(plan, source);
+    const commit = committed(plan, source);
     const { coherence: _coherence, ...withoutCoherence } = project(false);
     const validated = COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, withoutCoherence as never);
     expect(validated.ok, validated.ok ? '' : validated.error.message).toBe(true);
@@ -187,13 +127,11 @@ describe('the CSV/TSV preview', () => {
 
   it('links scene declarations to a renamed imported codex row rather than the colliding held entry', async () => {
     const source = await open(bytesOf('Title,Start,POV,Body\nFirst,0,Ada,A\nPayoff,1,,B\n'));
-    const initial = initialSettings(source.chips(), source.options());
-    const settings = settingsWith(initial, { 'table-mode': 'timeline' });
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source, TIMELINE);
     const plan = source.plan(settings, NO_OVERRIDES);
     const row = source.codexRows?.().find((candidate) => candidate.name === 'Ada');
     expect(row).toBeDefined();
-    const commit = commitOf(plan, source, { [row?.id ?? '']: { action: 'rename', name: 'Ada imported' } });
+    const commit = committed(plan, source, { codexAnswers: { [row?.id ?? '']: { action: 'rename', name: 'Ada imported' } } });
     const scene = commit.params.nodes.find((node) => node.title === 'First');
     expect(scene?.sceneMeta?.pov).toBe('Ada imported');
     const validated = COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project(true) as never);
@@ -203,9 +141,7 @@ describe('the CSV/TSV preview', () => {
 
   it('orders timeline preview blocks by the same reading order as the scenes', async () => {
     const source = await open(bytesOf('Title,Order,Body\nFile first,2,A\nFile second,1,B\n'));
-    const initial = initialSettings(source.chips(), source.options());
-    const settings = settingsWith(initial, { 'table-mode': 'timeline' });
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source, TIMELINE);
     const plan = source.plan(settings, NO_OVERRIDES);
     expect(plan.tree[0]?.children?.map((node) => node.title)).toEqual(['File second', 'File first']);
     expect(plan.blocks.map((block) => block.text)).toEqual(['B', 'A']);
@@ -214,9 +150,7 @@ describe('the CSV/TSV preview', () => {
   it('chooses a plotline payoff from reading order rather than folder traversal', async () => {
     const csv = 'Title,Order,Folder,Arc,Body\nA,1,Part 1,Quest,a\nB,2,Part 2,,b\nC,3,Part 1,,c\n';
     const source = await open(bytesOf(csv));
-    const initial = initialSettings(source.chips(), source.options());
-    const settings = settingsWith(initial, { 'table-mode': 'timeline' });
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source, TIMELINE);
     const plan = source.plan(settings, NO_OVERRIDES);
     const first = plan.tree.find((node) => node.title === 'Part 1')?.children?.find((node) => node.title === 'A');
     expect(first?.sceneMeta?.threads?.[0]?.payoff).toBe('pending-node:scene-2');
@@ -225,11 +159,9 @@ describe('the CSV/TSV preview', () => {
   it('keeps a thread payoff with its scene when another scene is excluded', async () => {
     const csv = 'Title,Start,Arc,Body\nFirst,0,Quest,A\nMiddle,1,,B\nPayoff,2,,C\n';
     const source = await open(bytesOf(csv));
-    const initial = initialSettings(source.chips(), source.options());
-    const settings = settingsWith(initial, { 'table-mode': 'timeline' });
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source, TIMELINE);
     const plan = source.plan(settings, NO_OVERRIDES);
-    const commit = commitOf(plan, source, {}, { ...NO_EDITS, excluded: ['scene-1'] });
+    const commit = committed(plan, source, { edits: { ...NO_EDITS, excluded: ['scene-1'] } });
     const first = commit.params.nodes.find((node) => node.title === 'First');
     const payoffIndex = Number(first?.sceneMeta?.threads?.[0]?.payoff.slice('pending:import:'.length));
     expect(commit.params.nodes[payoffIndex]?.title).toBe('Payoff');
@@ -249,16 +181,13 @@ describe('the CSV/TSV preview', () => {
   it('reads the UTF-16 Unicode text fixture', async () => {
     const bytes = new Uint8Array(Buffer.from(readFileSync('packages/import-table/test/fixtures/unicode-text.txt.base64', 'utf8').trim(), 'base64'));
     const source = await open(bytes, 'unicode-text.txt');
-    const settings = initialSettings(source.chips(), source.options());
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source);
     expect(source.grid?.(settings).rows[0]).toEqual(['Ada', 'Unicode text']);
   });
 
   it('anchors ISO calendar dates at the earliest dated row', async () => {
     const source = await open(bytesOf('Title,Start,Body\nFirst,2024-03-01,A\nSecond,2024-03-03,B\n'));
-    const initial = initialSettings(source.chips(), source.options());
-    const settings = settingsWith(initial, { 'table-mode': 'timeline' });
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source, TIMELINE);
     const plan = source.plan(settings, NO_OVERRIDES);
     const folder = plan.tree[0];
     expect(folder?.children?.map((row) => row.sceneMeta?.dayOffset)).toEqual([0, 2]);
@@ -278,26 +207,22 @@ describe('the CSV/TSV preview', () => {
   it('refuses a codex import whose entries exceed one commit batch before Import', async () => {
     const rows = Array.from({ length: 5001 }, (_, index) => `Entry ${index}`).join('\n');
     const source = await open(bytesOf(`Name\n${rows}\n`));
-    const settings = initialSettings(source.chips(), source.options());
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source);
     const plan = source.plan(settings, NO_OVERRIDES);
     expect(plan.tree).not.toEqual([]);
     expect(source.codexRows?.()).toHaveLength(5001);
     expect(codexBatchRefusal(source.codexRows?.() ?? [], {})).toContain('codex entries');
   });
 
-
   it('lets duplicate codex names through the batch preflight because collision defaults skip them', async () => {
     const rows = Array.from({ length: 5001 }, () => 'Ada').join('\n');
     const source = await open(bytesOf(`Name\n${rows}\n`));
-    const settings = initialSettings(source.chips(), source.options());
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source);
     const plan = source.plan(settings, NO_OVERRIDES);
     expect(plan.tree).not.toEqual([]);
     expect(source.codexRows?.()).toHaveLength(5001);
     expect(plan.losses.map((loss) => loss.message).join('\n')).not.toContain("above one import's limit");
   });
-
 
   it('counts the codex batch only after collision answers are applied', () => {
     const rows = Array.from({ length: 5001 }, (_, index) => ({ id: `row-${index}`, name: 'Ada', type: 'character', page: { title: 'Ada', body: 'Ada' } }));
@@ -312,14 +237,11 @@ describe('the CSV/TSV preview', () => {
   it('counts folders in the timeline node cap instead of only source rows', async () => {
     const rows = Array.from({ length: 5000 }, (_, index) => `Scene ${index},0,Folder`).join('\n');
     const source = await open(bytesOf(`Title,Start,Folder\n${rows}\n`));
-    const initial = initialSettings(source.chips(), source.options());
-    const settings = settingsWith(initial, { 'table-mode': 'timeline' });
-    await source.prepare?.(settings, new AbortController().signal);
+    const settings = await prepared(source, TIMELINE);
     const plan = source.plan(settings, NO_OVERRIDES);
     expect(plan.tree).toEqual([]);
     expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('5,001');
   });
-
 });
 
 describe('the Excel workbook preview', () => {

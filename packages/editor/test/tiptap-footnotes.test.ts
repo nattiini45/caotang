@@ -13,8 +13,8 @@ import { TextSelection } from '@tiptap/pm/state';
 import type { Editor } from '@tiptap/core';
 
 import { DEFAULT_EDITOR_LABELS } from '../src/tiptap/index.js';
-import type { FootnoteOrphan } from '../src/tiptap/index.js';
-import { focusDom, mountInto, pressUndo, tiptapOf } from './tiptap-harness.js';
+import type { FootnoteOrphan, TiptapEditorInstance } from '../src/tiptap/index.js';
+import { focusDom, mountInto, pressUndo } from './tiptap-harness.js';
 
 /** Ctrl+Shift+6, with the `key` a US layout reports (`^`) and the key code the keymap falls back to. */
 const pressChord = (host: HTMLElement): void => {
@@ -34,6 +34,36 @@ const caretAfter = (editor: Editor, needle: string): void => {
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, at)));
 };
 
+/**
+ * Deletes the marker just after the first `needle`, as the writer's own edit. (A browser deletes an inline atom before the caret
+ * natively on Backspace, and ProseMirror reads the DOM change back as a transaction; jsdom has no native editing, so the transaction
+ * is made here.)
+ */
+const deleteMarkerAfter = (editor: Editor, needle: string): void => {
+  caretAfter(editor, needle);
+  const marker = editor.state.selection.from;
+  editor.view.dispatch(editor.state.tr.delete(marker, marker + 1));
+};
+
+/** Mounts `body`, collecting the orphans the editor reports: each report, and all of them in one list. */
+const mountWithOrphans = async (body: string) => {
+  const reports: Array<readonly FootnoteOrphan[]> = [];
+  const orphans: FootnoteOrphan[] = [];
+  const mounted = await mountInto(body, {
+    onFootnoteOrphaned: (found) => {
+      reports.push(found);
+      orphans.push(...found);
+    },
+  });
+  return { ...mounted, reports, orphans };
+};
+
+/** An agent (Lane 2, which asks nothing) replaces the first `exact` in the body with `text`. */
+const agentReplace = (instance: TiptapEditorInstance, exact: string, text: string): void => {
+  const from = instance.getContent().indexOf(exact);
+  instance.replaceRange({ from, to: from + exact.length }, text, { historyExcluded: true });
+};
+
 /** The node the caret is in, by name, walking out from the innermost. */
 const caretIn = (editor: Editor): string[] => {
   const { $from } = editor.state.selection;
@@ -44,8 +74,7 @@ const caretIn = (editor: Editor): string[] => {
 
 describe('§3.4 · keyboard only', () => {
   it('Ctrl+Shift+6 inserts a marker, adds its note at the end and puts the caret in it; typing writes the note', async () => {
-    const { host, instance } = await mountInto('The ferry was late. She counted the boats.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { host, instance, editor } = await mountInto('The ferry was late. She counted the boats.\n');
     caretAfter(editor, 'late');
     pressChord(host);
     expect(caretIn(editor)).toEqual(['paragraph', 'footnote_definition']);
@@ -54,8 +83,7 @@ describe('§3.4 · keyboard only', () => {
   });
 
   it('a footnote inserted before another takes number 1, and both renumber in one step', async () => {
-    const { host, instance } = await mountInto('Early, later[^1].\n\n[^1]: The old note.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { host, instance, editor } = await mountInto('Early, later[^1].\n\n[^1]: The old note.\n');
     caretAfter(editor, 'Early');
     pressChord(host);
     editor.view.dispatch(editor.state.tr.insertText('The new note.'));
@@ -63,8 +91,7 @@ describe('§3.4 · keyboard only', () => {
   });
 
   it('the chord in a note goes back to the text, after the marker; with the marker selected it goes to the note', async () => {
-    const { host } = await mountInto('One[^1] two.\n\n[^1]: Note.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { host, editor } = await mountInto('One[^1] two.\n\n[^1]: Note.\n');
     caretAfter(editor, 'Note');
     pressChord(host);
     const back = editor.state.selection.from;
@@ -76,17 +103,8 @@ describe('§3.4 · keyboard only', () => {
   });
 
   it('deleting a marker keeps the note, reports it, and the answer deletes it; numbering re-flows', async () => {
-    const orphans: Array<readonly FootnoteOrphan[]> = [];
-    const { host, instance } = await mountInto('A[^1] and B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n', {
-      onFootnoteOrphaned: (found) => orphans.push(found),
-    });
-    const editor = tiptapOf(focusDom(host));
-    // The first marker, deleted as the writer's own edit. (A browser deletes an inline
-    // atom before the caret natively on Backspace, and ProseMirror reads the DOM change
-    // back as a transaction; jsdom has no native editing, so the transaction is made here.)
-    caretAfter(editor, 'A');
-    const marker = editor.state.selection.from;
-    editor.view.dispatch(editor.state.tr.delete(marker, marker + 1));
+    const { host, instance, editor, reports: orphans } = await mountWithOrphans('A[^1] and B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n');
+    deleteMarkerAfter(editor, 'A');
     // B's footnote is now the first; the orphaned note is kept, after it, as the second.
     expect(instance.getContent()).toBe('A and B[^1].\n\n[^1]: Two.\n\n[^2]: One.\n');
     expect(orphans).toEqual([[{ id: expect.any(Number), label: '2', text: 'One.' }]]);
@@ -100,34 +118,22 @@ describe('§3.4 · keyboard only', () => {
   });
 
   it('the answer is refused once the note has a marker again', async () => {
-    const orphans: FootnoteOrphan[] = [];
-    const { host, instance } = await mountInto('A[^1].\n\n[^1]: One.\n', { onFootnoteOrphaned: (found) => orphans.push(...found) });
-    const editor = tiptapOf(focusDom(host));
-    caretAfter(editor, 'A');
-    const marker = editor.state.selection.from;
-    editor.view.dispatch(editor.state.tr.delete(marker, marker + 1));
+    const { host, instance, editor, orphans } = await mountWithOrphans('A[^1].\n\n[^1]: One.\n');
+    deleteMarkerAfter(editor, 'A');
     pressUndo(host);
     expect(instance.deleteFootnoteNote(orphans[0]!)).toBe('referenced');
     expect(instance.getContent()).toBe('A[^1].\n\n[^1]: One.\n');
   });
 
   it('an agent re-flow while the question is open does not redirect the answer to another note', async () => {
-    const orphans: FootnoteOrphan[] = [];
-    const { host, instance } = await mountInto('A[^1] B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n\n[^3]: Spare.\n', {
-      onFootnoteOrphaned: (found) => orphans.push(...found),
-    });
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor, orphans } = await mountWithOrphans('A[^1] B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n\n[^3]: Spare.\n');
     // The writer deletes A's marker: "One." is the orphan, labelled 2.
-    caretAfter(editor, 'A');
-    const marker = editor.state.selection.from;
-    editor.view.dispatch(editor.state.tr.delete(marker, marker + 1));
+    deleteMarkerAfter(editor, 'A');
     expect(instance.getContent()).toBe('A B[^1].\n\n[^1]: Two.\n\n[^2]: One.\n\n[^3]: Spare.\n');
     expect(orphans).toEqual([{ id: expect.any(Number), label: '2', text: 'One.' }]);
     // While the question is open, an agent (Lane 2, which asks nothing) points B at the spare
     // note: the tail re-flows, and label 2 now names "Two.", which is also unreferenced.
-    const body = instance.getContent();
-    const from = body.indexOf('B[^1]');
-    instance.replaceRange({ from, to: from + 'B[^1]'.length }, 'B[^3]', { historyExcluded: true });
+    agentReplace(instance, 'B[^1]', 'B[^3]');
     expect(instance.getContent()).toBe('A B[^1].\n\n[^1]: Spare.\n\n[^2]: Two.\n\n[^3]: One.\n');
     expect(orphans).toHaveLength(1);
     // The answer deletes "One." — the note the question named — and keeps "Two.".
@@ -136,14 +142,8 @@ describe('§3.4 · keyboard only', () => {
   });
 
   it('the answer is refused when the note it named is gone or its text changed', async () => {
-    const orphans: FootnoteOrphan[] = [];
-    const { host, instance } = await mountInto('A[^1] B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n', {
-      onFootnoteOrphaned: (found) => orphans.push(...found),
-    });
-    const editor = tiptapOf(focusDom(host));
-    caretAfter(editor, 'A');
-    const marker = editor.state.selection.from;
-    editor.view.dispatch(editor.state.tr.delete(marker, marker + 1));
+    const { instance, editor, orphans } = await mountWithOrphans('A[^1] B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n');
+    deleteMarkerAfter(editor, 'A');
     expect(orphans).toEqual([{ id: expect.any(Number), label: '2', text: 'One.' }]);
     // The note's text is changed before the answer: it is no longer the note the question showed.
     caretAfter(editor, 'One');
@@ -155,14 +155,8 @@ describe('§3.4 · keyboard only', () => {
   });
 
   it('a note removed while the question is open is gone, even when an identical note moves into its place (F24)', async () => {
-    const orphans: FootnoteOrphan[] = [];
-    const { host, instance } = await mountInto('A[^1] B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n\n[^3]: One.\n', {
-      onFootnoteOrphaned: (found) => orphans.push(...found),
-    });
-    const editor = tiptapOf(focusDom(host));
-    caretAfter(editor, 'A');
-    const marker = editor.state.selection.from;
-    editor.view.dispatch(editor.state.tr.delete(marker, marker + 1));
+    const { host, instance, editor, orphans } = await mountWithOrphans('A[^1] B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n\n[^3]: One.\n');
+    deleteMarkerAfter(editor, 'A');
     // The orphan is the first "One.", now note 2; a second, unreferenced "One." is note 3.
     expect(instance.getContent()).toBe('A B[^1].\n\n[^1]: Two.\n\n[^2]: One.\n\n[^3]: One.\n');
     expect(orphans).toEqual([{ id: expect.any(Number), label: '2', text: 'One.' }]);
@@ -194,30 +188,18 @@ describe('§3.4 · keyboard only', () => {
   });
 
   it('a note an agent replaces with an identical one while the question is open is gone (F24)', async () => {
-    const orphans: FootnoteOrphan[] = [];
-    const { host, instance } = await mountInto('A[^1] B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n', {
-      onFootnoteOrphaned: (found) => orphans.push(...found),
-    });
-    const editor = tiptapOf(focusDom(host));
-    caretAfter(editor, 'A');
-    const marker = editor.state.selection.from;
-    editor.view.dispatch(editor.state.tr.delete(marker, marker + 1));
+    const { instance, editor, orphans } = await mountWithOrphans('A[^1] B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n');
+    deleteMarkerAfter(editor, 'A');
     expect(instance.getContent()).toBe('A B[^1].\n\n[^1]: Two.\n\n[^2]: One.\n');
     // An agent (Lane 2) rewrites the tail: the note it writes has the same label, text and place, but it is not the note the question named.
-    const body = instance.getContent();
-    const from = body.indexOf('[^2]: One.');
-    instance.replaceRange({ from, to: from + '[^2]: One.'.length }, '[^2]: One.', { historyExcluded: true });
+    agentReplace(instance, '[^2]: One.', '[^2]: One.');
     expect(instance.getContent()).toBe('A B[^1].\n\n[^1]: Two.\n\n[^2]: One.\n');
     expect(instance.deleteFootnoteNote(orphans[0]!)).toBe('gone');
     expect(instance.getContent()).toBe('A B[^1].\n\n[^1]: Two.\n\n[^2]: One.\n');
   });
 
   it('two markers deleted at once report both notes, and each answer deletes its own', async () => {
-    const orphans: Array<readonly FootnoteOrphan[]> = [];
-    const { host, instance } = await mountInto('A[^1] B[^2] C[^3].\n\n[^1]: One.\n\n[^2]: Two.\n\n[^3]: Three.\n', {
-      onFootnoteOrphaned: (found) => orphans.push(found),
-    });
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor, reports: orphans } = await mountWithOrphans('A[^1] B[^2] C[^3].\n\n[^1]: One.\n\n[^2]: Two.\n\n[^3]: Three.\n');
     caretAfter(editor, 'A');
     const from = editor.state.selection.from;
     caretAfter(editor, 'B');
@@ -233,16 +215,14 @@ describe('§3.4 · keyboard only', () => {
   });
 
   it('a note whose text is deleted with a selection across it comes back empty, so the marker survives the save', async () => {
-    const { host, instance } = await mountInto('A[^1].\n\n[^1]: One.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await mountInto('A[^1].\n\n[^1]: One.\n');
     const tail = editor.state.doc.content.size - editor.state.doc.lastChild!.nodeSize;
     editor.view.dispatch(editor.state.tr.delete(tail, editor.state.doc.content.size));
     expect(instance.getContent()).toBe('A[^1].\n\n[^1]:\n');
   });
 
   it('the editor’s own command is the button’s, and refuses inside a note', async () => {
-    const { host, instance } = await mountInto('Text.\n\n[^1]: Unreferenced.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await mountInto('Text.\n\n[^1]: Unreferenced.\n');
     caretAfter(editor, 'Unreferenced');
     expect(instance.insertFootnote()).toBe(false);
     caretAfter(editor, 'Text');
@@ -268,8 +248,7 @@ describe('§3.4 · what assistive technology and a pointer are given', () => {
   });
 
   it('a click on a marker puts the caret in its note', async () => {
-    const { host } = await mountInto('A[^1] and B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { editor } = await mountInto('A[^1] and B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n');
     let marker = -1;
     editor.state.doc.descendants((node, pos) => {
       if (marker < 0 && node.type.name === 'footnote_reference' && node.attrs.label === '2') marker = pos;
@@ -325,9 +304,8 @@ describe('§3.4 · what assistive technology and a pointer are given', () => {
   });
 
   it('a scene without footnotes takes new labels, and a footnote added afterwards carries them', async () => {
-    const { host, instance } = await mountInto('The ferry was late.\n');
+    const { host, instance, editor } = await mountInto('The ferry was late.\n');
     instance.setLabels({ footnoteReference: (label) => `Fußnote ${label}`, footnoteNote: (label) => `Anmerkung ${label}` });
-    const editor = tiptapOf(focusDom(host));
     editor.commands.setTextSelection(5);
     expect(instance.insertFootnote()).toBe(true);
     expect(focusDom(host).querySelector('sup')!.getAttribute('aria-label')).toBe('Fußnote 1');
@@ -355,13 +333,8 @@ describe('§3.4 · the two lanes (§7)', () => {
   });
 
   it('an agent replacement that removes a marker re-flows the numbering without asking the writer', async () => {
-    const orphans: Array<readonly FootnoteOrphan[]> = [];
-    const { instance } = await mountInto('A[^1] and B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n', {
-      onFootnoteOrphaned: (found) => orphans.push(found),
-    });
-    const body = instance.getContent();
-    const from = body.indexOf('A[^1]');
-    instance.replaceRange({ from, to: from + 'A[^1]'.length }, 'A', { historyExcluded: true });
+    const { instance, reports: orphans } = await mountWithOrphans('A[^1] and B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n');
+    agentReplace(instance, 'A[^1]', 'A');
     expect(instance.getContent()).toBe('A and B[^1].\n\n[^1]: Two.\n\n[^2]: One.\n');
     expect(orphans).toEqual([]);
   });

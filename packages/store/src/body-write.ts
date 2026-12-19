@@ -19,7 +19,7 @@
 import { paragraphAnchorPort, type AnchorPort, type AnchorResult, type ParagraphAnchor, type ParagraphLinkRef } from '@caotang/pictures';
 import type { AssetLink, ReadAssetLink } from '@caotang/pictures';
 
-import { linksOf, replaceList, type ListUndo } from './picture-registry.js';
+import { linksOf, replaceList } from './picture-registry.js';
 import { getRevision, type ProjectState } from './state.js';
 
 type AnyLink = AssetLink | ReadAssetLink;
@@ -32,12 +32,14 @@ export function anchorPortOf(options: { readonly anchors?: AnchorPort }): Anchor
   return options.anchors ?? paragraphAnchorPort();
 }
 
+function isParagraphLinkOf(link: AnyLink, docId: string): boolean {
+  const target = link.target as { kind: unknown; nodeId?: unknown };
+  return target.kind === 'paragraph' && target.nodeId === docId;
+}
+
 /** The paragraph links of one document, as the boundary captures them (the list is replaced, never edited in place, so a reference is exact). */
 export function paragraphLinksOfDoc(state: ProjectState, docId: string): readonly AnyLink[] {
-  return linksOf(state).filter((link) => {
-    const target = link.target as { kind: unknown; nodeId?: unknown };
-    return target.kind === 'paragraph' && target.nodeId === docId;
-  });
+  return linksOf(state).filter((link) => isParagraphLinkOf(link, docId));
 }
 
 function anchorOf(link: AnyLink): ParagraphAnchor | undefined {
@@ -62,7 +64,7 @@ function linkWithOutcome(link: AnyLink, outcome: AnchorResult['outcome']): AnyLi
   return { ...link, target: nextTarget as AnyLink['target'] };
 }
 
-export interface MappedLinks {
+interface MappedLinks {
   /** The whole `assetLinks` list with this document's paragraph links mapped. */
   readonly next: AnyLink[];
   /** The ids whose link actually changed (an unchanged outcome writes nothing). */
@@ -84,8 +86,7 @@ export function mapLinksThroughWrite(
   const links = linksOf(state);
   const refs: ParagraphLinkRef[] = [];
   for (const link of links) {
-    const target = link.target as { kind: unknown; nodeId?: unknown };
-    if (target.kind !== 'paragraph' || target.nodeId !== docId) continue;
+    if (!isParagraphLinkOf(link, docId)) continue;
     const anchor = anchorOf(link);
     if (anchor === undefined) continue;
     refs.push({ linkId: link.id, anchor });
@@ -132,9 +133,4 @@ export function reconcileAdoptedBody(
   if (prior.length === 0 || oldBody === newBody) return;
   const mapped = mapLinksThroughWrite(state, port, docId, oldBody, newBody, getRevision(state, docId));
   if (mapped.changed.length > 0) replaceList(state, 'assetLinks', mapped.next, mapped.changed);
-}
-
-/** What a body write captured for undo: the body capture plus the link undo, restored together. */
-export interface BodyWriteUndo {
-  readonly linkUndo: ListUndo | undefined;
 }

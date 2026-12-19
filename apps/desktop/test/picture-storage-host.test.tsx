@@ -4,10 +4,7 @@
  * reaches every place a picture is held. A root that cannot be read refuses the sweep; none counts as empty.
  */
 import type { ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { createUndoStore } from '@caotang/bus';
 import {
@@ -15,14 +12,10 @@ import {
   PICTURE_STORAGE_BUDGET_BYTES,
   UndoRetentionLedger,
   collectRetention,
-  createEmptyManifest,
-  createProjectState,
   idsRetentionRoot,
-  openRuntimeStore,
   pictureStorageReport,
   refusingRetentionRoot,
   writeBodySnapshot,
-  type ProjectState,
 } from '@caotang/store';
 
 import type { AppDb, HistoryRecord } from '../src/app/app-db.js';
@@ -31,35 +24,22 @@ import { ProjectAssets } from '../src/app/project-assets.js';
 import { pendingKey } from '../src/app/pending-journal.js';
 import type { UnsentStorage } from '../src/app/unsent-copy.js';
 import { PictureStorageMeter } from '../src/components/PictureStorageMeter.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
+import { renderMarkup, words as visibleWords } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
+import { assetId as id, stateWithPictures } from './support/pictures.js';
+import { memoryStore } from './support/session.js';
 
-const NOW = new Date('2026-10-09T09:00:00.000Z');
 const MIB = 1024 * 1024;
 const PROJECT = 'p_STORAGEHOST';
-const id = (word: string): string => `a_${word.padEnd(10, '0').slice(0, 10)}`;
 
-beforeEach(() => activateEnglish());
+setupEnglish();
 
 function words(node: ReactNode): string {
-  return renderToStaticMarkup(<I18nProvider i18n={i18n}>{node}</I18nProvider>)
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/[\u2066-\u2069]/g, '')
-    .replace(/\s+/g, ' ');
+  return visibleWords(renderMarkup(node));
 }
 
-function stateWithBytes(sizes: readonly number[]): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW, { uuid: () => '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d', locale: 'en-US' }));
-  (state.manifest as unknown as { assets: unknown }).assets = sizes.map((bytes, index) => ({
-    id: id(`P${index}`),
-    file: `${id(`P${index}`)}.png`,
-    mime: 'image/png',
-    sha256: 'f'.repeat(64),
-    bytes,
-    createdAt: NOW.toISOString(),
-    updatedAt: NOW.toISOString(),
-  }));
-  return state;
-}
+const stateWithBytes = (sizes: readonly number[]) =>
+  stateWithPictures(sizes.map((bytes, index) => ({ id: id(`P${index}`), file: `${id(`P${index}`)}.png`, bytes })));
 
 describe('the picture meter in Settings › Data', () => {
   it('shows the count, the total and the 500 MB soft budget, with no warning while under it', () => {
@@ -126,7 +106,7 @@ function historyDb(journals: Record<string, { docId: string; journal: unknown }>
 async function parts(overrides: Partial<HostRetentionParts> = {}): Promise<HostRetentionParts> {
   return {
     projectId: PROJECT,
-    store: await openRuntimeStore(new MemoryIndexedDb() as unknown as IDBFactory),
+    store: await memoryStore(),
     undo: () => createUndoStore(),
     ledger: new UndoRetentionLedger(),
     storage: memoryStorage({}),

@@ -8,10 +8,7 @@
 
 import { compileInk, type InkMessage } from './compile.js';
 
-/** The recipe format name `export.compile` takes for this renderer (exporter.md §2, the one-source compile). */
-export const INK_JSON_FORMAT = 'ink-json';
-
-export const INK_JSON_MIME = 'application/json';
+const INK_JSON_MIME = 'application/json';
 
 export interface InkJsonArtifact {
   readonly ok: true;

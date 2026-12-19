@@ -10,7 +10,7 @@
  *
  * **Closed by default.** An object spec refuses any key it does not declare
  * (`additionalProperties: false` on the schema side, the bus's
- * `requireDeclaredParams` rule on the validator side).
+ * `requireClosedParams` rule on the validator side).
  *
  * **Deliberately small.** The subset here is what the tools need: strings,
  * integers, numbers, booleans, enums, arrays, objects, a two-way union and a

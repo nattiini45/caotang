@@ -1,19 +1,14 @@
 import { expect, type Page } from '@playwright/test';
 import type * as SessionModule from '../apps/desktop/src/app/session.js';
-import { waitForSaved } from './support.js';
+import { closeSettings, newScene } from './support.js';
 
 export async function makeFailingDocument(page: Page): Promise<void> {
   if (await page.getByTestId('modern-stage').count()) {
     await page.getByRole('navigation', { name: 'Binder' }).getByRole('button', { name: 'Binder', exact: true }).click();
     await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'open');
   }
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'The Landing', { text: 'Original saved words.' });
   const editor = page.getByRole('textbox', { name: 'Document text' });
-  await editor.fill('Original saved words.');
-  await waitForSaved(page);
   await page.evaluate(async () => {
     const path = '/src/app/session.ts';
     const { ProjectSession } = await import(path) as typeof SessionModule;
@@ -82,5 +77,5 @@ export async function makeFailingSettings(page: Page): Promise<void> {
   await settings.getByLabel('Daily target, in words (0 for none)').fill('1234');
   await settings.getByRole('button', { name: 'Save writing settings' }).click();
   await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'failed');
-  await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeSettings(settings);
 }

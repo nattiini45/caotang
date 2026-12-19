@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EgressHead, EgressReply, NativeEgressBridge } from '../../desktop-shell/src/egress-contract.cjs';
 import type { DesktopEgress } from '../src/app/native-egress.js';
 import { desktopEgress } from '../src/app/native-egress.js';
+import { deferred } from './support/async.js';
 
 const ORIGIN = 'https://api.example.com';
 const URL_UNDER_TEST = `${ORIGIN}/v1/chat/completions`;
@@ -61,8 +62,8 @@ describe('a call the writer stopped', () => {
   });
 
   it('is reported as stopped, not as whatever failed after the stop', async () => {
-    let answer: (reply: EgressReply<EgressHead>) => void = () => undefined;
-    const start = vi.fn(() => new Promise<EgressReply<EgressHead>>((resolve) => { answer = resolve; }));
+    const answer = deferred<EgressReply<EgressHead>>();
+    const start = vi.fn(() => answer.promise);
     const abort = vi.fn(async () => ({ ok: true, value: null }));
     const egress = port({ start, abort });
     const controller = new AbortController();
@@ -72,7 +73,7 @@ describe('a call the writer stopped', () => {
     controller.abort();
     await vi.waitFor(() => { expect(abort).toHaveBeenCalled(); });
     // The main process had already given up on the call — the key it needed would not open — before the stop reached it.
-    answer({ ok: false, error: 'denied' });
+    answer.resolve({ ok: false, error: 'denied' });
 
     await expect(stopped).rejects.toMatchObject({ name: 'AbortError' });
   });

@@ -23,7 +23,7 @@ import { msg, plural, t } from '@lingui/core/macro';
 import { backgroundEligibility, contextOverridesOk, type BackgroundEligibility, estimatedModelCalls, reviewCallBoundOk, type AgentSession, type ContextOverrides, type PlanStep, type ReviewCallBound, type StageOnlyResult } from '@caotang/harness';
 import type { ReviewCheckpoint } from '@caotang/coherence';
 import { canMove } from '@caotang/machine';
-import { newId } from '@caotang/ids';
+import { messageOf, newId } from '@caotang/ids';
 import { copyContext } from './context-choices.js';
 import { reviewCallCap, type QueuedReviewApproval } from './queued-review.js';
 
@@ -100,6 +100,9 @@ const NO_STORAGE: MessageDescriptor = msg`This browser would not keep the task, 
 function browserHasLocks(): boolean {
   return (globalThis as { navigator?: { locks?: unknown } }).navigator?.locks !== undefined;
 }
+
+/** Where `event` takes a task in `from`, or `undefined` when the table has no such move. */
+const nextStatus = (from: TaskQueueStatus, event: TaskStatusEvent): TaskQueueStatus | undefined => taskStatusTable.on[from][event]?.[0];
 
 export class TaskQueue {
   private tasks: TaskRecord[] = [];
@@ -200,27 +203,13 @@ export class TaskQueue {
       return { ok: false, reason: t`The review's approval could not be kept. Approve the queue preview again.` };
     }
     const kind: TaskKind = review === undefined ? 'draft' : steps.some((step) => step.tool !== 'coherence.review') ? 'mixed' : 'review';
-    const at = this.now();
-    const task: TaskRecord = {
-      id: (this.options.newId ?? newTaskId)(),
-      projectId: this.options.projectId,
-      intent,
+    const task = this.newRecord(intent, kind, cap, {
       steps: structuredClone(steps),
       ...(contextOverrides === undefined ? {} : { contextOverrides: copyContext(contextOverrides) }),
-      status: 'queued',
       items: itemsOf(steps),
-      cap,
-      used: 0,
-      promptTokens: 0,
-      completionTokens: 0,
-      runs: 0,
-      skills: 'independent',
-      createdAt: at,
-      updatedAt: at,
-      kind,
       ...(review === undefined ? {} : { review: structuredClone(review), reviewRunId: newReviewRunId() }),
       ...(scheduled === undefined ? {} : { recurringTaskId: scheduled.taskId, recurringHash: scheduled.hash, recurringPermission: scheduled.permission }),
-    };
+    });
     if (review !== undefined || scheduled !== undefined) {
       try {
         await this.options.store.save(task);
@@ -319,9 +308,7 @@ export class TaskQueue {
   private async move(id: string, event: TaskStatusEvent): Promise<void> {
     const task = this.find(id);
     if (task === undefined) return;
-    const from = this.phase(task);
-    if (!canMove(taskStatusTable, from, event)) return;
-    const to = taskStatusTable.on[from][event]?.[0];
+    const to = nextStatus(this.phase(task), event);
     if (to === undefined) return;
     if (this.active?.id === id) this.active.kind = to;
     if (to === 'starting' || to === 'cancelling' || task.status === to) {
@@ -352,24 +339,7 @@ export class TaskQueue {
     const unavailable = this.unavailable();
     if (unavailable !== null) return { ok: false, reason: unavailable };
     if (this.closed) return { ok: false, reason: t`The project is not open here, so the run can only start when it is.` };
-    const at = this.now();
-    const task: TaskRecord = {
-      id: (this.options.newId ?? newTaskId)(),
-      projectId: this.options.projectId,
-      intent,
-      steps: [],
-      status: 'queued',
-      items: [],
-      cap: Math.max(1, cap),
-      used: 0,
-      promptTokens: 0,
-      completionTokens: 0,
-      runs: 0,
-      skills: 'independent',
-      createdAt: at,
-      updatedAt: at,
-      kind: 'unattended',
-    };
+    const task = this.newRecord(intent, 'unattended', Math.max(1, cap));
     try {
       await this.options.store.save(task);
     } catch {
@@ -408,12 +378,8 @@ export class TaskQueue {
   async advanceUnattended(id: string, event: TaskStatusEvent): Promise<void> {
     const task = this.find(id);
     if (task?.kind !== 'unattended') return;
-    // The machine is followed transition by transition. Transient phases never persist — they belong to the
-    // pump's active entry, which an unattended task never is — so they are tracked here for the chain's sake:
-    // pump lands on starting, and the agent-ready that follows leaves it for running, which does persist.
-    const from = this.unattendedPhases.get(id) ?? task.status;
-    if (!canMove(taskStatusTable, from, event)) return;
-    const to = taskStatusTable.on[from][event]?.[0];
+    // A transient phase is tracked here and never saved: pump lands on starting, and agent-ready leaves it for running.
+    const to = nextStatus(this.unattendedPhases.get(id) ?? task.status, event);
     if (to === undefined) return;
     this.unattendedPhases.set(id, to);
     if (to === 'starting' || to === 'cancelling') return;
@@ -422,23 +388,41 @@ export class TaskQueue {
 
   private readonly unattendedPhases = new Map<string, TaskQueueStatus>();
 
-  private async update(id: string, patch: Partial<Omit<TaskRecord, 'id' | 'projectId'>>): Promise<TaskRecord | undefined> {
-    const task = this.find(id);
-    if (task === undefined) return undefined;
-    const next: TaskRecord = { ...task, ...patch, updatedAt: this.now() };
-    this.tasks = this.tasks.map((entry) => (entry.id === id ? next : entry));
-    this.notify();
-    await this.persist(next);
-    return next;
+  /** A new queued task; `extra` holds what a plan adds to an empty one. */
+  private newRecord(intent: string, kind: TaskKind, cap: number, extra: Partial<TaskRecord> = {}): TaskRecord {
+    const at = this.now();
+    return {
+      id: (this.options.newId ?? newTaskId)(),
+      projectId: this.options.projectId,
+      intent,
+      steps: [],
+      status: 'queued',
+      items: [],
+      cap,
+      used: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+      runs: 0,
+      skills: 'independent',
+      createdAt: at,
+      updatedAt: at,
+      kind,
+      ...extra,
+    };
   }
 
-  private async updateStrict(id: string, patch: Partial<Omit<TaskRecord, 'id' | 'projectId'>>): Promise<TaskRecord | undefined> {
+  /**
+   * Changes a task. A `strict` change is saved before it is shown, and a failed save rejects; any other is shown first, and a failed save
+   * leaves it in this visit only.
+   */
+  private async update(id: string, patch: Partial<Omit<TaskRecord, 'id' | 'projectId'>>, strict = false): Promise<TaskRecord | undefined> {
     const task = this.find(id);
     if (task === undefined) return undefined;
     const next: TaskRecord = { ...task, ...patch, updatedAt: this.now() };
-    await this.options.store.save(next);
+    if (strict) await this.options.store.save(next);
     this.tasks = this.tasks.map((entry) => (entry.id === id ? next : entry));
     this.notify();
+    if (!strict) await this.persist(next);
     return next;
   }
 
@@ -484,19 +468,18 @@ export class TaskQueue {
       const eligible: BackgroundEligibility = needsAgent && started.skills !== 'independent'
         ? { eligible: false, reason: t`This task was queued by an earlier version of Caotang and could not show that it does not depend on a skill its turn had loaded, so its drafts were not made. Send the request again to run it in the foreground.` }
         : backgroundEligibility(started.steps, bounds, { allowNoModelStep: started.recurringTaskId !== undefined });
-      let agent: TaskAgent | string | undefined;
-      try {
-        if (!eligible.eligible) agent = eligible.reason;
-        else if (needsAgent) agent = await this.options.agentFor(started, sessionId, Math.max(0, started.cap - started.used - (started.reservedCalls ?? 0)));
-      } catch (error) {
-        const errorText = error instanceof Error ? error.message : String(error);
-        agent = t`The agent could not be started: ${{ error: errorText }}`;
-      }
-      if (abort.signal.aborted) return;
       if (!eligible.eligible) {
-        for (const item of pending) await this.updateItem(id, item.key, { state: 'failed', error: agent as string });
+        if (abort.signal.aborted) return;
+        for (const item of pending) await this.updateItem(id, item.key, { state: 'failed', error: eligible.reason });
         return;
       }
+      let agent: TaskAgent | string | undefined;
+      try {
+        if (needsAgent) agent = await this.options.agentFor(started, sessionId, Math.max(0, started.cap - started.used - (started.reservedCalls ?? 0)));
+      } catch (error) {
+        agent = t`The agent could not be started: ${{ error: messageOf(error) }}`;
+      }
+      if (abort.signal.aborted) return;
       await this.move(id, 'agent-ready');
       for (const item of pending) {
         if (abort.signal.aborted) break;
@@ -528,8 +511,7 @@ export class TaskQueue {
     try {
       runner = await factory(task, sessionId);
     } catch (error) {
-      const errorText = error instanceof Error ? error.message : String(error);
-      runner = t`The review could not be started: ${{ error: errorText }}`;
+      runner = t`The review could not be started: ${{ error: messageOf(error) }}`;
     }
     if (signal.aborted) return false;
     if (typeof runner === 'string') {
@@ -547,24 +529,23 @@ export class TaskQueue {
         const current = this.find(id);
         if (current === undefined || signal.aborted || this.closed) throw new Error(t`The project closed before the review could continue.`);
         if (current.used >= current.cap) throw new Error(t`The review reached its approved limit of ${{ cap: current.cap }} model calls.`);
-        await this.updateStrict(id, { used: current.used + 1 });
+        await this.update(id, { used: current.used + 1 }, true);
       },
       fence: () => {
         if (signal.aborted || this.closed) throw new Error(t`The project closed before the review could continue.`);
       },
       checkpoint: async (checkpoint) => {
-        await this.updateStrict(id, { reviewCheckpoint: checkpoint, promptTokens: basePrompt + checkpoint.promptTokens, completionTokens: baseCompletion + checkpoint.completionTokens });
+        await this.update(id, { reviewCheckpoint: checkpoint, promptTokens: basePrompt + checkpoint.promptTokens, completionTokens: baseCompletion + checkpoint.completionTokens }, true);
       },
       phase: async (phase, done, totalCalls) => {
-        await this.updateStrict(id, { reviewPhase: phase, reviewProgress: { done, total: totalCalls } });
+        await this.update(id, { reviewPhase: phase, reviewProgress: { done, total: totalCalls } }, true);
       },
     };
     let outcome: Awaited<ReturnType<TaskReviewRunner>>;
     try {
       outcome = await runner(task, host);
     } catch (error) {
-      const errorText = error instanceof Error ? error.message : String(error);
-      outcome = { status: signal.aborted ? 'cancelled' : 'failed', error: errorText };
+      outcome = { status: signal.aborted ? 'cancelled' : 'failed', error: messageOf(error) };
     }
     if (outcome.status === 'cancelled' || (signal.aborted && outcome.report === undefined)) {
       return false;
@@ -597,7 +578,7 @@ export class TaskQueue {
     let result: StageOnlyResult;
     if (task.recurringTaskId !== undefined) {
       try {
-        await this.updateStrict(id, { reservedCalls: cap - task.used });
+        await this.update(id, { reservedCalls: cap - task.used }, true);
       } catch {
         await this.updateItem(id, key, { state: 'failed', error: t`The call allowance could not be saved, so no model request was sent. Try again after checking browser storage.` });
         return false;
@@ -606,8 +587,7 @@ export class TaskQueue {
     try {
       result = await agent.stageOnly([stepOfItem(task, item)], { signal, ...(task.contextOverrides === undefined ? {} : { contextOverrides: copyContext(task.contextOverrides) }) });
     } catch (error) {
-      const errorText = error instanceof Error ? error.message : String(error);
-      await this.updateItem(id, key, { state: 'failed', error: t`The model call failed: ${{ error: errorText }}` });
+      await this.updateItem(id, key, { state: 'failed', error: t`The model call failed: ${{ error: messageOf(error) }}` });
       return !signal.aborted;
     }
     const spent = {
@@ -630,29 +610,21 @@ export class TaskQueue {
     return true;
   }
 
-  /** Settles a task after its run: over, if the writer or the tab ended it, otherwise ready to review or failed. */
   private async finish(id: string): Promise<void> {
     const task = this.find(id);
-    if (task === undefined) return;
-    const phase = this.phase(task);
-    if (phase === 'cancelling' && task.report !== undefined) {
-      await this.move(id, task.kind === 'review' ? 'complete' : 'ready');
-      return;
-    }
-    if (phase === 'cancelling' || phase === 'interrupted') {
-      await this.move(id, 'settle');
-      return;
-    }
-    if (task.kind === 'review') {
-      await this.move(id, task.report !== undefined ? 'complete' : 'fail');
-      return;
-    }
-    if (task.kind === 'mixed') {
-      const draftStaged = task.items.some((item) => item.state === 'staged' && task.steps[item.step]?.tool !== 'coherence.review');
-      const hasDeferred = task.steps.some((step, index) => step.tool !== 'coherence.review' && !task.items.some((item) => item.step === index));
-      await this.move(id, task.report !== undefined || draftStaged || hasDeferred ? 'ready' : 'fail');
-      return;
-    }
-    await this.move(id, task.items.some((item) => item.state === 'staged') || (task.recurringTaskId !== undefined && task.items.length === 0) ? 'ready' : 'fail');
+    if (task !== undefined) await this.move(id, settleEvent(task, this.phase(task)));
   }
+}
+
+/** How a task settles after its run: over, if the writer or the tab ended it, otherwise ready to review or failed. */
+function settleEvent(task: TaskRecord, phase: TaskQueueStatus): TaskStatusEvent {
+  if (phase === 'cancelling' && task.report !== undefined) return task.kind === 'review' ? 'complete' : 'ready';
+  if (phase === 'cancelling' || phase === 'interrupted') return 'settle';
+  if (task.kind === 'review') return task.report !== undefined ? 'complete' : 'fail';
+  if (task.kind === 'mixed') {
+    const draftStaged = task.items.some((item) => item.state === 'staged' && task.steps[item.step]?.tool !== 'coherence.review');
+    const hasDeferred = task.steps.some((step, index) => step.tool !== 'coherence.review' && !task.items.some((item) => item.step === index));
+    return task.report !== undefined || draftStaged || hasDeferred ? 'ready' : 'fail';
+  }
+  return task.items.some((item) => item.state === 'staged') || (task.recurringTaskId !== undefined && task.items.length === 0) ? 'ready' : 'fail';
 }

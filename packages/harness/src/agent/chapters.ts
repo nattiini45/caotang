@@ -4,6 +4,7 @@ import type { ProjectState } from '@caotang/store';
 
 import { refusal } from '../errors.js';
 import { childrenOf, descendantsOf, resolveNode } from '../resolve.js';
+import { defined } from '../util.js';
 
 interface Chapter {
   readonly id: string;
@@ -31,7 +32,7 @@ export function chaptersOf(state: ProjectState, scope: readonly string[] | undef
     }
     if (docs.length === 0) return [];
     const tree = state.manifest.tree.filter((node) => visible.has(node.id));
-    return [{ id: chapter.id, scope: docs, state: { ...state, manifest: { ...state.manifest, tree, ...(codex === undefined ? {} : { codex }) } } }];
+    return [{ id: chapter.id, scope: docs, state: { ...state, manifest: { ...state.manifest, tree, ...defined({ codex }) } } }];
   });
   if (chapters.length === 0 || (scope !== undefined && chapters.length !== chosen.size)) {
     return err(refusal('invalid-params', 'Chapter delegation needs readable documents in each selected chapter.', {

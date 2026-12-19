@@ -9,6 +9,13 @@
  * character only when the answer is no.
  */
 
+import type { ScreenplayElementType } from './types.js';
+
+/** Whether an element is an annotation (a note or a boneyard), which prints nothing and does not split a paragraph. */
+export function isAnnotation(el: { readonly type: ScreenplayElementType } | undefined): boolean {
+  return el !== undefined && (el.type === 'note' || el.type === 'boneyard');
+}
+
 /** INT, EXT, EST, I/E and INT./EXT, followed by a full stop or a space. */
 export const SCENE_HEADING_RE = /^(?:INT\.?\/EXT|I\/E|INT|EXT|EST)[. ]/i;
 

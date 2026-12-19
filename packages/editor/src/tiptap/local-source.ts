@@ -2,10 +2,8 @@
  * Whether an image source may be loaded by the editor: an app-local reference, with no
  * scheme and no network-path prefix. The browser cleans a URL before it reads it, in this
  * order: tabs and newlines are removed, C0 controls and spaces are stripped from both ends,
- * and backslashes read as slashes. The stripping used to be the JavaScript `trim`, which
- * removes neither NUL nor SOH, so a leading SOH made a remote source look local.
- * The test runs on the cleaned form, so it agrees with the browser about which references
- * leave the document.
+ * and backslashes read as slashes (JavaScript's `trim` strips neither NUL nor SOH, so it is not used).
+ * The test runs on the cleaned form, so it agrees with the browser about which references leave the document.
  *
  * Everything else is a network or data reference. `https:` names a host, `//host` is the
  * same host under the page's scheme, and `data:` carries its own bytes. A manuscript that

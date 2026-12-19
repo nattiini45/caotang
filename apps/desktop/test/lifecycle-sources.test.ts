@@ -1,13 +1,16 @@
-import { expect, it } from 'vitest';
-import { createEmptyManifest, createProjectState, MemoryArtifactFs, MemoryIndexedDb, openRuntimeStore, readSourceFile, writeProjectState, writeSourceFile } from '@caotang/store';
+import { afterEach, expect, it } from 'vitest';
+import { createEmptyManifest, createProjectState, MemoryArtifactFs, readSourceFile, writeProjectState, writeSourceFile } from '@caotang/store';
+import { closeOpenedStores, openTestStore } from '@caotang/store/testing';
 
 import { copyStoredSourceFiles } from '../src/app/lifecycle-sources.js';
 
 const SOURCE = 'sources/s_0123456789.pdf';
 const PROJECTION = 'sources/s_0123456789.text.json';
 
+afterEach(closeOpenedStores);
+
 async function runtime() {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+  const store = await openTestStore();
   const state = createProjectState(createEmptyManifest('Project', new Date('2026-12-07T00:00:00.000Z')));
   await writeProjectState(store, state);
   return { store, projectId: state.manifest.project.id };
@@ -21,14 +24,10 @@ it('copies stored source artifacts byte-exact and leaves shelf metadata to the s
   await writeSourceFile(store, projectId, SOURCE, pdf);
   await writeSourceFile(store, projectId, PROJECTION, projection);
   await writeSourceFile(store, projectId, 'sources.json', new TextEncoder().encode('{"version":1}'));
-  try {
-    await copyStoredSourceFiles(store, projectId, fs);
-    expect(await fs.readBytes(SOURCE)).toEqual(pdf);
-    expect(await fs.readBytes(PROJECTION)).toEqual(projection);
-    expect(await fs.exists('sources.json')).toBe(false);
-  } finally {
-    store.close();
-  }
+  await copyStoredSourceFiles(store, projectId, fs);
+  expect(await fs.readBytes(SOURCE)).toEqual(pdf);
+  expect(await fs.readBytes(PROJECTION)).toEqual(projection);
+  expect(await fs.exists('sources.json')).toBe(false);
 });
 
 it('does not rewrite an artifact the folder already holds byte-exact', async () => {
@@ -45,12 +44,8 @@ it('does not rewrite an artifact the folder already holds byte-exact', async () 
   await writeSourceFile(store, projectId, SOURCE, bytes);
   await fs.writeBytesAtomic(SOURCE, bytes);
   fs.writes = 0;
-  try {
-    await copyStoredSourceFiles(store, projectId, fs);
-    expect(fs.writes).toBe(0);
-  } finally {
-    store.close();
-  }
+  await copyStoredSourceFiles(store, projectId, fs);
+  expect(fs.writes).toBe(0);
 });
 
 it('refuses a differing artifact before writing any missing artifact', async () => {
@@ -60,11 +55,7 @@ it('refuses a differing artifact before writing any missing artifact', async () 
   await writeSourceFile(store, projectId, SOURCE, new Uint8Array([1]));
   await writeSourceFile(store, projectId, missing, new Uint8Array([2]));
   await fs.writeBytesAtomic(SOURCE, new Uint8Array([9]));
-  try {
-    await expect(copyStoredSourceFiles(store, projectId, fs)).rejects.toThrow('already in the folder with other contents');
-    expect(await fs.exists(missing)).toBe(false);
-    expect(await readSourceFile(store, projectId, SOURCE)).toEqual(new Uint8Array([1]));
-  } finally {
-    store.close();
-  }
+  await expect(copyStoredSourceFiles(store, projectId, fs)).rejects.toThrow('already in the folder with other contents');
+  expect(await fs.exists(missing)).toBe(false);
+  expect(await readSourceFile(store, projectId, SOURCE)).toEqual(new Uint8Array([1]));
 });

@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, traceNames, waitForSaved } from './support.js';
+import { hallOf } from './halls-support.js';
+import { binderRow, binderTitle, downloadOf, traceNames, waitForSaved } from './support.js';
 
 /**
  * Project details and the round trip (halls.md §2, §5.2, H-5): the hall a project has is one line in its panel, changing it adds a starter's
@@ -17,14 +18,6 @@ async function panel(page: Page, name: string) {
   const dialog = page.getByRole('dialog', { name: 'Project' });
   await expect(dialog).toBeVisible();
   return dialog;
-}
-
-/** The project's hall as its manifest holds it, read through the dev-only hook. */
-async function hallOf(page: Page): Promise<{ id: string; version: number; starter?: string } | null> {
-  return page.evaluate(() => {
-    const caotang = (globalThis as unknown as { __caotang?: { hall(): { id: string; version: number; starter?: string } | null } }).__caotang;
-    return caotang?.hall() ?? null;
-  });
 }
 
 /** A project made with a hall picked on Home, then left in the writing shell. */
@@ -104,12 +97,7 @@ test('a hall project round-trips through a bundle, and the hall is still there w
   const before = await hallOf(page);
 
   // The bundle is what leaves the browser: the download's own bytes come back through the import, under another name.
-  const [file] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Export bundle', exact: true }).click(),
-  ]);
-  const path = await file.path();
-  if (path === null) throw new Error('the bundle was not written to disk');
+  const { path } = await downloadOf(page, () => page.getByRole('button', { name: 'Export bundle', exact: true }).click());
 
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();

@@ -65,15 +65,14 @@ describe('a shot lives in a storyboard folder, and only there', () => {
   it('refuses a parent that is a plain folder, a document, or nothing', () => {
     const { state } = buildFixture();
     addFolder(state, { parentId: 'manuscript', title: 'Plain', id: 'n_PLAINFOLD', now: NOW });
-    expect(() => addShotNode(state, { parentId: 'n_PLAINFOLD', title: 'x', stored: {}, id: 'n_SHOTONE001', now: NOW })).toThrow(
-      'is not a storyboard folder',
-    );
-    expect(() => addShotNode(state, { parentId: 'scene1', title: 'x', stored: {}, id: 'n_SHOTTWO001', now: NOW })).toThrow(
-      'is not a storyboard folder',
-    );
-    expect(() => addShotNode(state, { parentId: 'n_NOPE00001', title: 'x', stored: {}, id: 'n_SHOTTHREE1', now: NOW })).toThrow(
-      'is not a storyboard folder',
-    );
+    const refused = [
+      ['n_PLAINFOLD', 'n_SHOTONE001'],
+      ['scene1', 'n_SHOTTWO001'],
+      ['n_NOPE00001', 'n_SHOTTHREE1'],
+    ] as const;
+    for (const [parentId, id] of refused) {
+      expect(() => addShotNode(state, { parentId, title: 'x', stored: {}, id, now: NOW }), parentId).toThrow('is not a storyboard folder');
+    }
   });
 });
 

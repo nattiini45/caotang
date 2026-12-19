@@ -15,9 +15,11 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { MemoryArtifactFs, MANIFEST_FILE, readProject } from '../src/index.js';
 import {
   FORMAT_VERSION,
+  MANIFEST_FILE,
+  MemoryArtifactFs,
+  readProject,
   MIGRATIONS,
   MigrationError,
   createEmptyManifest,
@@ -240,18 +242,15 @@ describe('§6 "a migration failure aborts the open with the project untouched"',
     }
   });
 
-  it('leaves a current manifest completely alone', () => {
-    const current = at(FORMAT_VERSION);
-    const result = migrateToCurrent(current);
+  // A newer manifest is not migrated either: refusing it is the version gate's job.
+  it.each([
+    ['current', FORMAT_VERSION],
+    ['newer than this build', FORMAT_VERSION + 1],
+  ])('leaves a %s manifest completely alone', (_, version) => {
+    const manifest = at(version);
+    const result = migrateToCurrent(manifest);
     expect(result.applied).toEqual([]);
-    expect(result.manifest).toBe(current);
-  });
-
-  it('does not migrate a manifest newer than this build — refusing is the gate’s job', () => {
-    const future = at(FORMAT_VERSION + 1);
-    const result = migrateToCurrent(future);
-    expect(result.applied).toEqual([]);
-    expect(result.manifest).toBe(future);
+    expect(result.manifest).toBe(manifest);
   });
 });
 

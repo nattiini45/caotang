@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { textOf } from '@caotang/gateway';
+import { canMove } from '@caotang/machine';
 import { addDocument, getBody, setBody, type ProjectState } from '@caotang/store';
 
 import { createContextPort, type AssembledCall, type ContextPort, type ContextRequest } from '../../src/index.js';
@@ -10,6 +11,15 @@ import {
   prepareGoalVerifierInput,
   type GoalVerifierSpec,
 } from '../../src/agent/goal-verifier.js';
+import {
+  goalVerifierFields,
+  goalVerifierStateOf,
+  goalVerifierTable,
+  stepGoalVerifier,
+  type GoalVerifierEvent,
+  type GoalVerifierState,
+  type PendingGoalVerification,
+} from '../../src/agent/goal-verification.js';
 import { FRIEND, LANDING, LANDING_BODY, makeState, OPENED, STORM } from '../fixtures.js';
 
 const FULL = { mode: 'full' } as const;
@@ -375,5 +385,47 @@ describe('parseGoalVerifierVerdict', () => {
         expect(String(error)).not.toContain(secret);
       }
     }
+  });
+});
+
+describe('the goal verifier machine', () => {
+  const input = { rubric: RUBRIC, excerpts: [], omitted: 1, truncated: true } as unknown as PendingGoalVerification['input'];
+  const pending: PendingGoalVerification = { key: 'k', iteration: 2, phase: 'prepared', input, sources: [{ docId: LANDING, hash: 'a'.repeat(64) }] };
+  const reservation = { id: 'r', promptTokens: 10, maxOutputTokens: 20 };
+  const unavailable: GoalVerifierEvent = { type: 'unavailable', key: 'k', iteration: 3, reason: 'Stopped.', code: 'stopped' };
+  const STATES: readonly GoalVerifierState[] = [
+    { kind: 'idle' },
+    { kind: 'prepared', pending },
+    { kind: 'reserved', pending: { ...pending, phase: 'reserved', reservation } },
+    { kind: 'settled', pending: { ...pending, phase: 'settled' } },
+    { kind: 'complete', result: { key: 'k', iteration: 1, status: 'complete', verdict: { pass: true, reasons: [] }, omitted: 0, truncated: false, sources: pending.sources } },
+    { kind: 'unavailable', result: { key: 'k', iteration: 1, status: 'unavailable', reason: 'No route.', code: 'route', omitted: 0, truncated: false, sources: [], uncertainUsage: true } },
+  ];
+  const EVENTS: readonly GoalVerifierEvent[] = [
+    { type: 'prepare', pending },
+    { type: 'reserved', reservation },
+    { type: 'released' },
+    { type: 'settled' },
+    { type: 'recover' },
+    { type: 'verdict', verdict: { pass: false, reasons: ['The time moved.'] } },
+    unavailable,
+  ];
+
+  it.each(STATES.flatMap((state) => EVENTS.map((event) => [state.kind, event.type, state, event] as const)))('moves %s on %s only where its table allows', (_from, _on, state, event) => {
+    const next = stepGoalVerifier(state, event);
+    if (next === state) expect(canMove(goalVerifierTable, state.kind, event.type)).toBe(false);
+    else expect(goalVerifierTable.on[state.kind][event.type]).toContain(next.kind);
+    // The checkpoint fields round-trip, and only a reserved call holds a reservation.
+    expect(goalVerifierStateOf(goalVerifierFields(next))).toEqual(next);
+    if ('pending' in next) expect(next.pending.reservation !== undefined).toBe(next.kind === 'reserved');
+  });
+
+  it('carries a pending call’s iteration, counts and uncertain usage into the result it ends in', () => {
+    expect(stepGoalVerifier({ kind: 'settled', pending: { ...pending, phase: 'settled', uncertainUsage: true } }, unavailable)).toEqual({
+      kind: 'unavailable',
+      result: { key: 'k', iteration: 2, status: 'unavailable', reason: 'Stopped.', code: 'stopped', omitted: 1, truncated: true, sources: [], uncertainUsage: true },
+    });
+    expect(stepGoalVerifier({ kind: 'idle' }, unavailable)).toMatchObject({ result: { iteration: 3, omitted: 0, truncated: false } });
+    expect(stepGoalVerifier(STATES[2] as GoalVerifierState, { type: 'recover' })).toEqual({ kind: 'settled', pending: { ...pending, phase: 'settled', uncertainUsage: true } });
   });
 });

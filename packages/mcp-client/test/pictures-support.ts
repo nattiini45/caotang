@@ -5,6 +5,8 @@
 
 import { crc32, deflateSync } from 'node:zlib';
 
+import { concatBytes } from '@caotang/ids';
+
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 function chunk(type: string, data: Uint8Array): Uint8Array {
@@ -17,16 +19,6 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-function join(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-}
-
 /** A small gray 8-bit PNG. A different `sample` is a different picture. */
 export function png(sample = 0x40): Uint8Array {
   const ihdr = new Uint8Array(13);
@@ -35,7 +27,7 @@ export function png(sample = 0x40): Uint8Array {
   view.setUint32(4, 4);
   ihdr.set([8, 0, 0, 0, 0], 8);
   const rows = new Uint8Array(4 * 5).fill(sample);
-  return join([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(rows)), chunk('IEND', new Uint8Array(0))]);
+  return concatBytes([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(rows)), chunk('IEND', new Uint8Array(0))]);
 }
 
 /** The same leading bytes with trailing padding, so a size is exact while the sniff still reads a PNG. */

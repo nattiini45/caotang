@@ -50,7 +50,7 @@ interface ProviderProfile {
   - Profiles and base URLs of local servers are a settings-UI change only: the agent and MCP have no command that creates or alters a profile or its base URL.
   - Not built: reading each server's own model details (Ollama's show, LM Studio's REST API, llama-server's props) to fill tools, vision and the window; Ollama's Messages route; servers on a LAN; local-to-cloud fallback chains (which must word the fallback as sending the text to the cloud provider).
 
-The shipped presets (the registry is the source of truth; this table is generated from it — capability rows as of 2026-10):
+The shipped presets (the preset rows in `presets/data.ts` are the source of truth; this table is generated from them — capability rows as of 2026-10):
 
 | Preset | Route | Browser CORS | Notes |
 |---|---|---|---|

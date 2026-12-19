@@ -5,11 +5,10 @@
  * is not valid is not offered to the model: the reasons are for the writer, who can fix the file.
  */
 
-import { canonicalJson } from '@caotang/ids';
+import { canonicalJson, sha256HexOfBytes, sha256HexOfText } from '@caotang/ids';
 
-import { FrontMatterError, readFrontMatter, type FieldValue } from './frontmatter.js';
+import { FrontMatterError, readFrontMatter, type FieldValue, type ReadFrontMatter } from './frontmatter.js';
 import { SKILL_FILE, SKILL_LIMITS, SKILL_SCRIPTS_DIR, isSkillName } from './limits.js';
-import { sha256HexOfBytes, sha256HexOfText } from './sha256.js';
 import type { Skill, SkillFile, SkillFrontMatter, SkillLoadIssue } from './types.js';
 
 const KNOWN_KEYS: ReadonlySet<string> = new Set([
@@ -41,13 +40,16 @@ export function hasScripts(files: readonly SkillFile[]): boolean {
   return files.some((file) => file.path.startsWith(`${SKILL_SCRIPTS_DIR}/`));
 }
 
+/** Files in path order, by code unit, so the order is the same on every host. */
+const byPath = (a: SkillFile, b: SkillFile): number => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
 /**
  * The review pin of a skill: SHA-256 over the canonical JSON of its name, its front matter text, its body and the hash of every file
  * in the folder. A change to any byte of any file is a different pin, so the writer reviews again (extensibility §10, D13).
  */
 export function skillPin(parts: { readonly name: string; readonly frontMatterText: string; readonly body: string; readonly files: readonly SkillFile[] }): string {
   const files = [...parts.files]
-    .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+    .sort(byPath)
     .map((file) => ({ path: file.path, sha256: sha256HexOfBytes(file.bytes) }));
   return sha256HexOfText(canonicalJson({ name: parts.name, frontMatter: parts.frontMatterText, body: parts.body, files }));
 }
@@ -141,24 +143,19 @@ export function parseSkillFolder(folder: string, files: readonly SkillFile[]): {
   if (entry === undefined) return { issues: [{ code: 'missing_skill_md', folder }] };
   const source = textOfBytes(entry.bytes);
   if (source === undefined) return { issues: [{ code: 'bad_front_matter', folder, message: `${SKILL_FILE} is not UTF-8 text` }] };
-  let parsed;
+  let parsed: ReadFrontMatter;
+  let checked: ReturnType<typeof frontMatterOf>;
   try {
     parsed = readFrontMatter(source);
-  } catch (cause) {
-    if (cause instanceof FrontMatterError) return { issues: [{ code: 'bad_front_matter', folder, message: cause.message }] };
-    throw cause;
-  }
-  let checked;
-  try {
     checked = frontMatterOf(parsed.fields, folder);
   } catch (cause) {
-    if (cause instanceof Refusal) return { issues: [{ code: 'bad_front_matter', folder, message: cause.message }] };
+    if (cause instanceof FrontMatterError || cause instanceof Refusal) return { issues: [{ code: 'bad_front_matter', folder, message: cause.message }] };
     throw cause;
   }
   if (checked.issue !== undefined) return { issues: [checked.issue] };
   const { frontMatter } = checked;
   if (frontMatter.name !== folder) return { issues: [{ code: 'name_mismatch', folder, name: frontMatter.name }] };
-  const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const sorted = [...files].sort(byPath);
   const skill: Skill = {
     folder,
     frontMatter,

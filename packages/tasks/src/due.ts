@@ -61,16 +61,11 @@ function minutesOf(at: string): number {
 
 /** The wall-clock minute of the schedule's latest occurrence at or before `now`, or `undefined` for a schedule that has none. */
 function latestOccurrence(schedule: TaskSchedule, now: LocalTime): number | undefined {
-  if (schedule.kind === 'daily') {
-    const today = now.day * MINUTES_PER_DAY + minutesOf(schedule.at);
-    return today > wallMinute(now) ? today - MINUTES_PER_DAY : today;
-  }
-  if (schedule.kind === 'weekly') {
-    const back = (now.weekday - WEEKDAYS.indexOf(schedule.day) + 7) % 7;
-    const thisWeek = (now.day - back) * MINUTES_PER_DAY + minutesOf(schedule.at);
-    return thisWeek > wallMinute(now) ? thisWeek - 7 * MINUTES_PER_DAY : thisWeek;
-  }
-  return undefined;
+  if (schedule.kind !== 'daily' && schedule.kind !== 'weekly') return undefined;
+  // A daily rule recurs every day from today; a weekly one every seven days from its weekday this week.
+  const [back, period] = schedule.kind === 'daily' ? [0, 1] : [(now.weekday - WEEKDAYS.indexOf(schedule.day) + 7) % 7, 7];
+  const latest = (now.day - back) * MINUTES_PER_DAY + minutesOf(schedule.at);
+  return latest > wallMinute(now) ? latest - period * MINUTES_PER_DAY : latest;
 }
 
 /**

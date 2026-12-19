@@ -1,10 +1,10 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
 import { ZIP_ENGINE } from '../packages/store/src/index.js';
-import { binderRow } from './support.js';
+import { binderRow, bodyByTitle as bodyOf, downloadOf, openSample } from './support.js';
 
 /**
  * The writer's hooks (hooks.md) on the demo provider, so no key is needed. A hook lives in the project's `caotang.json` under
@@ -13,13 +13,6 @@ import { binderRow } from './support.js';
  * beside the disabled Approve, and a hook that only warns leaves the card approvable and says so on the step. A hook that is off, or
  * that is for another tool, says nothing.
  */
-
-async function openSample(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await expect(page.locator('.agent-report-text').first()).toBeVisible();
-}
 
 async function sendIntent(page: Page, intent: string): Promise<void> {
   const notice = page.getByRole('status').filter({ hasText: /This project defines/ });
@@ -31,20 +24,6 @@ async function sendIntent(page: Page, intent: string): Promise<void> {
   await expect(field).toBeEnabled();
   await field.fill(intent);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
-}
-
-async function bodyOf(page: Page, title: string): Promise<string> {
-  return page.evaluate((wanted) => {
-    const caotang = (globalThis as unknown as { __caotang?: { tree(): { id: string; title: string }[]; body(id: string): string | null } }).__caotang;
-    const id = caotang?.tree().find((row) => row.title === wanted)?.id;
-    return (id === undefined ? null : caotang?.body(id)) ?? '';
-  }, title);
-}
-
-/** The app's own bundle of the open project, as bytes. */
-async function exportedBundle(page: Page): Promise<Uint8Array> {
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export bundle', exact: true }).click()]);
-  return new Uint8Array(readFileSync((await download.path()) ?? ''));
 }
 
 const LANTERN = {
@@ -70,7 +49,11 @@ async function bundleWithHooks(testInfo: TestInfo, bytes: Uint8Array, name: stri
   return path;
 }
 
-async function importAndOpen(page: Page, path: string): Promise<void> {
+/** The sample, exported as the app's own bundle with `hooks` written into its manifest, imported and opened. */
+async function sampleWithHooks(page: Page, testInfo: TestInfo, name: string, hooks: readonly Record<string, unknown>[]): Promise<void> {
+  await openSample(page, { report: true });
+  const bundle = await downloadOf(page, () => page.getByRole('button', { name: 'Export bundle', exact: true }).click());
+  const path = await bundleWithHooks(testInfo, new Uint8Array(bundle.bytes), name, hooks);
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
   await page.getByTestId('bundle-input').setInputFiles(path);
@@ -78,9 +61,7 @@ async function importAndOpen(page: Page, path: string): Promise<void> {
 }
 
 test('a hook that blocks refuses the demo agent’s draft on the card, names the hook beside the disabled Approve, and writes nothing', async ({ page }, testInfo) => {
-  await openSample(page);
-  const bundle = await exportedBundle(page);
-  await importAndOpen(page, await bundleWithHooks(testInfo, bundle, 'blocks', [{ ...LANTERN, onBlock: 'block' }]));
+  await sampleWithHooks(page, testInfo, 'blocks', [{ ...LANTERN, onBlock: 'block' }]);
 
   await sendIntent(page, DEMO_INTENTS.draftScene);
   const card = page.getByTestId('plan-card');
@@ -95,9 +76,7 @@ test('a hook that blocks refuses the demo agent’s draft on the card, names the
 });
 
 test('a hook that only warns leaves the card approvable, says so on the step, and the draft is written', async ({ page }, testInfo) => {
-  await openSample(page);
-  const bundle = await exportedBundle(page);
-  await importAndOpen(page, await bundleWithHooks(testInfo, bundle, 'warns', [LANTERN]));
+  await sampleWithHooks(page, testInfo, 'warns', [LANTERN]);
 
   await sendIntent(page, DEMO_INTENTS.draftScene);
   const card = page.getByTestId('plan-card');
@@ -110,15 +89,10 @@ test('a hook that only warns leaves the card approvable, says so on the step, an
 });
 
 test('a hook that is turned off, and a hook for another tool, say nothing', async ({ page }, testInfo) => {
-  await openSample(page);
-  const bundle = await exportedBundle(page);
-  await importAndOpen(
-    page,
-    await bundleWithHooks(testInfo, bundle, 'quiet', [
-      { ...LANTERN, onBlock: 'block', enabled: false },
-      { ...LANTERN, id: 'h_ABCDEFGHJK', name: 'Notes only', onBlock: 'block', matcher: { tools: ['notes.append'] } },
-    ]),
-  );
+  await sampleWithHooks(page, testInfo, 'quiet', [
+    { ...LANTERN, onBlock: 'block', enabled: false },
+    { ...LANTERN, id: 'h_ABCDEFGHJK', name: 'Notes only', onBlock: 'block', matcher: { tools: ['notes.append'] } },
+  ]);
 
   await sendIntent(page, DEMO_INTENTS.draftScene);
   const card = page.getByTestId('plan-card');
@@ -129,13 +103,11 @@ test('a hook that is turned off, and a hook for another tool, say nothing', asyn
 });
 
 test('an export hook blocks beside Compile and a writer can override it for one export only', async ({ page }, testInfo) => {
-  await openSample(page);
-  const bundle = await exportedBundle(page);
-  await importAndOpen(page, await bundleWithHooks(testInfo, bundle, 'export-blocked', [{
+  await sampleWithHooks(page, testInfo, 'export-blocked', [{
     ...LANTERN,
     name: 'Only final scenes', event: 'export.before', matcher: { issuedBy: 'any' }, onBlock: 'block',
     handler: { kind: 'check', check: { kind: 'status', allowed: ['Not a status'] } },
-  }]));
+  }]);
   await expect(page.getByText('This project defines one hook. Review it in Settings › Hooks.', { exact: false })).toBeVisible();
   await binderRow(page, 'The Landing').click();
   await page.getByRole('button', { name: 'Compile…', exact: true }).click();
@@ -158,11 +130,8 @@ test('an export hook blocks beside Compile and a writer can override it for one 
   await expect(dialog.getByRole('button', { name: 'Compile anyway', exact: true })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Compile', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('Only final scenes');
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Compile anyway', exact: true }).click(),
-  ]);
-  expect(download.suggestedFilename()).toBeTruthy();
+  const download = await downloadOf(page, () => dialog.getByRole('button', { name: 'Compile anyway', exact: true }).click());
+  expect(download.name).toBeTruthy();
   await expect(dialog).not.toBeVisible();
   await page.getByRole('button', { name: 'Compile…', exact: true }).click();
   await dialog.getByRole('button', { name: 'Compile', exact: true }).click();
@@ -170,9 +139,7 @@ test('an export hook blocks beside Compile and a writer can override it for one 
 });
 
 test('Settings lists a project hook, switches it off without deleting it, and deletes it through the user-only command', async ({ page }, testInfo) => {
-  await openSample(page);
-  const bundle = await exportedBundle(page);
-  await importAndOpen(page, await bundleWithHooks(testInfo, bundle, 'manage-hooks', [LANTERN]));
+  await sampleWithHooks(page, testInfo, 'manage-hooks', [LANTERN]);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const settings = page.getByTestId('settings');
   await settings.getByRole('button', { name: 'Hooks', exact: true }).click();

@@ -14,12 +14,12 @@ export const DESKTOP_KINDS = ['document', 'board', 'timeline', 'codex', 'picture
 export type DesktopKind = (typeof DESKTOP_KINDS)[number];
 
 /** The kinds the taskbar always shows, open or closed, in its order (W-1); any other kind shows while its window is open. */
-export const PINNED_KINDS = ['binder', 'document', 'inspector', 'agent'] as const satisfies readonly DesktopKind[];
+const PINNED_KINDS = ['binder', 'document', 'inspector', 'agent'] as const satisfies readonly DesktopKind[];
 
 /** The first document window: the page of the first arrangement. */
-export const FIRST_DOCUMENT = windowId('document', '1');
+const FIRST_DOCUMENT = windowId('document', '1');
 
-export function isDesktopKind(kind: SurfaceKind): kind is DesktopKind {
+function isDesktopKind(kind: SurfaceKind): kind is DesktopKind {
   return (DESKTOP_KINDS as readonly SurfaceKind[]).includes(kind);
 }
 
@@ -80,22 +80,20 @@ export function goneWindows(windows: readonly Pick<WindowRecord, 'id' | 'kind'>[
 }
 
 /** The window a centre view opens (a folder chosen shows the Board); the editor belongs to the document windows, so none. */
+const CENTER_KINDS: Readonly<Partial<Record<CenterMode, DesktopKind>>> = { corkboard: 'board', timeline: 'timeline', pictures: 'pictures', sources: 'sources' };
+
 export function kindOfCenter(center: CenterMode): DesktopKind | null {
-  switch (center) {
-    case 'corkboard':
-      return 'board';
-    case 'timeline':
-    case 'pictures':
-    case 'sources':
-      return center;
-    default:
-      return null;
-  }
+  return CENTER_KINDS[center] ?? null;
 }
 
 /** The window a sidebar tab opens; the binder is always one window and needs no request, so the rail's resting tab is none. */
 export function kindOfRail(rail: RailTab): DesktopKind | null {
   return rail === 'binder' ? null : rail;
+}
+
+/** The most recently raised of the windows that pass `test`. */
+export function topmost(windows: readonly WindowRecord[], test: (w: WindowRecord) => boolean): WindowRecord | undefined {
+  return windows.filter(test).sort((a, b) => b.z - a.z)[0];
 }
 
 /**

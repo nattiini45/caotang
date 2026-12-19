@@ -52,10 +52,11 @@ export type ContainerResolution =
   | { readonly ok: true; readonly node: TreeNode; readonly body: string }
   | { readonly ok: false; readonly error: CommandError };
 
+/** How a refusal names a node that is not a container; any other type is `<type> node`. */
+const KIND_NAMES: Readonly<Record<string, string>> = { document: 'prose document', folder: 'folder' };
+
 function kindOf(node: TreeNode): string {
-  if (node.type === 'document') return 'prose document';
-  if (node.type === 'folder') return 'folder';
-  return `${node.type} node`;
+  return KIND_NAMES[node.type] ?? `${node.type} node`;
 }
 
 function keyOf(text: string): string {
@@ -74,9 +75,6 @@ export function resolveContainer(state: ProjectState, ref: string): ContainerRes
   const byId = tree.find((node) => node.id === wanted);
   // The root carries the project's name as its title, and it is never a node a writer names: skip it for titles.
   const matches = byId !== undefined ? [byId] : tree.filter((node) => node.type !== 'root' && keyOf(node.title) === keyOf(wanted));
-  if (matches.length === 0) {
-    return fail('not-found', `no node is called "${wanted}"`, 'binder.read_tree lists the ids and titles.');
-  }
   if (matches.length > 1) {
     const titles = matches.map((node) => `"${node.title}" (${node.id})`).join(', ');
     // The candidates travel as data too, so a caller that must not name some of them can leave those out (the harness, under a read rule).

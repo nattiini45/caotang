@@ -12,6 +12,7 @@ import {
   type DeviceWrapRecord,
   type DeviceWrapStore,
 } from '../src/index.js';
+import { flipped } from './helpers.js';
 
 class MemoryStore implements DeviceWrapStore {
   record: DeviceWrapRecord | null = null;
@@ -61,9 +62,7 @@ describe('remember this device', () => {
   it('refuses a tampered wrap and a truncated one', async () => {
     const store = new MemoryStore();
     await rememberDevice(master(), account, store);
-    const wrapped = store.record!.wrapped.slice();
-    wrapped[wrapped.length - 1] = (wrapped[wrapped.length - 1] ?? 0) ^ 1;
-    store.record = { key: store.record!.key, wrapped };
+    store.record = { key: store.record!.key, wrapped: flipped(store.record!.wrapped) };
     await expect(unlockRememberedDevice(store, account)).rejects.toBeInstanceOf(CryptoError);
     store.record = { key: store.record!.key, wrapped: new Uint8Array(4) };
     await expect(unlockRememberedDevice(store, account)).rejects.toThrow(/short/);

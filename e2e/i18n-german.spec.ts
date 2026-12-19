@@ -1,6 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, createProject, waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { fitsWidth } from './a11y-support.js';
+import { documentLanguage, languageRadio, openAppearance } from './i18n-support.js';
+import { cspViolations, watchCsp } from './modern-walk.js';
+import { binderRow, binderTitle, createProject, newScene, chooseInterfaceLanguage} from './support.js';
 
 /**
  * The German interface as a real-catalogue witness (i18n.md §3.3 "German (I14/L12)", §8.3; D5).
@@ -19,38 +22,15 @@ import { binderRow, binderTitle, createProject, waitForSaved, chooseInterfaceLan
  * without any pseudo flag plus the lazy network fetch asserted below.
  */
 
-/** Opens Settings on the Appearance section; the section is found by its stable id, not its words. */
-async function openAppearance(page: Page): Promise<Locator> {
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await expect(settings).toBeVisible();
-  await settings.locator('[data-section="appearance"]').click();
-  return settings;
-}
-
-function languageRadio(settings: Locator, value: string): Locator {
-  return settings.locator(`input[name="interface-language"][value="${value}"]`);
-}
-
 /** The picker row that offers the value: its radio, native name, percentage and notices. */
 function languageRow(settings: Locator, value: string): Locator {
   return settings.locator(`[data-testid="interface-language"] label:has(input[name="interface-language"][value="${value}"])`);
-}
-
-/** A root-attribute assertion, so a switch is read from the document the browser exposes. */
-async function documentLanguage(page: Page): Promise<{ lang: string; dir: string }> {
-  return page.evaluate(() => ({ lang: document.documentElement.lang, dir: document.documentElement.dir }));
 }
 
 /** Chooses German in the picker and waits for `<html lang dir>`, the way i18n-switch.spec.ts does. */
 async function switchToGerman(page: Page, settings: Locator): Promise<void> {
   await chooseInterfaceLanguage(page, settings, 'de');
   await expect.poll(() => documentLanguage(page)).toEqual({ lang: 'de', dir: 'ltr' });
-}
-
-/** The page does not scroll sideways: the longer German labels fit the window at this width. */
-async function fitsWidth(page: Page): Promise<boolean> {
-  return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 }
 
 /** The chrome areas whose controls the overflow probe scans (i18n.md §8.3: toolbar and button clipping). */
@@ -96,31 +76,17 @@ function watchCatalogueFetches(page: Page): CatalogueFetch[] {
   return fetches;
 }
 
-/** One chapter and one scene, opened in the editor — created in English, before the switch. */
-async function chapterWithScene(page: Page, scene: string): Promise<void> {
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-  await page.keyboard.press('Enter');
-}
-
 for (const width of [960, 1100]) {
   test.describe(`${width} px`, () => {
     test.use({ viewport: { width, height: 900 } });
 
     test('the real German catalogue switches the writing screen, binder, inspector, settings and export dialog, and fits the window', async ({ page }) => {
       // The CSP listener is installed before the app's own scripts run, like i18n-switch.spec.ts's CSP test.
-      await page.addInitScript(() => {
-        (window as Window & { __cspViolations?: string[] }).__cspViolations = [];
-        document.addEventListener('securitypolicyviolation', (event) => {
-          (window as Window & { __cspViolations?: string[] }).__cspViolations?.push(`${event.violatedDirective} ${event.blockedURI}`);
-        });
-      });
+      await watchCsp(page);
 
       await createProject(page, 'Deutsches Buch');
-      await chapterWithScene(page, 'The Landing');
-      await page.getByRole('textbox', { name: 'Document text' }).fill('The harbour was quiet.');
-      await waitForSaved(page);
+      // One chapter and one scene, opened in the editor — created in English, before the switch.
+      await newScene(page, 'The Landing', { text: 'The harbour was quiet.' });
       await binderTitle(page, 'The Landing').click();
 
       // The English source before any switch: the catalogue change is what turns these German.
@@ -237,7 +203,7 @@ for (const width of [960, 1100]) {
       expectInsideWindow(await page.getByTestId('save-state').boundingBox(), width);
       expect(await clippedControls(page)).toEqual([]);
       expect(await fitsWidth(page)).toBe(true);
-      expect(await page.evaluate(() => (window as Window & { __cspViolations?: string[] }).__cspViolations)).toEqual([]);
+      expect(await cspViolations(page)).toEqual([]);
     });
   });
 }

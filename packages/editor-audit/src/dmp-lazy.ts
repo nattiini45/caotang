@@ -17,8 +17,4 @@ import type * as DiffMatchPatchModule from 'diff-match-patch';
 
 export type DiffMatchPatch = typeof DiffMatchPatchModule;
 
-export const loadDiffMatchPatch = async (): Promise<DiffMatchPatch> =>
-  import('diff-match-patch');
-
-/** A resolved handle, for the bundle entry to reference without awaiting. */
-export const diffMatchPatch = loadDiffMatchPatch;
+export const diffMatchPatch = async (): Promise<DiffMatchPatch> => import('diff-match-patch');

@@ -18,15 +18,28 @@ import { togglePanel } from '../../app/narrow-model.js';
 import { classicMenu, classicToolbarSlot, type ShellAction } from '../../app/shell-actions.js';
 import { inlineKey } from '../../i18n/direction.js';
 import type { CenterMode } from '../Binder.js';
-import { LazyBoundary } from '../lazy-view.js';
-import { OpenOnDesktop } from '../narrow.js';
 import { Menu } from '../shared.js';
+import { CenterViews, LazyRegion } from './center-views.js';
 import type { RailTab, ShellRegions } from './regions.js';
 
-/** The rail's tabs in the order the arrow keys walk them (WAI-ARIA tabs). */
-export const RAIL_TABS: readonly RailTab[] = ['binder', 'codex', 'activity', 'trace', 'findings'];
-/** The centre views, in the order the arrow keys walk the radio group. */
-export const CENTER_VIEWS: readonly CenterMode[] = ['editor', 'corkboard', 'timeline', 'pictures', 'sources'];
+/** The rail's tabs in the order the arrow keys walk them (WAI-ARIA tabs), with their names. */
+const RAIL_TABS: readonly RailTab[] = ['binder', 'codex', 'activity', 'trace', 'findings'];
+const RAIL_LABELS: Readonly<Record<RailTab, () => string>> = {
+  binder: () => t`Binder`,
+  codex: () => t`Codex`,
+  activity: () => t`Activity`,
+  trace: () => t`Trace`,
+  findings: () => t`Findings`,
+};
+/** The centre views, in the order the arrow keys walk the radio group, with their names. */
+const CENTER_VIEWS: readonly CenterMode[] = ['editor', 'corkboard', 'timeline', 'pictures', 'sources'];
+const CENTER_LABELS: Readonly<Record<CenterMode, () => string>> = {
+  editor: () => t`Editor`,
+  corkboard: () => t`Corkboard`,
+  timeline: () => t`Timeline`,
+  pictures: () => t`Pictures`,
+  sources: () => t`Sources`,
+};
 
 /** The id of a rail tab, which its tabpanel names itself by (`aria-labelledby`). */
 export function railTabId(tab: RailTab): string {
@@ -41,12 +54,20 @@ export function railTabId(tab: RailTab): string {
 export function keyStep<T>(items: readonly T[], current: T, pressed: string): T | null {
   const at = items.indexOf(current);
   if (at === -1) return null;
-  const key = inlineKey(pressed);
-  if (key === 'ArrowRight' || key === 'ArrowDown') return items[(at + 1) % items.length] ?? null;
-  if (key === 'ArrowLeft' || key === 'ArrowUp') return items[(at - 1 + items.length) % items.length] ?? null;
-  if (key === 'Home') return items[0] ?? null;
-  if (key === 'End') return items[items.length - 1] ?? null;
-  return null;
+  const next = at + 1;
+  const previous = at - 1 + items.length;
+  const steps: Readonly<Record<string, number>> = { ArrowRight: next, ArrowDown: next, ArrowLeft: previous, ArrowUp: previous, Home: 0, End: items.length - 1 };
+  const step = steps[inlineKey(pressed)];
+  return step === undefined ? null : (items[step % items.length] ?? null);
+}
+
+/** A tab list's or radio group's keys: the item {@link keyStep} reaches is chosen and takes focus, found by its element id. */
+export function onStepKey<T>(event: ReactKeyboardEvent, items: readonly T[], current: T, choose: (next: T) => void, idOf: (item: T) => string): void {
+  const next = keyStep(items, current, event.key);
+  if (next === null) return;
+  event.preventDefault();
+  choose(next);
+  document.getElementById(idOf(next))?.focus();
 }
 
 /** The class of Classic's workspace element (the frame Shell.tsx draws): the grid, and focus mode's single column. */
@@ -63,22 +84,6 @@ export function ClassicLayout({ regions }: { regions: ShellRegions }): ReactNode
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault();
     setPanel(null);
-  };
-
-  // The rail's tabs and the centre's radio group: arrows (and Home and End) move the selection and its focus together.
-  const onRailTabKey = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    const next = keyStep(RAIL_TABS, rail, event.key);
-    if (next === null) return;
-    event.preventDefault();
-    setRail(next);
-    document.getElementById(railTabId(next))?.focus();
-  };
-  const onCenterKey = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    const next = keyStep(CENTER_VIEWS, center, event.key);
-    if (next === null) return;
-    event.preventDefault();
-    setCenter(next);
-    document.getElementById(`center-${next}`)?.focus();
   };
 
   const [details] = classicToolbarSlot(actions, 'title');
@@ -166,105 +171,42 @@ export function ClassicLayout({ regions }: { regions: ShellRegions }): ReactNode
               </button>
             </div>
           ) : null}
-          <div role="tablist" aria-label={t`Panels`} className="rail-tabs" onKeyDown={onRailTabKey}>
-            <RailTabButton tab="binder" current={rail} label={t`Binder`} onSelect={setRail} />
-            <RailTabButton tab="codex" current={rail} label={t`Codex`} onSelect={setRail} />
-            <RailTabButton tab="activity" current={rail} label={t`Activity`} onSelect={setRail} />
-            <RailTabButton tab="trace" current={rail} label={t`Trace`} onSelect={setRail} />
-            <RailTabButton tab="findings" current={rail} label={t`Findings`} badge={regions.findingsBadge} onSelect={setRail} />
-          </div>
+          <RailTabList tabs={RAIL_TABS} current={rail} findingsBadge={regions.findingsBadge} onSelect={setRail} />
           <div role="tabpanel" id="rail-panel" aria-labelledby={railTabId(rail)} className="rail-panel">
-            {rail === 'binder'
-              ? <>{regions.binder}{regions.binderFooter}</>
-              : rail === 'codex'
-                ? <LazyBoundary label={t`the codex`}>{regions.codex}</LazyBoundary>
-                : rail === 'findings'
-                  ? <LazyBoundary label={t`Findings`}>{regions.findings}</LazyBoundary>
-                  : rail === 'trace'
-                    ? <LazyBoundary label={t`Trace`}>{regions.trace}</LazyBoundary>
-                    : <LazyBoundary label={t`Activity`}>{regions.activity}</LazyBoundary>}
+            {rail === 'binder' ? <>{regions.binder}{regions.binderFooter}</> : <LazyRegion name={rail} regions={regions} />}
           </div>
         </nav>
       )}
 
       <main className="center" inert={openPanel !== null}>
-        <div role="radiogroup" aria-label={t`Centre view`} className="center-switch" onKeyDown={onCenterKey}>
-          <button
-            type="button"
-            id="center-editor"
-            role="radio"
-            aria-checked={center === 'editor'}
-            tabIndex={center === 'editor' ? 0 : -1}
-            className="segmented-item"
-            onClick={() => setCenter('editor')}
-          >
-            <Trans>Editor</Trans>
-          </button>
-          <button
-            type="button"
-            id="center-corkboard"
-            role="radio"
-            aria-checked={center === 'corkboard'}
-            tabIndex={center === 'corkboard' ? 0 : -1}
-            className="segmented-item"
-            onClick={() => setCenter('corkboard')}
-          >
-            <Trans>Corkboard</Trans>
-          </button>
-          <button
-            type="button"
-            id="center-timeline"
-            role="radio"
-            aria-checked={center === 'timeline'}
-            tabIndex={center === 'timeline' ? 0 : -1}
-            className="segmented-item"
-            onClick={() => setCenter('timeline')}
-          >
-            <Trans>Timeline</Trans>
-          </button>
-          <button
-            type="button"
-            id="center-pictures"
-            role="radio"
-            aria-checked={center === 'pictures'}
-            tabIndex={center === 'pictures' ? 0 : -1}
-            className="segmented-item"
-            onClick={() => setCenter('pictures')}
-          >
-            <Trans>Pictures</Trans>
-          </button>
-          <button
-            type="button"
-            id="center-sources"
-            role="radio"
-            aria-checked={center === 'sources'}
-            tabIndex={center === 'sources' ? 0 : -1}
-            className="segmented-item"
-            onClick={() => setCenter('sources')}
-          >
-            <Trans>Sources</Trans>
-          </button>
+        <div
+          role="radiogroup"
+          aria-label={t`Centre view`}
+          className="center-switch"
+          onKeyDown={(event) => onStepKey(event, CENTER_VIEWS, center, setCenter, (mode) => `center-${mode}`)}
+        >
+          {CENTER_VIEWS.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              id={`center-${mode}`}
+              role="radio"
+              aria-checked={center === mode}
+              tabIndex={center === mode ? 0 : -1}
+              className="segmented-item"
+              onClick={() => setCenter(mode)}
+            >
+              {CENTER_LABELS[mode]()}
+            </button>
+          ))}
         </div>
         {regions.carriedBanner}
         {regions.storageBanner}
         {regions.media}
         {/* Kept mounted while the corkboard is shown, so the editor keeps its undo history and its place. */}
         {regions.editor}
-        {center === 'corkboard' && regions.media === null && narrow ? (
-          <OpenOnDesktop
-            feature="corkboard"
-            actions={
-              <button type="button" className="button" onClick={() => setCenter('editor')}>
-                <Trans>Back to the editor</Trans>
-              </button>
-            }
-          />
-        ) : null}
-        {center === 'corkboard' && regions.media === null && !narrow ? <LazyBoundary label={t`the corkboard`}>{regions.corkboard}</LazyBoundary> : null}
-        {center === 'pictures' ? <LazyBoundary label={t`the pictures`}>{regions.pictures}</LazyBoundary> : null}
-        {center === 'sources' ? <LazyBoundary label={t`the sources`}>{regions.sources}</LazyBoundary> : null}
-        {center === 'timeline' ? <LazyBoundary label={t`the timeline`}>{regions.timeline}</LazyBoundary> : null}
-        {hideRails ? null : <LazyBoundary label={t`the agent`}>{regions.agent}</LazyBoundary>}
+        <CenterViews regions={regions} center={center} />
+        {hideRails ? null : <LazyRegion name="agent" regions={regions} />}
       </main>
 
       {hideRails ? null : narrow ? (
@@ -312,40 +254,48 @@ function ToolbarButton({ action, quiet = false }: { action: ShellAction; quiet?:
 }
 
 /**
- * One rail tab. Roving tabindex: the selected tab is the one Tab reaches, and the arrow keys (handled by the tab list) move
- * between the rest. The tabpanel names itself by this tab's id.
+ * The rail's tab list, which Modern's sidebar and its narrow drawer show over the same panels. Roving tabindex: the selected tab is
+ * the one Tab reaches, and the arrow keys move between the rest. The tabpanel names itself by the current tab's id; Findings shows
+ * the open count beside its name.
  */
-export function RailTabButton({
-  tab,
+export function RailTabList<T extends RailTab>({
+  tabs,
   current,
-  label,
-  badge = 0,
+  findingsBadge,
   onSelect,
+  className = 'rail-tabs',
 }: {
-  tab: RailTab;
-  current: RailTab;
-  label: string;
-  /** A count the tab shows beside its name (the open findings). Zero shows nothing. */
-  badge?: number;
-  onSelect: (tab: RailTab) => void;
+  tabs: readonly T[];
+  current: T;
+  findingsBadge: number;
+  onSelect: (tab: T) => void;
+  className?: string;
 }): ReactNode {
   return (
-    <button
-      type="button"
-      role="tab"
-      id={railTabId(tab)}
-      aria-selected={current === tab}
-      aria-controls="rail-panel"
-      tabIndex={current === tab ? 0 : -1}
-      className={`rail-tab${current === tab ? ' is-current' : ''}`}
-      onClick={() => onSelect(tab)}
-    >
-      {label}
-      {badge > 0 ? (
-        <span className="rail-badge" aria-label={t`${plural(badge, { one: '# open', other: '# open' })}`} data-testid={`${tab}-badge`}>
-          {badge}
-        </span>
-      ) : null}
-    </button>
+    <div role="tablist" aria-label={t`Panels`} className={className} onKeyDown={(event) => onStepKey(event, tabs, current, onSelect, railTabId)}>
+      {tabs.map((tab) => {
+        const badge = tab === 'findings' ? findingsBadge : 0;
+        return (
+          <button
+            key={tab}
+            type="button"
+            role="tab"
+            id={railTabId(tab)}
+            aria-selected={current === tab}
+            aria-controls="rail-panel"
+            tabIndex={current === tab ? 0 : -1}
+            className={`rail-tab${current === tab ? ' is-current' : ''}`}
+            onClick={() => onSelect(tab)}
+          >
+            {RAIL_LABELS[tab]()}
+            {badge > 0 ? (
+              <span className="rail-badge" aria-label={t`${plural(badge, { one: '# open', other: '# open' })}`} data-testid={`${tab}-badge`}>
+                {badge}
+              </span>
+            ) : null}
+          </button>
+        );
+      })}
+    </div>
   );
 }

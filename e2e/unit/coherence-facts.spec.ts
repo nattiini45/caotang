@@ -1,9 +1,8 @@
-import { expect, test } from '@playwright/test';
 import { runDeterministic, emptyCoherenceFile, type CoherenceFile } from '../../packages/coherence/src/index.js';
 import { addDocument } from '../../packages/store/src/index.js';
 
 import { containersOf, dialogueFactsOf } from '../../apps/desktop/src/app/coherence-facts.js';
-import { project } from './fixtures.js';
+import { expect, project, test } from './fixtures.js';
 import { loadInkCompiler } from '../../packages/dialogue/src/index.js';
 
 const NOW = new Date('2026-10-08T09:00:00.000Z');

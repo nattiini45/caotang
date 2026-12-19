@@ -10,9 +10,9 @@
  * template always sends `prompt_extend: false` unless the writer turns it on, and then it warns.
  */
 
-import { clean } from '../compose.js';
+import { compact } from '../compose.js';
 import { defineTemplate } from '../template.js';
-import { fieldIf, modelField, refName, visualSentences } from './shared.js';
+import { negativeOf, refName, visualSentences } from './shared.js';
 
 export const WAN_2_6 = defineTemplate({
   id: 'wan-2.6',
@@ -38,18 +38,16 @@ export const WAN_2_6 = defineTemplate({
     'Wan takes a first frame and no reference images, so a character is carried by the prompt text.',
   ].join('\n'),
   compose: (shot) => visualSentences(shot.prompt),
-  map: (shot, context) => {
-    const negative = clean(shot.negativePrompt);
-    return {
-      ...modelField(shot),
+  map: (shot, context) =>
+    compact({
+      model: shot.model,
       prompt: visualSentences(shot.prompt),
-      ...fieldIf('negative_prompt', negative === '' ? undefined : negative),
-      ...fieldIf('duration', shot.durationSec),
-      ...fieldIf('aspect_ratio', shot.aspectRatio),
-      ...fieldIf('resolution', shot.resolution),
-      ...fieldIf('seed', shot.seed),
+      negative_prompt: negativeOf(shot),
+      duration: shot.durationSec,
+      aspect_ratio: shot.aspectRatio,
+      resolution: shot.resolution,
+      seed: shot.seed,
       prompt_extend: shot.promptExtend ?? false,
-      ...fieldIf('img_url', refName(context.references, 'firstFrame')),
-    };
-  },
+      img_url: refName(context.references, 'firstFrame'),
+    }),
 });

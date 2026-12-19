@@ -8,7 +8,7 @@ import { parseLayout, serialiseLayout, type Layout, type Size } from '@caotang/w
 
 import { activeAppDb, type AppDb } from '../../../app/app-db.js';
 
-export const LAYOUT_KEY_PREFIX = 'windows.layout:';
+const LAYOUT_KEY_PREFIX = 'windows.layout:';
 export const SAVE_DELAY_MS = 500;
 
 /** The saved record: the layout and the desktop size it was arranged on, so a restore can scale it to the desktop it meets. */
@@ -19,7 +19,7 @@ export interface StoredLayout {
 
 /** The no-project desktop's layout (§7, §8): one record on this device under a key no project id can take. */
 export const HOME = { home: true } as const;
-export const HOME_LAYOUT_KEY = 'windows.layout.home';
+const HOME_LAYOUT_KEY = 'windows.layout.home';
 
 /** Whose layout a record is: a project, by its id, or the no-project desktop. */
 export type LayoutOwner = string | typeof HOME;

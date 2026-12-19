@@ -100,9 +100,9 @@ describe('a control character in front of a remote source does not make it local
   it.each(
     REMOTE.flatMap(([name, src]) => IN_DOCUMENT_CONTROLS.map((control) => [`${name} behind ${code(control)}`, control, src] as const)),
   )('a %s source is not loaded, and the image is still in the document', async (_label, control, src) => {
-    const { host, instance } = await mountInto(`![a fine picture](<${control}${src}>)\n`);
+    const { host, instance, editor } = await mountInto(`![a fine picture](<${control}${src}>)\n`);
     // The control: the source parses as an image, so what is measured is the URL and not the parser.
-    expect(imageSources(tiptapOf(focusDom(host)).state.doc)).toEqual([`${control}${src}`]);
+    expect(imageSources(editor.state.doc)).toEqual([`${control}${src}`]);
     expect(loadedSources(host)).toEqual([]);
     expect(focusDom(host).textContent).toContain('a fine picture');
     expect(instance.getContent()).toContain('a fine picture');
@@ -111,10 +111,10 @@ describe('a control character in front of a remote source does not make it local
   it.each(IN_DOCUMENT_CONTROLS.map((control) => [code(control), control] as const))(
     'an agent apply of a remote source behind %s is not loaded either',
     async (_label, control) => {
-      const { host, instance } = await mountInto('');
+      const { host, instance, editor } = await mountInto('');
       const src = `${control}https://example.test/a.png`;
       instance.replaceRange({ from: 0, to: 0 }, `![a fine picture](<${src}>)`, { historyExcluded: true });
-      expect(imageSources(tiptapOf(focusDom(host)).state.doc)).toEqual([src]);
+      expect(imageSources(editor.state.doc)).toEqual([src]);
       expect(loadedSources(host)).toEqual([]);
     },
   );
@@ -140,13 +140,13 @@ describe('a control character in front of a remote source does not make it local
 
 describe('a paste keeps plain paragraphs and the §3.2 marks (§10)', () => {
   it('a pasted heading, list, blockquote and image arrive as paragraphs of text, and the image is dropped', async () => {
-    const { host, instance } = await mountInto('');
+    const { host, instance, editor } = await mountInto('');
     paste(
       host,
       '<h1>Title</h1><ul><li>item one</li><li>item two</li></ul><blockquote>quoted</blockquote>' +
         '<img src="https://example.test/x.png" alt="x">',
     );
-    const doc = tiptapOf(focusDom(host)).state.doc;
+    const doc = editor.state.doc;
     const kinds = new Set<string>();
     doc.forEach((node) => kinds.add(node.type.name));
     expect([...kinds]).toEqual(['paragraph']);

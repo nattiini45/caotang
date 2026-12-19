@@ -111,7 +111,6 @@ function needleHits(bundle: string, needle: string): boolean {
   return new RegExp(`(?:^|[^\\w$.])(?:from|import|require)\\s*\\(?\\s*['"\`]${escaped}['"\`]`).test(bundle);
 }
 
-
 let bundleFiles: string[] = [];
 let bundleText = '';
 let chunks: Array<{ name: string; bytes: number }> = [];

@@ -1,0 +1,402 @@
+/* ------------------------------------------------------------------ *
+ * Shell layout
+ * ------------------------------------------------------------------ */
+
+.workspace {
+  display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr) var(--inspector-w);
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  background: var(--paper);
+}
+
+/* Focus mode keeps one column. The toolbar stays on the first row and the centre takes the row under it: without the explicit
+   rows the centre's own grid-column 2 would open a second column beside the toolbar, and the Focus button could not be clicked
+   to leave the mode. */
+.workspace.is-focus {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.workspace.is-focus .toolbar {
+  grid-row: 1;
+}
+
+.workspace.is-focus .center {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.toolbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  height: auto;
+  min-height: 52px;
+  padding: 0 14px 0 var(--space-5);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.toolbar-start,
+.toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.toolbar-end {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.project-name {
+  font-size: 15px;
+  margin: 0 0 0 var(--space-4);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.save-state {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  padding: var(--space-2) var(--space-3);
+  white-space: nowrap;
+}
+
+.save-state.is-saving {
+  color: var(--ink-soft);
+}
+
+.save-state.is-failed {
+  color: var(--danger);
+}
+
+.rail {
+  grid-column: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-inline-end: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.rail-tabs {
+  display: flex;
+  /* Five tabs: a narrow rail wraps the last onto a second line rather than hiding it. */
+  flex-wrap: wrap;
+  gap: 0;
+  padding: var(--space-3) var(--space-4) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.rail-tab {
+  font: inherit;
+  font-size: var(--text-lg);
+  padding: var(--space-4) 5px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.rail-tab[aria-selected='true'] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.rail-tab:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.rail-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-4) var(--space-4) var(--space-6);
+}
+
+.center {
+  grid-column: 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.inspector {
+  grid-column: 3;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-6) var(--space-6) 28px;
+  border-inline-start: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.inspector.is-empty {
+  display: flex;
+  align-items: flex-start;
+}
+
+.workspace-status {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 16px;
+  margin-inline: auto;
+  width: max-content;
+  max-width: min(680px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  z-index: 40;
+}
+
+.workspace-status > .status-line {
+  position: static;
+  transform: none;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.status-line {
+  position: fixed;
+  inset-inline-start: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  max-width: min(680px, calc(100vw - 32px));
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: 10px 10px 10px var(--space-6);
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--raised);
+  box-shadow: var(--shadow), 0 2px 8px rgba(0, 0, 0, 0.08);
+  font-size: var(--text-lg);
+  z-index: 40;
+}
+
+.status-line.is-error {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+/* A place a status sentence names, inside the sentence: it reads as a link, and it is a button because it opens a panel. */
+.status-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  font: inherit;
+  cursor: pointer;
+}
+
+.status-link:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+/* A Modern disclosure (shared.tsx `More`, #360) is open in Classic, its summary hidden and its box laid out as if it were not there. */
+:root:not([data-shell='modern']) :is(.k-more, .k-more-body) {
+  display: contents;
+}
+
+:root:not([data-shell='modern']) .k-more > summary {
+  display: none;
+}
+
+/* The disclosure's content box too (its own rule: a browser without ::details-content drops only this one), so its children stay the
+   items of the binder's and the filter bar's flex column and keep their gaps. */
+:root:not([data-shell='modern']) .k-more::details-content {
+  display: contents;
+}
+
+/* ------------------------------------------------------------------ *
+ * The binder
+ * ------------------------------------------------------------------ */
+
+.binder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.binder-toolbar {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-2) 0;
+}
+
+.binder-toolbar .button {
+  font-size: var(--text-md);
+  padding: 5px 9px;
+}
+
+.binder-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--row-h);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  user-select: none;
+  color: var(--ink);
+}
+
+.row:hover {
+  background: var(--raised);
+}
+
+.row.is-selected {
+  background: var(--accent-soft);
+}
+
+.row.is-section {
+  margin-top: var(--space-5);
+  padding-inline-start: var(--space-4);
+  cursor: default;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.row.is-section:first-child {
+  margin-top: var(--space-2);
+}
+
+.row.is-section:hover {
+  background: transparent;
+}
+
+.row[draggable='true'] {
+  cursor: grab;
+}
+
+.row-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-xl);
+}
+
+.row-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-shrink: 0;
+}
+
+.row-count {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A part (a folder that holds chapters): its role in words, never the indent alone. */
+.row-role {
+  font-size: 11px;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* A folder or document a rule limits for the agent: an icon and the words, never colour alone (agent-harness §4, Rules). */
+.row-agent {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.settings-rules {
+  list-style: none;
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.settings-rules li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+
+.settings-rules li > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The hit area is 24 by 24 (WCAG 2.2 2.5.8, target size). The negative margins take back the room it adds, so the row and its title
+   keep the 18 px they had. */
+.row-toggle {
+  width: 24px;
+  height: 24px;
+  margin: -3px -6px -3px 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.row-toggle-gap {
+  width: 18px;
+  flex-shrink: 0;
+}
+
+.row-rename {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-xl);
+  padding: var(--space-1) var(--space-3);
+}
+
+.row.is-drop-before::before,
+.row.is-drop-after::after {
+  content: '';
+  position: absolute;
+  inset-inline: 8px;
+  height: 2px;
+  background: var(--accent);
+}
+
+.row.is-drop-before::before {
+  top: -1px;
+}
+
+.row.is-drop-after::after {
+  bottom: -1px;
+}
+
+.row.is-drop-into {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.row.is-refused {
+  cursor: no-drop;
+  box-shadow: inset 0 0 0 1px var(--danger);
+}

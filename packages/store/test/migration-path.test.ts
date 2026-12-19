@@ -28,7 +28,6 @@ import {
   MemoryArtifactFs,
   MigrationError,
   PRODUCTION_FORMAT,
-  addDocument,
   createEmptyManifest,
   createProjectState,
   readProject,
@@ -42,6 +41,7 @@ import {
   type Migration,
   type MigrationRegistry,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const T = new Date('2026-10-04T00:00:00.000Z');
 const DOC_ID = 'n_3W8RN2TQ6C';
@@ -139,8 +139,7 @@ function folderWith(manifest: Record<string, unknown>): MemoryArtifactFs {
 
 /** A writable state carrying one document, at `formatVersion: 1`. */
 function staleState(body: string): ReturnType<typeof createProjectState> {
-  const state = createProjectState(createEmptyManifest('K', T));
-  addDocument(state, { parentId: 'manuscript', title: 'The Landing', body, now: T, id: DOC_ID });
+  const state = projectWith({ title: 'K', now: T, nodes: [{ title: 'The Landing', body, id: DOC_ID }] });
   (state.manifest as unknown as Record<string, unknown>).formatVersion = 1;
   return state;
 }
@@ -222,9 +221,7 @@ describe('§6 writer version boundaries', () => {
   it('refuses to stamp the current version over a manifest that has not been migrated', () => {
     const stale = { ...createEmptyManifest('K', T), formatVersion: 1 } as Manifest;
     expect(() => serializeManifest(stale, atV2([renameStatusTerm]))).toThrow(MigrationError);
-    expect(() => serializeManifest(stale, atV2([renameStatusTerm]))).toThrow(
-      /has not\s+been migrated/,
-    );
+    expect(() => serializeManifest(stale, atV2([renameStatusTerm]))).toThrow(/has not\s+been migrated/);
   });
 
   it('refuses a manifest that is already newer than this build', () => {
@@ -233,10 +230,7 @@ describe('§6 writer version boundaries', () => {
   });
 
   it('control: the migrated manifest writes at the version it actually reached', () => {
-    const stale = { ...createEmptyManifest('K', T), formatVersion: 1 } as unknown as Record<
-      string,
-      unknown
-    >;
+    const stale = { ...createEmptyManifest('K', T), formatVersion: 1 } as unknown as Record<string, unknown>;
     const { manifest } = runMigrations([renameStatusTerm], stale, 2);
     const text = serializeManifest(manifest as unknown as Manifest, atV2([renameStatusTerm]));
 
@@ -246,9 +240,7 @@ describe('§6 writer version boundaries', () => {
 
   it('control: a manifest at the highest supported version still writes it', () => {
     const manifest = { ...createEmptyManifest('K', T), formatVersion: FORMAT_VERSION };
-    expect(serializeManifest(manifest)).toContain(
-      `\n  "formatVersion": ${FORMAT_VERSION},`,
-    );
+    expect(serializeManifest(manifest)).toContain(`\n  "formatVersion": ${FORMAT_VERSION},`);
   });
 
   it('a refused artifact write creates no manifest and shifts no snapshot', async () => {
@@ -256,7 +248,6 @@ describe('§6 writer version boundaries', () => {
     // refusal costs the folder nothing. Serializing after the rotation would move
     // `caotang.json` into `bak.1` and then decline to write — a write that changed
     // the recovery ladder (§4's whole purpose) and produced no manifest.
-    //
     // **The folder is seeded first, and that is the load-bearing detail.** Written
     // into an empty fs, asserting `bak.1` does not exist would pass with the
     // rotation moved back in front of the serialization, because a folder with no
@@ -267,15 +258,10 @@ describe('§6 writer version boundaries', () => {
     await writeProject(fs, seeded, { snapshotCount: 3 });
 
     // A second, *stale* state — same project, never migrated — refused at v2.
-    const stale = createProjectState({
-      ...createEmptyManifest('K', T),
-      formatVersion: 1,
-    } as Manifest);
+    const stale = createProjectState({ ...createEmptyManifest('K', T), formatVersion: 1 } as Manifest);
     const before = await fs.read(MANIFEST_FILE);
 
-    await expect(writeProject(fs, stale, { format: atV2([renameStatusTerm]) })).rejects.toThrow(
-      MigrationError,
-    );
+    await expect(writeProject(fs, stale, { format: atV2([renameStatusTerm]) })).rejects.toThrow(MigrationError);
     expect(await fs.exists(MANIFEST_FILE)).toBe(true);
     expect(await fs.read(MANIFEST_FILE)).toBe(before);
     expect(await fs.exists(snapshotFile(1))).toBe(false);
@@ -291,7 +277,6 @@ describe('§6 writer version boundaries', () => {
     // The refusal is not the first thing that can fail, and it does not cost
     // nothing: in one call, below, a body reaches disk and a file is
     // deleted, and only then does the manifest go unwritten.
-    //
     // The rotation half of the ordering fix is real and is pinned above; this is
     // the rest of the same function. A **characterisation, not an endorsement**:
     // a v1 manifest does not require migration in production. It is pinned so the page says what
@@ -305,9 +290,7 @@ describe('§6 writer version boundaries', () => {
     fs.putFile('codex/c_VANSHED002.md', 'front matter gone wrong\n');
 
     const stale = staleState('The ferry was late, and the light was late with it.');
-    await expect(writeProject(fs, stale, { format: atV2([renameStatusTerm]) })).rejects.toThrow(
-      MigrationError,
-    );
+    await expect(writeProject(fs, stale, { format: atV2([renameStatusTerm]) })).rejects.toThrow(MigrationError);
 
     // The body reached disk; the un-owned codex file is gone. The manifest and
     // the ladder are untouched, which is all the test above promised.

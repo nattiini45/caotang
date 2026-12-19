@@ -3,44 +3,15 @@
  * byte is loaded, the report's safety counts, and the pictures it offers — only ones the store's strict pipeline will take, so one
  * unsupported file cannot refuse the whole import.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { ARCHIVE_LIMITS } from '@caotang/import-read/zip';
 import { MAX_TEXT_BYTES } from '@caotang/import-read/text';
 
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { NO_OVERRIDES, initialSettings, type ImportPreviewSource } from '../src/import-preview/model.js';
 import { htmlPreviewSource, htmlSizeRefusal, htmlZipPreviewSource } from '../src/import-preview/html-source.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { bytesOf, loadedSource, setupImportPreview } from './support/import-preview.js';
 
-/** The same reader session the real Worker runs, in process, so these tests exercise real reader output in Node. */
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  pinFormatLocale(undefined);
-  vi.unstubAllGlobals();
-});
-
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
+setupImportPreview();
 
 /** A PNG with a real signature and IHDR, which is what the store's pipeline sniffs. */
 function pngOf(width = 1, height = 1): Uint8Array {
@@ -49,9 +20,7 @@ function pngOf(width = 1, height = 1): Uint8Array {
 }
 
 async function open(html: string, fileName = 'page.html'): Promise<ImportPreviewSource> {
-  const source = htmlPreviewSource(fileName, bytesOf(html));
-  await source.load?.(() => {}, new AbortController().signal);
-  return source;
+  return loadedSource(htmlPreviewSource(fileName, bytesOf(html)));
 }
 
 describe('the HTML preview source (#299)', () => {

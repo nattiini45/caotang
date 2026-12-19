@@ -1,9 +1,11 @@
 import { createRequire } from 'node:module';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { bodyOf, createProject, idOf, projectTrace, waitForSaved } from './support.js';
+import { documentLanguage, languageRadio, openAppearance } from './i18n-support.js';
+import { cspViolations, watchCsp } from './modern-walk.js';
+import { bodyOf, createProject, idOf, newScene, openSample, projectTrace, waitForSaved } from './support.js';
 
 const require = createRequire(import.meta.url);
 
@@ -23,38 +25,6 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-async function openAppearance(page: Page): Promise<ReturnType<Page['getByTestId']>> {
-  // A stable id, because the button's words follow the interface language (the Home one is the witness).
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  // By section id: after a reload with a saved pseudo preference, the section's name is pseudo text.
-  await settings.locator('[data-section="appearance"]').click();
-  return settings;
-}
-
-function languageRadio(settings: ReturnType<Page['getByTestId']>, value: string) {
-  return settings.locator(`input[name="interface-language"][value="${value}"]`);
-}
-
-/** A root-attribute assertion, so a switch is read from the document the browser exposes. */
-async function documentLanguage(page: Page): Promise<{ lang: string; dir: string }> {
-  return page.evaluate(() => ({ lang: document.documentElement.lang, dir: document.documentElement.dir }));
-}
-
-/** One chapter and one scene, opened in the editor. */
-async function chapterWithScene(page: Page, scene: string): Promise<void> {
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-  await page.keyboard.press('Enter');
-}
-
-/** The sample project, opened by the first-run card's read-only demo. */
-async function openSample(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
 const WAITING_PLAN = {
   steps: [
     { tool: 'notes.append', params: { doc: 'The Landing', text: 'A first note.' }, expect: 'A note is added to The Landing' },
@@ -69,7 +39,7 @@ const WAITING_PLAN = {
 test.describe('switching while the writer is working', () => {
   test('an unsaved scene keeps its editor instance, its text and its journal, and focus stays on the picker', async ({ page }) => {
     await createProject(page, 'Switch Book');
-    await chapterWithScene(page, 'Typed');
+    await newScene(page, 'Typed');
     // Freeze the clock only once the shell has settled, so the save delay cannot elapse during the switch.
     await page.clock.install();
     await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1_000);
@@ -109,7 +79,7 @@ test.describe('switching while the writer is working', () => {
   test('a plan card waiting for the writer and the active agent session survive a switch', async ({ page }) => {
     await fakeEndpoint(page, planThenAnswer(WAITING_PLAN, 'Nothing to run yet.'));
     await useFakeEndpoint(page);
-    await openSample(page);
+    await openSample(page, { goto: false });
 
     const field = page.getByRole('combobox', { name: 'Intent' });
     await expect(field).toBeEnabled();
@@ -193,18 +163,13 @@ test.describe('the saved preference', () => {
 
 test.describe('the switched document', () => {
   test('raises no Content-Security-Policy violation while a catalogue loads and renders', async ({ page }) => {
-    await page.addInitScript(() => {
-      (window as Window & { __cspViolations?: string[] }).__cspViolations = [];
-      document.addEventListener('securitypolicyviolation', (event) => {
-        (window as Window & { __cspViolations?: string[] }).__cspViolations?.push(`${event.violatedDirective} ${event.blockedURI}`);
-      });
-    });
+    await watchCsp(page);
     await page.goto('/?pseudo=1');
     const settings = await openAppearance(page);
     await languageRadio(settings, 'ar-XB').click();
     await expect.poll(() => documentLanguage(page)).toEqual({ lang: 'ar-XB', dir: 'rtl' });
 
-    expect(await page.evaluate(() => (window as Window & { __cspViolations?: string[] }).__cspViolations)).toEqual([]);
+    expect(await cspViolations(page)).toEqual([]);
   });
 });
 
@@ -214,7 +179,7 @@ test.describe('the switched document and accessibility', () => {
 
   test('has a valid lang, no lang mismatch, and content surfaces carry the project language', async ({ page }) => {
     await createProject(page, 'Direction Book');
-    await chapterWithScene(page, 'English scene');
+    await newScene(page, 'English scene');
     const settings = await openAppearance(page);
     await languageRadio(settings, 'ar-XB').click();
     await expect.poll(() => documentLanguage(page)).toEqual({ lang: 'ar-XB', dir: 'rtl' });

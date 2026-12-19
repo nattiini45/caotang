@@ -5,337 +5,38 @@
  * `assets/` plus `info.json`. This is a thin layer over the Markdown reader (#280): it finds the bundle's text and info, names the
  * app, applies that app's comments, tags and Content Blocks, and hands the body to the Markdown reader. No DOM, no third-party
  * dependencies: it runs on the main thread, in a `'self'` Worker and in Node.
+ *
+ * Its pieces live beside it: apps.ts (app detection and comment/tag/date mappings), bundles.ts (bundle discovery,
+ * reading and note descriptors), content-files.ts (container text files for Content Blocks), pictures.ts (picture
+ * resolution), ia.ts (iA Writer Content Blocks) and types.ts (the public shapes). This module orchestrates the read.
  */
 
 import type { ImportBlock, ImportDocument } from '@caotang/import-core';
-import { dropUnresolvedPictures, pictureRefusal, type PictureRefusal } from '@caotang/import-html';
+import { baseOf } from '@caotang/import-core';
+import { dropUnresolvedPictures } from '@caotang/import-html';
 import { naturalCompare, readMarkdownFile, type MarkdownFileFacts } from '@caotang/import-markdown';
-import type { ImportArchive } from '@caotang/import-read/zip';
 import { decodePlainText } from '@caotang/import-read/text';
-import { contentBlockRefs, expandContentBlocks, iaAuthorship } from './ia.js';
+import type { ImportArchive } from '@caotang/import-read/zip';
+
+import { bundleFilesOf, bundleNote, fallbackTitle, fountainError, readBundle, type BundleFiles, type MappedBundle } from './bundles.js';
+import { scopedTextFiles, textFilesOf } from './content-files.js';
+import { contentBlockRefs, expandContentBlocks } from './ia.js';
+import { resolveBundleImages } from './pictures.js';
+import type { TextBundleImport, TextBundleInspection, TextBundleNote, TextBundleNotice, TextBundleReadOptions, TextBundleResult } from './types.js';
 
 export { contentBlockRefs, csvCells, csvParagraphs, expandContentBlocks, iaAuthorship, kindOfBlock } from './ia.js';
 export type { ContentBlockRef, ContentBlockExpansion } from './ia.js';
-
-export type TextBundleApp = 'ulysses' | 'bear' | 'ia-writer' | 'generic';
-
-/** What the app mapping did, as codes the preview names in the writer's language (the package carries no words). */
-export type TextBundleNotice =
-  | { kind: 'ulysses-comments'; count: number }
-  | { kind: 'bear-tags'; count: number }
-  | { kind: 'ia-authorship' }
-  | { kind: 'ia-content-blocks'; count: number }
-  | { kind: 'ia-csv'; count: number }
-  | { kind: 'ia-block-missing'; paths: readonly string[] }
-  | { kind: 'ia-block-unsupported'; paths: readonly string[] }
-  | { kind: 'bear-dates'; count: number }
-  | { kind: 'fountain-bundles'; count: number };
-
-/** One note of a many-bundle container: a Bear backup's note, a Ulysses group's sheet. */
-export interface TextBundleNote {
-  /** The bundle's folder in the archive, e.g. `Bear Notes/ABC.textbundle`. */
-  readonly path: string;
-  readonly title: string;
-  /** Bear tags, in the order the note wrote them. */
-  readonly keywords: readonly string[];
-  /** The note's own front-matter facts key (its `text.md` path). */
-  readonly unit: string;
-  /** Whether this bundle's body is Markdown or a Fountain script. */
-  readonly kind: 'markdown' | 'fountain';
-  /** ISO dates from `info.json`, when the app wrote them. The project has no date field; the preview keeps them as a note line. */
-  readonly created?: string;
-  readonly modified?: string;
-}
-
-export interface TextBundleImport {
-  document: ImportDocument;
-  frontMatter: Record<string, MarkdownFileFacts>;
-  title: string;
-  assetData: Map<string, Uint8Array>;
-  app: TextBundleApp;
-  notices: TextBundleNotice[];
-  /** Every bundle the container holds, in import order. One entry for a lone TextBundle. */
-  bundles: readonly TextBundleNote[];
-  /** `single` for one bundle, `bear-backup` for a `.bear2bk`, `group` for a Ulysses group or any other many-bundle container. */
-  container: 'single' | 'bear-backup' | 'group';
-}
-
-export type TextBundleError =
-  | { kind: 'no-text' }
-  | { kind: 'fountain'; text: string }
-  | { kind: 'ask-encoding' }
-  | { kind: 'too-large'; bytes: number; limit: number }
-  | { kind: 'too-many-lines'; lines: number; limit: number }
-  | { kind: 'archive'; message: string };
-
-export type TextBundleResult = { ok: true; value: TextBundleImport } | { ok: false; error: TextBundleError };
-
-export interface TextBundleReadOptions {
-  /** The chooser's file name ended in `.bear2bk`, the only signal a zip of one Bear note carries outside its bytes. */
-  readonly bearBackup?: boolean;
-}
-
-const TEXT_NAMES = ['text.md', 'text.markdown', 'text.mdown', 'text.mkd'];
-
-/** Name the app from info.json's creatorIdentifier, falling back to the bundle's shape. */
-export function appOf(info: Record<string, unknown>): TextBundleApp {
-  const creator = typeof info['creatorIdentifier'] === 'string' ? (info['creatorIdentifier'] as string).toLowerCase() : '';
-  if (creator.includes('ulysses')) return 'ulysses';
-  if (creator.includes('bear')) return 'bear';
-  if (creator.includes('iawriter') || creator.includes('ia-writer') || creator.includes('pro.writer')) return 'ia-writer';
-  return 'generic';
-}
-
-/** Ulysses: `%%` comments (a whole line or inline, to the line's end) and `++inline++` comments become notes, never dropped. */
-export function ulyssesComments(text: string): { body: string; notes: string[] } {
-  const notes: string[] = [];
-  let body = text.replace(/%%([^\n]*)/g, (_whole, inner: string) => {
-    const clean = inner.trim();
-    if (clean !== '') notes.push(clean);
-    return '';
-  });
-  body = body.replace(/\+\+([^+\n]+)\+\+/g, (_whole, inner: string) => {
-    const clean = inner.trim();
-    if (clean !== '') notes.push(clean);
-    return '';
-  });
-  return { body, notes };
-}
-
-/** Bear: `#tag`, `#nested/tag`, closed `#multi word tag#` collected as keywords in the order written; a leading H1 equal to the title is stripped. */
-export function bearTags(text: string, title: string): { body: string; keywords: string[] } {
-  const keywords: string[] = [];
-  const seen = new Set<string>();
-  const add = (tag: string): void => {
-    const clean = tag.trim();
-    if (clean !== '' && !seen.has(clean)) {
-      seen.add(clean);
-      keywords.push(clean);
-    }
-  };
-  // Scan once, so a closed multi-word tag and an open tag keep the order the note wrote them in, with no backtracking over untrusted text.
-  let body = '';
-  let at = 0;
-  while (at < text.length) {
-    const hash = text.indexOf('#', at);
-    if (hash < 0) {
-      body += text.slice(at);
-      break;
-    }
-    body += text.slice(at, hash);
-    if ((hash !== 0 && !/\s/.test(text[hash - 1] as string)) || hash + 1 >= text.length) {
-      body += '#';
-      at = hash + 1;
-      continue;
-    }
-    const close = text.slice(hash + 1).search(/[#\n]/);
-    const closedEnd = close < 0 ? -1 : hash + 1 + close;
-    if (closedEnd > hash + 1 && text[closedEnd] === '#') {
-      const closed = text.slice(hash + 1, closedEnd);
-      if (/\s/.test(closed) && closed.trim() !== '' && !/^\s|\s$/.test(closed)) {
-        add(closed);
-        at = closedEnd + 1;
-        continue;
-      }
-    }
-    const first = text[hash + 1] as string;
-    if (!/[\p{L}\p{N}\p{M}_]/u.test(first)) {
-      body += '#';
-      at = hash + 1;
-      continue;
-    }
-    let end = hash + 1;
-    while (end < text.length && /[\p{L}\p{N}\p{M}_/-]/u.test(text[end] as string)) end += 1;
-    add(text.slice(hash + 1, end));
-    at = end;
-  }
-  if (title !== '') {
-    body = body.replace(new RegExp(`^\\s*#\\s+${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\n`), '');
-  }
-  return { body, keywords };
-}
-
-/** One bundle's files in the archive: its text, and the `info.json` beside it. */
-interface BundleFiles {
-  readonly dir: string;
-  readonly textPath: string;
-  readonly infoPath: string | undefined;
-  readonly kind: 'markdown' | 'fountain';
-}
-
-const dirOf = (path: string): string => path.split('/').slice(0, -1).join('/');
-const baseOf = (path: string): string => path.split('/').pop() ?? path;
-
-/**
- * A bundle folder and a relative picture target joined into one container path, with `.` and `..` walked. `null` when the target
- * climbs out of the container, which no entry can answer. A Ulysses sheet reaches its group's pictures with `../assets/x.png`, so
- * the climb is the ordinary case rather than an attack.
- */
-function withinContainer(dir: string, target: string): string | null {
-  const parts: string[] = dir === '' ? [] : dir.split('/');
-  for (const part of target.split('/')) {
-    if (part === '' || part === '.') continue;
-    if (part === '..') {
-      if (parts.length === 0) return null;
-      parts.pop();
-      continue;
-    }
-    parts.push(part);
-  }
-  return parts.join('/');
-}
-
-/**
- * Every bundle the container holds, in natural path order. A `.bear2bk` and a Ulysses group hold many; a TextPack holds one.
- * `info.json`'s Fountain type chooses `text.fountain` before a Markdown name in its own bundle; a stray `text.fountain` beside a
- * Markdown bundle is not evidence, while a bundle with no Markdown body is a Fountain bundle of its own.
- */
-async function bundleFilesOf(archive: ImportArchive): Promise<BundleFiles[]> {
-  const paths = archive.entries.map((entry) => entry.path);
-  const fountainTypes = new Set<string>();
-  for (const infoPath of paths.filter((path) => baseOf(path) === 'info.json')) {
-    const read = await archive.read(infoPath);
-    if (!read.ok) continue;
-    try {
-      const info = JSON.parse(new TextDecoder().decode(read.value)) as Record<string, unknown>;
-      const type = typeof info['type'] === 'string' ? info['type'].toLowerCase() : '';
-      if (type.includes('fountain')) fountainTypes.add(dirOf(infoPath));
-    } catch {
-      // A malformed info.json is not Fountain evidence.
-    }
-  }
-
-  const markdown = new Map<string, string[]>();
-  const fountain = new Map<string, string[]>();
-  for (const path of paths) {
-    const dir = dirOf(path);
-    if (TEXT_NAMES.includes(baseOf(path))) markdown.set(dir, [...(markdown.get(dir) ?? []), path]);
-    if (baseOf(path) === 'text.fountain') fountain.set(dir, [...(fountain.get(dir) ?? []), path]);
-  }
-  const infoAt = (dir: string): string | undefined => paths.find((path) => dirOf(path) === dir && baseOf(path) === 'info.json');
-  const out: BundleFiles[] = [];
-  for (const dir of new Set([...markdown.keys(), ...fountain.keys()])) {
-    const markdownPaths = markdown.get(dir) ?? [];
-    const fountainPaths = fountain.get(dir) ?? [];
-    if (fountainTypes.has(dir)) {
-      const textPath = fountainPaths[0] ?? markdownPaths[0];
-      if (textPath !== undefined) out.push({ dir, textPath, infoPath: infoAt(dir), kind: 'fountain' });
-      continue;
-    }
-    for (const textPath of markdownPaths) out.push({ dir, textPath, infoPath: infoAt(dir), kind: 'markdown' });
-    if (markdownPaths.length === 0 && fountainPaths[0] !== undefined) out.push({ dir, textPath: fountainPaths[0], infoPath: infoAt(dir), kind: 'fountain' });
-  }
-  return out.sort((a, b) => naturalCompare(a.textPath, b.textPath));
-}
-
-const stringOf = (value: unknown): string | undefined => (typeof value === 'string' && value !== '' ? value : undefined);
-
-/** The dates `info.json` carries: the TextBundle fields, or Bear's own dictionary in a `.bear2bk`. */
-export function bundleDates(info: Record<string, unknown>): { created?: string; modified?: string } {
-  const bear = info['net.shinyfrog.bear'];
-  const own = typeof bear === 'object' && bear !== null ? (bear as Record<string, unknown>) : {};
-  const created = stringOf(info['creationDate']) ?? stringOf(own['creationDate']);
-  const modified = stringOf(info['modificationDate']) ?? stringOf(own['modificationDate']);
-  return { ...(created === undefined ? {} : { created }), ...(modified === undefined ? {} : { modified }) };
-}
-
-/** One bundle read and mapped: its app, its body after that app's mapping, and what the mapping kept aside. */
-interface MappedBundle {
-  readonly files: BundleFiles;
-  readonly app: TextBundleApp;
-  readonly title: string;
-  readonly text: string;
-  readonly notes: string[];
-  readonly keywords: string[];
-  readonly created?: string;
-  readonly modified?: string;
-  readonly authorship: boolean;
-  readonly kind: 'markdown' | 'fountain';
-}
-
-async function readBundle(archive: ImportArchive, files: BundleFiles): Promise<{ ok: true; value: MappedBundle } | { ok: false; error: TextBundleError }> {
-  let info: Record<string, unknown> = {};
-  if (files.infoPath !== undefined) {
-    const read = await archive.read(files.infoPath);
-    if (read.ok) {
-      try {
-        const parsed: unknown = JSON.parse(new TextDecoder().decode(read.value));
-        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) info = parsed as Record<string, unknown>;
-      } catch {
-        info = {};
-      }
-    }
-  }
-  const app = appOf(info);
-  const read = await archive.read(files.textPath);
-  if (!read.ok) return { ok: false, error: { kind: 'archive', message: read.error.message } };
-  const decoded = decodePlainText(read.value);
-  if (decoded.status === 'ask') return { ok: false, error: { kind: 'ask-encoding' } };
-  if (decoded.status === 'too-large') return { ok: false, error: { kind: 'too-large', bytes: decoded.bytes, limit: decoded.limit } };
-  if (decoded.status === 'too-many-lines') return { ok: false, error: { kind: 'too-many-lines', lines: decoded.lines, limit: decoded.limit } };
-
-  let text = decoded.text;
-  const notes: string[] = [];
-  let keywords: string[] = [];
-  const title = stringOf(info['title']) ?? '';
-  let authorship = false;
-
-  if (app === 'ulysses') {
-    const result = ulyssesComments(text);
-    text = result.body;
-    notes.push(...result.notes);
-  } else if (app === 'bear') {
-    const result = bearTags(text, title);
-    text = result.body;
-    keywords = result.keywords;
-  } else if (app === 'ia-writer') {
-    const result = iaAuthorship(text);
-    text = result.body;
-    authorship = result.stripped;
-  }
-  return { ok: true, value: { files, app, title, text, notes, keywords, ...bundleDates(info), authorship, kind: files.kind } };
-}
-
-/** The archive's text files by path, for Content Blocks: read only when a body actually names one. */
-async function textFilesOf(archive: ImportArchive, paths: readonly string[]): Promise<Map<string, string>> {
-  const files = new Map<string, string>();
-  for (const path of paths) {
-    if (!/\.(md|markdown|mdown|mkd|txt|csv|tsv)$/i.test(path)) continue;
-    const read = await archive.read(path);
-    if (!read.ok) continue;
-    const decoded = decodePlainText(read.value);
-    if (decoded.status !== 'decoded') continue;
-    files.set(path, decoded.text);
-    // A block is rooted at its bundle, so `Book.textbundle/chapters/one.md` answers to `/chapters/one.md`; the basename still
-    // answers for the common flat export, without hiding the deeper exact path.
-    const marker = '.textbundle/';
-    const bundleAt = path.toLowerCase().lastIndexOf(marker);
-    if (bundleAt >= 0) {
-      const inside = path.slice(bundleAt + marker.length);
-      if (!files.has(inside)) files.set(inside, decoded.text);
-    }
-    const base = baseOf(path);
-    if (!files.has(base)) files.set(base, decoded.text);
-  }
-  return files;
-}
-
-/** A Content Block lookup first answers inside the bundle that names it; only a path absent there falls back to the container. */
-function scopedTextFiles(files: ReadonlyMap<string, string>, paths: readonly string[], dir: string): Map<string, string> {
-  const scoped = new Map(files);
-  const prefix = dir === '' ? '' : `${dir}/`;
-  for (const path of paths) {
-    if (dir !== '' && !path.startsWith(prefix)) continue;
-    const text = files.get(path);
-    if (text === undefined) continue;
-    const inside = dir === '' ? path : path.slice(prefix.length);
-    if (inside !== '') scoped.set(inside, text);
-    scoped.set(baseOf(inside), text);
-  }
-  return scoped;
-}
-
-export type TextBundleInspection = { readonly kind: 'markdown' } | { readonly kind: 'fountain'; readonly text: string };
+export { appOf, bearTags, bundleDates, ulyssesComments } from './apps.js';
+export type {
+  TextBundleApp,
+  TextBundleError,
+  TextBundleImport,
+  TextBundleInspection,
+  TextBundleNote,
+  TextBundleNotice,
+  TextBundleReadOptions,
+  TextBundleResult,
+} from './types.js';
 
 /**
  * Classify a bundle without parsing its Markdown: only a Fountain-only bundle leaves this import. An undecodable or oversized
@@ -349,16 +50,6 @@ export async function inspectTextBundle(archive: ImportArchive): Promise<TextBun
   if (!read.ok) return { kind: 'markdown' };
   const decoded = decodePlainText(read.value);
   return decoded.status === 'decoded' ? { kind: 'fountain', text: decoded.text } : { kind: 'markdown' };
-}
-
-async function fountainError(archive: ImportArchive, path: string): Promise<TextBundleResult> {
-  const read = await archive.read(path);
-  if (!read.ok) return { ok: false, error: { kind: 'archive', message: read.error.message } };
-  const decoded = decodePlainText(read.value);
-  if (decoded.status === 'ask') return { ok: false, error: { kind: 'ask-encoding' } };
-  if (decoded.status === 'too-large') return { ok: false, error: { kind: 'too-large', bytes: decoded.bytes, limit: decoded.limit } };
-  if (decoded.status === 'too-many-lines') return { ok: false, error: { kind: 'too-many-lines', lines: decoded.lines, limit: decoded.limit } };
-  return { ok: false, error: { kind: 'fountain', text: decoded.text } };
 }
 
 /**
@@ -402,7 +93,6 @@ export async function readTextBundle(archive: ImportArchive, options: TextBundle
   const imageTargets = new Map<string, { target: string; dir: string }>();
   const plainTargets = new Map<string, string>();
   const remoteRefs = new Set<string>();
-  const refused = new Map<string, PictureRefusal>();
   let ulyssesCount = 0;
   let tagCount = 0;
   let dateCount = 0;
@@ -413,12 +103,6 @@ export async function readTextBundle(archive: ImportArchive, options: TextBundle
   const missing: string[] = [];
   const unsupported: string[] = [];
   let title = '';
-
-  const fallbackTitle = (bundle: MappedBundle): string => {
-    const folder = baseOf(bundle.files.dir);
-    if (/\.textbundle$/i.test(folder)) return folder.replace(/\.textbundle$/i, '');
-    return baseOf(bundle.files.textPath).replace(/\.(md|markdown|mdown|mkd|fountain)$/i, '');
-  };
 
   for (const [index, bundle] of order.entries()) {
     let text = bundle.text;
@@ -443,15 +127,7 @@ export async function readTextBundle(archive: ImportArchive, options: TextBundle
       // source marks the document it becomes as a screenplay.
       if (text.trim() !== '') blocks.push({ kind: 'other', md: text, src: { sourceUnit: unit } });
       fountainCount += 1;
-      notes.push({
-        path: bundle.files.dir === '' ? baseOf(bundle.files.textPath) : bundle.files.dir,
-        title: noteTitle,
-        kind: 'fountain',
-        keywords: [],
-        unit,
-        ...(bundle.created === undefined ? {} : { created: bundle.created }),
-        ...(bundle.modified === undefined ? {} : { modified: bundle.modified }),
-      });
+      notes.push(bundleNote(bundle, unit, noteTitle, 'fountain'));
       continue;
     }
 
@@ -503,54 +179,10 @@ export async function readTextBundle(archive: ImportArchive, options: TextBundle
     tagCount += bundle.keywords.length;
     if (bundle.created !== undefined || bundle.modified !== undefined) dateCount += 1;
     authorship = authorship || bundle.authorship;
-    notes.push({
-      path: bundle.files.dir === '' ? baseOf(bundle.files.textPath) : bundle.files.dir,
-      title: noteTitle,
-      kind: 'markdown',
-      keywords: bundle.keywords,
-      unit,
-      ...(bundle.created === undefined ? {} : { created: bundle.created }),
-      ...(bundle.modified === undefined ? {} : { modified: bundle.modified }),
-    });
+    notes.push(bundleNote(bundle, unit, noteTitle, 'markdown'));
   }
 
-  // Resolve each picture against its own bundle's assets/ first, then anywhere in the container.
-  for (const asset of assets) {
-    const held = imageTargets.get(asset.ref);
-    if (held === undefined) continue;
-    let decoded = held.target;
-    try {
-      decoded = decodeURIComponent(held.target);
-    } catch {
-      decoded = held.target;
-    }
-    const clean = decoded.replace(/[?#].*$/, '');
-    if (/^[a-z][a-z0-9+.-]*:/i.test(clean) || clean.startsWith('//')) continue; // remote: never fetched here
-    const own = withinContainer(held.dir, clean);
-    const ownAssets = withinContainer(held.dir === '' ? 'assets' : `${held.dir}/assets`, clean);
-    const root = withinContainer('', clean);
-    const candidates = [
-      own,
-      ownAssets,
-      root,
-      root === null || root === '' ? null : `assets/${root}`,
-      ...paths.filter((path) => own !== null && (path.endsWith(`/${own}`) || path === own)),
-    ].filter((path): path is string => path !== null && path !== '');
-    for (const candidate of candidates) {
-      if (archive.entry(candidate) === undefined) continue;
-      const bytes = await archive.read(candidate);
-      if (!bytes.ok) continue;
-      const why = pictureRefusal(bytes.value);
-      if (why !== undefined) {
-        refused.set(asset.ref, why);
-        break;
-      }
-      assetData.set(asset.ref, bytes.value);
-      asset.bytes = bytes.value.length;
-      asset.name = baseOf(candidate);
-      break;
-    }
-  }
+  const refused = await resolveBundleImages(archive, paths, assets, imageTargets, assetData);
 
   if (ulyssesCount > 0) notices.push({ kind: 'ulysses-comments', count: ulyssesCount });
   if (tagCount > 0) notices.push({ kind: 'bear-tags', count: tagCount });
@@ -575,6 +207,3 @@ export async function readTextBundle(archive: ImportArchive, options: TextBundle
   const document: ImportDocument = { blocks: keptBlocks, footnotes: keptFootnotes, losses, assets: keptAssets, ...(title === '' ? {} : { metadata: { title } }) };
   return { ok: true, value: { document, frontMatter, title, assetData, app, notices, bundles: notes, container } };
 }
-
-
-

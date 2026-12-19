@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { CodexEntry } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 
 import { compileCodex, countMentions, createMentionIndex, cueTermsOf, entryForCue } from '../src/index.js';
 
@@ -13,18 +14,7 @@ const SMITH = 'c_SMITHAAAAA';
 const JONES = 'c_JONESAAAAA';
 
 function entry(id: string, name: string, extra: Partial<CodexEntry> = {}): CodexEntry {
-  return {
-    id,
-    name,
-    type: 'character',
-    aliases: [],
-    description: '',
-    includePolicy: 'matched',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    ...extra,
-  } as CodexEntry;
+  return codexEntry({ id, name, ...extra });
 }
 
 const ENTRIES = [entry(SMITH, 'Mr Smith'), entry(JONES, 'Jones')];

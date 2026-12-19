@@ -26,6 +26,7 @@ import { PDFDocument } from 'pdf-lib';
 import { createExporter, EXPORT_MIME, isBinaryFormat, isMediaFormat, MediaRefusedError, type ByteArtifacts, type ExporterService } from '../src/index.js';
 import { drawProsePdf, layoutProsePdf, prepareProsePdf } from '../src/render-prose-pdf.js';
 import { COMPILED_AT, IDS, PROJECT_NAME, makeProject } from './fixture.js';
+import { okValue } from './rig.js';
 import type { RenderInput } from '../src/render-input.js';
 import { boilerplateFor } from '../src/boilerplate.js';
 import { DEFAULT_TEMPLATE } from '../src/template.js';
@@ -76,11 +77,6 @@ function rig(options: { bytes?: boolean; state?: ProjectState } = {}): Rig {
     return execute(command, bus, registry);
   };
   return { state, fs, exporter, undo, bytes, run };
-}
-
-function okValue(outcome: Dispatch): ExecutionOutcome {
-  if (!outcome.ok) throw new Error(`refused: ${outcome.error.code}: ${outcome.error.message}`);
-  return outcome.value;
 }
 
 const ascii = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);

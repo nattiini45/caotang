@@ -3,37 +3,32 @@
  * and Import writes codex entries or timeline scenes as one undo step. The reads run in the real lazy reader Worker.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 import { cell, xlsx } from '../packages/import-xlsx/test/fixtures/workbook.js';
 
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { undoAndSave } from './import-flow.js';
+import { chooseFile, expectOneStepImport } from './import-support.js';
+import { bodyOf, codexOf, createProject, sceneMetaOf, treeOf } from './support.js';
+import { expect, test } from './test.js';
 
-async function choose(page: Page, name: string, text: string | Uint8Array): Promise<void> {
-  const workbook = typeof text !== 'string';
-  await page.locator('input[type="file"][aria-label="Spreadsheet file"]').setInputFiles({
+/** Chooses a CSV/TSV text, or workbook bytes, on the binder's spreadsheet input; resolves to the preview, shown. */
+async function choose(page: Page, name: string, text: string | Uint8Array) {
+  await chooseFile(page, 'Spreadsheet file', {
     name,
-    mimeType: workbook ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv',
+    mimeType: typeof text === 'string' ? 'text/csv' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: typeof text === 'string' ? Buffer.from(text, 'utf8') : Buffer.from(text),
   });
-}
-
-async function codexOf(page: Page): Promise<{ id: string; name: string; type: string; attachments: string[] }[]> {
-  return page.evaluate(() => (globalThis as unknown as { __caotang?: { codex(): { id: string; name: string; type: string; attachments: string[] }[] } }).__caotang?.codex() ?? []);
-}
-
-async function sceneMetaOf(page: Page): Promise<Record<string, { dayOffset?: number; durationDays?: number; pov?: string; expectedPresent?: string[]; threads?: { id: string; payoff: string }[] }>> {
-  return page.evaluate(() => (globalThis as unknown as { __caotang?: { sceneMeta(): Record<string, never> } }).__caotang?.sceneMeta() ?? {});
+  const dialog = page.getByRole('dialog').last();
+  await expect(dialog).toBeVisible();
+  return dialog;
 }
 
 test('a codex CSV shows the row grid and type mapping, and imports entries and research pages as one step', async ({ page }) => {
   await createProject(page, 'Table Codex');
   const long = `Ada was born before the machine. ${'Her notes fill the archive. '.repeat(90)}`;
   const csv = `Name,Aliases,Type,Description,Long text,Tags,Include policy\n"Ada","A.;The Countess",person,"${long}","Analytical engines",math;inventor,private\n`;
-  await choose(page, 'characters.csv', csv);
-
-  const dialog = page.getByRole('dialog').last();
-  await expect(dialog).toBeVisible();
+  const dialog = await choose(page, 'characters.csv', csv);
   await expect(dialog.getByRole('combobox', { name: 'Rows become' })).toHaveValue('codex');
   await expect(dialog.getByRole('combobox', { name: 'Column Name becomes' })).toHaveValue('name');
   await expect(dialog.getByRole('combobox', { name: 'Column Type becomes' })).toHaveValue('type');
@@ -42,12 +37,7 @@ test('a codex CSV shows the row grid and type mapping, and imports entries and r
   await expect(dialog.getByRole('table').last()).toContainText('Ada');
   await expect(dialog.getByRole('button', { name: 'Import 1 row' })).toBeVisible();
 
-  await dialog.getByRole('button', { name: 'Import 1 row' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-
-  const tree = await treeOf(page);
+  const tree = await expectOneStepImport(page, dialog, { button: 'Import 1 row' });
   const pageNode = tree.find((node) => node.title === 'Ada' && node.type === 'document');
   expect(pageNode).toBeDefined();
   const pageBody = await bodyOf(page, pageNode?.id ?? '');
@@ -56,8 +46,7 @@ test('a codex CSV shows the row grid and type mapping, and imports entries and r
   const entries = await codexOf(page);
   expect(entries.find((entry) => entry.name === 'Ada')).toMatchObject({ type: 'character', attachments: [pageNode?.id] });
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect((await codexOf(page)).some((entry) => entry.name === 'Ada')).toBe(false);
   expect((await treeOf(page)).some((node) => node.title === 'Ada')).toBe(false);
 });
@@ -69,10 +58,7 @@ test('a timeline TSV round trip maps hierarchy, days, people, locations and thre
     ['0', 'main', 'Opening', 'Part 1 / Chapter 1', "'-14", '2', 'Ada', 'Ada, Bob', 'Harbour', 'Quest', 'The start', 'The ferry came.'],
     ['1', 'main', 'Aftermath', 'Part 1 / Chapter 1', "'-12", '1', 'Bob', 'Bob', 'Harbour', 'Quest', 'The result', 'Mara waved.'],
   ].map((row) => row.join('\t')).join('\n');
-  await choose(page, 'timeline.tsv', rows);
-
-  const dialog = page.getByRole('dialog').last();
-  await expect(dialog).toBeVisible();
+  const dialog = await choose(page, 'timeline.tsv', rows);
   await dialog.getByRole('combobox', { name: 'Rows become' }).selectOption('timeline');
   await expect(dialog.getByRole('combobox', { name: 'Day zero' })).toBeVisible();
   await expect(dialog.getByRole('combobox', { name: 'Column folder path becomes' })).toHaveValue('folder');
@@ -80,12 +66,7 @@ test('a timeline TSV round trip maps hierarchy, days, people, locations and thre
   await expect(dialog.getByRole('combobox', { name: 'Column threads becomes' })).toHaveValue('arc');
   await expect(dialog.getByRole('button', { name: 'Import 2 rows' })).toBeVisible();
 
-  await dialog.getByRole('button', { name: 'Import 2 rows' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-
-  const tree = await treeOf(page);
+  const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 rows' });
   const part = tree.find((node) => node.title === 'Part 1');
   const chapter = tree.find((node) => node.title === 'Chapter 1' && node.parentId === part?.id);
   const opening = tree.find((node) => node.title === 'Opening' && node.parentId === chapter?.id);
@@ -106,8 +87,7 @@ test('a timeline TSV round trip maps hierarchy, days, people, locations and thre
   expect(meta[opening?.id ?? '']?.threads?.[0]).toMatchObject({ id: 'Quest', payoff: aftermath?.id });
   expect(meta[aftermath?.id ?? '']).toMatchObject({ dayOffset: -12, durationDays: 1, pov: bob?.id });
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect(await sceneMetaOf(page)).toEqual({});
   expect((await codexOf(page)).some((entry) => entry.name === 'Ada')).toBe(false);
   expect((await treeOf(page)).some((node) => node.title === 'Opening')).toBe(false);
@@ -125,10 +105,7 @@ test('an Excel workbook offers its worksheets and imports the chosen sheet as ti
       [cell('A2', '5', 's'), cell('B2', 'The ferry came at noon.', 'inlineStr')],
     ] },
   ], { shared: ['Name', 'Description', 'Elena', 'Title', 'Summary', 'The Landing'] });
-  await choose(page, 'workbook.xlsx', book);
-
-  const dialog = page.getByRole('dialog').last();
-  await expect(dialog).toBeVisible();
+  const dialog = await choose(page, 'workbook.xlsx', book);
   await expect(dialog.getByRole('combobox', { name: 'Worksheet' })).toHaveValue('Bible');
   await expect(dialog.getByRole('combobox', { name: 'Delimiter' })).toHaveCount(0);
   await dialog.getByRole('combobox', { name: 'Worksheet' }).selectOption('Timeline');
@@ -136,31 +113,23 @@ test('an Excel workbook offers its worksheets and imports the chosen sheet as ti
   await expect(dialog.getByRole('table').first()).toContainText('The Landing');
   await expect(dialog.getByRole('button', { name: 'Import 1 row' })).toBeVisible();
 
-  await dialog.getByRole('button', { name: 'Import 1 row' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  expect((await treeOf(page)).some((node) => node.title === 'The Landing')).toBe(true);
+  const tree = await expectOneStepImport(page, dialog, { button: 'Import 1 row' });
+  expect(tree.some((node) => node.title === 'The Landing')).toBe(true);
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect((await treeOf(page)).some((node) => node.title === 'The Landing')).toBe(false);
 });
 
 test('a changed column mapping is saved and reapplied to the same column layout', async ({ page }) => {
   await createProject(page, 'Table Mapping');
   const csv = 'Name,Description\nAda,First\n';
-  await choose(page, 'characters.csv', csv);
-  let dialog = page.getByRole('dialog').last();
-  await expect(dialog).toBeVisible();
+  let dialog = await choose(page, 'characters.csv', csv);
   await dialog.getByRole('combobox', { name: 'Column Description becomes' }).selectOption('ignore');
   await expect(dialog.getByRole('combobox', { name: 'Column Description becomes' })).toHaveValue('ignore');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
 
-  await choose(page, 'characters-again.csv', 'Name,Description\nBob,Second\n');
-  dialog = page.getByRole('dialog').last();
-  await expect(dialog).toBeVisible();
+  dialog = await choose(page, 'characters-again.csv', 'Name,Description\nBob,Second\n');
   await expect(dialog.getByRole('combobox', { name: 'Column Description becomes' })).toHaveValue('ignore');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 });

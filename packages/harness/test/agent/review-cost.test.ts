@@ -7,24 +7,22 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ReviewPlan } from '@caotang/coherence';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore, type Gateway, type ThinkingLevel } from '@caotang/gateway';
-import { createMockProvider, type MockScript } from '@caotang/gateway/mock';
+import type { Gateway, ThinkingLevel } from '@caotang/gateway';
+import type { MockScript } from '@caotang/gateway/mock';
 import type { ProjectState } from '@caotang/store';
 
 import { reviewCostAt, reviewCostOf, stagedOf } from '../../src/agent/cards.js';
-import { createAgentPorts, createAgentSession, createContextPort, createHarness, type AgentEvent, type PendingCard } from '../../src/index.js';
+import { createAgentPorts, createHarness, type PendingCard } from '../../src/index.js';
 import { STORM, clock, makeState } from '../fixtures.js';
+import { mockGateway } from './gateway.js';
 import { steps, transcript } from './scripts.js';
+import { sessionFixture } from './session.js';
 
 const INTENT = 'Check the storm for contradictions.';
 
 /** A gateway whose one mock profile carries `price` (or none), with the scripts answering. */
-async function gatewayWith(scripts: readonly MockScript[], price?: { prompt: number; completion: number }): Promise<Gateway> {
-  const manual = createManualClock(0);
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  await profiles.create({ name: 'Mock', kind: 'mock', isActive: true, ...(price === undefined ? {} : { pricePer1k: price }) });
-  return createGateway({ profiles, keys, clock: manual, mock: createMockProvider({ scripts: [...scripts] }) });
+function gatewayWith(scripts: readonly MockScript[], price?: { prompt: number; completion: number }): Promise<Gateway> {
+  return mockGateway(scripts, undefined, { profile: price === undefined ? {} : { pricePer1k: price } });
 }
 
 /** The review's plan, as far as the cost reads it. */
@@ -37,24 +35,14 @@ function planOf(extractCalls: number, verifyCallsAtMost: number, totalTokensAtMo
 /** One agent turn that plans a review of the storm, then cancels the card it shows, so the review never runs. */
 async function reviewCard(gateway: Gateway, state: ProjectState, profileId?: string, thinking?: ThinkingLevel): Promise<PendingCard[]> {
   const model = { model: 'mock-review', complete: async () => ({ content: '{}' }) };
-  const harness = createHarness({ state, ports: createAgentPorts(), clock: clock.now, coherence: { model: () => model } });
-  const pending: PendingCard[] = [];
-  const events: AgentEvent[] = [];
-  const session = createAgentSession({
-    harness,
+  const { session, asked } = await sessionFixture({
+    harness: createHarness({ state, ports: createAgentPorts(), clock: clock.now, coherence: { model: () => model } }),
     gateway,
-    context: createContextPort({ state }),
-    decide: async (card) => {
-      pending.push(card);
-      return { action: 'cancel' };
-    },
-    emit: (event) => events.push(event),
-    sessionId: 'review-cost',
-    ...(profileId === undefined ? {} : { profileId }),
-    ...(thinking === undefined ? {} : { thinking }),
+    decide: () => ({ action: 'cancel' }),
+    session: { sessionId: 'review-cost', ...(profileId === undefined ? {} : { profileId }), ...(thinking === undefined ? {} : { thinking }) },
   });
   await session.submit(INTENT);
-  return pending;
+  return asked;
 }
 
 const REVIEW_STEP = steps({ tool: 'coherence.review', params: { scope: { mode: 'doc', docIds: [STORM] } }, expect: 'the storm is reviewed' });

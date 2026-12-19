@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
-
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, createProject, traceNames, waitForSaved } from './support.js';
+import { codexEntry } from './codex-support.js';
+import { chapterWithScenes, declaredAndScanned, scanManuscript } from './scene-declarations.js';
+import { binderTitle, compile, createProject, traceNames, waitForSaved } from './support.js';
 
 /**
  * The Findings tab's new parts (coherence.md §6.2, §7.1, §8, ui-modules §5.2): the Coherence section of Settings decides which
@@ -20,74 +20,21 @@ async function openCoherenceSettings(page: Page): Promise<ReturnType<Page['getBy
   return settings;
 }
 
-/** A chapter with two scenes, built from the binder the way a writer would. */
-async function chapterWithScenes(page: Page, name: string): Promise<void> {
-  await createProject(page, name);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  for (const scene of ['Scene A', 'Scene B']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    const field = page.getByRole('textbox', { name: 'Rename Untitled' });
-    await field.fill(scene);
-    await page.keyboard.press('Enter');
-    await expect(binderRow(page, scene)).toBeVisible();
-  }
-}
-
-/** Two declared scenes, scanned: the same declarations the findings tab's own spec uses, so the scan yields two findings. */
-async function declaredAndScanned(page: Page, name: string): Promise<void> {
-  await chapterWithScenes(page, name);
-  const surface = page.getByRole('textbox', { name: 'Document text' });
-  await binderTitle(page, 'Scene A').click();
-  await page.getByTestId('scene-meta').locator('summary').click();
-  await page.getByRole('spinbutton', { name: 'Day offset' }).fill('5');
-  await page.getByRole('spinbutton', { name: 'Day offset' }).press('Enter');
-  await surface.click();
-  await page.keyboard.type('The ferry was late, as always.');
-  await waitForSaved(page);
-
-  await binderTitle(page, 'Scene B').click();
-  await page.getByTestId('scene-meta').locator('summary').click();
-  await page.getByRole('spinbutton', { name: 'Day offset' }).fill('1');
-  await page.getByRole('spinbutton', { name: 'Day offset' }).press('Enter');
-  await page.getByRole('combobox', { name: 'Add a scene this follows' }).selectOption({ label: 'Scene A' });
-  await expect(page.getByRole('list', { name: 'Follows these scenes' })).toContainText('Scene A');
-  await expect.poll(() => traceNames(page)).toContain('coherence.setSceneMeta');
-  await surface.click();
-  await page.keyboard.type('The lamp went out before the ferry came in.');
-  await waitForSaved(page);
-
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
-  await expect(page.getByTestId('findings-open')).toHaveText('2 open');
-}
-
 /**
  * A project with one scene of text and a codex entry the text never names, scanned from the Findings tab. With the check that
  * reports an unnamed entry on, the scan reports it; with that check off, the scan runs and reports nothing of the kind.
  */
 async function scanWithUnnamedEntry(page: Page, name: string): Promise<void> {
-  await createProject(page, name);
-  await page.getByRole('tab', { name: 'Codex' }).click();
-  await page.getByRole('button', { name: 'New entry' }).click();
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Mirela');
-  await page.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
-  await page.getByRole('button', { name: '← All entries' }).click();
+  await chapterWithScenes(page, name, ['Scene A']);
+  await codexEntry(page, 'Mirela');
 
   await page.getByRole('tab', { name: 'Binder' }).click();
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Scene A');
-  await page.keyboard.press('Enter');
-  await expect(binderRow(page, 'Scene A')).toBeVisible();
   await binderTitle(page, 'Scene A').click();
   await page.getByRole('textbox', { name: 'Document text' }).click();
   await page.keyboard.type('The ferry was late, as always.');
   await waitForSaved(page);
 
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  await scanManuscript(page);
   await expect(page.getByTestId('run-history').locator('[data-run]')).toHaveCount(1);
 }
 
@@ -147,18 +94,7 @@ test('the run history lists each scan, and a discard removes the run and the fin
 test('the coherence report downloads as Markdown, with the findings and the run history in it', async ({ page }) => {
   await declaredAndScanned(page, 'Report Book');
 
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('radio', { name: /^Coherence report \(\.md\)/ }).check();
-
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Compile', exact: true }).click(),
-  ]);
-  expect(download.suggestedFilename()).toMatch(/\(coherence report\)\.md$/);
-  const text = readFileSync((await download.path()) ?? '', 'utf8');
-  expect(text).toContain('# Coherence report: Report Book');
-  expect(text).toContain('## Errors');
-  expect(text).toContain('## Run history');
+  const report = await compile(page, { format: /^Coherence report \(\.md\)/ });
+  expect(report.name).toMatch(/\(coherence report\)\.md$/);
+  for (const part of ['# Coherence report: Report Book', '## Errors', '## Run history']) expect(report.text()).toContain(part);
 });

@@ -1,0 +1,546 @@
+/* A turn in the agent drawer: its task list, its plan and status cards, and what it reports. */
+
+/* The turn's task list (agent-harness §8). The state is also written as text, so colour is never the only signal. */
+.agent-tasks {
+  margin: var(--space-3) 0;
+  font-size: var(--text-md);
+}
+
+.agent-tasks summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.task-list {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+}
+
+.task-item {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  color: var(--ink-soft);
+}
+
+.task-glyph {
+  width: 1.2em;
+  text-align: center;
+  color: var(--muted);
+}
+
+.task-state {
+  margin-inline-start: auto;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.task-item.is-in_progress {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.task-item.is-in_progress .task-glyph,
+.task-item.is-done .task-glyph {
+  color: var(--accent);
+}
+
+.task-item.is-skipped .task-content {
+  text-decoration: line-through;
+}
+
+.task-item.is-failed .task-glyph,
+.task-item.is-failed .task-state {
+  color: var(--danger);
+}
+
+.task-reason {
+  flex-basis: 100%;
+  padding-inline-start: calc(1.2em + 8px);
+  color: var(--danger);
+}
+
+.task-calls {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+}
+
+.task-calls.is-near {
+  color: var(--warn);
+}
+
+.task-calls.is-limit {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.status-cards {
+  list-style: none;
+  margin: var(--space-4) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.status-card {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--dot-empty);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+}
+
+.status-card.is-running {
+  border-inline-start-color: var(--accent);
+}
+
+.status-card.is-done {
+  border-inline-start-color: var(--accent);
+  opacity: 0.85;
+}
+
+.status-card.is-failed,
+.status-card.is-cancelled {
+  border-inline-start-color: var(--danger);
+  color: var(--ink-soft);
+}
+
+.status-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.status-card-text {
+  margin: var(--space-2) 0 0;
+}
+
+.status-card-text.is-error {
+  color: var(--danger);
+}
+
+.status-card-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-top: var(--space-3);
+}
+
+.status-card-progress progress {
+  flex: 1 1 120px;
+  min-width: 80px;
+  max-width: 240px;
+  height: 8px;
+}
+
+.status-card-progress-count {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+}
+
+.status-card-progress-message {
+  flex-basis: 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.status-card-args pre {
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  margin: var(--space-2) 0 0;
+}
+
+.delegation {
+  margin: var(--space-3) 0 var(--space-1);
+  display: grid;
+  gap: var(--space-2);
+}
+
+.delegation-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin: 0;
+}
+
+.delegation-standing {
+  font-weight: 600;
+}
+
+.delegation summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.delegation-trace ol {
+  margin: var(--space-2) 0 0;
+  padding-inline-start: 20px;
+}
+
+.status-pill {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.status-pill.is-failed {
+  color: var(--danger);
+}
+
+.status-group summary {
+  cursor: pointer;
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+.plan-card {
+  margin: 10px 0;
+  padding: 10px var(--space-5);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.plan-card.is-live {
+  border-color: var(--accent);
+}
+
+.plan-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-5);
+}
+
+.plan-head h3 {
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.plan-state,
+.plan-step-status {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.plan-steps {
+  list-style: none;
+  margin: var(--space-4) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.plan-step {
+  padding: var(--space-4) 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  display: grid;
+  gap: var(--space-3);
+}
+
+.plan-step.is-done {
+  opacity: 0.6;
+}
+
+.plan-step.is-refused {
+  border-color: var(--danger);
+}
+
+.plan-step-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-4);
+}
+
+.plan-step-number {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  font-size: var(--text-xs);
+}
+
+.plan-step-controls {
+  margin-inline-start: auto;
+  display: flex;
+  gap: var(--space-1);
+}
+
+.plan-step-status.is-refused {
+  color: var(--danger);
+}
+
+.plan-step-error {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--danger);
+}
+
+.plan-step-hook {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--warn);
+}
+
+.plan-expect input {
+  width: 100%;
+}
+
+.plan-params {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-4);
+}
+
+.plan-param {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: var(--text-sm);
+  color: var(--ink-soft);
+}
+
+.plan-param-name {
+  color: var(--muted);
+}
+
+.plan-param textarea {
+  font-family: var(--ui);
+  width: 100%;
+}
+
+.plan-param-error {
+  color: var(--danger);
+}
+
+.plan-notice {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-md);
+  color: var(--warn);
+}
+
+.plan-draft {
+  margin: 0;
+  padding: var(--space-4) 10px;
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  font-size: var(--text-md);
+}
+
+.plan-draft figcaption {
+  margin-bottom: var(--space-2);
+  color: var(--muted);
+}
+
+.plan-draft p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.timeline-plan-rows {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.timeline-plan-rows th,
+.timeline-plan-rows td {
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  vertical-align: top;
+}
+
+.timeline-plan-heading {
+  margin: 8px 0 2px;
+  font-size: 12.5px;
+}
+
+/* A notes rewrite, old to new: an added run is underlined and a removed one is struck, so the difference does not rest on colour. */
+.notes-diff ins {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.notes-diff del {
+  color: var(--danger);
+  text-decoration: line-through;
+}
+
+.agent-on {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+}
+
+.context-preview {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.context-preview summary {
+  cursor: pointer;
+}
+
+.context-layers {
+  list-style: none;
+  margin: var(--space-3) 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.context-layers li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px max-content;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.context-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.context-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.context-reasons,
+.context-dropped {
+  margin: var(--space-2) 0;
+  padding-inline-start: 18px;
+}
+
+@media (max-width: 600px) {
+  .context-layers li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .context-layers .context-bar { grid-column: 1 / -1; grid-row: 2; }
+  .context-layer-count { text-align: end; overflow-wrap: anywhere; }
+}
+
+.askback {
+  margin: var(--space-4) 0;
+  padding: var(--space-4) 10px;
+  border-inline-start: 3px solid var(--warn);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  font-size: var(--text-md);
+}
+
+.askback h4,
+.findings h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.askback p {
+  margin: 0 0 var(--space-2);
+}
+
+.askback-options {
+  margin: var(--space-2) 0 0;
+  padding-inline-start: 18px;
+}
+
+.findings {
+  margin: var(--space-4) 0;
+  font-size: var(--text-md);
+}
+
+.findings ul {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+
+.checkpoint-row {
+  justify-content: space-between;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  font-size: var(--text-md);
+}
+
+.checkpoint-label {
+  color: var(--ink-soft);
+}
+
+.agent-report {
+  margin: var(--space-4) 0 0;
+  font-size: var(--text-lg);
+}
+
+.agent-report-text {
+  margin: 0;
+}
+
+.agent-report-meta {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-sm);
+}
+
+.badge.is-warn {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
+.ghost-bar {
+  margin: var(--space-5) 0 0;
+  padding: 10px var(--space-5);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  font-size: var(--text-lg);
+}
+
+.ghost-bar p {
+  margin: 0 0 var(--space-4);
+}
+
+.editor-target {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.storage-banner,
+.carried-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+  margin: var(--space-5) 24px 0;
+  padding: 10px var(--space-5);
+  border: 1px solid var(--line-strong);
+  border-inline-start: 3px solid var(--warn);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-size: var(--text-lg);
+}
+
+.storage-banner p {
+  margin: 0 0 var(--space-2);
+}
+
+.activity-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}

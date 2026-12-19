@@ -2,8 +2,8 @@
  * `coherence.review` — [coherence.md §5.3 and §7 tool 16](../../../../docs/architecture/coherence.md).
  *
  * Two steps, and the writer's approval sits between them. {@link planReview}
- * is pure: it names the documents, the budgets and the cost, and shows the first
- * prompt. {@link runReview} calls the model, and it refuses to run without an
+ * (plan.ts) is pure: it names the documents, the budgets and the cost, and shows
+ * the first prompt. {@link runReview} calls the model, and it refuses to run without an
  * explicit approval and a provider. Nothing in this file touches the manuscript.
  *
  * Partial runs are the spec's rule: a failure in the middle keeps the verdicts
@@ -11,264 +11,22 @@
  * so a retry is a new run and the upsert keeps it idempotent.
  */
 
-import type { RandomBytes } from '@caotang/ids';
+import { messageOf, type RandomBytes } from '@caotang/ids';
 import type { ProjectState } from '@caotang/store';
 
-import { CoherenceError, MalformedReplyError, NoProviderError, ReviewNotApprovedError } from '../errors.js';
+import { MalformedReplyError, NoProviderError, ReviewNotApprovedError } from '../errors.js';
 import { mintCoherenceId } from '../ids.js';
-import {
-  LLM_CATEGORIES,
-  MAX_FINDINGS_CAP,
-  MAX_FINDINGS_DEFAULT,
-  RUN_HISTORY_LIMIT,
-  SCAN_DOC_GUARD,
-  type CoherenceFile,
-  type CoherenceRun,
-  type LlmCategory,
-} from '../model.js';
-import { entriesOf, resolveScope, snapshotManuscript, type ScannedScene, type ScopeSpec, type SnapshotOptions } from '../scope.js';
+import { RUN_HISTORY_LIMIT, type CoherenceFile, type CoherenceRun, type LlmCategory } from '../model.js';
+import { entriesOf, snapshotManuscript, type ScannedScene, type SnapshotOptions } from '../scope.js';
 import { recurredAfterFixedNote, upsertFindings, type UpsertDraft } from '../upsert.js';
 
 import { assembleFindings } from './assemble.js';
+import { reviewCheckpointEvidenceOk, yieldEvery, type ReviewCheckpoint } from './checkpoint.js';
 import type { CoherenceModel, ModelReply, ModelUsage } from './port.js';
-import { blockFor, pairCount, pairKey, pairSequence, type PairRef } from './pairs.js';
+import { blockFor, pairKey, pairSequence, type PairRef } from './pairs.js';
 import { pairLabelOf, parseExtraction, parseVerification, type ExtractedSpan, type ParsedVerdict } from './parse.js';
-import { PAIRS_PER_CALL, SPANS_PER_DOCUMENT, extractionPrompt, verificationPrompt, type PairBlock } from './prompts.js';
-
-/** §5.3 Stage 1 budgets, in tokens, using the `ceil(chars/4)` estimator (context-assembly §3). */
-export const REVIEW_BUDGETS = { focusTokens: 25_000, codexTokens: 2_500, storyTokens: 6_000 } as const;
-
-const CHARS_PER_TOKEN = 4;
-const PREVIEW_CHARS = 4000;
-/** Worst case for one verification block: a 300-char quote, 200 chars of context each side, and labels, twice, plus the pair id. */
-const PAIR_BLOCK_CHARS_AT_MOST = 2 * (300 + 2 * 200 + 80) + 40;
-
-/** The `ceil(chars/4)` estimator the context-assembly spec names (§3). */
-export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / CHARS_PER_TOKEN);
-}
-
-/** One entry of a context layer: a key the plan can name when it is left out, and the text the model reads. */
-export interface ContextBlock {
-  readonly key: string;
-  readonly text: string;
-}
-
-export interface ReviewContext {
-  /**
-   * Codex layer for a document (L2). Blocks arrive in codex.md §6 order (always, type,
-   * name). The budget keeps the longest prefix that fits, so the lowest-priority entries
-   * are the ones left out. An entry is never cut.
-   */
-  readonly codex?: (docId: string) => readonly ContextBlock[];
-  /**
-   * Story-so-far layer for a document (L4). Blocks arrive in manuscript order. The budget
-   * keeps the longest run of nearest blocks that fits (context-assembly §2), so the oldest
-   * are the ones left out. A block is never cut.
-   */
-  readonly storySoFar?: (docId: string) => readonly ContextBlock[];
-}
-
-export interface ReviewRequest {
-  readonly scope: ScopeSpec;
-  readonly categories?: readonly LlmCategory[];
-  readonly maxFindings?: number;
-  /** Documents a read rule keeps from the agent (agent-harness §4): replaces the archived-only exclusion, as `SnapshotOptions.isExcluded`. */
-  readonly isExcluded?: SnapshotOptions['isExcluded'];
-}
-
-export interface PlannedDocument {
-  readonly docId: string;
-  readonly title: string;
-  readonly estimatedTokens: number;
-  /** True when the body was longer than the focus budget and the prompt carries its opening only. */
-  readonly truncated: boolean;
-  /** Codex entries (L2) left out to fit the budget, by key, in §6 order. The plan card lists them. */
-  readonly codexDropped: readonly string[];
-  /** Story-so-far blocks (L4) left out to fit the budget, by key, oldest first. */
-  readonly storyDropped: readonly string[];
-}
-
-export interface ReviewPlan {
-  readonly scopeDocIds: readonly string[];
-  readonly documents: readonly PlannedDocument[];
-  readonly categories: readonly LlmCategory[];
-  readonly maxFindings: number;
-  readonly estimate: {
-    readonly extractCalls: number;
-    readonly extractTokens: number;
-    /**
-     * An upper bound, not a count: pairs are formed only after extraction, and at
-     * most {@link SPANS_PER_DOCUMENT} spans per document can exist.
-     */
-    readonly verifyCallsAtMost: number;
-    readonly verifyTokensAtMost: number;
-    readonly totalTokensAtMost: number;
-  };
-  /** Over the guard: the plan card requires explicit approval for a scope this size (§6.2). */
-  readonly overGuard: boolean;
-  /** The first extraction prompt, shown so the writer sees what the model will read. */
-  readonly promptPreview: string;
-}
-
-/** The plan as an approval persists and a run executes it: everything but the first prompt, which only the ephemeral preview shows. */
-export type ReviewExecutionPlan = Omit<ReviewPlan, 'promptPreview'>;
-
-export function reviewExecutionPlanOf(plan: ReviewPlan): ReviewExecutionPlan {
-  const { promptPreview: _promptPreview, ...execution } = plan;
-  return execution;
-}
-
-function validateCategories(categories: readonly LlmCategory[] | undefined): readonly LlmCategory[] {
-  if (categories === undefined) return LLM_CATEGORIES;
-  if (categories.length === 0) throw new CoherenceError('categories-empty', 'select at least one category to review');
-  for (const category of categories) {
-    if (!(LLM_CATEGORIES as readonly string[]).includes(category)) {
-      throw new CoherenceError('category-unknown', `"${category}" is not a category; valid categories are ${LLM_CATEGORIES.join(', ')}`);
-    }
-  }
-  return LLM_CATEGORIES.filter((category) => categories.includes(category));
-}
-
-function validateMaxFindings(value: number | undefined): number {
-  if (value === undefined) return MAX_FINDINGS_DEFAULT;
-  if (!Number.isInteger(value) || value < 1 || value > MAX_FINDINGS_CAP) {
-    throw new CoherenceError('max-findings-invalid', `maxFindings must be a whole number from 1 to ${MAX_FINDINGS_CAP}; got ${String(value)}`);
-  }
-  return value;
-}
-
-function focusBody(body: string): { text: string; truncated: boolean } {
-  const limit = REVIEW_BUDGETS.focusTokens * CHARS_PER_TOKEN;
-  return body.length > limit ? { text: body.slice(0, limit), truncated: true } : { text: body, truncated: false };
-}
-
-const BLOCK_SEPARATOR = '\n\n';
-
-/** What a context layer kept, as the text shown to the model, and the keys it left out. */
-export interface FittedLayer {
-  readonly text: string;
-  readonly dropped: readonly string[];
-}
-
-/**
- * Whole blocks only (codex.md §6, context-assembly §2): a block is kept or left out, and
- * never cut. `keep: 'head'` keeps the longest prefix that fits, for a layer whose order is
- * priority order. `keep: 'tail'` keeps the longest suffix, for a layer whose order is
- * manuscript order and whose nearest blocks matter most. Kept blocks are shown in their
- * given order. The budget is in tokens by the `ceil(chars/4)` estimator, so it is a
- * character limit of four times the tokens.
- */
-export function fitBlocks(blocks: readonly ContextBlock[], tokens: number, keep: 'head' | 'tail'): FittedLayer {
-  const limit = tokens * CHARS_PER_TOKEN;
-  const order = blocks.map((_, index) => index);
-  if (keep === 'tail') order.reverse();
-  const chosen = new Set<number>();
-  let used = 0;
-  for (const index of order) {
-    const block = blocks[index];
-    if (block === undefined) continue;
-    const cost = block.text.length + (chosen.size > 0 ? BLOCK_SEPARATOR.length : 0);
-    if (used + cost > limit) break;
-    used += cost;
-    chosen.add(index);
-  }
-  return {
-    text: blocks
-      .filter((_, index) => chosen.has(index))
-      .map((block) => block.text)
-      .join(BLOCK_SEPARATOR),
-    dropped: blocks.filter((_, index) => !chosen.has(index)).map((block) => block.key),
-  };
-}
-
-function promptFor(
-  scene: ScannedScene,
-  categories: readonly LlmCategory[],
-  context: ReviewContext,
-): { system: string; user: string; schema: Readonly<Record<string, unknown>>; body: string; truncated: boolean; codexDropped: readonly string[]; storyDropped: readonly string[] } {
-  const focus = focusBody(scene.body);
-  const codex = fitBlocks(context.codex?.(scene.docId) ?? [], REVIEW_BUDGETS.codexTokens, 'head');
-  const story = fitBlocks(context.storySoFar?.(scene.docId) ?? [], REVIEW_BUDGETS.storyTokens, 'tail');
-  const prompt = extractionPrompt({
-    docId: scene.docId,
-    title: scene.title,
-    body: focus.text,
-    categories,
-    codex: codex.text,
-    storySoFar: story.text,
-  });
-  return {
-    system: prompt.system,
-    user: prompt.user,
-    schema: prompt.jsonSchemaHint,
-    body: focus.text,
-    truncated: focus.truncated,
-    codexDropped: codex.dropped,
-    storyDropped: story.dropped,
-  };
-}
-
-/** The extraction prompt one scoped document's Stage 1 call sends, exactly as computeReview builds it. */
-export function reviewExtractionPrompt(
-  scene: ScannedScene,
-  categories: readonly LlmCategory[],
-  context: ReviewContext,
-): ReturnType<typeof promptFor> {
-  return promptFor(scene, categories, context);
-}
-
-/**
- * The plan card's content. Pure: it reads the project and writes nothing, and
- * the same inputs always give the same plan.
- */
-export function planReview(state: ProjectState, file: CoherenceFile, request: ReviewRequest, context: ReviewContext = {}): ReviewPlan {
-  const categories = validateCategories(request.categories);
-  const maxFindings = validateMaxFindings(request.maxFindings);
-  const includeDocIds = request.scope.mode === 'doc' ? new Set(request.scope.docIds) : undefined;
-  const snapshot = snapshotManuscript(state, file, {
-    ...(includeDocIds === undefined ? {} : { includeDocIds }),
-    ...(request.isExcluded === undefined ? {} : { isExcluded: request.isExcluded }),
-  });
-  const scenes = resolveScope(snapshot, file, request.scope);
-
-  const documents: PlannedDocument[] = [];
-  let preview = '';
-  for (const scene of scenes) {
-    const prompt = promptFor(scene, categories, context);
-    documents.push({
-      docId: scene.docId,
-      title: scene.title,
-      estimatedTokens: estimateTokens(prompt.system + prompt.user),
-      truncated: prompt.truncated,
-      codexDropped: prompt.codexDropped,
-      storyDropped: prompt.storyDropped,
-    });
-    if (preview === '') preview = `${prompt.system}\n\n${prompt.user}`;
-  }
-
-  const extractTokens = documents.reduce((sum, doc) => sum + doc.estimatedTokens, 0);
-  const maxSpans = SPANS_PER_DOCUMENT * scenes.length;
-  const verifyCallsAtMost = Math.ceil(pairCount(maxSpans) / PAIRS_PER_CALL);
-  const verifySystem = estimateTokens(verificationPrompt([]).system);
-  const verifyTokensAtMost = verifyCallsAtMost * (verifySystem + PAIRS_PER_CALL * estimateTokens('x'.repeat(PAIR_BLOCK_CHARS_AT_MOST)));
-
-  return {
-    scopeDocIds: scenes.map((scene) => scene.docId),
-    documents,
-    categories,
-    maxFindings,
-    estimate: {
-      extractCalls: scenes.length,
-      extractTokens,
-      verifyCallsAtMost,
-      verifyTokensAtMost,
-      totalTokensAtMost: extractTokens + verifyTokensAtMost,
-    },
-    overGuard: scenes.length > SCAN_DOC_GUARD,
-    promptPreview: preview.length > PREVIEW_CHARS ? `${preview.slice(0, PREVIEW_CHARS)}\n… (preview truncated)` : preview,
-  };
-}
+import { focusBody, reviewExtractionPrompt, type ReviewContext, type ReviewExecutionPlan, type ReviewPlan } from './plan.js';
+import { PAIRS_PER_CALL, verificationPrompt, type PairBlock } from './prompts.js';
 
 export interface ReviewRunOptions {
   readonly model: CoherenceModel | undefined;
@@ -295,28 +53,6 @@ export interface ReviewRunResult {
   readonly notes: string[];
 }
 
-function reasonOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
-export interface ReviewCheckpoint {
-  readonly extractedDocIds: readonly string[];
-  readonly spans: readonly ExtractedSpan[];
-  readonly verifiedBatches: number;
-  /** The stable keys of the pairs whose verification succeeded, so a resume acknowledges them even when further extraction recomposes the batches. Absent on checkpoints written before this field: their count is trusted only while their extraction is complete. */
-  readonly verifiedPairs?: readonly string[];
-  readonly verdicts: readonly ParsedVerdict[];
-  readonly usageByPair: Readonly<Record<string, ModelUsage>>;
-  readonly promptTokens: number;
-  readonly completionTokens: number;
-  readonly notes: readonly string[];
-  readonly status: 'complete' | 'partial';
-  /** The documents whose extraction this checkpoint evaluated, and the only ones whose spans a resume keeps: any other document is extracted again, so its spans, the pairs they form and their progress go. */
-  readonly evaluated: readonly string[];
-  readonly modelCalls?: number;
-  readonly usageSource?: 'reported' | 'estimated' | 'unknown';
-}
-
 export interface ReviewComputed {
   readonly drafts: readonly UpsertDraft[];
   readonly evaluated: readonly string[];
@@ -341,72 +77,80 @@ export interface ReviewComputeOptions {
   readonly yieldToHost?: () => Promise<void>;
 }
 
-export const REVIEW_YIELD_EVERY = 2000;
-
-export function emptyReviewCheckpoint(): ReviewCheckpoint {
-  return { extractedDocIds: [], spans: [], verifiedBatches: 0, verifiedPairs: [], verdicts: [], usageByPair: {}, promptTokens: 0, completionTokens: 0, notes: [], status: 'complete', evaluated: [] };
+/**
+ * The progress a usable checkpoint carries into this run. Verdicts, usage and verified pairs are held by their stable pair key,
+ * so a resume that extracts more and renumbers the pairs keeps them on the pairs their spans still form.
+ */
+interface Carried {
+  readonly spans: ExtractedSpan[];
+  readonly extractedDocIds: Set<string>;
+  readonly evaluated: string[];
+  readonly verifiedKeys: Set<string>;
+  readonly verdicts: ParsedVerdict[];
+  readonly verdictKeys: string[];
+  readonly usageByPair: Map<string, ModelUsage | undefined>;
+  readonly verifiedBatches: number;
+  readonly notes: string[];
 }
 
-/**
- * A resumed checkpoint's evidence, checked again against the approved plan and the bodies as they stand: every span and verdict
- * passage is a verbatim slice of a scope document at its own offsets, every span's category is approved, every verdict names a pair
- * the spans still form, and its passages overlap that pair's own spans as at parse time. The store's shape check says a record is
- * shaped like a checkpoint; this says its evidence is still the approved work. A checkpoint that fails is not resumed: its progress
- * is dropped and the review starts again within the remaining call bound, keeping the checkpoint's token totals and notes.
- *
- * The pair walk streams with the host's yield hook, as the verification preparation does, so a large resumed review stays
- * cancellable while its evidence is checked; only the pairs a verdict names are kept.
- */
-export async function reviewCheckpointEvidenceOk(plan: ReviewExecutionPlan, bodies: ReadonlyMap<string, string>, checkpoint: ReviewCheckpoint, yieldToHost?: () => Promise<void>): Promise<boolean> {
-  const scope = new Set(plan.scopeDocIds);
-  const categories = new Set<string>(plan.categories);
-  if (!checkpoint.extractedDocIds.every((id) => scope.has(id)) || !checkpoint.evaluated.every((id) => scope.has(id))) return false;
-  const extracted = new Set(checkpoint.extractedDocIds);
-  if (!checkpoint.evaluated.every((id) => extracted.has(id))) return false;
-  const verbatim = (docId: string, quote: string, from: number, to: number): boolean => {
-    const body = bodies.get(docId);
-    return body !== undefined && quote !== '' && body.slice(from, to) === quote;
+function carriedFrom(usable: ReviewCheckpoint | undefined, categories: readonly LlmCategory[]): Carried {
+  const carried: Carried = {
+    spans: [],
+    extractedDocIds: new Set(),
+    evaluated: [],
+    verifiedKeys: new Set(),
+    verdicts: [],
+    verdictKeys: [],
+    usageByPair: new Map(),
+    verifiedBatches: 0,
+    notes: [],
   };
-  const spanCount = new Map<string, number>();
-  for (const span of checkpoint.spans) {
-    if (!scope.has(span.docId) || !categories.has(span.category) || !verbatim(span.docId, span.quote, span.from, span.to)) return false;
-    const count = (spanCount.get(span.docId) ?? 0) + 1;
-    if (count > SPANS_PER_DOCUMENT) return false;
-    spanCount.set(span.docId, count);
-  }
-  const named = new Set(checkpoint.verdicts.map((verdict) => verdict.pairId));
-  const captured = new Map<string, PairRef>();
-  const formed = new Set<string>();
-  const formedIds = new Set<string>();
-  let pairs = 0;
-  let sinceYield = 0;
-  for (const pair of pairSequence(checkpoint.spans, plan.categories)) {
-    pairs += 1;
-    formed.add(pairKey(pair));
-    formedIds.add(pair.pairId);
-    if (named.has(pair.pairId)) captured.set(pair.pairId, pair);
-    sinceYield += 1;
-    if (yieldToHost !== undefined && sinceYield >= REVIEW_YIELD_EVERY) {
-      sinceYield = 0;
-      await yieldToHost();
+  if (usable === undefined) return carried;
+
+  // A checkpoint's spans stand only for a document it evaluated. One it never evaluated is extracted again, so a span left from an
+  // earlier extraction of that document would join the new ones and publish from evidence no extraction of this run evaluated.
+  // Those spans go, and with them the pairs they form, the verdicts and usage named for those pairs, and the batch count, which is a
+  // number over that composition; anything the other documents' pairs hold is kept.
+  const evaluated = new Set(usable.evaluated);
+  carried.spans.push(...usable.spans.filter((span) => evaluated.has(span.docId)));
+  const droppedSpans = usable.spans.length - carried.spans.length;
+  if (droppedSpans > 0) carried.notes.push(`${droppedSpans} span(s) from a document the saved checkpoint never evaluated were dropped, and the document is extracted again`);
+  const resumedKeys = new Set<string>();
+  for (const pair of pairSequence(carried.spans, categories)) resumedKeys.add(pairKey(pair));
+  const previousKeys = new Map<string, string>();
+  for (const pair of pairSequence(usable.spans, categories)) previousKeys.set(pair.pairId, pairKey(pair));
+  const resumed = (pairId: string): string | undefined => {
+    const key = previousKeys.get(pairId);
+    return key !== undefined && resumedKeys.has(key) ? key : undefined;
+  };
+
+  // A checkpoint written before the keys existed carries a count over a composition that may since have grown; its pairs are verified again and its kept verdicts fold as duplicates.
+  if (usable.verifiedPairs !== undefined) {
+    const judged = new Set(usable.verdicts.map((verdict) => previousKeys.get(verdict.pairId)));
+    let unjudged = 0;
+    for (const key of usable.verifiedPairs) {
+      if (!resumedKeys.has(key)) continue;
+      if (judged.has(key)) carried.verifiedKeys.add(key);
+      else unjudged += 1;
     }
+    // A checkpoint written before a batch needed every pair judged can claim pairs it never judged; those pairs are verified again.
+    if (unjudged > 0) carried.notes.push(`${unjudged} pair(s) the saved checkpoint claimed verified without a verdict are verified again`);
   }
-  if (checkpoint.verifiedBatches > Math.ceil(pairs / PAIRS_PER_CALL)) return false;
-  if (checkpoint.verifiedPairs !== undefined && !checkpoint.verifiedPairs.every((key) => formed.has(key))) return false;
-  if (!Object.keys(checkpoint.usageByPair).every((pairId) => formedIds.has(pairId))) return false;
-  const overlaps = (passage: { docId: string; from: number; to: number }, span: ExtractedSpan): boolean =>
-    passage.docId === span.docId && passage.from < span.to && span.from < passage.to;
-  for (const verdict of checkpoint.verdicts) {
-    const pair = captured.get(verdict.pairId);
-    if (pair === undefined) return false;
-    if (verdict.evidence === undefined) continue;
-    if (verdict.evidence.length !== 2) return false;
-    const [first, second] = verdict.evidence;
-    if (first === undefined || second === undefined) return false;
-    if (!verbatim(first.docId, first.quote, first.from, first.to) || !verbatim(second.docId, second.quote, second.from, second.to)) return false;
-    if (!((overlaps(first, pair.a) && overlaps(second, pair.b)) || (overlaps(second, pair.a) && overlaps(first, pair.b)))) return false;
+  for (const docId of usable.extractedDocIds) if (evaluated.has(docId)) carried.extractedDocIds.add(docId);
+  carried.evaluated.push(...usable.evaluated);
+  for (const [pairId, usage] of Object.entries(usable.usageByPair)) {
+    const key = resumed(pairId);
+    if (key !== undefined) carried.usageByPair.set(key, usage);
   }
-  return true;
+  const kept = new Set<string>();
+  for (const verdict of usable.verdicts) {
+    const key = resumed(verdict.pairId);
+    if (key === undefined || kept.has(key)) continue;
+    kept.add(key);
+    carried.verdicts.push(verdict);
+    carried.verdictKeys.push(key);
+  }
+  return { ...carried, verifiedBatches: droppedSpans > 0 ? 0 : usable.verifiedBatches };
 }
 
 export async function computeReview(state: ProjectState, file: CoherenceFile, plan: ReviewExecutionPlan, options: ReviewComputeOptions): Promise<ReviewComputed> {
@@ -414,10 +158,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
   const model = options.model;
   if (model === undefined) throw new NoProviderError();
 
-  const snapshot = snapshotManuscript(state, file, {
-    includeDocIds: new Set(plan.scopeDocIds),
-    ...(options.isExcluded === undefined ? {} : { isExcluded: options.isExcluded }),
-  });
+  const snapshot = snapshotManuscript(state, file, { includeDocIds: new Set(plan.scopeDocIds), isExcluded: options.isExcluded });
   const byId = new Map(snapshot.scanned.map((scene) => [scene.docId, scene] as const));
   const scenes: ScannedScene[] = [];
   const resume = options.resumeFrom;
@@ -434,66 +175,29 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
   const usable = resume !== undefined && (await reviewCheckpointEvidenceOk(plan, bodies, resume, options.yieldToHost)) ? resume : undefined;
   if (resume !== undefined && usable === undefined) notes.push('the saved checkpoint did not match the approved documents; the review started again within its remaining limit');
 
-  // A checkpoint's spans stand only for a document it evaluated. One it never evaluated is extracted again, so a span left from an
-  // earlier extraction of that document would join the new ones and publish from evidence no extraction of this run evaluated.
-  // Those spans go, and with them the pairs they form, the verdicts and usage named for those pairs, and the batch count, which is a
-  // number over that composition; anything the other documents' pairs hold is kept.
-  const evaluatedAtResume = new Set(usable?.evaluated ?? []);
-  const resumedSpans = usable === undefined ? [] : usable.spans.filter((span) => evaluatedAtResume.has(span.docId));
-  const droppedSpans = (usable?.spans.length ?? 0) - resumedSpans.length;
-  if (droppedSpans > 0) notes.push(`${droppedSpans} span(s) from a document the saved checkpoint never evaluated were dropped, and the document is extracted again`);
-  const resumedKeys = new Set<string>();
-  for (const pair of pairSequence(resumedSpans, plan.categories)) resumedKeys.add(pairKey(pair));
-
+  const { spans, extractedDocIds, evaluated, verifiedKeys, verdicts, verdictKeys, usageByPair, ...carried } = carriedFrom(usable, plan.categories);
+  notes.push(...carried.notes);
+  const verdictKeySet = new Set(verdictKeys);
+  let verifiedBatches = carried.verifiedBatches;
   // A resume finishes the work the checkpoint left missing, so its outcome is this run's: an unusable reply is retried, not carried as a permanent gap.
   let status: 'complete' | 'partial' = 'complete';
-  const previousKeys = new Map<string, string>();
-  const verifiedKeys = new Set<string>();
-  if (usable !== undefined) {
-    for (const pair of pairSequence(usable.spans, plan.categories)) previousKeys.set(pair.pairId, pairKey(pair));
-    // A checkpoint written before the keys existed carries a count over a composition that may since have grown; its pairs are verified again and its kept verdicts fold as duplicates.
-    if (usable.verifiedPairs !== undefined) {
-      const judged = new Set(usable.verdicts.map((verdict) => previousKeys.get(verdict.pairId)));
-      let unjudged = 0;
-      for (const key of usable.verifiedPairs) {
-        if (!resumedKeys.has(key)) continue;
-        if (judged.has(key)) verifiedKeys.add(key);
-        else unjudged += 1;
-      }
-      // A checkpoint written before a batch needed every pair judged can claim pairs it never judged; those pairs are verified again.
-      if (unjudged > 0) notes.push(`${unjudged} pair(s) the saved checkpoint claimed verified without a verdict are verified again`);
-    }
-  }
   let promptTokens = resume?.promptTokens ?? 0;
   let completionTokens = resume?.completionTokens ?? 0;
-  const addUsage = (usage: ModelUsage | undefined): void => {
-    promptTokens += usage?.promptTokens ?? 0;
-    completionTokens += usage?.completionTokens ?? 0;
-  };
   const context = options.context ?? {};
-  const extractedDocIds = new Set(usable?.extractedDocIds ?? []);
-  for (const docId of [...extractedDocIds]) if (!evaluatedAtResume.has(docId)) extractedDocIds.delete(docId);
-  const spans: ExtractedSpan[] = [...resumedSpans];
-  const evaluated: string[] = usable === undefined ? [] : [...usable.evaluated];
-  const usageByPair = new Map<string, ModelUsage | undefined>();
-  const verdicts: ParsedVerdict[] = [];
-  const verdictKeys: string[] = [];
-  const verdictKeySet = new Set<string>();
-  if (usable !== undefined) {
-    for (const [pairId, usage] of Object.entries(usable.usageByPair)) {
-      const key = previousKeys.get(pairId);
-      if (key === undefined || !resumedKeys.has(key)) continue;
-      usageByPair.set(key, usage);
-    }
-    for (const verdict of usable.verdicts) {
-      const key = previousKeys.get(verdict.pairId);
-      if (key === undefined || !resumedKeys.has(key) || verdictKeySet.has(key)) continue;
-      verdicts.push(verdict);
-      verdictKeys.push(key);
-      verdictKeySet.add(key);
-    }
-  }
-  let verifiedBatches = droppedSpans > 0 ? 0 : (usable?.verifiedBatches ?? 0);
+
+  const ask = async (system: string, user: string, jsonSchemaHint: Readonly<Record<string, unknown>>): Promise<ModelReply> => {
+    if (options.beforeCall !== undefined) await options.beforeCall();
+    const reply = await model.complete({ system, user, jsonSchemaHint, ...(options.signal !== undefined ? { signal: options.signal } : {}) });
+    promptTokens += reply.usage?.promptTokens ?? 0;
+    completionTokens += reply.usage?.completionTokens ?? 0;
+    return reply;
+  };
+  /** Stops the run partial with a note: the work gathered so far stands. */
+  const stop = (note: string): void => {
+    status = 'partial';
+    notes.push(note);
+  };
+
   let idsByKeyCache: { spanCount: number; ids: Map<string, string> } | undefined;
   const idsByKey = (): Map<string, string> => {
     if (idsByKeyCache !== undefined && idsByKeyCache.spanCount === spans.length) return idsByKeyCache.ids;
@@ -502,6 +206,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
     idsByKeyCache = { spanCount: spans.length, ids };
     return ids;
   };
+  /** The verdicts and usage named by the pair ids the current spans give them. */
   const withCurrentIds = (): { verdicts: ParsedVerdict[]; usageByPair: Map<string, ModelUsage | undefined> } => {
     const ids = idsByKey();
     return {
@@ -512,48 +217,39 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
       })),
     };
   };
-
-  const checkpoint = (): ReviewCheckpoint => {
+  const checkpoint = async (): Promise<void> => {
+    if (options.onCheckpoint === undefined) return;
     const current = withCurrentIds();
-    return {
-    extractedDocIds: [...extractedDocIds],
-    spans: [...spans],
-    verifiedBatches,
-    verifiedPairs: [...verifiedKeys],
-    verdicts: current.verdicts,
-    usageByPair: Object.fromEntries([...current.usageByPair].filter((entry): entry is [string, ModelUsage] => entry[1] !== undefined)),
-    promptTokens,
-    completionTokens,
-    notes: [...notes],
-    status,
-    evaluated: [...evaluated],
-    };
+    await options.onCheckpoint({
+      extractedDocIds: [...extractedDocIds],
+      spans: [...spans],
+      verifiedBatches,
+      verifiedPairs: [...verifiedKeys],
+      verdicts: current.verdicts,
+      usageByPair: Object.fromEntries([...current.usageByPair].filter((entry): entry is [string, ModelUsage] => entry[1] !== undefined)),
+      promptTokens,
+      completionTokens,
+      notes: [...notes],
+      status,
+      evaluated: [...evaluated],
+    });
   };
 
   // Stage 1: one call per document, in binder order.
   for (const scene of scenes) {
-    const prompt = promptFor(scene, plan.categories, context);
+    const prompt = reviewExtractionPrompt(scene, plan.categories, context);
     if (extractedDocIds.has(scene.docId)) continue;
     if (options.signal?.aborted === true) {
-      status = 'partial';
-      notes.push('extraction stopped: the run was cancelled');
+      stop('extraction stopped: the run was cancelled');
       break;
     }
     let reply: ModelReply;
     try {
-      if (options.beforeCall !== undefined) await options.beforeCall();
-      reply = await model.complete({
-        system: prompt.system,
-        user: prompt.user,
-        jsonSchemaHint: prompt.schema,
-        ...(options.signal !== undefined ? { signal: options.signal } : {}),
-      });
+      reply = await ask(prompt.system, prompt.user, prompt.schema);
     } catch (error) {
-      status = 'partial';
-      notes.push(`extraction stopped at "${scene.title}": ${reasonOf(error)}`);
+      stop(`extraction stopped at "${scene.title}": ${messageOf(error)}`);
       break;
     }
-    addUsage(reply.usage);
     try {
       const parsed = parseExtraction(reply.content, { docId: scene.docId, body: prompt.body, title: scene.title });
       spans.push(...parsed.spans);
@@ -563,17 +259,16 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
       verifiedBatches = 0;
     } catch (error) {
       if (!(error instanceof MalformedReplyError)) throw error;
-      status = 'partial';
-      notes.push(`extraction for "${scene.title}" was unusable: ${error.message}`);
+      stop(`extraction for "${scene.title}" was unusable: ${error.message}`);
     }
-    await options.onCheckpoint?.(checkpoint());
+    await checkpoint();
   }
 
   // Stage 2: pairwise verification, in batches of at most ten pairs.
   const pairById = new Map<string, PairRef>();
   const batches: PairRef[][] = [];
   let filling: PairRef[] = [];
-  let sinceYield = 0;
+  const due = yieldEvery();
   for (const pair of pairSequence(spans, plan.categories)) {
     pairById.set(pair.pairId, pair);
     filling.push(pair);
@@ -581,11 +276,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
       batches.push(filling);
       filling = [];
     }
-    sinceYield += 1;
-    if (options.yieldToHost !== undefined && sinceYield >= REVIEW_YIELD_EVERY) {
-      sinceYield = 0;
-      await options.yieldToHost();
-    }
+    if (due() && options.yieldToHost !== undefined) await options.yieldToHost();
   }
   if (filling.length > 0) batches.push(filling);
   if (options.yieldToHost !== undefined) await options.yieldToHost();
@@ -600,8 +291,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
       verifiedBatches = index + 1;
     };
     if (options.signal?.aborted === true) {
-      status = 'partial';
-      notes.push('verification stopped: the run was cancelled');
+      stop('verification stopped: the run was cancelled');
       break;
     }
     const blocks = pending
@@ -617,19 +307,11 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
     const prompt = verificationPrompt(blocks);
     let reply: ModelReply;
     try {
-      if (options.beforeCall !== undefined) await options.beforeCall();
-      reply = await model.complete({
-        system: prompt.system,
-        user: prompt.user,
-        jsonSchemaHint: prompt.jsonSchemaHint,
-        ...(options.signal !== undefined ? { signal: options.signal } : {}),
-      });
+      reply = await ask(prompt.system, prompt.user, prompt.jsonSchemaHint);
     } catch (error) {
-      status = 'partial';
-      notes.push(`verification stopped at ${pairLabelOf(pending[0])}: ${reasonOf(error)}`);
+      stop(`verification stopped at ${pairLabelOf(pending[0])}: ${messageOf(error)}`);
       break;
     }
-    addUsage(reply.usage);
     try {
       const parsed = parseVerification(reply.content, {
         bodies,
@@ -637,14 +319,8 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
       });
       notes.push(...parsed.notes);
       const judged = new Map<string, ParsedVerdict>();
-      let repeated = 0;
-      for (const verdict of parsed.verdicts) {
-        if (judged.has(verdict.pairId)) {
-          repeated += 1;
-          continue;
-        }
-        judged.set(verdict.pairId, verdict);
-      }
+      for (const verdict of parsed.verdicts) if (!judged.has(verdict.pairId)) judged.set(verdict.pairId, verdict);
+      const repeated = parsed.verdicts.length - judged.size;
       if (repeated > 0) notes.push(`${repeated} repeated verdict(s) for one pair were kept once`);
       for (const [pairId, verdict] of judged) {
         const pair = pairById.get(pairId);
@@ -658,20 +334,18 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
       }
       const missing = sent.filter((pair) => !judged.has(pair.pairId));
       if (missing.length > 0) {
-        status = 'partial';
-        notes.push(`verification at ${pairLabelOf(pending[0])} judged ${judged.size} of ${sent.length} pairs; the rest are asked again on resume`);
-        await options.onCheckpoint?.(checkpoint());
+        stop(`verification at ${pairLabelOf(pending[0])} judged ${judged.size} of ${sent.length} pairs; the rest are asked again on resume`);
+        await checkpoint();
         break;
       }
     } catch (error) {
       if (!(error instanceof MalformedReplyError)) throw error;
-      status = 'partial';
-      notes.push(`a verification batch was unusable: ${error.message}`);
-      await options.onCheckpoint?.(checkpoint());
+      stop(`a verification batch was unusable: ${error.message}`);
+      await checkpoint();
       break;
     }
     acknowledge();
-    await options.onCheckpoint?.(checkpoint());
+    await checkpoint();
   }
 
   // Stage 4: deterministic assembly, then the shared upsert. An llm run never clears findings.
@@ -750,10 +424,10 @@ export async function runReview(state: ProjectState, file: CoherenceFile, plan: 
   const computed = await computeReview(state, file, plan, {
     model: options.model,
     approved: options.approved,
-    ...(options.context === undefined ? {} : { context: options.context }),
-    ...(options.signal === undefined ? {} : { signal: options.signal }),
-    ...(options.isExcluded === undefined ? {} : { isExcluded: options.isExcluded }),
+    context: options.context,
+    signal: options.signal,
+    isExcluded: options.isExcluded,
   });
   // The copy is taken from the file as it stands now, after the awaits above: a scan or a fix made while the model worked is in it.
-  return publishReview(options.currentFile?.() ?? file, computed, { now: options.now, ...(options.randomBytes === undefined ? {} : { randomBytes: options.randomBytes }) });
+  return publishReview(options.currentFile?.() ?? file, computed, { now: options.now, randomBytes: options.randomBytes });
 }

@@ -9,9 +9,6 @@
  * Each operation runs in its own transaction and resolves when the transaction
  * commits, not when the request succeeds. A write that a later abort rolls back is
  * then reported as a failure, which is the answer a caller needs.
- *
- * The store's own `MemoryIndexedDb` is the headless stand-in for this file in tests,
- * because the store's README makes the same argument about browser code in general.
  */
 
 import { sameEntry, type KeyVaultPort, type SealedEntry } from './vault.js';
@@ -21,11 +18,7 @@ const STORE_ENTRIES = 'entries';
 const WRAP_KEY_ID = 'wrapping-key';
 const DB_VERSION = 1;
 
-/**
- * Both stores use in-line keys (`keyPath`), so every record carries its own key. That is
- * the one form every IndexedDB implementation accepts, including the headless binding the
- * tests run against, which refuses out-of-line keys.
- */
+/** Both stores use in-line keys (`keyPath`): the one form every IndexedDB implementation, the headless one included, accepts. */
 interface WrapRecord {
   id: string;
   key: CryptoKey;
@@ -68,21 +61,37 @@ export function createIndexedDbVaultPort(options: IndexedDbVaultOptions = {}): K
     return opened;
   };
 
-  /** One request per transaction; resolves on commit, rejects on error or abort. */
-  const run = async <T>(store: string, mode: IDBTransactionMode, work: (objects: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+  /**
+   * One transaction over one store: `work` queues its requests and returns what to answer, which is read once the transaction
+   * commits. Rejects on error or abort, and with whatever the answer throws.
+   */
+  const transact = async <T>(store: string, mode: IDBTransactionMode, work: (objects: IDBObjectStore) => () => T): Promise<T> => {
     const db = await open();
     return new Promise<T>((resolve, reject) => {
       const tx = db.transaction(store, mode);
-      let result: T | undefined;
-      const request = work(tx.objectStore(store));
-      request.onsuccess = () => {
-        result = request.result;
+      const answer = work(tx.objectStore(store));
+      tx.oncomplete = () => {
+        try {
+          resolve(answer());
+        } catch (error) {
+          reject(error);
+        }
       };
-      tx.oncomplete = () => resolve(result as T);
       tx.onerror = () => reject(tx.error ?? new Error('Provider key vault transaction failed.'));
       tx.onabort = () => reject(tx.error ?? new Error('Provider key vault transaction was aborted.'));
     });
   };
+
+  /** One request per transaction; resolves with its result on commit. */
+  const run = <T>(store: string, mode: IDBTransactionMode, work: (objects: IDBObjectStore) => IDBRequest<T>): Promise<T> =>
+    transact(store, mode, (objects) => {
+      let result: T | undefined;
+      const request = work(objects);
+      request.onsuccess = () => {
+        result = request.result;
+      };
+      return () => result as T;
+    });
 
   return {
     async getWrappingKey() {
@@ -92,29 +101,21 @@ export function createIndexedDbVaultPort(options: IndexedDbVaultOptions = {}): K
     async putWrappingKeyIfAbsent(candidate) {
       // The read and the conditional write share one readwrite transaction, which the
       // browser serialises against other tabs, so a second tab sees the first tab's key.
-      const db = await open();
-      return new Promise<CryptoKey>((resolve, reject) => {
-        const tx = db.transaction(STORE_WRAP, 'readwrite');
-        const objects = tx.objectStore(STORE_WRAP);
+      return transact(STORE_WRAP, 'readwrite', (objects) => {
         let stored: CryptoKey | undefined;
         const read = objects.get(WRAP_KEY_ID);
         read.onsuccess = () => {
-          const existing = (read.result as WrapRecord | undefined)?.key;
-          if (existing !== undefined) {
-            stored = existing;
-            return;
-          }
+          stored = (read.result as WrapRecord | undefined)?.key;
+          if (stored !== undefined) return;
           const record: WrapRecord = { id: WRAP_KEY_ID, key: candidate };
           objects.put(record);
           stored = candidate;
         };
-        tx.oncomplete = () => {
-          // Resolving with the candidate here would hand back a key that may not be stored.
-          if (stored === undefined) reject(new Error('Provider key vault did not report the stored wrapping key.'));
-          else resolve(stored);
+        return () => {
+          // Answering with the candidate here would hand back a key that may not be stored.
+          if (stored === undefined) throw new Error('Provider key vault did not report the stored wrapping key.');
+          return stored;
         };
-        tx.onerror = () => reject(tx.error ?? new Error('Provider key vault transaction failed.'));
-        tx.onabort = () => reject(tx.error ?? new Error('Provider key vault transaction was aborted.'));
       });
     },
     async getEntry(profileId) {
@@ -127,10 +128,7 @@ export function createIndexedDbVaultPort(options: IndexedDbVaultOptions = {}): K
     },
     async replaceEntryIf(profileId, current, next) {
       // The read, the comparison and the write share one readwrite transaction, which the browser serialises against other tabs.
-      const db = await open();
-      return new Promise<boolean>((resolve, reject) => {
-        const tx = db.transaction(STORE_ENTRIES, 'readwrite');
-        const objects = tx.objectStore(STORE_ENTRIES);
+      return transact(STORE_ENTRIES, 'readwrite', (objects) => {
         let replaced = false;
         const read = objects.get(profileId);
         read.onsuccess = () => {
@@ -140,9 +138,7 @@ export function createIndexedDbVaultPort(options: IndexedDbVaultOptions = {}): K
           objects.put(record);
           replaced = true;
         };
-        tx.oncomplete = () => resolve(replaced);
-        tx.onerror = () => reject(tx.error ?? new Error('Provider key vault transaction failed.'));
-        tx.onabort = () => reject(tx.error ?? new Error('Provider key vault transaction was aborted.'));
+        return () => replaced;
       });
     },
     async deleteEntry(profileId) {

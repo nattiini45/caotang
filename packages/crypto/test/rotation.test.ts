@@ -35,6 +35,13 @@ const resolveFast: ResolveKdf = () => fastKdf;
 /** A record as the server hands it back: JSON, so nothing but the fields survives the round trip. */
 const asStored = (record: AccountKeyRecord): AccountKeyRecord => JSON.parse(JSON.stringify(record)) as AccountKeyRecord;
 
+/** The rotation begun on `record` with the passphrase, unless `extra` says otherwise. */
+const begin = (record: AccountKeyRecord, extra: Partial<Parameters<typeof beginAccountRotation>[0]> = {}) =>
+  beginAccountRotation({ accountId, record, passphrase, resolveKdf: resolveFast, ...extra });
+
+/** The master key the passphrase opens from `record`, for `id`. */
+const unlock = (record: AccountKeyRecord, id = accountId) => unlockAccountKeys({ passphrase, accountId: id, record, resolveKdf: resolveFast });
+
 async function account() {
   const setup = await setupAccountKeys({ passphrase, accountId, descriptor, resolveKdf: resolveFast });
   return { record: asStored(setup.record), master: setup.master, recoveryKey: setup.recoveryKey };
@@ -58,7 +65,7 @@ describe('rotating the account master key', () => {
   it('retires the master key, keeps the passphrase and re-wraps every project key', async () => {
     const { record, master, recoveryKey } = await account();
     const projects = await projectKeys(master);
-    const rotation = await beginAccountRotation({ accountId, record, passphrase, resolveKdf: resolveFast, projectKeys: projects.wrapped });
+    const rotation = await begin(record, { projectKeys: projects.wrapped });
 
     expect(rotationPending(rotation.record)).toBe(true);
     expect(rotation.record.format).toBe(ACCOUNT_RECORD_FORMAT_ROTATING);
@@ -70,7 +77,7 @@ describe('rotating the account master key', () => {
     await expect(unlockWithRecoveryKey(recoveryKey, { accountId, verifier: rotation.record.verifier })).rejects.toBeInstanceOf(CryptoError);
 
     // The same passphrase opens the new master key, because a rotation changes the key and not the passphrase.
-    expect((await unlockAccountKeys({ passphrase, accountId, record: rotation.record, resolveKdf: resolveFast })).export()).toEqual(rotation.master.export());
+    expect((await unlock(rotation.record)).export()).toEqual(rotation.master.export());
 
     // Every project key is the same key, under a new wrap: what it seals is untouched, and the retired key opens none of it.
     expect(rotation.projectKeys.map((entry) => entry.projectId)).toEqual(['novel', 'serial']);
@@ -82,7 +89,7 @@ describe('rotating the account master key', () => {
   it('moves what the master key reaches: the vault key before the rotation opens nothing after it', async () => {
     const { record, master } = await account();
     const before = await deriveVaultKey(master);
-    const rotation = await beginAccountRotation({ accountId, record, passphrase, resolveKdf: resolveFast });
+    const rotation = await begin(record);
     const after = await deriveVaultKey(rotation.master);
     expect(Buffer.from(after).toString('hex')).not.toEqual(Buffer.from(before).toString('hex'));
   });
@@ -90,7 +97,7 @@ describe('rotating the account master key', () => {
   it('finishes after an interruption: the record as stored resumes, re-seals under the retired key, and closes the rotation', async () => {
     const { record, master } = await account();
     const projects = await projectKeys(master);
-    const rotation = await beginAccountRotation({ accountId, record, passphrase, resolveKdf: resolveFast, projectKeys: projects.wrapped });
+    const rotation = await begin(record, { projectKeys: projects.wrapped });
 
     // The interruption is the process stopping after the record was written: only the stored record survives, and the
     // retired key is not in memory any more.
@@ -98,7 +105,7 @@ describe('rotating the account master key', () => {
     expect(stored['retired']).toBeTypeOf('string');
 
     // A fresh client resumes with nothing but the passphrase and the stored record.
-    const resumed = await unlockAccountKeys({ passphrase, accountId, record: stored, resolveKdf: resolveFast });
+    const resumed = await unlock(stored);
     expect(resumed.export()).toEqual(rotation.master.export());
     const retired = await retiredMaster({ accountId, record: stored, master: resumed });
     expect(retired.export()).toEqual(master.export());
@@ -113,51 +120,51 @@ describe('rotating the account master key', () => {
     expect(finished.retired).toBeUndefined();
     expect(finished.wrappedMaster).toBe(stored.wrappedMaster);
     expect(finished.verifier).toBe(stored.verifier);
-    expect((await unlockAccountKeys({ passphrase, accountId, record: finished, resolveKdf: resolveFast })).export()).toEqual(rotation.master.export());
+    expect((await unlock(finished)).export()).toEqual(rotation.master.export());
     // Once finished, the retired key is gone from the record for good: nothing on the server can open it any more.
     await expect(retiredMaster({ accountId, record: finished, master: resumed })).rejects.toBeInstanceOf(CryptoError);
   });
 
   it('refuses to start over an unfinished rotation, and to finish one that was never started', async () => {
     const { record } = await account();
-    const rotation = await beginAccountRotation({ accountId, record, passphrase, resolveKdf: resolveFast });
-    await expect(beginAccountRotation({ accountId, record: rotation.record, passphrase, resolveKdf: resolveFast })).rejects.toThrow(/waiting to be finished/);
-    await expect(beginAccountRotation({ accountId, record, passphrase: 'not the passphrase', resolveKdf: resolveFast })).rejects.toBeInstanceOf(CryptoError);
+    const rotation = await begin(record);
+    await expect(begin(rotation.record)).rejects.toThrow(/waiting to be finished/);
+    await expect(begin(record, { passphrase: 'not the passphrase' })).rejects.toBeInstanceOf(CryptoError);
     expect(() => finishAccountRotation({ accountId, record })).toThrow(/not waiting for a rotation/);
   });
 
   it('refuses a passphrase change while a rotation waits, keeping the only path to the retired key', async () => {
     const { record } = await account();
-    const rotation = await beginAccountRotation({ accountId, record, passphrase, resolveKdf: resolveFast });
+    const rotation = await begin(record);
     // A plain record replaces the retired seal, and the vault is still under the retired key until the rotation finishes.
     await expect(changeAccountPassphrase({ oldPassphrase: passphrase, newPassphrase: 'a different passphrase', accountId, record: rotation.record, resolveKdf: resolveFast }))
       .rejects.toThrow(/finish it before changing the passphrase/);
     // The record the caller held is untouched, so the rotation is still resumable with what is stored.
     expect(rotationPending(rotation.record)).toBe(true);
     const finished = finishAccountRotation({ accountId, record: rotation.record });
-    const master = await unlockAccountKeys({ passphrase, accountId, record: finished, resolveKdf: resolveFast });
+    const master = await unlock(finished);
     expect(Buffer.from(master.export())).toEqual(Buffer.from(rotation.master.export()));
   });
 
   it('refuses a record from another account and an altered retired key', async () => {
     const { record } = await account();
-    const rotation = await beginAccountRotation({ accountId, record, passphrase, resolveKdf: resolveFast });
+    const rotation = await begin(record);
     await expect(retiredMaster({ accountId: 'another-account', record: rotation.record, master: rotation.master })).rejects.toBeInstanceOf(CryptoError);
-    await expect(unlockAccountKeys({ passphrase, accountId: 'another-account', record: rotation.record, resolveKdf: resolveFast })).rejects.toBeInstanceOf(CryptoError);
+    await expect(unlock(rotation.record, 'another-account')).rejects.toBeInstanceOf(CryptoError);
 
     const truncated = { ...rotation.record, retired: 'AAAA' };
-    await expect(unlockAccountKeys({ passphrase, accountId, record: truncated, resolveKdf: resolveFast })).rejects.toThrow(/retired master key/);
+    await expect(unlock(truncated)).rejects.toThrow(/retired master key/);
     // A well-shaped retired key with one altered byte fails to authenticate rather than unsealing something else.
     const sealed = Buffer.from(rotation.record.retired!, 'base64');
     sealed[sealed.length - 1] = (sealed[sealed.length - 1]! ^ 0xff) & 0xff;
     const altered = { ...rotation.record, retired: sealed.toString('base64') };
-    const master = await unlockAccountKeys({ passphrase, accountId, record: altered, resolveKdf: resolveFast });
+    const master = await unlock(altered);
     await expect(retiredMaster({ accountId, record: altered, master })).rejects.toBeInstanceOf(CryptoError);
   });
 
   it('never carries the retired key or the keks in the clear on the record', async () => {
     const { record, master } = await account();
-    const rotation = await beginAccountRotation({ accountId, record, passphrase, resolveKdf: resolveFast });
+    const rotation = await begin(record);
     const wire = JSON.stringify(rotation.record);
     expect(wire).not.toContain(passphrase);
     expect(wire).not.toContain(Buffer.from(master.export()).toString('hex'));

@@ -1,7 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { fakeEndpoint, useFakeEndpoint, type FakeAnswer, type FakeReply } from './endpoint.js';
-import { projectTrace, loose } from './support.js';
+import { agent } from './agent-page.js';
+import { sampleWith, answerWith } from './agent-run-support.js';
+import type { FakeAnswer, FakeReply } from './endpoint.js';
+import { call } from './story-bible-flow.js';
+import { loose, openSample, projectTrace } from './support.js';
 
 /**
  * A delegated agent in the agent panel (agent-harness §2, §8): the planner hands a reading to the reader, whose call is a status card
@@ -14,21 +17,6 @@ const SUBAGENT_PREFIX = 'You are a delegated agent for Caotang.';
 const NOTES = 'Only the keeper knows the lamp failed. The ferry crew do not.';
 const BRIEF = 'Note who knows the lamp failed, with the scene each note comes from.';
 const HERON = { action: 'create', name: 'Heron', type: 'other', description: 'The grey bird that stands on the breakwater at dusk.' };
-
-/** The sample project, opened by the first-run card's read-only demo. */
-async function openSample(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-}
-
-const call = (id: string, name: string, args: unknown) => ({ id, name, arguments: JSON.stringify(args) });
 
 /**
  * The planner finds the delegate tool by a search, delegates, and (when it has a plan) puts the agent's proposal in its own plan; the
@@ -54,10 +42,7 @@ function scripted(agent: 'reader' | 'general', proposal?: unknown): FakeReply {
 }
 
 test('a delegated reading is a status card with its agent, reserved calls, elapsed time, brief, notes and transcript, and writes nothing', async ({ page }) => {
-  await fakeEndpoint(page, scripted('reader'));
-  await useFakeEndpoint(page);
-  await openSample(page);
-  await sendIntent(page, 'Who knows the lamp failed?');
+  await sampleWith(page, scripted('reader'), 'Who knows the lamp failed?');
 
   // The search and the delegation are consecutive calls, so a finished turn folds them into one group, which opens from its summary.
   await page.getByText('2 calls · done', { exact: true }).click();
@@ -97,10 +82,7 @@ test('a delegated reading is a status card with its agent, reserved calls, elaps
 });
 
 test('a change the agent proposes is a badged step of the planner’s own plan, and nothing is written until it is approved', async ({ page }) => {
-  await fakeEndpoint(page, scripted('general', { entries: [HERON] }));
-  await useFakeEndpoint(page);
-  await openSample(page);
-  await sendIntent(page, 'Who knows the lamp failed, and what should the codex say about the bird?');
+  await sampleWith(page, scripted('general', { entries: [HERON] }), 'Who knows the lamp failed, and what should the codex say about the bird?');
 
   // The delegate's card says it proposed a step and that none has run.
   const delegate = page.locator('article.status-card[data-tool="agent.delegate"]');
@@ -119,7 +101,7 @@ test('a change the agent proposes is a badged step of the planner’s own plan, 
 
 test('chapter helpers start only after the writer approves their combined call allowance', async ({ page }) => {
   let helpers = 0;
-  await fakeEndpoint(page, (request) => {
+  await answerWith(page, (request) => {
     if (request.system.startsWith(SUBAGENT_PREFIX)) {
       helpers += 1;
       return { text: 'Notes from this chapter.' };
@@ -130,9 +112,8 @@ test('chapter helpers start only after the writer approves their combined call a
     }
     return { text: 'The chapter notes are ready.' };
   });
-  await useFakeEndpoint(page);
-  await openSample(page);
-  await sendIntent(page, 'Read each chapter separately.');
+  await openSample(page, { goto: false });
+  await agent(page).send('Read each chapter separately.');
   const card = page.getByTestId('plan-card');
   await expect(card).toContainText('2 chapters, up to 6 helper model calls');
   expect(helpers).toBe(0);

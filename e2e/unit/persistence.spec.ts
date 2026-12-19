@@ -1,10 +1,6 @@
-import { expect, test } from '@playwright/test';
-
 import {
   MemoryArtifactFs,
-  MemoryIndexedDb,
   commitProject,
-  openRuntimeStore,
   readProjectState,
   setBody,
   writeDocumentBody,
@@ -16,7 +12,8 @@ import {
 import { Persistence, isStaleWrite } from '../../apps/desktop/src/app/persistence.js';
 import { planPersistence, shadowOf } from '../../apps/desktop/src/app/persistence-plan.js';
 
-import { IDS, project } from './fixtures.js';
+import { expect, expectKind, IDS, project, test } from './fixtures.js';
+import { refusingStore } from './integrity-stand-ins.js';
 
 test.describe('what the store must be told', () => {
   test('a project the store has never seen is written in full', () => {
@@ -34,8 +31,7 @@ test.describe('what the store must be told', () => {
     // `setBody` is the path every body edit takes: it bumps the revision and the word count.
     setBody(state, IDS.sceneA, 'Four little words here, and one more');
     const plan = planPersistence(shadow, state);
-    expect(plan.kind).toBe('incremental');
-    if (plan.kind !== 'incremental') return;
+    expectKind(plan, 'incremental');
     expect(plan.bodies).toEqual([
       { docId: IDS.sceneA, body: 'Four little words here, and one more', expectedRevision: 0 },
     ]);
@@ -50,8 +46,7 @@ test.describe('what the store must be told', () => {
     const shadow = shadowOf(state);
     state.documents.set('n_NEWDOC0000', { id: 'n_NEWDOC0000', body: 'Fresh', revision: 0 });
     const plan = planPersistence(shadow, state);
-    expect(plan.kind).toBe('incremental');
-    if (plan.kind !== 'incremental') return;
+    expectKind(plan, 'incremental');
     expect(plan.createDocuments).toEqual([{ id: 'n_NEWDOC0000', body: 'Fresh' }]);
     expect(plan.manifest).not.toBeNull();
   });
@@ -80,8 +75,7 @@ test.describe('what the store must be told', () => {
     state.documents.delete(IDS.sceneC);
     state.manifest.tree = state.manifest.tree.filter((node) => node.id !== IDS.sceneC);
     const plan = planPersistence(shadow, state);
-    expect(plan.kind).toBe('incremental');
-    if (plan.kind !== 'incremental') return;
+    expectKind(plan, 'incremental');
     expect(plan.removeDocumentIds).toEqual([IDS.sceneC]);
     expect(plan.manifest).not.toBeNull();
   });
@@ -92,44 +86,22 @@ test.describe('what the store must be told', () => {
     setBody(state, IDS.sceneA, 'Changed once');
     const plan = planPersistence(shadow, state);
     setBody(state, IDS.sceneA, 'Changed again, after planning');
-    if (plan.kind !== 'incremental') throw new Error('expected an incremental plan');
+    expectKind(plan, 'incremental');
     expect(plan.bodies[0]?.body).toBe('Changed once');
     expect(plan.next.docs.get(IDS.sceneA)).toEqual({ body: 'Changed once', revision: 1 });
   });
 });
 
-/**
- * A store whose transactions are refused while `full` says the disk is full, and which works again once it says otherwise. Nothing
- * about the refusal is a revision, so the store's own guards have nothing to say about it.
- */
-function fullDiskStore(store: RuntimeStore, full: () => boolean): RuntimeStore {
-  const db = new Proxy(store.db, {
-    get(target, property) {
-      if (property === 'transaction') {
-        return (storeNames: string | string[], mode?: IDBTransactionMode) => {
-          if (full()) throw new Error('the disk is full');
-          return target.transaction(storeNames, mode);
-        };
-      }
-      const value: unknown = Reflect.get(target, property, target);
-      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
-    },
-  });
-  return { db, name: store.name, close: () => store.close() };
-}
-
-/** A store seeded with the fixture project, and a persistence queue for it, as a session holds them. */
-async function seeded(): Promise<{ store: RuntimeStore; state: ReturnType<typeof project>; persistence: Persistence }> {
+/** `store` seeded with the fixture project, and a persistence queue for it, as a session holds them. */
+async function seeded(store: RuntimeStore): Promise<{ state: ReturnType<typeof project>; persistence: Persistence }> {
   const state = project();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
   await writeProjectState(store, state);
-  const persistence = new Persistence(store, state.manifest.project.id, () => state, shadowOf(state));
-  return { store, state, persistence };
+  return { state, persistence: new Persistence(store, state.manifest.project.id, () => state, shadowOf(state)) };
 }
 
 test.describe('a stale tab stops, and does not overwrite newer text', () => {
-  test('a body the store refuses because another writer moved it stops the session, and the newer text stays', async () => {
-    const { store, state, persistence } = await seeded();
+  test('a body the store refuses because another writer moved it stops the session, and the newer text stays', async ({ store }) => {
+    const { state, persistence } = await seeded(store);
     const projectId = state.manifest.project.id;
     // This tab's edit (revision 0 → 1 in memory).
     setBody(state, IDS.sceneA, 'This tab, typed');
@@ -150,8 +122,8 @@ test.describe('a stale tab stops, and does not overwrite newer text', () => {
     expect(persistence.getStatus()).toBe('conflict');
   });
 
-  test('a stale body stops the pass before the structure is written, so a stale tab cannot move the tree back', async () => {
-    const { store, state, persistence } = await seeded();
+  test('a stale body stops the pass before the structure is written, so a stale tab cannot move the tree back', async ({ store }) => {
+    const { state, persistence } = await seeded(store);
     const projectId = state.manifest.project.id;
     // This tab renames a chapter and edits a scene in one pass: a structural change and a body change.
     const chapter = state.manifest.tree.find((node) => node.id === IDS.chapterOne);
@@ -167,12 +139,12 @@ test.describe('a stale tab stops, and does not overwrite newer text', () => {
     expect(stored.manifest.tree.find((node) => node.id === IDS.chapterOne)?.title).toBe('Chapter 1');
   });
 
-  test('a store that cannot be written is a failure, not a stop: the next change tries again', async () => {
-    const { store, state } = await seeded();
+  test('a store that cannot be written is a failure, not a stop: the next change tries again', async ({ store }) => {
+    const { state } = await seeded(store);
     const projectId = state.manifest.project.id;
     // The store refuses every transaction while the disk is full. Nothing is refused by a revision, so the guard has nothing to say.
     let full = true;
-    const persistence = new Persistence(fullDiskStore(store, () => full), projectId, () => state, shadowOf(state));
+    const persistence = new Persistence(refusingStore(store, () => full), projectId, () => state, shadowOf(state));
     setBody(state, IDS.sceneA, 'Written while the store is failing');
     persistence.schedule();
 
@@ -189,8 +161,8 @@ test.describe('a stale tab stops, and does not overwrite newer text', () => {
     expect((await readProjectState(store, projectId)).documents.get(IDS.sceneA)?.body).toBe('Written after the store recovered');
   });
 
-  test('a document this tab creates, which another writer has already created, is a stale write too', async () => {
-    const { store, state, persistence } = await seeded();
+  test('a document this tab creates, which another writer has already created, is a stale write too', async ({ store }) => {
+    const { state, persistence } = await seeded(store);
     const projectId = state.manifest.project.id;
     // Another writer creates the document this tab is about to create.
     await commitProject(store, {

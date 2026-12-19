@@ -22,11 +22,11 @@ import { createRoundCodec, createToolRuntime, LEGACY_ROUND_TIMEOUT_MS, MAX_IDEMP
 import { openProject, ProjectContentError, type ProjectSession } from '../src/index.js';
 import {
   acceptConfirm,
+  callTool,
   cancelConfirm,
   connectClient,
   declineConfirm,
-  type Answer,
-  type Exchange,
+  folderBytes,
   HAND_WRITTEN_DOC,
   HAND_WRITTEN_DOC_NAME,
   LANDING_BODY,
@@ -37,24 +37,17 @@ import {
   startFixture,
   tempDir,
   testToken,
+  withServer,
+  type Answer,
+  type Exchange,
   type Fixture,
+  type ToolResult,
   LANDING,
   CHAPTER_ONE,
   CHAPTER_TWO,
   SHOTS_FOLDER,
 } from './support.js';
 
-/** Every file under a folder, relative and sorted, with its bytes: the whole observable state of the folder. */
-function folderBytes(root: string, dir = ''): Record<string, string> {
-  const out: Record<string, string> = {};
-  const here = join(root, dir);
-  for (const entry of readdirSync(here, { withFileTypes: true })) {
-    const rel = dir === '' ? entry.name : `${dir}/${entry.name}`;
-    if (entry.isDirectory()) Object.assign(out, folderBytes(root, rel));
-    else out[rel] = readFileSync(join(root, rel), 'utf8');
-  }
-  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
-}
 
 /** The names a client sees in `tools/list`, sorted. */
 async function listedNames(client: Client): Promise<string[]> {
@@ -62,7 +55,7 @@ async function listedNames(client: Client): Promise<string[]> {
   return tools.map((tool) => tool.name).sort();
 }
 
-/** The app-only rows this server never lists, including current-role conversation recall (tools.ts, `IN_APP_ONLY`). */
+/** The app-only rows this server never lists, including current-role conversation recall (tools/registry.ts, `IN_APP_ONLY`). */
 const IN_APP_ONLY = ['memory.write', 'instructions.propose', 'session.history'];
 const ALL_METADATA = TOOL_METADATA.concat(SYNOPSIS_TOOL_METADATA, PROMPT_TOOL_METADATA, CONTINUITY_TOOL_METADATA, COHERENCE_TOOL_METADATA);
 /** The registry's write rows: every one of them is listed with --allow-writes, unless it needs a model (MODEL_BACKED), is in-app only, or has no port here. */
@@ -71,7 +64,7 @@ const WRITE_TOOLS = ALL_METADATA.filter((meta) => (meta.risk === 'write-auto' ||
 /** Writes whose ports need the writer's own files or vision/review host: unwired here, so never listed. */
 const NO_PORT_HERE = ['pictures.import', 'pictures.transcribe'];
 
-/** The registry rows this server does not list through the mapping: the picture reads are registered beside it, with their own text (tools.ts). */
+/** The registry rows this server does not list through the mapping: the picture reads are registered beside it, with their own text (tools/registry.ts). */
 const SERVED_BESIDE = ['pictures.list', 'pictures.view'];
 
 /** The optional session argument the server adds to every registry tool's advertised schema. */
@@ -89,7 +82,7 @@ function schemaWithSession(schema: unknown): unknown {
 
 /**
  * The tools this server does not list, because no port answers them here and an unwired tool is never advertised
- * (tools.ts, the `wired` check). The first three draft with Caotang's own provider, which this server does not hold.
+ * (tools/registry.ts, the `wired` check). The first three draft with Caotang's own provider, which this server does not hold.
  * `coherence.review` (coherence.md §5.3) is here too, because its review pipeline calls the provider, and so are
  * `shots.derive` (its proposal is staged by a model) and `prompt.draft` (a model). `shots.annotate` is not here: the
  * harness completes the store registry this server passes it with the shot commands (runtime.ts, completeRegistry), so
@@ -159,12 +152,12 @@ describe('the tool surface', () => {
       expect(await listedNames(rwClient)).toContain('timeline.edit');
       // A host that declared no elicitation is refused before the batch is looked at, and nothing is written: the typed outcome a
       // timeline write answers with needs a person's yes, and this host cannot be asked for one (timeline.md §9.2).
-      const refused = await rwClient.callTool({ name: 'timeline.edit', arguments: { ops: [{ op: 'meta', nodeId: LANDING, patch: { dayOffset: 3 } }] } });
+      const refused = await callTool(rwClient, 'timeline.edit', { ops: [{ op: 'meta', nodeId: LANDING, patch: { dayOffset: 3 } }] });
       expect(refused.isError).toBe(true);
       expect(JSON.stringify(resultJson(refused))).toContain('did not declare elicitation support');
       // A host that can be asked gets the bus's own refusal for a batch with no ops, before any question: nothing is asked for a call
       // that cannot run.
-      const empty = await asking.callTool({ name: 'timeline.edit', arguments: { ops: [] } });
+      const empty = await callTool(asking, 'timeline.edit', { ops: [] });
       expect(empty.isError).toBe(true);
       expect(JSON.stringify(resultJson(empty))).toContain('invalid-params');
     } finally {
@@ -253,7 +246,7 @@ describe('the tool surface', () => {
           expect(byName.has(listing.name), `${listing.name} is registered beside the mapping`).toBe(true);
           continue;
         }
-        // tool.search is the one exposed tool this server leaves out: it has no tool server to search (tools.ts).
+        // tool.search is the one exposed tool this server leaves out: it has no tool server to search (tools/registry.ts).
         if (!exposure.exposed || !listing.wired || listing.name === 'tool.search' || IN_APP_ONLY.includes(listing.name)) {
           expect(byName.has(listing.name), `${listing.name} must not be listed`).toBe(false);
           continue;
@@ -278,7 +271,7 @@ describe('the tool surface', () => {
       const names = await listedNames(client);
       for (const name of MODEL_BACKED) expect(names).not.toContain(name);
       expect(names).toContain('codex.read');
-      const result = await client.callTool({ name: 'codex.read', arguments: { limit: 5 } });
+      const result = await callTool(client, 'codex.read', { limit: 5 });
       expect(result.isError).not.toBe(true);
       expect(JSON.stringify(resultJson(result))).not.toContain('has no implementation');
       // Not registered, so the protocol answers "not found" rather than a tool error.
@@ -395,7 +388,7 @@ describe('the reads', () => {
   });
 
   it('project.overview returns the real project, not a placeholder', async () => {
-    const result = await client.callTool({ name: 'project.overview', arguments: {} });
+    const result = await callTool(client, 'project.overview', {});
     expect(result.isError).not.toBe(true);
     const body = resultJson(result);
     expect(body['summary']).toBe('"The Lighthouse Keeper": 1 documents, 6 words');
@@ -425,7 +418,7 @@ describe('the reads', () => {
   });
 
   it('binder.read_tree returns the chapter and the document from the folder', async () => {
-    const result = await client.callTool({ name: 'binder.read_tree', arguments: { root: 'manuscript', depth: 2 } });
+    const result = await callTool(client, 'binder.read_tree', { root: 'manuscript', depth: 2 });
     expect(result.isError).not.toBe(true);
     const body = JSON.stringify(resultJson(result));
     expect(body).toContain('Chapter 1');
@@ -434,13 +427,13 @@ describe('the reads', () => {
   });
 
   it('doc.read returns a document body byte for byte', async () => {
-    const result = await client.callTool({ name: 'doc.read', arguments: { doc: LANDING, response_format: 'detailed' } });
+    const result = await callTool(client, 'doc.read', { doc: LANDING, response_format: 'detailed' });
     expect(result.isError).not.toBe(true);
     expect(JSON.stringify(resultJson(result))).toContain('The ferry was late, as always.');
   });
 
   it('a call with a bad key is refused with a model-facing message that names the key', async () => {
-    const result = await client.callTool({ name: 'project.overview', arguments: { nonsense: true } });
+    const result = await callTool(client, 'project.overview', { nonsense: true });
     expect(result.isError).toBe(true);
     expect(JSON.stringify(resultJson(result))).toContain('nonsense');
   });
@@ -449,10 +442,69 @@ describe('the reads', () => {
 describe('a write-confirm tool across the boundary', () => {
   const IMPORT_BODY = 'Rain on the slate.\n\n***\n\nThe lamp failed at dusk, and "nobody" said so — “quietly”.\nLine three keeps\ttabs.';
 
+  /** One way a write-confirm call is answered without writing: what the host answers, or that the server is read-only. */
+  interface ImportRefusalRow {
+    readonly name: string;
+    readonly label: string;
+    readonly allowWrites: boolean;
+    readonly answer: Answer | undefined;
+    readonly args: Record<string, unknown>;
+    check(result: ToolResult, fixture: Fixture, before: Record<string, string>, treeBefore: number): void;
+  }
+
+  const IMPORT_REFUSAL_ROWS: readonly ImportRefusalRow[] = [
+    {
+      name: 'doc.import with the confirmation declined writes nothing, to the folder or to the project',
+      label: 'import-declined',
+      allowWrites: true,
+      answer: declineConfirm,
+      args: { parent: CHAPTER_ONE, title: 'Never', body: 'Never written.' },
+      check(result, fixture, before, treeBefore) {
+        expect(result.isError).not.toBe(true);
+        expect(JSON.stringify(result.structuredContent)).toContain('"written":false');
+        expect(folderBytes(fixture.root)).toEqual(before);
+        expect(fixture.session.state.manifest.tree.length).toBe(treeBefore);
+        expect(fixture.session.harness.log.length).toBe(0);
+      },
+    },
+    {
+      name: 'doc.import with the confirmation cancelled writes nothing either',
+      label: 'import-cancelled',
+      allowWrites: true,
+      answer: cancelConfirm,
+      args: { parent: CHAPTER_ONE, title: 'Never', body: 'Never written.' },
+      check(_result, fixture, before) {
+        expect(folderBytes(fixture.root)).toEqual(before);
+      },
+    },
+    {
+      name: 'a client that did not declare elicitation is refused before anything is written',
+      label: 'import-no-elicit',
+      allowWrites: true,
+      answer: undefined,
+      args: { parent: CHAPTER_ONE, title: 'Never', body: 'Never written.' },
+      check(result, fixture, before) {
+        expect(result.isError).toBe(true);
+        expect(JSON.stringify(resultJson(result))).toContain('did not declare elicitation support');
+        expect(folderBytes(fixture.root)).toEqual(before);
+      },
+    },
+    {
+      name: 'a write-confirm tool on a read-only server is refused by name, and nothing is written',
+      label: 'import-ro',
+      allowWrites: false,
+      answer: acceptConfirm,
+      args: { parent: CHAPTER_ONE, title: 'Never', body: 'x' },
+      check(result, fixture, before) {
+        expect(result.isError).toBe(true);
+        expect(JSON.stringify(resultJson(result))).toContain('read-only');
+        expect(folderBytes(fixture.root)).toEqual(before);
+      },
+    },
+  ];
+
   it('doc.import with the confirmation accepted writes a document whose body is byte-identical to the input', async () => {
-    const fixture = await startFixture({ label: 'import-ok', allowWrites: true, seed: true });
-    const client = await connectClient(fixture.url, fixture.token, acceptConfirm);
-    try {
+    await withServer('import-ok', { allowWrites: true, seed: true }, async (fixture, client) => {
       const before = folderBytes(fixture.root);
       const result = await client.callTool({
         name: 'doc.import',
@@ -470,10 +522,7 @@ describe('a write-confirm tool across the boundary', () => {
 
       const after = folderBytes(fixture.root);
       expect(Object.keys(after).filter((name) => !(name in before))).toContain(`docs/${doc.id}.md`);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    }, acceptConfirm);
   });
 
   it('the imported document is still there after the server stops and the folder is opened again', async () => {
@@ -481,7 +530,7 @@ describe('a write-confirm tool across the boundary', () => {
     const client = await connectClient(fixture.url, fixture.token, acceptConfirm);
     let id = '';
     try {
-      const result = await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Kept', body: 'Kept text.' } });
+      const result = await callTool(client, 'doc.import', { parent: CHAPTER_ONE, title: 'Kept', body: 'Kept text.' });
       id = ((resultJson(result)['data'] as { doc: { id: string } }).doc).id;
     } finally {
       await client.close();
@@ -499,60 +548,40 @@ describe('a write-confirm tool across the boundary', () => {
     }
   });
 
-  it('doc.import with the confirmation declined writes nothing, to the folder or to the project', async () => {
-    const fixture = await startFixture({ label: 'import-declined', allowWrites: true, seed: true });
-    const client = await connectClient(fixture.url, fixture.token, declineConfirm);
-    try {
-      const before = folderBytes(fixture.root);
-      const stateBefore = fixture.session.state.manifest.tree.length;
-      const result = await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Never', body: 'Never written.' } });
-      expect(result.isError).not.toBe(true);
-      expect(JSON.stringify(result.structuredContent)).toContain('"written":false');
-      expect(folderBytes(fixture.root)).toEqual(before);
-      expect(fixture.session.state.manifest.tree.length).toBe(stateBefore);
-      expect(fixture.session.harness.log.length).toBe(0);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+  it.each(IMPORT_REFUSAL_ROWS)('$name', async ({ label, allowWrites, answer, args, check }) => {
+    await withServer(
+      label,
+      { allowWrites, seed: true },
+      async (fixture, client) => {
+        const before = folderBytes(fixture.root);
+        const treeBefore = fixture.session.state.manifest.tree.length;
+        const result = await callTool(client, 'doc.import', args);
+        check(result, fixture, before, treeBefore);
+      },
+      answer,
+    );
   });
 
-  it('notes.replace is written when the host accepts, and not when it declines', async () => {
-    const accepted = await startFixture({ label: 'notes-ok', allowWrites: true, seed: true });
-    const yes = await connectClient(accepted.url, accepted.token, acceptConfirm);
-    try {
-      const result = await yes.callTool({ name: 'notes.replace', arguments: { doc: LANDING, notes: 'Rewritten from the host.' } });
-      expect(result.isError).not.toBe(true);
-      expect(accepted.session.state.manifest.tree.find((node) => node.id === LANDING)?.notes).toBe('Rewritten from the host.');
-    } finally {
-      await yes.close();
-      await accepted.close();
-    }
-
-    const declined = await startFixture({ label: 'notes-no', allowWrites: true, seed: true });
-    const no = await connectClient(declined.url, declined.token, declineConfirm);
-    try {
-      const before = folderBytes(declined.root);
-      const result = await no.callTool({ name: 'notes.replace', arguments: { doc: LANDING, notes: 'Never written.' } });
-      expect(JSON.stringify(result.structuredContent)).toContain('"written":false');
-      expect(folderBytes(declined.root)).toEqual(before);
-    } finally {
-      await no.close();
-      await declined.close();
-    }
-  });
-
-  it('doc.import with the confirmation cancelled writes nothing either', async () => {
-    const fixture = await startFixture({ label: 'import-cancelled', allowWrites: true, seed: true });
-    const client = await connectClient(fixture.url, fixture.token, cancelConfirm);
-    try {
-      const before = folderBytes(fixture.root);
-      await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Never', body: 'Never written.' } });
-      expect(folderBytes(fixture.root)).toEqual(before);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+  it.each([
+    { name: 'notes.replace is written when the host accepts', label: 'notes-ok', answer: acceptConfirm as Answer, written: true },
+    { name: 'notes.replace is not written when the host declines', label: 'notes-no', answer: declineConfirm as Answer, written: false },
+  ])('$name', async ({ label, answer, written }) => {
+    await withServer(
+      label,
+      { allowWrites: true, seed: true },
+      async (fixture, client) => {
+        const before = folderBytes(fixture.root);
+        const result = await callTool(client, 'notes.replace', { doc: LANDING, notes: written ? 'Rewritten from the host.' : 'Never written.' });
+        if (written) {
+          expect(result.isError).not.toBe(true);
+          expect(fixture.session.state.manifest.tree.find((node) => node.id === LANDING)?.notes).toBe('Rewritten from the host.');
+        } else {
+          expect(JSON.stringify(result.structuredContent)).toContain('"written":false');
+          expect(folderBytes(fixture.root)).toEqual(before);
+        }
+      },
+      answer,
+    );
   });
 
   it('refuses a write whose arguments cannot run before the host is asked, so no dialog asks for a change that would fail', async () => {
@@ -565,40 +594,10 @@ describe('a write-confirm tool across the boundary', () => {
     const client = await connectClient(fixture.url, fixture.token, answer);
     try {
       const before = folderBytes(fixture.root);
-      const result = await client.callTool({ name: 'doc.import', arguments: { parent: 'The Void', title: 'Lost', body: 'x' } });
+      const result = await callTool(client, 'doc.import', { parent: 'The Void', title: 'Lost', body: 'x' });
       expect(result.isError).toBe(true);
       expect(JSON.stringify(resultJson(result))).toContain('The Void');
       expect(asked).toEqual([]);
-      expect(folderBytes(fixture.root)).toEqual(before);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
-  });
-
-  it('a client that did not declare elicitation is refused before anything is written', async () => {
-    const fixture = await startFixture({ label: 'import-no-elicit', allowWrites: true, seed: true });
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
-      const before = folderBytes(fixture.root);
-      const result = await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Never', body: 'Never written.' } });
-      expect(result.isError).toBe(true);
-      expect(JSON.stringify(resultJson(result))).toContain('did not declare elicitation support');
-      expect(folderBytes(fixture.root)).toEqual(before);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
-  });
-
-  it('a write-confirm tool on a read-only server is refused by name, and nothing is written', async () => {
-    const fixture = await startFixture({ label: 'import-ro', allowWrites: false, seed: true });
-    const client = await connectClient(fixture.url, fixture.token, acceptConfirm);
-    try {
-      const before = folderBytes(fixture.root);
-      const result = await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Never', body: 'x' } });
-      expect(result.isError).toBe(true);
-      expect(JSON.stringify(resultJson(result))).toContain('read-only');
       expect(folderBytes(fixture.root)).toEqual(before);
     } finally {
       await client.close();
@@ -645,7 +644,7 @@ describe('the boundary', () => {
     const client = await connectClient(fixture.url, fixture.token, acceptConfirm);
     try {
       const before = folderBytes(fixture.root);
-      const result = await client.callTool({ name: 'project.deleteNode', arguments: { nodeId: LANDING } });
+      const result = await callTool(client, 'project.deleteNode', { nodeId: LANDING });
       expect(result.isError).toBe(true);
       const error = (resultJson(result)['error'] as { code: string; message: string });
       expect(error.code).toBe('hard-denied');
@@ -686,8 +685,8 @@ describe('the activity log', () => {
   it('every row an MCP write leaves carries source mcp, including a confirmed write', async () => {
     const client = await connectClient(fixture.url, fixture.token, acceptConfirm);
     try {
-      await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Logged', body: 'Logged text.' } });
-      await client.callTool({ name: 'meta.set', arguments: { targets: [LANDING], status: 'draft' } });
+      await callTool(client, 'doc.import', { parent: CHAPTER_ONE, title: 'Logged', body: 'Logged text.' });
+      await callTool(client, 'meta.set', { targets: [LANDING], status: 'draft' });
       const rows = fixture.session.harness.log.entries();
       expect(rows.length).toBeGreaterThan(0);
       expect(rows.every((row) => row.source === 'mcp')).toBe(true);
@@ -699,31 +698,21 @@ describe('the activity log', () => {
 
 describe('the write-auto path', () => {
   it('meta.set over MCP changes the project and the change is on disk when the call returns', async () => {
-    const fixture = await startFixture({ label: 'meta', allowWrites: true, seed: true });
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
-      const result = await client.callTool({ name: 'meta.set', arguments: { targets: [LANDING], status: 'final' } });
+    await withServer('meta', { allowWrites: true, seed: true }, async (fixture, client) => {
+      const result = await callTool(client, 'meta.set', { targets: [LANDING], status: 'final' });
       expect(result.isError).not.toBe(true);
       const onDisk = readFileSync(join(fixture.root, 'caotang.json'), 'utf8');
       expect(onDisk).toContain('"status": "final"');
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    });
   });
 
   it('meta.set on a read-only server is refused and the folder keeps its bytes', async () => {
-    const fixture = await startFixture({ label: 'meta-ro', allowWrites: false, seed: true });
-    const client = await connectClient(fixture.url, fixture.token);
-    try {
+    await withServer('meta-ro', { allowWrites: false, seed: true }, async (fixture, client) => {
       const before = folderBytes(fixture.root);
-      const result = await client.callTool({ name: 'meta.set', arguments: { targets: [LANDING], status: 'final' } });
+      const result = await callTool(client, 'meta.set', { targets: [LANDING], status: 'final' });
       expect(result.isError).toBe(true);
       expect(folderBytes(fixture.root)).toEqual(before);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    });
   });
 });
 
@@ -768,25 +757,25 @@ describe('a folder another program changed', () => {
     const client = await connectClient(fixture.url, fixture.token);
     const statusOf = (): string | null | undefined => fixture.session.state.manifest.tree.find((node) => node.id === LANDING)?.status;
     try {
-      const first = await client.callTool({ name: 'meta.set', arguments: { targets: [LANDING], status: 'revised' } });
+      const first = await callTool(client, 'meta.set', { targets: [LANDING], status: 'revised' });
       expect(first.isError).not.toBe(true);
       expect(statusOf()).toBe('revised');
 
       const other = savedElsewhere(fixture.root);
       writeFileSync(join(fixture.root, 'caotang.json'), other);
 
-      const second = await client.callTool({ name: 'meta.set', arguments: { targets: [LANDING], status: 'final' } });
+      const second = await callTool(client, 'meta.set', { targets: [LANDING], status: 'final' });
       expect(second.isError).toBe(true);
       expect(JSON.stringify(resultJson(second))).toContain('changed on disk');
       expect(readFileSync(join(fixture.root, 'caotang.json'), 'utf8')).toBe(other);
 
-      const third = await client.callTool({ name: 'meta.set', arguments: { targets: [LANDING], status: 'draft' } });
+      const third = await callTool(client, 'meta.set', { targets: [LANDING], status: 'draft' });
       expect(third.isError).toBe(true);
       expect(JSON.stringify(resultJson(third))).toContain('restart caotang-mcp');
       expect(statusOf()).toBe('final');
       expect(readFileSync(join(fixture.root, 'caotang.json'), 'utf8')).toBe(other);
 
-      const read = await client.callTool({ name: 'project.overview', arguments: {} });
+      const read = await callTool(client, 'project.overview', {});
       expect(read.isError).not.toBe(true);
     } finally {
       await client.close();
@@ -795,23 +784,18 @@ describe('a folder another program changed', () => {
   });
 
   it('refuses a confirmed write once the folder has changed, and imports nothing', async () => {
-    const fixture = await startFixture({ label: 'stale-confirm', allowWrites: true, seed: true });
-    const client = await connectClient(fixture.url, fixture.token, acceptConfirm);
-    try {
-      const first = await client.callTool({ name: 'meta.set', arguments: { targets: [LANDING], status: 'revised' } });
+    await withServer('stale-confirm', { allowWrites: true, seed: true }, async (fixture, client) => {
+      const first = await callTool(client, 'meta.set', { targets: [LANDING], status: 'revised' });
       expect(first.isError).not.toBe(true);
       writeFileSync(join(fixture.root, 'caotang.json'), savedElsewhere(fixture.root));
-      await client.callTool({ name: 'meta.set', arguments: { targets: [LANDING], status: 'final' } });
+      await callTool(client, 'meta.set', { targets: [LANDING], status: 'final' });
 
       const treeBefore = fixture.session.state.manifest.tree.length;
-      const imported = await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Refused', body: 'Never saved.' } });
+      const imported = await callTool(client, 'doc.import', { parent: CHAPTER_ONE, title: 'Refused', body: 'Never saved.' });
       expect(imported.isError).toBe(true);
       expect(JSON.stringify(resultJson(imported))).toContain('restart caotang-mcp');
       expect(fixture.session.state.manifest.tree.length).toBe(treeBefore);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    }, acceptConfirm);
   });
 
   it('asks the writer nothing for a write once the folder has stopped, and says the write was not made', async () => {
@@ -822,21 +806,21 @@ describe('a folder another program changed', () => {
       return { action: 'accept', content: { confirmed: true } };
     });
     try {
-      const first = await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Kept', body: 'Saved.' } });
+      const first = await callTool(client, 'doc.import', { parent: CHAPTER_ONE, title: 'Kept', body: 'Saved.' });
       expect(first.isError).not.toBe(true);
       expect(asked).toHaveLength(1);
 
       // A held document changed under the server. The next write checks the folder before anyone is asked, finds the change, and is refused
       // without a question: the question would promise a change the save would refuse.
       writeFileSync(join(fixture.root, 'docs', `${LANDING}.md`), '---\nid: n_BEACH00001\ntitle: The Landing\n---\n\nChanged by another program.\n');
-      const second = await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Second', body: 'Found.' } });
+      const second = await callTool(client, 'doc.import', { parent: CHAPTER_ONE, title: 'Second', body: 'Found.' });
       expect(second.isError).toBe(true);
       expect(JSON.stringify(resultJson(second))).toContain('was not made');
       expect(JSON.stringify(resultJson(second))).toContain('changed the document “The Landing”');
       expect(asked).toHaveLength(1);
 
       // Once the folder has stopped, a write is refused before anyone is asked: the question would promise a change that cannot be made.
-      const third = await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Third', body: 'Refused.' } });
+      const third = await callTool(client, 'doc.import', { parent: CHAPTER_ONE, title: 'Third', body: 'Refused.' });
       expect(third.isError).toBe(true);
       expect(JSON.stringify(resultJson(third))).toContain('was not made');
       expect(asked).toHaveLength(1);
@@ -863,7 +847,7 @@ describe('a folder another program changed', () => {
       return ensureDir(dir);
     };
     try {
-      const result = await client.callTool({ name: 'meta.set', arguments: { targets: [LANDING], status: 'final' } });
+      const result = await callTool(client, 'meta.set', { targets: [LANDING], status: 'final' });
       expect(result.isError).toBe(true);
       const { message } = (resultJson(result) as { error: { message: string } }).error;
       expect(message).toContain('because another program changed the document “The Landing”.');
@@ -893,7 +877,7 @@ describe('a folder another program changed', () => {
       }
     };
     try {
-      const result = await client.callTool({ name: 'meta.set', arguments: { targets: [LANDING], status: 'final' } });
+      const result = await callTool(client, 'meta.set', { targets: [LANDING], status: 'final' });
       expect(result.isError).toBe(true);
       const { message } = (resultJson(result) as { error: { message: string } }).error;
       expect(message.startsWith('"meta.set" was saved, but')).toBe(true);
@@ -922,7 +906,7 @@ describe('the registry seam', () => {
     // server exposes. It is pinned here so a new row cannot change `tools/list` without the
     // README's tables (and extensibility §9) being updated with it. The list is the one a client
     // reads off the wire, from a server started with and without --allow-writes: a copy of the
-    // gate in this file would go green when the gate in tools.ts changes.
+    // gate in this file would go green when the gate in tools/registry.ts changes.
     const readOnly = await startFixture({ label: 'listed-ro', allowWrites: false, seed: true });
     let writable: Fixture | undefined;
     try {
@@ -1030,7 +1014,7 @@ describe('the registry seam', () => {
 
   it('does not list skill.load or skill.read, even over a project that holds skills: the outward tool list is the one it was', async () => {
     // A skill is the writer's instruction to the agent in the app, and an outside host is not that agent (extensibility §10, the owner's
-    // decision (b)). The server builds its harness with no `skills`, so the row is registered and not wired, and tools.ts skips an unwired row.
+    // decision (b)). The server builds its harness with no `skills`, so the row is registered and not wired, and tools/registry.ts skips an unwired row.
     const fixture = await startFixture({ label: 'listed-skills', allowWrites: true, seed: true });
     try {
       const before = await (async () => {
@@ -1079,29 +1063,22 @@ describe('the confirmation round trip on the wire', () => {
   }
 
   it('an accepted retry sent again is answered as before, and does not write the document a second time', async () => {
-    const fixture = await startFixture({ label: 'replay', allowWrites: true, seed: true });
     const exchanges: Exchange[] = [];
-    const client = await connectClient(fixture.url, fixture.token, acceptConfirm, exchanges);
-    try {
-      await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Once', body: 'Once only.' } });
+    await withServer('replay', { allowWrites: true, seed: true }, async (fixture, client) => {
+      await callTool(client, 'doc.import', { parent: CHAPTER_ONE, title: 'Once', body: 'Once only.' });
       const retry = acceptedRetry(exchanges);
       const first = await resend(retry);
       const again = await resend(retry);
       expect(again['result']).toEqual(first['result']);
       expect(fixture.session.state.manifest.tree.filter((node) => node.title === 'Once')).toHaveLength(1);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    }, acceptConfirm, exchanges);
   });
 
   it('an accepted codex.write create resent is answered with the first answer, not refused for a name the first accept took', async () => {
     // The first accept makes the entry, so the same create checked again would collide with it. The replay is checked first and answered
     // from the ledger, so the host gets the first answer and the canon holds one entry, not two.
-    const fixture = await startFixture({ label: 'replay-codex', allowWrites: true, seed: true });
     const exchanges: Exchange[] = [];
-    const client = await connectClient(fixture.url, fixture.token, acceptConfirm, exchanges);
-    try {
+    await withServer('replay-codex', { allowWrites: true, seed: true }, async (fixture, client) => {
       await client.callTool({
         name: 'codex.write',
         arguments: { entries: [{ action: 'create', name: 'Harbor Master', type: 'character', description: 'Keeps the light.' }] },
@@ -1113,10 +1090,7 @@ describe('the confirmation round trip on the wire', () => {
       expect(again['result']).toEqual(first['result']);
       const named = (fixture.session.state.manifest.codex ?? []).filter((entry) => entry.name === 'Harbor Master');
       expect(named).toHaveLength(1);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    }, acceptConfirm, exchanges);
   });
 
   it('two identical accepted retries in flight at once are one write: the second waits for the first and runs nothing', async () => {
@@ -1125,7 +1099,7 @@ describe('the confirmation round trip on the wire', () => {
     // A declined round leaves its question open. Asking it again gives a fresh state, which the two accepts below share.
     const client = await connectClient(fixture.url, fixture.token, declineConfirm, exchanges);
     try {
-      await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Racing', body: 'Once only.' } });
+      await callTool(client, 'doc.import', { parent: CHAPTER_ONE, title: 'Racing', body: 'Once only.' });
       const initial = exchanges.find((exchange) => exchange.body.includes('"tools/call"') && !exchange.body.includes('"inputResponses"'));
       if (initial === undefined) throw new Error('the client sent no initial call');
       const asked = (await resend(initial))['result'] as { requestState?: string };
@@ -1145,11 +1119,9 @@ describe('the confirmation round trip on the wire', () => {
   });
 
   it('an accepted answer is not applied to different arguments: the call is asked again and nothing is written', async () => {
-    const fixture = await startFixture({ label: 'changed-args', allowWrites: true, seed: true });
     const exchanges: Exchange[] = [];
-    const client = await connectClient(fixture.url, fixture.token, acceptConfirm, exchanges);
-    try {
-      await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Asked', body: 'Asked about.' } });
+    await withServer('changed-args', { allowWrites: true, seed: true }, async (fixture, client) => {
+      await callTool(client, 'doc.import', { parent: CHAPTER_ONE, title: 'Asked', body: 'Asked about.' });
       const retry = acceptedRetry(exchanges);
       const before = folderBytes(fixture.root);
       const answer = await resend(
@@ -1161,18 +1133,13 @@ describe('the confirmation round trip on the wire', () => {
       expect((answer['result'] as { resultType: string }).resultType).toBe('input_required');
       expect(folderBytes(fixture.root)).toEqual(before);
       expect(fixture.session.state.manifest.tree.some((node) => node.title === 'Swapped')).toBe(false);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    }, acceptConfirm, exchanges);
   });
 
   it('a round state that was altered is refused as an invalid request state, and nothing is written', async () => {
-    const fixture = await startFixture({ label: 'tamper', allowWrites: true, seed: true });
     const exchanges: Exchange[] = [];
-    const client = await connectClient(fixture.url, fixture.token, acceptConfirm, exchanges);
-    try {
-      await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Forged', body: 'Forged.' } });
+    await withServer('tamper', { allowWrites: true, seed: true }, async (fixture, client) => {
+      await callTool(client, 'doc.import', { parent: CHAPTER_ONE, title: 'Forged', body: 'Forged.' });
       const retry = acceptedRetry(exchanges);
       const before = folderBytes(fixture.root);
       const answer = await resend(
@@ -1184,10 +1151,7 @@ describe('the confirmation round trip on the wire', () => {
       );
       expect(answer['error']).toMatchObject({ code: -32602, message: 'Invalid or expired requestState' });
       expect(folderBytes(fixture.root)).toEqual(before);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    }, acceptConfirm, exchanges);
   });
 
   // The SDK answers every refused requestState with one -32602 "Invalid or expired requestState" and gives the server no seam
@@ -1200,7 +1164,7 @@ describe('the confirmation round trip on the wire', () => {
       const exchanges: Exchange[] = [];
       const client = await connectClient(fixture.url, fixture.token, acceptConfirm, exchanges);
       try {
-        await client.callTool({ name: 'doc.import', arguments: { parent: CHAPTER_ONE, title: 'Refused', body: 'Refused.' } });
+        await callTool(client, 'doc.import', { parent: CHAPTER_ONE, title: 'Refused', body: 'Refused.' });
         const retry = acceptedRetry(exchanges);
         const before = folderBytes(fixture.root);
         const answer = await resend(retry, await tamper(retry));
@@ -1239,9 +1203,7 @@ describe('the confirmation round trip on the wire', () => {
   });
 
   it('export.compile through the confirmation writes the compiled file into exports/', async () => {
-    const fixture = await startFixture({ label: 'export', allowWrites: true, seed: true });
-    const client = await connectClient(fixture.url, fixture.token, acceptConfirm);
-    try {
+    await withServer('export', { allowWrites: true, seed: true }, async (fixture, client) => {
       const progress: unknown[] = [];
       client.setNotificationHandler('notifications/progress', (notification) => {
         progress.push(notification.params);
@@ -1259,16 +1221,11 @@ describe('the confirmation round trip on the wire', () => {
       const compiled = readdirSync(join(fixture.root, 'exports')).filter((name) => name.endsWith('.md'));
       expect(compiled).toHaveLength(1);
       expect(readFileSync(join(fixture.root, 'exports', compiled[0] ?? ''), 'utf8')).toContain('The ferry was late');
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    }, acceptConfirm);
   });
 
   it('export.compile reports a failed log write and can compile again after the log is repaired', async () => {
-    const fixture = await startFixture({ label: 'export-failed-job', allowWrites: true, seed: true });
-    const client = await connectClient(fixture.url, fixture.token, acceptConfirm);
-    try {
+    await withServer('export-failed-job', { allowWrites: true, seed: true }, async (fixture, client) => {
       mkdirSync(join(fixture.root, 'exports'), { recursive: true });
       const log = join(fixture.root, 'exports', 'compile-log.json');
       writeFileSync(log, 'corrupt evidence');
@@ -1279,10 +1236,7 @@ describe('the confirmation round trip on the wire', () => {
       expect(readFileSync(log, 'utf8')).toBe('corrupt evidence');
       writeFileSync(log, '[]');
       expect((await client.callTool(request)).isError).not.toBe(true);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    }, acceptConfirm);
   });
 
   // The gates a screenplay, game or shot-list compile applies to its selection run at apply, after the writer is asked. The confirmation runs
@@ -1317,9 +1271,7 @@ describe('the confirmation round trip on the wire', () => {
   });
 
   it('export.compile to EPUB writes the book, because the server gives the exporter the project identifier and metadata', async () => {
-    const fixture = await startFixture({ label: 'export-epub', allowWrites: true, seed: true });
-    const client = await connectClient(fixture.url, fixture.token, acceptConfirm);
-    try {
+    await withServer('export-epub', { allowWrites: true, seed: true }, async (fixture, client) => {
       const result = await client.callTool({
         name: 'export.compile',
         arguments: { selection: { root: 'manuscript', includeSubtrees: true }, format: 'epub' },
@@ -1330,10 +1282,7 @@ describe('the confirmation round trip on the wire', () => {
       expect(compiled).toHaveLength(1);
       // The EPUB container's first entry is its uncompressed `mimetype`, so the bytes hold the media type as text.
       expect(readFileSync(join(fixture.root, 'exports', compiled[0] ?? '')).toString('latin1')).toContain('application/epub+zip');
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    }, acceptConfirm);
   });
 
   it('a shot-list compile is refused with the reason when the images cannot be listed, before the writer is asked, and a docx compile still writes its book', async () => {
@@ -1422,7 +1371,7 @@ describe('the confirmation round trip on the wire', () => {
     });
     const client = await connectClient(fixture.url, fixture.token, () => ({ action: 'accept', content: { confirmed: true } }));
     try {
-      const result = await client.callTool({ name: 'export.compile', arguments: { format: 'pdf', recipeName: 'A4 script' } });
+      const result = await callTool(client, 'export.compile', { format: 'pdf', recipeName: 'A4 script' });
       expect(result.isError).not.toBe(true);
       const pdf = readdirSync(join(fixture.root, 'exports')).filter((name) => name.endsWith('.pdf'));
       expect(pdf).toHaveLength(1);
@@ -1438,117 +1387,106 @@ describe('the confirmation round trip on the wire', () => {
     }
   }, 30_000);
 
-  it('export.compile draws a contact sheet with Chinese text in the Noto Sans Mono CJK fallback font, read from its package', async () => {
-    const fixture = await startFixture({ label: 'export-cjk', allowWrites: true, seed: true, shot: true, shotAction: '港口空无一人。' });
-    const client = await connectClient(fixture.url, fixture.token, () => ({ action: 'accept', content: { confirmed: true } }));
-    try {
-      const result = await client.callTool({
-        name: 'export.compile',
-        arguments: { selection: { root: SHOTS_FOLDER, includeSubtrees: true }, format: 'contact-sheet-pdf' },
-      });
-      expect(result.isError).not.toBe(true);
-      expect(JSON.stringify(result.content)).not.toContain('drawn as');
-      const pdf = readdirSync(join(fixture.root, 'exports')).filter((name) => name.endsWith('.pdf'));
-      expect(pdf).toHaveLength(1);
-      const bytes = readFileSync(join(fixture.root, 'exports', pdf[0] ?? ''));
-      // The subset font is embedded as a TrueType program; Helvetica alone would embed none.
-      expect(bytes.toString('latin1')).toContain('/FontFile2');
-      expect(bytes.byteLength).toBeLessThan(40_000);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
-  }, 30_000);
+  /** One contact sheet the exporter must draw: the shot's text or picture, and what its PDF bytes must show. */
+  interface ContactSheetRow {
+    readonly name: string;
+    readonly label: string;
+    readonly shotAction?: string;
+    readonly shotImage?: string;
+    /** The answer's text the compile must never claim: a downscale, or a decoder it did not need. */
+    readonly mustNotSay: string;
+    /** Writes the asset the shot links to, before the compile. */
+    setup?(fixture: Fixture): void;
+    check(text: string, bytes: Buffer): void;
+  }
 
-  it('export.compile draws a contact sheet with a WebP picture, decoded by @jsquash/webp and embedded as a PNG', async () => {
-    const asset = 'a_7WEBP4K2QX';
-    const fixture = await startFixture({ label: 'export-webp', allowWrites: true, seed: true, shot: true, shotImage: asset });
-    const client = await connectClient(fixture.url, fixture.token, () => ({ action: 'accept', content: { confirmed: true } }));
-    try {
-      mkdirSync(join(fixture.root, 'assets'), { recursive: true });
-      writeFileSync(join(fixture.root, 'assets', `${asset}.webp`), webpFixture('lossy'));
-      const result = await client.callTool({
-        name: 'export.compile',
-        arguments: { selection: { root: SHOTS_FOLDER, includeSubtrees: true }, format: 'contact-sheet-pdf' },
-      });
-      expect(result.isError).not.toBe(true);
-      expect(JSON.stringify(result.content)).not.toContain('WebP');
-      const pdf = readdirSync(join(fixture.root, 'exports')).filter((name) => name.endsWith('.pdf'));
-      expect(pdf).toHaveLength(1);
-      const bytes = readFileSync(join(fixture.root, 'exports', pdf[0] ?? '')).toString('latin1');
-      // One picture, 96 × 64 pixels as stored: the decoder's pixels, written as a PNG and embedded.
-      expect(bytes.match(/\/Subtype \/Image/g)).toHaveLength(1);
-      expect(bytes).toMatch(/\/Width 96\b/);
-      expect(bytes).toMatch(/\/Height 64\b/);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
-  }, 30_000);
+  const CONTACT_SHEET_ROWS: readonly ContactSheetRow[] = [
+    {
+      name: 'export.compile draws a contact sheet with Chinese text in the Noto Sans Mono CJK fallback font, read from its package',
+      label: 'export-cjk',
+      shotAction: '港口空无一人。',
+      mustNotSay: 'drawn as',
+      check(text, bytes) {
+        // The subset font is embedded as a TrueType program; Helvetica alone would embed none.
+        expect(text).toContain('/FontFile2');
+        expect(bytes.byteLength).toBeLessThan(40_000);
+      },
+    },
+    {
+      name: 'export.compile draws a contact sheet with a WebP picture, decoded by @jsquash/webp and embedded as a PNG',
+      label: 'export-webp',
+      shotImage: 'a_7WEBP4K2QX',
+      mustNotSay: 'WebP',
+      setup(fixture) {
+        mkdirSync(join(fixture.root, 'assets'), { recursive: true });
+        writeFileSync(join(fixture.root, 'assets', 'a_7WEBP4K2QX.webp'), webpFixture('lossy'));
+      },
+      check(text) {
+        // One picture, 96 × 64 pixels as stored: the decoder's pixels, written as a PNG and embedded.
+        expect(text.match(/\/Subtype \/Image/g)).toHaveLength(1);
+        expect(text).toMatch(/\/Width 96\b/);
+        expect(text).toMatch(/\/Height 64\b/);
+      },
+    },
+    {
+      name: 'export.compile draws a contact sheet with emoji in colour by default, as Type 3 pictures read from the colour emoji package',
+      label: 'export-emoji',
+      shotAction: 'Harbour 🌊 at dawn 👨‍👩‍👧 🇩🇪 1️⃣',
+      mustNotSay: 'drawn as',
+      check(text) {
+        // The contact sheet's emoji are Type 3 pictures in their own colours, so no TrueType program is embedded: neither the monochrome
+        // emoji font nor the CJK font is read for them.
+        expect(text).toContain('/Subtype /Type3');
+        expect(text).not.toContain('NotoEmoji-Regular');
+        expect(text.match(/\/FontFile2/g)).toBeNull();
+      },
+    },
+    {
+      name: 'export.compile draws a contact sheet with Arabic and Hebrew in Noto Sans Arabic and Noto Sans Hebrew, read from their packages',
+      label: 'export-rtl',
+      shotAction: 'مرحبا بالعالم שלום עולם',
+      mustNotSay: 'drawn as',
+      check(text) {
+        expect(text).toContain('/BaseFont /CAOTAR+NotoSansArabic-Regular');
+        expect(text).toContain('/BaseFont /CAOTHE+NotoSansHebrew-Regular');
+      },
+    },
+    {
+      name: 'export.compile draws a contact sheet with Hindi in Noto Sans Devanagari, read from its package',
+      label: 'export-devanagari',
+      shotAction: 'राम हिन्दी में क्षत्रिय श्रीमान् की बात।',
+      mustNotSay: 'drawn as',
+      check(text) {
+        expect(text).toContain('/BaseFont /CAOTDV+NotoSansDevanagari-Regular');
+      },
+    },
+  ];
 
-  it('export.compile draws a contact sheet with emoji in colour by default, as Type 3 pictures read from the colour emoji package', async () => {
-    const fixture = await startFixture({ label: 'export-emoji', allowWrites: true, seed: true, shot: true, shotAction: 'Harbour 🌊 at dawn 👨‍👩‍👧 🇩🇪 1️⃣' });
-    const client = await connectClient(fixture.url, fixture.token, () => ({ action: 'accept', content: { confirmed: true } }));
-    try {
-      const result = await client.callTool({
-        name: 'export.compile',
-        arguments: { selection: { root: SHOTS_FOLDER, includeSubtrees: true }, format: 'contact-sheet-pdf' },
-      });
-      expect(result.isError).not.toBe(true);
-      expect(JSON.stringify(result.content)).not.toContain('drawn as');
-      const pdf = readdirSync(join(fixture.root, 'exports')).filter((name) => name.endsWith('.pdf'));
-      expect(pdf).toHaveLength(1);
-      const bytes = readFileSync(join(fixture.root, 'exports', pdf[0] ?? '')).toString('latin1');
-      // The contact sheet's emoji are Type 3 pictures in their own colours, so no TrueType program is embedded: neither the monochrome
-      // emoji font nor the CJK font is read for them.
-      expect(bytes).toContain('/Subtype /Type3');
-      expect(bytes).not.toContain('NotoEmoji-Regular');
-      expect(bytes.match(/\/FontFile2/g)).toBeNull();
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
-  }, 30_000);
-
-  it('export.compile draws a contact sheet with Arabic and Hebrew in Noto Sans Arabic and Noto Sans Hebrew, read from their packages', async () => {
-    const fixture = await startFixture({ label: 'export-rtl', allowWrites: true, seed: true, shot: true, shotAction: 'مرحبا بالعالم שלום עולם' });
-    const client = await connectClient(fixture.url, fixture.token, () => ({ action: 'accept', content: { confirmed: true } }));
-    try {
-      const result = await client.callTool({
-        name: 'export.compile',
-        arguments: { selection: { root: SHOTS_FOLDER, includeSubtrees: true }, format: 'contact-sheet-pdf' },
-      });
-      expect(result.isError).not.toBe(true);
-      expect(JSON.stringify(result.content)).not.toContain('drawn as');
-      const pdf = readdirSync(join(fixture.root, 'exports')).filter((name) => name.endsWith('.pdf'));
-      expect(pdf).toHaveLength(1);
-      const bytes = readFileSync(join(fixture.root, 'exports', pdf[0] ?? '')).toString('latin1');
-      expect(bytes).toContain('/BaseFont /CAOTAR+NotoSansArabic-Regular');
-      expect(bytes).toContain('/BaseFont /CAOTHE+NotoSansHebrew-Regular');
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
-  }, 30_000);
-
-  it('export.compile draws a contact sheet with Hindi in Noto Sans Devanagari, read from its package', async () => {
-    const fixture = await startFixture({ label: 'export-devanagari', allowWrites: true, seed: true, shot: true, shotAction: 'राम हिन्दी में क्षत्रिय श्रीमान् की बात।' });
-    const client = await connectClient(fixture.url, fixture.token, () => ({ action: 'accept', content: { confirmed: true } }));
-    try {
-      const result = await client.callTool({
-        name: 'export.compile',
-        arguments: { selection: { root: SHOTS_FOLDER, includeSubtrees: true }, format: 'contact-sheet-pdf' },
-      });
-      expect(result.isError).not.toBe(true);
-      expect(JSON.stringify(result.content)).not.toContain('drawn as');
-      const pdf = readdirSync(join(fixture.root, 'exports')).filter((name) => name.endsWith('.pdf'));
-      expect(pdf).toHaveLength(1);
-      const bytes = readFileSync(join(fixture.root, 'exports', pdf[0] ?? '')).toString('latin1');
-      expect(bytes).toContain('/BaseFont /CAOTDV+NotoSansDevanagari-Regular');
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+  it.each(CONTACT_SHEET_ROWS)('$name', async (row) => {
+    await withServer(
+      row.label,
+      {
+        allowWrites: true,
+        seed: true,
+        shot: true,
+        ...(row.shotAction === undefined ? {} : { shotAction: row.shotAction }),
+        ...(row.shotImage === undefined ? {} : { shotImage: row.shotImage }),
+      },
+      async (fixture, client) => {
+        row.setup?.(fixture);
+        const result = await callTool(client, 'export.compile', {
+          selection: { root: SHOTS_FOLDER, includeSubtrees: true },
+          format: 'contact-sheet-pdf',
+        });
+        expect(result.isError).not.toBe(true);
+        expect(JSON.stringify(result.content)).not.toContain(row.mustNotSay);
+        const pdf = readdirSync(join(fixture.root, 'exports')).filter((name) => name.endsWith('.pdf'));
+        expect(pdf).toHaveLength(1);
+        const bytes = readFileSync(join(fixture.root, 'exports', pdf[0] ?? ''));
+        row.check(bytes.toString('latin1'), bytes);
+      },
+      acceptConfirm,
+    );
   }, 30_000);
 
   it('a shot-list compile is refused before the writer is asked when the images stop being listable after the project opened', async () => {
@@ -1662,7 +1600,7 @@ describe('the session folder', () => {
     const server: RunningHttpServer = await startHttpServer(createToolRuntime(session), { port: 0, token });
     const client = await connectClient(server.url, token);
     try {
-      const changed = await client.callTool({ name: 'meta.set', arguments: { targets: [LANDING], status: 'final' } });
+      const changed = await callTool(client, 'meta.set', { targets: [LANDING], status: 'final' });
       expect(changed.isError).not.toBe(true);
     } finally {
       await client.close();
@@ -1730,14 +1668,7 @@ describe('a retried write request, asked to write once', () => {
   const timesIn = (text: string, part: string): number => text.split(part).length - 1;
 
   async function withFixture(label: string, body: (fixture: Fixture, client: Client) => Promise<void>): Promise<void> {
-    const fixture = await startFixture({ label, allowWrites: true, seed: true });
-    const client = await connectClient(fixture.url, fixture.token, acceptConfirm);
-    try {
-      await body(fixture, client);
-    } finally {
-      await client.close();
-      await fixture.close();
-    }
+    await withServer(label, { allowWrites: true, seed: true }, body, acceptConfirm);
   }
 
   // Every test in this block starts a server fixture and connects a client over the wire, which

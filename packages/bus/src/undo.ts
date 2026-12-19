@@ -70,26 +70,18 @@ const GROUP_LABELS: Readonly<Record<UndoGroupKind, string>> = {
   'agent-turn': 'restore to before this turn',
 };
 
+interface UndoEntryIdentity {
+  readonly commandId: string;
+  readonly name: CommandName;
+  readonly label: string;
+  /** The tool call that registered it, when an agent did: what `undoFrom` selects a step by. */
+  readonly callId?: string;
+}
+
 /** One compensation inside a group. A union, so `inverse` cannot be read off an entry that has none. */
 export type UndoEntry =
-  | {
-      readonly kind: 'inverse';
-      readonly commandId: string;
-      readonly name: CommandName;
-      readonly label: string;
-      readonly inverse: Command;
-      /** The tool call that registered it, when an agent did: what `undoFrom` selects a step by. */
-      readonly callId?: string;
-    }
-  | {
-      readonly kind: 'compensable';
-      readonly commandId: string;
-      readonly name: CommandName;
-      readonly label: string;
-      readonly restore: () => void;
-      /** The tool call that registered it, when an agent did: what `undoFrom` selects a step by. */
-      readonly callId?: string;
-    };
+  | (UndoEntryIdentity & { readonly kind: 'inverse'; readonly inverse: Command })
+  | (UndoEntryIdentity & { readonly kind: 'compensable'; readonly restore: () => void });
 
 /**
  * Whether an entry belongs to the tool call `callId`: its own id, or one that extends it with `:` (a compound tool's `:idx`
@@ -172,13 +164,8 @@ export interface UndoStoreOptions {
   readonly newGroupId?: (ordinal: number) => string;
 }
 
-interface GroupRecord {
-  id: string;
-  kind: UndoGroupKind;
-  turnId?: string;
-  at: number;
-  entries: UndoEntry[];
-}
+/** A group as the store holds it: the label is derived, and the entries are replaced as compensations land. */
+type GroupRecord = Omit<UndoGroup, 'label' | 'entries'> & { entries: UndoEntry[] };
 
 export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
   const newGroupId = options.newGroupId ?? ((ordinal: number) => `grp_${ordinal}`);
@@ -198,13 +185,7 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
     const active = replaying[replaying.length - 1];
     if (active !== undefined) {
       const record = records.get(active);
-      return {
-        id: active,
-        kind: record?.kind ?? 'user-gesture',
-        turnId: record?.turnId,
-        at,
-        replay: true,
-      };
+      return { id: active, kind: record?.kind ?? 'user-gesture', turnId: record?.turnId, at, replay: true };
     }
     // §5: "One agent turn = one undo group". A turn's id is decided by its first
     // command and held, so a second command cannot open a second group for it.
@@ -224,13 +205,7 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
     if (target.replay) return target.id;
     let record = records.get(target.id);
     if (record === undefined) {
-      record = {
-        id: target.id,
-        kind: target.kind,
-        turnId: target.turnId,
-        at: target.at,
-        entries: [],
-      };
+      record = { id: target.id, kind: target.kind, turnId: target.turnId, at: target.at, entries: [] };
       records.set(target.id, record);
       order.push(target.id);
     }
@@ -239,14 +214,7 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
   }
 
   function snapshot(record: GroupRecord): UndoGroup {
-    return {
-      id: record.id,
-      kind: record.kind,
-      turnId: record.turnId,
-      at: record.at,
-      label: GROUP_LABELS[record.kind],
-      entries: [...record.entries],
-    };
+    return { ...record, label: GROUP_LABELS[record.kind], entries: [...record.entries] };
   }
 
   function compensate(entry: UndoEntry, groupId: string): PerOpFailure | undefined {
@@ -304,15 +272,11 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
     return ok(compensateFrom(record, 0));
   }
 
-  /** The first entry of the step `callId`: its id, or an id that extends it with `:` (a compound's `:idx`, a port's `:port:N`). */
-  function stepStart(record: GroupRecord, callId: string): number {
-    return record.entries.findIndex((entry) => entryOfCall(entry, callId));
-  }
-
   function undoFrom(id: string, callId: string): Result<UndoOutcome, CommandError> {
     const record = records.get(id);
     if (record === undefined) return err(missingGroup(id));
-    const from = stepStart(record, callId);
+    // The first entry of the step `callId`: its id, or an id that extends it with `:` (a compound's `:idx`, a port's `:port:N`).
+    const from = record.entries.findIndex((entry) => entryOfCall(entry, callId));
     if (from === -1) {
       return err({
         code: 'not-found',
@@ -355,13 +319,16 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
     });
     // Keep what is still applied: the steps before `from`, and what failed, back in registration order.
     record.entries = [...kept, ...failedAt.map((position) => ordered[position]!).reverse()];
-    if (record.entries.length === 0) {
-      records.delete(id);
-      const at = order.indexOf(id);
-      if (at !== -1) order.splice(at, 1);
-      if (record.turnId !== undefined) turnGroups.delete(record.turnId);
-    }
+    if (record.entries.length === 0) drop(record);
     return { groupId: id, undone, failures };
+  }
+
+  /** Removes a group from the store, and frees its turn so the turn's next command opens a new one. */
+  function drop(record: GroupRecord): void {
+    records.delete(record.id);
+    const at = order.indexOf(record.id);
+    if (at !== -1) order.splice(at, 1);
+    if (record.turnId !== undefined) turnGroups.delete(record.turnId);
   }
 
   return {
@@ -380,10 +347,7 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
     forget: (id) => {
       const record = records.get(id);
       if (record === undefined) return false;
-      records.delete(id);
-      const at = order.indexOf(id);
-      if (at !== -1) order.splice(at, 1);
-      if (record.turnId !== undefined) turnGroups.delete(record.turnId);
+      drop(record);
       return true;
     },
     replayingGroupId: () => replaying[replaying.length - 1],
@@ -464,9 +428,6 @@ export function createUndoScope(
 
   const capture = (next: UndoPayload): void => {
     if (settled) {
-      // The reporter is the last line of defence, and it runs wherever the
-      // apply's timer fires — so a reporter that throws must not become the
-      // uncaught exception this mechanism exists to prevent.
       try {
         onLateCapture(next);
       } catch {
@@ -508,17 +469,12 @@ export function createUndoScope(
  * back afterwards. Splitting them across two files would put the object that
  * assembles an apply's whole context in neither.
  */
-export function applyContext(
-  command: Command,
-  scope: UndoScope,
-  activity: ActivityScope,
-): ApplyContext {
+export function applyContext(command: Command, scope: UndoScope, activity: ActivityScope): ApplyContext {
   return {
     commandId: command.id,
     name: command.name,
     turnId: command.turnId,
     issuedBy: command.issuedBy,
-    // Carried only when set, so an apply that never reads it sees the same context as before.
     ...(command.provenance === undefined ? {} : { provenance: command.provenance }),
     undo: scope,
     report: (report: ActivityReport) => activity.report(report),

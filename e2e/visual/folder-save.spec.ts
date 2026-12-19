@@ -2,17 +2,15 @@ import { expect, test } from '@playwright/test';
 
 import { holdFolderSave, releaseFolderPicker } from '../folder-save-support.js';
 import { createProject, waitForSaved, chooseInterfaceLanguage} from '../support.js';
+import { masks } from './visual-support.js';
+import { STILL, still } from './still.js';
 
 for (const locale of ['en', 'de'] as const) {
   for (const shell of ['classic', 'modern'] as const) {
     test(`${shell}: saving a folder in ${locale}`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
-      await page.clock.install({ time: new Date('2026-06-01T09:00:00Z') });
+      await still(page, { scheme: 'light', shell });
       await holdFolderSave(page);
-      await page.addInitScript((chosen) => {
-        (globalThis as unknown as { localStorage: { setItem(key: string, value: string): void } }).localStorage.setItem('caotang.interface', chosen);
-      }, shell);
       await createProject(page, 'The Lighthouse Keeper');
       if (locale === 'de') {
         if (shell === 'modern') {
@@ -40,9 +38,7 @@ for (const locale of ['en', 'de'] as const) {
       await releaseFolderPicker(page);
       await expect(page.getByTestId('folder-save')).toHaveAttribute('data-state', 'saving');
       await expect(page.getByRole('status').filter({ hasText: locale === 'de' ? 'Das Projekt wird im Ordner gespeichert…' : 'Saving to the folder…' })).toBeInViewport();
-      await expect(page).toHaveScreenshot(`${shell === 'modern' ? 'modern-light-glass' : 'classic-light'}-folder-saving-${locale}.png`, {
-        animations: 'disabled', caret: 'hide', mask: [page.locator('time'), page.getByTestId('save-state')], maxDiffPixels: 0,
-      });
+      await expect(page).toHaveScreenshot(`${shell === 'modern' ? 'modern-light-glass' : 'classic-light'}-folder-saving-${locale}.png`, { ...STILL, mask: masks(page) });
     });
   }
 }

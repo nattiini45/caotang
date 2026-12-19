@@ -1,22 +1,13 @@
 /**
- * The two prompt-pack agent tools — [video-prompt-pack.md §6](../../../docs/architecture/video-prompt-pack.md),
- * the registry growing from 14 to 16 when the module lands.
+ * The two prompt-pack agent tools — [video-prompt-pack.md §6](../../../docs/architecture/video-prompt-pack.md).
  *
- * Each tool is declared in the shape the harness registry reads (`packages/harness/src/types.ts`: `kind`,
- * `meta`, `params`, and a port name), so registration is a table entry and not a rewrite, as
- * `COHERENCE_TOOL_ENTRIES` is. Two things are left to registration: the JSON Schema, which the harness derives
- * from `params`, and the closed set of port names, which lives in the harness and widens when these are wired.
+ * Each tool is declared in the shape the harness registry reads (`packages/harness/src/types.ts`), so registration
+ * is a table entry; the harness derives the JSON Schema from `params` and owns the closed set of port names.
  *
- * Both tools are model-backed, so each has two halves, and the loop runs them in this order:
- *
- *  - `stagePromptDraft` / `stagePromptVariant` call the injected model. They are asynchronous and write nothing.
- *    The loop keeps their output as the call's staged proposal.
- *  - `commitPromptDraftTool` / `pickVariantTool` are synchronous and apply a staged proposal. The port for
- *    `prompt.draft` is `commitPromptDraftTool(context.proposal)`, and the port for `prompt.variant` is
- *    `pickVariantTool`, run only after the writer has picked a value on the card.
- *
- * The handlers return model-facing results. A refusal carries the sentence the model reads next, because a bare
- * error sends it looking for a way round.
+ * Both tools are model-backed and run in two halves: the stage handlers call the injected model, asynchronously,
+ * and write nothing; `commitPromptDraftTool` and `pickVariantTool` apply a staged proposal synchronously, the
+ * latter only after the writer has picked a value on the card. A refusal carries the sentence the model reads
+ * next, because a bare error sends it looking for a way round.
  */
 
 import { PromptPackError } from './errors.js';
@@ -28,10 +19,6 @@ import { stagePromptVariant, variantPickProposal, VARIATIONS, type VariantPropos
 
 export const PROMPT_PACK_TOOL_NAMES = ['prompt.draft', 'prompt.variant'] as const;
 export type PromptPackToolName = (typeof PROMPT_PACK_TOOL_NAMES)[number];
-
-export function isPromptPackToolName(value: unknown): value is PromptPackToolName {
-  return (PROMPT_PACK_TOOL_NAMES as readonly unknown[]).includes(value);
-}
 
 /** The harness's risk column, restricted to what these tools use. */
 export type PromptPackToolRisk = 'read' | 'write-confirm';
@@ -94,21 +81,40 @@ const DRAFT_DESCRIPTION =
 const VARIANT_DESCRIPTION =
   "Offer three alternative values for one part of a shot's prompt for one vendor: its camera, its lighting, its style or its ambient audio. Read-only: the alternatives come back as a list and nothing is written. The shot needs a prompt for that vendor first; run prompt.draft on it.";
 
-/** The two entries, in the harness's entry shape. Registration maps each `port` to its handler below. */
-export const PROMPT_PACK_TOOL_ENTRIES: readonly PromptPackToolEntry[] = [
-  {
+const VENDOR_PARAM: PromptPackParamSpec = { kind: 'string', description: 'The vendor template id, for example runway-gen4.', nonBlank: true };
+
+type EntrySpec = Pick<PromptPackToolMeta, 'name' | 'risk' | 'undoable' | 'response_token_cap' | 'description' | 'keywords'> & { readonly params: PromptPackParamsObject };
+
+/** A port entry: every module row is a deferred extension tool whose vendor must be installed. */
+function portEntry({ name, risk, undoable, response_token_cap, description, keywords, params }: EntrySpec): PromptPackToolEntry {
+  return {
     kind: 'port',
     meta: {
-      name: 'prompt.draft',
-      risk: 'write-confirm',
-      undoable: true,
-      response_token_cap: 4000,
+      name,
+      risk,
+      undoable,
+      response_token_cap,
       descriptionVersion: 1,
-      description: DRAFT_DESCRIPTION,
+      description,
       surface: 'extension',
       load: 'deferred',
-      keywords: ['prompt pack', 'video', 'prompt', 'shots', 'vendor'],
+      keywords,
     },
+    params,
+    port: name,
+    refine: (values) => vendorProblem(values.vendor),
+  };
+}
+
+/** The two entries, in the harness's entry shape. Registration maps each `port` to its handler below. */
+export const PROMPT_PACK_TOOL_ENTRIES: readonly PromptPackToolEntry[] = [
+  portEntry({
+    name: 'prompt.draft',
+    risk: 'write-confirm',
+    undoable: true,
+    response_token_cap: 4000,
+    description: DRAFT_DESCRIPTION,
+    keywords: ['prompt pack', 'video', 'prompt', 'shots', 'vendor'],
     params: {
       kind: 'object',
       description: 'The shots to draft, the vendor template and the creative direction.',
@@ -121,46 +127,31 @@ export const PROMPT_PACK_TOOL_ENTRIES: readonly PromptPackToolEntry[] = [
           maxItems: DRAFT_SHOT_LIMIT,
           unique: true,
         },
-        vendor: { kind: 'string', description: 'The vendor template id, for example runway-gen4.', nonBlank: true },
+        vendor: VENDOR_PARAM,
         instruction: { kind: 'string', description: 'Creative direction applied to every shot in the call.', maxLength: 2000 },
       },
       required: ['shots', 'vendor'],
     },
-    port: 'prompt.draft',
-    refine: (params) => vendorProblem(params.vendor),
-  },
-  {
-    kind: 'port',
-    meta: {
-      name: 'prompt.variant',
-      risk: 'read',
-      undoable: false,
-      response_token_cap: 1000,
-      descriptionVersion: 1,
-      description: VARIANT_DESCRIPTION,
-      surface: 'extension',
-      load: 'deferred',
-      keywords: ['prompt pack', 'video', 'prompt', 'variant', 'vendor'],
-    },
+  }),
+  portEntry({
+    name: 'prompt.variant',
+    risk: 'read',
+    undoable: false,
+    response_token_cap: 1000,
+    description: VARIANT_DESCRIPTION,
+    keywords: ['prompt pack', 'video', 'prompt', 'variant', 'vendor'],
     params: {
       kind: 'object',
       description: 'The shot, the vendor template and the part of the prompt to vary.',
       properties: {
         shot: { kind: 'string', description: 'The storyboard shot id.', nonBlank: true },
-        vendor: { kind: 'string', description: 'The vendor template id, for example runway-gen4.', nonBlank: true },
+        vendor: VENDOR_PARAM,
         variation: { kind: 'enum', description: 'The part of the prompt to vary: camera, lighting, style or audio.', values: VARIATIONS },
       },
       required: ['shot', 'vendor', 'variation'],
     },
-    port: 'prompt.variant',
-    refine: (params) => vendorProblem(params.vendor),
-  },
+  }),
 ];
-
-/* ------------------------------------------------------------------ *
- * Handlers. A success carries `data` and a one-line `summary`. A
- * failure carries a stable `code` and the message the model reads.
- * ------------------------------------------------------------------ */
 
 export interface PromptPackToolContext {
   readonly storyboard: StoryboardSnapshot;
@@ -169,6 +160,7 @@ export interface PromptPackToolContext {
   readonly signal?: AbortSignal;
 }
 
+/** A success carries `data` and a one-line `summary`; a failure, a stable `code` and the message the model reads. */
 export interface ToolSuccess<T> {
   readonly ok: true;
   readonly data: T;
@@ -186,14 +178,19 @@ export type ToolResult<T> = ToolSuccess<T> | ToolFailure;
 function failureOf(error: unknown): ToolFailure {
   if (error instanceof PromptPackError) return { ok: false, code: error.code, message: error.message };
   if (error instanceof Error && error.name === 'AbortError') return { ok: false, code: 'aborted', message: 'The draft was stopped before it finished. Nothing was written.' };
-  if (error instanceof Error) return { ok: false, code: 'failed', message: error.message };
-  return { ok: false, code: 'failed', message: String(error) };
+  return { ok: false, code: 'failed', message: error instanceof Error ? error.message : String(error) };
+}
+
+/** The refusal for a vendor that is not installed, or nothing. */
+function vendorRefusal(vendor: unknown): ToolFailure | undefined {
+  const problem = vendorProblem(vendor);
+  return problem === undefined ? undefined : { ok: false, code: 'unknown-vendor', message: problem };
 }
 
 /** Stages a `prompt.draft` call. The result's `data` is the proposal the plan card shows. */
 export async function stagePromptDraftTool(params: Readonly<Record<string, unknown>>, context: PromptPackToolContext): Promise<ToolResult<PromptDraftProposal>> {
-  const problem = vendorProblem(params.vendor);
-  if (problem !== undefined) return { ok: false, code: 'unknown-vendor', message: problem };
+  const refused = vendorRefusal(params.vendor);
+  if (refused !== undefined) return refused;
   if (context.model === undefined) {
     return { ok: false, code: 'no-model', message: 'No provider is configured, so prompt.draft cannot run. Name a provider profile in settings, then draft again.' };
   }
@@ -250,8 +247,8 @@ export function commitPromptDraftTool(proposal: PromptDraftProposal, context: Pr
 
 /** Stages a `prompt.variant` call. Read-only: the result lists the alternatives and writes nothing. */
 export async function stagePromptVariantTool(params: Readonly<Record<string, unknown>>, context: PromptPackToolContext): Promise<ToolResult<VariantProposal>> {
-  const problem = vendorProblem(params.vendor);
-  if (problem !== undefined) return { ok: false, code: 'unknown-vendor', message: problem };
+  const refused = vendorRefusal(params.vendor);
+  if (refused !== undefined) return refused;
   const variation = VARIATIONS.find((candidate) => candidate === params.variation);
   if (variation === undefined) {
     return { ok: false, code: 'unknown-variation', message: `The variation must be one of ${VARIATIONS.join(', ')}.` };

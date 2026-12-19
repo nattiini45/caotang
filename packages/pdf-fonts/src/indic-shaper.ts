@@ -25,7 +25,7 @@
 import type { Font as LayoutFont } from 'fontkit';
 
 import { clustersOf } from './brahmic.js';
-import type { ShapedGlyph } from './shaper.js';
+import type { ShapedGlyph, ShapedRun } from './shaper.js';
 
 /** What a shape call needs to know. */
 export interface BrahmicShapeOptions {
@@ -123,13 +123,8 @@ export async function createFontkitShaper(fonts: Readonly<Record<string, Uint8Ar
   };
 }
 
-/** A shaped word: its glyphs left to right and its advance in font units. */
-export interface ShapedWord {
-  readonly glyphs: readonly ShapedGlyph[];
-  readonly advance: number;
-  /** Why the engine could not shape the word; the word then has no glyphs. */
-  readonly failed?: string;
-}
+/** A shaped word: its glyphs left to right, its advance in font units, and why the engine could not shape it, if it could not. */
+export type ShapedWord = ShapedRun;
 
 /**
  * Shapes a word and gives each glyph the text it stands for, from the clusters the shaper gave and never from the glyph order: a

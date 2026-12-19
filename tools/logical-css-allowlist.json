@@ -2,13 +2,13 @@
   "version": 1,
   "entries": [
     {
-      "file": "components/shared.tsx",
+      "file": "components/shared/menu.tsx",
       "context": "style={{…}}",
       "property": "left",
       "count": 1
     },
     {
-      "file": "media/DialogueView.tsx",
+      "file": "media/dialogue/DialogueGraph.tsx",
       "context": "CSSProperties",
       "property": "left",
       "count": 1

@@ -19,7 +19,7 @@ export type { ProviderConfig } from './providers.js';
 export type { AgentRun } from './run.js';
 export type { FileChange } from './diff.js';
 export { LOCK_FILE, ProjectLockedError } from './lock.js';
-export { FolderChangedError, NoProjectError } from './folder.js';
+export { FolderChangedError, NoProjectError } from './folder-files.js';
 
 // The types a caller meets on the events, the cards and the reports, so it need not depend on the internal packages to name them.
 export type { AgentEvent, Decision, PendingCard, StepDiff, ToolOutcome, TurnReport } from '@caotang/harness';

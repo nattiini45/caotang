@@ -26,6 +26,7 @@
  *      The migration chain is tested against synthetic steps and fixture pairs.
  */
 
+import { isRecord, messageOf } from '@caotang/ids';
 import { FORMAT_VERSION, type Manifest } from './manifest.js';
 
 /** The lowest `formatVersion` that names a real Caotang format. */
@@ -121,10 +122,6 @@ export const PRODUCTION_FORMAT: FormatContext = Object.freeze({
 /** v1 and v2 coexist in production; a substituted context still requires its migration chain. */
 export function migrationTarget(format: FormatContext): number {
   return format === PRODUCTION_FORMAT ? FIRST_FORMAT_VERSION : format.current;
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 /**
@@ -224,7 +221,7 @@ export function runMigrations(
     } catch (cause) {
       throw new MigrationError(
         `migration v${migration.from} → v${migration.to} (${migration.describe}) failed: ` +
-          `${cause instanceof Error ? cause.message : String(cause)}`,
+          messageOf(cause),
         migration.from,
         migration.to,
         { cause },

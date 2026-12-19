@@ -4,61 +4,30 @@
  * calls the same `writeProject` the folder binding runs.
  */
 import { describe, expect, it } from 'vitest';
-import { generateProjectKey, type SecretKey } from '@caotang/crypto';
-import {
-  MemoryArtifactFs,
-  addDocument,
-  addFolder,
-  createEmptyManifest,
-  createProjectState,
-  readProject,
-  writeProject,
-  type ProjectState,
-} from '@caotang/store';
-import { BatchedSave, EncryptedRemoteArtifactFs, RemoteConflictError, type RemoteBlobStore } from '../src/index.js';
+import { generateProjectKey } from '@caotang/crypto';
+import { MemoryArtifactFs, readProject, writeProject, type ProjectState } from '@caotang/store';
+import { projectWith } from '@caotang/store/testing';
+import { BatchedSave, RemoteConflictError } from '../src/index.js';
 import { FakeBlobServer } from './fake-blob-server.js';
-
-const PROJECT_ID = 'p_LIGHTHOUSE';
-
-async function device(server: FakeBlobServer, key: SecretKey): Promise<EncryptedRemoteArtifactFs> {
-  return EncryptedRemoteArtifactFs.open({ store: server.client(), projectId: PROJECT_ID, projectKey: key });
-}
-
-/** The server as this device sees it, with every successful write name kept so a test can count the index swaps. */
-function watched(server: FakeBlobServer): { store: RemoteBlobStore; writes: string[] } {
-  const client = server.client();
-  const writes: string[] = [];
-  return {
-    writes,
-    store: {
-      get: (name) => client.get(name),
-      delete: (name) => client.delete(name),
-      list: () => client.list(),
-      put: async (name, bytes, precondition) => {
-        const result = await client.put(name, bytes, precondition);
-        writes.push(name);
-        return result;
-      },
-    },
-  };
-}
+import { device, openOver, watched } from './devices.js';
 
 function buildProject(): ProjectState {
-  const opened = new Date('2026-09-28T01:00:00.000Z');
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', opened));
-  const chapter = addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: opened, id: 'n_CHAPTRS01A' });
-  addDocument(state, {
-    parentId: chapter.id,
-    title: 'The Landing',
-    body: 'The ferry was late, as always.\n\nElena counted the seconds between the horn and the swell.',
-    status: 'draft',
-    keywords: ['sea'],
-    synopsis: 'Elena returns to the island.',
-    notes: 'Fix pacing.',
-    now: opened,
-    id: 'n_3W8RN2TQ6C',
+  return projectWith({
+    now: new Date('2026-09-28T01:00:00.000Z'),
+    nodes: [
+      { type: 'folder', title: 'Chapter 1', id: 'n_CHAPTRS01A' },
+      {
+        parentId: 'n_CHAPTRS01A',
+        title: 'The Landing',
+        body: 'The ferry was late, as always.\n\nElena counted the seconds between the horn and the swell.',
+        status: 'draft',
+        keywords: ['sea'],
+        synopsis: 'Elena returns to the island.',
+        notes: 'Fix pacing.',
+        id: 'n_3W8RN2TQ6C',
+      },
+    ],
   });
-  return state;
 }
 
 describe('a save through the batch scope', () => {
@@ -66,7 +35,7 @@ describe('a save through the batch scope', () => {
     const server = new FakeBlobServer();
     const key = generateProjectKey();
     const { store, writes } = watched(server);
-    const fs = await EncryptedRemoteArtifactFs.open({ store, projectId: PROJECT_ID, projectKey: key });
+    const fs = await openOver(store, key);
     const now = new Date('2026-09-28T01:30:00.000Z');
     const state = buildProject();
     const memory = new MemoryArtifactFs();
@@ -125,7 +94,7 @@ describe('a save through the batch scope', () => {
     const server = new FakeBlobServer();
     const key = generateProjectKey();
     const { store, writes } = watched(server);
-    const fs = await EncryptedRemoteArtifactFs.open({ store, projectId: PROJECT_ID, projectKey: key });
+    const fs = await openOver(store, key);
 
     const save = new BatchedSave(fs);
     await save.writeAtomic('docs/a.md', 'never mind');
@@ -165,7 +134,7 @@ describe('a save through the batch scope', () => {
   it('touches nothing for an empty save', async () => {
     const server = new FakeBlobServer();
     const { store, writes } = watched(server);
-    const fs = await EncryptedRemoteArtifactFs.open({ store, projectId: PROJECT_ID, projectKey: generateProjectKey() });
+    const fs = await openOver(store, generateProjectKey());
     const save = new BatchedSave(fs);
     expect(save.isEmpty).toBe(true);
     await save.commit();

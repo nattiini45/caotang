@@ -1,11 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { inflateRawSync } from 'node:zlib';
+import { writeFileSync } from 'node:fs';
 
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
 
-import { binderTitle, bodyOf, card, createProject, idOf, trace, waitForSaved, loose } from './support.js';
+import { nameIt, newFolderChapter as newChapter } from './agent-run-support.js';
+import { binderTitle, bodyOf, card, compile, createProject, idOf, loose, trace, waitForSaved } from './support.js';
+import { textEntry, zipEntries } from './zip-entries.js';
 
 /**
  * The demo, scripted end to end: create a project, build a three-chapter
@@ -19,21 +20,6 @@ import { binderTitle, bodyOf, card, createProject, idOf, trace, waitForSaved, lo
 
 /** The opening of the prose the demo provider drafts into "The Friend" (the mock's fixed answer). */
 const DRAFT_OPENING = 'The ferry came in on the evening tide, low in the water and slow to answer the rope.';
-
-/** Rename the row or card that is in rename mode, as the writer does: the field is named for the placeholder it was given. */
-async function nameIt(page: Page, title: string): Promise<void> {
-  const field = page.getByRole('textbox', { name: 'Rename Untitled' });
-  await expect(field).toBeFocused();
-  await field.fill(title);
-  await page.keyboard.press('Enter');
-}
-
-/** A chapter, from the binder's own New folder button. With no part selected, a new folder goes beside the selected chapter, into the manuscript. */
-async function newChapter(page: Page, title: string): Promise<void> {
-  await page.getByRole('button', { name: 'New folder' }).click();
-  await nameIt(page, title);
-  await expect(binderTitle(page, title)).toBeVisible();
-}
 
 /**
  * A scene in the selected chapter, from the binder's New document button. It opens in the editor, so its text is typed there
@@ -124,21 +110,14 @@ test('the demo: a three-chapter story, an agent draft approved in the agent pane
   await waitForSaved(page);
 
   // 4. Compile the whole manuscript to Word, and keep the file the browser downloads.
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
-  await dialog.getByRole('radio', { name: /^Word \(\.docx\)/ }).check();
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Compile', exact: true }).click(),
-  ]);
-  expect(download.suggestedFilename()).toMatch(/\.docx$/);
-  const file = testInfo.outputPath('the-lighthouse-keeper.docx');
-  await download.saveAs(file);
+  const { name, bytes, dialog } = await compile(page, { format: /^Word \(\.docx\)/ });
+  expect(name).toMatch(/\.docx$/);
+  writeFileSync(testInfo.outputPath('the-lighthouse-keeper.docx'), bytes);
   await expect(dialog).toHaveCount(0);
 
   // 5. The DOCX, unzipped. The chapters are Heading 1 in the order the corkboard now shows them, numbered as they fall,
   // and the drafted text is in the scene that was drafted, after the scene the writer moved in front of it.
-  const xml = unzip(readFileSync(file)).get('word/document.xml')?.toString('utf8') ?? '';
+  const xml = textEntry(zipEntries(bytes), 'word/document.xml');
   const paragraphs = paragraphsOf(xml);
   expect(paragraphs.find((paragraph) => paragraph.style === 'Title')?.text).toBe('The Lighthouse Keeper');
 
@@ -168,22 +147,19 @@ async function chapterOfThreeScenes(page: Page): Promise<void> {
   await expect(page.locator('.cards .card-title')).toHaveText(['Alpha', 'Beta', 'Gamma']);
 }
 
-// The layout that once hid the corkboard's second row under the agent drawer. The drawer now takes at most 30% of the centre column
-// when open (styles.css `.agent.is-open`), so the third card of a chapter drags with the panel open as well as closed. Both are
-// plain tests: the panel-closed drag is the control for the setup, and the panel-open drag is the regression it guards.
-test('the third card drags with the agent panel closed', async ({ page }) => {
-  await chapterOfThreeScenes(page);
-  await card(page, 'Gamma').locator('.card-grip').dragTo(card(page, 'Alpha'), { targetPosition: { x: 4, y: 40 } });
-  await expect(page.locator('.cards .card-title')).toHaveText(['Gamma', 'Alpha', 'Beta']);
-});
-
-test('the third card drags with the agent panel open', async ({ page }) => {
-  await chapterOfThreeScenes(page);
-  await page.getByRole('button', { name: 'Agent', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Hide the agent' })).toBeVisible();
-  await card(page, 'Gamma').locator('.card-grip').dragTo(card(page, 'Alpha'), { targetPosition: { x: 4, y: 40 } });
-  await expect(page.locator('.cards .card-title')).toHaveText(['Gamma', 'Alpha', 'Beta']);
-});
+// The open agent drawer takes at most 30% of the centre column (styles.css `.agent.is-open`), so the corkboard's second row stays
+// reachable: the panel-closed drag is the control, and the panel-open drag the case it guards.
+for (const panel of ['closed', 'open'] as const) {
+  test(`the third card drags with the agent panel ${panel}`, async ({ page }) => {
+    await chapterOfThreeScenes(page);
+    if (panel === 'open') {
+      await page.getByRole('button', { name: 'Agent', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Hide the agent' })).toBeVisible();
+    }
+    await card(page, 'Gamma').locator('.card-grip').dragTo(card(page, 'Alpha'), { targetPosition: { x: 4, y: 40 } });
+    await expect(page.locator('.cards .card-title')).toHaveText(['Gamma', 'Alpha', 'Beta']);
+  });
+}
 
 /** One paragraph of a WordprocessingML part: its style, if it names one, and the text its runs carry. */
 interface Paragraph {
@@ -205,36 +181,4 @@ const XML_ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: 
 
 function unescapeXml(text: string): string {
   return text.replace(/&(amp|lt|gt|quot|apos);/g, (_whole, name: string) => XML_ENTITIES[name] ?? '');
-}
-
-/**
- * The entries of a ZIP archive, by name. A .docx holds stored and deflated entries, which is all this reads. The central
- * directory gives the sizes, so a local header that carries no sizes (a data descriptor) reads the same as one that does.
- */
-function unzip(archive: Buffer): Map<string, Buffer> {
-  const end = endOfCentralDirectory(archive);
-  const entries = new Map<string, Buffer>();
-  const count = archive.readUInt16LE(end + 10);
-  let at = archive.readUInt32LE(end + 16);
-  for (let index = 0; index < count; index += 1) {
-    if (archive.readUInt32LE(at) !== 0x02014b50) throw new Error(`the central directory entry ${index} is not where it should be`);
-    const method = archive.readUInt16LE(at + 10);
-    const size = archive.readUInt32LE(at + 20);
-    const nameLength = archive.readUInt16LE(at + 28);
-    const name = archive.toString('utf8', at + 46, at + 46 + nameLength);
-    const local = archive.readUInt32LE(at + 42);
-    const start = local + 30 + archive.readUInt16LE(local + 26) + archive.readUInt16LE(local + 28);
-    const data = archive.subarray(start, start + size);
-    entries.set(name, method === 0 ? Buffer.from(data) : inflateRawSync(data));
-    at += 46 + nameLength + archive.readUInt16LE(at + 30) + archive.readUInt16LE(at + 32);
-  }
-  return entries;
-}
-
-/** Where the end-of-central-directory record starts: it sits in the last 64 KiB, after an optional archive comment. */
-function endOfCentralDirectory(archive: Buffer): number {
-  for (let at = archive.length - 22; at >= 0 && at >= archive.length - 22 - 0xffff; at -= 1) {
-    if (archive.readUInt32LE(at) === 0x06054b50) return at;
-  }
-  throw new Error('the file is not a ZIP archive: no end-of-directory record');
 }

@@ -22,11 +22,12 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import './companion.css';
 
-import { isImeEnter, keyFacts, MODAL_DIALOG_SELECTOR, resolveKey } from '../../../app/keymap.js';
+import { isImeEnter, isTextFieldTarget, keyFacts, MODAL_DIALOG_SELECTOR, resolveKey } from '../../../app/keymap.js';
 import { LazyBoundary } from '../../lazy-view.js';
 import type { ShellView } from '../regions.js';
 import { ASK_ID, COMPANION_ID, noteCompanionOpener, takeCompanionOpener, toggleCompanion } from './companion-actions.js';
-import { durationMs, morphFrames, type Box } from './companion-model.js';
+import { morphFrames, type Box } from './companion-model.js';
+import { currentMotion } from './morph.js';
 import type { ModernSlotProps } from './slots.js';
 
 /** The controls a click may open the window from: the morph's origin when no control named itself. */
@@ -53,8 +54,7 @@ export function CompanionWindow({ regions, pageId }: ModernSlotProps): ReactNode
     const onKey = (event: KeyboardEvent): void => {
       const target = event.target;
       if (target instanceof Element && target.closest(MODAL_DIALOG_SELECTOR) !== null) return;
-      const inTextField =
-        target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement || (target instanceof HTMLElement && target.isContentEditable);
+      const inTextField = isTextFieldTarget(target);
       const action = resolveKey({ ...keyFacts(event), composing: isImeEnter(event) }, { inTextField, inBinder: false, shell: 'modern' });
       if (action !== 'agent-toggle') return;
       // The browser's own Ctrl+J (downloads) is the page's to cancel (§18, Q3).
@@ -88,15 +88,16 @@ export function CompanionWindow({ regions, pageId }: ModernSlotProps): ReactNode
     handledOpen.current = open;
     stop(running.current);
     running.current = [];
+    const motion = currentMotion();
     if (open) {
       const active = document.activeElement;
       const from = takeCompanionOpener() ?? (active !== null && active !== document.body && !element.contains(active) ? active : document.getElementById(ASK_ID));
       opener.current = from;
-      const grow = durationMs(cssToken('--dur-3'));
+      const grow = motion.open;
       const frames = grow === 0 || from === null ? null : morphFrames(box(from), box(element));
       if (frames !== null) {
         element.dataset['morph'] = 'grow';
-        const move = element.animate([...frames], { duration: grow, easing: easing('--ease-spring') });
+        const move = element.animate([...frames], { duration: grow, easing: motion.spring });
         // The content fades in after the first third.
         const content = element.firstElementChild;
         const fade = content?.animate([{ opacity: 0 }, { opacity: 0, offset: 1 / 3 }, { opacity: 1 }], { duration: grow, easing: 'linear' });
@@ -104,8 +105,7 @@ export function CompanionWindow({ regions, pageId }: ModernSlotProps): ReactNode
       } else {
         // Reduced motion, or nothing to grow from: the window appears in place with a short fade (§5.5).
         element.dataset['morph'] = 'fade';
-        const fadeMs = durationMs(cssToken('--dur-fade')) || 120;
-        running.current = [element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fadeMs, easing: 'linear' })];
+        running.current = [element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: motion.fade || 120, easing: 'linear' })];
       }
       // Focus moves as the morph starts, not when it ends; the window is interactive at once (§8.3).
       focusInto(element);
@@ -120,7 +120,7 @@ export function CompanionWindow({ regions, pageId }: ModernSlotProps): ReactNode
     if (active === null || active === document.body || element.contains(active)) {
       (target instanceof HTMLElement ? target : document.getElementById(pageId))?.focus();
     }
-    const closeMs = durationMs(cssToken('--dur-2'));
+    const closeMs = motion.close;
     const frames = closeMs === 0 || target === null ? null : morphFrames(box(target), box(element, true));
     if (frames === null) {
       element.dataset['morph'] = 'none';
@@ -128,7 +128,7 @@ export function CompanionWindow({ regions, pageId }: ModernSlotProps): ReactNode
     }
     element.dataset['morph'] = 'shrink';
     element.hidden = false;
-    const shrink = element.animate([frames[1], frames[0]], { duration: closeMs, easing: easing('--ease-standard'), fill: 'forwards' });
+    const shrink = element.animate([frames[1], frames[0]], { duration: closeMs, easing: motion.standard, fill: 'forwards' });
     running.current = [shrink];
     shrink.onfinish = () => {
       // Hidden before the held last frame is let go, so the window never flashes back to full size.
@@ -188,16 +188,6 @@ function box(element: HTMLElement | Element, reveal = false): Box {
   const rect = element.getBoundingClientRect();
   if (hidden) element.hidden = true;
   return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
-}
-
-function cssToken(name: string): string {
-  return getComputedStyle(document.documentElement).getPropertyValue(name);
-}
-
-/** A timing-function token's value: the Web Animations API takes the function itself, not `var()`. */
-function easing(name: string): string {
-  const value = cssToken(name).trim();
-  return value === '' ? 'ease' : value;
 }
 
 function stop(animations: readonly Animation[]): void {

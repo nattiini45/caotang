@@ -7,22 +7,13 @@ import { describe, expect, it } from 'vitest';
 
 import { COMMAND_REGISTRY, type CommandError, type Result } from '../src/index.js';
 import { CODEX_ENTRY, makeSnapshot } from './fixtures.js';
+import { accepted, failuresOf } from './outcome.js';
 
 const PORTRAIT = 'a_7K2QX9M4A1';
 const HARBOUR = 'a_8K3QZ2M7RD';
 
 function validate(params: unknown): Result<never, CommandError> {
   return COMMAND_REGISTRY['codex.upsert'].descriptor.validate(params, makeSnapshot()) as Result<never, CommandError>;
-}
-
-function accepted(result: Result<never, CommandError>): Record<string, unknown>[] {
-  if (!result.ok) throw new Error(`expected an acceptance, got ${JSON.stringify(result.error)}`);
-  return (result.value as unknown as { entries: Record<string, unknown>[] }).entries;
-}
-
-function failuresOf(result: Result<never, CommandError>): { target: string; message: string }[] {
-  if (result.ok) throw new Error('expected a refusal, got an acceptance');
-  return (result.error.details?.['failures'] ?? []) as { target: string; message: string }[];
 }
 
 describe('codex.upsert visualRefs', () => {

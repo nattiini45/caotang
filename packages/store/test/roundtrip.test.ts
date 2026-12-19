@@ -15,9 +15,6 @@ import { describe, expect, it } from 'vitest';
 import {
   MemoryArtifactFs,
   addDocument,
-  addFolder,
-  createEmptyManifest,
-  createProjectState,
   moveNode,
   nodeById,
   readProject,
@@ -26,6 +23,7 @@ import {
   WORD_RULE_VERSION,
   type ProjectState,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const OPENED = new Date('2026-09-28T01:00:00.000Z');
 const EDITED = new Date('2026-09-28T01:30:00.000Z');
@@ -66,63 +64,45 @@ const treeShape = (state: ProjectState): { id: string; parentId: string | null; 
 
 /** A project with real shape: two chapters, three scenes, vocabulary, codex. */
 function buildProject(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
-  state.manifest.vocabulary.labels = [{ id: 'act-1', name: 'Act 1', color: '#d9a44a' }];
-
-  const chapterOne = addFolder(state, {
-    parentId: 'manuscript',
-    title: 'Chapter 1',
+  const state = projectWith({
     now: OPENED,
-    id: 'n_CHAPTRS01A',
+    labels: [{ id: 'act-1', name: 'Act 1', color: '#d9a44a' }],
+    nodes: [
+      { title: 'Chapter 1', type: 'folder', id: 'n_CHAPTRS01A' },
+      { title: 'Chapter 2', type: 'folder', id: 'n_CHAPTRS02B' },
+      {
+        parentId: 'n_CHAPTRS01A',
+        title: 'The Landing',
+        body: 'The ferry was late, as always.\n\nElena counted the seconds between the horn and the swell.\n\n***\n\nLater, the light.',
+        status: 'draft',
+        label: 'act-1',
+        keywords: ['sea', 'grief'],
+        synopsis: 'Elena returns to the island after nine years.',
+        notes: 'Fix pacing in the last three paragraphs.',
+        id: 'n_3W8RN2TQ6C',
+      },
+      {
+        parentId: 'n_CHAPTRS01A',
+        title: 'The Keeper',
+        body: '\nA body that opens with a blank line, on purpose.\n\nAnd a “curly” quote — em-dash — naïve façade.',
+        status: 'revised',
+        id: 'n_7K2QX9M4A1',
+      },
+      { parentId: 'n_CHAPTRS02B', title: 'The Light', body: 'A body with no trailing newline, exactly as the editor left it', id: 'n_5H8QK2M9RT' },
+    ],
+    codex: [
+      {
+        id: 'c_5H8QK2M9RT',
+        name: 'Elena Voss',
+        aliases: ['Lena'],
+        description: "The lighthouse keeper's daughter; returns after nine years abroad.",
+        attachments: ['n_3W8RN2TQ6C'],
+        keywords: ['protagonist'],
+        createdAt: OPENED.toISOString(),
+        updatedAt: OPENED.toISOString(),
+      },
+    ],
   });
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 2', now: OPENED, id: 'n_CHAPTRS02B' });
-
-  addDocument(state, {
-    parentId: chapterOne.id,
-    title: 'The Landing',
-    body: 'The ferry was late, as always.\n\nElena counted the seconds between the horn and the swell.\n\n***\n\nLater, the light.',
-    status: 'draft',
-    label: 'act-1',
-    keywords: ['sea', 'grief'],
-    synopsis: 'Elena returns to the island after nine years.',
-    notes: 'Fix pacing in the last three paragraphs.',
-    now: OPENED,
-    id: 'n_3W8RN2TQ6C',
-  });
-  addDocument(state, {
-    parentId: chapterOne.id,
-    title: 'The Keeper',
-    body: '\nA body that opens with a blank line, on purpose.\n\nAnd a “curly” quote — em-dash — naïve façade.',
-    status: 'revised',
-    now: OPENED,
-    id: 'n_7K2QX9M4A1',
-  });
-  addDocument(state, {
-    parentId: 'n_CHAPTRS02B',
-    title: 'The Light',
-    body: 'A body with no trailing newline, exactly as the editor left it',
-    now: OPENED,
-    id: 'n_5H8QK2M9RT',
-  });
-
-  state.manifest.codex = [
-    {
-      id: 'c_5H8QK2M9RT',
-      name: 'Elena Voss',
-      aliases: ['Lena'],
-      type: 'character',
-      description: "The lighthouse keeper's daughter; returns after nine years abroad.",
-      includePolicy: 'detected',
-      caseSensitive: false,
-      exclude: [],
-      attachments: ['n_3W8RN2TQ6C'],
-      keywords: ['protagonist'],
-      origin: 'manual',
-      sources: [],
-      createdAt: OPENED.toISOString(),
-      updatedAt: OPENED.toISOString(),
-    },
-  ];
   state.manifest.derived = {
     wordCounts: { n_3W8RN2TQ6C: 2143, n_7K2QX9M4A1: 512, n_5H8QK2M9RT: 88 },
     computedAt: OPENED.toISOString(),

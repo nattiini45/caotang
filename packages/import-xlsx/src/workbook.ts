@@ -3,8 +3,12 @@
  * formats and which date system it counts in. Read on the shared XML reader; nothing here runs, fetches or evaluates.
  */
 
-import { attr, readXml, textOf, type XmlElement } from '@caotang/import-read/xml';
+import { attr, readXml, type XmlElement } from '@caotang/import-read/xml';
 import type { ImportArchive } from '@caotang/import-read/zip';
+
+import { kid, kids, richText, xlsxString } from './xml.js';
+
+export { xlsxString };
 
 /** One worksheet: the name the writer sees, and the part that holds its cells. */
 export interface XlsxSheet {
@@ -26,11 +30,6 @@ export type WorkbookError = { readonly kind: 'not-xlsx' } | { readonly kind: 'no
 
 const RELATIONSHIPS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
-function kids(element: XmlElement, local: string): XmlElement[] {
-  return element.children.filter((child): child is XmlElement => child.type === 'element' && child.local === local);
-}
-const kid = (element: XmlElement, local: string): XmlElement | undefined => kids(element, local)[0];
-
 /** Read one part as XML, or say why not. A missing part is `undefined`, not a refusal. */
 async function part(archive: ImportArchive, path: string): Promise<{ ok: true; root: XmlElement | undefined } | { ok: false; message: string }> {
   if (archive.entry(path) === undefined) return { ok: true, root: undefined };
@@ -39,22 +38,6 @@ async function part(archive: ImportArchive, path: string): Promise<{ ok: true; r
   const xml = readXml(bytes.value);
   if (!xml.ok) return { ok: false, message: `${path}: ${xml.error.message}` };
   return { ok: true, root: xml.document.root };
-}
-
-/** SpreadsheetML text with its `_xHHHH_` escapes undone. A literal sequence is stored as `_x005F_xHHHH_`, and one replacement pass reads it back as the literal. */
-export function xlsxString(text: string): string {
-  return text.replaceAll(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
-}
-
-/** A shared string: its own `t`, or every run's `t`, without the phonetic reading aids. */
-function stringOf(item: XmlElement): string {
-  const own = kid(item, 't');
-  if (own !== undefined) return xlsxString(textOf(own));
-  return kids(item, 'r')
-    .map((run) => kid(run, 't'))
-    .filter((text): text is XmlElement => text !== undefined)
-    .map((text) => xlsxString(textOf(text)))
-    .join('');
 }
 
 /** The target of a relationship as a path inside the package: `worksheets/sheet1.xml` or `/xl/worksheets/sheet1.xml`. */
@@ -68,8 +51,13 @@ function targetPath(target: string): string {
  * Whether a number format code shows a date or a time. Quoted words and bracketed sections (`[Red]`, `[$-407]`, `[h]`)
  * are not format letters; what is left must hold a date or time letter and no `General`.
  */
+/** A number format code without its quoted words and bracketed sections, which are not format letters. */
+function bareFormat(code: string): string {
+  return code.replaceAll(/"[^"]*"/g, '').replaceAll(/\[[^\]]*\]/g, '');
+}
+
 export function isDateFormat(code: string): boolean {
-  const bare = code.replaceAll(/"[^"]*"/g, '').replaceAll(/\[[^\]]*\]/g, '').replaceAll(/\\./g, '');
+  const bare = bareFormat(code).replaceAll(/\\./g, '');
   if (/general/i.test(bare)) return false;
   return /[ymdhs]/i.test(bare);
 }
@@ -84,7 +72,7 @@ export function isDateStyle(workbook: XlsxWorkbook, style: number): boolean {
 
 /** Whether a format shows a time but no calendar date. */
 export function isTimeOnlyFormat(code: string): boolean {
-  const bare = code.replaceAll(/"[^"]*"/g, '').replaceAll(/\[[^\]]*\]/g, '').replaceAll(/\./g, '');
+  const bare = bareFormat(code).replaceAll(/\./g, '');
   return /[hs]/i.test(bare) && !/[yd]/i.test(bare);
 }
 
@@ -126,7 +114,7 @@ export async function readWorkbook(archive: ImportArchive): Promise<{ ok: true; 
 
   const strings = await part(archive, 'xl/sharedStrings.xml');
   if (!strings.ok) return { ok: false, error: { kind: 'not-xml', message: strings.message } };
-  const shared = strings.root === undefined ? [] : kids(strings.root, 'si').map(stringOf);
+  const shared = strings.root === undefined ? [] : kids(strings.root, 'si').map(richText);
 
   const styles = await part(archive, 'xl/styles.xml');
   if (!styles.ok) return { ok: false, error: { kind: 'not-xml', message: styles.message } };

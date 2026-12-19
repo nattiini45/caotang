@@ -64,6 +64,9 @@ const tokens = (group: string | undefined): string[] => (group ?? '').split(' ')
 /** Whether an attribute spec carries an own `default`, which is what makes it optional. */
 const hasDefault = (spec: object): boolean => Object.prototype.hasOwnProperty.call(spec, 'default');
 
+/** An attribute spec's default, as JSON. */
+const defaultOf = (spec: object): string | undefined => JSON.stringify((spec as { default?: unknown }).default);
+
 /**
  * Every field the comparison reads, as a list of human-readable divergences. An
  * empty list means the two schemas agree on everything measured here.
@@ -158,8 +161,8 @@ const attrDivergences = (
     const g = got[name]!;
     if (hasDefault(w) !== hasDefault(g)) {
       out.push(`${where}: attr ${name} ${hasDefault(g) ? 'has' : 'lacks'} a default, §3 says ${hasDefault(w) ? 'optional' : 'required'}`);
-    } else if (hasDefault(w) && JSON.stringify((w as { default?: unknown }).default) !== JSON.stringify((g as { default?: unknown }).default)) {
-      out.push(`${where}: attr ${name} default ${JSON.stringify((g as { default?: unknown }).default)} vs §3 ${JSON.stringify((w as { default?: unknown }).default)}`);
+    } else if (hasDefault(w) && defaultOf(w) !== defaultOf(g)) {
+      out.push(`${where}: attr ${name} default ${defaultOf(g)} vs §3 ${defaultOf(w)}`);
     }
   }
   for (const name of Object.keys(got)) if (!(name in want)) out.push(`${where}: attr ${name} not in §3`);

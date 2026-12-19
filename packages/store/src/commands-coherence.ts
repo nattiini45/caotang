@@ -1,36 +1,48 @@
 // i18n: package-refs
 /**
- * The store's applies for `coherence.discardRun` and the knowledge facts — [coherence.md §4.4, §7.1 and §8](../../../docs/architecture/coherence.md).
+ * The store's coherence applies — [coherence.md §4.4, §7.1 and §8](../../../docs/architecture/coherence.md).
  *
- * The removal is the run history's, and the rule about which findings it takes is the bus's (`findingsDiscardedWith`),
- * the same one the coherence module's lifecycle applies. The apply changes the held copy of the file; the file is saved
- * through `ArtifactFs` by the coherence module after the command, as every other coherence change is (coherence-state.ts).
+ * The rules are the bus's (`coherence.ts`), the same ones `validate` ran. `coherence.setSceneMeta` and
+ * `coherence.setFindingStatus` are `inverse`: the undo is the command that restores the values this one changed. The run
+ * discard and the knowledge facts are `compensable`. The applies change the held copy of the file; the coherence module
+ * saves it through `ArtifactFs` after the command (coherence-state.ts).
  *
- * Undo is `compensable`, and it puts back what the discard took and nothing else. The run goes back at the index it held,
- * and each finding goes back at the index it held. Everything else the file holds at undo time is left as it is. A scan or
- * a model review between the discard and the undo is a later change of its own, and its run and findings stay. A finding
- * is not put back where the file already holds the same fact (the check, the group and the documents, which is the key
- * the coherence module's upsert matches on): the scan that ran after the discard shows that fact, and putting the old
- * finding back beside it would show the fact twice, and a dismissal of the held one would be undone by its duplicate.
+ * The discard's undo puts back what it took and nothing else: the run and each finding at the index it held, except a
+ * finding whose fact (check, group and documents, the coherence module's upsert key) the file already holds again — a
+ * scan after the discard shows that fact, and putting the old one back would show it twice.
  */
 
 import {
+  applySceneMetaPatch,
+  findingTransition,
   findingsDiscardedWith,
+  inverseScenePatch,
   isEmptySceneMeta,
-  type ApplyContext,
-  type CommandApply,
+  trimCoherenceNote,
   type CoherenceAddKnowledgeFactParams,
   type CoherenceDiscardRunParams,
   type CoherenceEditKnowledgeFactParams,
   type CoherenceRemoveKnowledgeFactParams,
+  type CoherenceSetFindingStatusParams,
+  type CoherenceSetSceneMetaParams,
   type KnowledgeFactRecord,
   type KnowledgeLinkRecord,
 } from '@caotang/bus';
 import { newId } from '@caotang/ids';
 
+import {
+  agentWriteSummary,
+  inverseCommand,
+  inverseWith,
+  nodeTitle,
+  type ApplyMap,
+  type CommandClock,
+  type ProjectApply,
+  type RestoreTable,
+} from './apply-support.js';
 import type { CoherenceFindingState, CoherenceRunState, CoherenceState } from './coherence-state.js';
-import { runWordsOf } from './coherence-words.js';
-import type { ProjectState } from './state.js';
+import { declarationChangeWords, dismissalWordsOf, runWordsOf } from './coherence-words.js';
+import { nodeById, type ProjectState } from './state.js';
 
 /** The held file a discard changes. `validate` refused a project with none, so a missing one here is a defect. */
 function heldFile(state: ProjectState): CoherenceState {
@@ -71,7 +83,7 @@ function restoreTaken(file: CoherenceState, run: CoherenceRunState, runIndex: nu
 }
 
 /** The discard, applied to the held file, with the compensation that restores exactly what it took. */
-export const applyCoherenceDiscardRun: CommandApply<CoherenceDiscardRunParams, ProjectState> = (state, params, context: ApplyContext) => {
+const discardRun: ProjectApply<CoherenceDiscardRunParams> = (state, params, context) => {
   const file = heldFile(state);
   const runIndex = file.runs.findIndex((candidate) => candidate.id === params.runId);
   const run: CoherenceRunState | undefined = file.runs[runIndex];
@@ -166,14 +178,163 @@ function factWords(fact: Pick<KnowledgeFactRecord, 'text'>): string {
   return `“${chars.length > 60 ? `${chars.slice(0, 59).join('')}…` : fact.text}”`;
 }
 
-export function knowledgeApplies(clock: { now(): number }): {
-  readonly add: CommandApply<CoherenceAddKnowledgeFactParams, ProjectState>;
-  readonly edit: CommandApply<CoherenceEditKnowledgeFactParams, ProjectState>;
-  readonly remove: CommandApply<CoherenceRemoveKnowledgeFactParams, ProjectState>;
+/**
+ * What a scene-declaration patch is checked against: the codex entries by id and name, the
+ * documents a dependency may name, and the dialogue containers a scene may be compared with. The same two lists `coherenceSetSceneMeta`'s validate reads.
+ */
+function sceneMetaContextOf(state: ProjectState): {
+  entries: { id: string; name: string; type: string }[];
+  facts: { id: string; text: string }[];
+  documentIds: Set<string>;
+  dialogueIds: Set<string>;
 } {
+  const idsOfType = (type: string): Set<string> =>
+    new Set(state.manifest.tree.filter((node) => node.type === type).map((node) => node.id));
+  return {
+    entries: (state.manifest.codex ?? []).map((entry) => ({ id: entry.id, name: entry.name, type: entry.type })),
+    facts: (state.coherence?.knowledge ?? []).map((fact) => ({ id: fact.id, text: fact.text })),
+    documentIds: idsOfType('document'),
+    dialogueIds: idsOfType('dialogue'),
+  };
+}
+
+/** The scenes a finding quotes, in quotation marks, for a row's words. */
+function quotedTitles(titles: readonly string[]): string {
+  return titles.map((title) => `“${title}”`).join(' and ');
+}
+
+/**
+ * What the agent did to a finding, in the writer's words: the scenes it quotes by title, and no finding id, which the writer never
+ * sees. An agent cannot dismiss (the gate hard-refuses it), so the dismissal wording is only for completeness.
+ */
+function agentFindingWords(status: string, titles: readonly string[]): string {
+  const where = titles.length > 0 ? ` in ${quotedTitles(titles)}` : '';
+  if (status === 'open') return `the agent reopened a finding${where}`;
+  if (status === 'dismissed') return `the agent dismissed a finding${where}`;
+  return `the agent marked a finding${where} ${status}`;
+}
+
+/**
+ * The writer's own change to a finding, in words (coherence.md §8): the finding's message, and for a dismissal the reason
+ * in the picker's words. A finding with no message is named by the scenes it quotes, as the agent's wording names it.
+ */
+function findingChangeWords(finding: CoherenceFindingState, status: string, reason: string | undefined, titles: readonly string[]): string {
+  const message = finding.message?.trim() ?? '';
+  const what =
+    message !== ''
+      ? `the finding “${message}”`
+      : titles.length > 0
+        ? `a finding in ${quotedTitles(titles)}`
+        : 'a finding';
+  if (status === 'dismissed') return `dismissed ${what} as ${dismissalWordsOf(reason ?? 'unspecified')}`;
+  if (status === 'open') return `reopened ${what}`;
+  return `marked ${what} ${status}`;
+}
+
+function findingApplies(clock: CommandClock, restore: RestoreTable): ApplyMap {
+  // -------------------------------------------------------------------------
+  // The coherence file's two mutations (coherence.md §7.1). The rules are the bus's
+  // (coherence.ts), the same ones `validate` ran, so an apply reached through the pipeline
+  // is one whose patch or transition was already accepted. Both are `inverse`: the undo is
+  // the command that restores the values this one changed, issued as a user gesture.
+  // -------------------------------------------------------------------------
+  const setSceneMeta: ProjectApply<CoherenceSetSceneMetaParams> = (state, params, context) => {
+    const file = heldFile(state);
+    const current = file.sceneMeta[params.docId];
+    const before = current === undefined ? undefined : structuredClone(current);
+    const result = applySceneMetaPatch(params.docId, current, params.patch, sceneMetaContextOf(state));
+    if (!result.ok) {
+      // `validate` ran this rule against this record, so a refusal here is a defect in the descriptor.
+      throw new Error(`coherence.setSceneMeta reached its apply with a patch validate refused: ${result.error}`);
+    }
+    if (isEmptySceneMeta(result.meta)) delete file.sceneMeta[params.docId];
+    else file.sceneMeta[params.docId] = result.meta;
+    context.undo.inverse(
+      inverseCommand(
+        'coherence.setSceneMeta',
+        { docId: params.docId, patch: inverseScenePatch(before, params.patch, result.meta) },
+        clock,
+      ),
+    );
+    // The title is read before the write, for the same reason §8's rule is
+    // "human titles": the row is about this document, and a document has one
+    // title for the whole dispatch.
+    const title = nodeTitle(state, params.docId);
+    const changed = Object.keys(params.patch);
+    context.report({
+      affected: [{ nodeId: params.docId, title }],
+      summary:
+        changed.length === 0
+          ? `changed nothing in the scene declarations of "${title}"`
+          : `set ${declarationChangeWords(changed)} on the scene declarations of "${title}"`,
+    });
+    return { docId: params.docId, meta: result.meta };
+  };
+
+  const setFindingStatus: ProjectApply<CoherenceSetFindingStatusParams> = (state, params, context) => {
+    const file = heldFile(state);
+    const finding = file.findings.find((candidate) => candidate.id === params.findingId);
+    if (finding === undefined) {
+      throw new Error(`coherence.setFindingStatus reached its apply with finding "${params.findingId}", which validate refused`);
+    }
+    const transition = findingTransition(finding.status, params.status);
+    if (!transition.ok) throw new Error(transition.message);
+    const before = { status: finding.status, dismissedReason: finding.dismissedReason, note: finding.note, updatedAt: finding.updatedAt, touchedAt: finding.touchedAt };
+    const stamp = new Date(clock.now()).toISOString();
+    const note = trimCoherenceNote(params.note);
+
+    finding.status = params.status;
+    if (params.status === 'dismissed' && params.reason !== undefined) finding.dismissedReason = params.reason;
+    else delete finding.dismissedReason;
+    // The lifecycle's own rule (coherence/lifecycle.ts): a fix keeps the note it had unless one is
+    // given; a dismissal or a re-open takes the note it is given, and clears it when none is.
+    if (note !== undefined) finding.note = note;
+    else if (params.status !== 'fixed') delete finding.note;
+    finding.updatedAt = stamp;
+    finding.touchedAt = stamp;
+    const restored = restore.recall(context.commandId)?.finding;
+    if (restored !== undefined) {
+      finding.updatedAt = restored.updatedAt;
+      if (restored.touchedAt === undefined) delete finding.touchedAt;
+      else finding.touchedAt = restored.touchedAt;
+      if (restored.note === undefined) delete finding.note;
+      else finding.note = restored.note;
+    }
+    const inverse: CoherenceSetFindingStatusParams = {
+      findingId: params.findingId,
+      status: before.status,
+      ...(before.status === 'dismissed' && before.dismissedReason !== undefined ? { reason: before.dismissedReason } : {}),
+      ...(before.note !== undefined ? { note: before.note } : {}),
+    };
+    context.undo.inverse(inverseWith('coherence.setFindingStatus', inverse, clock, restore, {
+      finding: { updatedAt: before.updatedAt, touchedAt: before.touchedAt, note: before.note },
+    }));
+
+    const docIds = [...new Set((finding.evidence ?? []).map((passage) => passage.docId))].filter((id) => nodeById(state, id) !== undefined);
+    const titles = docIds.map((docId) => nodeTitle(state, docId));
+    context.report({
+      affected: docIds.map((docId) => ({ nodeId: docId, title: nodeTitle(state, docId) })),
+      summary: agentWriteSummary(
+        context,
+        agentFindingWords(params.status, titles),
+        findingChangeWords(finding, params.status, params.reason, titles),
+      ),
+    });
+    return { findingId: params.findingId, status: params.status, previousStatus: before.status };
+  };
+
+  return { 'coherence.setSceneMeta': setSceneMeta, 'coherence.setFindingStatus': setFindingStatus };
+}
+
+/** Every coherence apply, keyed by the command it serves. */
+export function coherenceApplies(clock: CommandClock, restore: RestoreTable): ApplyMap {
+  return { ...findingApplies(clock, restore), 'coherence.discardRun': discardRun, ...knowledgeApplies(clock) };
+}
+
+function knowledgeApplies(clock: CommandClock): ApplyMap {
   const stamp = (): string => new Date(clock.now()).toISOString();
 
-  const add: CommandApply<CoherenceAddKnowledgeFactParams, ProjectState> = (state, params, context) => {
+  const add: ProjectApply<CoherenceAddKnowledgeFactParams> = (state, params, context) => {
     const file = heldFile(state);
     const id = newId('k', { taken: new Set(file.knowledge.map((fact) => fact.id)) });
     const at = stamp();
@@ -203,7 +364,7 @@ export function knowledgeApplies(clock: { now(): number }): {
     return { factId: id };
   };
 
-  const edit: CommandApply<CoherenceEditKnowledgeFactParams, ProjectState> = (state, params, context) => {
+  const edit: ProjectApply<CoherenceEditKnowledgeFactParams> = (state, params, context) => {
     const file = heldFile(state);
     const fact = file.knowledge.find((candidate) => candidate.id === params.factId);
     if (fact === undefined) {
@@ -234,7 +395,7 @@ export function knowledgeApplies(clock: { now(): number }): {
     return { factId: params.factId };
   };
 
-  const remove: CommandApply<CoherenceRemoveKnowledgeFactParams, ProjectState> = (state, params, context) => {
+  const remove: ProjectApply<CoherenceRemoveKnowledgeFactParams> = (state, params, context) => {
     const file = heldFile(state);
     const index = file.knowledge.findIndex((candidate) => candidate.id === params.factId);
     const fact = file.knowledge[index];
@@ -268,5 +429,5 @@ export function knowledgeApplies(clock: { now(): number }): {
     return { factId: params.factId, removedDeclarations: count };
   };
 
-  return { add, edit, remove };
+  return { 'coherence.addKnowledgeFact': add, 'coherence.editKnowledgeFact': edit, 'coherence.removeKnowledgeFact': remove };
 }

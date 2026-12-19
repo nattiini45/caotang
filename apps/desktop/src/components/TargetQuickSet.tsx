@@ -13,7 +13,7 @@ import { targetQuickSetLine, type TargetProgress } from '../app/session-progress
 import { TARGET_MAX_WORDS } from '../app/settings.js';
 import { targetDraftOf } from '../app/target-draft.js';
 import { SessionRing } from './SessionRing.js';
-import { useComposingEnter } from './shared.js';
+import { FormMessage, useComposingEnter } from './shared.js';
 import './target-quick-set.css';
 
 export function TargetQuickSet({ progress, onSetTarget }: { progress: TargetProgress; onSetTarget: (words: number) => void }): ReactNode {
@@ -104,11 +104,7 @@ export function TargetQuickSet({ progress, onSetTarget }: { progress: TargetProg
                 }}
               />
             </label>
-            {problem !== null ? (
-              <p className="form-message is-error" role="alert">
-                {problem}
-              </p>
-            ) : null}
+            <FormMessage message={problem === null ? null : { text: problem, tone: 'error' }} />
             <div className="target-quick-set-actions">
               <button type="button" className="button is-quiet" onClick={close}>
                 <Trans>Cancel</Trans>

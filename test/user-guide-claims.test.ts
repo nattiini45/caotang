@@ -56,9 +56,9 @@ describe('provider request-limit guidance', () => {
 
 describe('the user guide matches what the app does', () => {
   it('says a folder this browser does not keep saves back to the folder, and only a different version is an unsaveable copy', () => {
-    // lifecycle.ts: adopt() keeps the folder's id unless this browser already holds it, and saveFolder refuses only a copy in the folder of
-    // the book it was copied from (integrity-model `folderProjectRoute` 'original'); any other project is asked about.
-    const lifecycle = read('apps/desktop/src/app/lifecycle.ts');
+    // The project lifecycle: adopt() keeps the folder's id unless this browser already holds it, and saveFolder refuses only a copy in the
+    // folder of the book it was copied from (integrity-model `folderProjectRoute` 'original'); any other project is asked about.
+    const lifecycle = ['project-bundle', 'folder-save/save', 'folder-open'].map((name) => read(`apps/desktop/src/app/${name}.ts`)).join('\n');
     expect(lifecycle).toMatch(/if \(taken\.has\(originalId\) \|\| \(await hasScopedRules\(originalId\)\)\)/);
     // The second disjunct is #520: an id that already has folder-scoped allow rules on this machine is re-keyed on open, so an
     // imported or copied project never inherits another instance's approvals — the guide says the same in Settings › Agent.
@@ -78,7 +78,7 @@ describe('the user guide matches what the app does', () => {
   });
 
   it('names the shot board’s card sizes and the empty board’s derive offer in the words the board shows', () => {
-    const view = read('apps/desktop/src/media/StoryboardView.tsx');
+    const view = read('apps/desktop/src/media/shot-board/ShotBoard.tsx');
     expect(view).toMatch(/ariaLabel="Shot card size"/);
     expect(view).toMatch(/Derive shots from “/);
     const storyboard = guide.slice(guide.indexOf('## Planning a storyboard'), guide.indexOf('## The codex'));
@@ -108,7 +108,7 @@ describe('the user guide matches what the app does', () => {
   it('names Review changes in the plan-card guidance, in the words the card and the dialog show', () => {
     // The review view (#75): the guide's plan-card and draft bullets name the button, the leave-out and the
     // preview rule, and the words are the ones PlanCard and the review dialog render.
-    expect(read('apps/desktop/src/components/PlanCard.tsx')).toContain('Review changes');
+    expect(read('apps/desktop/src/components/agent/plan/plan-actions.tsx')).toContain('Review changes');
     const dialog = read('apps/desktop/src/components/ReviewDialog.tsx');
     for (const label of ['Leave out', 'Done reviewing', 'Reviewed']) expect(dialog).toContain(label);
     const agent = guide.slice(guide.indexOf('## The agent'), guide.indexOf('## Skills'));
@@ -133,7 +133,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(guide).toContain('With nothing selected, or only the manuscript, it makes no document and says that a document goes inside a chapter. The empty editor then offers **New chapter**.');
     // The sentence is the bus's, and the binder says it.
     expect(read('packages/bus/src/descriptors.ts')).toContain("CHAPTERLESS_DOCUMENT_REFUSAL = 'A document goes inside a chapter, not directly under the manuscript.'");
-    expect(read('apps/desktop/src/app/binder-model.ts')).toContain('return CHAPTERLESS_DOCUMENT_REFUSAL;');
+    expect(read('apps/desktop/src/app/binder-model/refusals.ts')).toContain('return CHAPTERLESS_DOCUMENT_REFUSAL;');
     expect(read('apps/desktop/src/components/EditorPane.tsx')).toContain('New chapter');
   });
 
@@ -141,11 +141,11 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(guide).toContain('A book in parts has a folder for each part, holding its chapters: Part → Chapter → Scene. A part\'s row says **Part**.');
     expect(guide).toContain('With a part selected, it adds a chapter inside that part.');
     expect(guide).toContain('Chapter numbers run on across parts: if Part One has three chapters, Part Two starts at chapter 4.');
-    const model = read('apps/desktop/src/app/binder-model.ts');
+    const model = read('apps/desktop/src/app/binder-model/refusals.ts');
     // The binder no longer refuses a folder inside a folder, and New folder goes inside a selected part.
     expect(model).not.toContain("'folder-in-folder'");
     expect(model).toContain('if (isPart(state, cursor.id)) return cursor.id;');
-    expect(read('apps/desktop/src/components/Binder.tsx')).toContain('<span className="row-role"><Trans>Part</Trans></span>');
+    expect(read('apps/desktop/src/components/binder/row-view.tsx')).toContain('<span className="row-role"><Trans>Part</Trans></span>');
     // The compile counts parts apart from chapters, and the default part label is the part's title.
     expect(read('packages/exporter/src/flatten.ts')).toContain('partCount += 1;');
     expect(read('packages/exporter/src/template.ts')).toContain("partLabel: '{partTitle}',");
@@ -186,7 +186,7 @@ describe('the user guide’s reviewed claims match the code', () => {
       // Each label is a catalogue message (t`…`) in the shell actions, or a plain string literal.
       expect(actions.includes(`t\`${label}\``) || actions.includes(`'${label}'`)).toBe(true);
     }
-    expect(read('apps/desktop/src/components/Binder.tsx')).toContain('aria-label={t`Actions for ${title}`}');
+    expect(read('apps/desktop/src/components/binder/row-view.tsx')).toContain('aria-label={t`Actions for ${title}`}');
     expect(section).toContain('**Actions for …**');
     // The views left to a desktop say "Open on desktop" and name themselves; the guide lists the same six.
     const model = read('apps/desktop/src/app/narrow-model.ts');
@@ -218,7 +218,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   it('says a folder of a project another tab has open is refused, and a removed caotang.json is asked about', () => {
     expect(guide).toContain('A folder of a project another tab has open is refused, as opening that project from the projects list is.');
     expect(guide).toContain('If another program removed `caotang.json`, the question says so, and saving writes it back from this tab.');
-    expect(read('apps/desktop/src/components/Workspace.tsx')).toContain('This folder’s caotang.json was removed');
+    expect(read('apps/desktop/src/components/workspace-folder-questions.tsx')).toContain('This folder’s caotang.json was removed');
   });
 
   it('says a project file that names another app, or a newer format, is refused with nothing written and no rebuild', () => {
@@ -271,7 +271,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   it('says a queued review is approved with its scope, route and bounds before it runs', () => {
     expect(guide).toContain('Before **Queue this review**, read the documents and exclusions');
     expect(read('apps/desktop/src/components/FindingsPanel.tsx')).toContain('Queue a review');
-    expect(read('apps/desktop/src/app/task-store.ts')).toContain("'completed'");
+    expect(read('apps/desktop/src/app/task-store/model.ts')).toContain("'completed'");
   });
 
   it('says a large scope asks on the status line at more than 20 documents, and Scan it anyway runs the scope that asked', () => {
@@ -284,12 +284,12 @@ describe('the user guide’s reviewed claims match the code', () => {
 
   it('says the dismissal picker takes focus when it opens', () => {
     expect(guide).toContain('its picker takes focus');
-    expect(read('apps/desktop/src/components/FindingsPanel.tsx')).toContain('firstReason.current?.focus();');
+    expect(read('apps/desktop/src/components/findings/dismiss-picker.tsx')).toContain('firstReason.current?.focus();');
   });
 
   it('says a visual reference card names a picture no longer in the project', () => {
     expect(guide).toContain('says so when a picture is no longer in the project');
-    expect(read('apps/desktop/src/app/plan-preview.ts')).toContain('msg`a picture that is no longer in the project`');
+    expect(read('apps/desktop/src/app/plan-preview/words.ts')).toContain('msg`a picture that is no longer in the project`');
   });
 
   it('says a manual codex entry is sent in the documents under the folder it is attached to', () => {
@@ -303,9 +303,8 @@ describe('the user guide’s reviewed claims match the code', () => {
   it('says focus moves to the item that takes a deleted one’s place', () => {
     expect(guide).toContain("After a delete, focus goes to the item that takes the deleted one's place.");
     expect(guide).toContain('After a delete, focus goes to the card that takes its place.');
-    const workspace = read('apps/desktop/src/components/Workspace.tsx');
-    expect(workspace).toContain('return siblings[at + 1]?.id ?? siblings[at - 1]?.id ?? node.parentId;');
-    expect(workspace).toContain('if (place !== null) focusAfterDelete(place);');
+    expect(read('apps/desktop/src/components/workspace-delete.ts')).toContain('return siblings[at + 1]?.id ?? siblings[at - 1]?.id ?? node.parentId;');
+    expect(read('apps/desktop/src/components/Workspace.tsx')).toContain('if (place !== null) focusAfterDelete(place);');
   });
 
   it('says the screenplay PDF prints Arabic, Persian, Urdu and Hebrew in their own fonts, ordered by UAX #9, loaded only when needed, with the page not mirrored', () => {
@@ -319,7 +318,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(render).toContain('if (layout.shapedScripts.length === 0 || support === undefined) return undefined;');
     expect(render).toContain("await import('./rtl-font.js')");
     expect(read('packages/pdf-fonts/src/bidi.ts')).toContain("const RTL_LANGUAGES: ReadonlySet<string> = new Set(['ar', 'fa', 'ur', 'he', 'yi']);");
-    expect(read('packages/screenplay/src/paginate.ts')).toContain('\\u061f\\u06d4\\u061b');
+    expect(read('packages/screenplay/src/paginate/measure.ts')).toContain('\\u061f\\u06d4\\u061b');
     expect(changelog).toContain('machine-verified, not reader-verified');
   });
 
@@ -333,7 +332,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(pdfSection).toContain('needs a `@` in front, as in `@राम`');
     const render = read('packages/screenplay/src/render-pdf.ts');
     expect(render).toContain('rtlFontPrints(base) ?? indicFontPrints(base)');
-    expect(read('packages/screenplay/src/paginate.ts')).toContain('\\u0964\\u0965');
+    expect(read('packages/screenplay/src/paginate/measure.ts')).toContain('\\u0964\\u0965');
     expect(read('packages/pdf-fonts/package.json')).toContain('"fontkit": "2.0.4"');
     expect(read('packages/pdf-fonts/package.json')).toContain('"harfbuzzjs": "1.6.3"');
     expect(guide).toContain('Characters that none of its fonts has, such as Glagolitic, print as `?`');
@@ -364,8 +363,8 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(render).toContain("boldFallback = new CjkEmbedding(lib, pdf, face, 'bold');");
     // The app fetches the Bold through a dynamic `?url` import inside its loader, so the first load is unchanged.
     const fonts = read('apps/desktop/src/app/fallback-fonts.ts');
-    expect(fonts).toContain("await import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Bold.woff?url')");
-    expect(fonts).toContain("await import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Bold-common.woff?url')");
+    expect(fonts).toContain("fontAt(() => import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Bold.woff?url'))");
+    expect(fonts).toContain("fontAt(() => import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Bold-common.woff?url'))");
     expect(read('apps/desktop/src/app/lazy-exporter.ts')).toContain('loadBoldFallbackFont: loadCjkBoldFontOverHttp,');
     // The docs no longer say the Bold is not built.
     expect(read('docs/architecture/storyboard.md')).not.toMatch(/real Bold weight of Noto Sans Mono CJK SC is not built/);
@@ -376,42 +375,45 @@ describe('the user guide’s reviewed claims match the code', () => {
   it('states the screenplay PDF’s margins, page numbering and recipe controls as the layout and the dialog have them', () => {
     const pdfSection = guide.slice(guide.indexOf('### The screenplay PDF'), guide.indexOf('## Writing dialogue'));
     const paginate = read('packages/screenplay/src/paginate.ts');
+    const layout = read('packages/screenplay/src/paginate/model.ts');
+    const titlePage = read('packages/screenplay/src/paginate/title-page.ts');
     // US Letter at 72 points an inch: 1.5 inches is 108 points, 1 inch is 72. A4 is 210 by 297 mm.
     expect(pdfSection).toContain('sets the script on US Letter or A4 pages');
-    expect(paginate).toContain('pageWidth: 612,');
-    expect(paginate).toContain('pageHeight: 792,');
-    expect(paginate).toContain('A4: Object.freeze({ pageWidth: 595.28, pageHeight: 841.89, marginRight: 55.28, marginBottom: 121.89 })');
+    expect(layout).toContain('pageWidth: 612,');
+    expect(layout).toContain('pageHeight: 792,');
+    expect(layout).toContain('A4: Object.freeze({ pageWidth: 595.28, pageHeight: 841.89, marginRight: 55.28, marginBottom: 121.89 })');
     expect(pdfSection).toContain('The margins are 1.5 inches on the left and 1 inch on the other three sides on Letter.');
-    for (const margin of ['marginLeft: 108,', 'marginRight: 72,', 'marginTop: 72,', 'marginBottom: 72,']) expect(paginate).toContain(margin);
+    for (const margin of ['marginLeft: 108,', 'marginRight: 72,', 'marginTop: 72,', 'marginBottom: 72,']) expect(layout).toContain(margin);
     // The paper and the face are controls of the dialog, in the words the guide uses, and Letter and Courier Prime are what it preselects.
     expect(pdfSection).toContain('**Paper size** is US Letter unless you choose A4 in the recipe.');
     expect(pdfSection).toContain('A4 is taller, and the extra height is white space at the foot of the page.');
     expect(pdfSection).toContain('**Font** is Courier Prime at 12 point unless you choose another in the recipe: **Cousine (like Courier New)**, or **Courier (the reader\u2019s own)**.');
-    const dialogSource = read('apps/desktop/src/components/ExportDialog.tsx');
+    const dialogSource = read('apps/desktop/src/components/export/recipe-settings.tsx');
+    const dialogOptions = read('apps/desktop/src/components/export/recipe-options.ts');
     expect(dialogSource).toContain('<span className="export-option-label"><Trans>Paper size</Trans></span>');
     expect(dialogSource).toContain('<span className="export-option-label"><Trans>Font</Trans></span>');
     expect(dialogSource).toContain("value={shown.pageSize ?? 'Letter'}");
     expect(dialogSource).toContain("value={shown.scriptFont ?? 'courier-prime'}");
-    expect(dialogSource).toContain("get 'courier-prime'() {");
-    expect(dialogSource).toContain('get courier() {');
-    expect(dialogSource).toContain('get cousine() {');
-    expect(read('packages/exporter/src/media.ts')).toContain('...(request.scriptFont === undefined ? {} : { scriptFont: request.scriptFont }),');
+    expect(dialogOptions).toContain("get 'courier-prime'() {");
+    expect(dialogOptions).toContain('get courier() {');
+    expect(dialogOptions).toContain('get cousine() {');
+    expect(read('packages/exporter/src/media/screenplay.ts')).toContain('...(request.scriptFont === undefined ? {} : { scriptFont: request.scriptFont }),');
     expect(pdfSection).toContain('Script pages count from 1. The number is printed at the top right from page 2.');
     expect(paginate).toContain('const all = number >= 2 ? [...lines, pageNumberLine(number)] : [...lines];');
-    expect(paginate).toContain('x: LAYOUT.textRight - text.length * LAYOUT.charWidth,');
-    expect(paginate).toContain('y: LAYOUT.pageNumberY,');
-    expect(paginate).toContain('pageNumberY: 46,');
+    expect(titlePage).toContain('x: LAYOUT.textRight - text.length * LAYOUT.charWidth,');
+    expect(titlePage).toContain('y: LAYOUT.pageNumberY,');
+    expect(layout).toContain('pageNumberY: 46,');
     // The recipe controls, in the words the export dialog shows.
-    const dialog = read('apps/desktop/src/components/ExportDialog.tsx');
+    const dialog = read('apps/desktop/src/components/export/recipe-settings.tsx');
     expect(pdfSection).toContain('**Scene numbers** can be printed in the left margin, the right margin or both. They are off unless you choose them.');
     expect(dialog).toContain('<span className="export-option-label"><Trans>Scene numbers</Trans></span>');
     expect(read('packages/screenplay/src/paginate.ts')).toContain("opts.sceneNumbers ?? 'off'");
-    expect(dialog).toContain("sceneNumbers: recipe?.options?.sceneNumbers ?? 'off',");
-    expect(read('packages/exporter/src/media.ts')).toContain("sceneNumbers: request.sceneNumbers ?? 'off',");
-    expect(dialog).toContain('return t`Left margin`;');
-    expect(dialog).toContain('return t`Right margin`;');
-    expect(dialog).toContain('return t`Both margins`;');
-    expect(dialog).toContain("...(shown.sceneNumbers === 'off' ? {} : { sceneNumbers: shown.sceneNumbers }),");
+    expect(dialogOptions).toContain("sceneNumbers: recipe?.options?.sceneNumbers ?? 'off',");
+    expect(read('packages/exporter/src/media/screenplay.ts')).toContain("sceneNumbers: request.sceneNumbers ?? 'off',");
+    expect(dialogOptions).toContain('return t`Left margin`;');
+    expect(dialogOptions).toContain('return t`Right margin`;');
+    expect(dialogOptions).toContain('return t`Both margins`;');
+    expect(dialogOptions).toContain("...(shown.sceneNumbers === 'off' ? {} : { sceneNumbers: shown.sceneNumbers }),");
     expect(pdfSection).toContain('You can turn this off in the recipe: clear **(MORE) and (CONT’D) where a speech crosses a page**.');
     expect(dialog).toContain('<span className="export-option-label"><Trans>(MORE) and (CONT’D) where a speech crosses a page</Trans></span>');
   });
@@ -441,8 +443,8 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(guide).toContain("A container set to **Yarn string table (CSV)** goes into a Yarn Spinner strings file, `<name> (dialogue, Yarn).csv`, with Yarn's columns and `line:` ids.");
     expect(guide).toContain('A container with no locale uses the project\'s language. A container with its own locale puts it in the Ink story\'s file name, such as `Tavern.de.ink.json`.');
     expect(read('apps/desktop/src/components/InspectorDialogue.tsx')).toMatch(/get 'yarn-csv'\(\) \{\s*return t`Yarn string table \(CSV\)`;/);
-    const media = read('packages/exporter/src/media.ts');
-    expect(media).toContain('name: `${request.base} (dialogue, Yarn).csv`');
+    const media = read('packages/exporter/src/media/dialogue.ts');
+    expect(media).toContain('textFile(request, `${request.base} (dialogue, Yarn).csv`');
     expect(media).toContain('`${fileStem(title)}.${locale}.ink.json`');
     expect(media).toContain('{ includeLocale: true }');
     expect(read('packages/dialogue/src/table.ts')).toContain("export const YARN_COLUMNS = ['language', 'id', 'text', 'file', 'node', 'lineNumber', 'lock', 'comment'] as const;");
@@ -471,7 +473,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(changelog).toContain('how Yarn Spinner shows it has not been checked.');
     // The trigger list in the guide is the guard's own list, and the Yarn writer applies that guard to its cells.
     expect(read('packages/storyboard/src/render-csv.ts')).toContain("const FORMULA_TRIGGERS: readonly string[] = ['=', '+', '-', '@', '\\t', '\\r'];");
-    expect(read('packages/exporter/src/media.ts')).toContain('return toYarnCsv(rows, { fileOf: titleOf, cell: guardFormula });');
+    expect(read('packages/exporter/src/media/dialogue.ts')).toContain('return toYarnCsv(rows, { fileOf: titleOf, cell: guardFormula });');
     const table = read('packages/dialogue/src/table.ts');
     expect(table).toContain('cell(row.locale),');
     expect(table).toContain('cell(text),');
@@ -498,7 +500,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     // for all of them; no row may single itself out as the only shortcut with a Mac equivalent.
     const keyboard = guide.slice(guide.indexOf('## Keyboard'));
     expect(keyboard).toContain('On a Mac, Cmd takes the place of Ctrl.');
-    expect(read('apps/desktop/src/app/keymap.ts')).toMatch(/return facts\.ctrl \|\| facts\.meta;/);
+    expect(read('apps/desktop/src/app/keymap/resolve.ts')).toMatch(/return facts\.ctrl \|\| facts\.meta;/);
     expect(keyboard).toMatch(/\| Ctrl\+E \| On a screenplay's Source tab, open the element menu for the caret's line\. \|/);
     expect(keyboard).not.toContain('Cmd+E');
     // The screenplay chords are the rows that name their Mac spelling, because Cmd+Shift+digit is not free on a Mac.
@@ -516,7 +518,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('says shortcuts follow the printed letter, the physical key on a non-Latin layout, and never take AltGr, as the keymap reads them', () => {
-    const keymap = read('apps/desktop/src/app/keymap.ts');
+    const keymap = read('apps/desktop/src/app/keymap/resolve.ts');
     // key first; only one character outside ASCII falls back to the physical KeyX or DigitN.
     expect(keymap).toMatch(/if \(key\.charCodeAt\(0\) < 0x80\) return key\.toLowerCase\(\);/);
     expect(keymap).toMatch(/\/\^\(\?:Key\(\[A-Z\]\)\|Digit\(\[0-9\]\)\)\$\/\.exec\(code\)/);
@@ -529,7 +531,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('names the agent panel’s Stop, queue and note controls, and their keys, as the panel and the keymap have them', () => {
-    const keymap = read('apps/desktop/src/app/keymap.ts');
+    const keymap = read('apps/desktop/src/app/keymap/labels.ts');
     expect(keymap).toContain("'agent-send': [[], { named: 'enter' }]");
     expect(keymap).toContain("'agent-steer': [['ctrl'], { named: 'enter' }]");
     expect(keymap).toContain("'agent-stop': [[], { named: 'escape' }]");
@@ -539,7 +541,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(guide).toContain("| Enter, in the agent's Intent box | Send the message, or queue it as the next turn while the agent works. |");
     expect(guide).toContain("| Ctrl+Enter, in the agent's Intent box | Send the message to the running turn as a note. |");
     // The controls the guide names are the buttons and headings the panel shows.
-    const panel = read('apps/desktop/src/components/AgentPanel.tsx');
+    const panel = read('apps/desktop/src/components/agent/panel-header.tsx');
     const queue = read('apps/desktop/src/components/AgentQueue.tsx');
     expect(panel).toContain('{snapshot.stopping ? t`Stopping…` : t`Stop`}');
     for (const label of ['Send with Cancel', 'Queue as next turn', 'Run the queue', 'Steer now', 'Queued messages']) {
@@ -547,13 +549,13 @@ describe('the user guide’s reviewed claims match the code', () => {
       expect(guide).toContain(`**${label}**`);
     }
     // The queue's pause sentence is the controller's, and the guide names the choice it offers.
-    expect(read('apps/desktop/src/app/agent.ts')).toContain('t`The last turn stopped on a question. Answer it or choose Run the queue.`');
+    expect(read('apps/desktop/src/app/agent-turns.ts')).toContain('t`The last turn stopped on a question. Answer it or choose Run the queue.`');
     expect(guide).toContain('answer the question or choose **Run the queue**');
     expect(changelog).toContain('**Stop** (or **Esc**, with the Intent box empty) ends a running turn');
   });
 
   it('says in the guide what the panel says when an interrupted run’s log cannot be read', () => {
-    const controller = read('apps/desktop/src/app/agent.ts');
+    const controller = read('apps/desktop/src/app/agent-run-history.ts');
     expect(controller).toContain('Interrupted agent runs could not be checked: ');
     expect(controller).toContain('The run was not resumed. Try again, or discard the log.');
     expect(controller).toContain('so the run was not resumed. You can discard the log.');
@@ -562,11 +564,11 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('names the Agent setting in the words the section shows, and says it is off by default', () => {
-    const section = read('apps/desktop/src/components/Settings.tsx');
+    const section = read('apps/desktop/src/components/settings/sections.ts');
     // The English name is still in the source, as the message the section's button renders.
     expect(section).toContain("{ id: 'agent', label: msg`Agent` }");
-    expect(section).toContain('<span>Load every tool on every request</span>');
-    expect(read('apps/desktop/src/app/settings.ts')).toContain("DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({ loadEveryTool: false, defaultMode: 'ask'");
+    expect(read('apps/desktop/src/components/settings/agent-section.tsx')).toContain('<span>Load every tool on every request</span>');
+    expect(read('apps/desktop/src/app/settings/model.ts')).toContain("DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({ loadEveryTool: false, defaultMode: 'ask'");
     expect(guide).toContain('**Settings › Agent** has **Load every tool on every request** for a model that searches poorly. It is off by default, and it makes every request longer.');
     expect(guide).toContain('- **Agent.** **Load every tool on every request**, off by default.');
     expect(guide).toContain('It has ten sections: Providers, Context, Agent, Macros, Hooks, Writing, Coherence, MCP & tools, Appearance and Data.');
@@ -574,7 +576,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('names the Interface setting and its default in the words Settings shows', () => {
-    const section = read('apps/desktop/src/components/Settings.tsx');
+    const section = read('apps/desktop/src/components/settings/appearance-section.tsx');
     expect(section).toContain('<legend>{t`Interface`}</legend>');
     expect(section).toContain("onChange={() => chooseShell('classic')} /> <Trans>Classic</Trans>");
     expect(section).toContain("onChange={() => chooseShell('modern')} />{' '}\n          {t`Modern`}");
@@ -599,20 +601,21 @@ describe('the user guide’s reviewed claims match the code', () => {
     for (const words of ['**⋯**', '**Write**', '**Board**', '**Codex**', '**Ask**', '**Search**', '**Timeline**', '**Pictures**', '**+ New**', '**Binder**', '**Findings**', '**Agent**', '**Views**', '**Keep open**', '**Goals and sprint**', '**Show in Findings**', '**Leave focus mode**', '**Use the Classic interface**', '**Switch to the Classic interface**', 'Ctrl+K', 'Ctrl+J', 'Ctrl+Shift+N', 'Ctrl+Shift+F', 'Ctrl+Alt+F', '960 px']) {
       expect(modern, words).toContain(words);
     }
-    const shell = read('apps/desktop/src/components/shell/modern/top-ornament.tsx') + read('apps/desktop/src/app/palette-model.ts');
+    const shell = read('apps/desktop/src/components/shell/modern/top-ornament.tsx') + read('apps/desktop/src/app/palette-model.ts') + read('apps/desktop/src/app/palette-model/items.ts');
     for (const label of ['Use the Classic interface', 'Switch to the Classic interface']) expect(shell, label).toContain(label);
     expect(read('apps/desktop/src/components/shell/modern/scene-findings.tsx')).toContain('Show in Findings');
     expect(read('apps/desktop/src/components/shell/modern/focus-mode.tsx')).toContain('Leave focus mode');
   });
 
   it('names the permission modes and their controls in the words the panel and Settings show', () => {
-    const panel = read('apps/desktop/src/components/AgentPanel.tsx');
+    const panel = read('apps/desktop/src/components/agent/panel-header.tsx');
+    const summary = read('apps/desktop/src/components/agent/turn-summary.tsx');
     const settings = read('apps/desktop/src/components/AgentModeSettings.tsx');
     const modes = read('packages/harness/src/agent/mode.ts');
     expect(panel).toContain('<legend><Trans>Mode</Trans></legend>');
-    expect(panel).toContain('Switch to Ask and run this plan');
-    expect(panel).toContain('t`Plan, not run`');
-    expect(read('apps/desktop/src/components/AgentPanel.tsx')).toContain('Auto-approved');
+    expect(summary).toContain('Switch to Ask and run this plan');
+    expect(summary).toContain('t`Plan, not run`');
+    expect(read('apps/desktop/src/components/agent/turn-block.tsx')).toContain('Auto-approved');
     expect(settings).toContain('<span>Turn Auto mode off</span>');
     for (const label of ["'plan-only': 'Plan only'", "ask: 'Ask'", "'accept-edits': 'Accept edits'", "auto: 'Auto'"]) expect(modes).toContain(label);
     for (const text of ['**Mode**', '**Plan only**', '**Ask**', '**Accept edits**', '**Auto**', '**Switch to Ask and run this plan**', '**Auto-approved**', '**Turn Auto mode off**', '**Permission mode**']) {
@@ -665,7 +668,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     const panel = read('apps/desktop/src/components/MacrosPanel.tsx');
     for (const label of ['Run…', 'Show the card', 'Edit', 'Delete', 'This project has no macros yet.']) expect(panel).toContain(label);
     expect(read('apps/desktop/src/components/SaveAsMacro.tsx')).toContain('Save as macro…');
-    expect(read('apps/desktop/src/components/Settings.tsx')).toContain('{ id: \'macros\', label: msg`Macros` }');
+    expect(read('apps/desktop/src/components/settings/sections.ts')).toContain('{ id: \'macros\', label: msg`Macros` }');
     const section = guide.slice(guide.indexOf('## Macros'), guide.indexOf('## Export'));
     for (const label of ['**Save as macro…**', '**Run…**', '**Show the card**', '**Edit**', '**Delete**']) expect(section).toContain(label);
     expect(section).toContain(`A macro can hold at most ${MACRO_STEPS_MAX} steps, a project at most ${MACROS_MAX} macros, and a description at most ${MACRO_DESCRIPTION_MAX} characters`);
@@ -684,7 +687,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(section).toContain('sharing the project shares no trust');
     // A mode never approves a card it would not approve for any plan, and the run is one turn.
     expect(section).toContain('a mode approves only the cards it approves for any plan');
-    expect(read('apps/desktop/src/app/agent.ts')).toContain('forcePlan: checked.value.risk !== \'read\'');
+    expect(read('apps/desktop/src/app/agent-commands.ts')).toContain('forcePlan: checked.value.risk !== \'read\'');
     expect(changelog).toContain('**Macros.** Under a plan you approved, **Save as macro…**');
     expect(readFolded('decisions')).toContain('Macros are writer-authored, parameterised plan templates');
   });
@@ -730,8 +733,9 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('says the AI tool’s codex import is capped at 20 and the app’s own is one step without that cap, whose table window is built', () => {
-    // The agent's tool keeps its cap (codex-import.ts), and the writer's batch command is the app's alone (codex.md §7.1).
-    expect(read('packages/harness/src/tools/codex-import.ts')).toContain('const CODEX_IMPORT_MAX = 20;');
+    // The agent's tool keeps its cap (codex-batch.ts, which codex-import.ts reads), and the writer's batch command is the app's alone (codex.md §7.1).
+    expect(read('packages/harness/src/tools/codex-batch.ts')).toContain('export const CODEX_ENTRIES_MAX = 20;');
+    expect(read('packages/harness/src/tools/codex-import.ts')).toContain('{ minItems: 1, maxItems: CODEX_ENTRIES_MAX }');
     expect(COMMAND_REGISTRY['codex.importBatch'].descriptor.agentRisk).toBe('never');
     expect(COMMAND_REGISTRY['codex.importBatch'].descriptor.undo).toBe('compensable');
     expect(codexImportCommands.CODEX_IMPORT_BATCH_MAX).toBe(5000);
@@ -945,7 +949,7 @@ describe('the captions import (#287)', () => {
     const source = read('apps/desktop/src/import-preview/odt-source.ts');
     expect(source).toContain("tracked: 'odt-tracked'");
     const reader = read('packages/import-odt/src/reader.ts');
-    expect(reader).toContain("tracked: options.tracked ?? 'accept'");
+    expect(read('packages/import-odt/src/state.ts')).toContain("tracked: options.tracked ?? 'accept'");
     expect(reader).toContain("root.local !== 'document'");
     expect(read('docs/architecture/import-odt.md')).toContain('## 4. Tracked changes');
     expect(changelog).toContain('**Import OpenDocument.**');

@@ -26,10 +26,7 @@ import type { ProjectState } from '@caotang/store';
 
 import type { TranscriptionGenerationInput, TranscriptionRouteInfo } from '../../src/agent/loop.js';
 import {
-  createAgentSession,
-  createContextPort,
   refusal,
-  type AgentEvent,
   type AgentSession,
   type Decision,
   type Harness,
@@ -43,6 +40,7 @@ import {
 } from '../../src/index.js';
 import { makeHarness, makeState, snapshotOf } from '../fixtures.js';
 import { answer, steps, transcript } from './scripts.js';
+import { sessionFixture } from './session.js';
 
 const INTENT = 'Transcribe the three handwritten pages.';
 
@@ -107,6 +105,11 @@ function generationRunner(log: RunnerLog, failure?: CommandError) {
   };
 }
 
+interface Routes {
+  readonly primaryId: string;
+  readonly secondId: string;
+}
+
 interface Rig {
   readonly state: ProjectState;
   readonly harness: Harness;
@@ -132,8 +135,7 @@ let turnSeq = 0;
  * pinned and the second read names the second profile explicitly.
  */
 async function transcribeTurn(args: {
-  readonly params: (routes: { primaryId: string; secondId: string }) => Record<string, unknown>;
-  readonly decision: Decision;
+  readonly params: (routes: Routes) => Record<string, unknown>;
   /** The host's vision answer for the primary route. Default true. */
   readonly vision?: boolean;
   /** The review gate's answer. Default: approve every page, editing the first one's text, into a new document. */
@@ -205,14 +207,9 @@ async function transcribeTurn(args: {
   });
   const gateway: Gateway = { ...built, ...(plan === undefined ? {} : { resolveRoleRoute: routeFor }) };
 
-  const pending: PendingCard[] = [];
-  const events: AgentEvent[] = [];
   let atDecision = { runnerCalls: -1, modelRequests: -1 };
   turnSeq += 1;
-  const session = createAgentSession({
-    harness,
-    gateway,
-    context: createContextPort({ state }),
+  const session = {
     profileId: plan?.id ?? primaryId,
     model: plan === undefined ? 'mock/primary' : 'mock/plan',
     // The app runs the panel's turns under the chat role; the routed case is the one that needs it said.
@@ -228,17 +225,16 @@ async function transcribeTurn(args: {
             vision: profileId === secondId ? args.secondRouteVision === true : true,
           }),
         }),
-    decide: async (card) => {
-      pending.push(card);
-      atDecision = { runnerCalls: runner.inputs.length, modelRequests: mock.calls.length };
-      return args.decision;
-    },
-    emit: (event) => events.push(event),
     sessionId: `picture-transcribe-${turnSeq}`,
-  });
+  };
+  const decide = (): Decision => {
+    atDecision = { runnerCalls: runner.inputs.length, modelRequests: mock.calls.length };
+    return { action: 'approve' };
+  };
+  const rig = await sessionFixture({ harness, gateway, decide, session });
   const before = snapshotOf(state);
-  const report = await session.submit(INTENT);
-  return { state, harness, session, report, pending, runner, reviews, mock, primaryId, secondId, gateway, seen, atDecision, before };
+  const report = await rig.session.submit(INTENT);
+  return { state, harness, session: rig.session, report, pending: rig.asked, runner, reviews, mock, primaryId, secondId, gateway, seen, atDecision, before };
 }
 
 /** The card's preview, as the shape `previewFor` builds for a staged transcription plan. */
@@ -266,11 +262,18 @@ const transcribeCommandsOf = (harness: Harness) => harness.log.entries().filter(
 const undoGroupsOf = (harness: Harness) =>
   harness.undo.groups().filter((group) => group.entries.some((entry) => entry.name === 'asset.transcribe'));
 
+/** Nothing dispatched, logged or grouped, and the project as it was. */
+function expectNothingWritten(rig: Rig): void {
+  expect(transcribeCommandsOf(rig.harness)).toHaveLength(0);
+  expect(rig.harness.log.length).toBe(0);
+  expect(rig.harness.undo.groups()).toHaveLength(0);
+  expect(snapshotOf(rig.state)).toBe(rig.before);
+}
+
 describe('pictures.transcribe in the agent loop', () => {
   it('shows pages, batches, both routes and their cost on the card before any generation call, then publishes one asset.transcribe in one undo group after approval', async () => {
     const rig = await transcribeTurn({
       params: ({ secondId }) => ({ assetIds: [...IDS], secondRead: { profileId: secondId, model: 'mock/second' } }),
-      decision: { action: 'approve' },
     });
     const { report, pending, runner, reviews, mock, harness, state, atDecision, primaryId, secondId } = rig;
 
@@ -374,7 +377,6 @@ describe('pictures.transcribe in the agent loop', () => {
     // `read` step, which nobody routed — goes to the chat role's own. The card is the writer's consent, so it must name the latter.
     const rig = await transcribeTurn({
       params: () => ({ assetIds: [...IDS] }),
-      decision: { action: 'approve' },
       planRoute: true,
     });
     const preview = rig.pending[0]?.card?.steps[0]?.preview as unknown as PreviewShape;
@@ -389,105 +391,56 @@ describe('pictures.transcribe in the agent loop', () => {
     expect(reached.some((id) => id !== rig.primaryId)).toBe(true);
   });
 
-  it('refuses a second read on the same route as the primary before any generation call or write', async () => {
-    const rig = await transcribeTurn({
-      params: ({ primaryId }) => ({ assetIds: [...IDS], secondRead: { profileId: primaryId, model: 'mock/primary' } }),
-      decision: { action: 'approve' },
-    });
+  it.each([
+    {
+      name: 'a second read on the same route as the primary',
+      params: ({ primaryId }: Routes) => ({ assetIds: [...IDS], secondRead: { profileId: primaryId, model: 'mock/primary' } }),
+      told: 'the second read names the same route as the first',
+    },
+    {
+      name: 'a second read on a route without vision',
+      params: ({ secondId }: Routes) => ({ assetIds: [...IDS], secondRead: { profileId: secondId, model: 'mock/second' } }),
+      secondRouteVision: false,
+      told: 'does not accept pictures',
+    },
+    { name: 'at the plan when the primary route has no vision', params: () => ({ assetIds: [...IDS] }), vision: false, told: 'does not accept images' },
+  ])('refuses $name before any card, generation call or write', async ({ params, vision, secondRouteVision, told }) => {
+    const rig = await transcribeTurn({ params, ...(vision === undefined ? {} : { vision }), ...(secondRouteVision === undefined ? {} : { secondRouteVision }) });
     // No card was shown: the staged plan refused the step, so the refusal went back to the planner instead.
     expect(rig.pending).toHaveLength(0);
     expect(rig.runner.inputs).toHaveLength(0);
     expect(rig.reviews).toHaveLength(0);
     expect(rig.report.status).toBe('replied');
     expect(rig.report.modelCalls).toBe(2);
-    expect(transcribeCommandsOf(rig.harness)).toHaveLength(0);
-    expect(rig.harness.undo.groups()).toHaveLength(0);
-    expect(snapshotOf(rig.state)).toBe(rig.before);
+    expectNothingWritten(rig);
     const followUp = rig.seen[1];
     expect(followUp).toBeDefined();
-    expect(userTextOf(followUp as ChatRequest)).toContain('the second read names the same route as the first');
+    expect(userTextOf(followUp as ChatRequest)).toContain(told);
   });
 
-  it('refuses a second read on a route without vision before any generation call or write', async () => {
-    const rig = await transcribeTurn({
-      params: ({ secondId }) => ({ assetIds: [...IDS], secondRead: { profileId: secondId, model: 'mock/second' } }),
-      decision: { action: 'approve' },
-      secondRouteVision: false,
-    });
-    expect(rig.pending).toHaveLength(0);
-    expect(rig.runner.inputs).toHaveLength(0);
-    expect(rig.reviews).toHaveLength(0);
-    expect(rig.report.status).toBe('replied');
-    expect(rig.report.modelCalls).toBe(2);
-    expect(transcribeCommandsOf(rig.harness)).toHaveLength(0);
-    expect(rig.harness.undo.groups()).toHaveLength(0);
-    expect(snapshotOf(rig.state)).toBe(rig.before);
-    const followUp = rig.seen[1];
-    expect(followUp).toBeDefined();
-    expect(userTextOf(followUp as ChatRequest)).toContain('does not accept pictures');
-  });
-
-  it('refuses at the plan when the primary route has no vision, before any card, generation or write', async () => {
-    const rig = await transcribeTurn({
-      params: () => ({ assetIds: [...IDS] }),
-      decision: { action: 'approve' },
-      vision: false,
-    });
-    expect(rig.pending).toHaveLength(0);
-    expect(rig.runner.inputs).toHaveLength(0);
-    expect(rig.reviews).toHaveLength(0);
-    expect(rig.report.status).toBe('replied');
-    expect(rig.report.modelCalls).toBe(2);
-    expect(transcribeCommandsOf(rig.harness)).toHaveLength(0);
-    expect(rig.harness.undo.groups()).toHaveLength(0);
-    expect(snapshotOf(rig.state)).toBe(rig.before);
-    const followUp = rig.seen[1];
-    expect(followUp).toBeDefined();
-    expect(userTextOf(followUp as ChatRequest)).toContain('does not accept images');
-  });
-
-  it('writes nothing when the writer cancels the review after generation', async () => {
-    const rig = await transcribeTurn({
-      params: ({ secondId }) => ({ assetIds: [...IDS], secondRead: { profileId: secondId, model: 'mock/second' } }),
-      decision: { action: 'approve' },
-      review: null,
-    });
+  it.each([
     // The card was shown and approved, and both reads ran, but the review answered cancel.
+    { name: 'when the writer cancels the review after generation', review: null, reviews: 1, modelCalls: 3, code: 'permission-denied' },
+    {
+      name: 'when generation fails, and never opens the review',
+      failure: refusal('internal', 'the vision provider returned no reply', { correctiveHint: 'try the transcription again', target: 'pictures.transcribe' }),
+      reviews: 0,
+      modelCalls: 1,
+      code: 'internal',
+    },
+  ])('writes nothing $name', async ({ review, failure, reviews, modelCalls, code }) => {
+    const rig = await transcribeTurn({
+      params: ({ secondId }) => ({ assetIds: [...IDS], secondRead: { profileId: secondId, model: 'mock/second' } }),
+      ...(review === undefined ? {} : { review }),
+      ...(failure === undefined ? {} : { failure }),
+    });
     expect(rig.pending).toHaveLength(1);
     expect(rig.atDecision).toEqual({ runnerCalls: 0, modelRequests: 1 });
     expect(rig.runner.inputs).toHaveLength(1);
-    expect(rig.reviews).toHaveLength(1);
-    expect(rig.report.modelCalls).toBe(3);
-    const step = rig.report.steps.find((entry) => entry.tool === 'pictures.transcribe');
-    expect(step?.status).toBe('failed');
-    const trace = rig.report.trace.find((row) => row.tool === 'pictures.transcribe');
-    expect(trace?.outcome).toBe('refused');
-    expect(trace?.code).toBe('permission-denied');
-    // Nothing was dispatched, logged or grouped.
-    expect(transcribeCommandsOf(rig.harness)).toHaveLength(0);
-    expect(rig.harness.log.length).toBe(0);
-    expect(rig.harness.undo.groups()).toHaveLength(0);
-    expect(snapshotOf(rig.state)).toBe(rig.before);
-  });
-
-  it('writes nothing when generation fails, and never opens the review', async () => {
-    const rig = await transcribeTurn({
-      params: ({ secondId }) => ({ assetIds: [...IDS], secondRead: { profileId: secondId, model: 'mock/second' } }),
-      decision: { action: 'approve' },
-      failure: refusal('internal', 'the vision provider returned no reply', { correctiveHint: 'try the transcription again', target: 'pictures.transcribe' }),
-    });
-    expect(rig.pending).toHaveLength(1);
-    expect(rig.runner.inputs).toHaveLength(1);
-    expect(rig.reviews).toHaveLength(0);
-    expect(rig.report.modelCalls).toBe(1);
-    const step = rig.report.steps.find((entry) => entry.tool === 'pictures.transcribe');
-    expect(step?.status).toBe('failed');
-    const trace = rig.report.trace.find((row) => row.tool === 'pictures.transcribe');
-    expect(trace?.outcome).toBe('refused');
-    expect(trace?.code).toBe('internal');
-    expect(transcribeCommandsOf(rig.harness)).toHaveLength(0);
-    expect(rig.harness.log.length).toBe(0);
-    expect(rig.harness.undo.groups()).toHaveLength(0);
-    expect(snapshotOf(rig.state)).toBe(rig.before);
+    expect(rig.reviews).toHaveLength(reviews);
+    expect(rig.report.modelCalls).toBe(modelCalls);
+    expect(rig.report.steps.find((entry) => entry.tool === 'pictures.transcribe')?.status).toBe('failed');
+    expect(rig.report.trace.find((row) => row.tool === 'pictures.transcribe')).toMatchObject({ outcome: 'refused', code });
+    expectNothingWritten(rig);
   });
 });

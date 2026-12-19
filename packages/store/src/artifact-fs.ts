@@ -61,11 +61,6 @@ export function joinPath(dir: string, name: string): string {
   return `${dir.slice(0, end)}/${name}`;
 }
 
-export function dirName(path: string): string {
-  const idx = path.lastIndexOf('/');
-  return idx < 0 ? '' : path.slice(0, idx);
-}
-
 /** Reject absolute paths and `..` escapes — a project root is the whole world. */
 export function assertContained(path: string): void {
   if (path === '') return;
@@ -133,51 +128,34 @@ export class MemoryArtifactFs implements ArtifactFs {
     return typeof contents === 'string' ? new TextEncoder().encode(contents) : contents.slice();
   }
 
-  async writeAtomic(path: string, contents: string): Promise<void> {
+  /** Temp name, then unlink-and-link over the target, as a rename does on a real file system. */
+  private replace(path: string, contents: () => string | Uint8Array): void {
     assertContained(path);
     this.tempCounter += 1;
     const temp = `${path}.tmp-${this.tempCounter}`;
-    this.files.set(temp, contents);
+    this.files.set(temp, contents());
     // A rename over an existing path is replace-by-unlink-then-link on every
     // real filesystem we care about; do the same here so the semantics match.
     this.files.delete(path);
-    this.files.set(path, contents);
+    this.files.set(path, contents());
     this.files.delete(temp);
+  }
+
+  async writeAtomic(path: string, contents: string): Promise<void> {
+    this.replace(path, () => contents);
   }
 
   async writeBytesAtomic(path: string, bytes: Uint8Array): Promise<void> {
-    assertContained(path);
-    this.tempCounter += 1;
-    const temp = `${path}.tmp-${this.tempCounter}`;
-    this.files.set(temp, bytes.slice());
-    this.files.delete(path);
-    this.files.set(path, bytes.slice());
-    this.files.delete(temp);
+    this.replace(path, () => bytes.slice());
   }
 
   async listFiles(dir: string): Promise<string[]> {
-    assertContained(dir);
-    const prefix = dir === '' ? '' : `${dir}/`;
-    const names = new Set<string>();
-    for (const path of this.files.keys()) {
-      if (!path.startsWith(prefix)) continue;
-      const rest = path.slice(prefix.length);
-      if (rest === '' || rest.includes('/')) continue;
-      names.add(rest);
-    }
-    return [...names].sort();
+    return childNames(dir, this.files.keys());
   }
 
   async listDirs(dir: string): Promise<string[]> {
-    assertContained(dir);
     const prefix = dir === '' ? '' : `${dir}/`;
-    const names = new Set<string>();
-    for (const path of this.dirs) {
-      if (path === '' || !path.startsWith(prefix)) continue;
-      const rest = path.slice(prefix.length);
-      if (rest === '' || rest.includes('/')) continue;
-      names.add(rest);
-    }
+    const names = new Set(childNames(dir, this.dirs));
     // A file written without `ensureDir` still has a directory, as it does on a real file system.
     for (const path of this.files.keys()) {
       if (!path.startsWith(prefix)) continue;
@@ -218,9 +196,17 @@ export class MemoryArtifactFs implements ArtifactFs {
     assertContained(path);
     this.files.set(path, contents);
   }
+}
 
-  /** Test seam: plant a corrupt or truncated file to drive a recovery path. */
-  putFileRaw(path: string, contents: string): void {
-    this.putFile(path, contents);
+/** The sorted basenames directly inside `dir` among `paths`. */
+function childNames(dir: string, paths: Iterable<string>): string[] {
+  assertContained(dir);
+  const prefix = dir === '' ? '' : `${dir}/`;
+  const names = new Set<string>();
+  for (const path of paths) {
+    if (!path.startsWith(prefix)) continue;
+    const rest = path.slice(prefix.length);
+    if (rest !== '' && !rest.includes('/')) names.add(rest);
   }
+  return [...names].sort();
 }

@@ -3,13 +3,13 @@
  * in a picture's XMP so a test can see whether an export kept it, and a `FigureHost` over a map of files. Not a test file.
  */
 
-import { crc32 } from 'node:zlib';
 import type { PictureBytes, PictureProfile, ProcessPicture } from '@caotang/pictures';
 import { encode as encodeJpeg } from 'jpeg-js';
 
 import type { FigureHost, FigureRecord } from '../src/figures.js';
 import { encodePng } from '../src/png-encode.js';
 import type { ImageRef } from '../src/prose.js';
+import { ascii, concat, pngChunk } from './byte-fixtures.js';
 
 export const ID_A = 'a_8K3QZ2M7RD';
 export const ID_B = 'a_9K3QZ2M7RD';
@@ -34,28 +34,6 @@ export function solidJpeg(width: number, height: number, rgb: readonly [number, 
   const data = new Uint8Array(width * height * 4);
   for (let at = 0; at < data.length; at += 4) data.set([...rgb, 255], at);
   return new Uint8Array(encodeJpeg({ width, height, data }, 90).data);
-}
-
-const ascii = (text: string): Uint8Array => new TextEncoder().encode(text);
-
-function concat(...parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-}
-
-function pngChunk(type: string, data: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + data.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, data.length);
-  for (let i = 0; i < 4; i += 1) out[4 + i] = type.charCodeAt(i);
-  out.set(data, 8);
-  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
-  return out;
 }
 
 /**

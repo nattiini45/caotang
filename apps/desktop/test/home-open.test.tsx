@@ -1,9 +1,6 @@
 // @vitest-environment jsdom
 
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { I18nProvider } from '@lingui/react';
-import { i18n } from '@lingui/core';
 import { createEmptyManifest, createProjectState, MemoryArtifactFs, type RuntimeStore } from '@caotang/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -17,6 +14,8 @@ import {
   answerFolderDiffers, completeEncodingReview, completeRecovery, createProject, importBundle, listProjects, openFolder, openProject,
   type FolderDiffers, type Opened, type OpenOutcome, type PendingEncoding, type PendingRecovery,
 } from '../src/app/lifecycle.js';
+import { deferred } from './support/async.js';
+import { findButton, setupView } from './support/dom.js';
 
 vi.mock('../src/app/lifecycle.js', () => ({
   answerFolderDiffers: vi.fn(), completeEncodingReview: vi.fn(), completeRecovery: vi.fn(), createProject: vi.fn(),
@@ -53,20 +52,15 @@ const services = {
   providers: { resolveForRole: () => undefined },
 } as unknown as AppServices;
 
-let root: Root;
 let host: HTMLDivElement;
 let onOpened: ReturnType<typeof vi.fn>;
 let onRunDemo: ReturnType<typeof vi.fn>;
 
-function render(demoOpening = false): void {
-  root.render(<I18nProvider i18n={i18n}><Home store={store} services={services} onOpened={onOpened} onRunDemo={onRunDemo} demoOpening={demoOpening} notices={[]} /></I18nProvider>);
+function render(demoOpening = false): Promise<void> {
+  return view.render(<Home store={store} services={services} onOpened={onOpened} onRunDemo={onRunDemo} demoOpening={demoOpening} notices={[]} />);
 }
 
-function button(text: string): HTMLButtonElement {
-  const found = [...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === text && (candidate.closest('dialog')?.open ?? true));
-  if (!found) throw new Error(`Missing button: ${text}`);
-  return found;
-}
+const button = (text: string): HTMLButtonElement => findButton(view.host, text, { trim: true, openDialogsOnly: true });
 
 function demoButton(): HTMLButtonElement {
   return host.querySelector<HTMLButtonElement>('[aria-label="Demo intents"] button')!;
@@ -85,52 +79,43 @@ function submit(): void {
   host.querySelector('form.new-project')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 }
 
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const view = setupView({ id: 'root', stubs: ['dialog'] });
+
 beforeEach(async () => {
   vi.resetAllMocks();
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value(this: HTMLDialogElement) { this.open = true; } });
-  Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value(this: HTMLDialogElement) { this.open = false; this.dispatchEvent(new Event('close')); } });
   vi.mocked(listProjects).mockResolvedValue([{ id: state.manifest.project.id, name: 'Harbour', documents: 1, words: 3 }]);
   vi.mocked(pickDirectory).mockResolvedValue(folder);
   vi.mocked(rememberedFolder).mockResolvedValue(folder);
   onOpened = vi.fn();
   onRunDemo = vi.fn();
-  host = document.createElement('div');
-  host.id = 'root';
-  document.body.append(host);
-  root = createRoot(host);
-  await act(async () => render());
-});
-
-afterEach(async () => {
-  await act(async () => root.unmount());
-  host.remove();
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
-  Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
-  vi.unstubAllGlobals();
+  host = view.host;
+  await render();
 });
 
 describe('Home open ownership', () => {
   it('keeps the header first on a phone before and during project opening', async () => {
-    await act(async () => root.unmount());
+    await view.render(null);
     vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-    root = createRoot(host);
-    await act(async () => render());
+    await render();
     const home = host.querySelector('.home')!;
     expect(home.firstElementChild?.classList.contains('home-head')).toBe(true);
     expect(home.children[1]?.getAttribute('aria-labelledby')).toBe('home-projects');
-    let finish!: () => void;
-    vi.mocked(openProject).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve(opened.session); }));
+    const opening = deferred<Awaited<ReturnType<typeof openProject>>>();
+    vi.mocked(openProject).mockReturnValueOnce(opening.promise);
     await act(async () => button('Open').click());
     expect(home.firstElementChild?.classList.contains('home-head')).toBe(true);
     expect(button('Open').getAttribute('aria-busy')).toBe('true');
-    await act(async () => finish());
+    await act(async () => opening.resolve(opened.session));
   });
 
   it('guards a same-tick form resubmit and competing open or demo before disabled UI renders', async () => {
-    let reject!: (error: Error) => void;
-    vi.mocked(createProject).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }));
+    const creating = deferred<Awaited<ReturnType<typeof createProject>>>();
+    vi.mocked(createProject).mockReturnValueOnce(creating.promise);
     await act(async () => {
       submit();
       submit();
@@ -144,7 +129,7 @@ describe('Home open ownership', () => {
     expect(onRunDemo).not.toHaveBeenCalled();
     expect(button('Create project').getAttribute('aria-busy')).toBe('true');
     expect(host.querySelectorAll('.is-opening')).toHaveLength(1);
-    await act(async () => reject(new Error('Disk unavailable')));
+    await act(async () => creating.reject(new Error('Disk unavailable')));
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Creating the project did not finish: Disk unavailable');
     vi.mocked(createProject).mockResolvedValueOnce(opened.session);
     await act(async () => submit());
@@ -153,7 +138,7 @@ describe('Home open ownership', () => {
   });
 
   it('disables all entry points during demo opening and guards programmatic submit and file change', async () => {
-    await act(async () => render(true));
+    await render(true);
     expect(phase()).toBe('idle');
     expect(host.querySelector('.home')?.getAttribute('data-demo-state')).toBe('opening');
     for (const text of ['Create project', 'Open', 'Reopen folder', 'Open a folder…', 'Import bundle (.caotang)']) expect(button(text).disabled, text).toBe(true);
@@ -173,8 +158,8 @@ describe('Home open ownership', () => {
   });
 
   it('guards a demo request synchronously until its promise settles, without a prop-render handshake', async () => {
-    let finish!: () => void;
-    onRunDemo.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    const demo = deferred();
+    onRunDemo.mockReturnValueOnce(demo.promise);
     await act(async () => {
       demoButton().click();
       submit();
@@ -190,7 +175,7 @@ describe('Home open ownership', () => {
     expect(host.querySelectorAll('.is-opening')).toHaveLength(1);
     expect(host.querySelector('[role="status"]')?.classList.contains('visually-hidden')).toBe(true);
     expect(host.querySelector('[role="status"]')?.getAttribute('aria-live')).toBe('polite');
-    await act(async () => finish());
+    await act(async () => demo.resolve());
     expect(host.querySelector('.home')?.getAttribute('data-demo-state')).toBe('idle');
     expect(host.querySelectorAll('[aria-busy="true"]')).toHaveLength(0);
     expect(button('Got it').disabled).toBe(false);
@@ -211,14 +196,14 @@ describe('Home open ownership', () => {
   });
 
   it('marks the pressed project control, preserves its label, and clears progress after failure', async () => {
-    let fail!: (error: Error) => void;
-    vi.mocked(openProject).mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
+    const opening = deferred<Awaited<ReturnType<typeof openProject>>>();
+    vi.mocked(openProject).mockReturnValueOnce(opening.promise);
     await act(async () => button('Open').click());
     expect(button('Open').getAttribute('aria-busy')).toBe('true');
     expect(button('Open').classList.contains('is-opening')).toBe(true);
     expect(host.querySelectorAll('.is-opening')).toHaveLength(1);
     expect(host.querySelector('[role="status"]')?.classList.contains('visually-hidden')).toBe(true);
-    await act(async () => fail(new Error('Project unavailable')));
+    await act(async () => opening.reject(new Error('Project unavailable')));
     expect(button('Open').hasAttribute('aria-busy')).toBe(false);
     expect(button('Open').classList.contains('is-opening')).toBe(false);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Project unavailable');
@@ -228,11 +213,11 @@ describe('Home open ownership', () => {
 describe('Home pending-open dialogs', () => {
   it('retains the visible busy sentence when a recovery has no inline Home control', async () => {
     await offer({ kind: 'recover', recovery });
-    let finish!: () => void;
-    vi.mocked(completeRecovery).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ kind: 'opened', opened }); }));
+    const recovering = deferred<Awaited<ReturnType<typeof completeRecovery>>>();
+    vi.mocked(completeRecovery).mockReturnValueOnce(recovering.promise);
     await act(async () => button('Open this copy').click());
     expect(host.querySelector('[role="status"]')?.classList.contains('visually-hidden')).toBe(false);
-    await act(async () => finish());
+    await act(async () => recovering.resolve({ kind: 'opened', opened }));
     expect(onOpened).toHaveBeenCalledExactlyOnceWith(opened);
   });
 

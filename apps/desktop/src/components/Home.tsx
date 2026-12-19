@@ -5,13 +5,12 @@
  */
 /* lingui-set comment="Interpolated values: action, documents, error, file, folder, name, project, title, words" */
 
-import { select, t } from '@lingui/core/macro';
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { Fragment, lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { isolate } from '@caotang/i18n';
 import type { RuntimeStore } from '@caotang/store';
 
-import { accessibleText } from '../i18n/accessible-text.js';
 import { AccountProjectsSection } from './AccountProjects.js';
 
 import { downloadBytes } from '../app/download.js';
@@ -51,69 +50,25 @@ import {
 } from '../app/lifecycle.js';
 import { openInTurn } from '../app/open-queue.js';
 import type { AppServices } from '../app/services.js';
-import { ChoiceDialog, ConfirmDialog, EmptyState, documentsLabel, useComposingEnter, wordsLabel } from './shared.js';
+import { ChoiceDialog, ConfirmDialog, useComposingEnter } from './shared.js';
 import { EncodingDialog } from './EncodingDialog.js';
 import { FirstRun } from './FirstRun.js';
 import { RecoveryDialog } from './RecoveryDialog.js';
 import { Settings, type SettingsSection } from './LazySettings.js';
+import { errorText, failedText, type HomeAction } from './home/action-texts.js';
+import { BringInSection } from './home/bring-in-section.js';
+import { LeaveSuggestion } from './home/leave-suggestion.js';
+import { homeNativeCommand } from './home/native-commands.js';
+import { NativeFolderControls } from './home/native-folder-controls.js';
+import { ProjectListSection } from './home/project-list.js';
+import { HomeStatusLines } from './home/status-lines.js';
 import { interfaceLocale } from '../i18n/locale.js';
 import type { HallChoice } from '../halls/chooser-model.js';
 import type { ProjectSession } from '../app/session.js';
 import './project-rename.css';
 import './home-opening.css';
 
-const NativeFolderControls = lazy(() => import('./NativeFolderControls.js'));
 const HallChooser = lazy(() => import('../halls/hall-chooser-lazy.js').then((module) => ({ default: module.HallChooser })));
-
-/** One lifecycle action, as a token: its busy line and its failure sentence are each one catalogue message. */
-type HomeAction =
-  | 'creating'
-  | 'openingProject'
-  | 'openingDemo'
-  | 'makingBundle'
-  | 'renamingProject'
-  | 'openingFolder'
-  | 'importingBundle'
-  | 'recovering'
-  | 'removing';
-
-/** What the writer reads while an action runs. */
-function busyText(action: HomeAction): string {
-  switch (action) {
-    case 'creating':
-      return t`Creating the project`;
-    case 'openingProject':
-    case 'openingDemo':
-      return t`Opening the project`;
-    case 'makingBundle':
-      return t`Making the bundle`;
-    case 'renamingProject':
-      return t`Renaming the project`;
-    case 'openingFolder':
-      return t`Opening the folder`;
-    case 'importingBundle':
-      return t`Importing the bundle`;
-    case 'recovering':
-      return t`Recovering the project`;
-    case 'removing':
-      return t`Removing the project`;
-  }
-}
-
-/** What the writer reads when an action fails: the action's own name is inside the sentence, not glued to it. */
-function failedText(action: Exclude<HomeAction, 'openingDemo'>, error: string): string {
-  return t`${select(action, {
-    creating: 'Creating the project',
-    openingProject: 'Opening the project',
-    makingBundle: 'Making the bundle',
-    renamingProject: 'Renaming the project',
-    openingFolder: 'Opening the folder',
-    importingBundle: 'Importing the bundle',
-    recovering: 'Recovering the project',
-    removing: 'Removing the project',
-    other: 'That action',
-  })} did not finish: ${{ error }}`;
-}
 
 export interface HomeProps {
   readonly store: RuntimeStore;
@@ -154,9 +109,8 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
     query.addEventListener('change', changed);
     return () => query.removeEventListener('change', changed);
   }, []);
-  // Both forms here submit on Enter (ui-modules §2.5): the mark from the keydown keeps a composing Enter from creating or renaming.
+  // The forms that submit on Enter (ui-modules §2.5) keep the mark from the keydown so a composing Enter does not create or rename: the new project form's here, the rename form's in home/project-list.tsx.
   const newProjectIme = useComposingEnter();
-  const renameIme = useComposingEnter();
   const [pendingOpen, sendOpen] = useReducer(homeOpenMachine.step, { kind: 'idle' });
   const differs = pendingOpen.kind === 'differs' ? pendingOpen.differs : null;
   // A project left with changes the writer has no copy of: suggested once, here, as a bundle (project-format §8). The suggestion is
@@ -165,7 +119,6 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
   useEffect(() => {
     takeLeaveSuggestion();
   }, []);
-  const importInput = useRef<HTMLInputElement>(null);
   const folderSupported = folderAccessSupported();
   const native = nativeFoldersAvailable();
   const [nativeFolders, setNativeFolders] = useState<readonly DirectoryHandleLike[]>([]);
@@ -416,32 +369,15 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
     }, (failure: unknown) => setError(failedText('openingFolder', errorText(failure))));
   };
 
-  /**
-   * What the native menu, a `caotang://` link or the operating system asked for while the projects list is showing (desktop.md
-   * §Native menus, §Deep links and folder handoff). The workspace answers the actions that need a project; this answers the
-   * ones that need none, and the two sentences an answer starts with.
-   */
+  /** The native command handler for this screen; the switch over the command kinds lives in home/native-commands.ts. */
   const nativeCommand = (command: NativeCommand): void => {
-    switch (command.kind) {
-      case 'new-project':
-        nameInput.current?.focus();
-        return;
-      case 'open-folder':
-        openFolderAction();
-        return;
-      case 'open-project':
-        openNativeById(command.folder.id);
-        return;
-      case 'settings':
-        // Settings is open here too, so the menu's item means something on this screen as well.
-        setSettings('providers');
-        return;
-      case 'refused':
-        setNotice(nativeRefusalSentence(command.reason));
-        return;
-      default:
-        return;
-    }
+    homeNativeCommand(command, {
+      focusName: () => nameInput.current?.focus(),
+      openFolder: openFolderAction,
+      openNativeById,
+      openSettings: setSettings,
+      notice: setNotice,
+    });
   };
   // One subscription for the life of the screen, and the commands that arrived before it: a link that launched the app is in that
   // queue. The handler is read through a ref, updated after each render, so the subscription does not have to be remade.
@@ -561,142 +497,35 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
       </section>
 
       {suggestion !== null ? (
-        <aside className="storage-banner" role="status" aria-label={t`Changes that are not in a bundle yet`} data-testid="leave-suggestion">
-          <p>{t`“${{ name: isolate(suggestion.name) }}” has changes that are not in a bundle yet. A bundle is the copy that does not depend on this browser.`}</p>
-          <div className="storage-banner-actions">
-            <button
-              type="button"
-              className="button"
-              disabled={blocked}
-              onClick={() => {
-                const target = suggestion;
-                setSuggestion(null);
-                exportOne(target.projectId, target.name);
-              }}
-            >
-              <Trans>Export a bundle</Trans>
-            </button>
-            <button type="button" className="button is-quiet" onClick={() => setSuggestion(null)}>
-              <Trans>Dismiss</Trans>
-            </button>
-          </div>
-        </aside>
+        <LeaveSuggestion
+          suggestion={suggestion}
+          blocked={blocked}
+          onExport={(projectId, name) => {
+            setSuggestion(null);
+            exportOne(projectId, name);
+          }}
+          onDismiss={() => setSuggestion(null)}
+        />
       ) : null}
     </Fragment>
   );
   const projectSection = (
-    <section key="projects" className="home-section" aria-labelledby="home-projects">
-      <h2 id="home-projects"><Trans>Projects in this browser</Trans></h2>
-      {projects === null ? (
-        <p className="muted"><Trans>Looking for your projects…</Trans></p>
-      ) : projects.length === 0 ? (
-        <EmptyState title={t`No projects here yet`}>
-          <Trans>Create one above, or bring in a bundle you exported before. Projects stay in this browser until you remove them.</Trans>
-        </EmptyState>
-      ) : (
-        <ul className="project-list">
-          {projects.map((project) =>
-            renaming !== null && renaming.id === project.id ? (
-              <li key={project.id} className="project-row is-renaming">
-                <form
-                  className="project-rename"
-                  aria-label={t`New name for ${{ name: accessibleText(project.name) }}`}
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (renameIme.takesSubmit()) return;
-                    renameProject(project.id, renaming.text);
-                  }}
-                  onKeyDown={(event) => {
-                    renameIme.noteKey(event);
-                    if (event.key === 'Escape') setRenaming(null);
-                  }}
-                >
-                  <label>
-                    <span><Trans>New name</Trans></span>
-                    <input
-                      type="text"
-                      value={renaming.text}
-                      maxLength={200}
-                      autoFocus
-                      onChange={(event) => setRenaming({ id: project.id, text: event.target.value })}
-                    />
-                  </label>
-                  <div className="project-actions">
-                    <button type="submit" className="button is-primary" disabled={blocked || renaming.text.trim() === ''}>
-                      <Trans>Save the name</Trans>
-                    </button>
-                    <button type="button" className="button is-quiet" onClick={() => setRenaming(null)}>
-                      <Trans>Cancel</Trans>
-                    </button>
-                  </div>
-                </form>
-              </li>
-            ) : (
-              <li key={project.id} className="project-row">
-                <div className="project-meta">
-                  <span className="project-name" id={native ? `native-copy-${project.id}` : undefined}>{project.name}</span>
-                  <span className="muted">
-                    {t`${{ documents: documentsLabel(project.documents) }} · ${{ words: wordsLabel(project.words) }}`}
-                  </span>
-                </div>
-                <div className="project-actions">
-                  <button type="button" className={`button is-primary k-tonal${opening('openingProject', project.id) ? ' is-opening' : ''}`} disabled={blocked} aria-busy={opening('openingProject', project.id) || undefined} onClick={() => open(project.id)}>
-                    <Trans context="project action">Open</Trans>
-                  </button>
-                  {folders.get(project.id) !== undefined ? (
-                    <button
-                      type="button"
-                      className={`button k-quiet${opening('openingFolder', project.id) ? ' is-opening' : ''}`}
-                      disabled={blocked}
-                      aria-busy={opening('openingFolder', project.id) || undefined}
-                      aria-label={t`Reopen folder of ${{ name: accessibleText(project.name) }}`}
-                      onClick={() => {
-                        const remembered = folders.get(project.id);
-                        if (remembered !== undefined) reopenFolder(project.id, remembered);
-                      }}
-                    >
-                      <Trans>Reopen folder</Trans>
-                    </button>
-                  ) : null}
-                  {native ? (
-                    <Suspense fallback={null}>
-                      <NativeFolderControls kind="copy" disabled={blocked} nameId={`native-copy-${project.id}`} copy={() => copyToFolder(project.id)} />
-                    </Suspense>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="button k-quiet"
-                    disabled={blocked}
-                    aria-label={t`Rename ${{ name: accessibleText(project.name) }}`}
-                    onClick={() => setRenaming({ id: project.id, text: project.name })}
-                  >
-                    <Trans>Rename</Trans>
-                  </button>
-                  <button
-                    type="button"
-                    className="button k-quiet"
-                    disabled={blocked}
-                    aria-label={t`Export ${{ name: accessibleText(project.name) }} as a bundle`}
-                    onClick={() => exportOne(project.id, project.name)}
-                  >
-                    <Trans>Export</Trans>
-                  </button>
-                  <button
-                    type="button"
-                    className="button is-quiet is-danger"
-                    disabled={blocked}
-                    aria-label={t`Remove ${{ name: accessibleText(project.name) }} from this browser`}
-                    onClick={() => askRemove(project)}
-                  >
-                    <Trans>Remove</Trans>
-                  </button>
-                </div>
-              </li>
-            ),
-          )}
-        </ul>
-      )}
-    </section>
+    <ProjectListSection
+      key="projects"
+      projects={projects}
+      renaming={renaming}
+      onChangeRenaming={setRenaming}
+      blocked={blocked}
+      native={native}
+      folders={folders}
+      opening={opening}
+      onOpen={open}
+      onReopenFolder={reopenFolder}
+      onCopyToFolder={copyToFolder}
+      onRename={renameProject}
+      onExport={exportOne}
+      onAskRemove={askRemove}
+    />
   );
 
   return (
@@ -719,67 +548,24 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
           <NativeFolderControls kind="recent" disabled={blocked} folders={nativeFolders} open={openRecent} forget={forgetRecent} />
         </Suspense>
       ) : null}
-      <section className="home-section" aria-labelledby="home-bring">
-        <h2 id="home-bring"><Trans>Bring a project in</Trans></h2>
-        <div className="bring-row">
-          <button
-            type="button"
-            className={`button${opening('importingBundle', 'import') ? ' is-opening' : ''}`}
-            disabled={blocked}
-            aria-busy={opening('importingBundle', 'import') || undefined}
-            onClick={() => {
-              if (inFlight.current || demoOpening) return;
-              importInput.current?.click();
-            }}
-          >
-            <Trans>Import bundle (.caotang)</Trans>
-          </button>
-          <input
-            ref={importInput}
-            type="file"
-            disabled={blocked}
-            accept=".caotang,.zip,application/zip"
-            className="visually-hidden"
-            aria-label={t`Bundle file`}
-            data-testid="bundle-input"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file) importFile(file);
-            }}
-          />
-          {native || folderSupported ? (
-            <button type="button" data-testid="open-folder-button" className={`button${opening('openingFolder', 'folder-picker') ? ' is-opening' : ''}`} disabled={blocked} aria-busy={opening('openingFolder', 'folder-picker') || undefined} onClick={openFolderAction}>
-              <Trans>Open a folder…</Trans>
-            </button>
-          ) : (
-            <p className="muted">
-              <Trans>Opening and saving a project folder needs a Chromium-based browser. Bundles work everywhere.</Trans>
-            </p>
-          )}
-        </div>
-      </section>
+      <BringInSection
+        blocked={blocked}
+        native={native}
+        folderSupported={folderSupported}
+        opening={opening}
+        importBlocked={() => inFlight.current || demoOpening}
+        onImportFile={importFile}
+        onOpenFolder={openFolderAction}
+      />
 
-      {busyAction ? (
-        <p className={openingAction ? 'visually-hidden' : 'status-line is-info'} role="status" aria-live="polite">
-          {busyText(busyAction)}…
-        </p>
-      ) : null}
-      {error ? (
-        <p className="status-line is-error" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {notice && !blocked ? (
-        <p className="status-line is-info" role="status">
-          {notice}
-        </p>
-      ) : null}
-      {notices.map((text) => (
-        <p key={text} className="status-line is-info" role="status">
-          {text}
-        </p>
-      ))}
+      <HomeStatusLines
+        busyAction={busyAction}
+        openingAction={openingAction}
+        error={error}
+        notice={notice}
+        blocked={blocked}
+        notices={notices}
+      />
 
       {settings !== null ? (
         <Settings services={services} session={null} store={store} initialSection={settings} onClose={() => setSettings(null)} />
@@ -854,6 +640,3 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
   );
 }
 
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}

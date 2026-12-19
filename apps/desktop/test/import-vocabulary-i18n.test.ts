@@ -2,15 +2,15 @@
 
 import { i18n } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { messages } from '../src/i18n/locales/de/messages.po';
+import { setupEnglish } from './support/i18n.js';
 
 const labelMessage = msg`“{value}” is not a label of this project:`;
 
 describe('the import vocabulary German sentence (#928)', () => {
-  afterEach(() => activateEnglish());
+  setupEnglish({ before: false, after: true });
 
   it('uses the feminine article for Beschriftung', () => {
     i18n.load('de', messages);

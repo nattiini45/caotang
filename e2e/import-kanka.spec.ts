@@ -4,58 +4,13 @@
  * `binder.importTree`. Cancel writes nothing.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
-
-/** A zip whose entries are stored, not compressed: enough to hand the app an export without a zip tool. */
-function storedZip(entries: Record<string, string | Buffer>): Buffer {
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc32 = (data: Buffer): number => {
-    let c = 0xffffffff;
-    for (const byte of data) c = (crcTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const locals: Buffer[] = [];
-  const centrals: Buffer[] = [];
-  let offset = 0;
-  for (const [name, text] of Object.entries(entries)) {
-    const data = typeof text === 'string' ? Buffer.from(text) : text;
-    const path = Buffer.from(name);
-    const crc = crc32(data);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(path.length, 26);
-    locals.push(local, path, data);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(data.length, 20);
-    central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(path.length, 28);
-    central.writeUInt32LE(offset, 42);
-    centrals.push(central, path);
-    offset += 30 + path.length + data.length;
-  }
-  const directory = Buffer.concat(centrals);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(Object.keys(entries).length, 8);
-  end.writeUInt16LE(Object.keys(entries).length, 10);
-  end.writeUInt32LE(directory.length, 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, directory, end]);
-}
+import { cancelThenChooseAgain, previewOf } from './import-flow.js';
+import { chooseFile, expectOneStepImport, expectRefused } from './import-support.js';
+import { bodyByTitle, createProject } from './support.js';
+import { expect, test } from './test.js';
+import { storedZip } from './zip-entries.js';
 
 const entity = (id: number, name: string, extra: Record<string, unknown>): string =>
   JSON.stringify({
@@ -65,7 +20,7 @@ const entity = (id: number, name: string, extra: Record<string, unknown>): strin
   });
 
 // Kanka's own export layout, with invented text.
-const CAMPAIGN: Record<string, string | Buffer> = {
+const CAMPAIGN: Record<string, string> = {
   'info.json': JSON.stringify({ kanka_version: '2.1.4', export_version: '2.1.4' }),
   'campaign.json': JSON.stringify({ id: 1, name: 'The Ninth House' }),
   'characters/elena_11.json': entity(11, 'Elena', {
@@ -81,16 +36,13 @@ const CAMPAIGN: Record<string, string | Buffer> = {
   'gallery/91.svg': '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
 };
 
-const choose = async (page: Page): Promise<void> => {
-  await page.locator('input[type="file"][aria-label="Kanka export"]').setInputFiles({ name: 'campaign.zip', mimeType: 'application/zip', buffer: storedZip(CAMPAIGN) });
-};
+const choose = (page: Page): Promise<void> => chooseFile(page, 'Kanka export', { name: 'campaign.zip', mimeType: 'application/zip', buffer: storedZip(CAMPAIGN) });
 
 test('a Kanka export offers its entities, and Import writes the entries and their pages as one step', async ({ page }) => {
   await createProject(page, 'Kanka Import');
   await choose(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “campaign.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'campaign.zip');
   const carried = dialog.getByRole('list', { name: 'What the campaign carried' });
   await expect(carried).toContainText('4 entities are offered as codex entries with their own Research pages');
   await expect(carried).toContainText('1 private entity is kept manual');
@@ -102,19 +54,8 @@ test('a Kanka export offers its entities, and Import writes the entries and thei
   await expect(codex).toContainText('Elena');
   await expect(codex).toContainText('Secret');
 
-  // Cancel writes nothing.
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
-
-  await choose(page);
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Import 4 entries' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
+  await cancelThenChooseAgain(page, dialog, () => choose(page));
+  const tree = await expectOneStepImport(page, dialog, { button: 'Import 4 entries' });
   // Everything is Research: a campaign export is worldbuilding, not a draft.
   expect(tree.filter((node) => node.parentId === 'manuscript').map((node) => node.title)).toEqual([]);
   const research = tree.filter((node) => node.parentId === 'research').map((node) => node.title);
@@ -122,16 +63,14 @@ test('a Kanka export offers its entities, and Import writes the entries and thei
   expect(research).toContain('Elena');
   expect(research).toContain('Secret');
 
-  const elena = tree.find((node) => node.title === 'Elena');
-  const body = await bodyOf(page, elena?.id ?? '');
+  const body = await bodyByTitle(page, 'Elena');
   expect(body).toContain('Elena maps the harbour with Mara.');
   expect(body).toContain('- Age: 34');
   expect(body).toContain('- Mara — sister (attitude 3, two-way)');
   expect(body).toContain('- Born: year 1204, month 3, day 2');
   expect(body).not.toContain('alert');
 
-  const history = tree.find((node) => node.title === 'World history');
-  expect(await bodyOf(page, history?.id ?? '')).toContain('- Year 1204 — The Flood');
+  expect(await bodyByTitle(page, 'World history')).toContain('- Year 1204 — The Flood');
 
   // The entries are in the codex, written by the same step.
   await page.getByRole('tab', { name: 'Codex' }).click();
@@ -142,11 +81,6 @@ test('a Kanka export offers its entities, and Import writes the entries and thei
 
 test('an export from an older Kanka is refused with a plain message', async ({ page }) => {
   await createProject(page, 'Kanka Old Export');
-  await page.locator('input[type="file"][aria-label="Kanka export"]').setInputFiles({
-    name: 'old.zip',
-    mimeType: 'application/zip',
-    buffer: storedZip({ ...CAMPAIGN, 'info.json': JSON.stringify({ kanka_version: '1.0.34' }) }),
-  });
-  await expect(page.getByText('This export was made by Kanka 1.0.34.')).toBeVisible();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
+  const old = storedZip({ ...CAMPAIGN, 'info.json': JSON.stringify({ kanka_version: '1.0.34' }) });
+  await expectRefused(page, 'Kanka export', { name: 'old.zip', mimeType: 'application/zip', buffer: old }, 'This export was made by Kanka 1.0.34.');
 });

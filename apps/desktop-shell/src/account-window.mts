@@ -1,14 +1,15 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, shell, type IpcMainInvokeEvent } from 'electron';
 import { accountOrigin, accountProjects, createAccountPort } from './account-port.mjs';
 import type { AccountProjects } from './account-contract.cjs';
-import { fromStudioFrame } from './ipc-guard.mjs';
+import { fromStudioFrame, handleGuarded } from './ipc-guard.mjs';
 import { openAccountVault } from './vault.mjs';
+import { sandboxedWindow } from './window-options.mjs';
 
 export const ACCOUNT_ORIGIN = 'app://account';
-export const ACCOUNT_ENTRY = `${ACCOUNT_ORIGIN}/account/index.html`;
-export const ACCOUNT_STUDIO = `${ACCOUNT_ORIGIN}/account/studio.html`;
+const ACCOUNT_ENTRY = `${ACCOUNT_ORIGIN}/account/index.html`;
+const ACCOUNT_STUDIO = `${ACCOUNT_ORIGIN}/account/studio.html`;
 declare const __CAOTANG_ACCOUNT_ORIGIN__: string;
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -32,9 +33,9 @@ export async function registerAccountWindow(isQuitting: () => boolean, mainOpen:
   const vault = await openAccountVault(profile);
   const port = createAccountPort({ vault, openBrowser: (url) => shell.openExternal(url) });
   const configured = accountOrigin(__CAOTANG_ACCOUNT_ORIGIN__);
-  const allowed = (event: Electron.IpcMainInvokeEvent) => window?.webContents === event.sender && fromStudioFrame(event, ACCOUNT_ENTRY);
-  const handler = (name: string, run: (value: unknown) => unknown) => {
-    ipcMain.handle(`account:${name}`, (event, value: unknown) => allowed(event) ? run(value) : undefined);
+  const allowed = (event: IpcMainInvokeEvent): boolean => window?.webContents === event.sender && fromStudioFrame(event, ACCOUNT_ENTRY);
+  const handler = (name: string, run: (...args: unknown[]) => unknown, refused?: unknown): void => {
+    handleGuarded(`account:${name}`, allowed, refused, (_event, ...args) => run(...args));
   };
   const publish = (next: AccountProjects) => {
     listed = next;
@@ -46,7 +47,7 @@ export async function registerAccountWindow(isQuitting: () => boolean, mainOpen:
   handler('check', port.check);
   handler('cancel', port.cancel);
   handler('sign-out', port.signOut);
-  ipcMain.handle('account:remember-key', (event, account: unknown, key: unknown) => allowed(event) ? port.rememberKey(account, key) : false);
+  handler('remember-key', port.rememberKey, false);
   handler('remembered-key', port.rememberedKey);
   handler('forget-key', port.forgetKey);
   handler('keychain', port.keychain);
@@ -70,11 +71,7 @@ export async function registerAccountWindow(isQuitting: () => boolean, mainOpen:
   const create = (show: boolean): BrowserWindow => {
     const next = new BrowserWindow({
       title: 'Caotang', width: 1200, height: 830, minWidth: 380, minHeight: 440, show,
-      webPreferences: {
-        preload: join(import.meta.dirname, 'account-preload.cjs'),
-        sandbox: true, contextIsolation: true, nodeIntegration: false,
-        webSecurity: true, webviewTag: false, backgroundThrottling: false,
-      },
+      webPreferences: sandboxedWindow(join(import.meta.dirname, 'account-preload.cjs')),
     });
     window = next;
     ready = false;

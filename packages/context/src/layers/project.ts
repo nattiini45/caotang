@@ -33,7 +33,7 @@ export interface ProjectLayer {
 }
 
 /** The heading of the trailing part that carries L1's volatile lines (§2). */
-export const STATUS_HEADING = '# Status';
+const STATUS_HEADING = '# Status';
 
 function wordsOf(state: ProjectState, node: TreeNode): number {
   return state.manifest.derived.wordCounts[node.id] ?? countBody(getBody(state, node.id)).words;

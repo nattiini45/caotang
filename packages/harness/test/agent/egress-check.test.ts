@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { addDocument } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 
 import { QUOTE_MIN_WORDS, quotedProjectText, wordsOfText } from '../../src/index.js';
 import { CHAPTER_ONE, OPENED, makeState } from '../fixtures.js';
@@ -35,20 +36,7 @@ describe('quotedProjectText', () => {
 
   it('finds a codex description, and a quote inside a list of arguments', () => {
     const state = makeState();
-    state.manifest.codex?.push({
-      id: 'c_QUOTE00001',
-      name: 'Hanne',
-      aliases: [],
-      type: 'character',
-      description: TWELVE,
-      includePolicy: 'detected',
-      caseSensitive: false,
-      exclude: [],
-      attachments: [],
-      keywords: [],
-      origin: 'manual',
-      sources: [],
-    });
+    state.manifest.codex?.push(codexEntry({ id: 'c_QUOTE00001', name: 'Hanne', description: TWELVE }));
     expect(quotedProjectText({ items: ['short', TWELVE] }, state)).toEqual([{ nodeId: 'c_QUOTE00001', title: 'Hanne', words: 12, argPath: 'args.items[1]' }]);
   });
 

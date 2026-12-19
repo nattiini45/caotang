@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
-
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
 import { parseTrace } from '../packages/harness/src/agent/trace.js';
 import { showBinder, switchToModern } from './modern-walk.js';
+import { downloadOf, openSample, type Downloaded } from './support.js';
 
 /**
  * The Trace tab (agent-harness §5.2) on the demo provider, so no key is needed: a turn appears as a timeline, a model call opens to what
@@ -13,21 +12,27 @@ import { showBinder, switchToModern } from './modern-walk.js';
  * and with the setting off nothing is recorded. The sample project is opened by the first-run card's read-only demo.
  */
 
-async function openSample(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await expect(page.locator('.agent-report-text').first()).toBeVisible();
-}
-
 async function openTrace(page: Page): Promise<void> {
   await page.getByRole('tab', { name: 'Trace' }).click();
   await expect(page.getByTestId('trace-panel')).toBeVisible();
 }
 
-test('a demo turn is a timeline in the Trace tab, and a model call opens to its messages and its reply', async ({ page }) => {
-  await openSample(page);
+/** The sample, its demo turn answered, with the Trace tab shown. */
+async function sampleTrace(page: Page): Promise<void> {
+  await openSample(page, { report: true });
   await openTrace(page);
+}
+
+/** Opens Export trace, lets `choose` set its options, and downloads the export. */
+async function exportTrace(page: Page, choose: (dialog: Locator) => Promise<void>): Promise<Downloaded> {
+  await page.getByRole('button', { name: 'Export trace…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export trace' });
+  await choose(dialog);
+  return downloadOf(page, () => dialog.getByRole('button', { name: 'Export', exact: true }).click());
+}
+
+test('a demo turn is a timeline in the Trace tab, and a model call opens to its messages and its reply', async ({ page }) => {
+  await sampleTrace(page);
 
   const turns = page.getByTestId('trace-turn');
   await expect(turns).toHaveCount(1);
@@ -55,8 +60,7 @@ test('a demo turn is a timeline in the Trace tab, and a model call opens to its 
 });
 
 test('the tab is operable from the keyboard: a turn opens with Enter, a call with Space', async ({ page }) => {
-  await openSample(page);
-  await openTrace(page);
+  await sampleTrace(page);
   const head = page.getByTestId('trace-turn').first().getByRole('button', { expanded: true });
   await head.focus();
   await page.keyboard.press('Enter');
@@ -69,18 +73,15 @@ test('the tab is operable from the keyboard: a turn opens with Enter, a call wit
 });
 
 test('Export trace downloads JSONL that parseTrace reads, and the file carries the prompts that were sent', async ({ page }) => {
-  await openSample(page);
-  await openTrace(page);
+  await sampleTrace(page);
 
-  await page.getByRole('button', { name: 'Export trace…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export trace' });
-  await expect(dialog).toContainText('prompts and the manuscript text that were sent');
-  await expect(dialog).toContainText('best-effort');
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export', exact: true }).click()]);
-  expect(download.suggestedFilename()).toMatch(/-trace-.+\.turn-1\.jsonl$/);
+  const download = await exportTrace(page, async (dialog) => {
+    await expect(dialog).toContainText('prompts and the manuscript text that were sent');
+    await expect(dialog).toContainText('best-effort');
+  });
+  expect(download.name).toMatch(/-trace-.+\.turn-1\.jsonl$/);
 
-  const path = await download.path();
-  const text = readFileSync(path, 'utf8');
+  const text = download.text();
   const parsed = parseTrace(text);
   expect(parsed.ok).toBe(true);
   if (!parsed.ok) return;
@@ -94,17 +95,15 @@ test('Export trace downloads JSONL that parseTrace reads, and the file carries t
 });
 
 test('Leave out manuscript text exports the structure with every text replaced by its length', async ({ page }) => {
-  await openSample(page);
-  await openTrace(page);
+  await sampleTrace(page);
 
-  await page.getByRole('button', { name: 'Export trace…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export trace' });
-  await dialog.getByRole('checkbox', { name: 'Leave out manuscript text' }).check();
-  await dialog.getByRole('radio', { name: 'All turns in this tab' }).check();
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export', exact: true }).click()]);
-  expect(download.suggestedFilename()).toMatch(/-trace-all\.jsonl$/);
+  const download = await exportTrace(page, async (dialog) => {
+    await dialog.getByRole('checkbox', { name: 'Leave out manuscript text' }).check();
+    await dialog.getByRole('radio', { name: 'All turns in this tab' }).check();
+  });
+  expect(download.name).toMatch(/-trace-all\.jsonl$/);
 
-  const text = readFileSync(await download.path(), 'utf8');
+  const text = download.text();
   expect(parseTrace(text).ok).toBe(true);
   expect(text).not.toContain(DEMO_INTENTS.continuity);
   expect(text).not.toContain('Lighthouse');
@@ -113,13 +112,9 @@ test('Leave out manuscript text exports the structure with every text replaced b
 });
 
 test('an export without manuscript text keeps the named turn and tool-card transitions', async ({ page }) => {
-  await openSample(page);
-  await openTrace(page);
-  await page.getByRole('button', { name: 'Export trace…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export trace' });
-  await dialog.getByRole('checkbox', { name: 'Leave out manuscript text' }).check();
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export', exact: true }).click()]);
-  const parsed = parseTrace(readFileSync(await download.path(), 'utf8'));
+  await sampleTrace(page);
+  const download = await exportTrace(page, (dialog) => dialog.getByRole('checkbox', { name: 'Leave out manuscript text' }).check());
+  const parsed = parseTrace(download.text());
   expect(parsed.ok).toBe(true);
   if (!parsed.ok) throw new Error(parsed.error);
   const rows = parsed.value.filter((record) => record.kind === 'machine');
@@ -138,7 +133,7 @@ test('an export without manuscript text keeps the named turn and tool-card trans
 for (const shell of ['classic', 'modern'] as const) {
   test(`Clear trace in ${shell}: the named switch stops recording and Space turns it back on`, { tag: shell === 'modern' ? '@modern' : [] }, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await openSample(page);
+    await openSample(page, { report: true });
     if (shell === 'modern') {
       await switchToModern(page);
       await showBinder(page);
@@ -170,8 +165,7 @@ for (const shell of ['classic', 'modern'] as const) {
 }
 
 test('a reload loses the trace', async ({ page }) => {
-  await openSample(page);
-  await openTrace(page);
+  await sampleTrace(page);
   await expect(page.getByTestId('trace-turn')).toHaveCount(1);
   await page.reload();
   // The project is kept; the turn is not. Open the project again from the list.

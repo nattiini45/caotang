@@ -22,32 +22,26 @@ export interface TimelineMediaProps {
   readonly onOpen: (nodeId: string) => void;
 }
 
-function kindLabel(kind: MediaEntry['kind']): string {
-  switch (kind) {
-    case 'dialogue':
-      return t`Dialogue`;
-    case 'book':
-      return t`Comic book`;
-    case 'shots':
-      return t`Shots`;
-    case 'pages':
-      return t`Pages`;
-  }
-}
+const KIND_LABEL: Readonly<Record<MediaEntry['kind'], () => string>> = {
+  dialogue: () => t`Dialogue`,
+  book: () => t`Comic book`,
+  shots: () => t`Shots`,
+  pages: () => t`Pages`,
+};
+
+const GLYPH_WORD: readonly (readonly [glyph: string, word: () => string])[] = [
+  [DIALOGUE_GLYPH, () => t`dialogue`],
+  [COMIC_GLYPH, () => t`comic`],
+  [STORYBOARD_GLYPH, () => t`shots`],
+];
 
 /**
  * The words for the media glyphs on a chip. The glyph is `aria-hidden` and shape alone never carries a fact, so the chip's
  * accessible name says the same thing in words.
  */
 export function mediaNoteOf(glyphs: string | undefined): string {
-  if (glyphs === undefined || glyphs === '') return '';
-  const names: string[] = [];
-  if (glyphs.includes(DIALOGUE_GLYPH)) names.push(t`dialogue`);
-  if (glyphs.includes(COMIC_GLYPH)) names.push(t`comic`);
-  if (glyphs.includes(STORYBOARD_GLYPH)) names.push(t`shots`);
-  if (names.length === 0) return '';
-  const list = names.join(', ');
-  return t`has ${list}`;
+  const list = GLYPH_WORD.filter(([glyph]) => glyphs?.includes(glyph) === true).map(([, word]) => word()).join(', ');
+  return list === '' ? '' : t`has ${list}`;
 }
 
 function countOf(entry: MediaEntry): string {
@@ -58,7 +52,7 @@ function countOf(entry: MediaEntry): string {
 }
 
 function EntryRow({ entry, language, onOpen }: { entry: MediaEntry; language: string | undefined; onOpen: (nodeId: string) => void }): ReactNode {
-  const kind = kindLabel(entry.kind);
+  const kind = KIND_LABEL[entry.kind]();
   const count = countOf(entry);
   if (entry.open === undefined) {
     const ref = entry.ref;

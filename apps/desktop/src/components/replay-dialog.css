@@ -19,7 +19,6 @@
 
 .replay-dialog .confirm-body {
   max-block-size: calc(88dvh - 2px);
-  box-sizing: border-box;
 }
 
 .replay-dialog p {

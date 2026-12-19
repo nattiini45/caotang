@@ -23,43 +23,17 @@
  * carries the same lifetime, since a mix must run longest first. Without caching the body is what it always was.
  */
 
+import { tokensForChars } from '@caotang/codex';
+
 import type { SseEvent } from '../sse.js';
 import { assertValidMessage, base64Of, textOf } from '../parts.js';
-import type {
-  ChatMessage,
-  Usage,
-  FinishReason,
-  ModelInfo,
-  ReasoningBlock,
-  ToolCall,
-} from '../types.js';
-import { boundaryIndex, partsOf, tokensOf, type CacheSettings } from './cache.js';
+import type { ChatMessage, ModelInfo, ReasoningBlock, ToolCall, Usage } from '../types.js';
+import { boundaryIndex, partsOf, type CacheSettings } from './cache.js';
+import { errorMessage, eventRecord, finishReader, isAmount, ownValue, presetHeaders, recordOf, schemaHint, strictOf, terminalOf, withAuth } from './common.js';
 import { parseModels } from './models.js';
-import type {
-  BodyInput,
-  ProviderAdapter,
-  StreamParser,
-  StreamPiece,
-} from './types.js';
+import type { BodyInput, ProviderAdapter, StreamParser, StreamPiece } from './types.js';
 
-/** A token figure that is an amount: a number, finite and not below zero. Anything else is no usage. */
-const isAmount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
-
-function mapStopReason(raw: unknown): FinishReason | undefined {
-  if (typeof raw !== 'string') return undefined;
-  switch (raw) {
-    case 'end_turn':
-    case 'stop_sequence':
-    case 'pause_turn':
-      return 'stop';
-    case 'tool_use':
-      return 'tool_calls';
-    case 'max_tokens':
-      return 'length';
-    default:
-      return 'error';
-  }
-}
+const mapStopReason = finishReader({ end_turn: 'stop', stop_sequence: 'stop', pause_turn: 'stop', tool_use: 'tool_calls', max_tokens: 'length' });
 
 /** System messages are lifted out of the conversation into Anthropic's `system` field. */
 function splitSystem(messages: readonly ChatMessage[]): { system?: string; rest: ChatMessage[] } {
@@ -158,7 +132,7 @@ function userMark(rest: readonly ChatMessage[], cache: CacheSettings | undefined
     const at = message.role === 'user' && typeof message.content === 'string' ? boundaryIndex(parts) : -1;
     if (at >= 0) {
       chars += parts.slice(0, at + 1).reduce((sum, part) => sum + part.text.length, 0);
-      return tokensOf(chars) >= cache.minTokens ? { index, mark: { at, control: controlOf(cache) } } : undefined;
+      return tokensForChars(chars) >= cache.minTokens ? { index, mark: { at, control: controlOf(cache) } } : undefined;
     }
     chars += textOf(message.content).length;
   }
@@ -168,8 +142,7 @@ function userMark(rest: readonly ChatMessage[], cache: CacheSettings | undefined
 function wireMessages(req: BodyInput['req'], cache?: CacheSettings, before = 0): { system?: string; systemChars: number; messages: unknown[] } {
   const { system, rest } = splitSystem(req.messages);
   const messages: { role: string; content: unknown }[] = [];
-  const format = req.responseFormat;
-  const hint = format !== undefined && format !== 'text' ? `Respond with JSON matching: ${JSON.stringify(format.jsonSchemaHint)}` : undefined;
+  const hint = schemaHint(req);
   if (hint !== undefined) messages.push({ role: 'user', content: hint });
   const marked = userMark(rest, cache, before + (system?.length ?? 0) + (hint?.length ?? 0));
   for (const [index, m] of rest.entries()) {
@@ -221,127 +194,101 @@ interface BlockAcc {
 function anthropicStreamParser(): StreamParser {
   const blocks = new Map<number, BlockAcc>();
   // `input_tokens` counts only what follows the last breakpoint; the cache reads and writes are reported beside it, and all
-  // three together are what the call billed as input (issue #78, step 2).
+  // three together are what the call billed as input.
   let inputTokens = 0;
   let cacheRead: number | undefined;
   let cacheWrite: number | undefined;
   let completionTokens = 0;
-  const readInput = (usage: Record<string, unknown> | undefined): void => {
+  /** A usage report: the input counts and the output so far. The final delta's is cumulative, and a restated count replaces the first. */
+  const readUsage = (usage: Record<string, unknown> | undefined): void => {
     if (isAmount(usage?.input_tokens)) inputTokens = usage.input_tokens;
     if (isAmount(usage?.cache_read_input_tokens)) cacheRead = usage.cache_read_input_tokens;
     if (isAmount(usage?.cache_creation_input_tokens)) cacheWrite = usage.cache_creation_input_tokens;
+    if (isAmount(usage?.output_tokens)) completionTokens = usage.output_tokens;
   };
-  const usageNow = (): Usage => ({
-    promptTokens: inputTokens + (cacheRead ?? 0) + (cacheWrite ?? 0),
-    completionTokens,
-    ...(cacheRead === undefined ? {} : { cachedPromptTokens: cacheRead }),
-    ...(cacheWrite === undefined ? {} : { cacheWritePromptTokens: cacheWrite }),
-  });
+  const usagePiece = (): StreamPiece[] => {
+    const usage: Usage = {
+      promptTokens: inputTokens + (cacheRead ?? 0) + (cacheWrite ?? 0),
+      completionTokens,
+      ...(cacheRead === undefined ? {} : { cachedPromptTokens: cacheRead }),
+      ...(cacheWrite === undefined ? {} : { cacheWritePromptTokens: cacheWrite }),
+    };
+    return usage.promptTokens > 0 || completionTokens > 0 ? [{ usage }] : [];
+  };
 
-  const blockAt = (index: number): BlockAcc => {
+  const blockAt = (record: Record<string, unknown>): BlockAcc => {
+    const index = typeof record.index === 'number' ? record.index : 0;
     const acc = blocks.get(index) ?? { type: '', text: '', id: '', name: '', args: '', signature: '', raw: undefined };
     blocks.set(index, acc);
     return acc;
   };
 
-  const usagePiece = (): StreamPiece[] => {
-    const usage = usageNow();
-    return usage.promptTokens > 0 || completionTokens > 0 ? [{ usage }] : [];
+  /** What each `content_block_delta` type adds to its block, and the pieces it contributes. */
+  const deltas: Readonly<Record<string, (acc: BlockAcc, delta: Record<string, unknown>) => StreamPiece[]>> = {
+    text_delta: (acc, delta) => {
+      if (typeof delta.text !== 'string') return [];
+      acc.text += delta.text;
+      return [{ text: delta.text }];
+    },
+    thinking_delta: (acc, delta) => {
+      if (typeof delta.thinking !== 'string') return [];
+      acc.text += delta.thinking;
+      return [{ reasoning: delta.thinking }];
+    },
+    signature_delta: (acc, delta) => {
+      if (typeof delta.signature === 'string') acc.signature += delta.signature;
+      return [];
+    },
+    input_json_delta: (acc, delta) => {
+      if (typeof delta.partial_json === 'string') acc.args += delta.partial_json;
+      return [];
+    },
+  };
+
+  /** The pieces each named event contributes; one this table does not name (`ping`, `content_block_stop`) contributes none. */
+  const handlers: Readonly<Record<string, (record: Record<string, unknown>, data: string) => StreamPiece[]>> = {
+    message_start: (record) => {
+      readUsage(recordOf(recordOf(record.message)?.usage));
+      return [];
+    },
+    content_block_start: (record) => {
+      const block = record.content_block as Record<string, unknown> | undefined;
+      if (block === undefined) return [];
+      const acc = blockAt(record);
+      acc.type = typeof block.type === 'string' ? block.type : '';
+      if (acc.type === 'tool_use') {
+        if (typeof block.id === 'string') acc.id = block.id;
+        if (typeof block.name === 'string') acc.name = block.name;
+      } else if (acc.type === 'redacted_thinking') {
+        acc.raw = block;
+      }
+      return [];
+    },
+    content_block_delta: (record) => {
+      const acc = blockAt(record);
+      const delta = record.delta as Record<string, unknown> | undefined;
+      if (delta === undefined) return [];
+      return ownValue(deltas, delta.type)?.(acc, delta) ?? [];
+    },
+    message_delta: (record) => {
+      readUsage(recordOf(record.usage));
+      const finish = mapStopReason(recordOf(record.delta)?.stop_reason);
+      return [...(finish !== undefined ? [{ finish }] : []), ...usagePiece()];
+    },
+    message_stop: () => [{ done: true }, ...usagePiece()],
+    error: (record, data) => [{ error: errorMessage(record.error) ?? data }],
   };
 
   return {
     push(ev: SseEvent): StreamPiece[] {
-      const data = ev.data;
-      let json: unknown;
-      try {
-        json = JSON.parse(data);
-      } catch {
-        return [{ malformed: data }];
-      }
-      if (typeof json !== 'object' || json === null || Array.isArray(json)) return [{ malformed: data }];
-      const record = json as Record<string, unknown>;
-      const type = typeof record.type === 'string' ? record.type : ev.event;
-
-      switch (type) {
-        case 'message_start': {
-          const message = record.message as Record<string, unknown> | undefined;
-          const usage = message?.usage as Record<string, unknown> | undefined;
-          readInput(usage);
-          if (isAmount(usage?.output_tokens)) completionTokens = usage.output_tokens;
-          return [];
-        }
-        case 'content_block_start': {
-          const index = typeof record.index === 'number' ? record.index : 0;
-          const block = record.content_block as Record<string, unknown> | undefined;
-          if (block === undefined) return [];
-          const acc = blockAt(index);
-          acc.type = typeof block.type === 'string' ? block.type : '';
-          if (acc.type === 'tool_use') {
-            if (typeof block.id === 'string') acc.id = block.id;
-            if (typeof block.name === 'string') acc.name = block.name;
-          } else if (acc.type === 'redacted_thinking') {
-            acc.raw = block;
-          }
-          return [];
-        }
-        case 'content_block_delta': {
-          const index = typeof record.index === 'number' ? record.index : 0;
-          const acc = blockAt(index);
-          const delta = record.delta as Record<string, unknown> | undefined;
-          if (delta === undefined) return [];
-          switch (delta.type) {
-            case 'text_delta':
-              if (typeof delta.text === 'string') {
-                acc.text += delta.text;
-                return [{ text: delta.text }];
-              }
-              return [];
-            case 'thinking_delta':
-              if (typeof delta.thinking === 'string') {
-                acc.text += delta.thinking;
-                return [{ reasoning: delta.thinking }];
-              }
-              return [];
-            case 'signature_delta':
-              if (typeof delta.signature === 'string') acc.signature += delta.signature;
-              return [];
-            case 'input_json_delta':
-              if (typeof delta.partial_json === 'string') acc.args += delta.partial_json;
-              return [];
-            default:
-              return [];
-          }
-        }
-        case 'content_block_stop':
-        case 'message_start_ignored':
-          return [];
-        case 'message_delta': {
-          const delta = record.delta as Record<string, unknown> | undefined;
-          const usage = record.usage as Record<string, unknown> | undefined;
-          // The final delta's usage is cumulative, and may restate the input counts; a restated count replaces the first.
-          readInput(usage);
-          if (isAmount(usage?.output_tokens)) completionTokens = usage.output_tokens;
-          const finish = mapStopReason(delta?.stop_reason);
-          return [...(finish !== undefined ? [{ finish }] : []), ...usagePiece()];
-        }
-        case 'message_stop':
-          return [{ done: true }, ...usagePiece()];
-        case 'error': {
-          const err = record.error as Record<string, unknown> | undefined;
-          const message = typeof err?.message === 'string' ? err.message : data;
-          return [{ error: message }];
-        }
-        case 'ping':
-          return [];
-        default:
-          return [];
-      }
+      const record = eventRecord(ev.data);
+      if (record === undefined) return [{ malformed: ev.data }];
+      return ownValue(handlers, typeof record.type === 'string' ? record.type : ev.event)?.(record, ev.data) ?? [];
     },
     finish() {
       const toolCalls: ToolCall[] = [];
       const reasoning: ReasoningBlock[] = [];
-      for (const [index, acc] of [...blocks.entries()].sort(([a], [b]) => a - b)) {
-        void index;
+      for (const [, acc] of [...blocks.entries()].sort(([a], [b]) => a - b)) {
         if (acc.type === 'tool_use') {
           toolCalls.push({ id: acc.id, name: acc.name, argumentsJson: acc.args });
         } else if (acc.type === 'thinking' || acc.type === 'redacted_thinking') {
@@ -352,10 +299,7 @@ function anthropicStreamParser(): StreamParser {
           reasoning.push({ text: acc.text, raw });
         }
       }
-      return {
-        ...(toolCalls.length > 0 ? { toolCalls } : {}),
-        ...(reasoning.length > 0 ? { reasoning } : {}),
-      };
+      return terminalOf(toolCalls, reasoning);
     },
   };
 }
@@ -363,44 +307,27 @@ function anthropicStreamParser(): StreamParser {
 export const anthropicMessagesAdapter: ProviderAdapter = {
   id: 'anthropic-messages',
 
-  completePath() {
-    return '/messages';
-  },
-
-  modelsPath() {
-    return '/models';
-  },
+  completePath: () => '/messages',
+  modelsPath: () => '/models',
 
   headers(ctx, secrets) {
-    const headers: Record<string, string> = {
-      'anthropic-version': '2023-06-01',
-      ...(ctx.quirks.versionHeaders ?? {}),
-      ...(ctx.quirks.extraHeaders ?? {}),
-    };
-    if (ctx.quirks.browserAccess === true) {
-      // Browser fetches to api.anthropic.com are allowed only when this is sent. It is
-      // Anthropic's own header, so only the routes that reach Anthropic ask for it.
-      headers['anthropic-dangerous-direct-browser-access'] = 'true';
-    }
-    if (secrets.apiKey !== undefined && secrets.apiKey !== '') {
-      switch (ctx.quirks.auth ?? 'x-api-key') {
-        case 'bearer':
-          headers.authorization = `Bearer ${secrets.apiKey}`;
-          break;
-        case 'api-key':
-          headers['api-key'] = secrets.apiKey;
-          break;
-        default:
-          headers['x-api-key'] = secrets.apiKey;
-          break;
-      }
-    }
-    // Custom headers go last: a generic profile's own headers are the escape hatch and may override any of the above.
-    return { ...headers, ...Object.fromEntries((secrets.headers ?? []).map((h) => [h.name, h.value])) };
+    return withAuth(
+      {
+        'anthropic-version': '2023-06-01',
+        ...presetHeaders(ctx),
+        // Browser fetches to api.anthropic.com are allowed only when this is sent. It is
+        // Anthropic's own header, so only the routes that reach Anthropic ask for it.
+        ...(ctx.quirks.browserAccess === true ? { 'anthropic-dangerous-direct-browser-access': 'true' } : {}),
+      },
+      ctx,
+      secrets,
+      'x-api-key',
+    );
   },
 
   buildBody(input: BodyInput): Record<string, unknown> {
-    const { req, ctx, temperature, effective, jsonObject } = input;
+    // Messages has no response_format, so `jsonObject` is not read: the schema hint rides as a user message.
+    const { req, ctx, temperature, effective } = input;
     // Breakpoints are this route's own mechanism: a row that caches by itself gets no field from here.
     const cache = input.cache?.style === 'explicit' ? input.cache : undefined;
     const deny = new Set(ctx.caps.denylist ?? []);
@@ -410,7 +337,7 @@ export const anthropicMessagesAdapter: ProviderAdapter = {
             name: tool.name,
             description: tool.description,
             input_schema: tool.parameters,
-            ...(ctx.caps.toolStrict === undefined ? {} : { strict: ctx.caps.toolStrict }),
+            ...strictOf(ctx.caps),
           }))
         : undefined;
     const toolChars = tools === undefined ? 0 : JSON.stringify(tools).length;
@@ -426,14 +353,14 @@ export const anthropicMessagesAdapter: ProviderAdapter = {
       body.system =
         cache === undefined || system === ''
           ? system
-          : [{ type: 'text', text: system, ...(tokensOf(toolChars + systemChars) >= cache.minTokens ? { cache_control: controlOf(cache) } : {}) }];
+          : [{ type: 'text', text: system, ...(tokensForChars(toolChars + systemChars) >= cache.minTokens ? { cache_control: controlOf(cache) } : {}) }];
     }
     if (temperature !== undefined && !deny.has('temperature')) body.temperature = temperature;
     if (req.stop !== undefined && req.stop.length > 0 && !deny.has('stop')) body.stop_sequences = [...req.stop];
     if (tools !== undefined) {
       const last = tools.at(-1);
       // Tools come first in Anthropic's prefix (tools, system, messages), so the first breakpoint closes them.
-      if (cache !== undefined && last !== undefined && tokensOf(toolChars) >= cache.minTokens) last.cache_control = controlOf(cache);
+      if (cache !== undefined && last !== undefined && tokensForChars(toolChars) >= cache.minTokens) last.cache_control = controlOf(cache);
       body.tools = tools;
       body.tool_choice = { type: req.toolChoice === 'none' ? 'none' : 'auto' };
     }
@@ -444,7 +371,6 @@ export const anthropicMessagesAdapter: ProviderAdapter = {
       // Anthropic rejects temperature with extended thinking enabled.
       delete body.temperature;
     }
-    void jsonObject; // Messages has no response_format; the schema hint rides as a user message.
     return body;
   },
 

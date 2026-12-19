@@ -40,41 +40,47 @@ async function inPrivateFileSystem(folder: DirectoryHandleLike): Promise<boolean
   }
 }
 
-/** Keeps the folder for the project. A failure is swallowed: the folder is still saved or open, and only the shortcut is missing. */
-export async function rememberFolder(projectId: string, folder: DirectoryHandleLike, db: AppDb | null = activeAppDb()): Promise<void> {
+/**
+ * Writes one record, best effort: a handle this browser cannot store leaves no shortcut, a folder copy that is not kept leaves a later save
+ * to ask, and a copy-of record that is not kept is still known to the session until the tab reloads.
+ */
+async function keep(db: AppDb | null, key: string, value: unknown): Promise<void> {
   if (db === null) return;
-  if (await inPrivateFileSystem(folder)) return;
   try {
-    await db.put(folderKey(projectId), folder);
+    await db.put(key, value);
   } catch {
-    // A handle this browser cannot store (a stand-in in a test) leaves no shortcut, and nothing else changes.
+    // Nothing else changes (see above).
   }
 }
 
-/** The folder kept for the project, or `null` when there is none or it cannot be read. */
-export async function rememberedFolder(projectId: string, db: AppDb | null = activeAppDb()): Promise<DirectoryHandleLike | null> {
+/** Reads one record, or `null` when there is no database, no record, one of another shape, or a read that fails. */
+async function recall<T>(db: AppDb | null, key: string, valid: (value: unknown) => value is T): Promise<T | null> {
   if (db === null) return null;
   try {
-    const value = await db.get<DirectoryHandleLike | null>(folderKey(projectId));
-    return isDirectoryHandle(value) ? value : null;
+    const value = await db.get<unknown>(key);
+    return valid(value) ? value : null;
   } catch {
     return null;
   }
 }
 
+/** Keeps the folder for the project. A failure is swallowed: the folder is still saved or open, and only the shortcut is missing. */
+export async function rememberFolder(projectId: string, folder: DirectoryHandleLike, db: AppDb | null = activeAppDb()): Promise<void> {
+  if (db === null || (await inPrivateFileSystem(folder))) return;
+  await keep(db, folderKey(projectId), folder);
+}
+
+/** The folder kept for the project, or `null` when there is none or it cannot be read. */
+export async function rememberedFolder(projectId: string, db: AppDb | null = activeAppDb()): Promise<DirectoryHandleLike | null> {
+  return recall(db, folderKey(projectId), isDirectoryHandle);
+}
+
 /**
  * Forgets the project's folder, as the project leaves this browser, with the folder copy and the copy-of record kept beside it. The records
- * are emptied, since the database keeps one value per key.
+ * are emptied, since the database keeps one value per key; a record that stays names a folder the list offers only for a project that exists.
  */
 export async function forgetFolder(projectId: string, db: AppDb | null = activeAppDb()): Promise<void> {
-  if (db === null) return;
-  for (const key of [folderKey(projectId), folderCopyKey(projectId), copiedFromKey(projectId)]) {
-    try {
-      await db.put(key, null);
-    } catch {
-      // Nothing to do: a record that stays names a folder the list offers only for a project that exists.
-    }
-  }
+  for (const key of [folderKey(projectId), folderCopyKey(projectId), copiedFromKey(projectId)]) await keep(db, key, null);
 }
 
 /** The key a project's last known folder copy is kept under (`rememberFolderCopy`). */
@@ -102,44 +108,22 @@ export interface RememberedFolderCopy {
 
 /** Keeps the project's last known folder copy. Best effort, like the folder itself: a failure leaves a later save to ask instead. */
 export async function rememberFolderCopy(projectId: string, copy: RememberedFolderCopy, db: AppDb | null = activeAppDb()): Promise<void> {
-  if (db === null) return;
-  try {
-    await db.put(folderCopyKey(projectId), copy);
-  } catch {
-    // A later save after a reload asks about the folder, which is the safe side.
-  }
+  await keep(db, folderCopyKey(projectId), copy);
 }
 
 /** The project's last known folder copy, or `null` when none is kept or it cannot be read. */
 export async function rememberedFolderCopy(projectId: string, db: AppDb | null = activeAppDb()): Promise<RememberedFolderCopy | null> {
-  if (db === null) return null;
-  try {
-    const value = await db.get<RememberedFolderCopy | null>(folderCopyKey(projectId));
-    return isFolderCopy(value) ? value : null;
-  } catch {
-    return null;
-  }
+  return recall(db, folderCopyKey(projectId), isFolderCopy);
 }
 
 /** Records that `projectId` is a separate copy of `originalId` (lifecycle `adopt`), so the refusal to save it into the original's folder survives a reload. */
 export async function rememberCopiedFrom(projectId: string, originalId: string, db: AppDb | null = activeAppDb()): Promise<void> {
-  if (db === null) return;
-  try {
-    await db.put(copiedFromKey(projectId), originalId);
-  } catch {
-    // The session still knows it until the tab reloads.
-  }
+  await keep(db, copiedFromKey(projectId), originalId);
 }
 
 /** The project `projectId` was copied from, or `null` when it is no copy or the record cannot be read. */
 export async function copiedFromOf(projectId: string, db: AppDb | null = activeAppDb()): Promise<string | null> {
-  if (db === null) return null;
-  try {
-    const value = await db.get<string | null>(copiedFromKey(projectId));
-    return typeof value === 'string' ? value : null;
-  } catch {
-    return null;
-  }
+  return recall(db, copiedFromKey(projectId), (value): value is string => typeof value === 'string');
 }
 
 function isPairs(value: unknown): value is (readonly [string, string])[] {

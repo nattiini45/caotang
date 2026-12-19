@@ -5,9 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { assemble, type AgentTask, type AppSnapshot, type AssembledPrompt, type ContextConfig, type LayerId } from '../src/index.js';
-import { buildApp, CODEX, FOCUS_ID, heavyAlwaysApp } from './fixtures.js';
-import { textOf } from '@caotang/gateway';
+import { assemble, type AgentTask, type AppSnapshot, type ContextConfig } from '../src/index.js';
+import { buildApp, CODEX, FOCUS_ID, heavyAlwaysApp, layer, userText } from './fixtures.js';
 
 const CONTINUE: AgentTask = {
   tool: 'scene.draft',
@@ -16,12 +15,6 @@ const CONTINUE: AgentTask = {
   focus: FOCUS_ID,
   params: { doc: FOCUS_ID, mode: 'continue' },
 };
-
-function layer(assembled: AssembledPrompt, id: LayerId) {
-  const report = assembled.layers.find((candidate) => candidate.id === id);
-  if (report === undefined) throw new Error(`no ${id} report`);
-  return report;
-}
 
 /** The app with its codex in a rotated order. The entries are the same; only their order moves. */
 function rotatedApp(by: number): AppSnapshot {
@@ -80,7 +73,7 @@ describe('the total-budget pass (§2): what goes first when the whole prompt is 
     // The section stays, with no turn in it: the model is told the turns were not sent.
     expect(layer(assembled, 'L6').included).toBe(true);
     expect(layer(assembled, 'L6').kept).toEqual([]);
-    expect(textOf(assembled.messages[1]?.content ?? '')).toContain('# Recent turns\n\n(older turns were not sent)');
+    expect(userText(assembled)).toContain('# Recent turns\n\n(older turns were not sent)');
     // Reports list drops in rank order: the newest turn is rank 1.
     expect(layer(assembled, 'L6').drops.map((drop) => [drop.label, drop.reason])).toEqual([
       ['turn t_3', { kind: 'total-budget', layer: 'L6', total: budget, rank: 1 }],

@@ -12,9 +12,10 @@ import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { inkCompilerFailures, inkCompilerStatus, requestInkCompiler, subscribeInkCompiler, type InkCompilerStatus } from '../app/ink-compiler.js';
 
 import { EmptyState } from './shared.js';
+import { reloadPage } from './lazy-view.js';
 
 /** The load's status, starting the load when nothing has. A failed load is retried only by {@link requestInkCompiler}, never on its own. */
-export function useInkCompiler(): InkCompilerStatus {
+function useInkCompiler(): InkCompilerStatus {
   const status = useSyncExternalStore(subscribeInkCompiler, inkCompilerStatus);
   useEffect(() => {
     if (inkCompilerStatus() === 'idle') void requestInkCompiler();
@@ -75,6 +76,3 @@ export function InkGate({ variant = 'pane', children }: InkGateProps): ReactNode
   );
 }
 
-function reloadPage(): void {
-  window.location.reload();
-}

@@ -69,7 +69,8 @@ import {
   type LayerId,
   type LayerItemReport,
   type LayerReport,
-  isResourceAttachment, } from './types.js';
+  isResourceAttachment,
+} from './types.js';
 
 /** The layers that go in the user message, in §2's order. L0 is the system message. */
 const USER_LAYERS: readonly LayerId[] = ['LI', 'L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7'];
@@ -87,12 +88,17 @@ function perLayer<T>(make: () => T): Record<LayerId, T> {
   return { L0: make(), LI: make(), L1: make(), L2: make(), L3: make(), L4: make(), L5: make(), L6: make(), L7: make() };
 }
 
+/** A focused tool called with no focus: dialogue.draft's focus is a container, every other a document. */
+function missingFocus(tool: AgentTask['tool']): ContextError {
+  return new ContextError('missing-focus', `${tool} needs a focus ${tool === 'dialogue.draft' ? 'container' : 'document'}`);
+}
+
 export function resolveFocus(task: AgentTask, tree: TreeIndex): TreeNode | undefined {
   const needed = task.tool === 'scene.draft' || task.tool === 'synopsis.fill' || task.tool === 'dialogue.draft';
   // dialogue.draft's focus is its dialogue container (dialogue-narrative §7); every other focus is a document.
   const wanted = task.tool === 'dialogue.draft' ? 'dialogue' : 'document';
   if (task.focus === undefined) {
-    if (needed) throw new ContextError('missing-focus', `${task.tool} needs a focus ${wanted === 'dialogue' ? 'container' : 'document'}`);
+    if (needed) throw missingFocus(task.tool);
     return undefined;
   }
   const node = tree.nodes.get(task.focus);
@@ -124,10 +130,10 @@ function withSpeakers(task: AgentTask, entries: readonly CodexEntry[], detected:
 }
 
 /** The tools whose L4 and L5 are built from a scope of documents rather than from one focus. */
-const scoped = (tool: AgentTask['tool']): boolean => tool === 'continuity.scan' || tool === 'delegate';
+export const isScopedTool = (tool: AgentTask['tool']): boolean => tool === 'continuity.scan' || tool === 'delegate';
 
 export function resolveScope(task: AgentTask, tree: TreeIndex): TreeNode[] {
-  if (!scoped(task.tool)) return [];
+  if (!isScopedTool(task.tool)) return [];
   // A scan with no scope reads the whole manuscript; a delegated agent with none is sent no documents and reads by its tools.
   if (task.scope === undefined) return task.tool === 'delegate' ? [] : manuscriptDocuments(tree);
   const seen = new Set<string>();
@@ -175,12 +181,14 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
   const pins = pinnedDocuments(task.overrides, tree, app.state);
   const sourcePins = pinnedSources(task.overrides, app.state);
   const passages = passageAttachments(task, app.nonce, (docId) => app.state.manifest.tree.find((node) => node.id === docId)?.title);
+  // Pinned documents, sources and passages put a call in L5 even when its profile has none.
+  const attached = pins.block.items.length + sourcePins.block.items.length > 0 || passages.text !== '';
   const originalProfile = profileFor(task.tool);
   const conversation = task.tool === 'meta' && task.conversation === true;
   const addedBudgets = {
     ...(conversation ? { L6: profileFor('scene.draft').budgets.L6 } : {}),
     ...(codexPins.size > 0 && originalProfile.budgets.L2 === undefined ? { L2: profileFor('scene.draft').budgets.L2 } : {}),
-    ...(pins.block.items.length + sourcePins.block.items.length > 0 || passages.text !== '' ? (originalProfile.budgets.L5 === undefined ? { L5: profileFor('scene.draft').budgets.L5 } : {}) : {}),
+    ...(attached && originalProfile.budgets.L5 === undefined ? { L5: profileFor('scene.draft').budgets.L5 } : {}),
   };
   const profile = { ...originalProfile, budgets: { ...originalProfile.budgets, ...addedBudgets } };
   const budgets = effectiveBudgets(profile, config, task.compact === true);
@@ -198,7 +206,7 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
   const active = new Set<LayerId>(profile.layers);
   if (conversation) active.add('L6');
   if (codexPins.size > 0) active.add('L2');
-  if (pins.block.items.length + sourcePins.block.items.length > 0 || passages.text !== '') active.add('L5');
+  if (attached) active.add('L5');
   if (instructions === undefined) active.delete('LI');
   const notes = perLayer<string[]>(() => []);
   const drops = perLayer<DropRecord[]>(() => []);
@@ -237,7 +245,7 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
     const budget = baseOf('L4') + carry;
     effective.L4 = budget;
     const plan =
-      scoped(task.tool)
+      isScopedTool(task.tool)
         ? scopeStoryBlock(tree, scopeNodes, SCOPE_DOCUMENT_LIMIT)
         : task.tool === 'dialogue.draft'
           ? beatStoryBlock(focusNode === undefined ? '' : getBody(app.state, focusNode.id))
@@ -254,13 +262,13 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
     const budget = baseOf('L5') + carry;
     effective.L5 = budget;
     const attachmentTokens = tokensForChars(passages.chars);
-    if (scoped(task.tool)) {
+    if (isScopedTool(task.tool)) {
       scope = scopeBlock(app.state, scopeNodes);
       drops.L5.push(...scope.drops);
       notes.L5.push(...scope.notes);
       fitBlock(scope.block, Math.max(0, budget - attachmentTokens));
     } else if (profile.layers.includes('L5')) {
-      if (focusNode === undefined) throw new ContextError('missing-focus', `${task.tool} needs a focus ${task.tool === 'dialogue.draft' ? 'container' : 'document'}`);
+      if (focusNode === undefined) throw missingFocus(task.tool);
       // A container's Ink is read as its tail, the part a new beat follows; an empty container stands in as a document does.
       const mode: DraftMode | 'full' =
         task.tool === 'synopsis.fill' ? 'full' : task.tool === 'dialogue.draft' ? 'continue' : (task.mode ?? 'draft');
@@ -337,22 +345,10 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
     drops.LI.push(...instructions.drops);
   }
 
-  const blockOf = (id: LayerId): Block | undefined => {
-    switch (id) {
-      case 'L2':
-        return codex;
-      case 'L3':
-        return structure;
-      case 'L4':
-        return story;
-      case 'L5':
-        return scope?.block;
-      case 'L6':
-        return turns;
-      default:
-        return undefined;
-    }
-  };
+  // The layers built as blocks are rendered from what they keep; the rest are fixed text. L5's scope is a block, but its text is
+  // the focus or scope with the passages and pins after it.
+  const blocks: Partial<Record<LayerId, Block>> = { L2: codex, L3: structure, L4: story, L5: scope?.block, L6: turns };
+  const fixedText: Partial<Record<LayerId, string>> = { L0: system, LI: instructions?.text, L1: project?.text, L7: taskBody };
   const textOf = (id: LayerId): string => {
     if (id === 'L5') {
       const primary = scope === undefined ? (focus?.text ?? '') : renderBlock(scope.block);
@@ -360,24 +356,12 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
       const pinnedSourceText = sourcePins.block.kept > 0 ? renderBlock(sourcePins.block) : '';
       return [primary, passages.text, excerpts, pinnedSourceText].filter((text) => text !== '').join('\n\n');
     }
-    const block = blockOf(id);
-    if (block !== undefined) return renderBlock(block);
-    switch (id) {
-      case 'L0':
-        return system;
-      case 'LI':
-        return instructions?.text ?? '';
-      case 'L1':
-        return project?.text ?? '';
-      case 'L7':
-        return taskBody;
-      default:
-        return '';
-    }
+    const block = blocks[id];
+    return block === undefined ? (fixedText[id] ?? '') : renderBlock(block);
   };
   const charsOf = (id: LayerId): number => {
     if (id === 'L5') return textOf(id).length;
-    const block = blockOf(id);
+    const block = blocks[id];
     if (block !== undefined) return charsAt(block);
     // L1's volatile lines are sent in the trailing Status part, one blank line apart, and still count as L1's.
     if (id === 'L1' && project !== undefined) return project.text.length + 2 + project.status.length;
@@ -414,11 +398,12 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
 
     if (minimalChars() <= limit) {
       // The order is §2's: turns whole, then the codex, the story so far, and the structure.
-      const steps: { block: Block; floor: number; whole: boolean }[] = [];
-      if (turns !== undefined) steps.push({ block: turns, floor: 0, whole: true });
-      if (codex !== undefined) steps.push({ block: codex, floor: codexFloor, whole: false });
-      if (story !== undefined) steps.push({ block: story, floor: 0, whole: false });
-      if (structure !== undefined) steps.push({ block: structure, floor: 0, whole: false });
+      const steps = [
+        { block: turns, floor: 0, whole: true },
+        { block: codex, floor: codexFloor, whole: false },
+        { block: story, floor: 0, whole: false },
+        { block: structure, floor: 0, whole: false },
+      ].filter((step): step is { block: Block; floor: number; whole: boolean } => step.block !== undefined);
 
       for (const step of steps) {
         if (promptChars() <= limit) break;
@@ -463,7 +448,7 @@ export function assemble(given: AgentTask, snapshot: AppSnapshot, config: Contex
   const byLayer = perLayer(() => 0);
   const layers: LayerReport[] = LAYER_IDS.map((id) => {
     const included = active.has(id);
-    const block = blockOf(id);
+    const block = blocks[id];
     const tokens = included ? tokensForChars(charsOf(id)) : 0;
     byLayer[id] = tokens;
 

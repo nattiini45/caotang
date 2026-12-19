@@ -31,12 +31,18 @@ import {
   CODEX_INCLUDE_POLICIES,
   CODEX_ORIGINS,
   CODEX_TYPES,
+  MemoryArtifactFs,
+  addDocument,
   createEmptyManifest,
+  createProjectState,
   parseCodexFile,
+  readProject,
   validateManifest,
+  writeProject,
   type CodexEntry,
   type Manifest,
 } from '../src/index.js';
+import { storeHarness } from '../src/testing.js';
 import {
   CODEX_ALIASES_MAX,
   CODEX_DESCRIPTION_MAX,
@@ -48,6 +54,7 @@ import {
 const ENTRY = 'c_0000000001';
 const ENTRY_TWO = 'c_0000000002';
 const DOC = 'n_0000000001';
+const T0 = new Date('2026-09-29T02:00:00.000Z');
 
 /** A legal entry, with only the field under test overridden. */
 const entry = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -75,10 +82,7 @@ const withCodex = (codex: unknown): Manifest => {
 };
 
 const report = (codex: unknown) => validateManifest(withCodex(codex), { docFiles: [`${DOC}.md`] });
-const all = (codex: unknown) => {
-  const r = report(codex);
-  return { ok: r.ok, errors: r.errors, warnings: r.warnings, complaints: [...r.errors, ...r.warnings] };
-};
+const loadedCodex = (codex: unknown): CodexEntry[] => (report(codex).manifest as Manifest).codex!;
 /**
  * Complaints at one path.
  *
@@ -90,8 +94,10 @@ const all = (codex: unknown) => {
  * every lenient-here assertion below would pass against a validator that warns
  * only when it happens to run first.
  */
-const at = (codex: unknown, path: string) =>
-  all(structuredClone(codex)).complaints.filter((c) => c.path === path);
+const at = (codex: unknown, path: string) => {
+  const r = report(structuredClone(codex));
+  return [...r.errors, ...r.warnings].filter((c) => c.path === path);
+};
 
 describe('codex[] shape', () => {
   it('accepts a manifest with no codex at all — additive in v1', () => {
@@ -104,15 +110,10 @@ describe('codex[] shape', () => {
     expect(report([]).ok).toBe(true);
   });
 
-  it('refuses codex that is present but not an array', () => {
-    // The fatal half of the shape check. Without it every contract below reads
-    // `entry.field` off a string and the manifest reaches the loader as
-    // something no loop can iterate.
-    for (const wrong of ['not-an-array', 42, {}, null]) {
-      const r = report(wrong);
-      expect(r.ok, `${JSON.stringify(wrong)} should be refused`).toBe(false);
-      expect(r.errors.map((e) => e.path)).toContain('codex');
-    }
+  it.each(['not-an-array', 42, {}, null])('refuses codex that is present but not an array (%j)', (wrong) => {
+    const r = report(wrong);
+    expect(r.ok).toBe(false);
+    expect(r.errors.map((e) => e.path)).toContain('codex');
   });
 
   it('refuses an entry that is not an object, and names its position', () => {
@@ -130,10 +131,41 @@ describe('codex[] shape', () => {
   });
 });
 
+// Each limit: the boundary is accepted with no complaint at its path, and one over is warned and kept whole, never refused.
+describe('limits (codex.md §2), from both sides', () => {
+  const list = (n: number, item: (i: number) => unknown) => Array.from({ length: n }, (_, i) => item(i));
+  it.each<[string, (n: number) => Record<string, unknown>, number, string, string]>([
+    ['name', (n) => ({ name: 'x'.repeat(n) }), CODEX_NAME_MAX, 'codex[0].name', `over the ${CODEX_NAME_MAX} limit`],
+    ['alias count', (n) => ({ aliases: list(n, (i) => `alias-${i}`) }), CODEX_ALIASES_MAX, 'codex[0].aliases', `over the ${CODEX_ALIASES_MAX} limit`],
+    ['alias length', (n) => ({ aliases: ['a'.repeat(n)] }), 64, 'codex[0].aliases[0]', 'must be 1–64'],
+    ['description', (n) => ({ description: 'd'.repeat(n) }), CODEX_DESCRIPTION_MAX, 'codex[0].description', 'kept whole, not truncated'],
+    ['keyword count', (n) => ({ keywords: list(n, (i) => `k${i}`) }), 32, 'codex[0].keywords', 'over the 32 limit'],
+    ['keyword length', (n) => ({ keywords: ['k'.repeat(n)] }), 64, 'codex[0].keywords[0]', 'over the 64 limit'],
+    ['exclude count', (n) => ({ exclude: list(n, (i) => `phrase ${i}`) }), CODEX_EXCLUDE_MAX, 'codex[0].exclude', `over the ${CODEX_EXCLUDE_MAX} limit`],
+    ['source count', (n) => ({ sources: list(n, () => ({ docId: DOC, quote: 'q' })) }), CODEX_SOURCES_MAX, 'codex[0].sources', `over the ${CODEX_SOURCES_MAX} limit`],
+  ])('accepts a %s at the limit and warns one over it, keeping the value whole', (_, fields, max, path, said) => {
+    expect(report([entry(fields(max))]).ok).toBe(true);
+    expect(at([entry(fields(max))], path)).toEqual([]);
+
+    const over = fields(max + 1);
+    const r = report([entry(over)]);
+    expect(r.ok, 'over the limit is kept, not refused').toBe(true);
+    const warned = at([entry(over)], path);
+    expect(warned[0]?.fatal).toBe(false);
+    expect(warned[0]?.message).toContain(said);
+    const [key, value] = Object.entries(over)[0]!;
+    expect(((r.manifest as Manifest).codex![0] as unknown as Record<string, unknown>)[key]).toEqual(value);
+  });
+
+  it('uses the NODE keyword limits for the count, as §2 states', () => {
+    const w = at([entry({ keywords: list(33, (i) => `k${i}`) })], 'codex[0].keywords');
+    expect(w[0]?.message).not.toContain('over the 64 limit');
+  });
+});
+
 describe('name (codex.md §2)', () => {
-  it('refuses a blank name, both spellings of blank', () => {
-    expect(at([entry({ name: '   ' })], 'codex[0].name')[0]?.message).toContain('after trim');
-    expect(at([entry({ name: '\t\n' })], 'codex[0].name')[0]?.message).toContain('after trim');
+  it.each(['   ', '\t\n'])('refuses a blank name (%j)', (name) => {
+    expect(at([entry({ name })], 'codex[0].name')[0]?.message).toContain('after trim');
   });
 
   it('refuses a missing or non-string name', () => {
@@ -162,29 +194,16 @@ describe('name (codex.md §2)', () => {
     // rather than about these words appearing somewhere in it.
     expect(w[0]?.message).toMatch(/^duplicate codex name/);
     expect(w[0]?.message).toContain('nothing is renamed');
-    const loaded = (r.manifest as Manifest).codex as CodexEntry[];
-    expect(loaded.map((e) => e.name)).toEqual(['Elena', 'ELENA']);
+    expect(((r.manifest as Manifest).codex as CodexEntry[]).map((e) => e.name)).toEqual(['Elena', 'ELENA']);
   });
 
-  it('names the position of the first entry when it is the duplicate', () => {
+  it('names the position of the later entry when it is the duplicate, never the first', () => {
     // Position, not string: with the owner map holding only the *first* name
     // seen, an entry repeated verbatim would compare equal to itself and report
     // nothing. This is the assertion that catches that.
     const codex = [entry(), entry({ id: ENTRY_TWO, name: 'elena' })];
     expect(at(codex, 'codex[0].name')).toHaveLength(0);
     expect(at(codex, 'codex[1].name')).toHaveLength(1);
-  });
-
-  it('accepts a name at the limit and warns one character over it', () => {
-    const atLimit = 'x'.repeat(CODEX_NAME_MAX);
-    expect(report([entry({ name: atLimit })]).ok).toBe(true);
-    const over = 'x'.repeat(CODEX_NAME_MAX + 1);
-    const w = at([entry({ name: over })], 'codex[0].name');
-    expect(report([entry({ name: over })]).ok, 'over the limit is kept, not refused').toBe(true);
-    expect(w[0]?.message).toContain(`over the ${CODEX_NAME_MAX} limit`);
-    // The value is not truncated — measured on the manifest the loader got.
-    const r = report([entry({ name: over })]);
-    expect(((r.manifest as Manifest).codex as CodexEntry[])[0]!.name).toBe(over);
   });
 });
 
@@ -194,9 +213,7 @@ describe('aliases (codex.md §2)', () => {
     // asking a second question of the first call's output would answer it about
     // the deduped array rather than about the manifest as written.
     const build = () => [entry({ aliases: ['Elena', 'elena', 'Lena', 'LENA', 'Kestrel'] })];
-    const r = report(build());
-    expect((r.manifest as Manifest).codex![0]!.aliases).toEqual(['Lena', 'Kestrel']);
-
+    expect(loadedCodex(build())[0]!.aliases).toEqual(['Lena', 'Kestrel']);
     expect(at(build(), 'codex[0].aliases[0]')[0]?.message).toContain("duplicates this entry's own name");
     expect(at(build(), 'codex[0].aliases[1]')[0]?.message).toContain("duplicates this entry's own name");
     // 'LENA' is a repeat of 'Lena' — a *different* reason from the name one.
@@ -210,30 +227,8 @@ describe('aliases (codex.md §2)', () => {
     // to the entry owning it as `name`". Kept — a validator that dropped it
     // would make the resolution §2 promises impossible.
     const codex = [entry({ aliases: ['Sten'] }), entry({ id: ENTRY_TWO, name: 'Sten' })];
-    const r = report(codex);
-    expect((r.manifest as Manifest).codex![0]!.aliases).toEqual(['Sten']);
-    const w = at(codex, 'codex[0].aliases[0]');
-    expect(w[0]?.message).toContain('codex[1]');
-  });
-
-  it('accepts 10 aliases and warns at 11', () => {
-    const build = (n: number) => Array.from({ length: n }, (_, i) => `alias-${i}`);
-    expect(report([entry({ aliases: build(CODEX_ALIASES_MAX) })]).ok).toBe(true);
-    const over = build(CODEX_ALIASES_MAX + 1);
-    const w = at([entry({ aliases: over })], 'codex[0].aliases');
-    expect(report([entry({ aliases: over })]).ok).toBe(true);
-    expect(w[0]?.message).toContain(`over the ${CODEX_ALIASES_MAX} limit`);
-  });
-
-  it('accepts a 64-char alias and warns at 65', () => {
-    const long = (n: number) => 'a'.repeat(n);
-    expect(report([entry({ aliases: [long(64)] })]).ok).toBe(true);
-    const w = at([entry({ aliases: [long(65)] })], 'codex[0].aliases[0]');
-    expect(w[0]?.message).toContain('must be 1–64');
-    // Over-long aliases are KEPT — the count dedupe is the only thing §2 says
-    // to drop, and dropping an alias deletes a name the author typed.
-    const r = report([entry({ aliases: [long(65)] })]);
-    expect((r.manifest as Manifest).codex![0]!.aliases).toHaveLength(1);
+    expect(loadedCodex(codex)[0]!.aliases).toEqual(['Sten']);
+    expect(at(codex, 'codex[0].aliases[0]')[0]?.message).toContain('codex[1]');
   });
 
   it('refuses an alias list that is not an array of strings', () => {
@@ -243,16 +238,6 @@ describe('aliases (codex.md §2)', () => {
 });
 
 describe('description (codex.md §2)', () => {
-  it('accepts a description at the limit and warns one character over, without truncating', () => {
-    const atLimit = 'd'.repeat(CODEX_DESCRIPTION_MAX);
-    expect(report([entry({ description: atLimit })]).ok).toBe(true);
-    const over = 'd'.repeat(CODEX_DESCRIPTION_MAX + 1);
-    const r = report([entry({ description: over })]);
-    expect(r.ok, 'an over-long description is reported, not fatal').toBe(true);
-    expect(at([entry({ description: over })], 'codex[0].description')[0]?.message).toContain('kept whole, not truncated');
-    expect(((r.manifest as Manifest).codex as CodexEntry[])[0]!.description).toBe(over);
-  });
-
   it('refuses a non-string description', () => {
     expect(at([entry({ description: 42 })], 'codex[0].description')[0]?.fatal).toBe(true);
   });
@@ -271,24 +256,18 @@ describe('includePolicy and origin (codex.md §2, closed enums)', () => {
   });
 
   it('coerces a non-string policy the same way', () => {
-    const r = report([entry({ includePolicy: 7 })]);
-    expect((r.manifest as Manifest).codex![0]!.includePolicy).toBe('detected');
+    expect(loadedCodex([entry({ includePolicy: 7 })])[0]!.includePolicy).toBe('detected');
   });
 
-  it('accepts every member of the closed policy enum without a word', () => {
-    for (const policy of CODEX_INCLUDE_POLICIES) {
-      const r = report([entry({ includePolicy: policy })]);
-      expect(r.ok).toBe(true);
-      expect(r.warnings.filter((w) => w.path === 'codex[0].includePolicy')).toEqual([]);
-      expect((r.manifest as Manifest).codex![0]!.includePolicy).toBe(policy);
-    }
+  it.each(CODEX_INCLUDE_POLICIES)('accepts the policy %s without a word', (policy) => {
+    const r = report([entry({ includePolicy: policy })]);
+    expect(r.ok).toBe(true);
+    expect(r.warnings.filter((w) => w.path === 'codex[0].includePolicy')).toEqual([]);
+    expect((r.manifest as Manifest).codex![0]!.includePolicy).toBe(policy);
   });
 
   it('coerces an unknown origin to "agent", not to "manual"', () => {
-    // §2 verbatim, and the direction matters: codex.md ranks hand-authored above
-    // agent-inferred, so an unrecognised provenance must not acquire 'manual'.
-    const r = report([entry({ origin: 'robot' })]);
-    expect((r.manifest as Manifest).codex![0]!.origin).toBe('agent');
+    expect(loadedCodex([entry({ origin: 'robot' })])[0]!.origin).toBe('agent');
     expect(at([entry({ origin: 'robot' })], 'codex[0].origin')[0]?.message).toContain('"robot"');
   });
 
@@ -304,12 +283,10 @@ describe('includePolicy and origin (codex.md §2, closed enums)', () => {
     expect(r.warnings.filter((w) => w.path === 'codex[0].origin')).toEqual([]);
   });
 
-  it('accepts every member of the closed origin enum without a coercion', () => {
-    for (const origin of CODEX_ORIGINS) {
-      const r = report([entry({ origin })]);
-      expect((r.manifest as Manifest).codex![0]!.origin).toBe(origin);
-      expect(r.warnings.filter((w) => w.path === 'codex[0].origin')).toEqual([]);
-    }
+  it.each(CODEX_ORIGINS)('accepts the origin %s without a coercion', (origin) => {
+    const r = report([entry({ origin })]);
+    expect((r.manifest as Manifest).codex![0]!.origin).toBe(origin);
+    expect(r.warnings.filter((w) => w.path === 'codex[0].origin')).toEqual([]);
   });
 });
 
@@ -330,54 +307,12 @@ describe('type (codex.md §2 — a closed enum that is NOT closed on load)', () 
     for (const member of CODEX_TYPES) expect(w?.message).toContain(member);
   });
 
-  it('accepts every member of the v0.1 enum with no complaint', () => {
-    for (const type of CODEX_TYPES) {
-      expect(report([entry({ type })]).warnings.filter((w) => w.path === 'codex[0].type')).toEqual([]);
-    }
-  });
-});
-
-describe('keywords and exclude (codex.md §2 limits)', () => {
-  it('uses the NODE keyword limits, as §2 states', () => {
-    const over = Array.from({ length: 33 }, (_, i) => `k${i}`);
-    const w = at([entry({ keywords: over })], 'codex[0].keywords');
-    expect(report([entry({ keywords: Array.from({ length: 32 }, (_, i) => `k${i}`) })]).ok).toBe(true);
-    expect(w[0]?.message).toContain('over the 32 limit');
-    expect(w[0]?.message).not.toContain('over the 64 limit');
-  });
-
-  it('keeps over-limit keywords rather than dropping tags', () => {
-    const over = Array.from({ length: 33 }, (_, i) => `k${i}`);
-    const r = report([entry({ keywords: over })]);
-    expect((r.manifest as Manifest).codex![0]!.keywords).toHaveLength(33);
-  });
-
-  it('accepts a 64-char keyword and warns at 65', () => {
-    expect(report([entry({ keywords: ['k'.repeat(64)] })]).ok).toBe(true);
-    expect(at([entry({ keywords: ['k'.repeat(65)] })], 'codex[0].keywords[0]')[0]?.message).toContain('over the 64 limit');
-  });
-
-  it('accepts 20 exclude phrases and warns at 21', () => {
-    const build = (n: number) => Array.from({ length: n }, (_, i) => `phrase ${i}`);
-    expect(report([entry({ exclude: build(CODEX_EXCLUDE_MAX) })]).ok).toBe(true);
-    const w = at([entry({ exclude: build(CODEX_EXCLUDE_MAX + 1) })], 'codex[0].exclude');
-    expect(report([entry({ exclude: build(CODEX_EXCLUDE_MAX + 1) })]).ok).toBe(true);
-    expect(w[0]?.message).toContain(`over the ${CODEX_EXCLUDE_MAX} limit`);
+  it.each(CODEX_TYPES)('accepts the type %s with no complaint', (type) => {
+    expect(report([entry({ type })]).warnings.filter((w) => w.path === 'codex[0].type')).toEqual([]);
   });
 });
 
 describe('sources (codex.md §2)', () => {
-  it('accepts 5 sources and warns at 6, keeping them all', () => {
-    const build = (n: number) => Array.from({ length: n }, () => ({ docId: DOC, quote: 'q' }));
-    expect(report([entry({ sources: build(CODEX_SOURCES_MAX) })]).ok).toBe(true);
-    const r = report([entry({ sources: build(CODEX_SOURCES_MAX + 1) })]);
-    expect(r.ok).toBe(true);
-    expect(r.warnings.find((w) => w.path === 'codex[0].sources')?.message).toContain(
-      `over the ${CODEX_SOURCES_MAX} limit`,
-    );
-    expect((r.manifest as Manifest).codex![0]!.sources).toHaveLength(CODEX_SOURCES_MAX + 1);
-  });
-
   it('refuses a malformed source object', () => {
     expect(at([entry({ sources: [42] })], 'codex[0].sources[0]')[0]?.fatal).toBe(true);
     expect(at([entry({ sources: [{ quote: 'q' }] })], 'codex[0].sources[0].docId')[0]?.fatal).toBe(true);
@@ -415,11 +350,9 @@ describe('ids and timestamps', () => {
 
 describe('the manifest path is reached, and named', () => {
   it('names the field path of a violation in a caotang.json that would have loaded before', () => {
-    const report0 = report([entry({ includePolicy: 'sometimes' })]);
-    const w = report0.warnings.find((x) => x.path === 'codex[0].includePolicy');
-    // §2.3: "First violation reported with node id and field path".
-    expect(w?.path).toBe('codex[0].includePolicy');
-    expect(report0.ok).toBe(true);
+    const r = report([entry({ includePolicy: 'sometimes' })]);
+    expect(r.warnings.find((x) => x.path === 'codex[0].includePolicy')?.path).toBe('codex[0].includePolicy');
+    expect(r.ok).toBe(true);
   });
 
   it('is reached for an entry beyond the first, with its own index', () => {
@@ -429,6 +362,8 @@ describe('the manifest path is reached, and named', () => {
   });
 });
 
+// §2 step 4 imports orphan documents after validation returns, so an attachment to a document that exists only as a file is
+// dangling to `validateManifest` and resolved a step later: dropping it in step 3 would delete the link step 4 exists to keep.
 describe('referential rules live in the loader, not in step 3', () => {
   // **This is the test that says where the two referential contracts belong.**
   // §2 step 4 imports orphan `docs/*.md` as "Recovered" documents *after*
@@ -438,10 +373,6 @@ describe('referential rules live in the loader, not in step 3', () => {
   // preserve — and the load would still report `ok`, because nothing refuses a
   // load for a link it dropped silently.
   it('keeps an attachment to a document that step 4 has not adopted yet', async () => {
-    const { MemoryArtifactFs, addDocument, createProjectState, readProject, writeProject } = await import(
-      '../src/index.js'
-    );
-    const T0 = new Date('2026-09-29T02:00:00.000Z');
     const state = createProjectState(createEmptyManifest('Keeper', T0));
     // The document has to **exist as a file** for §2 step 4 to have anything to
     // import; removing only its tree entry would leave an attachment pointing at
@@ -453,21 +384,15 @@ describe('referential rules live in the loader, not in step 3', () => {
 
     // Now make it an orphan: the file stays, the tree entry goes.
     const manifest = JSON.parse(await fs.read('caotang.json')) as Record<string, unknown>;
-    const tree = manifest['tree'] as Array<Record<string, unknown>>;
-    manifest['tree'] = tree.filter((n) => n['id'] !== 'n_0RPHAN0001');
+    manifest['tree'] = (manifest['tree'] as Array<Record<string, unknown>>).filter((n) => n['id'] !== 'n_0RPHAN0001');
 
-    const { state: loaded } = await readProject(fs, {
-      manifestText: JSON.stringify(manifest, null, 2),
-      now: T0,
-    });
+    const { state: loaded } = await readProject(fs, { manifestText: JSON.stringify(manifest, null, 2), now: T0 });
     // The orphan was imported, so the attachment now resolves and survives.
     expect(loaded.documents.has('n_0RPHAN0001')).toBe(true);
     expect(loaded.manifest.codex![0]!.attachments).toEqual(['n_0RPHAN0001']);
   });
 
   it('drops a genuinely dangling attachment, with a notice, and never blocks the load', async () => {
-    const { MemoryArtifactFs, createProjectState, readProject, writeProject } = await import('../src/index.js');
-    const T0 = new Date('2026-09-29T02:00:00.000Z');
     const state = createProjectState(createEmptyManifest('Keeper', T0));
     state.manifest.codex = [
       { ...(entry() as unknown as CodexEntry), attachments: ['n_NOSUCHNODE'], sources: [{ docId: 'n_ALSONO', quote: 'q' }] },
@@ -482,15 +407,9 @@ describe('referential rules live in the loader, not in step 3', () => {
   });
 
   it('leaves a resolving attachment and a resolving source entirely alone', async () => {
-    const { MemoryArtifactFs, addDocument, createProjectState, readProject, writeProject } = await import(
-      '../src/index.js'
-    );
-    const T0 = new Date('2026-09-29T02:00:00.000Z');
     const state = createProjectState(createEmptyManifest('Keeper', T0));
     addDocument(state, { parentId: 'manuscript', title: 'Landing', body: 'x', now: T0, id: DOC });
-    state.manifest.codex = [
-      { ...(entry() as unknown as CodexEntry), attachments: [DOC], sources: [{ docId: DOC, quote: 'q' }] },
-    ];
+    state.manifest.codex = [{ ...(entry() as unknown as CodexEntry), attachments: [DOC], sources: [{ docId: DOC, quote: 'q' }] }];
     const fs = new MemoryArtifactFs();
     await writeProject(fs, state, { now: T0 });
     const { state: loaded, notices } = await readProject(fs, { now: T0 });
@@ -501,62 +420,26 @@ describe('referential rules live in the loader, not in step 3', () => {
 });
 
 describe('the trigger has already fired', () => {
-  it('the row said nothing could write a codex[] entry; codex.upsert does, and validates nothing', async () => {
-    const { createProjectState } = await import('../src/state.js');
-    const { createProjectCommandRegistry } = await import('../src/commands.js');
-    const { execute } = await import('@caotang/bus');
-    const { createUndoStore, createViewState, createActivityLog, createIdempotencyCache } = await import(
-      '@caotang/bus'
-    );
-
+  it('the row said nothing could write a codex[] entry; codex.upsert does, and validates nothing', () => {
     const TICK = 1_760_000_000_000;
-    const state = createProjectState(createEmptyManifest('Probe'), { now: new Date(TICK) });
-    const registry = createProjectCommandRegistry({ clock: { now: () => TICK } });
-    // The undo store needs the bus it dispatches into and the bus needs the undo
-    // store — the closure only *reads* `bus`, and only at undo time, long after
-    // this initialises. The same shape an app has, and the same one
-    // `commands.test.ts`'s harness uses.
-    const undo = createUndoStore({ dispatch: (c) => execute(c, bus, registry) });
-    const bus = {
-      state,
-      view: createViewState(),
-      read: () => state,
+    const h = storeHarness({
+      state: createProjectState(createEmptyManifest('Probe'), { now: new Date(TICK) }),
+      clock: { now: () => TICK },
+      createdAt: TICK,
       permission: { approvedPlan: false, confirmed: true },
-      undo,
-      log: createActivityLog(),
-      idempotency: createIdempotencyCache(),
-      notify: () => {},
-    } as unknown as Parameters<typeof execute>[1];
+    });
 
     // An op the command still accepts and §2 forbids: aliases duplicated
     // case-insensitively against the name. The command does not dedupe aliases —
     // the loader does — so this is the case that still needs the load-time step.
-    const result = execute(
-      {
-        id: 'cmd_1',
-        createdAt: TICK,
-        name: 'codex.upsert',
-        issuedBy: 'user',
-        params: {
-          entries: [
-            {
-              action: 'create',
-              name: 'Elena',
-              aliases: ['Elena', 'elena', 'Lena'],
-              type: 'character',
-              description: 'A keeper.',
-            },
-          ],
-        },
-      },
-      bus,
-      registry,
-    );
+    const result = h.send('codex.upsert', {
+      entries: [{ action: 'create', name: 'Elena', aliases: ['Elena', 'elena', 'Lena'], type: 'character', description: 'A keeper.' }],
+    });
     expect(result.ok).toBe(true);
-    expect(state.manifest.codex).toHaveLength(1);
+    expect(h.state.manifest.codex).toHaveLength(1);
 
     // The loader sees it, and this slice's step is what makes the aliases dedupe.
-    const r = validateManifest(state.manifest, { docFiles: [] });
+    const r = validateManifest(h.state.manifest, { docFiles: [] });
     expect(r.ok).toBe(true);
     expect((r.manifest as Manifest).codex![0]!.aliases).toEqual(['Lena']);
 
@@ -565,58 +448,32 @@ describe('the trigger has already fired', () => {
     // refuses the batch, so nothing is written and the loader never has to say so
     // (bus validate, "holds the exclude limits on both edges"). The loader's own
     // warning stays for a manifest a hand edit or a sync conflict wrote.
-    const tooMany = execute(
-      {
-        id: 'cmd_2',
-        createdAt: TICK,
-        name: 'codex.upsert',
-        issuedBy: 'user',
-        params: {
-          entries: [
-            {
-              action: 'create',
-              name: 'Mara',
-              exclude: Array.from({ length: 21 }, (_, i) => `phrase ${i}`),
-              type: 'character',
-            },
-          ],
-        },
-      },
-      bus,
-      registry,
-    );
+    const tooMany = h.send('codex.upsert', {
+      entries: [{ action: 'create', name: 'Mara', exclude: Array.from({ length: 21 }, (_, i) => `phrase ${i}`), type: 'character' }],
+    });
     expect(tooMany.ok).toBe(false);
-    expect(state.manifest.codex).toHaveLength(1);
+    expect(h.state.manifest.codex).toHaveLength(1);
 
-    const handWritten = structuredClone(state.manifest);
+    const handWritten = structuredClone(h.state.manifest);
     handWritten.codex![0]!.exclude = Array.from({ length: 21 }, (_, i) => `phrase ${i}`);
     const warned = validateManifest(handWritten, { docFiles: [] });
     expect(warned.warnings.find((w) => w.path === 'codex[0].exclude')?.message).toContain('over the 20 limit');
   });
 });
 
+// If either surface grows a second copy of §2's coercion, this stops being true.
 describe('one implementation of each coercion', () => {
+  const file = (...lines: string[]) => parseCodexFile(['---', 'id: c_0000000001', 'name: Elena', ...lines, '---', '', 'x', ''].join('\n'));
+
   it('the manifest path and the redundancy-file path agree on the same unknown value', () => {
-    // If either surface grows a second copy of §2's coercion, this stops being
-    // true and nothing else in the file notices — the guard for the refactor
-    // rather than for the rule.
-    const file = parseCodexFile(
-      ['---', 'id: c_0000000001', 'name: Elena', 'includePolicy: sometimes', '---', '', 'A keeper.', ''].join('\n'),
-    );
-    const r = report([entry({ includePolicy: 'sometimes' })]);
-    expect(file.frontMatter.includePolicy).toBe('detected');
-    expect((r.manifest as Manifest).codex![0]!.includePolicy).toBe(file.frontMatter.includePolicy);
+    const parsed = file('includePolicy: sometimes');
+    expect(parsed.frontMatter.includePolicy).toBe('detected');
+    expect(loadedCodex([entry({ includePolicy: 'sometimes' })])[0]!.includePolicy).toBe(parsed.frontMatter.includePolicy);
   });
 
   it('the file path keeps an unknown type and defaults an empty one, like the manifest path', () => {
-    const unknown = parseCodexFile(
-      ['---', 'id: c_0000000001', 'name: Elena', 'type: deity', '---', '', 'x', ''].join('\n'),
-    );
-    expect(unknown.frontMatter.type).toBe('deity');
-    const empty = parseCodexFile(
-      ['---', 'id: c_0000000001', 'name: Elena', 'type:', '---', '', 'x', ''].join('\n'),
-    );
-    expect(empty.frontMatter.type).toBe('other');
-    expect((report([entry({ type: 'deity' })]).manifest as Manifest).codex![0]!.type).toBe('deity');
+    expect(file('type: deity').frontMatter.type).toBe('deity');
+    expect(file('type:').frontMatter.type).toBe('other');
+    expect(loadedCodex([entry({ type: 'deity' })])[0]!.type).toBe('deity');
   });
 });

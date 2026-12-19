@@ -64,8 +64,6 @@ describe('Kanka HEIC pictures', () => {
     expect(lossOf(read.losses[0]!).message).toContain('elena.heic');
   });
 
-
-
   it('refuses an oversized HEIC before asking the browser to decode it', async () => {
     const read = fixture();
     const oversized = heic(10_000, 5_001);

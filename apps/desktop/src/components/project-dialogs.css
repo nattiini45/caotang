@@ -94,11 +94,6 @@
   align-items: end;
 }
 
-.vocabulary-colour {
-  display: grid;
-  gap: 0.3rem;
-}
-
 @media (max-width: 480px) {
   .vocabulary-row {
     grid-template-columns: 2.2rem minmax(0, 1fr);
@@ -126,7 +121,8 @@
   outline-offset: var(--focus-offset);
 }
 
-/* The export dialog's recipe, settings and new-recipe rows. */
+/* A vocabulary term's colour, and the export dialog's recipe, settings and new-recipe rows. */
+.vocabulary-colour,
 .export-field {
   display: grid;
   gap: 0.3rem;

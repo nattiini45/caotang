@@ -16,6 +16,7 @@ import {
   type CodexFrontMatter,
   type Manifest,
 } from '../src/index.js';
+import { codexEntry } from '../src/testing.js';
 
 const HARBOUR = 'c_HARBOUR001';
 const PORTRAIT = 'a_PORTRAIT01';
@@ -38,21 +39,7 @@ function frontMatter(overrides: Partial<CodexFrontMatter> = {}): CodexFrontMatte
 }
 
 function entry(overrides: Partial<CodexEntry> = {}): CodexEntry {
-  return {
-    id: HARBOUR,
-    name: 'Harbour',
-    aliases: [],
-    type: 'location',
-    description: 'A grey harbour under a low sky.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    ...overrides,
-  };
+  return codexEntry({ id: HARBOUR, name: 'Harbour', type: 'location', description: 'A grey harbour under a low sky.', ...overrides });
 }
 
 function manifestWith(codex: CodexEntry): Manifest {

@@ -7,6 +7,8 @@
  * checked when the font is vendored (D4); the renderer applies it, or leaves it off with a note, from that check.
  */
 
+import { UNSPACED } from './words.js';
+
 /**
  * The vendored lettering faces (comics.md §4): the family names the page view's `FontFace` and the renderers'
  * `font-family` agree on. They are font metadata, never interface copy.
@@ -104,7 +106,6 @@ export interface LineSpan {
   text: string;
 }
 
-const UNSPACED_SCRIPT = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const BREAK_SPACE = /^[ \t\u3000]+$/;
 /** Never start a line with these (kinsoku), whatever script is beside them. */
 const NO_LINE_START = /^[、。，．：；！？）］｝〕】〉》」』〙〗…‥ー々ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ,.:;!?)\]}%]/u;
@@ -139,7 +140,7 @@ function breakOpportunities(text: string, from: number, to: number): number[] {
       if (!BREAK_SPACE.test(next)) out.push(from + at);
     } else if (
       !BREAK_SPACE.test(next) &&
-      (UNSPACED_SCRIPT.test(prev) || UNSPACED_SCRIPT.test(next)) &&
+      (UNSPACED.test(prev) || UNSPACED.test(next)) &&
       !NO_LINE_START.test(next) &&
       !NO_LINE_END.test(prev)
     ) {

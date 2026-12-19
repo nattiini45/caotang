@@ -6,6 +6,7 @@
 
 import { ok } from '@caotang/bus';
 import { addFolder, countBody } from '@caotang/store';
+import { okValue } from '@caotang/bus/testing';
 import { describe, expect, it } from 'vitest';
 
 import { capOf, fitsCap, type ToolPort } from '../src/index.js';
@@ -77,11 +78,10 @@ describe('notes.read under a long notes field', () => {
 describe('codex.write responses and plan cards', () => {
   it('keeps the full description on the plan card, and gives the response a shortened one', () => {
     const description = 'z'.repeat(1500);
-    const preview = makeHarness().previewPlan({
+    const preview = okValue(makeHarness().previewPlan({
       steps: [{ tool: 'codex.write', params: { entries: [{ action: 'create', name: 'Long', description }] }, expect: 'add an entry' }],
-    });
-    if (!preview.ok) throw new Error('expected a preflight');
-    const card = preview.value.steps[0]?.preview as { entries: { description: string }[] };
+    }));
+    const card = preview.steps[0]?.preview as { entries: { description: string }[] };
     expect(card.entries[0]?.description).toBe(description);
   });
 

@@ -6,18 +6,9 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  MANIFEST_FILE,
-  MemoryArtifactFs,
-  addDocument,
-  addFolder,
-  cloneProjectState,
-  createEmptyManifest,
-  createProjectState,
-  exportProjectZip,
-  readProject,
-  writeProject,
-} from '../src/index.js';
+import { MANIFEST_FILE, cloneProjectState, exportProjectZip, readProject } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
+import { savedFolder } from './project-folder-fixture.js';
 
 const STAMP = new Date('2026-10-14T09:00:00.000Z');
 const LATER = new Date('2026-10-14T12:00:00.000Z');
@@ -25,10 +16,14 @@ const CHAPTER = 'n_CHAPTR0001';
 const KEPT = 'n_KEEP000001';
 
 function twoLevelProject() {
-  const state = createProjectState(createEmptyManifest('Export Book', STAMP));
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: STAMP, id: CHAPTER });
-  addDocument(state, { parentId: CHAPTER, title: 'Kept', body: 'The ferry was late.', now: STAMP, id: KEPT });
-  return state;
+  return projectWith({
+    title: 'Export Book',
+    now: STAMP,
+    nodes: [
+      { title: 'Chapter 1', type: 'folder', id: CHAPTER },
+      { parentId: CHAPTER, title: 'Kept', body: 'The ferry was late.', id: KEPT },
+    ],
+  });
 }
 
 describe('an export does not stamp the project it exports', () => {
@@ -56,8 +51,7 @@ describe('an export does not stamp the project it exports', () => {
 
 describe('a document that is not UTF-8 text is refused in words the writer reads, not with an id or a load detail', () => {
   it('names the document by its title, says its file is untouched, and carries no node id', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, twoLevelProject(), { now: STAMP });
+    const fs = await savedFolder(twoLevelProject(), STAMP);
     await fs.writeBytesAtomic(`docs/${KEPT}.md`, new Uint8Array([0xff, 0xfe, 0x41, 0x00]));
     const loaded = await readProject(fs);
     expect(loaded.state.declinedDocFiles.has(`${KEPT}.md`)).toBe(true);
@@ -74,8 +68,7 @@ describe('a document that is not UTF-8 text is refused in words the writer reads
   });
 
   it('a project whose documents all decode exports, so the refusal is only for a document the load held', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, twoLevelProject(), { now: STAMP });
+    const fs = await savedFolder(twoLevelProject(), STAMP);
     expect(await fs.exists(MANIFEST_FILE)).toBe(true);
     const loaded = await readProject(fs);
     // A clean load exports; the refusal above is the held-document case only.

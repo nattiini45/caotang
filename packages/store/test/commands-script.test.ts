@@ -5,26 +5,14 @@
  * so the assertions are what the manifest and the body records hold afterwards, and whether one `undo()` put them back.
  */
 import { describe, expect, it } from 'vitest';
-import { newId } from '@caotang/ids';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type CommandName,
-  type CommandRegistry,
-  type ExecutionOutcome,
-  type UndoStore,
-} from '@caotang/bus';
+import { type CommandName, type ExecutionOutcome } from '@caotang/bus';
+import { type TestBus } from '@caotang/bus/testing';
 
 import {
   MemoryArtifactFs,
   addDocument,
   addFolder,
   createEmptyManifest,
-  createProjectCommandRegistry,
   createProjectState,
   getBody,
   nodeById,
@@ -33,6 +21,7 @@ import {
   type ProjectState,
   type TreeNode,
 } from '../src/index.js';
+import { storeHarness } from '../src/testing.js';
 import { CODEX_DESCRIPTION_MAX, CODEX_NAME_MAX, SCREENPLAY_IMPORT_SEEDS_MAX } from '@caotang/bus';
 import { FDX_SEED_DESCRIPTION_MAX, FDX_SEED_NAME_MAX, FDX_SEEDS_MAX } from '@caotang/screenplay';
 import { IMPORTED_DIALOGUE_CHAPTER, IMPORTED_SCENES_CHAPTER } from '../src/commands-script.js';
@@ -77,12 +66,7 @@ const FDX = [
   '</FinalDraft>',
 ].join('\n');
 
-interface Harness {
-  readonly state: ProjectState;
-  readonly bus: BusContext<ProjectState>;
-  readonly registry: CommandRegistry;
-  readonly undo: UndoStore;
-}
+type Harness = TestBus<ProjectState>;
 
 function makeState(): ProjectState {
   const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
@@ -109,24 +93,13 @@ function makeState(): ProjectState {
   return state;
 }
 
+/** The store's own bus over the script fixture, clocked at the day the import stamps. */
 function harness(): Harness {
-  const state = makeState();
-  const registry = createProjectCommandRegistry({ clock: { now: () => LATER_MS } });
-  const undo = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  return { state, bus, registry, undo };
+  return storeHarness({ clock: { now: () => LATER_MS }, state: makeState(), createdAt: LATER_MS });
 }
 
-function send(h: Harness, name: CommandName, params: Record<string, unknown>) {
-  return execute({ id: newId('cmd'), name, params, issuedBy: 'user', createdAt: LATER_MS }, h.bus, h.registry);
+function send(h: Harness, name: CommandName, params: Record<string, unknown>): ReturnType<Harness['send']> {
+  return h.send(name, params);
 }
 
 function succeed(h: Harness, name: CommandName, params: Record<string, unknown>): ExecutionOutcome {

@@ -73,7 +73,7 @@ export function titleValues(ref: MessageRef): string[] {
 /** The text a surface shows for a ref: the active catalogue when it has the id, else compiled English. */
 export function renderRef(ref: MessageRef, options: RenderRefOptions = {}): string {
   const values = isolateValues(ref, options.userValues ?? []);
-  if (Object.prototype.hasOwnProperty.call(i18n.messages, ref.id)) return i18n._(ref.id, values);
+  if (Object.hasOwn(i18n.messages, ref.id)) return i18n._(ref.id, values);
   if (!compiled.has(ref.id)) {
     fallback.load('en-refs', { [ref.id]: ref.message });
     compiled.add(ref.id);

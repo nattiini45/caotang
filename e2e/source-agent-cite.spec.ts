@@ -4,103 +4,61 @@
  * comes back with the citation's record — no key, no network beyond the fake endpoint. A citation of a
  * passage the turn never read is refused with the corrective read named, and the refusal reaches the model.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { sourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
-import { fakeEndpoint, useFakeEndpoint, type FakeReply, type FakeRequest } from './endpoint.js';
-import { createProject } from './support.js';
+import { agent } from './agent-page.js';
+import type { FakeReply, FakeRequest } from './endpoint.js';
+import { askAndExpect, toolTurns, answerWith } from './agent-run-support.js';
+import { FIRST_LINE, importAndDiscuss, sourceIdIn } from './source-shelf-flow.js';
+import { reopenProject } from './support.js';
 
-const fixture = { name: 'study.pdf', mimeType: 'application/pdf', buffer: Buffer.from(sourcePdfFixtureBytes()) };
+const read = (request: FakeRequest) => ({ id: 'read', name: 'source.read', params: { sourceId: sourceIdIn(request), from: 1, to: 1 } });
+const cite = (request: FakeRequest) => ({ id: 'cite', name: 'source.cite', params: { sourceId: sourceIdIn(request), page: 1, start: 0, end: 28, quote: 'first line' } });
 
-async function discussPassage(page: Page): Promise<void> {
-  await page.locator('.source-text-layer span').first().evaluate((node) => {
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    const selection = globalThis.getSelection();
-    selection?.removeAllRanges();
-    selection?.addRange(range);
+/** A turn that reads page 1, cites its first line, and answers with `answer` of the results. */
+const readThenCite = (answer: (request: FakeRequest) => string): FakeReply => toolTurns('cite source passage', [read, cite], answer);
+
+/** The chips test's script: the answer names c_1 when the citation came back. */
+const citedAnswer = readThenCite((request) => (request.tool.includes('"c_1"') ? 'The first line matters c_1 because it opens the study.' : 'No citation.'));
+
+const lastTurn = (page: Page) => page.getByTestId('agent-panel').locator('.agent-turn').last();
+
+/** The open card's rectangle against every strip row's: whether each pair intersects, or `null` with no card open. */
+async function cardOverlapsRows(page: Page): Promise<boolean[] | null> {
+  return page.evaluate(() => {
+    const card = document.querySelector('.citation-passage');
+    if (card === null) return null;
+    const cardRect = card.getBoundingClientRect();
+    return [...document.querySelectorAll('.citation-strip-row')].map((row) => {
+      const rowRect = row.getBoundingClientRect();
+      return !(cardRect.right <= rowRect.left || cardRect.left >= rowRect.right || cardRect.bottom <= rowRect.top || cardRect.top >= rowRect.bottom);
+    });
   });
-  await page.locator('.source-text-layer').evaluate((node) => node.focus());
-  await page.keyboard.press('Shift+F10');
-  await page.getByRole('menuitem', { name: 'Discuss selection' }).click();
-}
-
-async function importAndDiscuss(page: Page, title: string): Promise<void> {
-  await createProject(page, title);
-  await page.locator('#center-sources').click();
-  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
-  await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.');
-  await discussPassage(page);
 }
 
 test('a pinned source answers source.cite with a verified citation of a passage the turn read', async ({ page }) => {
   test.setTimeout(60000);
-  await fakeEndpoint(page, (request) => {
-    const sourceId = /Source id: (s_[A-Za-z0-9_-]+)\./.exec(`${request.system}\n${request.user}`)?.[1] ?? '*';
-    if (request.tools === undefined) return 'Ready.';
-    if (request.assistantTurns === 0) return { text: '', toolCalls: [{ id: 'discover', name: 'tool.search', arguments: '{"query":"cite source passage"}' }] };
-    if (request.assistantTurns === 1) return { text: '', toolCalls: [{ id: 'read', name: 'source.read', arguments: JSON.stringify({ sourceId, from: 1, to: 1 }) }] };
-    if (request.assistantTurns === 2) return { text: '', toolCalls: [{ id: 'cite', name: 'source.cite', arguments: JSON.stringify({ sourceId, page: 1, start: 0, end: 28, quote: 'first line' }) }] };
-    if (request.tool.includes('"c_1"') && request.tool.includes('first line')) return { text: 'The citation came back verified as c_1.' };
-    return { text: 'The citation did not come back.' };
-  });
-  await useFakeEndpoint(page);
+  await answerWith(page, readThenCite((request) => (request.tool.includes('"c_1"') && request.tool.includes('first line') ? 'The citation came back verified as c_1.' : 'The citation did not come back.')));
   await importAndDiscuss(page, 'Source Cite Book');
-
-  const intent = page.getByRole('combobox', { name: 'Intent' });
-  await intent.fill('Cite the first line.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-
-  const panel = page.getByTestId('agent-panel');
-  const citedTurn = panel.locator('.agent-turn').last();
   // The chip replaces the id in the rendered prose (§5.2): the model's sentence is intact and the chip carries [1].
-  await expect(citedTurn).toContainText('The citation came back verified as', { timeout: 30000 });
-  await expect(citedTurn.getByTestId('citation-chip-c_1')).toHaveText('[1]');
-  await expect(panel).toHaveAttribute('data-state', 'idle');
+  await askAndExpect(page, 'Cite the first line.', 'The citation came back verified as');
+  await expect(lastTurn(page).getByTestId('citation-chip-c_1')).toHaveText('[1]');
 });
 
 test('source.cite of a passage the turn never read is refused and the refusal reaches the model', async ({ page }) => {
   test.setTimeout(60000);
-  await fakeEndpoint(page, (request) => {
-    const sourceId = /Source id: (s_[A-Za-z0-9_-]+)\./.exec(`${request.system}\n${request.user}`)?.[1] ?? '*';
-    if (request.tools === undefined) return 'Ready.';
-    if (request.assistantTurns === 0) return { text: '', toolCalls: [{ id: 'discover', name: 'tool.search', arguments: '{"query":"cite source passage"}' }] };
-    if (request.assistantTurns === 1) return { text: '', toolCalls: [{ id: 'cite', name: 'source.cite', arguments: JSON.stringify({ sourceId, page: 1, start: 0, end: 28, quote: 'first line' }) }] };
-    if (request.tool.includes('was not read at those lines')) return { text: 'The citation was refused because the page was never read.' };
-    return { text: 'The citation went through.' };
-  });
-  await useFakeEndpoint(page);
+  await answerWith(page, toolTurns('cite source passage', [cite], (request) => (request.tool.includes('was not read at those lines') ? 'The citation was refused because the page was never read.' : 'The citation went through.')));
   await importAndDiscuss(page, 'Unread Cite Book');
-
-  const intent = page.getByRole('combobox', { name: 'Intent' });
-  await intent.fill('Cite the first line.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-
-  const panel = page.getByTestId('agent-panel');
-  await expect(panel.locator('.agent-turn').last()).toContainText('The citation was refused because the page was never read.', { timeout: 30000 });
-  await expect(panel).toHaveAttribute('data-state', 'idle');
+  await askAndExpect(page, 'Cite the first line.', 'The citation was refused because the page was never read.');
 });
 
 test('the answer carries its citation as a numbered chip that opens the passage in its reader', async ({ page }) => {
   test.setTimeout(90000);
-  await fakeEndpoint(page, (request) => {
-    const sourceId = /Source id: (s_[A-Za-z0-9_-]+)\./.exec(`${request.system}\n${request.user}`)?.[1] ?? '*';
-    if (request.tools === undefined) return 'Ready.';
-    if (request.assistantTurns === 0) return { text: '', toolCalls: [{ id: 'discover', name: 'tool.search', arguments: '{"query":"cite source passage"}' }] };
-    if (request.assistantTurns === 1) return { text: '', toolCalls: [{ id: 'read', name: 'source.read', arguments: JSON.stringify({ sourceId, from: 1, to: 1 }) }] };
-    if (request.assistantTurns === 2) return { text: '', toolCalls: [{ id: 'cite', name: 'source.cite', arguments: JSON.stringify({ sourceId, page: 1, start: 0, end: 28, quote: 'first line' }) }] };
-    if (request.tool.includes('"c_1"')) return { text: 'The first line matters c_1 because it opens the study.' };
-    return { text: 'No citation.' };
-  });
-  await useFakeEndpoint(page);
+  await answerWith(page, citedAnswer);
   await importAndDiscuss(page, 'Citation Chips Book');
+  await agent(page).send('Cite the first line.');
 
-  const intent = page.getByRole('combobox', { name: 'Intent' });
-  await intent.fill('Cite the first line.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-
-  const panel = page.getByTestId('agent-panel');
-  const turn = panel.locator('.agent-turn').last();
+  const turn = lastTurn(page);
   // §5.2: the chip replaces the id in the prose, numbered in first-appearance order; the strip names the citation.
   await expect(turn.getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
   await expect(turn).toContainText('The first line matters');
@@ -114,57 +72,36 @@ test('the answer carries its citation as a numbered chip that opens the passage 
   const chipHeight = await turn.getByTestId('citation-chip-c_1').evaluate((node) => node.getBoundingClientRect().height);
   const lineHeight = await turn.locator('.agent-report').first().evaluate((node) => Number.parseFloat(globalThis.getComputedStyle(node).lineHeight));
   expect(chipHeight).toBeLessThanOrEqual(lineHeight + 2);
-  // Hovering or focusing the chip shows the passage.
   await turn.getByTestId('citation-chip-c_1').hover();
   await expect(turn.locator('.citation-passage')).toContainText('first line');
-  // The open card never covers the strip row that says what the citation is: the rectangles do not intersect.
-  const overlap = await page.evaluate(() => {
-    const card = document.querySelector('.citation-passage');
-    if (card === null) return null;
-    const cardRect = card.getBoundingClientRect();
-    return [...document.querySelectorAll('.citation-strip-row')].map((row) => {
-      const rowRect = row.getBoundingClientRect();
-      return !(cardRect.right <= rowRect.left || cardRect.left >= rowRect.right || cardRect.bottom <= rowRect.top || cardRect.top >= rowRect.bottom);
-    });
-  });
+  // The open card never covers the strip row that says what the citation is.
+  const overlap = await cardOverlapsRows(page);
   expect(overlap).not.toBeNull();
   expect(overlap!.every((hit) => !hit)).toBe(true);
   // Activating the chip opens the shelf's reader at the passage's page.
   await turn.getByTestId('citation-chip-c_1').click();
-  await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.', { timeout: 15000 });
+  await expect(page.locator('.source-text-layer')).toContainText(FIRST_LINE, { timeout: 15000 });
   // §5.2: the passage is highlighted where it sits in the page, and focus lands in the page.
   await expect(page.locator('.source-text-layer [data-focus-passage]').first()).toBeVisible();
   await expect(page.locator('.source-text-layer')).toBeFocused();
   // The chips survive a reload through the presentation round-trip: the current session's conversation is open
   // again once the project is, without touching the sessions list.
-  await page.reload();
-  const row = page.getByRole('listitem').filter({ hasText: 'Citation Chips Book' });
-  await expect(row).toBeVisible({ timeout: 20000 });
-  await row.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await reopenProject(page, 'Citation Chips Book');
   const reloadedPanel = page.getByTestId('agent-panel');
   await reloadedPanel.locator('.agent-toggle').click();
   await expect(reloadedPanel.getByTestId('agent-sessions')).toHaveAttribute('data-state', 'ready');
-  const reloaded = reloadedPanel.locator('.agent-turn').last();
+  const reloaded = lastTurn(page);
   await expect(reloaded.getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
   await expect(reloaded.getByTestId('citation-strip')).toContainText('A Study');
 });
 
 test('a turn that cited nothing on the shelf says so', async ({ page }) => {
   test.setTimeout(60000);
-  await fakeEndpoint(page, (request) => {
-    if (request.tools === undefined) return 'Ready.';
-    return { text: 'A plain answer with no citation.' };
-  });
-  await useFakeEndpoint(page);
+  await answerWith(page, (request) => (request.tools === undefined ? 'Ready.' : { text: 'A plain answer with no citation.' }));
   await importAndDiscuss(page, 'Cites Nothing Book');
+  await agent(page).send('Say hello.');
 
-  const intent = page.getByRole('combobox', { name: 'Intent' });
-  await intent.fill('Say hello.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-
-  const panel = page.getByTestId('agent-panel');
-  const turn = panel.locator('.agent-turn').last();
+  const turn = lastTurn(page);
   await expect(turn).toContainText('A plain answer with no citation.', { timeout: 30000 });
   await expect(turn.getByTestId('cites-nothing')).toHaveText('This answer cites nothing on the shelf.');
   await expect(turn.locator('.citation-chip')).toHaveCount(0);
@@ -217,15 +154,10 @@ async function editProjectionRow(page: Page, edit: 'drop' | 'corrupt' | 'duplica
   }, edit);
 }
 
-async function reopenProject(page: Page, title: string): Promise<void> {
-  await page.reload();
-  const row = page.getByRole('listitem').filter({ hasText: title });
-  await expect(row).toBeVisible({ timeout: 20000 });
-  await row.getByRole('button', { name: 'Open' }).click();
-  // Classic shows the binder's tree; Modern keeps it in a closed sidebar and shows its tab bar.
-  await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible();
+/** Reloads, opens the project again and shows its agent sessions, ready: Classic's drawer by its toggle, Modern's companion by Control+J. */
+async function reopenWithAgent(page: Page, title: string): Promise<void> {
+  await reopenProject(page, title);
   const panel = page.getByTestId('agent-panel');
-  // Classic's drawer has the toggle (its click auto-waits); the modern companion does not, and Control+j opens it.
   const toggle = panel.locator('.agent-toggle');
   try {
     await expect(toggle).toBeVisible({ timeout: 5000 });
@@ -236,34 +168,29 @@ async function reopenProject(page: Page, title: string): Promise<void> {
   await expect(panel.getByTestId('agent-sessions')).toHaveAttribute('data-state', 'ready');
 }
 
-/** The fake endpoint's script for a turn that reads page 1 and cites the first line — the chips test's script, shared. */
-function readThenCite(request: FakeRequest): ReturnType<FakeReply> {
-  const sourceId = /Source id: (s_[A-Za-z0-9_-]+)\./.exec(`${request.system}\n${request.user}`)?.[1] ?? '*';
-  if (request.tools === undefined) return 'Ready.';
-  if (request.assistantTurns === 0) return { text: '', toolCalls: [{ id: 'discover', name: 'tool.search', arguments: '{"query":"cite source passage"}' }] };
-  if (request.assistantTurns === 1) return { text: '', toolCalls: [{ id: 'read', name: 'source.read', arguments: JSON.stringify({ sourceId, from: 1, to: 1 }) }] };
-  if (request.assistantTurns === 2) return { text: '', toolCalls: [{ id: 'cite', name: 'source.cite', arguments: JSON.stringify({ sourceId, page: 1, start: 0, end: 28, quote: 'first line' }) }] };
-  if (request.tool.includes('"c_1"')) return { text: 'The first line matters c_1 because it opens the study.' };
-  return { text: 'No citation.' };
+/** A new project whose discussed first line the model reads and cites, its chip shown, then `edit` made to the projection and the project reopened. */
+async function citeThenEdit(page: Page, title: string, edit: Parameters<typeof editProjectionRow>[1]): Promise<void> {
+  await answerWith(page, citedAnswer);
+  await importAndDiscuss(page, title);
+  await agent(page).send('Cite the first line.');
+  await expect(lastTurn(page).getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
+  await editProjectionRow(page, edit);
+  await reopenWithAgent(page, title);
 }
 
-async function citeFirstLine(page: Page, title: string): Promise<void> {
-  await importAndDiscuss(page, title);
-  await page.getByRole('combobox', { name: 'Intent' }).fill('Cite the first line.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-  const turn = page.getByTestId('agent-panel').locator('.agent-turn').last();
-  await expect(turn.getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
+/** Moves from the evidence picker's one tab stop to the next occurrence and chooses it with Enter: the picker closes. */
+async function chooseNextOccurrence(page: Page, picker: Locator): Promise<void> {
+  await picker.locator('[role="option"][tabindex="0"]').focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(picker).toBeHidden();
 }
 
 test('a citation of a source whose file is not in the project is marked missing, the stored quote still visible', async ({ page }) => {
   test.setTimeout(90000);
-  await fakeEndpoint(page, readThenCite);
-  await useFakeEndpoint(page);
-  await citeFirstLine(page, 'Missing Citation Book');
-  await editProjectionRow(page, 'drop');
-  await reopenProject(page, 'Missing Citation Book');
+  await citeThenEdit(page, 'Missing Citation Book', 'drop');
 
-  const turn = page.getByTestId('agent-panel').locator('.agent-turn').last();
+  const turn = lastTurn(page);
   // §5.2: the chip carries the word and the warning glyph, never colour alone; the stored quote stays visible
   // because what was cited is the point of storing it (§5.4).
   await expect(turn.getByTestId('citation-chip-c_1')).toHaveText('[1] ⚠ missing', { timeout: 30000 });
@@ -273,17 +200,11 @@ test('a citation of a source whose file is not in the project is marked missing,
 
 test('a citation whose text changed under it is marked drifted with the nearest match beside the stored quote', async ({ page }) => {
   test.setTimeout(90000);
-  // The modern shell: the narrow companion window is where the card must stay inside the panel.
-  await page.addInitScript(() => {
-    localStorage.setItem('caotang.interface', 'modern');
-  });
-  await fakeEndpoint(page, readThenCite);
-  await useFakeEndpoint(page);
-  await citeFirstLine(page, 'Drifted Citation Book');
-  await editProjectionRow(page, 'corrupt');
-  await reopenProject(page, 'Drifted Citation Book');
+  await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
+  // The narrow companion window is where the card must stay inside the panel.
+  await citeThenEdit(page, 'Drifted Citation Book', 'corrupt');
 
-  const turn = page.getByTestId('agent-panel').locator('.agent-turn').last();
+  const turn = lastTurn(page);
   await expect(turn.getByTestId('citation-chip-c_1')).toHaveText('[1] ⚠ drifted', { timeout: 30000 });
   // Hovering shows the stored quote beside the current text's nearest match, so the difference is visible (§5.2).
   await turn.getByTestId('citation-chip-c_1').hover();
@@ -302,15 +223,7 @@ test('a citation whose text changed under it is marked drifted with the nearest 
   expect(boxes!.cardRight).toBeLessThanOrEqual(boxes!.panelRight + 1);
   expect(boxes!.scroll).toBeLessThanOrEqual(1);
   // The open card never covers a strip row — least of all the drifted row that says what drifted (Held finding).
-  const overlap = await page.evaluate(() => {
-    const passage = document.querySelector('.citation-passage');
-    if (passage === null) return null;
-    const cardRect = passage.getBoundingClientRect();
-    return [...document.querySelectorAll('.citation-strip-row')].map((row) => {
-      const rowRect = row.getBoundingClientRect();
-      return !(cardRect.right <= rowRect.left || cardRect.left >= rowRect.right || cardRect.bottom <= rowRect.top || cardRect.top >= rowRect.bottom);
-    });
-  });
+  const overlap = await cardOverlapsRows(page);
   expect(overlap).not.toBeNull();
   expect(overlap!.every((hit) => !hit)).toBe(true);
   // The strip row reads as one wrapping line of prose, never scattered flex columns.
@@ -324,16 +237,10 @@ test('a citation whose text changed under it is marked drifted with the nearest 
 
 test('an ambiguous citation opens the evidence picker, and choosing an occurrence settles it past a reopen', async ({ page }) => {
   test.setTimeout(120000);
-  await fakeEndpoint(page, readThenCite);
-  await useFakeEndpoint(page);
-  await citeFirstLine(page, 'Ambiguous Citation Book');
   // The quote leaves its recorded span and occurs three times in the current text: the derivation reads ambiguous.
-  await editProjectionRow(page, 'duplicate');
-  await reopenProject(page, 'Ambiguous Citation Book');
+  await citeThenEdit(page, 'Ambiguous Citation Book', 'duplicate');
 
-  const panel = page.getByTestId('agent-panel');
-  const turn = panel.locator('.agent-turn').last();
-  const chip = turn.getByTestId('citation-chip-c_1');
+  const chip = lastTurn(page).getByTestId('citation-chip-c_1');
   await expect(chip).toHaveText('[1] ⚠ ambiguous', { timeout: 30000 });
 
   // §5.3: the chip opens the picker — every occurrence in page order, with its context lines and the page number.
@@ -350,33 +257,24 @@ test('an ambiguous citation opens the evidence picker, and choosing an occurrenc
   await expect(picker.locator('[role="option"][tabindex="0"]')).toHaveCount(1);
 
   // Enter chooses: focus the listbox, move to the second occurrence, choose it.
-  await picker.locator('[role="option"][tabindex="0"]').focus();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(picker).toBeHidden();
+  await chooseNextOccurrence(page, picker);
   // The choice is project data, so the derivation settles the chip on the strength of the annotation it wrote.
   await expect(chip).toHaveText('[1]', { timeout: 15000 });
 
   // And the settlement survives a reopen, because the annotation is project data rather than a session note.
-  await reopenProject(page, 'Ambiguous Citation Book');
-  const again = page.getByTestId('agent-panel').locator('.agent-turn').last();
-  await expect(again.getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
+  await reopenWithAgent(page, 'Ambiguous Citation Book');
+  await expect(lastTurn(page).getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
 
   // A re-extraction's worth of drift later, the settled anchor no longer verifies and the quote still occurs three times,
   // so the chip reads ambiguous again. Choosing once more re-points the same annotation (§5.5): exactly one citation
   // annotation of the quote exists afterwards, not a graveyard of drifted copies.
   await editProjectionRow(page, 'shift');
-  await reopenProject(page, 'Ambiguous Citation Book');
-  const driftedAgain = page.getByTestId('agent-panel').locator('.agent-turn').last();
-  const chipAgain = driftedAgain.getByTestId('citation-chip-c_1');
+  await reopenWithAgent(page, 'Ambiguous Citation Book');
+  const chipAgain = lastTurn(page).getByTestId('citation-chip-c_1');
   await expect(chipAgain).toHaveText('[1] ⚠ ambiguous', { timeout: 30000 });
   await chipAgain.click();
-  const pickerAgain = page.getByTestId('citation-evidence-picker');
-  await expect(pickerAgain).toBeVisible();
-  await pickerAgain.locator('[role="option"][tabindex="0"]').focus();
-  await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Enter');
-  await expect(pickerAgain).toBeHidden();
+  await expect(picker).toBeVisible();
+  await chooseNextOccurrence(page, picker);
   await expect(chipAgain).toHaveText('[1]', { timeout: 15000 });
   const citationAnnotations = await page.evaluate(async () => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -404,20 +302,14 @@ test('an ambiguous citation opens the evidence picker, and choosing an occurrenc
 
 test('the Modern transcript keeps an ambiguous chip still while its card opens, so the first click lands', async ({ page }) => {
   test.setTimeout(120000);
+  await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
   // Held finding: in Modern, hovering the chip opened the card and the transcript's scroll anchoring moved the
   // chip up, so a click aimed at it landed on the report instead and the picker never opened.
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.addInitScript(() => {
-    localStorage.setItem('caotang.interface', 'modern');
-  });
-  await fakeEndpoint(page, readThenCite);
-  await useFakeEndpoint(page);
-  await citeFirstLine(page, 'Still Chip Book');
-  await editProjectionRow(page, 'duplicate');
-  await reopenProject(page, 'Still Chip Book');
+  await citeThenEdit(page, 'Still Chip Book', 'duplicate');
 
   const panel = page.getByTestId('agent-panel');
-  const turn = panel.locator('.agent-turn').last();
+  const turn = lastTurn(page);
   const chip = turn.getByTestId('citation-chip-c_1');
   await expect(chip).toHaveText('[1] ⚠ ambiguous', { timeout: 30000 });
 

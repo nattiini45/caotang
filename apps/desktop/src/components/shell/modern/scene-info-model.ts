@@ -4,6 +4,8 @@
  * applies them.
  */
 
+import { readFlag, writeFlag, type FlagStore } from './stored-flag.js';
+
 /** Scene info's element id, for an opener's `aria-controls`. */
 export const SCENE_INFO_ID = 'modern-scene-info';
 
@@ -15,7 +17,7 @@ export const POPOVER_WIDTH = 400;
 export const POPOVER_GAP = 12;
 export const VIEWPORT_MARGIN = 16;
 /** Below this much room under the opener, the popover opens above it when there is more room there. */
-export const POPOVER_MIN_ROOM = 280;
+const POPOVER_MIN_ROOM = 280;
 
 export interface Box {
   readonly left: number;
@@ -71,14 +73,8 @@ export function placePopover(anchor: Box | null, viewport: Viewport): Placement 
   return { side: 'below', left, top: Math.round(anchor.top + anchor.height + POPOVER_GAP), bottom: null, width, maxHeight: Math.max(0, below) };
 }
 
-/** A CSS time (`520ms`, `0.52s`, `0s`) in milliseconds; 0 for anything unreadable. */
-export function durationMs(value: string): number {
-  const match = /^\s*(-?[\d.]+)\s*(ms|s)\s*$/.exec(value);
-  if (match === null) return 0;
-  const amount = Number.parseFloat(match[1] ?? '0');
-  if (!Number.isFinite(amount) || amount <= 0) return 0;
-  return match[2] === 's' ? amount * 1000 : amount;
-}
+/** A CSS time in milliseconds, as every motion token is read. */
+export { parseDuration as durationMs } from './morph.js';
 
 /**
  * How Scene info enters (§8.3): a morph out of its opener while `--dur-3` is above zero, a fade in place otherwise. Reduced motion,
@@ -109,31 +105,13 @@ function round(value: number, places = 2): number {
 }
 
 /** The part of `Storage` the preference uses. */
-export type DockStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+export type DockStore = FlagStore;
 
-function local(): DockStore | null {
-  try {
-    return typeof window === 'undefined' ? null : window.localStorage;
-  } catch {
-    return null;
-  }
+/** Whether **Keep open** is on (stored-flag.ts); `undefined` reads this browser's local storage. */
+export function readDocked(store?: DockStore | null): boolean {
+  return readFlag(SCENE_INFO_DOCKED_KEY, 'docked', store);
 }
 
-/** Whether **Keep open** is on; off when nothing is kept or the store cannot be read. */
-export function readDocked(store: DockStore | null = local()): boolean {
-  try {
-    return store?.getItem(SCENE_INFO_DOCKED_KEY) === 'docked';
-  } catch {
-    return false;
-  }
-}
-
-/** Keeps **Keep open**; a store that refuses only loses the memory, not the switch. */
-export function writeDocked(on: boolean, store: DockStore | null = local()): void {
-  try {
-    if (on) store?.setItem(SCENE_INFO_DOCKED_KEY, 'docked');
-    else store?.removeItem(SCENE_INFO_DOCKED_KEY);
-  } catch {
-    // Not kept: the switch applies to this visit only.
-  }
+export function writeDocked(on: boolean, store?: DockStore | null): void {
+  writeFlag(SCENE_INFO_DOCKED_KEY, 'docked', on, store);
 }

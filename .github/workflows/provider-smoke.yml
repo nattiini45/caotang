@@ -23,7 +23,7 @@
 #
 # Setup (repository owner): create the environment `provider-smoke` (Settings > Environments) with deployment branches limited
 # to `main` and, while it is new, a required reviewer. Add one environment secret per provider, named
-# CAOTANG_SMOKE_<PRESET_ID_UPPERCASE_WITH_UNDERSCORES> (the ids are in packages/gateway/src/presets/registry.ts).
+# CAOTANG_SMOKE_<PRESET_ID_UPPERCASE_WITH_UNDERSCORES> (the ids are in packages/gateway/src/presets/data.ts).
 name: provider-smoke
 
 on:

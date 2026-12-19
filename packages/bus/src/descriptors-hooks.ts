@@ -10,19 +10,18 @@
  * check id exists, and that a status is in the project's vocabulary, is the harness's, when the hook runs.
  */
 
-import type { CommandDescriptor, HookDeleteParams, HookSaveParams } from './command.js';
+import type { HookDeleteParams, HookSaveParams } from './command.js';
 import { HOOKS_MAX, isHookId, readHook } from './hook-rules.js';
-import { invalid, limitExceeded, notFound, requireDeclaredParams, showValue } from './params.js';
+import { defineCommand, invalid, limitExceeded, notFound, showValue } from './params.js';
 import { ok } from './result.js';
 
-export const hookSave: CommandDescriptor<HookSaveParams> = {
+export const hookSave = defineCommand<HookSaveParams>('hook.save', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('hook.save', params);
-    if (!p.ok) return p;
-    const read = readHook(p.value['hook'], false);
+  params: ['hook'],
+  validate: (p, snapshot) => {
+    const read = readHook(p['hook'], false);
     if (!read.ok) return read;
     const held = snapshot.manifest.agent?.hooks ?? [];
     const replaces = read.value.id !== undefined && held.some((hook) => hook.id === read.value.id);
@@ -31,16 +30,15 @@ export const hookSave: CommandDescriptor<HookSaveParams> = {
     }
     return ok({ hook: read.value });
   },
-};
+});
 
-export const hookDelete: CommandDescriptor<HookDeleteParams> = {
+export const hookDelete = defineCommand<HookDeleteParams>('hook.delete', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('hook.delete', params);
-    if (!p.ok) return p;
-    const hookId = p.value['hookId'];
+  params: ['hookId'],
+  validate: (p, snapshot) => {
+    const hookId = p['hookId'];
     if (!isHookId(hookId)) {
       return invalid(`${showValue(hookId)} is not a hook id`, 'a hook id is h_ followed by 10 base32 characters; the hooks are listed in Settings', 'hookId');
     }
@@ -49,7 +47,7 @@ export const hookDelete: CommandDescriptor<HookDeleteParams> = {
     }
     return ok({ hookId });
   },
-};
+});
 
 /** The hook descriptors by name, for the registry and for a test that reads them as a set. */
 export const HOOK_DESCRIPTORS = {

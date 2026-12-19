@@ -42,6 +42,24 @@ function expectOneActive(profiles: ProfileStore): void {
   expect(profiles.active()?.id).toBe(all.find((p) => p.isActive)?.id);
 }
 
+/** A refusal of a save as invalid, naming `field`. */
+async function expectInvalid(attempt: Promise<unknown>, field: string): Promise<void> {
+  await expect(attempt).rejects.toBeInstanceOf(ProfileError);
+  await expect(attempt).rejects.toMatchObject({ code: 'invalid', field });
+}
+
+/** A saved profile, and a check that it, and what is sealed for it, are as they were saved. */
+async function saved(input: NewProfile = endpoint('saved')) {
+  const { profiles, keys } = store();
+  const created = await profiles.create(input);
+  const payload = await keys.revealPayload(created.id);
+  const unchanged = async (): Promise<void> => {
+    expect(profiles.list()).toEqual([created]);
+    expect(await keys.revealPayload(created.id)).toEqual(payload);
+  };
+  return { profiles, created, unchanged };
+}
+
 describe('profile CRUD and ids', () => {
   it('mints a stable, prefixed, unguessable-looking id that never changes on update', async () => {
     const { profiles } = store();
@@ -178,71 +196,43 @@ describe('the MOCK profile type (§8)', () => {
 describe('validation', () => {
   const malformedValues: readonly unknown[] = [42, true, [], {}, { toString: null }];
 
+  /** A create from `create` and an update with `patch` are both refused for `field`, and the saved profile is unchanged. */
+  async function expectBothRefused(
+    { profiles, created, unchanged }: Awaited<ReturnType<typeof saved>>,
+    create: NewProfile,
+    patch: Record<string, unknown>,
+    field: string,
+  ): Promise<void> {
+    await expectInvalid(profiles.create(create), field);
+    await expectInvalid(profiles.update(created.id, patch as ProfilePatch), field);
+    await unchanged();
+  }
+
   it.each(['name', 'baseUrl', 'defaultModel', 'apiKey'])(
     'rejects non-string %s on create and update without changing the saved profile',
     async (field) => {
-      const { profiles, keys } = store();
-      const created = await profiles.create(endpoint('saved'));
-      const payload = await keys.revealPayload(created.id);
-      for (const value of malformedValues) {
-        const input = { [field]: value };
-        for (const run of [
-          () => profiles.create(endpoint('invalid', input)),
-          () => profiles.update(created.id, input as ProfilePatch),
-        ]) {
-          const attempt = run();
-          await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-          await expect(attempt).rejects.toMatchObject({ code: 'invalid', field });
-        }
-        expect(profiles.list()).toEqual([created]);
-        expect(await keys.revealPayload(created.id)).toEqual(payload);
-      }
+      const held = await saved();
+      for (const value of malformedValues) await expectBothRefused(held, endpoint('invalid', { [field]: value }), { [field]: value }, field);
     },
   );
 
   it('rejects non-string presets without converting hostile objects to strings', async () => {
     const { profiles } = store();
-    for (const preset of malformedValues) {
-      const attempt = profiles.create(endpoint('invalid', { preset }));
-      await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-      await expect(attempt).rejects.toMatchObject({ code: 'invalid', field: 'preset' });
-    }
+    for (const preset of malformedValues) await expectInvalid(profiles.create(endpoint('invalid', { preset })), 'preset');
     expect(profiles.list()).toEqual([]);
   });
 
   it.each(['temperature', 'maxOutputTokens'])('rejects non-number %s values on create and update', async (field) => {
-    const { profiles } = store();
-    const created = await profiles.create(endpoint('saved'));
-    for (const value of ['1', ...malformedValues.slice(1)]) {
-      const input = { [field]: value };
-      for (const run of [
-        () => profiles.create(endpoint('invalid', input)),
-        () => profiles.update(created.id, input as ProfilePatch),
-      ]) {
-        const attempt = run();
-        await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-        await expect(attempt).rejects.toMatchObject({ code: 'invalid', field });
-      }
-      expect(profiles.list()).toEqual([created]);
-    }
+    const held = await saved();
+    for (const value of ['1', ...malformedValues.slice(1)]) await expectBothRefused(held, endpoint('invalid', { [field]: value }), { [field]: value }, field);
   });
 
   it.each(['name', 'baseUrl', 'defaultModel'])(
     'rejects non-string %s on mock profiles too',
     async (field) => {
-      const { profiles } = store();
-      const created = await profiles.create({ name: 'Offline', kind: 'mock' });
+      const held = await saved({ name: 'Offline', kind: 'mock' });
       for (const value of malformedValues) {
-        const input = { [field]: value };
-        for (const run of [
-          () => profiles.create({ name: 'invalid', kind: 'mock', ...input } as NewProfile),
-          () => profiles.update(created.id, input as ProfilePatch),
-        ]) {
-          const attempt = run();
-          await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-          await expect(attempt).rejects.toMatchObject({ code: 'invalid', field });
-        }
-        expect(profiles.list()).toEqual([created]);
+        await expectBothRefused(held, { name: 'invalid', kind: 'mock', [field]: value } as NewProfile, { [field]: value }, field);
       }
     },
   );
@@ -250,41 +240,18 @@ describe('validation', () => {
   it.each(['fields', 'customHeaders', 'pricePer1k'])(
     'rejects malformed %s containers on create and update',
     async (field) => {
-      const { profiles, keys } = store();
-      const created = await profiles.create(endpoint('saved'));
-      const payload = await keys.revealPayload(created.id);
-      for (const value of ['', 42, true, []]) {
-        const input = { [field]: value };
-        for (const run of [
-          () => profiles.create(endpoint('invalid', input)),
-          () => profiles.update(created.id, input as ProfilePatch),
-        ]) {
-          const attempt = run();
-          await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-          await expect(attempt).rejects.toMatchObject({ code: 'invalid', field });
-        }
-        expect(profiles.list()).toEqual([created]);
-        expect(await keys.revealPayload(created.id)).toEqual(payload);
-      }
+      const held = await saved();
+      for (const value of ['', 42, true, []]) await expectBothRefused(held, endpoint('invalid', { [field]: value }), { [field]: value }, field);
     },
   );
 
   it('rejects malformed preset field members before merging an update', async () => {
-    const { profiles } = store();
     const input = endpoint('workspace', { preset: 'alibaba', fields: { workspaceId: 'team', region: 'ap-southeast-1' } });
-    const created = await profiles.create(input);
+    const held = await saved(input);
     for (const key of ['workspaceId', 'region']) {
       for (const value of malformedValues) {
         const fields = { workspaceId: 'team', region: 'ap-southeast-1', [key]: value };
-        for (const run of [
-          () => profiles.create({ ...input, fields } as NewProfile),
-          () => profiles.update(created.id, { fields } as ProfilePatch),
-        ]) {
-          const attempt = run();
-          await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-          await expect(attempt).rejects.toMatchObject({ code: 'invalid', field: `fields.${key}` });
-        }
-        expect(profiles.list()).toEqual([created]);
+        await expectBothRefused(held, { ...input, fields } as NewProfile, { fields }, `fields.${key}`);
       }
     }
   });
@@ -294,25 +261,12 @@ describe('validation', () => {
     ['pricePer1k', 'prompt'],
     ['pricePer1k', 'completion'],
   ])('rejects malformed %s.%s members on create and update', async (field, member) => {
-    const { profiles, keys } = store();
-    const created = await profiles.create(endpoint('saved'));
-    const payload = await keys.revealPayload(created.id);
+    const held = await saved();
     const values = field === 'pricePer1k' ? ['1', ...malformedValues.slice(1)] : malformedValues;
     const validMembers = field === 'pricePer1k' ? { prompt: 0, completion: 0 } : {};
     for (const value of [...values, null, undefined]) {
-      const input = {
-        [field]: { ...validMembers, [member]: value },
-      };
-      for (const run of [
-        () => profiles.create(endpoint('invalid', input)),
-        () => profiles.update(created.id, input as ProfilePatch),
-      ]) {
-        const attempt = run();
-        await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-        await expect(attempt).rejects.toMatchObject({ code: 'invalid', field });
-      }
-      expect(profiles.list()).toEqual([created]);
-      expect(await keys.revealPayload(created.id)).toEqual(payload);
+      const input = { [field]: { ...validMembers, [member]: value } };
+      await expectBothRefused(held, endpoint('invalid', input), input, field);
     }
   });
 
@@ -374,31 +328,36 @@ describe('validation', () => {
     expect(kept).toEqual(created);
   });
 
-  it.each(['pricePer1k'])('rejects a null %s on create with a field-specific error', async (field) => {
-    const { profiles } = store();
-    const attempt = profiles.create(endpoint('invalid', { [field]: null }));
-    await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-    await expect(attempt).rejects.toMatchObject({ code: 'invalid', field });
-  });
-
-  it('needs a name, a model, and a base for an endpoint', async () => {
-    const { profiles } = store();
-    await expect(profiles.create(endpoint('   '))).rejects.toMatchObject({ field: 'name' });
-    await expect(profiles.create(endpoint('x', { defaultModel: ' ' }))).rejects.toMatchObject({ field: 'defaultModel' });
-    await expect(profiles.create(endpoint('x', { baseUrl: 'mock://caotang' }))).rejects.toMatchObject({ field: 'baseUrl' });
-  });
-
-  it('defaults an endpoint to the generic preset and refuses a preset that does not exist', async () => {
-    const { profiles } = store();
-    const created = await profiles.create(endpoint('x'));
-    expect(created.preset).toBe('generic');
-    await expect(profiles.create(endpoint('x', { preset: 'not-a-provider' }))).rejects.toMatchObject({ field: 'preset' });
-  });
-
-  it('requires a key when the preset does not mark it optional, and not when it does', async () => {
-    const { profiles } = store();
+  it.each([
+    ['a blank name', endpoint('   '), 'name'],
+    ['a blank model', endpoint('x', { defaultModel: ' ' }), 'defaultModel'],
+    ['the mock base on an endpoint', endpoint('x', { baseUrl: 'mock://caotang' }), 'baseUrl'],
+    ['a preset that does not exist', endpoint('x', { preset: 'not-a-provider' }), 'preset'],
+    ['a null price, with a field-specific error', endpoint('invalid', { pricePer1k: null }), 'pricePer1k'],
     // openai is a named preset: it documents keyed calls, so the key is required.
-    await expect(profiles.create(endpoint('remote', { preset: 'openai', apiKey: '' }))).rejects.toMatchObject({ field: 'apiKey' });
+    ['a named preset without its key', endpoint('remote', { preset: 'openai', apiKey: '' }), 'apiKey'],
+    ['a named preset without its key at a look-alike 127. host', endpoint('x', { baseUrl: 'https://127.attacker.test/v1', preset: 'openai', apiKey: '' }), 'apiKey'],
+    // There is no http exemption anymore, even without a key, even to loopback or to a look-alike 127. host.
+    ['a loopback http base', endpoint('local', { baseUrl: 'http://localhost:1234/v1', apiKey: '' }), 'baseUrl'],
+    ['plain http to a look-alike 127. host', endpoint('x', { baseUrl: 'http://127.attacker.test/v1', apiKey: '' }), 'baseUrl'],
+    // A key with a space or a line break in it would fail every request.
+    ['a key with a space', endpoint('x', { apiKey: 'sk-abc def' }), 'apiKey'],
+    // Temperature, the output limit and prices are bounded.
+    ['a temperature above 2', endpoint('x', { temperature: 3 }), 'temperature'],
+    ['an output limit of 0', endpoint('x', { maxOutputTokens: 0 }), 'maxOutputTokens'],
+    ['a fractional output limit', endpoint('x', { maxOutputTokens: 1.5 }), 'maxOutputTokens'],
+    ['a negative price', endpoint('x', { pricePer1k: { prompt: -1, completion: 0 } }), 'pricePer1k'],
+  ])('refuses %s on create', async (_name, input, field) => {
+    await expectInvalid(store().profiles.create(input), field);
+  });
+
+  it('defaults an endpoint to the generic preset', async () => {
+    const created = await store().profiles.create(endpoint('x'));
+    expect(created.preset).toBe('generic');
+  });
+
+  it('does not require a key where the preset marks it optional', async () => {
+    const { profiles } = store();
     // generic is key-optional: a hand-rolled endpoint may ignore the header entirely.
     const free = await profiles.create(endpoint('free', { apiKey: '' }));
     expect(free.hasKey).toBe(false);
@@ -409,37 +368,8 @@ describe('validation', () => {
     expect(zen.baseUrl).toBe('https://opencode.ai/inference/v1');
   });
 
-  it('refuses a loopback base even without a key — there is no http exemption anymore', async () => {
-    const { profiles } = store();
-    await expect(profiles.create(endpoint('local', { baseUrl: 'http://localhost:1234/v1', apiKey: '' }))).rejects.toMatchObject({
-      field: 'baseUrl',
-    });
-  });
-
-  it('refuses plain http even to a look-alike 127. host, and a named preset still requires its key', async () => {
-    const { profiles } = store();
-    await expect(profiles.create(endpoint('x', { baseUrl: 'http://127.attacker.test/v1', apiKey: '' }))).rejects.toMatchObject({
-      field: 'baseUrl',
-    });
-    await expect(
-      profiles.create(endpoint('x', { baseUrl: 'https://127.attacker.test/v1', preset: 'openai', apiKey: '' })),
-    ).rejects.toMatchObject({ field: 'apiKey' });
-  });
-
-  it('refuses a key with a space or a line break in it, which would fail every request', async () => {
-    const { profiles } = store();
-    await expect(profiles.create(endpoint('x', { apiKey: 'sk-abc def' }))).rejects.toMatchObject({ field: 'apiKey' });
-    await expect(profiles.create(endpoint('x', { apiKey: 'sk-abc\n' }))).resolves.toBeDefined();
-  });
-
-  it('bounds temperature, the output limit, and prices', async () => {
-    const { profiles } = store();
-    await expect(profiles.create(endpoint('x', { temperature: 3 }))).rejects.toMatchObject({ field: 'temperature' });
-    await expect(profiles.create(endpoint('x', { maxOutputTokens: 0 }))).rejects.toMatchObject({ field: 'maxOutputTokens' });
-    await expect(profiles.create(endpoint('x', { maxOutputTokens: 1.5 }))).rejects.toMatchObject({ field: 'maxOutputTokens' });
-    await expect(profiles.create(endpoint('x', { pricePer1k: { prompt: -1, completion: 0 } }))).rejects.toMatchObject({
-      field: 'pricePer1k',
-    });
+  it('trims a key pasted with a trailing line break', async () => {
+    await expect(store().profiles.create(endpoint('x', { apiKey: 'sk-abc\n' }))).resolves.toBeDefined();
   });
 
   it('keeps a saved price when an update leaves the price out, and clears it when the update says null', async () => {
@@ -543,17 +473,28 @@ describe('the key boundary', () => {
     expect(await keys.has(created.id)).toBe(false);
   });
 
-  it('refuses an origin change that brings no key, so the stored key is never sent to the new origin', async () => {
-    const { profiles, keys } = store();
-    const created = await profiles.create(endpoint('x'));
-    const attempt = profiles.update(created.id, { baseUrl: 'https://attacker.example/v1' });
-    await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-    await expect(attempt).rejects.toMatchObject({ code: 'invalid', field: 'apiKey' });
-    await expect(attempt).rejects.toThrow('Enter the API key again for the new endpoint.');
+  const API_KEY_AGAIN = 'Enter the API key again for the new endpoint.';
+  const HEADERS_AGAIN = 'Enter the extra headers again for the new endpoint.';
+  const ATTACKER = 'https://attacker.example/v1';
+  const PROXIED = endpoint('x', { customHeaders: { 'x-proxy-secret': 'hunter2' } });
 
-    expect(profiles.get(created.id)?.baseUrl).toBe('https://a.example/v1');
-    expect(profiles.get(created.id)?.hasKey).toBe(true);
-    expect(await keys.reveal(created.id)).toBe(KEY);
+  it.each<[string, NewProfile, ProfilePatch, string, string]>([
+    ['brings no key, so the stored key is never sent to the new origin', endpoint('x'), { baseUrl: ATTACKER }, 'apiKey', API_KEY_AGAIN],
+    ['re-enters the key but lets stored headers ride', PROXIED, { baseUrl: ATTACKER, apiKey: 'sk-moved-key-123456' }, 'customHeaders', HEADERS_AGAIN],
+    ['re-enters headers but lets the stored key ride', PROXIED, { baseUrl: ATTACKER, customHeaders: { 'x-proxy-secret': 'hunter2' } }, 'apiKey', API_KEY_AGAIN],
+    [
+      'leaves a keyless profile\'s stored headers to ride',
+      endpoint('local', { apiKey: '', customHeaders: { 'x-team': 'blue-42' } }),
+      { baseUrl: 'https://remote.example/v1' },
+      'customHeaders',
+      HEADERS_AGAIN,
+    ],
+  ])('refuses an origin change that %s, and keeps the profile and its secrets as they were', async (_name, input, patch, field, message) => {
+    const { profiles, created, unchanged } = await saved(input);
+    const attempt = profiles.update(created.id, patch);
+    await expectInvalid(attempt, field);
+    await expect(attempt).rejects.toThrow(message);
+    await unchanged();
   });
 
   it('moves to a new origin with the key entered for it, and the old key is replaced', async () => {
@@ -563,41 +504,6 @@ describe('the key boundary', () => {
     expect(moved.baseUrl).toBe('https://b.example/v1');
     expect(moved.hasKey).toBe(true);
     expect(await keys.reveal(created.id)).toBe('sk-moved-key-123456');
-  });
-
-  it('refuses an origin change that re-enters the key but lets stored headers ride', async () => {
-    const { profiles, keys } = store();
-    const created = await profiles.create(endpoint('x', { customHeaders: { 'x-proxy-secret': 'hunter2' } }));
-    const attempt = profiles.update(created.id, { baseUrl: 'https://attacker.example/v1', apiKey: 'sk-moved-key-123456' });
-    await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-    await expect(attempt).rejects.toMatchObject({ code: 'invalid', field: 'customHeaders' });
-    await expect(attempt).rejects.toThrow('Enter the extra headers again for the new endpoint.');
-
-    expect(profiles.get(created.id)?.baseUrl).toBe('https://a.example/v1');
-    expect((await keys.revealPayload(created.id))?.customHeaders).toEqual({ 'x-proxy-secret': 'hunter2' });
-    expect((await keys.revealPayload(created.id))?.apiKey).toBe(KEY);
-  });
-
-  it('refuses an origin change that re-enters headers but lets the stored key ride', async () => {
-    const { profiles, keys } = store();
-    const created = await profiles.create(endpoint('x', { customHeaders: { 'x-proxy-secret': 'hunter2' } }));
-    const attempt = profiles.update(created.id, {
-      baseUrl: 'https://attacker.example/v1',
-      customHeaders: { 'x-proxy-secret': 'hunter2' },
-    });
-    await expect(attempt).rejects.toMatchObject({ code: 'invalid', field: 'apiKey' });
-    await expect(attempt).rejects.toThrow('Enter the API key again for the new endpoint.');
-
-    expect(profiles.get(created.id)?.baseUrl).toBe('https://a.example/v1');
-    expect(await keys.reveal(created.id)).toBe(KEY);
-  });
-
-  it('refuses an origin change for a keyless profile whose stored headers would ride', async () => {
-    const { profiles } = store();
-    const created = await profiles.create(endpoint('local', { apiKey: '', customHeaders: { 'x-team': 'blue-42' } }));
-    const attempt = profiles.update(created.id, { baseUrl: 'https://remote.example/v1' });
-    await expect(attempt).rejects.toMatchObject({ code: 'invalid', field: 'customHeaders' });
-    expect(profiles.get(created.id)?.baseUrl).toBe('https://a.example/v1');
   });
 
   it('moves origin when the patch re-enters both secrets', async () => {
@@ -660,23 +566,14 @@ describe('custom headers (generic endpoints only)', () => {
     expect((await keys.revealPayload(created.id))?.apiKey).toBe(KEY);
   });
 
-  it('refuses custom headers on a named preset, on a mock, and with bad names or values', async () => {
-    const { profiles } = store();
-    await expect(
-      profiles.create(endpoint('x', { preset: 'openai', customHeaders: { 'x-a': 'b' } })),
-    ).rejects.toMatchObject({ field: 'customHeaders' });
-    await expect(
-      profiles.create({ name: 'm', kind: 'mock', customHeaders: { 'x-a': 'b' } }),
-    ).rejects.toMatchObject({ field: 'customHeaders' });
-    await expect(profiles.create(endpoint('x', { customHeaders: { 'bad name': 'v' } }))).rejects.toMatchObject({
-      field: 'customHeaders',
-    });
-    await expect(profiles.create(endpoint('x', { customHeaders: { 'x-a': '  ' } }))).rejects.toMatchObject({
-      field: 'customHeaders',
-    });
-    await expect(profiles.create(endpoint('x', { customHeaders: { 'x-a': 'v\nev' } }))).rejects.toMatchObject({
-      field: 'customHeaders',
-    });
+  it.each([
+    ['on a named preset', endpoint('x', { preset: 'openai', customHeaders: { 'x-a': 'b' } })],
+    ['on a mock', { name: 'm', kind: 'mock' as const, customHeaders: { 'x-a': 'b' } }],
+    ['with a bad name', endpoint('x', { customHeaders: { 'bad name': 'v' } })],
+    ['with a blank value', endpoint('x', { customHeaders: { 'x-a': '  ' } })],
+    ['with a line break in a value', endpoint('x', { customHeaders: { 'x-a': 'v\nev' } })],
+  ])('refuses custom headers %s', async (_name, input) => {
+    await expect(store().profiles.create(input)).rejects.toMatchObject({ field: 'customHeaders' });
   });
 
   it('merges header edits with the sealed key and clears them on null', async () => {

@@ -14,8 +14,6 @@ import {
   SESSIONS_FILE,
   SNAPSHOT_COUNT,
   addDocument,
-  createEmptyManifest,
-  createProjectState,
   parseCodexFile,
   readProject,
   removeNode,
@@ -25,6 +23,7 @@ import {
   type CodexEntry,
   type ProjectState,
 } from '../src/index.js';
+import { codexEntry, projectWith } from '../src/testing.js';
 
 const T0 = new Date('2026-09-28T01:00:00.000Z');
 const T1 = new Date('2026-09-28T01:10:00.000Z');
@@ -33,34 +32,31 @@ const T3 = new Date('2026-09-28T01:30:00.000Z');
 const T4 = new Date('2026-09-28T01:40:00.000Z');
 
 function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Keeper', T0));
-  addDocument(state, {
-    parentId: 'manuscript',
-    title: 'The Landing',
-    body: 'The ferry was late, as always.',
+  return projectWith({
+    title: 'Keeper',
     now: T0,
-    id: 'n_3W8RN2TQ6C',
+    nodes: [{ title: 'The Landing', body: 'The ferry was late, as always.', id: 'n_3W8RN2TQ6C' }],
   });
+}
+
+/** The project with one codex entry, Elena. */
+function withElena(): ProjectState {
+  const state = project();
+  state.manifest.codex = [elena()];
   return state;
 }
 
 function elena(): CodexEntry {
-  return {
+  return codexEntry({
     id: 'c_5H8QK2M9RT',
     name: 'Elena Voss',
     aliases: ['Lena'],
-    type: 'character',
     description: "The lighthouse keeper's daughter.",
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
     attachments: ['n_3W8RN2TQ6C'],
     keywords: ['protagonist'],
-    origin: 'manual',
-    sources: [],
     createdAt: T0.toISOString(),
     updatedAt: T0.toISOString(),
-  };
+  });
 }
 
 describe('artifact write path', () => {
@@ -231,10 +227,7 @@ describe('codex redundancy files (codex.md §3)', () => {
         await super.writeAtomic(path, contents);
       }
     })();
-    const state = project();
-    state.manifest.codex = [elena()];
-
-    const report = await writeProject(fs, state, { now: T0 });
+    const report = await writeProject(fs, withElena(), { now: T0 });
 
     expect(report.written).toContain('codex/c_5H8QK2M9RT.md');
     const parsed = parseCodexFile(await fs.read('codex/c_5H8QK2M9RT.md'));
@@ -249,16 +242,13 @@ describe('codex redundancy files (codex.md §3)', () => {
 
   it('leaves no temp file behind for a codex entry either', async () => {
     const fs = new MemoryArtifactFs();
-    const state = project();
-    state.manifest.codex = [elena()];
-    await writeProject(fs, state, { now: T0 });
+    await writeProject(fs, withElena(), { now: T0 });
     expect(Object.keys(fs.snapshot()).filter((p) => p.includes('.tmp-'))).toEqual([]);
   });
 
   it('removes a redundancy file whose entry was deleted, so a rebuild cannot resurrect it', async () => {
     const fs = new MemoryArtifactFs();
-    const state = project();
-    state.manifest.codex = [elena()];
+    const state = withElena();
     await writeProject(fs, state, { now: T0 });
     expect(await fs.exists('codex/c_5H8QK2M9RT.md')).toBe(true);
 
@@ -300,6 +290,7 @@ describe('codex redundancy files (codex.md §3)', () => {
   });
 });
 
+/** Each case loads and then writes: a load-only test cannot see a prune, and a prune-only test cannot see a decline. */
 /**
  * A redundancy file the loader **declined** to import survives the write.
  *
@@ -316,9 +307,7 @@ describe('codex/ — a file the loader declined is not a file the writer owns', 
 
   async function folderWithStrayFile(): Promise<MemoryArtifactFs> {
     const fs = new MemoryArtifactFs();
-    const state = project();
-    state.manifest.codex = [elena()];
-    await writeProject(fs, state, { now: T0 });
+    await writeProject(fs, withElena(), { now: T0 });
     fs.putFile(STRAY, BROKEN);
     return fs;
   }

@@ -42,10 +42,8 @@ import { diffMatchPatch } from './src/dmp-lazy.js';
  * actually accepts.
  */
 export const extensionSet = [
-  StarterKit.configure({
-    // §3.2 defines exactly five marks; StarterKit 3.x also ships `underline`.
-    underline: false,
-  }),
+  // §3.2 defines exactly five marks; StarterKit 3.x also ships `underline`.
+  StarterKit.configure({ underline: false }),
   Link,
   Image,
   Placeholder.configure({ placeholder: 'Begin the scene…' }),

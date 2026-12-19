@@ -9,11 +9,11 @@
  *
  * ## What counts as a proof
  *
- * 1. **Every command is on the allowlist.** `FOOTPRINTS` names the commands whose effect is a known set of tree nodes: the body writes,
- *    the node-field writes, rename and move. Everything else — codex, vocabulary, recipes, project fields, coherence, export, mcp,
+ * 1. **Every command is on the allowlist.** A descriptor's `footprint` names a command whose effect is a known set of tree nodes: the body
+ *    writes, the node-field writes, rename and move. Everything else — codex, vocabulary, recipes, project fields, coherence, export, mcp,
  *    shots, imports, skills, agent files, create and delete — has a *global* touch, or a footprint this file cannot state, and one such
- *    command in the target or in any later group gives `with-later`. A new command name has no footprint until someone classifies it
- *    (`FOOTPRINT_CLASS` is a `Record<CommandName, …>`, so the compiler asks, and a test lists the table).
+ *    command in the target or in any later group gives `with-later`. A new command is global until its descriptor says otherwise, and a
+ *    test lists the footprinted ones.
  * 2. **Every entry has an activity row that says what it touched.** The row is the record of the node ids (`affected`); an entry with no
  *    row, a row with another command's name, an empty `affected`, a group that is not in the list, or a defect row on the group gives
  *    `with-later`. Nothing is guessed.
@@ -27,7 +27,8 @@
  */
 
 import type { ActivityEntry } from './activity-log.js';
-import type { CommandName } from './command.js';
+import { COMMAND_NAMES, type CommandName } from './command.js';
+import { COMMAND_REGISTRY } from './registry.js';
 import { entryOfCall, type UndoEntry, type UndoGroup } from './undo.js';
 
 /** Where a restore begins: a whole group, or one step of it (the first entry of `fromCallId` and every entry after it). */
@@ -88,117 +89,31 @@ const move: FootprintOf = (entry, rows, ancestorsOf) => {
   return { nodes: moved, moved, parents: new Set([oldParent, newParent]) };
 };
 
-/**
- * How each command is classified. `content` and `move` are footprints; `global` is a touch this file cannot bound to nodes, or a command
- * whose footprint it does not state; `none` registers nothing to restore (a view command). The record is exhaustive over the closed set of
- * names, so a name added to `COMMAND_NAMES` fails to compile here until it is classified, and the answer for a new name is "global".
- */
-export const FOOTPRINT_CLASS: Readonly<Record<CommandName, 'content' | 'move' | 'global' | 'none'>> = {
-  'binder.create': 'global',
-  'binder.move': 'move',
-  'binder.rename': 'content',
-  'binder.setMeta': 'content',
-  'binder.setPublish': 'content',
-  'binder.setSynopsis': 'content',
-  'notes.set': 'content',
-  'notes.append': 'content',
-  'doc.write': 'content',
-  'editor.insert': 'content',
-  'editor.replaceRange': 'content',
-  'codex.upsert': 'global',
-  'codex.attach': 'global',
-  'export.compile': 'global',
-  'export.compileSelection': 'global',
-  'project.deleteNode': 'global',
-  'view.setSelection': 'none',
-  'view.setActiveDoc': 'none',
-  'view.setScroll': 'none',
-  'view.setExpanded': 'none',
-  'view.setCorkboardScope': 'none',
-  'coherence.setSceneMeta': 'global',
-  'coherence.setFindingStatus': 'global',
-  'coherence.discardRun': 'global',
-  'coherence.addKnowledgeFact': 'global',
-  'coherence.editKnowledgeFact': 'global',
-  'coherence.removeKnowledgeFact': 'global',
-  'mcp.invoke': 'global',
-  'mcp.readResource': 'global',
-  'extension.install': 'global',
-  'extension.setEnabled': 'global',
-  'extension.remove': 'global',
-  'storyboard.create': 'global',
-  'shot.create': 'global',
-  'shot.setMeta': 'global',
-  'project.rename': 'global',
-  'project.restoreRun': 'global',
-  'project.setMetadata': 'global',
-  'project.importAsset': 'global',
-  'vocabulary.upsert': 'global',
-  'vocabulary.remove': 'global',
-  'recipe.save': 'global',
-  'recipe.delete': 'global',
-  'binder.saveFilter': 'global',
-  'binder.deleteFilter': 'global',
-  'project.saveGoal': 'global',
-  'project.deleteGoal': 'global',
-  'shot.importImage': 'global',
-  'shot.importImages': 'global',
-  'asset.import': 'global',
-  'asset.importBatch': 'global',
-  'asset.setMeta': 'global',
-  'screenplay.import': 'global',
-  'dialogue.importInk': 'global',
-  'dialogue.setMeta': 'global',
-  'script.setShowMeta': 'global',
-  'script.setEpisodeMeta': 'global',
-  'skill.import': 'global',
-  'skill.write': 'global',
-  'skill.delete': 'global',
-  'skill.setEnabled': 'global',
-  'project.setInstructions': 'global',
-  'memory.write': 'global',
-  'memory.forget': 'global',
-  'macro.save': 'global',
-  'macro.delete': 'global',
-  'hook.save': 'global',
-  'hook.delete': 'global',
-  'codex.importBatch': 'global',
-  // The timeline batch, the calendar setting, the rest of the picture registry and the comic track touch more than one node's
-  // content or the manifest itself, so their footprint is global until this file states one.
-  'timeline.apply': 'global',
-  'project.setCalendar': 'global',
-  'asset.transcribe': 'global',
-  'asset.setLinkMeta': 'global',
-  'asset.link': 'global',
-  'asset.unlink': 'global',
-  'asset.makeDocumentLevel': 'global',
-  'asset.repin': 'global',
-  'asset.reorderLinks': 'global',
-  'asset.delete': 'global',
-  'asset.sweep': 'global',
-  'asset.relink': 'global',
-  'asset.storeWorkingCopies': 'global',
-  'source.import': 'global',
-  'source.importBatch': 'global',
-  'source.annotate': 'global',
-  'source.rename': 'global',
-  'source.setMeta': 'global',
-  'source.delete': 'global',
-  'source.retext': 'global',
-  'source.reanchor': 'global',
-  'comic.createBook': 'global',
-  'comic.setBook': 'global',
-  'comic.setPage': 'global',
-  'comic.setScript': 'global',
-  'comic.scriptFromPages': 'global',
-  'comic.derive': 'global',
-  'comic.letter': 'global',
-  'binder.importTree': 'global',
-  'hall.apply': 'global',
-  'hall.clear': 'global',
-};
+type FootprintClass = 'content' | 'move' | 'global' | 'none';
 
-const FOOTPRINTS: Readonly<Record<'content' | 'move', FootprintOf>> = { content, move };
+/**
+ * Each command's class, derived from its descriptor rather than hand-maintained:
+ * the descriptor's `footprint` when it states one (`content` or `move`), else
+ * `none` for a view command (`mutates: 'view'` registers nothing to restore),
+ * else `global`.
+ *
+ * `global` is a touch this file cannot bound to nodes, or a command whose
+ * footprint it does not state. The record is exhaustive over the closed set of
+ * names (`Record<CommandName, FootprintClass>`), so a name added to
+ * `COMMAND_NAMES` compiles without asking and lands on `global` — the safe
+ * answer, for a command that touches more than one node's content or the
+ * manifest itself, until its descriptor states a footprint. A test lists the
+ * footprinted names, so making one bounded is a visible decision.
+ */
+export const FOOTPRINT_CLASS = Object.fromEntries(
+  COMMAND_NAMES.map((name) => {
+    const { footprint, mutates } = COMMAND_REGISTRY[name].descriptor;
+    return [name, footprint ?? (mutates === 'view' ? 'none' : 'global')];
+  }),
+) as Readonly<Record<CommandName, FootprintClass>>;
+
+/** The footprint of each bounded class; `global`, `none` and an unknown name have none. */
+const FOOTPRINTS: Readonly<Partial<Record<FootprintClass, FootprintOf>>> = { content, move };
 
 /** The entries a restore from `target` takes back: the whole group, or the first entry of the step and every entry after it. */
 function targetEntries(group: UndoGroup, fromCallId: string | undefined): readonly UndoEntry[] {
@@ -224,12 +139,12 @@ function collect(group: UndoGroup, entries: readonly UndoEntry[], activity: read
   const moved = new Set<string>();
   const parents = new Set<string>();
   for (const entry of entries) {
-    const kind = FOOTPRINT_CLASS[entry.name];
-    // An unknown name has no entry in the table at all: `undefined` is "not classified", which is global.
-    if (kind === undefined || kind === 'global' || kind === 'none') return { ok: false };
+    // An unknown name has no class at all, which reads as global.
+    const footprintOf = FOOTPRINTS[FOOTPRINT_CLASS[entry.name]];
+    if (footprintOf === undefined) return { ok: false };
     const rows = rowsOf(group, entry, activity);
     if (rows.length === 0) return { ok: false };
-    const footprint = FOOTPRINTS[kind](entry, rows, ancestorsOf);
+    const footprint = footprintOf(entry, rows, ancestorsOf);
     if (footprint === undefined) return { ok: false };
     footprint.nodes.forEach((id) => nodes.add(id));
     footprint.moved.forEach((id) => moved.add(id));

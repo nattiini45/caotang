@@ -1,29 +1,30 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { getBody, getRevision, MemoryIndexedDb, openRuntimeStore, RevisionConflictError, writeProjectState } from '@caotang/store';
+import { expect, it, vi } from 'vitest';
+import { getBody, getRevision, RevisionConflictError, type ProjectState } from '@caotang/store';
 
-import { ProjectSession } from '../src/app/session.js';
 import { shadowOf } from '../src/app/persistence-plan.js';
 import { openTasksHome } from '../src/app/tasks-io.js';
 import { IDS, project } from '../../../e2e/unit/fixtures.js';
 import { SettingsStore } from '../src/app/services.js';
 import { DEFAULT_SETTINGS } from '../src/app/settings.js';
 import type { AppDb } from '../src/app/app-db.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { saveStateWords } from '../src/app/integrity-model.js';
 import { SaveChannel } from '../src/app/save-channel.js';
+import { deferred } from './support/async.js';
+import { setupNodeDom } from './support/env.js';
+import { setupEnglish } from './support/i18n.js';
+import { openSession, type OpenSessionOptions } from './support/session.js';
 
-beforeEach(() => {
-  activateEnglish();
-  vi.stubGlobal('document', new EventTarget());
-  vi.stubGlobal('window', new EventTarget());
-});
-afterEach(() => vi.unstubAllGlobals());
+setupEnglish();
+setupNodeDom();
+
+/** A session over a store that already holds `state`, with the shadow of what it holds. */
+function savedSession(state: ProjectState, options: OpenSessionOptions = {}) {
+  return openSession(state, { ...options, written: true, shadow: shadowOf(state) });
+}
 
 it.each([false, true])('names a retained document revision conflict even after an unchanged flush: %s', async (unchanged) => {
   const state = project();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  await writeProjectState(store, state);
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: shadowOf(state) });
+  const { session } = await savedSession(state);
   await session.settle();
   const original = getBody(state, IDS.sceneA);
   session.autosave.open(IDS.sceneA, { body: original, revision: getRevision(state, IDS.sceneA) });
@@ -54,9 +55,7 @@ it.each([false, true])('names a retained document revision conflict even after a
 
 it('does not report saved when a task write failed', async () => {
   const state = project();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  await writeProjectState(store, state);
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: shadowOf(state) });
+  const { session, store } = await savedSession(state);
   const tasks = await openTasksHome(state.manifest.project.id, store);
   session.attachTasks(tasks);
   await session.settle();
@@ -70,20 +69,17 @@ it('does not report saved when a task write failed', async () => {
 });
 
 it('includes pending and refused settings writes and recovers after a successful retry', async () => {
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  const put = vi.fn<AppDb['put']>().mockImplementationOnce(async () => { await gate; throw new Error('full'); }).mockResolvedValue(undefined);
+  const gate = deferred();
+  const put = vi.fn<AppDb['put']>().mockImplementationOnce(async () => { await gate.promise; throw new Error('full'); }).mockResolvedValue(undefined);
   const settings = new SettingsStore({ put } as AppDb, DEFAULT_SETTINGS);
   const state = project();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  await writeProjectState(store, state);
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: shadowOf(state), saveChannels: [settings.saveChannel] });
+  const { session } = await savedSession(state, { saveChannels: [settings.saveChannel] });
   await session.settle();
   const seen: string[] = [];
   session.subscribe(() => seen.push(session.saveState()));
   const updating = settings.update({ editor: { autosaveDebounceMs: 1200 } });
   expect(session.saveState()).toBe('saving');
-  release();
+  gate.resolve();
   expect(await updating).toContain('full');
   expect(session.saveState()).toBe('failed');
   expect(session.failedSaveChannels()).toEqual(['settings']);
@@ -99,9 +95,7 @@ it('includes pending and refused settings writes and recovers after a successful
 
 it('returns undo outcomes to their own callers rather than overwriting a shared message', async () => {
   const state = project();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  await writeProjectState(store, state);
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: shadowOf(state) });
+  const { session } = await savedSession(state);
   const refused = session.undoGroup('missing');
   const empty = session.undoLast();
   expect(await refused).toEqual({ kind: 'failed', message: expect.stringContaining('already been undone') });
@@ -111,20 +105,17 @@ it('returns undo outcomes to their own callers rather than overwriting a shared 
 
 it('saved waits for an included channel and refuses when that write fails', async () => {
   const state = project();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  await writeProjectState(store, state);
   const channel = new SaveChannel('settings');
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: shadowOf(state), saveChannels: [channel] });
+  const { session } = await savedSession(state, { saveChannels: [channel] });
   await session.settle();
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  const write = channel.enqueue(async () => { await gate; return 'full'; });
+  const gate = deferred();
+  const write = channel.enqueue(async () => { await gate.promise; return 'full'; });
   let finished = false;
   const saved = session.saved().then(() => { finished = true; }, (error: unknown) => error);
   await session.persistence.settle();
   expect(session.saveState()).toBe('saving');
   expect(finished).toBe(false);
-  release();
+  gate.resolve();
   await write;
   expect(await saved).toBeInstanceOf(Error);
   await session.close();

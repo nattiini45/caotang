@@ -4,17 +4,9 @@
  * takes one is not blocked by it.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Miniflare, Response } from 'miniflare';
-import type { Request as RuntimeRequest } from 'miniflare';
-import { accountOperatorSql } from '../account-policy.mjs';
-import { applyMigrations } from './d1-fixture.js';
-import { workerModules } from './worker-modules.js';
+import { disposeWorkers, ORIGIN, startWorker } from './worker-fixture.js';
 
-const ORIGIN = 'https://studio.example.invalid';
-const SECRET = 'test-only-lease-secret-not-a-real-credential';
-const IDS: Record<string, number> = { 'reader-one': 101, 'reader-two': 202 };
 const PROJECT = 'p_lighthouse';
-const open: Miniflare[] = [];
 let h: Awaited<ReturnType<typeof runtime>>;
 
 // The runtime boots in the hook, not inside the case: it starts a workerd instance, which on GitHub's Windows
@@ -22,65 +14,27 @@ let h: Awaited<ReturnType<typeof runtime>>;
 beforeEach(async () => { h = await runtime(); }, 30_000);
 
 async function runtime() {
-  const instance = new Miniflare({
-    upstream: ORIGIN,
-    modules: workerModules(),
-    compatibilityDate: '2026-07-30',
-    bindings: { PUBLIC_ORIGIN: ORIGIN, GITHUB_CLIENT_ID: 'mock-client', GITHUB_CLIENT_SECRET: 'mock-secret', SESSION_SECRET: SECRET, AUTHENTICATION_MODE: 'accounts' },
-    d1Databases: { ACCOUNT_DB: `accounts-${crypto.randomUUID()}` },
-    r2Buckets: { PROJECT_STORE: `projects-${crypto.randomUUID()}` },
-    durableObjects: { ACCOUNT_HUBS: { className: 'AccountHub', useSQLite: true }, STORAGE_COORDINATOR: { className: 'StorageCoordinator', useSQLite: true } },
-    serviceBindings: { ASSETS: () => new Response('static shell') },
-    outboundService: async (request: RuntimeRequest) => {
-      const url = new URL(request.url);
-      if (url.href === 'https://github.com/login/oauth/access_token') return Response.json({ access_token: `mock-access-${new URLSearchParams(await request.text()).get('code')}` });
-      if (url.href === 'https://api.github.com/user') {
-        const login = request.headers.get('Authorization')!.replace('Bearer mock-access-', '');
-        return Response.json({ id: IDS[login], login });
-      }
-      throw new Error('Unexpected outbound request in the local test.');
-    },
-  });
-  open.push(instance);
-  await instance.ready;
-  const db = await instance.getD1Database('ACCOUNT_DB');
-  await applyMigrations(db, ['0001_accounts.sql', '0002_quota.sql', '0003_quota_prune.sql', '0009_project_leases.sql']);
-  const invite = (login: string) => db.prepare(accountOperatorSql({ type: 'invite', identity: { id: `github:${IDS[login]}`, login }, limitBytes: 1_000_000 })).run();
-  const dispatch = (path: string, init: { method?: string; headers?: Record<string, string>; body?: Uint8Array | string } = {}) =>
-    instance.dispatchFetch(`${ORIGIN}${path}`, { redirect: 'manual', ...init });
-  const signIn = async (login: string) => {
-    const start = await dispatch('/v1/auth/github');
-    const location = new URL(start.headers.get('Location')!);
-    const pending = start.headers.getSetCookie()[0]!.split(';')[0]!;
-    const finish = await dispatch(`/v1/auth/github/callback?${new URLSearchParams({ code: login, state: location.searchParams.get('state')! })}`, { headers: { Cookie: pending } });
-    const session = finish.headers.getSetCookie().find((value) => value.startsWith('__Host-caotang-session='))!.split(';')[0]!;
-    const accountId = (await (await dispatch('/v1/account', { headers: { Cookie: session } })).json() as { id: string }).id;
-    return { session, accountId };
-  };
+  const worker = await startWorker({ storage: true }, ['0001_accounts.sql', '0002_quota.sql', '0003_quota_prune.sql', '0009_project_leases.sql']);
   const lease = (device: string | null, account: string | null, session: string, method = 'POST', takeover = false) =>
-    dispatch(`/v1/projects/${PROJECT}/lease`, {
+    worker.call(session, `/v1/projects/${PROJECT}/lease`, {
       method,
       headers: {
-        Cookie: session, Origin: ORIGIN,
         ...(device === null ? {} : { 'X-Caotang-Device': device }),
         ...(account === null ? {} : { 'X-Caotang-Account': account }),
         ...(takeover ? { 'X-Caotang-Takeover': '1' } : {}),
       },
     });
   const put = (session: string, device: string | null, bytes: string, precondition: Record<string, string> = { 'If-None-Match': '*' }) =>
-    dispatch(`/v1/projects/${PROJECT}/blobs/manifest`, {
+    worker.call(session, `/v1/projects/${PROJECT}/blobs/manifest`, {
       method: 'PUT',
-      headers: {
-        Cookie: session, Origin: ORIGIN, 'Content-Type': 'application/octet-stream', 'Content-Length': String(bytes.length),
-        ...(device === null ? {} : { 'X-Caotang-Device': device }), ...precondition,
-      },
+      headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(bytes.length), ...(device === null ? {} : { 'X-Caotang-Device': device }), ...precondition },
       body: bytes,
     });
-  const get = (session: string) => dispatch(`/v1/projects/${PROJECT}/blobs/manifest`, { headers: { Cookie: session } });
-  return { instance, db, invite, dispatch, signIn, lease, put, get };
+  const get = (session: string) => worker.dispatch(`/v1/projects/${PROJECT}/blobs/manifest`, { headers: { Cookie: session } });
+  return { ...worker, db: worker.db!, invite: (login: string) => worker.invite(login, 1_000_000), signIn: worker.signInAccount, lease, put, get };
 }
 
-afterEach(async () => { await Promise.all(open.splice(0).map((instance) => instance.dispose())); });
+afterEach(disposeWorkers);
 
 describe('the project lease', () => {
   it('lets the holder write and refuses another device, which can still read, until the lease lapses', async () => {

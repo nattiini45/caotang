@@ -6,15 +6,29 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { expect } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { ElicitRequestParams, ElicitResult } from '@modelcontextprotocol/client';
 import { loadCoherence, parseCoherenceFile, saveCoherence, type CoherenceFile } from '@caotang/coherence';
-import { addDocument, addFolder, createEmptyManifest, createProjectState, readProject, writeProject, type ExportRecipe, type ProjectState } from '@caotang/store';
+import { readProject, writeProject, type ExportRecipe, type ProjectState } from '@caotang/store';
+import { codexEntry, projectWith } from '@caotang/store/testing';
 import { writeProjectFixture } from '../../store/test/project-folder-fixture.js';
+import {
+  CHAPTER_ONE,
+  LANDING,
+  LANDING_BODY,
+  OPENED,
+  SHOT_ONE,
+  SHOTS_FOLDER,
+  TAVERN,
+  folderBytes as sdkFolderBytes,
+  removeDir,
+  seedProject as sdkSeedProject,
+  tempDir as sdkTempDir,
+} from '../../sdk/test/fixture.js';
 
 import {
   NodeArtifactFs,
@@ -29,10 +43,7 @@ import {
   type WriteGate,
 } from '../src/index.js';
 
-export const OPENED = new Date('2026-10-08T09:00:00.000Z');
-export const CHAPTER_ONE = 'n_CHAPTR0001';
-export const LANDING = 'n_BEACH00001';
-export const LANDING_BODY = 'The ferry was late, as always.';
+export { CHAPTER_ONE, LANDING, LANDING_BODY, OPENED, removeDir, SHOT_ONE, SHOTS_FOLDER, TAVERN };
 
 /** A document file with an id-shaped name and no manifest entry: the kind a hand-made or lost-manifest folder holds. */
 export const HAND_WRITTEN_DOC_NAME = 'n_7K2QX9M4A1.md';
@@ -40,23 +51,12 @@ export const HAND_WRITTEN_DOC = '---\nid: n_7K2QX9M4A1\ntitle: Written by hand\n
 
 /** A fresh folder under the system temp directory. The caller removes it. */
 export function tempDir(label: string): string {
-  return mkdtempSync(join(tmpdir(), `caotang-mcp-${label}-`));
-}
-
-/** Removes a folder the tests made. Retries cover Windows holding a file handle for a moment after close. */
-export function removeDir(path: string): void {
-  rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  return sdkTempDir(label, 'mcp');
 }
 
 /** Every file under a folder, relative and sorted, with its bytes: the whole observable state of the folder. */
 export function folderBytes(root: string, dir = ''): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
-    const rel = dir === '' ? entry.name : `${dir}/${entry.name}`;
-    if (entry.isDirectory()) Object.assign(out, folderBytes(root, rel));
-    else out[rel] = readFileSync(join(root, rel), 'utf8');
-  }
-  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  return sdkFolderBytes(root, 'utf8', dir);
 }
 
 /** A bearer token with 128 bits of randomness, as the tests' stand-in for a minted one. */
@@ -70,46 +70,21 @@ export async function seedProject(
   name: string,
   options: { readonly shot?: boolean; readonly shotAction?: string; readonly shotImage?: string; readonly dialogue?: boolean } = {},
 ): Promise<void> {
-  const state = createProjectState(createEmptyManifest(name, OPENED));
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: OPENED, id: CHAPTER_ONE });
-  addDocument(state, { parentId: CHAPTER_ONE, title: 'The Landing', body: LANDING_BODY, now: OPENED, id: LANDING, synopsis: 'Elena returns.' });
-  if (options.shot === true) addShot(state, options.shotAction, options.shotImage);
-  if (options.dialogue === true) {
-    addDocument(state, { parentId: 'manuscript', title: 'The Tavern', type: 'dialogue', body: TAVERN_INK, now: OPENED, id: TAVERN });
-  }
-  await writeProjectFixture(root, state, OPENED);
-}
-
-export const TAVERN = 'n_TAVERN0001';
-const TAVERN_INK = ['-> tavern', '=== tavern ===', 'Innkeeper: Ah, a traveller.', '* [Order an ale] -> END', '* [Leave] -> END', ''].join('\n');
-
-export const SHOTS_FOLDER = 'n_SH0TS00001';
-export const SHOT_ONE = 'n_SH0T0NE001';
-
-/**
- * A storyboard folder holding one shot, as the storyboard package writes them (storyboard.md 2.1): a folder of kind `storyboard`, and
- * a node of type `shot` carrying its stored metadata. Written by hand here, so this package's tests do not depend on the storyboard's.
- */
-function addShot(state: ProjectState, action = 'The harbour, empty.', image?: string): void {
-  const folder = addFolder(state, { parentId: 'manuscript', title: 'Shots', now: OPENED, id: SHOTS_FOLDER });
-  Object.assign(folder, { kind: 'storyboard' });
-  const stamp = OPENED.toISOString();
-  const shot = {
-    id: SHOT_ONE,
-    parentId: SHOTS_FOLDER,
-    type: 'shot',
-    title: 'Shot one',
-    order: 0,
-    status: null,
-    label: null,
-    keywords: [],
-    synopsis: '',
-    notes: '',
-    createdAt: stamp,
-    updatedAt: stamp,
-    shot: { shotSize: 'WS', action, durationSec: 6, ...(image === undefined ? {} : { image }) },
-  };
-  state.manifest.tree.push(shot as unknown as (typeof state.manifest.tree)[number]);
+  await sdkSeedProject(root, {
+    name,
+    scenes: 'landing',
+    synopsis: 'Elena returns.',
+    codex: false,
+    ...(options.shot === true
+      ? {
+          shot: {
+            ...(options.shotAction === undefined ? {} : { action: options.shotAction }),
+            ...(options.shotImage === undefined ? {} : { image: options.shotImage }),
+          },
+        }
+      : {}),
+    ...(options.dialogue === true ? { dialogue: true } : {}),
+  });
 }
 
 export interface Fixture {
@@ -285,11 +260,83 @@ export async function connectClient(url: string, token: string, answer?: Answer,
   return client;
 }
 
+/**
+ * Connects a real client to a running fixture's server, runs `body` with the client, and closes the client whatever `body` does.
+ * The fixture belongs to the caller: shared across a block, or one the body itself stops.
+ */
+export async function withClient<T>(
+  fixture: Pick<Fixture, 'url' | 'token'>,
+  body: (client: Client) => Promise<T>,
+  answer?: Answer,
+  exchanges?: Exchange[],
+): Promise<T> {
+  const client = await connectClient(fixture.url, fixture.token, answer, exchanges);
+  try {
+    return await body(client);
+  } finally {
+    await client.close();
+  }
+}
+
+/** The options of `startFixture` without its `label`, which `withServer` takes first. */
+export type ServerOptions = Omit<Parameters<typeof startFixture>[0], 'label'>;
+
+/**
+ * One test's whole setup: starts a fixture with `label` and `options`, connects a real client (asked through `answer`, recording
+ * `exchanges`, when given), runs `body(fixture, client)`, and closes the client and then the fixture — removing its folder —
+ * whatever `body` does.
+ */
+export async function withServer<T>(
+  label: string,
+  options: ServerOptions,
+  body: (fixture: Fixture, client: Client) => Promise<T>,
+  answer?: Answer,
+  exchanges?: Exchange[],
+): Promise<T> {
+  const fixture = await startFixture({ label, ...options });
+  return withClient(fixture, (client) => body(fixture, client), answer, exchanges).finally(() => fixture.close());
+}
+
 /** The text of a tool result's first content block, parsed as JSON. */
 export function resultJson(result: { content: readonly unknown[] }): Record<string, unknown> {
   const first = result.content[0] as { type?: string; text?: string } | undefined;
   if (first?.type !== 'text' || typeof first.text !== 'string') throw new Error('expected a text content block');
   return JSON.parse(first.text) as Record<string, unknown>;
+}
+
+/** The result of one tool call over the real client. */
+export type ToolResult = Awaited<ReturnType<Client['callTool']>>;
+
+/** Calls one tool over a real client: the one way the tests reach a tool, with its arguments and optional `_meta`. */
+export function callTool(
+  client: Client,
+  name: string,
+  args: Record<string, unknown> = {},
+  meta?: Record<string, unknown>,
+): Promise<ToolResult> {
+  return client.callTool({ name, arguments: args, ...(meta === undefined ? {} : { _meta: meta }) });
+}
+
+/** The `data` of a successful tool result: fails the test when the call answered with an error. */
+export function dataOf(result: { content: readonly unknown[]; isError?: boolean | undefined }): Record<string, unknown> {
+  expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+  return resultJson(result)['data'] as Record<string, unknown>;
+}
+
+/** The refusal's text, for a result with `isError` set. */
+export function refusalText(result: { content: readonly unknown[]; isError?: boolean | undefined }): string {
+  expect(result.isError).toBe(true);
+  return JSON.stringify(resultJson(result));
+}
+
+/** Calls one tool over the real client and returns the `data` of its successful answer. */
+export async function callData(
+  client: Client,
+  name: string,
+  args: Record<string, unknown> = {},
+  meta?: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  return dataOf(await callTool(client, name, args, meta));
 }
 
 /** The codex entry `seedCodexEntry` adds: a character the one scene never names, so `codex.never-mentioned` has a finding. */
@@ -300,22 +347,15 @@ export async function seedCodexEntry(root: string): Promise<void> {
   const fs = new NodeArtifactFs(root);
   const { state } = await readProject(fs, { now: OPENED });
   const stamp = OPENED.toISOString();
-  (state.manifest.codex ??= []).push({
-    id: 'c_MAG0A00001',
-    name: UNNAMED_CHARACTER,
-    aliases: [],
-    type: 'character',
-    description: 'The keeper’s sister.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    createdAt: stamp,
-    updatedAt: stamp,
-  });
+  (state.manifest.codex ??= []).push(
+    codexEntry({
+      id: 'c_MAG0A00001',
+      name: UNNAMED_CHARACTER,
+      description: 'The keeper’s sister.',
+      createdAt: stamp,
+      updatedAt: stamp,
+    }),
+  );
   await writeProject(fs, state, { now: OPENED });
 }
 
@@ -421,43 +461,38 @@ export const FERRYMAN_BODY = '=== start ===\nThe ferryman nods.\n-> END\n';
  * document, and two codex entries. Binder order is Chapter 1 (The Landing, The Storm), Chapter 2 (Harbour, Ferryman).
  */
 export async function seedWriting(root: string, extend?: (state: ProjectState) => void): Promise<void> {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: OPENED, id: CHAPTER_ONE });
-  addDocument(state, {
-    parentId: CHAPTER_ONE,
-    title: 'The Landing',
-    body: LANDING_BODY,
-    now: OPENED,
-    id: LANDING,
-    synopsis: 'Elena returns.',
-    notes: LANDING_NOTES,
-    keywords: ['sea', 'grief'],
-  });
-  addDocument(state, { parentId: CHAPTER_ONE, title: 'The Storm', body: STORM_BODY, now: OPENED, id: STORM });
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 2', now: OPENED, id: CHAPTER_TWO });
-  addDocument(state, { parentId: CHAPTER_TWO, title: 'Harbour', body: HARBOUR_BODY, now: OPENED, id: HARBOUR, kind: 'screenplay' });
-  addDocument(state, { parentId: CHAPTER_TWO, title: 'Ferryman', body: FERRYMAN_BODY, now: OPENED, id: FERRYMAN, type: 'dialogue', kind: 'branching' });
   const stamp = OPENED.toISOString();
-  const entry = (id: string, name: string, type: string, description: string, aliases: string[]) => ({
-    id,
-    name,
-    aliases,
-    type,
-    description,
-    includePolicy: 'detected' as const,
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual' as const,
-    sources: [],
-    createdAt: stamp,
-    updatedAt: stamp,
+  const state = projectWith({
+    title: 'The Lighthouse Keeper',
+    now: OPENED,
+    nodes: [
+      { title: 'Chapter 1', type: 'folder', id: CHAPTER_ONE },
+      {
+        parentId: CHAPTER_ONE,
+        title: 'The Landing',
+        body: LANDING_BODY,
+        id: LANDING,
+        synopsis: 'Elena returns.',
+        notes: LANDING_NOTES,
+        keywords: ['sea', 'grief'],
+      },
+      { parentId: CHAPTER_ONE, title: 'The Storm', body: STORM_BODY, id: STORM },
+      { title: 'Chapter 2', type: 'folder', id: CHAPTER_TWO },
+      { parentId: CHAPTER_TWO, title: 'Harbour', body: HARBOUR_BODY, id: HARBOUR, kind: 'screenplay' },
+      { parentId: CHAPTER_TWO, title: 'Ferryman', body: FERRYMAN_BODY, id: FERRYMAN, type: 'dialogue', kind: 'branching' },
+    ],
+    codex: [
+      { id: KESTREL, name: 'Kestrel', type: 'other', description: 'The bird on the rail.', createdAt: stamp, updatedAt: stamp },
+      {
+        id: ELENA,
+        name: 'Elena',
+        description: 'The keeper’s daughter, back after ten years.',
+        aliases: ['Lena'],
+        createdAt: stamp,
+        updatedAt: stamp,
+      },
+    ],
   });
-  (state.manifest.codex ??= []).push(
-    entry(KESTREL, 'Kestrel', 'other', 'The bird on the rail.', []),
-    entry(ELENA, 'Elena', 'character', 'The keeper’s daughter, back after ten years.', ['Lena']),
-  );
   extend?.(state);
   await writeProjectFixture(root, state, OPENED);
 }

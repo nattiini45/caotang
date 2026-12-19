@@ -17,9 +17,9 @@
  * commands yet (see `commands.ts`). So `shots.*` stays out of the harness until it does.
  */
 
-import type { RandomBytes } from '@caotang/ids';
+import { isRecord, type RandomBytes } from '@caotang/ids';
 import type { ProjectState } from '@caotang/store';
-import type { CommandError, CommandErrorCode, Result } from '@caotang/bus';
+import { param, type CommandError, type CommandErrorCode, type ObjectSpec, type Result } from '@caotang/bus';
 
 import type { ShotCommand } from './commands.js';
 import { planAnnotate, type AnnotatePlan, type AnnotateRequest, type SpecPatch } from './annotate.js';
@@ -33,7 +33,6 @@ import {
   SHOT_SIZES,
   TRANSITIONS,
 } from './model.js';
-import { isPlainObject } from './shot-meta.js';
 import { ok, refuse, type StoryboardRefusal, type StoryboardResult } from './result.js';
 
 export const STORYBOARD_TOOL_NAMES = ['shots.derive', 'shots.annotate'] as const;
@@ -61,34 +60,11 @@ export interface StoryboardToolMeta {
   readonly keywords: readonly string[];
 }
 
-/**
- * The subset of the harness's `ParamSpec` these tools use. The kinds and their fields match
- * `packages/harness/src/schema.ts`, so the harness reads them as they are.
- */
-export type StoryboardParamSpec =
-  | { readonly kind: 'string'; readonly description: string; readonly nonBlank?: boolean; readonly maxLength?: number }
-  | { readonly kind: 'enum'; readonly description: string; readonly values: readonly string[]; readonly default?: string }
-  | {
-      readonly kind: 'array';
-      readonly description: string;
-      readonly items: StoryboardParamSpec;
-      readonly minItems?: number;
-      readonly maxItems?: number;
-      readonly unique?: boolean;
-    }
-  | {
-      readonly kind: 'object';
-      readonly description: string;
-      readonly properties: Readonly<Record<string, StoryboardParamSpec>>;
-      readonly required: readonly string[];
-    };
-
-export type StoryboardParamsObject = Extract<StoryboardParamSpec, { kind: 'object' }>;
-
 export interface StoryboardToolEntry {
   readonly kind: 'port';
   readonly meta: StoryboardToolMeta;
-  readonly params: StoryboardParamsObject;
+  /** The bus's param spec (`tool-schema.ts`), which the harness re-exports and reads as it is. */
+  readonly params: ObjectSpec;
   readonly port: StoryboardToolName;
   /**
    * A cross-field rule the closed-set shape cannot express. Returns the refusal the harness reports, or
@@ -103,18 +79,13 @@ const DERIVE_DESCRIPTION =
 const ANNOTATE_DESCRIPTION =
   'Set the image, the camera spec or the action on up to 50 existing shots in one batch, validated before anything changes. The vocabulary is closed: a value outside the list is refused with the valid ones. Applies automatically within an approved turn, and naming a shot again with the values it already has changes nothing. Undo restores each shot\'s prior metadata.';
 
-const SPEC_PARAMS: StoryboardParamsObject = {
-  kind: 'object',
-  description: 'The camera fields to set. Any subset.',
-  properties: {
-    shotSize: { kind: 'enum', description: 'The shot size.', values: SHOT_SIZES },
-    cameraAngle: { kind: 'enum', description: 'The camera angle.', values: CAMERA_ANGLES },
-    cameraMovement: { kind: 'enum', description: 'The camera movement.', values: CAMERA_MOVEMENTS },
-    lens: { kind: 'string', description: 'The lens, as free text, e.g. 35mm anamorphic.', maxLength: 200 },
-    transition: { kind: 'enum', description: 'The outgoing transition.', values: TRANSITIONS },
-  },
-  required: [],
-};
+const SPEC_PARAMS = param.object('The camera fields to set. Any subset.', {
+  shotSize: param.choice('The shot size.', SHOT_SIZES),
+  cameraAngle: param.choice('The camera angle.', CAMERA_ANGLES),
+  cameraMovement: param.choice('The camera movement.', CAMERA_MOVEMENTS),
+  lens: param.string('The lens, as free text, e.g. 35mm anamorphic.', { maxLength: 200 }),
+  transition: param.choice('The outgoing transition.', TRANSITIONS),
+});
 
 /** The two entries, in the harness's entry shape. Registration maps each `port` to its handler below. */
 export const STORYBOARD_TOOL_ENTRIES: readonly StoryboardToolEntry[] = [
@@ -131,29 +102,19 @@ export const STORYBOARD_TOOL_ENTRIES: readonly StoryboardToolEntry[] = [
       load: 'deferred',
       keywords: ['storyboard', 'shots', 'screenplay', 'scene', 'camera'],
     },
-    params: {
-      kind: 'object',
-      description: 'The scene to derive shots from, and how.',
-      properties: {
-        doc: {
-          kind: 'string',
-          description: 'The screenplay scene: a document id, resolved from its title first.',
-          nonBlank: true,
-        },
-        granularity: {
-          kind: 'enum',
-          description: 'key-shots covers the scene with the shots that carry it; full-coverage covers every line of dialogue and action.',
-          values: DERIVE_GRANULARITIES,
-          default: 'key-shots',
-        },
-        styleNote: {
-          kind: 'string',
-          description: 'A shot style to follow, e.g. handheld and tight, passed to the model with the scene.',
-          maxLength: 500,
-        },
+    params: param.object(
+      'The scene to derive shots from, and how.',
+      {
+        doc: param.string('The screenplay scene: a document id, resolved from its title first.', { nonBlank: true }),
+        granularity: param.choice(
+          'key-shots covers the scene with the shots that carry it; full-coverage covers every line of dialogue and action.',
+          DERIVE_GRANULARITIES,
+          { default: 'key-shots' },
+        ),
+        styleNote: param.string('A shot style to follow, e.g. handheld and tight, passed to the model with the scene.', { maxLength: 500 }),
       },
-      required: ['doc'],
-    },
+      ['doc'],
+    ),
     port: 'shots.derive',
   },
   {
@@ -169,33 +130,24 @@ export const STORYBOARD_TOOL_ENTRIES: readonly StoryboardToolEntry[] = [
       load: 'deferred',
       keywords: ['storyboard', 'shots', 'camera', 'framing', 'image'],
     },
-    params: {
-      kind: 'object',
-      description: 'The shots to change and what to set on them.',
-      properties: {
-        shots: {
-          kind: 'array',
-          description: 'The shot ids to change, each named once.',
-          items: { kind: 'string', description: 'A shot id, read from binder.read_tree.', nonBlank: true },
+    params: param.object(
+      'The shots to change and what to set on them.',
+      {
+        shots: param.list('The shot ids to change, each named once.', param.string('A shot id, read from binder.read_tree.', { nonBlank: true }), {
           minItems: 1,
           maxItems: ANNOTATE_MAX_SHOTS,
           unique: true,
-        },
-        image: {
-          kind: 'object',
-          description: 'An image already in assets/, by its id.',
-          properties: { assetId: { kind: 'string', description: 'The asset id the import returned.', nonBlank: true } },
-          required: ['assetId'],
-        },
+        }),
+        image: param.object(
+          'An image already in assets/, by its id.',
+          { assetId: param.string('The asset id the import returned.', { nonBlank: true }) },
+          ['assetId'],
+        ),
         spec: SPEC_PARAMS,
-        action: {
-          kind: 'string',
-          description: 'What happens in frame.',
-          maxLength: ACTION_MAX_CHARS,
-        },
+        action: param.string('What happens in frame.', { maxLength: ACTION_MAX_CHARS }),
       },
-      required: ['shots'],
-    },
+      ['shots'],
+    ),
     port: 'shots.annotate',
     refine: (params) =>
       params.image === undefined && params.spec === undefined && params.action === undefined
@@ -236,18 +188,15 @@ export function toBusResult<T>(result: StoryboardResult<T>): Result<T, CommandEr
   return result.ok ? { ok: true, value: result.value } : { ok: false, error: commandErrorOf(result.refusal) };
 }
 
-/** What the harness is handed back from the derive handler: the plan to show, the commands to apply, and a line to report. */
-export interface DeriveToolData {
-  readonly plan: DerivePlan;
+/** What the harness is handed back from a handler: the plan to show, the commands to apply, and a line to report. */
+export interface StoryboardToolData<P> {
+  readonly plan: P;
   readonly commands: readonly ShotCommand[];
   readonly summary: string;
 }
 
-export interface AnnotateToolData {
-  readonly plan: AnnotatePlan;
-  readonly commands: readonly ShotCommand[];
-  readonly summary: string;
-}
+export type DeriveToolData = StoryboardToolData<DerivePlan>;
+export type AnnotateToolData = StoryboardToolData<AnnotatePlan>;
 
 export interface StoryboardToolContext {
   readonly state: ProjectState;
@@ -303,13 +252,13 @@ function annotateRequestOf(params: Readonly<Record<string, unknown>>): Storyboar
   }
   const request: { shots: string[]; image?: { assetId: string }; spec?: SpecPatch; action?: string } = { shots: shots as string[] };
   if (params.image !== undefined) {
-    if (!isPlainObject(params.image) || typeof params.image.assetId !== 'string') {
+    if (!isRecord(params.image) || typeof params.image.assetId !== 'string') {
       return refuse('image-invalid', 'image must be an object with the assetId the import returned');
     }
     request.image = { assetId: params.image.assetId };
   }
   if (params.spec !== undefined) {
-    if (!isPlainObject(params.spec)) return refuse('spec-invalid', 'spec must be an object with the camera fields to set');
+    if (!isRecord(params.spec)) return refuse('spec-invalid', 'spec must be an object with the camera fields to set');
     request.spec = params.spec as SpecPatch;
   }
   if (params.action !== undefined) {

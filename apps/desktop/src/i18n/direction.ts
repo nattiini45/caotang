@@ -12,8 +12,9 @@ export function uiIsRtl(): boolean {
   return directionOf(uiLocale()) === 'rtl';
 }
 
+const MIRRORED: ReadonlyMap<string, string> = new Map([['ArrowLeft', 'ArrowRight'], ['ArrowRight', 'ArrowLeft']]);
+
 /** The key as a horizontal group reads it: Left and Right swap in a right-to-left interface, so Right still means the next item in reading order. */
 export function inlineKey(key: string): string {
-  if (!uiIsRtl()) return key;
-  return key === 'ArrowLeft' ? 'ArrowRight' : key === 'ArrowRight' ? 'ArrowLeft' : key;
+  return (uiIsRtl() ? MIRRORED.get(key) : undefined) ?? key;
 }

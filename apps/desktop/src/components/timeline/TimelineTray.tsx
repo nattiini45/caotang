@@ -12,7 +12,7 @@ import { Trans } from '@lingui/react/macro';
 import type { CalendarLens, StoryPart, TimelineLabels, TimelineModel } from '@caotang/timeline';
 
 import { pictureNameOf } from '../../app/timeline-pictures.js';
-import { SUGGESTIONS_VISIBLE, batchWords, datedInsideMain, pinWithDay, type MetaRow, type MoveRow, type Row, type ShiftRow } from '../../app/timeline-proposals.js';
+import { SUGGESTIONS_VISIBLE, batchWords, datedInsideMain, pinWithDay, type BatchWords, type MetaRow, type MoveRow, type Row, type ShiftRow } from '../../app/timeline-proposals.js';
 import { isTicked } from '../../app/timeline-tray.js';
 import type { WhatIfFinding } from '../../app/timeline-what-if.js';
 import { accessibleText } from '../../i18n/accessible-text.js';
@@ -40,6 +40,7 @@ export interface TimelineTrayProps {
 }
 
 type ModeKey = Parameters<TimelineLabels['modeName']>[0];
+type BatchKind = BatchWords['parts'][number]['kind'];
 
 interface Words {
   readonly text: string;
@@ -54,9 +55,8 @@ function quoted(title: string): string {
 
 export function describeRow(row: Row, session: ProjectSession, model: TimelineModel, lens: CalendarLens, labels: TimelineLabels, povName: (id: string) => string): Words {
   const titleOf = (id: string): string => session.state.manifest.tree.find((node) => node.id === id)?.title || id;
-  const item = (id: string) => model.items.find((candidate) => candidate.nodeId === id);
   const dayText = (day: number | null): string => (day === null ? t`no day` : lens.label(day, 'long'));
-  if (row.kind === 'shift') return describeShift(row, labels, lens);
+  if (row.kind === 'shift') return describeShift(row);
   if (row.kind === 'pin') {
     const name = quoted(pictureNameOf(session.state, row.assetId));
     const from = dayText(row.base?.dayOffset ?? null);
@@ -64,7 +64,7 @@ export function describeRow(row: Row, session: ProjectSession, model: TimelineMo
     return { text: t`${{ name }} picture pin: ${{ from }} \u2192 ${{ to }}`, part: 'main', notable: false, inside: false };
   }
   const title = quoted(titleOf(row.nodeId));
-  const here = item(row.nodeId);
+  const here = model.items.find((candidate) => candidate.nodeId === row.nodeId);
   const partNow: StoryPart = here?.part ?? 'main';
   if (row.kind === 'move') return describeMove(row, title, partNow, titleOf);
   const bits: string[] = [];
@@ -87,14 +87,8 @@ export function describeRow(row: Row, session: ProjectSession, model: TimelineMo
     bits.push(t`point of view ${{ from }} \u2192 ${{ to }}`);
   }
   if (row.after !== undefined) {
-    for (const id of row.after.add) {
-      const name = quoted(titleOf(id));
-      bits.push(t`must follow ${{ name }}`);
-    }
-    for (const id of row.after.remove) {
-      const name = quoted(titleOf(id));
-      bits.push(t`no longer has to follow ${{ name }}`);
-    }
+    for (const id of row.after.add) bits.push(t`must follow ${{ name: quoted(titleOf(id)) }}`);
+    for (const id of row.after.remove) bits.push(t`no longer has to follow ${{ name: quoted(titleOf(id)) }}`);
   }
   const main = model.zones.find((zone) => zone.part === 'main');
   const dayAfter = row.day === undefined ? (here?.dayOffset ?? null) : row.day.to;
@@ -107,19 +101,12 @@ export function describeRow(row: Row, session: ProjectSession, model: TimelineMo
 
 function describeMove(row: MoveRow, title: string, part: StoryPart, titleOf: (id: string) => string): Words {
   const parent = quoted(titleOf(row.to.parentId));
-  const text =
-    row.to.anchorId === null
-      ? t`${{ title }} moved to the start of ${{ parent }}`
-      : (() => {
-          const other = quoted(titleOf(row.to.anchorId));
-          return t`${{ title }} moved after ${{ other }} in ${{ parent }}`;
-        })();
+  const other = row.to.anchorId === null ? undefined : quoted(titleOf(row.to.anchorId));
+  const text = other === undefined ? t`${{ title }} moved to the start of ${{ parent }}` : t`${{ title }} moved after ${{ other }} in ${{ parent }}`;
   return { text, part, notable: false, inside: false };
 }
 
-function describeShift(row: ShiftRow, labels: TimelineLabels, lens: CalendarLens): Words {
-  void labels;
-  void lens;
+function describeShift(row: ShiftRow): Words {
   const count = row.nodeIds.length;
   const delta = row.delta > 0 ? `+${row.delta}` : `\u2212${Math.abs(row.delta)}`;
   return { text: t`Shift ${plural(count, { one: '# scene', other: '# scenes' })} by ${{ delta }} days`, part: 'main', notable: false, inside: false };
@@ -147,7 +134,7 @@ export function TimelineTray(props: TimelineTrayProps): ReactNode {
   const totalAll = proposals.all.built.projection?.counts.total ?? 0;
   const tickedCount = rows.filter((row) => isTicked(proposals.tray, row) && (proposals.selected.built.status.get(row.id)?.state ?? 'skipped') === 'ok').length;
   const words = batchWords(proposals.all.built.projection);
-  const breakdown = words.parts.map((part) => kindWords(part.kind, part.count)).join(', ');
+  const breakdown = words.parts.map((part) => KIND_WORDS[part.kind](part.count)).join(', ');
 
   const run = (only: 'all' | 'selected'): void => {
     const result = proposals.apply(only);
@@ -280,28 +267,17 @@ export function TimelineTray(props: TimelineTrayProps): ReactNode {
   );
 }
 
-function kindWords(kind: 'days' | 'durations' | 'modes' | 'povs' | 'parts' | 'orderings' | 'moves' | 'shifts' | 'pins', count: number): string {
-  switch (kind) {
-    case 'pins':
-      return plural(count, { one: '# picture pin', other: '# picture pins' });
-    case 'days':
-      return plural(count, { one: '# day', other: '# days' });
-    case 'durations':
-      return plural(count, { one: '# length', other: '# lengths' });
-    case 'modes':
-      return plural(count, { one: '# mode', other: '# modes' });
-    case 'povs':
-      return plural(count, { one: '# point of view', other: '# points of view' });
-    case 'parts':
-      return plural(count, { one: '# part', other: '# parts' });
-    case 'orderings':
-      return plural(count, { one: '# ordering', other: '# orderings' });
-    case 'moves':
-      return plural(count, { one: '# move', other: '# moves' });
-    case 'shifts':
-      return plural(count, { one: '# shift', other: '# shifts' });
-  }
-}
+const KIND_WORDS: Readonly<Record<BatchKind, (count: number) => string>> = {
+  pins: (count) => plural(count, { one: '# picture pin', other: '# picture pins' }),
+  days: (count) => plural(count, { one: '# day', other: '# days' }),
+  durations: (count) => plural(count, { one: '# length', other: '# lengths' }),
+  modes: (count) => plural(count, { one: '# mode', other: '# modes' }),
+  povs: (count) => plural(count, { one: '# point of view', other: '# points of view' }),
+  parts: (count) => plural(count, { one: '# part', other: '# parts' }),
+  orderings: (count) => plural(count, { one: '# ordering', other: '# orderings' }),
+  moves: (count) => plural(count, { one: '# move', other: '# moves' }),
+  shifts: (count) => plural(count, { one: '# shift', other: '# shifts' }),
+};
 
 function SuggestionWhy({ row, session }: { row: MetaRow; session: ProjectSession }): ReactNode {
   const names = (row.because ?? []).map((id) => quoted(session.state.manifest.tree.find((node) => node.id === id)?.title || id)).join(', ');

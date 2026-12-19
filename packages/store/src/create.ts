@@ -1,14 +1,9 @@
 import { DEFAULT_RECIPE_NAME } from '@caotang/bus';
-import type { ExportRecipe, Manifest, TreeNode } from './manifest.js';
-import { FIXED_ROOT_IDS } from './manifest.js';
+import { FIXED_ROOT_IDS, type ExportRecipe, type Manifest, type TreeNode } from './manifest.js';
 import { FIRST_FORMAT_VERSION } from './migrations.js';
 import { defaultLanguage, mintIdentifier, type BackfillOptions } from './project-identity.js';
 import { newId } from '@caotang/ids';
 import { WORD_RULE_VERSION, wordRuleInUse } from './word-count.js';
-
-export type { Manifest, TreeNode };
-// The bus's constant, under the name the store has always exported it (index.ts re-exports it from here).
-export { DEFAULT_RECIPE_NAME };
 
 /**
  * The recipe every new project starts with (exporter.md §2: "default recipe auto-created per project"), and the one a project that
@@ -50,10 +45,15 @@ export function createEmptyManifest(name: string, now: Date = new Date(), option
       { ...base, id: 'manuscript', parentId: 'root', type: 'folder', title: 'Manuscript', order: 10 },
       { ...base, id: 'research', parentId: 'root', type: 'folder', title: 'Research', order: 20 },
     ],
-    derived: { wordCounts: {}, computedAt: ts, ...(wordRuleInUse() === WORD_RULE_VERSION ? { ruleVersion: WORD_RULE_VERSION } : {}) },
+    derived: emptyDerived(ts),
     codex: [],
     recipes: [defaultRecipe()],
   };
+}
+
+/** An empty, uncounted `derived` block, stamped with the words rule this engine counts by. */
+export function emptyDerived(computedAt: string): Manifest['derived'] {
+  return { wordCounts: {}, computedAt, ...(wordRuleInUse() === WORD_RULE_VERSION ? { ruleVersion: WORD_RULE_VERSION } : {}) };
 }
 
 /** True for the three reserved root ids, which the UI may not delete. */

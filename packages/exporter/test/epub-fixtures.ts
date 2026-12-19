@@ -30,19 +30,6 @@ export const PNG_1X1 = Uint8Array.from(
 /** A cover built from {@link PNG_1X1}. */
 export const COVER_PNG: EpubCover = { extension: 'png', mime: 'image/png', bytes: PNG_1X1 };
 
-/**
- * The first bytes of a PNG of the given size: the signature and the IHDR chunk, where the size is. The cover note reads the size
- * from the header and the EPUB copies the bytes, so nothing past the header is needed to test either.
- */
-export function pngHeaderOf(width: number, height: number): Uint8Array {
-  const bytes = new Uint8Array(33);
-  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52], 0);
-  const view = new DataView(bytes.buffer);
-  view.setUint32(16, width);
-  view.setUint32(20, height);
-  return bytes;
-}
-
 /** The EPUB input the exporter builds, from a project fixture, with the test's overrides on top. */
 export function epubInput(overrides: Partial<EpubInput> = {}, state: ProjectState = makeProject()): EpubInput {
   const flat: readonly FlatBlock[] = flatten(state, { includeRootIds: ['manuscript'] }, { titlePage: true }).blocks;

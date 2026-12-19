@@ -1,0 +1,556 @@
+/* ------------------------------------------------------------------ *
+ * First run, and the Settings dialog: profiles, roles, usage, the request log and the budget.
+ * ------------------------------------------------------------------ */
+
+.home-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+
+.first-run {
+  padding: 14px var(--space-6);
+  border: 1px solid var(--line-strong);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.first-run-actions,
+.agent-demos,
+.ghost-actions,
+.checkpoint-row,
+.storage-banner-actions,
+.plan-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.first-run-next {
+  margin: var(--space-5) 0 var(--space-4);
+}
+
+.settings {
+  width: min(980px, 96vw);
+  height: min(800px, 92vh);
+  max-height: none;
+  padding: 0;
+  container-type: size;
+  overflow: clip;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--elev-3);
+}
+
+.settings::backdrop {
+  background: rgba(20, 19, 17, 0.36);
+}
+
+.settings-frame {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--line);
+}
+
+.settings-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.settings-layout {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  min-height: 0;
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr);
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 10px var(--space-4);
+  border-inline-end: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.settings-nav-item {
+  font: inherit;
+  text-align: start;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.settings-nav-item.is-current {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.settings-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-6) 20px 28px;
+}
+
+@container (max-height: 560px) or (max-width: 959px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .settings-nav {
+    flex-flow: row nowrap;
+    overflow-x: auto;
+    scroll-snap-type: x;
+    border-inline-end: none;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .settings-nav-item {
+    flex: none;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
+
+  .settings-nav .is-current {
+    border-radius: 999px;
+  }
+}
+
+.settings-section h3 {
+  margin: 0 0 var(--space-4);
+  font-size: 15px;
+}
+
+.settings-section h4 {
+  margin: 18px 0 var(--space-3);
+  font-size: 13.5px;
+}
+
+.profile-list {
+  list-style: none;
+  margin: 0 0 var(--space-5);
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.profile-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.profile-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2) 10px;
+  min-width: 0;
+}
+
+.profile-name {
+  font-weight: 600;
+}
+
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.profile-form,
+.settings-form {
+  display: grid;
+  gap: 10px;
+  max-width: 520px;
+  margin: var(--space-5) 0;
+}
+
+.profile-form label,
+.settings-form label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+  color: var(--ink-soft);
+}
+
+.profile-form-actions {
+  display: flex;
+  gap: var(--space-4);
+}
+
+.profile-form input,
+.settings-form input,
+.agent-intent input,
+.plan-param input,
+.plan-param textarea,
+.plan-expect input,
+.plan-step textarea,
+.profile-form select,
+.role-row select,
+.role-row input {
+  font: inherit;
+  font-size: var(--text-lg);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* The advanced request parameters: a help line sits close under its field (4px), and each next field keeps a 12px gap above
+   its label, so a help line never runs into the next label. */
+.request-params > :is(label, fieldset) {
+  margin-block-start: var(--space-5);
+}
+
+.request-params > .field-help {
+  margin-block-start: var(--space-2);
+}
+
+/* The thinking values editor in the advanced request parameters: one short field per level. */
+.effort-wire {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: var(--space-3);
+}
+
+/* The custom-headers editor: one row per header, value masked like the key. */
+.header-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+.header-row input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: var(--text-lg);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* The task-role picker: one line per role, the name leading. */
+.role-rows {
+  display: grid;
+  gap: var(--space-4);
+  margin: var(--space-4) 0;
+}
+
+.role-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.role-title {
+  min-width: 120px;
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+/* A role's fallbacks sit under its own row: the label starts the line, and the two pickers follow in order (provider-gateway §6).
+   They wrap on a narrow Settings pane before the row's own controls do, so the order stays readable. */
+.role-fallbacks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  flex-basis: 100%;
+}
+
+.role-fallbacks > .muted {
+  font-size: var(--text-md);
+  min-width: 120px;
+}
+
+.role-fallbacks select,
+.role-step-row select,
+.role-step-row input {
+  font: inherit;
+  font-size: var(--text-md);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* A role's per-step disclosure sits between its own row and its fallbacks: closed until the writer opens it, so the panel's height
+   is the summary line alone (provider-gateway §6). */
+.role-steps {
+  flex-basis: 100%;
+  font-size: var(--text-md);
+}
+
+.role-steps > summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: var(--space-1) 0;
+}
+
+.role-steps > .muted {
+  margin: var(--space-2) 0 var(--space-3);
+  max-width: 60ch;
+}
+
+.role-step-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+}
+
+.role-step-row > span {
+  min-width: 120px;
+  font-weight: 600;
+}
+
+.form-message {
+  margin: 10px 0;
+  padding: var(--space-4) 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  font-size: var(--text-lg);
+}
+
+.form-message.is-error {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.models ul {
+  margin: var(--space-2) 0 0;
+  padding-inline-start: 18px;
+  columns: 2;
+}
+
+.usage-table,
+.request-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+  margin-top: var(--space-3);
+}
+
+.usage-table {
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-table col:nth-child(1) { inline-size: 10%; }
+.usage-table col:nth-child(2) { inline-size: 11%; }
+.usage-table col:nth-child(3) { inline-size: 18%; }
+.usage-table col:nth-child(4) { inline-size: 11%; }
+.usage-table col:nth-child(5) { inline-size: 8%; }
+.usage-table col:nth-child(6),
+.usage-table col:nth-child(7) { inline-size: 10%; }
+.usage-table col:nth-child(8) { inline-size: 22%; }
+
+/* The narrow layout's shape for a table too wide for the pane: one labelled record per row, for the usage table and the
+   request log alike (ui-modules §0.6). */
+.usage-table th,
+.usage-table td,
+.records,
+.usage-breakdown bdi {
+  overflow-wrap: anywhere;
+}
+
+.records {
+  list-style: none;
+  margin: var(--space-4) 0;
+  padding: 0;
+}
+
+.records li + li {
+  margin-block-start: var(--space-5);
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--line);
+}
+
+.records h5 {
+  margin-block: 0 var(--space-3);
+  font-size: var(--text-md);
+}
+
+.record-values {
+  margin: 0;
+  font-size: var(--text-md);
+}
+
+.record-values > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: var(--space-3);
+  margin-block: var(--space-2);
+}
+
+.record-values dd {
+  min-inline-size: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-detail-row .usage-token-detail {
+  margin-block: var(--space-2);
+}
+
+.usage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+  margin-block: var(--space-4);
+}
+
+.usage-actions label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.usage-notes {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--ink-soft);
+  font-size: var(--text-sm);
+}
+
+.usage-breakdown {
+  list-style: none;
+  margin: var(--space-3) 0;
+  padding: 0;
+}
+
+.usage-breakdown li + li {
+  margin-block-start: var(--space-5);
+}
+
+.usage-breakdown p {
+  margin-block: var(--space-1);
+}
+
+.usage-token-detail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.usage-token-detail dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-session-usage {
+  margin-block: var(--space-3);
+  padding-block: var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.agent-session-usage summary > span:not(:first-child) {
+  display: block;
+  margin-inline-start: var(--space-4);
+}
+
+.usage-table th,
+.usage-table td,
+.request-table th,
+.request-table td {
+  text-align: start;
+  padding: 5px var(--space-4) 5px 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.request-log [data-outcome='failed'],
+.request-log [data-outcome='refused'] {
+  color: var(--danger);
+}
+
+.request-url {
+  word-break: break-all;
+}
+
+.budget {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) 14px;
+  margin: var(--space-4) 0 var(--space-5);
+  font-size: var(--text-lg);
+}
+
+.budget dt {
+  color: var(--muted);
+}
+
+.budget dd {
+  margin: 0;
+}
+
+.settings-radios {
+  display: flex;
+  gap: var(--space-6);
+  border: none;
+  padding: 0;
+  margin: var(--space-4) 0;
+}
+
+/* A check or radio and its words are one row: the box at the start, the words wrapping beside it. A block label's caption span, the
+   form's column labels and a radio group's row put the box above its words, or split a long hint into narrow columns. */
+label.settings-check {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.settings-check > input {
+  flex: none;
+  margin: 1px 0 0;
+}
+
+.settings-check > span {
+  margin-bottom: 0;
+}
+
+.settings-radios:has(> .settings-check) {
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.storage-row p {
+  margin: var(--space-2) 0;
+}

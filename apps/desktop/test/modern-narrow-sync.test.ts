@@ -36,48 +36,67 @@ describe('syncNarrow', () => {
     expect(syncNarrow(S({ panel: 'rail' }), S({ panel: 'rail' }))).toEqual({});
   });
 
-  it('an agent request opens the agent sheet over the drawer or Scene info, and the panel follows', () => {
-    expect(settle(S({ panel: 'rail' }), S({ panel: 'rail', agent: true }))).toEqual(S({ panel: 'agent', agent: true }));
-    expect(settle(S({ panel: 'inspector', info: true }), S({ panel: 'inspector', info: true, agent: true }))).toEqual(
-      S({ panel: 'agent', agent: true }),
-    );
-    // runAgentIntent opens the agent and clears the panel in the same change: the agent wins.
-    expect(settle(S({ panel: 'rail' }), S({ panel: null, agent: true }))).toEqual(S({ panel: 'agent', agent: true }));
-  });
+  const rules: readonly { readonly name: string; readonly cases: readonly (readonly [NarrowState, NarrowState, NarrowState])[] }[] = [
+    {
+      name: 'an agent request opens the agent sheet over the drawer or Scene info, and the panel follows',
+      cases: [
+        [S({ panel: 'rail' }), S({ panel: 'rail', agent: true }), S({ panel: 'agent', agent: true })],
+        [S({ panel: 'inspector', info: true }), S({ panel: 'inspector', info: true, agent: true }), S({ panel: 'agent', agent: true })],
+        // runAgentIntent opens the agent and clears the panel in the same change: the agent wins.
+        [S({ panel: 'rail' }), S({ panel: null, agent: true }), S({ panel: 'agent', agent: true })],
+      ],
+    },
+    {
+      name: 'Scene info opening takes the panel, and closes the agent sheet',
+      cases: [
+        [S(), S({ info: true }), S({ panel: 'inspector', info: true })],
+        [S({ panel: 'agent', agent: true }), S({ panel: 'agent', agent: true, info: true }), S({ panel: 'inspector', info: true })],
+      ],
+    },
+    {
+      name: 'a route asking for the inspector panel opens Scene info',
+      cases: [[S(), S({ panel: 'inspector' }), S({ panel: 'inspector', info: true })]],
+    },
+    {
+      name: 'the drawer opening closes whatever sheet was open',
+      cases: [
+        [S({ panel: 'agent', agent: true }), S({ panel: 'rail', agent: true }), S({ panel: 'rail' })],
+        [S({ panel: 'inspector', info: true }), S({ panel: 'rail', info: true }), S({ panel: 'rail' })],
+      ],
+    },
+    {
+      name: 'a sheet closing by itself (Close, Escape, Ask, Ctrl+J) closes its panel',
+      cases: [
+        [S({ panel: 'agent', agent: true }), S({ panel: 'agent' }), S()],
+        [S({ panel: 'inspector', info: true }), S({ panel: 'inspector' }), S()],
+      ],
+    },
+    {
+      name: 'the panel closing (the scrim, a chosen scene) closes its sheet',
+      cases: [
+        [S({ panel: 'agent', agent: true }), S({ panel: null, agent: true }), S()],
+        [S({ panel: 'inspector', info: true }), S({ panel: null, info: true }), S()],
+      ],
+    },
+    {
+      name: 'a codex request shows the Codex view and leaves the drawer closed',
+      cases: [
+        [S(), S({ panel: 'rail', rail: 'codex' }), S({ rail: 'codex' })],
+        // The binder's button pressed while the page shows the Codex opens the drawer (on its Binder tab).
+        [S({ rail: 'codex' }), S({ panel: 'rail', rail: 'codex' }), S({ panel: 'rail', rail: 'codex' })],
+      ],
+    },
+    {
+      name: 'entering the narrow layout with the agent open and Scene info docked keeps one sheet, the agent’s',
+      cases: [[S(), S({ agent: true, info: true }), S({ panel: 'agent', agent: true })]],
+    },
+  ];
 
-  it('Scene info opening takes the panel, and closes the agent sheet', () => {
-    expect(settle(S(), S({ info: true }))).toEqual(S({ panel: 'inspector', info: true }));
-    expect(settle(S({ panel: 'agent', agent: true }), S({ panel: 'agent', agent: true, info: true }))).toEqual(S({ panel: 'inspector', info: true }));
-  });
-
-  it('a route asking for the inspector panel opens Scene info', () => {
-    expect(settle(S(), S({ panel: 'inspector' }))).toEqual(S({ panel: 'inspector', info: true }));
-  });
-
-  it('the drawer opening closes whatever sheet was open', () => {
-    expect(settle(S({ panel: 'agent', agent: true }), S({ panel: 'rail', agent: true }))).toEqual(S({ panel: 'rail' }));
-    expect(settle(S({ panel: 'inspector', info: true }), S({ panel: 'rail', info: true }))).toEqual(S({ panel: 'rail' }));
-  });
-
-  it('a sheet closing by itself (Close, Escape, Ask, Ctrl+J) closes its panel', () => {
-    expect(settle(S({ panel: 'agent', agent: true }), S({ panel: 'agent' }))).toEqual(S());
-    expect(settle(S({ panel: 'inspector', info: true }), S({ panel: 'inspector' }))).toEqual(S());
-  });
-
-  it('the panel closing (the scrim, a chosen scene) closes its sheet', () => {
-    expect(settle(S({ panel: 'agent', agent: true }), S({ panel: null, agent: true }))).toEqual(S());
-    expect(settle(S({ panel: 'inspector', info: true }), S({ panel: null, info: true }))).toEqual(S());
-  });
-
-  it('a codex request shows the Codex view and leaves the drawer closed', () => {
-    expect(settle(S(), S({ panel: 'rail', rail: 'codex' }))).toEqual(S({ rail: 'codex' }));
-    // The binder's button pressed while the page shows the Codex opens the drawer (on its Binder tab).
-    expect(settle(S({ rail: 'codex' }), S({ panel: 'rail', rail: 'codex' }))).toEqual(S({ panel: 'rail', rail: 'codex' }));
-  });
-
-  it('entering the narrow layout with the agent open and Scene info docked keeps one sheet, the agent’s', () => {
-    expect(settle(S(), S({ agent: true, info: true }))).toEqual(S({ panel: 'agent', agent: true }));
-  });
+  for (const { name, cases } of rules) {
+    it(name, () => {
+      for (const [from, to, end] of cases) expect(settle(from, to)).toEqual(end);
+    });
+  }
 
   it('never loops, from any state to any state', () => {
     const panels = [null, 'rail', 'inspector', 'agent'] as const;

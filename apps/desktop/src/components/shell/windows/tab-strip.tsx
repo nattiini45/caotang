@@ -56,6 +56,11 @@ export function TabStrip({
   const drag = useRef<Drag | null>(null);
   const justDragged = useRef(false);
   const menuFor = useRef<NodeId>(active);
+  /** The menu acts on the tab it was asked for over, else on the active tab. */
+  const noteMenuTarget = (target: EventTarget): void => {
+    const tab = target instanceof Element ? target.closest<HTMLElement>('[data-wm-tab]') : null;
+    menuFor.current = tab?.dataset['wmTab'] ?? active;
+  };
 
   const begin = (event: ReactPointerEvent<HTMLElement>, node: NodeId): void => {
     if (event.button === 1) {
@@ -119,15 +124,9 @@ export function TabStrip({
         <MenuContextTrigger
           className="wm-tabstrip"
           data-wm-tabstrip={windowId}
-          onContextMenuCapture={(event) => {
-            const tab = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-wm-tab]') : null;
-            menuFor.current = tab?.dataset['wmTab'] ?? active;
-          }}
+          onContextMenuCapture={(event) => noteMenuTarget(event.target)}
           onKeyDownCapture={(event) => {
-            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-              const tab = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-wm-tab]') : null;
-              menuFor.current = tab?.dataset['wmTab'] ?? active;
-            }
+            if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) noteMenuTarget(event.target);
           }}
         >
           <TabsList className="wm-tablist" aria-label={t`Open documents`}>

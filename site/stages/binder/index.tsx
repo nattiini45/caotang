@@ -12,11 +12,13 @@ import { Glyph, type GlyphName } from '../icons'
 //
 // Real strings (5): the chapter, its three scenes and its total. The part and the next chapter are filler.
 
-function Lead({ icon, chevron }: { icon: GlyphName; chevron?: 'open' | 'closed' | 'none' }) {
+const CHEVRONS = { open: 'chevron-down', closed: 'chevron-right' } as const
+
+function Lead({ icon, chevron }: { icon: GlyphName; chevron?: keyof typeof CHEVRONS }) {
   return (
     <span className="bn-lead">
       <span className="bn-indent" />
-      <span className="bn-chevron">{chevron === 'open' ? <Glyph name="chevron-down" size={16} /> : chevron === 'closed' ? <Glyph name="chevron-right" size={16} /> : null}</span>
+      <span className="bn-chevron">{chevron && <Glyph name={CHEVRONS[chevron]} size={16} />}</span>
       <Glyph name={icon} size={16} />
     </span>
   )

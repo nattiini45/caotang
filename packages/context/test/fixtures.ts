@@ -19,8 +19,32 @@ import {
   type CodexEntry,
   type ProjectState,
 } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
+import { textOf } from '@caotang/gateway';
 
-import { DEFAULT_CONTINUATION_CHARS, type AppSnapshot, type RecentTurn } from '../src/index.js';
+import { DEFAULT_CONTINUATION_CHARS, type AppSnapshot, type AssembledPrompt, type LayerId, type RecentTurn } from '../src/index.js';
+
+/** One layer's report from an assembly, or one layer of a preview; every assembly and preview carries all nine. */
+export function layer<L extends { readonly id: LayerId }>(owner: { readonly layers: readonly L[] }, id: LayerId): L {
+  const found = owner.layers.find((candidate) => candidate.id === id);
+  if (found === undefined) throw new Error(`no ${id} layer`);
+  return found;
+}
+
+/** The text of an assembly's user message. */
+export function userText(assembled: AssembledPrompt): string {
+  return textOf(assembled.messages[1]?.content ?? '');
+}
+
+/** The text of one layer's part, or the empty string when the call does not send that layer. */
+export function partText(prompt: AssembledPrompt, id: LayerId): string {
+  return prompt.parts.find((part) => part.layer === id)?.text ?? '';
+}
+
+/** The slice of a rendered message from one heading up to the next named one, or to the end. */
+export function section(text: string, from: string, to?: string): string {
+  return text.slice(text.indexOf(from), to === undefined ? undefined : text.indexOf(to));
+}
 
 export const FOCUS_ID = 'n_ch3';
 export const EMPTY_ID = 'n_ch4';
@@ -97,21 +121,7 @@ function activity(turnId: string, undoGroupId: string, summary: string): Activit
 
 /** A codex entry with the manifest's shape and benign defaults. */
 export function entry(name: string, overrides: Partial<CodexEntry> = {}): CodexEntry {
-  return {
-    id: `c_${name.replace(/\s+/g, '_')}`,
-    name,
-    aliases: [],
-    type: 'character',
-    description: `About ${name}.`,
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    ...overrides,
-  };
+  return codexEntry({ id: `c_${name.replace(/\s+/g, '_')}`, name, description: `About ${name}.`, ...overrides });
 }
 
 export const CODEX: readonly CodexEntry[] = [

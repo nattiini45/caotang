@@ -43,32 +43,22 @@
 import { describe, expect, it } from 'vitest';
 import { loadComicBook, pageFromTemplate, serializeComicBook, serializeComicPage } from '@caotang/comic';
 import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  executeAsync,
   type ActivityEntry,
-  type ActivityLog,
-  type BusContext,
   type Command,
   type CommandName,
   type ExecutionOutcome,
-  type UndoStore,
 } from '@caotang/bus';
+import { command, fixedClock, okValue, type TestBus } from '@caotang/bus/testing';
 
 import {
   addDocument,
-  addFolder,
   addNode,
-  createEmptyManifest,
   createProjectCommandRegistry,
-  createProjectState,
   emptyCoherenceState,
   type CoherenceState,
   type ProjectState,
 } from '../src/index.js';
+import { projectWith, storeHarness } from '../src/testing.js';
 
 const OPENED = new Date('2026-10-02T15:00:00.000Z');
 
@@ -100,61 +90,30 @@ const SHOW = 'n_SHOW00000000';
 const EPISODE = 'n_EPISODE00001';
 
 const TICK = 1_760_000_000_000;
-const clock = { now: () => TICK };
+const clock = fixedClock(TICK);
 
-interface Harness {
-  readonly bus: BusContext<ProjectState>;
-  readonly log: ActivityLog;
-  readonly notified: ExecutionOutcome[];
+interface Harness extends TestBus<ProjectState> {
   run(command: Command): Promise<ExecutionOutcome>;
   /** The single row the command wrote. */
   row(name: CommandName): ActivityEntry;
 }
 
 function harnessOver(state: ProjectState): Harness {
-  const registry = createProjectCommandRegistry({ clock });
-  const notified: ExecutionOutcome[] = [];
-  const undo: UndoStore = createUndoStore({
-    dispatch: (command) => execute(command, bus, registry),
-  });
-  const log = createActivityLog();
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log,
-    idempotency: createIdempotencyCache(),
-    notify: (outcome) => notified.push(outcome),
-  };
+  const h = storeHarness({ clock, state });
   return {
-    bus,
-    log,
-    notified,
-    async run(command) {
-      const result = await executeAsync(command, bus, registry);
-      if (!result.ok) throw new Error(`${command.name} was refused: ${result.error.message}`);
-      return result.value;
-    },
+    ...h,
+    run: async (command) => okValue(await h.executeAsync(command)),
     row(name) {
-      const rows = log.entries().filter((entry) => entry.command === name);
+      const rows = h.log.entries().filter((entry) => entry.command === name);
       if (rows.length !== 1) throw new Error(`expected exactly one ${name} row, found ${rows.length}`);
       return rows[0]!;
     },
   };
 }
 
-let ordinal = 0;
-function cmd(name: CommandName, params: Record<string, unknown>): Command {
-  ordinal += 1;
-  return {
-    id: `cmd_B19TEST${String(ordinal).padStart(4, '0')}`,
-    name,
-    params,
-    issuedBy: 'user',
-    createdAt: TICK - 1_000,
-  };
-}
+const cmd = (name: CommandName, params: Record<string, unknown>): Command => command(name, params, { createdAt: TICK - 1_000 });
+
+type Seed = 'coherence' | 'skill' | 'memory' | 'macro' | 'hall' | 'hook' | 'picture' | 'pictures' | 'source' | 'comic' | 'dialogue' | 'show';
 
 interface Case {
   readonly name: CommandName;
@@ -169,30 +128,8 @@ interface Case {
   readonly ids?: readonly string[];
   /** A phrase the digest must contain, so a digest cannot regress to a restatement of the name. */
   readonly digestMentions: string;
-  /** The case needs a coherence file in the state: the coherence applies change one. */
-  readonly coherence?: boolean;
-  /** The case needs a dialogue container in the state: the settings command names one. */
-  readonly dialogue?: boolean;
-  /** The case needs a show folder and an episode in the state: the AV script settings commands name them. */
-  readonly show?: boolean;
-  /** The case needs a skill in the state: the skill commands name one. */
-  readonly skill?: boolean;
-  /** The case needs two pictures, placed on The Landing, in the state: the picture commands name them. */
-  readonly pictures?: boolean;
-  /** The case needs a comic book with one page and an unlinked script in the state: the comic commands name them. */
-  readonly comic?: boolean;
-  /** The case needs a memory note in the state: the memory commands name one. */
-  readonly memory?: boolean;
-  /** The project holds the macro `m_FXTRE00001`, which the case deletes. */
-  readonly macro?: boolean;
-  /** The project holds the hook `h_FXTRE00001`, which the case deletes. */
-  readonly hook?: boolean;
-  /** The case needs a picture record in `assets[]` (pictures.md §2.1). */
-  readonly picture?: boolean;
-  /** The case needs a hall in the manifest: `hall.clear` refuses a project that has neither of the keys it clears. */
-  readonly hall?: boolean;
-  /** The case needs one PDF source with a reading projection on the shelf. */
-  readonly source?: boolean;
+  /** The record the case acts on, put into the fixture by {@link SEEDS} before it runs. */
+  readonly seed?: Seed;
 }
 
 /** The finding the coherence cases act on: one open finding that quotes the storm scene. */
@@ -227,6 +164,102 @@ function coherenceWithFinding(): CoherenceState {
   });
   return file;
 }
+
+/** What each seed puts in the fixture; `name` is the command the case runs, for the seeds that vary by it. */
+const SEEDS: Record<Seed, (state: ProjectState, name: CommandName) => void> = {
+  coherence: (state) => {
+    state.coherence = coherenceWithFinding();
+  },
+  skill: (state) => {
+    state.skills.set('close-third', [{ path: 'SKILL.md', bytes: new TextEncoder().encode(['---', 'name: close-third', 'description: d', '---', 'Body', ''].join('\n')) }]);
+  },
+  memory: (state) => {
+    state.agentFiles = { memory: [{ slug: 'style-dialogue', type: 'style', title: 'Dialogue tags', body: 'Use said.', modified: '', origin: 'writer' }], declined: new Map(), unreadable: [] };
+  },
+  macro: (state) => {
+    state.manifest.macros = [{ id: 'm_FXTRE00001', slug: 'revise-chapter', name: 'Revise chapter', description: '', params: { kind: 'object', description: 'p', properties: {}, required: [] }, steps: [{ tool: 'meta.set', params: { status: 'revised' }, expect: 'Marks the node revised.' }] }];
+  },
+  hall: (state) => {
+    state.manifest.hall = { id: 'study', version: 1, starter: 'thesis' };
+  },
+  hook: (state) => {
+    state.manifest.agent = { hooks: [{ id: 'h_FXTRE00001', name: 'No suddenly', event: 'tool.before', handler: { kind: 'check', check: { kind: 'pattern', patterns: [{ match: 'suddenly', message: 'Show it.' }] } }, enabled: true }] };
+  },
+  picture: (state) => {
+    state.manifest.assets = [{ id: 'a_FXTRE00001', file: 'a_FXTRE00001.png', mime: 'image/png', sha256: 'a'.repeat(64), bytes: 12, createdAt: '2026-10-02T15:00:00.000Z' }];
+  },
+  pictures: (state, name) => {
+    state.manifest.assets = [pictureRecord(PICTURE_ONE), pictureRecord(PICTURE_TWO)];
+    // Transcription validates the whole record it publishes; the other picture fixtures deliberately use a readable dummy hash.
+    if (name === 'asset.transcribe') for (const record of state.manifest.assets) record.sha256 = '0'.repeat(64);
+    state.manifest.assetLinks = [
+      { id: LINK_ONE, assetId: PICTURE_ONE, target: { kind: 'node', nodeId: LANDING }, role: 'reference', order: 10 },
+      { id: LINK_TWO, assetId: PICTURE_TWO, target: { kind: 'node', nodeId: LANDING }, role: 'reference', order: 20 },
+    ];
+    if (name === 'asset.repin' || name === 'asset.makeDocumentLevel') {
+      state.manifest.assetLinks.push({
+        id: LINK_PARAGRAPH,
+        assetId: PICTURE_ONE,
+        target: {
+          kind: 'paragraph',
+          nodeId: LANDING,
+          anchor: { from: 0, to: 4, exact: 'The ', prefix: '', suffix: 'ferry', capturedRevision: 0, blockHash: 'ab12cd34ef567890', ordinal: 0 },
+          orphaned: true,
+        },
+        role: 'reference',
+        order: 30,
+      });
+    }
+  },
+  source: (state) => {
+    state.sources = {
+      version: 1,
+      sources: [{
+        id: SOURCE_ID,
+        kind: 'pdf',
+        title: 'Crossing notes',
+        origin: { importedAt: OPENED.toISOString(), via: 'file' },
+        file: `sources/${SOURCE_ID}.pdf`,
+        sha256: 'a'.repeat(64),
+        bytes: 1024,
+        text: { extractor: 'pdfjs', sha256: 'b'.repeat(64), extractedAt: OPENED.toISOString(), pages: 1 },
+        addedAt: OPENED.toISOString(),
+        updatedAt: OPENED.toISOString(),
+      }],
+      annotations: [{
+        id: 'h_5T4RW9KZB2',
+        sourceId: SOURCE_ID,
+        kind: 'highlight',
+        anchor: { address: { page: 0 }, from: 4, to: 9, exact: 'ferry', prefix: 'The ', suffix: ' came', sourceSha: 'a'.repeat(64), textSha: 'b'.repeat(64) },
+        origin: 'writer',
+        createdAt: OPENED.toISOString(),
+        updatedAt: OPENED.toISOString(),
+      }],
+    };
+  },
+  comic: (state, name) => {
+    const book = addNode(state, { parentId: CHAPTER_ONE, title: 'Issue One', kind: 'comic', now: OPENED, id: BOOK });
+    book.comic = structuredClone(BOOK_SETTINGS);
+    addNode(state, { parentId: BOOK, title: 'Page 1', type: 'comic-page', now: OPENED, id: BOOK_PAGE }).comicPage = structuredClone(PAGE_VALUE);
+    addDocument(state, {
+      parentId: BOOK,
+      title: 'Cover script',
+      kind: 'comic-script',
+      body: 'PAGE 1 (6 panels)\n\nPANEL 1\n\n1. ELENA VOSS: The ferry is late.\n',
+      now: OPENED,
+      id: BOOK_SCRIPT,
+    });
+    // Lettering works on the book's existing script; deriving may link a free script itself.
+    if (name === 'comic.letter') book.comic = { ...structuredClone(BOOK_SETTINGS), scriptDocId: BOOK_SCRIPT };
+  },
+  dialogue: (state) => {
+    addDocument(state, { parentId: 'manuscript', title: 'The Cellar', type: 'dialogue', kind: 'branching', body: '=== Cellar ===\nHello.\n-> END\n', now: OPENED, id: CELLAR });
+  },
+  show: (state) => {
+    addNode(state, { parentId: 'manuscript', title: 'The Long Way', kind: 'show', now: OPENED, id: SHOW });
+    addDocument(state, { parentId: SHOW, title: 'Episode 12', kind: 'av-script', body: '## Open\nHOST: Hi.\n', now: OPENED, id: EPISODE });
+  },
+};
 
 const CASES: readonly Case[] = [
   {
@@ -279,7 +312,7 @@ const CASES: readonly Case[] = [
     titles: ['The Storm'],
     ids: [STORM],
     digestMentions: 'Timeline: 1 change (1 day)',
-    coherence: true,
+    seed: 'coherence',
   },
   {
     // coherence.md §7.1: the scene's declarations change, and the row names the scene it changed.
@@ -289,7 +322,7 @@ const CASES: readonly Case[] = [
     ids: [STORM],
     // The declaration is named in words (day), not by its patch key (dayOffset).
     digestMentions: 'set day',
-    coherence: true,
+    seed: 'coherence',
   },
   {
     // A finding moves to dismissed, and the row names the scene the finding quotes.
@@ -298,7 +331,7 @@ const CASES: readonly Case[] = [
     titles: ['The Storm'],
     ids: [STORM],
     digestMentions: 'dismissed',
-    coherence: true,
+    seed: 'coherence',
   },
   {
     // coherence.md §7.1, §8: a run leaves the history with the untouched findings it made. The findings name no
@@ -309,7 +342,7 @@ const CASES: readonly Case[] = [
     ids: [],
     // The run is named by its kind and scope in words, never by its id (coherence.md §8).
     digestMentions: 'discarded a scan of 1 document',
-    coherence: true,
+    seed: 'coherence',
   },
   {
     // coherence.md §4.4, §7.1: a knowledge fact is added, changed and removed, and the row names it by its words, never its id.
@@ -318,7 +351,7 @@ const CASES: readonly Case[] = [
     titles: [],
     ids: [],
     digestMentions: 'added the knowledge fact “The map is a forgery”',
-    coherence: true,
+    seed: 'coherence',
   },
   {
     name: 'coherence.editKnowledgeFact',
@@ -326,7 +359,7 @@ const CASES: readonly Case[] = [
     titles: [],
     ids: [],
     digestMentions: 'changed the knowledge fact “Mara is the rightful heir”',
-    coherence: true,
+    seed: 'coherence',
   },
   {
     name: 'coherence.removeKnowledgeFact',
@@ -334,7 +367,7 @@ const CASES: readonly Case[] = [
     titles: [],
     ids: [],
     digestMentions: 'removed the knowledge fact “Mara is the heir” and 1 declaration of who learns or knows it',
-    coherence: true,
+    seed: 'coherence',
   },
   {
     name: 'notes.set',
@@ -407,6 +440,7 @@ const CASES: readonly Case[] = [
     titles: ['Chapter 1', 'The Landing', 'The Storm'],
     digestMentions: 'Chapter 1',
   },
+  // The view events name a node and affect none: `affected: []` is a claim, so it is asserted.
   // The three view events. They carry the store's registry because the bus's own
   // registry is what `createProjectCommandRegistry()` spreads, and they are here
   // rather than in the bus suite for the reason that matters: **`affected: []` for
@@ -432,8 +466,7 @@ const CASES: readonly Case[] = [
     titles: [],
     digestMentions: 'offset 320',
   },
-  // The two binder-and-corkboard view events, held to the same claim: they name
-  // a node and affect none.
+  // The two binder-and-corkboard view events, held to the same claim: they name a node and affect none.
   {
     name: 'view.setExpanded',
     params: { nodeId: STORM, expanded: true },
@@ -525,13 +558,13 @@ const CASES: readonly Case[] = [
     digestMentions: 'imported 1 dialogue container from an Ink story',
   },
   // The skill commands report no node: a skill is not in the binder. Their digests name the skill.
-  { name: 'skill.write', params: { name: 'close-third', path: 'references/voice.md', text: 'Stay close.' }, titles: [], digestMentions: 'added references/voice.md in the skill “close-third”', skill: true },
-  { name: 'skill.delete', params: { name: 'close-third' }, titles: [], digestMentions: 'deleted the skill “close-third”', skill: true },
-  { name: 'skill.setEnabled', params: { name: 'close-third', enabled: false }, titles: [], digestMentions: 'turned the skill “close-third” off', skill: true },
+  { name: 'skill.write', params: { name: 'close-third', path: 'references/voice.md', text: 'Stay close.' }, titles: [], digestMentions: 'added references/voice.md in the skill “close-third”', seed: 'skill' },
+  { name: 'skill.delete', params: { name: 'close-third' }, titles: [], digestMentions: 'deleted the skill “close-third”', seed: 'skill' },
+  { name: 'skill.setEnabled', params: { name: 'close-third', enabled: false }, titles: [], digestMentions: 'turned the skill “close-third” off', seed: 'skill' },
   // The agent's files report no node: CAOTANG.md and the memory notes are not in the binder. Their digests name the file or the note.
   { name: 'project.setInstructions', params: { text: 'British spelling.' }, titles: [], digestMentions: 'created CAOTANG.md' },
   { name: 'memory.write', params: { slug: 'style-dialogue', type: 'style', title: 'Dialogue tags', body: 'Use said.' }, titles: [], digestMentions: 'saved the memory note “Dialogue tags”' },
-  { name: 'memory.forget', params: { slug: 'style-dialogue' }, titles: [], digestMentions: 'forgot the memory note “Dialogue tags”', memory: true },
+  { name: 'memory.forget', params: { slug: 'style-dialogue' }, titles: [], digestMentions: 'forgot the memory note “Dialogue tags”', seed: 'memory' },
   // The macro commands report no node: a macro is not in the binder. Their digests name the macro.
   {
     name: 'macro.save',
@@ -539,7 +572,7 @@ const CASES: readonly Case[] = [
     titles: [],
     digestMentions: 'saved the macro "Tidy notes"',
   },
-  { name: 'macro.delete', params: { macroId: 'm_FXTRE00001' }, titles: [], digestMentions: 'deleted the macro "Revise chapter"', macro: true },
+  { name: 'macro.delete', params: { macroId: 'm_FXTRE00001' }, titles: [], digestMentions: 'deleted the macro "Revise chapter"', seed: 'macro' },
   // The hook commands report no node either: a hook is not in the binder. Their digests name the hook.
   {
     name: 'hook.save',
@@ -547,7 +580,7 @@ const CASES: readonly Case[] = [
     titles: [],
     digestMentions: 'saved the hook "No suddenly"',
   },
-  { name: 'hook.delete', params: { hookId: 'h_FXTRE00001' }, titles: [], digestMentions: 'deleted the hook "No suddenly"', hook: true },
+  { name: 'hook.delete', params: { hookId: 'h_FXTRE00001' }, titles: [], digestMentions: 'deleted the hook "No suddenly"', seed: 'hook' },
   // A hall's starter (halls.md §5.1): the folders it makes are the affected nodes, and the digest names the hall.
   {
     name: 'hall.apply',
@@ -562,7 +595,7 @@ const CASES: readonly Case[] = [
     params: {},
     titles: [],
     digestMentions: 'removed the study hall',
-    hall: true,
+    seed: 'hall',
   },
   // The picture registry's one apply that needs no port (pictures.md §2.4). A picture is not in the binder, so it names no node.
   {
@@ -570,29 +603,29 @@ const CASES: readonly Case[] = [
     params: { assetId: 'a_FXTRE00001', patch: { caption: 'The ferry at dawn' }, expect: { caption: null } },
     titles: [],
     digestMentions: 'changed the caption of a picture',
-    picture: true,
+    seed: 'picture',
   },
   {
     name: 'dialogue.setMeta',
     params: { nodeId: CELLAR, patch: { autoLineIds: true } },
     titles: ['The Cellar'],
     digestMentions: 'changed the dialogue settings of "The Cellar"',
-    dialogue: true,
+    seed: 'dialogue',
   },
   // The picture commands that touch only the manifest. `pictures` seeds two pictures placed on The Landing.
-  { name: 'asset.setLinkMeta', params: { linkId: LINK_ONE, patch: { note: 'Arrival' } }, titles: ['The Landing'], digestMentions: 'changed a placement note', pictures: true },
-  { name: 'asset.link', params: { assetId: PICTURE_ONE, target: { kind: 'node', nodeId: CHAPTER_TWO } }, titles: ['Chapter 2'], digestMentions: 'placed', pictures: true },
-  { name: 'asset.unlink', params: { linkId: LINK_ONE }, titles: ['The Landing'], digestMentions: 'took a picture off where it was placed', pictures: true },
-  { name: 'asset.makeDocumentLevel', params: { linkId: LINK_PARAGRAPH }, titles: ['The Landing'], digestMentions: 'placed a picture on the whole item', pictures: true },
-  { name: 'asset.repin', params: { linkId: LINK_PARAGRAPH, selection: { from: 0, to: 4 } }, titles: ['The Landing'], digestMentions: 're-pinned a picture to the paragraph under the selection', pictures: true },
-  { name: 'asset.reorderLinks', params: { target: { kind: 'node', nodeId: LANDING }, orderedIds: [LINK_TWO, LINK_ONE] }, titles: ['The Landing'], digestMentions: 'reordered 2 pictures', pictures: true },
-  { name: 'asset.delete', params: { assetId: PICTURE_ONE }, titles: ['The Landing'], digestMentions: 'deleted', pictures: true },
+  { name: 'asset.setLinkMeta', params: { linkId: LINK_ONE, patch: { note: 'Arrival' } }, titles: ['The Landing'], digestMentions: 'changed a placement note', seed: 'pictures' },
+  { name: 'asset.link', params: { assetId: PICTURE_ONE, target: { kind: 'node', nodeId: CHAPTER_TWO } }, titles: ['Chapter 2'], digestMentions: 'placed', seed: 'pictures' },
+  { name: 'asset.unlink', params: { linkId: LINK_ONE }, titles: ['The Landing'], digestMentions: 'took a picture off where it was placed', seed: 'pictures' },
+  { name: 'asset.makeDocumentLevel', params: { linkId: LINK_PARAGRAPH }, titles: ['The Landing'], digestMentions: 'placed a picture on the whole item', seed: 'pictures' },
+  { name: 'asset.repin', params: { linkId: LINK_PARAGRAPH, selection: { from: 0, to: 4 } }, titles: ['The Landing'], digestMentions: 're-pinned a picture to the paragraph under the selection', seed: 'pictures' },
+  { name: 'asset.reorderLinks', params: { target: { kind: 'node', nodeId: LANDING }, orderedIds: [LINK_TWO, LINK_ONE] }, titles: ['The Landing'], digestMentions: 'reordered 2 pictures', seed: 'pictures' },
+  { name: 'asset.delete', params: { assetId: PICTURE_ONE }, titles: ['The Landing'], digestMentions: 'deleted', seed: 'pictures' },
   {
     name: 'asset.transcribe',
     params: { into: 'searchable', pages: [{ assetId: PICTURE_ONE, text: 'The ferry was late.', expect: null }] },
     titles: [],
     digestMentions: 'no document was created',
-    pictures: true,
+    seed: 'pictures',
   },
   // The comic track (comics.md §3.2). The book is seeded for every case but the one that makes it.
   { name: 'comic.createBook', params: { parentId: CHAPTER_ONE, title: 'Issue Two', pages: 1 }, titles: ['Issue Two', 'Page 1'], digestMentions: 'created the comic book "Issue Two" with 1 page' },
@@ -602,7 +635,7 @@ const CASES: readonly Case[] = [
     titles: ['Issue One'],
     ids: [BOOK],
     digestMentions: 'changed the settings of the comic book "Issue One"',
-    comic: true,
+    seed: 'comic',
   },
   {
     name: 'comic.setPage',
@@ -610,7 +643,7 @@ const CASES: readonly Case[] = [
     titles: ['Page 1'],
     ids: [BOOK_PAGE],
     digestMentions: 'changed the page "Page 1"',
-    comic: true,
+    seed: 'comic',
   },
   {
     name: 'comic.setScript',
@@ -618,14 +651,14 @@ const CASES: readonly Case[] = [
     titles: ['Issue One'],
     ids: [BOOK],
     digestMentions: 'linked "Cover script" as the script of the comic book "Issue One"',
-    comic: true,
+    seed: 'comic',
   },
   {
     name: 'comic.scriptFromPages',
     params: { nodeId: BOOK },
     titles: ['Issue One', 'Issue One script'],
     digestMentions: 'wrote "Issue One script" from the pages of the comic book "Issue One"',
-    comic: true,
+    seed: 'comic',
   },
   {
     name: 'comic.derive',
@@ -633,7 +666,7 @@ const CASES: readonly Case[] = [
     titles: ['Issue One', 'Page 1'],
     ids: [BOOK, BOOK_PAGE],
     digestMentions: 'derived 1 page of the comic book "Issue One"',
-    comic: true,
+    seed: 'comic',
   },
   {
     name: 'comic.letter',
@@ -641,7 +674,7 @@ const CASES: readonly Case[] = [
     titles: ['Page 1'],
     ids: [BOOK_PAGE],
     digestMentions: 'lettered the page "Page 1"',
-    comic: true,
+    seed: 'comic',
   },
   { name: 'project.setCalendar', params: { lens: 'day' }, titles: [], digestMentions: 'chose the day lens for the timeline' },
   {
@@ -649,14 +682,14 @@ const CASES: readonly Case[] = [
     params: { nodeId: SHOW, patch: { ratePreset: 'broadcast' } },
     titles: ['The Long Way'],
     digestMentions: 'changed the show settings of "The Long Way"',
-    show: true,
+    seed: 'show',
   },
   {
     name: 'script.setEpisodeMeta',
     params: { nodeId: EPISODE, patch: { episode: 12 } },
     titles: ['Episode 12'],
     digestMentions: 'changed the episode settings of "Episode 12"',
-    show: true,
+    seed: 'show',
   },
   // The writer's codex import (codex.md §7.1): one entry citing the one research page the same command makes. The page is the node it attaches to.
   {
@@ -677,28 +710,28 @@ const CASES: readonly Case[] = [
     },
     titles: [],
     digestMentions: 'changed source annotations',
-    source: true,
+    seed: 'source',
   },
   {
     name: 'source.rename',
     params: { sourceId: SOURCE_ID, title: 'Crossing studies' },
     titles: [],
     digestMentions: 'renamed the source to "Crossing studies"',
-    source: true,
+    seed: 'source',
   },
   {
     name: 'source.setMeta',
     params: { sourceId: SOURCE_ID, patch: { authors: ['Ada Example'], year: 2021 } },
     titles: [],
     digestMentions: 'changed source details (authors, year)',
-    source: true,
+    seed: 'source',
   },
   {
     name: 'source.delete',
     params: { sourceId: SOURCE_ID },
     titles: [],
     digestMentions: 'deleted the source "Crossing notes"',
-    source: true,
+    seed: 'source',
   },
   {
     name: 'source.reanchor',
@@ -708,7 +741,7 @@ const CASES: readonly Case[] = [
     },
     titles: [],
     digestMentions: 're-anchored a source annotation',
-    source: true,
+    seed: 'source',
   },
 ];
 
@@ -733,6 +766,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
     expect(covered).toEqual(implemented);
     expect(new Set(covered).size).toBe(covered.length);
 
+    // Named, so a name that gains an apply fails here and demands a row.
     // The unimplemented names are the exporter pair, and naming them here is what stops this list from quietly
     // becoming shorter: if the exporter landed, this assertion fails and demands a row for it. There are also
     // four names that register only when their injected half is supplied (`mcp.invoke` and `mcp.readResource`, extensibility §6, and the
@@ -776,86 +810,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
   for (const testCase of CASES) {
     it(`${testCase.name} writes §8's row, with human titles and a digest that says what changed`, async () => {
       const state = fixture();
-      if (testCase.coherence === true) state.coherence = coherenceWithFinding();
-      if (testCase.skill === true) state.skills.set('close-third', [{ path: 'SKILL.md', bytes: new TextEncoder().encode(['---', 'name: close-third', 'description: d', '---', 'Body', ''].join('\n')) }]);
-      if (testCase.memory === true) state.agentFiles = { memory: [{ slug: 'style-dialogue', type: 'style', title: 'Dialogue tags', body: 'Use said.', modified: '', origin: 'writer' }], declined: new Map(), unreadable: [] };
-      if (testCase.macro === true) state.manifest.macros = [{ id: 'm_FXTRE00001', slug: 'revise-chapter', name: 'Revise chapter', description: '', params: { kind: 'object', description: 'p', properties: {}, required: [] }, steps: [{ tool: 'meta.set', params: { status: 'revised' }, expect: 'Marks the node revised.' }] }];
-      if (testCase.hall === true) state.manifest.hall = { id: 'study', version: 1, starter: 'thesis' };
-      if (testCase.hook === true) state.manifest.agent = { hooks: [{ id: 'h_FXTRE00001', name: 'No suddenly', event: 'tool.before', handler: { kind: 'check', check: { kind: 'pattern', patterns: [{ match: 'suddenly', message: 'Show it.' }] } }, enabled: true }] };
-      if (testCase.picture === true) {
-        state.manifest.assets = [{ id: 'a_FXTRE00001', file: 'a_FXTRE00001.png', mime: 'image/png', sha256: 'a'.repeat(64), bytes: 12, createdAt: '2026-10-02T15:00:00.000Z' }];
-      }
-      if (testCase.pictures === true) {
-        state.manifest.assets = [pictureRecord(PICTURE_ONE), pictureRecord(PICTURE_TWO)];
-        // Transcription validates the whole record it publishes; the other picture fixtures deliberately use a readable dummy hash.
-        if (testCase.name === 'asset.transcribe') for (const record of state.manifest.assets) record.sha256 = '0'.repeat(64);
-        state.manifest.assetLinks = [
-          { id: LINK_ONE, assetId: PICTURE_ONE, target: { kind: 'node', nodeId: LANDING }, role: 'reference', order: 10 },
-          { id: LINK_TWO, assetId: PICTURE_TWO, target: { kind: 'node', nodeId: LANDING }, role: 'reference', order: 20 },
-        ];
-        if (testCase.name === 'asset.repin' || testCase.name === 'asset.makeDocumentLevel') {
-          state.manifest.assetLinks.push({
-            id: LINK_PARAGRAPH,
-            assetId: PICTURE_ONE,
-            target: {
-              kind: 'paragraph',
-              nodeId: LANDING,
-              anchor: { from: 0, to: 4, exact: 'The ', prefix: '', suffix: 'ferry', capturedRevision: 0, blockHash: 'ab12cd34ef567890', ordinal: 0 },
-              orphaned: true,
-            },
-            role: 'reference',
-            order: 30,
-          });
-        }
-      }
-      if (testCase.source === true) {
-        state.sources = {
-          version: 1,
-          sources: [{
-            id: SOURCE_ID,
-            kind: 'pdf',
-            title: 'Crossing notes',
-            origin: { importedAt: OPENED.toISOString(), via: 'file' },
-            file: `sources/${SOURCE_ID}.pdf`,
-            sha256: 'a'.repeat(64),
-            bytes: 1024,
-            text: { extractor: 'pdfjs', sha256: 'b'.repeat(64), extractedAt: OPENED.toISOString(), pages: 1 },
-            addedAt: OPENED.toISOString(),
-            updatedAt: OPENED.toISOString(),
-          }],
-          annotations: [{
-            id: 'h_5T4RW9KZB2',
-            sourceId: SOURCE_ID,
-            kind: 'highlight',
-            anchor: { address: { page: 0 }, from: 4, to: 9, exact: 'ferry', prefix: 'The ', suffix: ' came', sourceSha: 'a'.repeat(64), textSha: 'b'.repeat(64) },
-            origin: 'writer',
-            createdAt: OPENED.toISOString(),
-            updatedAt: OPENED.toISOString(),
-          }],
-        };
-      }
-      if (testCase.comic === true) {
-        const book = addNode(state, { parentId: CHAPTER_ONE, title: 'Issue One', kind: 'comic', now: OPENED, id: BOOK });
-        book.comic = structuredClone(BOOK_SETTINGS);
-        addNode(state, { parentId: BOOK, title: 'Page 1', type: 'comic-page', now: OPENED, id: BOOK_PAGE }).comicPage = structuredClone(PAGE_VALUE);
-        addDocument(state, {
-          parentId: BOOK,
-          title: 'Cover script',
-          kind: 'comic-script',
-          body: 'PAGE 1 (6 panels)\n\nPANEL 1\n\n1. ELENA VOSS: The ferry is late.\n',
-          now: OPENED,
-          id: BOOK_SCRIPT,
-        });
-        // Lettering works on the book's existing script; deriving may link a free script itself.
-        if (testCase.name === 'comic.letter') book.comic = { ...structuredClone(BOOK_SETTINGS), scriptDocId: BOOK_SCRIPT };
-      }
-      if (testCase.dialogue === true) {
-        addDocument(state, { parentId: 'manuscript', title: 'The Cellar', type: 'dialogue', kind: 'branching', body: '=== Cellar ===\nHello.\n-> END\n', now: OPENED, id: CELLAR });
-      }
-      if (testCase.show === true) {
-        addNode(state, { parentId: 'manuscript', title: 'The Long Way', kind: 'show', now: OPENED, id: SHOW });
-        addDocument(state, { parentId: SHOW, title: 'Episode 12', kind: 'av-script', body: '## Open\nHOST: Hi.\n', now: OPENED, id: EPISODE });
-      }
+      if (testCase.seed !== undefined) SEEDS[testCase.seed](state, testCase.name);
       const h = harnessOver(state);
       await h.run(cmd(testCase.name, testCase.params));
 
@@ -887,7 +842,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
         entries: [{ action: 'create', name: 'Marta', type: 'character', description: 'The keeper.' }],
       }),
     );
-    // The empty list is a real answer: an unattached codex entry changes no node's
+    // The empty list is a real answer: an unattached codex entry changes no node's rendered content.
     // rendered content, so §3 has nothing for a subscriber to re-render. What it
     // must NOT do is list the entry's own (absent) attachments or the nodes the
     // batch happened to touch.
@@ -911,7 +866,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
   it('codex.attach reports the delta, not the request: a re-attach lists no node', async () => {
     const h = harnessOver(fixture());
     await h.run(cmd('codex.attach', { entryId: ENTRY, attachTo: [LANDING], detachFrom: [] }));
-    // The same command again: the id is already attached, so nothing changed and
+    // The same command again: the id is already attached, so nothing changed and §3 has nothing to re-render.
     // §3 has nothing to re-render. The entry's attachment list is unchanged, and
     // listing it would tell every subscriber to re-render a node that looks the
     // same — the "the delta, not the request" rule, asserted where it bites.
@@ -930,8 +885,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
     // §8 reserves 'mcp' for the v0.2 client and says "default 'native'". Stamped,
     // so a reader never infers it from the absence of a tag.
     expect(row.source).toBe('native');
-    // The cost is the gateway's to measure, so a 0 here would be a measurement
-    // nobody took.
+    // The cost is the gateway's to measure, so a 0 here would be a measurement nobody took.
     expect(row.tokensSpent).toBeUndefined();
   });
 
@@ -939,20 +893,28 @@ describe('§8 — the activity row for every shipped store apply', () => {
     const h = harnessOver(fixture());
     // `binder.setSynopsis` caps at 2000 chars, so this is refused at `validate` —
     // before the effect, and before any apply could have reported.
-    const result = execute(
-      cmd('binder.setSynopsis', { nodeId: STORM, synopsis: 'x'.repeat(2001) }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    );
+    const result = h.execute(cmd('binder.setSynopsis', { nodeId: STORM, synopsis: 'x'.repeat(2001) }));
     expect(result.ok).toBe(false);
     // §8's "one entry per *executed* command": a row means the bus did something.
     expect(h.log.length).toBe(0);
   });
 });
 
+/** The fixture, in miniature: a tree with real titles and a codex entry, and one saved filter and one goal to delete. */
 /** The fixture, in miniature: a tree with real titles and a codex entry. */
 function fixture(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
+  const state = projectWith({
+    now: OPENED,
+    nodes: [
+      { type: 'folder', title: 'Chapter 1', id: CHAPTER_ONE },
+      { type: 'folder', title: 'Chapter 2', id: CHAPTER_TWO },
+      { parentId: CHAPTER_ONE, title: 'The Landing', body: 'The ferry was late, as always.', id: LANDING, keywords: ['sea', 'grief'] },
+      // A body, because `editor.replaceRange` validates `range.to` against the body length.
+      { parentId: CHAPTER_ONE, title: 'The Storm', body: 'The gale arrived at dawn.', id: STORM },
+      { parentId: CHAPTER_TWO, title: 'The Letter', id: OTHER },
+    ],
+    codex: [{ id: ENTRY, name: 'Elena', description: 'The keeper.' }],
+  });
   // One saved filter and one goal, so the two delete cases have a record to remove.
   state.manifest.filters = [
     { id: 'q_FIXTURE001', name: 'Drafts', criteria: { statusId: 'draft' }, createdAt: OPENED.toISOString(), updatedAt: OPENED.toISOString() },
@@ -960,39 +922,5 @@ function fixture(): ProjectState {
   state.manifest.goals = [
     { id: 'g_FIXTURE001', nodeId: CHAPTER_ONE, metric: 'words', comparator: 'at-least', target: 500, createdAt: OPENED.toISOString(), updatedAt: OPENED.toISOString() },
   ];
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: OPENED, id: CHAPTER_ONE });
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 2', now: OPENED, id: CHAPTER_TWO });
-  addDocument(state, {
-    parentId: CHAPTER_ONE,
-    title: 'The Landing',
-    body: 'The ferry was late, as always.',
-    now: OPENED,
-    id: LANDING,
-    keywords: ['sea', 'grief'],
-  });
-  addDocument(state, {
-    parentId: CHAPTER_ONE,
-    title: 'The Storm',
-    // A body, because `editor.replaceRange` validates `range.to` against the body
-    // length and an empty one makes a range unnameable.
-    body: 'The gale arrived at dawn.',
-    now: OPENED,
-    id: STORM,
-  });
-  addDocument(state, { parentId: CHAPTER_TWO, title: 'The Letter', now: OPENED, id: OTHER });
-  state.manifest.codex?.push({
-    id: ENTRY,
-    name: 'Elena',
-    aliases: [],
-    type: 'character',
-    description: 'The keeper.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  });
   return state;
 }

@@ -19,22 +19,22 @@ const INDEX_URL = 'halls/index.json';
  * dropped request or an update in progress does not take the halls away for the rest of the session.
  */
 export function hallIndex(): Promise<readonly HallIndexEntry[]> {
-  if (index !== undefined) return index;
-  const loading = (async () => {
-    try {
-      const response = await fetch(new URL(INDEX_URL, document.baseURI).href);
-      if (!response.ok) return undefined;
-      const read = parseHallIndex(await response.json());
-      return read.ok ? read.value : undefined;
-    } catch {
-      return undefined;
-    }
-  })().then((list) => {
+  index ??= readIndex().then((list) => {
     if (list === undefined) index = undefined;
     return list ?? [];
   });
-  index = loading;
-  return loading;
+  return index;
+}
+
+async function readIndex(): Promise<readonly HallIndexEntry[] | undefined> {
+  try {
+    const response = await fetch(new URL(INDEX_URL, document.baseURI).href);
+    if (!response.ok) return undefined;
+    const read = parseHallIndex(await response.json());
+    return read.ok ? read.value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** What the writer picked: a hall, and a starter inside it (absent means the hall's default). */

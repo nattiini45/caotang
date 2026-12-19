@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  assembleInput,
   dismissFinding,
   emptyCoherenceFile,
   leakVerdict,
   lessonsOf,
-  runChecks,
-  runDeterministic,
   storyOrder,
   type CoherenceFile,
   type KnowledgeFact,
@@ -16,7 +13,7 @@ import {
   type SceneMeta,
 } from '../src/index.js';
 
-import { LATER, NOW, buildState, detect, entry } from './fixtures.js';
+import { LATER, NOW, buildState, checkDrafts, entry, runScan } from './fixtures.js';
 
 const CHECK = ['knowledge.leak'] as const;
 const ANNA = 'c_ANNA000001';
@@ -48,8 +45,8 @@ function book(body = 'Anna crossed the yard.'): ReturnType<typeof buildState> {
   });
 }
 
-function scan(sceneMeta: Record<string, SceneMeta>, state = book()): ReturnType<typeof runChecks> {
-  return runChecks(assembleInput(state, fileWith(sceneMeta), { detector: detect }).input, CHECK);
+function scan(sceneMeta: Record<string, SceneMeta>, state = book()): ReturnType<typeof checkDrafts> {
+  return checkDrafts(state, fileWith(sceneMeta), CHECK);
 }
 
 describe('knowledge.leak (coherence.md §4.4)', () => {
@@ -138,37 +135,32 @@ describe('knowledge.leak (coherence.md §4.4)', () => {
 
   it('says how many scenes declare what a character knows, and says nothing in a project with no fact', () => {
     expect(scan({ s3: { knows: learns(ANNA, HEIR) } }).notes[0]).toBe('1 of 4 scene(s) declare what a character knows; the rest are not compared');
-    const bare = runChecks(assembleInput(book(), emptyCoherenceFile(), { detector: detect }).input, CHECK);
+    const bare = checkDrafts(book(), emptyCoherenceFile(), CHECK);
     expect(bare).toEqual({ drafts: [], notes: [] });
   });
 
   it('updates one finding across runs and lets it be dismissed with a reason that stands', () => {
     const file = fileWith({ s3: { knows: learns(ANNA, HEIR) }, s7: { learns: learns(ANNA, HEIR) } });
-    const first = runDeterministic(book(), file, { scope: { mode: 'full' }, checks: [...CHECK], now: NOW, detector: detect });
+    const first = runScan(book(), file, { checks: [...CHECK] });
     const found = first.file.findings.filter((finding) => finding.checkId === 'knowledge.leak');
     expect(found).toHaveLength(1);
     const id = found[0]?.id ?? '';
 
-    const edited = runDeterministic(book('Anna crossed the yard, and the gate shut.'), first.file, {
-      scope: { mode: 'full' },
-      checks: [...CHECK],
-      now: LATER,
-      detector: detect,
-    });
+    const edited = runScan(book('Anna crossed the yard, and the gate shut.'), first.file, { checks: [...CHECK], now: LATER });
     expect(edited.file.findings.map((finding) => finding.id)).toEqual([id]);
 
     const dismissed = dismissFinding(edited.file, id, { reason: 'intentional', note: 'she guessed' }, LATER);
-    const again = runDeterministic(book(), dismissed, { scope: { mode: 'full' }, checks: [...CHECK], now: LATER, detector: detect });
+    const again = runScan(book(), dismissed, { checks: [...CHECK], now: LATER });
     expect(again.file.findings).toHaveLength(1);
     expect(again.file.findings[0]).toMatchObject({ id, status: 'dismissed', dismissedReason: 'intentional' });
   });
 
   it('clears the finding when the order is fixed', () => {
     const wrong = fileWith({ s3: { knows: learns(ANNA, HEIR) }, s7: { learns: learns(ANNA, HEIR) } });
-    const first = runDeterministic(book(), wrong, { scope: { mode: 'full' }, checks: [...CHECK], now: NOW, detector: detect });
+    const first = runScan(book(), wrong, { checks: [...CHECK] });
     expect(first.file.findings).toHaveLength(1);
     const fixed: CoherenceFile = { ...first.file, sceneMeta: { s3: { learns: learns(ANNA, HEIR) }, s7: { knows: learns(ANNA, HEIR) } } };
-    const second = runDeterministic(book(), fixed, { scope: { mode: 'full' }, checks: [...CHECK], now: LATER, detector: detect });
+    const second = runScan(book(), fixed, { checks: [...CHECK], now: LATER });
     expect(second.file.findings).toEqual([]);
   });
 });

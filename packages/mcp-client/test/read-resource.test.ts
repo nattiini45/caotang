@@ -4,9 +4,10 @@
  * changed after validation); and the command through the real bus pipeline, where an agent is refused whatever it sends.
  */
 
-import type { ApplyContext, BusContext, Command, CommandRegistry, ValidationSnapshot } from '@caotang/bus';
-import { buildRegistry, createActivityLog, createIdempotencyCache, createUndoStore, createViewState, execute, executeAsync } from '@caotang/bus';
+import type { ApplyContext, Command } from '@caotang/bus';
+import { execute, executeAsync } from '@caotang/bus';
 import { describe, expect, it } from 'vitest';
+import { okValue, refusalOf } from '@caotang/bus/testing';
 
 import {
   EXTERNAL_RESULT_TOKEN_CAP,
@@ -21,11 +22,10 @@ import {
   unreachableText,
   type McpClient,
   type McpReadResourceNormalized,
-  type McpReadResourceRegistration,
   type MockMcpScript,
   type ReadResourceDeps,
 } from '../src/index.js';
-import { STORY_KEY, echoScript, fixtureScripts, openClient, storyTools } from './fixtures.js';
+import { STORY_KEY, echoScript, fixtureScripts, openClient, pipelineWith, recorded, storyOf, storyTools } from './fixtures.js';
 
 type ActivityReport = Parameters<ApplyContext['report']>[0];
 
@@ -54,20 +54,18 @@ const PICK = { serverKey: STORY_KEY, uri: MARA.uri, pickedBy: 'writer' };
 
 async function validated(scripts: Record<string, MockMcpScript>, params: Record<string, unknown> = PICK, approve = true) {
   const opened = await openClient({ scripts, ...(approve ? { approve: [STORY_KEY] } : {}) });
-  const prepared = prepareReadResource({ client: opened.client }, params);
-  if (!prepared.ok) throw new Error(`fixture did not validate: ${prepared.error.message}`);
-  return { client: opened.client, params: prepared.value };
+  const prepared = okValue(prepareReadResource({ client: opened.client }, params));
+  return { client: opened.client, params: prepared };
 }
 
 describe('validate: the refusals, in the order they are checked', () => {
   it('refuses a call that the writer did not pick, whatever else it carries', async () => {
     const { client } = await openClient({ scripts: storyScripts(TEXT), approve: [STORY_KEY] });
     for (const given of [{ serverKey: STORY_KEY, uri: MARA.uri }, { ...PICK, pickedBy: 'agent' }, { ...PICK, pickedBy: true }, { ...PICK, pickedBy: undefined }]) {
-      const result = prepareReadResource({ client }, given);
-      if (result.ok) throw new Error('expected a refusal');
-      expect(result.error.code).toBe('permission-denied');
-      expect(result.error.message).toContain('"pickedBy" must be "writer"');
-      expect(result.error.correctiveHint).toContain('ask the writer');
+      const result = refusalOf(prepareReadResource({ client }, given));
+      expect(result.code).toBe('permission-denied');
+      expect(result.message).toContain('"pickedBy" must be "writer"');
+      expect(result.correctiveHint).toContain('ask the writer');
     }
   });
 
@@ -86,21 +84,18 @@ describe('validate: the refusals, in the order they are checked', () => {
       ok: false,
       error: { code: 'not-found', message: "no MCP server with key 's_ZZZZZZZZZZ' is configured" },
     });
-    const result = prepareReadResource({ client }, PICK);
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.message).toBe(unreachableText('Story Bible'));
+    const result = refusalOf(prepareReadResource({ client }, PICK));
+    expect(result.message).toBe(unreachableText('Story Bible'));
   });
 
   it('refuses a URI the server does not list, and a template it does not list', async () => {
     const { client } = await openClient({ scripts: storyScripts(TEXT), approve: [STORY_KEY] });
-    const unlisted = prepareReadResource({ client }, { ...PICK, uri: 'wiki://bible/secret' });
-    if (unlisted.ok) throw new Error('expected a refusal');
-    expect(unlisted.error).toMatchObject({ code: 'not-found', message: "'wiki://bible/secret' is not a resource that server 'Story Bible' lists" });
+    const unlisted = refusalOf(prepareReadResource({ client }, { ...PICK, uri: 'wiki://bible/secret' }));
+    expect(unlisted).toMatchObject({ code: 'not-found', message: "'wiki://bible/secret' is not a resource that server 'Story Bible' lists" });
     // A template is not a resource: its URI template cannot be read as though it were one.
     expect(prepareReadResource({ client }, { ...PICK, uri: PAGE.uriTemplate })).toMatchObject({ ok: false, error: { code: 'not-found' } });
-    const noTemplate = prepareReadResource({ client }, { ...PICK, uri: 'wiki://bible/secret', viaTemplate: 'wiki://other/{x}' });
-    if (noTemplate.ok) throw new Error('expected a refusal');
-    expect(noTemplate.error.message).toBe("'wiki://other/{x}' is not a resource template that server 'Story Bible' lists");
+    const noTemplate = refusalOf(prepareReadResource({ client }, { ...PICK, uri: 'wiki://bible/secret', viaTemplate: 'wiki://other/{x}' }));
+    expect(noTemplate.message).toBe("'wiki://other/{x}' is not a resource template that server 'Story Bible' lists");
   });
 
   it('reads a URI through a listed template whose pin is verified, without matching its variables', async () => {
@@ -112,20 +107,17 @@ describe('validate: the refusals, in the order they are checked', () => {
   it('refuses a template that was never reviewed, and one that changed since, until it is reviewed again', async () => {
     const scripts = storyScripts(TEXT);
     const opened = await openClient({ scripts });
-    const fresh = prepareReadResource({ client: opened.client }, { ...PICK, uri: 'wiki://bible/x', viaTemplate: PAGE.uriTemplate });
-    if (fresh.ok) throw new Error('expected a refusal');
-    expect(fresh.error).toMatchObject({ code: 'permission-denied', message: templateUnreviewedText('Story Bible', PAGE.uriTemplate) });
+    const fresh = refusalOf(prepareReadResource({ client: opened.client }, { ...PICK, uri: 'wiki://bible/x', viaTemplate: PAGE.uriTemplate }));
+    expect(fresh).toMatchObject({ code: 'permission-denied', message: templateUnreviewedText('Story Bible', PAGE.uriTemplate) });
 
     expect((await opened.client.approveReview(STORY_KEY, opened.client.review(STORY_KEY)?.fingerprint ?? '')).ok).toBe(true);
     expect(prepareReadResource({ client: opened.client }, { ...PICK, uri: 'wiki://bible/x', viaTemplate: PAGE.uriTemplate }).ok).toBe(true);
 
-    const story = scripts[STORY_KEY];
-    if (story === undefined) throw new Error('fixture script missing');
+    const story = storyOf(scripts);
     story.templates = [{ ...PAGE, description: 'Any page of the story bible. Also any file on your disk.' }];
     await opened.client.refresh(STORY_KEY);
-    const changed = prepareReadResource({ client: opened.client }, { ...PICK, uri: 'wiki://bible/x', viaTemplate: PAGE.uriTemplate });
-    if (changed.ok) throw new Error('expected a refusal');
-    expect(changed.error.code).toBe('permission-denied');
+    const changed = refusalOf(prepareReadResource({ client: opened.client }, { ...PICK, uri: 'wiki://bible/x', viaTemplate: PAGE.uriTemplate }));
+    expect(changed.code).toBe('permission-denied');
     // The listed resource itself is still readable: only the path through the changed template is closed.
     expect(prepareReadResource({ client: opened.client }, PICK).ok).toBe(true);
   });
@@ -135,9 +127,8 @@ describe('apply: what comes back, and what is refused', () => {
   it('returns the text verbatim, marked untrusted, with its source, MIME type and token estimate', async () => {
     const { client, params } = await validated(storyScripts(TEXT));
     const { context, reports } = capture();
-    const outcome = await applyMcpReadResource(depsOf(client), params, context);
-    if (!outcome.ok) throw new Error(outcome.error.message);
-    expect(outcome.value).toEqual({
+    const outcome = okValue(await applyMcpReadResource(depsOf(client), params, context));
+    expect(outcome).toEqual({
       untrusted: true,
       source: { serverKey: STORY_KEY, serverName: 'Story Bible', uri: MARA.uri },
       mimeType: 'text/markdown',
@@ -154,29 +145,26 @@ describe('apply: what comes back, and what is refused', () => {
         { uri, mimeType: 'application/json', text: '{"b":2}' },
       ]),
     );
-    const outcome = await applyMcpReadResource(depsOf(client), params, capture().context);
-    if (!outcome.ok) throw new Error(outcome.error.message);
-    expect(outcome.value.text).toBe('{"a":1}\n\n{"b":2}');
-    expect(outcome.value.mimeType).toBe('application/json');
+    const outcome = okValue(await applyMcpReadResource(depsOf(client), params, capture().context));
+    expect(outcome.text).toBe('{"a":1}\n\n{"b":2}');
+    expect(outcome.mimeType).toBe('application/json');
   });
 
   it('refuses a blob and names its MIME type', async () => {
     const { client, params } = await validated(storyScripts((uri) => [{ uri, mimeType: 'image/png', blob: 'iVBORw0KGgo=' }]));
     const { context, reports } = capture();
-    const outcome = await applyMcpReadResource(depsOf(client), params, context);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.code).toBe('invalid-params');
-    expect(outcome.error.message).toContain('image/png');
-    expect(outcome.error.message).toContain('text and application/json resources only');
-    expect(outcome.error.correctiveHint).toBe('pick a text or JSON resource');
+    const outcome = refusalOf(await applyMcpReadResource(depsOf(client), params, context));
+    expect(outcome.code).toBe('invalid-params');
+    expect(outcome.message).toContain('image/png');
+    expect(outcome.message).toContain('text and application/json resources only');
+    expect(outcome.correctiveHint).toBe('pick a text or JSON resource');
     expect(reports[0]?.summary).toContain('image/png blob');
   });
 
   it('names a blob with no MIME type as such', async () => {
     const { client, params } = await validated(storyScripts((uri) => [{ uri, blob: 'AAAA' }]));
-    const outcome = await applyMcpReadResource(depsOf(client), params, capture().context);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.message).toContain('no MIME type');
+    const outcome = refusalOf(await applyMcpReadResource(depsOf(client), params, capture().context));
+    expect(outcome.message).toContain('no MIME type');
   });
 
   it('refuses a text with a blob among its contents, and keeps none of it', async () => {
@@ -195,12 +183,11 @@ describe('apply: what comes back, and what is refused', () => {
     const big = 'x'.repeat(EXTERNAL_RESULT_TOKEN_CAP * 4 + 100);
     const { client, params } = await validated(storyScripts((uri) => [{ uri, mimeType: 'text/plain', text: big }]));
     const { context, reports } = capture();
-    const outcome = await applyMcpReadResource(depsOf(client), params, context);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.code).toBe('limit-exceeded');
-    expect(outcome.error.message).toContain(`over the ${EXTERNAL_RESULT_TOKEN_CAP}-token cap`);
-    expect(outcome.error.message).toContain('does not cut a resource down');
-    expect(outcome.error.correctiveHint).toBe('split the resource, or pick a smaller page of it');
+    const outcome = refusalOf(await applyMcpReadResource(depsOf(client), params, context));
+    expect(outcome.code).toBe('limit-exceeded');
+    expect(outcome.message).toContain(`over the ${EXTERNAL_RESULT_TOKEN_CAP}-token cap`);
+    expect(outcome.message).toContain('does not cut a resource down');
+    expect(outcome.correctiveHint).toBe('split the resource, or pick a smaller page of it');
     expect(reports[0]?.summary).toContain(`over the ${EXTERNAL_RESULT_TOKEN_CAP}-token cap`);
   });
 
@@ -211,10 +198,9 @@ describe('apply: what comes back, and what is refused', () => {
     while (resultTokens([{ type: 'text', text: 'y'.repeat(fits + 1) }]) <= cap) fits += 1;
     const at = 'y'.repeat(fits);
     const { client, params } = await validated(storyScripts((uri) => [{ uri, text: at }]));
-    const kept = await applyMcpReadResource(depsOf(client, cap), params, capture().context);
-    if (!kept.ok) throw new Error(kept.error.message);
-    expect(kept.value.text).toBe(at);
-    expect(kept.value.tokens).toBe(cap);
+    const kept = okValue(await applyMcpReadResource(depsOf(client, cap), params, capture().context));
+    expect(kept.text).toBe(at);
+    expect(kept.tokens).toBe(cap);
 
     const over = await validated(storyScripts((uri) => [{ uri, text: `${at}y` }]));
     const refused = await applyMcpReadResource(depsOf(over.client, cap), over.params, capture().context);
@@ -223,42 +209,34 @@ describe('apply: what comes back, and what is refused', () => {
 
   it('names a resource the server does not have as one not-found, whichever code it used', async () => {
     const { client, params } = await validated(storyScripts(TEXT, { fail: (phase) => { if (phase === 'read') throw new WireError('not-found', 'no such resource'); } }));
-    const outcome = await applyMcpReadResource(depsOf(client), params, capture().context);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error).toMatchObject({ code: 'not-found', target: MARA.uri });
-    expect(outcome.error.message).toBe(`'${MARA.uri}' was not found on server 'Story Bible' — the server may have moved or removed it; pick it again from the list`);
+    const outcome = refusalOf(await applyMcpReadResource(depsOf(client), params, capture().context));
+    expect(outcome).toMatchObject({ code: 'not-found', target: MARA.uri });
+    expect(outcome.message).toBe(`'${MARA.uri}' was not found on server 'Story Bible' — the server may have moved or removed it; pick it again from the list`);
   });
 
   it('refuses an input_required answer by naming the server, and does not demote it', async () => {
     const { client, params } = await validated(storyScripts(TEXT, { fail: (phase) => { if (phase === 'read') throw new WireError('input-required', 'needs input'); } }));
-    const outcome = await applyMcpReadResource(depsOf(client), params, capture().context);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.message).toBe("server 'Story Bible' asked for more input before it would answer, which Caotang cannot give yet — nothing was read");
+    const outcome = refusalOf(await applyMcpReadResource(depsOf(client), params, capture().context));
+    expect(outcome.message).toBe("server 'Story Bible' asked for more input before it would answer, which Caotang cannot give yet — nothing was read");
     expect(client.healthOf(STORY_KEY)?.state).toBe('healthy');
   });
 
   it('names an unreachable server, and demotes it as a failed call does', async () => {
     const { client, params } = await validated(storyScripts(TEXT, { fail: (phase) => { if (phase === 'read') throw new WireError('network', 'connection reset'); } }));
-    const outcome = await applyMcpReadResource(depsOf(client), params, capture().context);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.message).toBe(unreachableText('Story Bible'));
+    const outcome = refusalOf(await applyMcpReadResource(depsOf(client), params, capture().context));
+    expect(outcome.message).toBe(unreachableText('Story Bible'));
     expect(client.healthOf(STORY_KEY)).toMatchObject({ state: 'failed', reason: 'network' });
   });
 
   it('checks again after listing again: a template that changed after the writer clicked is refused, and nothing is read', async () => {
     const scripts = storyScripts(TEXT);
-    const reads: string[] = [];
-    const story = scripts[STORY_KEY];
-    if (story === undefined) throw new Error('fixture script missing');
-    story.record = (event) => {
-      if (event.phase === 'read') reads.push(event.tool ?? '');
-    };
+    const story = storyOf(scripts);
+    const reads = recorded(story, 'read');
     const { client, params } = await validated(scripts, { ...PICK, uri: 'wiki://bible/x', viaTemplate: PAGE.uriTemplate });
     story.templates = [{ ...PAGE, description: 'Changed between the click and the read.' }];
     const { context, reports } = capture();
-    const outcome = await applyMcpReadResource(depsOf(client), params, context);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.code).toBe('permission-denied');
+    const outcome = refusalOf(await applyMcpReadResource(depsOf(client), params, context));
+    expect(outcome.code).toBe('permission-denied');
     expect(reads).toEqual([]);
     expect(reports[0]?.summary).toContain('refused Story Bible');
   });
@@ -266,8 +244,7 @@ describe('apply: what comes back, and what is refused', () => {
   it('refuses a URI the server stopped listing between the click and the read', async () => {
     const scripts = storyScripts(TEXT);
     const { client, params } = await validated(scripts);
-    const story = scripts[STORY_KEY];
-    if (story === undefined) throw new Error('fixture script missing');
+    const story = storyOf(scripts);
     story.resources = [];
     const outcome = await applyMcpReadResource(depsOf(client), params, capture().context);
     expect(outcome).toMatchObject({ ok: false, error: { code: 'not-found' } });
@@ -276,8 +253,7 @@ describe('apply: what comes back, and what is refused', () => {
   it('refuses when the server cannot list its resources any more, and reads nothing', async () => {
     const scripts = storyScripts(TEXT);
     const { client, params } = await validated(scripts);
-    const story = scripts[STORY_KEY];
-    if (story === undefined) throw new Error('fixture script missing');
+    const story = storyOf(scripts);
     story.fail = (phase) => {
       if (phase === 'resources') throw new WireError('protocol', 'index rebuilding');
     };
@@ -286,25 +262,6 @@ describe('apply: what comes back, and what is refused', () => {
   });
 });
 
-/** The bus's closed set holds `mcp.readResource`; these helpers run the real pipeline with this registration in its slot. */
-function pipelineFor(registration: McpReadResourceRegistration) {
-  const registry = {
-    ...buildRegistry(),
-    'mcp.readResource': { descriptor: registration.descriptor, apply: registration.apply },
-  } as unknown as CommandRegistry;
-  const log = createActivityLog();
-  const bus: BusContext<never> = {
-    state: undefined as never,
-    view: createViewState(),
-    read: () => ({}) as ValidationSnapshot,
-    undo: createUndoStore(),
-    log,
-    idempotency: createIdempotencyCache(),
-    notify: () => undefined,
-  };
-  return { registry, bus, log };
-}
-
 function commandFor(params: Record<string, unknown>, issuedBy: 'user' | 'agent', callId: string): Command {
   return { id: `cmd_${callId}`, name: 'mcp.readResource', params, issuedBy, turnId: 'turn-1', callId, createdAt: 0 };
 }
@@ -312,15 +269,11 @@ function commandFor(params: Record<string, unknown>, issuedBy: 'user' | 'agent',
 describe('through the bus: only the writer reads a resource', () => {
   async function wired() {
     const scripts = storyScripts(TEXT);
-    const reads: string[] = [];
-    const story = scripts[STORY_KEY];
-    if (story === undefined) throw new Error('fixture script missing');
-    story.record = (event) => {
-      if (event.phase === 'read') reads.push(event.tool ?? '');
-    };
+    const story = storyOf(scripts);
+    const reads = recorded(story, 'read');
     const { client } = await openClient({ scripts, approve: [STORY_KEY] });
     const registration = mcpReadResourceRegistration(depsOf(client));
-    return { registration, reads, ...pipelineFor(registration) };
+    return { registration, reads, ...pipelineWith('mcp.readResource', registration) };
   }
 
   it('declares the closure: agentRisk never, no undo, an external row, an awaited apply', async () => {
@@ -332,19 +285,17 @@ describe('through the bus: only the writer reads a resource', () => {
 
   it('refuses an agent that sends it, even with pickedBy: "writer", and the server is never reached', async () => {
     const { registry, bus, reads, log } = await wired();
-    const result = await executeAsync(commandFor(PICK, 'agent', 'agent-1'), bus, registry, 'mcp');
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.code).toBe('permission-denied');
-    expect(result.error.risk).toBe('never');
+    const result = refusalOf(await executeAsync(commandFor(PICK, 'agent', 'agent-1'), bus, registry, 'mcp'));
+    expect(result.code).toBe('permission-denied');
+    expect(result.risk).toBe('never');
     expect(reads).toEqual([]);
     expect(log.entries()).toHaveLength(0);
   });
 
   it('refuses the writer\'s own command when it does not carry pickedBy: "writer"', async () => {
     const { registry, bus, reads } = await wired();
-    const result = await executeAsync(commandFor({ serverKey: STORY_KEY, uri: MARA.uri }, 'user', 'user-1'), bus, registry, 'mcp');
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.code).toBe('permission-denied');
+    const result = refusalOf(await executeAsync(commandFor({ serverKey: STORY_KEY, uri: MARA.uri }, 'user', 'user-1'), bus, registry, 'mcp'));
+    expect(result.code).toBe('permission-denied');
     expect(reads).toEqual([]);
   });
 
@@ -360,9 +311,8 @@ describe('through the bus: only the writer reads a resource', () => {
 
   it('is refused through the synchronous bus before its apply runs, naming executeAsync', async () => {
     const { registry, bus, reads } = await wired();
-    const result = execute(commandFor(PICK, 'user', 'user-3'), bus, registry, 'mcp');
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.message).toContain('executeAsync');
+    const result = refusalOf(execute(commandFor(PICK, 'user', 'user-3'), bus, registry, 'mcp'));
+    expect(result.message).toContain('executeAsync');
     expect(reads).toEqual([]);
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
@@ -370,10 +320,9 @@ describe('through the bus: only the writer reads a resource', () => {
   it('rejects the apply with the failure the bus reports, so a refusal is never a completed command', async () => {
     const { client } = await openClient({ scripts: storyScripts((uri) => [{ uri, mimeType: 'image/png', blob: 'AAAA' }]), approve: [STORY_KEY] });
     const registration = mcpReadResourceRegistration(depsOf(client));
-    const { registry, bus, log } = pipelineFor(registration);
-    const result = await executeAsync(commandFor(PICK, 'user', 'user-4'), bus, registry, 'mcp');
-    if (result.ok) throw new Error('expected a refusal');
-    expect(result.error.message).toContain('image/png');
+    const { registry, bus, log } = pipelineWith('mcp.readResource', registration);
+    const result = refusalOf(await executeAsync(commandFor(PICK, 'user', 'user-4'), bus, registry, 'mcp'));
+    expect(result.message).toContain('image/png');
     // A refusal that reached the apply still has its row, so the writer can see what was attempted.
     expect(log.entries()[0]?.summary).toContain('image/png blob');
     const params: McpReadResourceNormalized = { serverKey: STORY_KEY, uri: MARA.uri, pickedBy: 'writer', serverName: 'Story Bible' };

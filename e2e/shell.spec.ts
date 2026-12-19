@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { createProject, projectIdOf, trace, waitForSaved, withoutIsolates } from './support.js';
+import { createProject, newScene, projectIdOf, trace, waitForSaved, withoutIsolates } from './support.js';
 
 /**
  * The smoke tests of the app shell. The wiring they asserted (the store
@@ -47,12 +47,7 @@ test('a new project is in the browser store as soon as the shell shows', async (
 
 test('focus mode hides both rails and keeps the open scene exactly where it was', async ({ page }) => {
   await createProject(page);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Focused');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('Still here after focus.');
-  await waitForSaved(page);
+  await newScene(page, 'Focused', { text: 'Still here after focus.' });
 
   await page.getByRole('button', { name: 'Focus', exact: true }).click();
   await expect(page.getByRole('tree', { name: 'Binder' })).toHaveCount(0);
@@ -67,12 +62,7 @@ test('focus mode hides both rails and keeps the open scene exactly where it was'
 
 test('the Undo button names the writer’s own typing by its scene, with no revision number', async ({ page }) => {
   await createProject(page, 'Undo Words');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Sitting');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The lamp was lit at dusk.');
-  await waitForSaved(page);
+  await newScene(page, 'Sitting', { text: 'The lamp was lit at dusk.' });
 
   // The writer's typing is the newest undo group. Its label is the writer's words; the log keeps its own sentence.
   expect(withoutIsolates(await page.getByRole('button', { name: 'Undo', exact: true }).getAttribute('title'))).toBe('Undo: your typing in “Sitting”');
@@ -102,12 +92,7 @@ test('at 1024 pixels wide, with a scene open, the page does not scroll sideways 
 }) => {
   await page.setViewportSize({ width: 1024, height: 720 });
   await createProject(page, 'Narrow Window');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Narrow scene');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The save state is in the toolbar.');
-  await waitForSaved(page);
+  await newScene(page, 'Narrow scene', { text: 'The save state is in the toolbar.' });
 
   const fit = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { addCard, deleteByKeyboard } from './binder-flow.js';
 import { card, countOf, createProject } from './support.js';
 
 /**
@@ -12,12 +13,7 @@ import { card, countOf, createProject } from './support.js';
 async function boardWith(page: Page, titles: readonly string[]): Promise<void> {
   await createProject(page, 'Keyboard Board');
   await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  for (const title of titles) {
-    await page.locator('.corkboard-head').getByRole('button', { name: 'New card' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
-    await page.keyboard.press('Enter');
-    await expect(card(page, title)).toBeVisible();
-  }
+  for (const title of titles) await addCard(page, title);
 }
 
 test('one card is in the tab order, and the arrow keys move the focus along the board', async ({ page }) => {
@@ -166,19 +162,12 @@ test('after a keyboard delete on the board is confirmed, focus goes to the next 
   await boardWith(page, ['First', 'Second', 'Third']);
 
   await card(page, 'Second').focus();
-  await page.keyboard.press('Delete');
-  await expect(page.getByRole('dialog', { name: 'Delete “Second”?' })).toBeVisible();
-  // The keyboard path: Tab from Cancel to Delete, and Enter confirms.
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Enter');
+  await deleteByKeyboard(page, 'Second');
   await expect(card(page, 'Second')).toHaveCount(0);
   await expect(card(page, 'Third')).toBeFocused();
 
   // The last card has no next one, so the card before it takes the focus.
-  await page.keyboard.press('Delete');
-  await expect(page.getByRole('dialog', { name: 'Delete “Third”?' })).toBeVisible();
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Enter');
+  await deleteByKeyboard(page, 'Third');
   await expect(card(page, 'Third')).toHaveCount(0);
   await expect(card(page, 'First')).toBeFocused();
 });

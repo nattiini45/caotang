@@ -5,7 +5,6 @@
 .context-cue { margin-block-start: var(--space-1); }
 .context-submit { display: flex; flex-direction: column; align-items: start; gap: var(--space-1); max-inline-size: 8rem; }
 .command-menu .command-guidance { display: block; flex: none; font-size: var(--text-sm); color: var(--muted); }
-.command-guidance p { margin-block: var(--space-1); }
 
 .composer-context {
   min-inline-size: 0;
@@ -70,8 +69,10 @@
   margin-block: var(--space-2);
 }
 
+.command-guidance p,
 .context-scope { margin-block: var(--space-1); }
-.context-scope summary { cursor: pointer; }
+.context-scope summary,
+.context-accounting > summary { cursor: pointer; }
 
 .request-context > .context-preview {
   margin-block-start: var(--space-2);
@@ -106,7 +107,6 @@
   font-style: normal;
 }
 .context-accounting { margin-block: var(--space-2); }
-.context-accounting > summary { cursor: pointer; }
 
 .agent-turn-head { flex-wrap: wrap; align-items: start; }
 .agent-turn-head > .agent-intent-text { flex: 1 1 12rem; min-inline-size: 0; overflow-wrap: anywhere; }
@@ -131,9 +131,8 @@
   overflow-wrap: anywhere;
 }
 
-/* No browser scroll anchoring on the transcript: at the bottom edge it moved a hovered citation chip out from
-   under the pointer (#1120); this transcript's insertions only ever happen at its end, where the panel already
-   follows new turns deliberately. */
+/* No scroll anchoring: at the bottom edge it moved a hovered citation chip out from under the pointer (#1120), and the
+   transcript only grows at its end, where the panel follows new turns itself. */
 .agent-body {
   overflow-anchor: none;
 }

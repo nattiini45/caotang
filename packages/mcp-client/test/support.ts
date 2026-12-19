@@ -6,8 +6,32 @@
  */
 
 import { createMcpHandler, ProtocolError, ProtocolErrorCode, ResourceNotFoundError, Server, type McpHttpHandler, type Tool } from '@modelcontextprotocol/server';
+import { afterEach } from 'vitest';
 
-import { MODERN_REVISION, type McpServerConfig, type ToolPin } from '../src/index.js';
+import { MODERN_REVISION, createMcpClient, type McpClient, type McpClientOptions, type McpServerConfig, type ToolPin } from '../src/index.js';
+
+/** The key of the one server most wire tests configure. */
+export const SERVER_KEY = 's_AAAAAAAAAA';
+
+/** A read-only lookup and a write, the two tools most wire tests list. */
+export const LORE: FixtureTool = {
+  name: 'search_lore',
+  description: 'Find a lore entry by name.',
+  inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
+  annotations: { readOnlyHint: true },
+};
+
+export const NOTE: FixtureTool = {
+  name: 'write_note',
+  description: 'Append a note to a document.',
+  inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+};
+
+/** Every fixture server a test started, closed after the test, so no test file keeps a list of its own. */
+const started: InProcessServer[] = [];
+afterEach(async () => {
+  while (started.length > 0) await started.pop()?.close();
+});
 
 /** A tool as this fixture advertises it. The schema is a plain JSON Schema object. */
 export interface FixtureTool {
@@ -109,7 +133,7 @@ export function startInProcessServer(state: FixtureState, options: { readonly re
     return handler.fetch(request);
   };
 
-  return {
+  const server: InProcessServer = {
     fetch,
     state,
     posts,
@@ -122,6 +146,55 @@ export function startInProcessServer(state: FixtureState, options: { readonly re
     async close() {
       await handler.close();
     },
+  };
+  started.push(server);
+  return server;
+}
+
+/** A client over the server's fetch with no probe answer and the fixed clock, configured with one server unless the options say otherwise. */
+export function wireClient(server: InProcessServer, options: Partial<McpClientOptions> = {}): McpClient {
+  return createMcpClient({ settings: { enabled: true, servers: [serverFor(SERVER_KEY)] }, fetch: server.fetch, probe: async () => false, now: () => FIXED_NOW, ...options });
+}
+
+/** Approves the review card the person is shown now, as their click would. */
+export function approveShown(client: McpClient, key = SERVER_KEY): ReturnType<McpClient['approveReview']> {
+  return client.approveReview(key, client.review(key)?.fingerprint ?? '');
+}
+
+/** Connects the server, then approves the first review. */
+export async function connectApproved(client: McpClient, key = SERVER_KEY): ReturnType<McpClient['approveReview']> {
+  await client.connect(key);
+  return approveShown(client, key);
+}
+
+/** A promise a test settles by hand. */
+export function deferred<T = void>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** A refusal's words, failing the test when the result was not a refusal. */
+export function refusedWith(result: { readonly ok: true } | { readonly ok: false; readonly error: string }): string {
+  if (result.ok) throw new Error('expected a refusal');
+  return result.error;
+}
+
+/**
+ * A server with no modern revision. A 2025-era server has no `server/discover`, so it answers the probe with "method not
+ * found", and this fetch does the same. Every other request goes to the fixture, which then speaks only the revisions the
+ * test gave it. The probes it saw are recorded, so a test can say the probe was sent first.
+ */
+export function legacyOnly(server: InProcessServer, probes: string[] = []): (input: string | URL, init?: RequestInit) => Promise<Response> {
+  return async (input, init) => {
+    const parsed = JSON.parse(typeof init?.body === 'string' && init.body !== '' ? init.body : 'null') as { id?: unknown; method?: unknown } | null;
+    if (parsed?.method === 'server/discover') {
+      probes.push('server/discover');
+      return new Response(JSON.stringify({ jsonrpc: '2.0', id: parsed.id, error: { code: -32601, message: 'Method not found' } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    return server.fetch(input, init);
   };
 }
 

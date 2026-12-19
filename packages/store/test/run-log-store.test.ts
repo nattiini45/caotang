@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { checkMachine } from '@caotang/machine/testing';
 
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
+import { closeOpenedStores, openTestStore, projectWith } from '../src/testing.js';
 import {
   DOCUMENT_STORE,
   PROJECT_STORE,
@@ -14,7 +15,6 @@ import {
   SESSION_STORE,
   SNAPSHOT_STORE,
   deleteProject,
-  openRuntimeStore,
   readProjectState,
   writeProjectState,
   type RuntimeStore,
@@ -40,7 +40,7 @@ import {
   type RunRow,
   type RunStatus,
 } from '../src/runtime/run-log-store.js';
-import { addDocument, createEmptyManifest, createProjectState } from '../src/index.js';
+import { createEmptyManifest } from '../src/index.js';
 
 const DB = 'caotang-run-log-test';
 const PROJECT = 'p_9XK2M4Q7RZ';
@@ -55,28 +55,14 @@ const TRANSITIONS: Record<RunStatus, readonly RunStatus[]> = {
   failed: ['failed'],
 };
 
-const opened: RuntimeStore[] = [];
-afterEach(() => {
-  for (const store of opened.splice(0)) store.close();
-});
+afterEach(closeOpenedStores);
 
-async function freshStore(): Promise<{ factory: MemoryIndexedDb; store: RuntimeStore }> {
-  const factory = new MemoryIndexedDb();
-  const store = await openRuntimeStore(factory, DB);
-  opened.push(store);
-  return { factory, store };
+async function freshStore(): Promise<{ store: RuntimeStore }> {
+  return { store: await openTestStore(new MemoryIndexedDb(), DB) };
 }
 
 const run = (runId: string, over: Partial<RunRow> = {}): RunRow => ({
-  schema: 1,
-  runId,
-  projectId: PROJECT,
-  kind: 'turn',
-  intent: 'Tighten the opening',
-  createdAt: 1_000,
-  updatedAt: 1_000,
-  status: 'running',
-  ...over,
+  schema: 1, runId, projectId: PROJECT, kind: 'turn', intent: 'Tighten the opening', createdAt: 1_000, updatedAt: 1_000, status: 'running', ...over,
 });
 
 describe('the v3 upgrade', () => {
@@ -108,8 +94,7 @@ describe('the v3 upgrade', () => {
       request.onerror = () => reject(request.error);
     });
 
-    const store = await openRuntimeStore(factory, DB);
-    opened.push(store);
+    const store = await openTestStore(factory, DB);
     expect(store.db.version).toBe(6);
     for (const name of ['documents', 'goalRuns', 'projects', 'runEvents', 'runs', 'sessions', 'snapshots']) expect(store.db.objectStoreNames.contains(name)).toBe(true);
     const state = await readProjectState(store, PROJECT);
@@ -326,11 +311,9 @@ describe('retention', () => {
 describe('deleting a project', () => {
   it('takes its runs and their events, and leaves another project’s', async () => {
     const { store } = await freshStore();
-    const manifest = createEmptyManifest('Keeper', new Date(0));
-    manifest.project.id = PROJECT;
-    const state = createProjectState(manifest);
-    addDocument(state, { parentId: 'manuscript', title: 'One', body: 'x', now: new Date(0), id: 'n_AAAAAAAAAA' });
-    await writeProjectState(store, state);
+    await writeProjectState(store, projectWith({
+      title: 'Keeper', now: new Date(0), projectId: PROJECT, nodes: [{ title: 'One', body: 'x', id: 'n_AAAAAAAAAA' }],
+    }));
     await createRun(store, run('run_A'));
     await createRun(store, run('run_B', { projectId: 'p_OTHER' }));
     await appendRunEvents(store, 'run_A', [{ seq: 0, t: 'turn.start' }, { seq: 1, t: 'messages' }]);
