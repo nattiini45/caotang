@@ -15,6 +15,8 @@
 
 import { SCRIPT_LABEL_PATTERN } from '@caotang/bus';
 
+import { LossTally } from './losses.js';
+
 /** Which timed-text format the file is. */
 export type CaptionsFormat = 'srt' | 'vtt';
 
@@ -122,28 +124,10 @@ function prefixedSpeaker(line: string): { readonly speaker: string; readonly res
   return { speaker: label, rest: match[2] ?? '' };
 }
 
-/** Counts one loss of a kind, keeping the first sample so the report can name it. */
-class Losses {
-  private readonly held = new Map<CaptionsLossKind, { count: number; sample?: string }>();
-
-  add(kind: CaptionsLossKind, sample?: string): void {
-    const held = this.held.get(kind);
-    if (held === undefined) this.held.set(kind, sample === undefined ? { count: 1 } : { count: 1, sample });
-    else {
-      held.count += 1;
-      if (held.sample === undefined && sample !== undefined) held.sample = sample;
-    }
-  }
-
-  list(): CaptionsLoss[] {
-    return [...this.held.entries()].map(([kind, held]) => ({ kind, count: held.count, ...(held.sample === undefined ? {} : { sample: held.sample }) }));
-  }
-}
-
 const isBlank = (line: string): boolean => line.trim() === '';
 
 /** Reads a cue's words: the voice spans' names, the words without any inline markup, and what was dropped. */
-function wordsOf(raw: readonly string[], losses: Losses): { readonly text: string; readonly speaker?: string } {
+function wordsOf(raw: readonly string[], losses: LossTally<CaptionsLossKind>): { readonly text: string; readonly speaker?: string } {
   const joined = raw.join('\n');
   const voices: string[] = [];
   for (const match of joined.matchAll(VOICE)) {
@@ -180,7 +164,7 @@ function wordsOf(raw: readonly string[], losses: Losses): { readonly text: strin
  */
 export function parseCaptions(text: string): CaptionsResult {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  const losses = new Losses();
+  const losses = new LossTally<CaptionsLossKind>();
   const cues: CaptionCue[] = [];
   const notes: CaptionNote[] = [];
   let format: CaptionsFormat = 'srt';
