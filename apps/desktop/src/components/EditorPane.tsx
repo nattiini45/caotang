@@ -342,7 +342,7 @@ function DocumentEditor({
       onFailed: setFailure,
     });
   // The editor's own words are set when it mounts; a language switch keeps the live editor and its unsaved text.
-  }, [session, docId, modeAtOpen, seedRebase, keepsCaret]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [session, docId, modeAtOpen, seedRebase, keepsCaret, passage.noteSelection]);
 
   // What an earlier visit left marked is said once, whichever mode this visit opened in: the row is taken on every open, so it cannot
   // outlive the mode and be said later about a scene the writer has since edited another way (editor-engine §15).

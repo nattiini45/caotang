@@ -156,10 +156,11 @@ const META_EXPECT: Readonly<Record<string, (record: SceneMetaRecord | undefined)
 };
 
 /** The `expect` entry for each field a patch changes, read from what the scene holds now. */
-function metaExpect(record: SceneMetaRecord | undefined, patch: Raw): Record<string, unknown> {
+export function metaExpect(record: SceneMetaRecord | undefined, patch: Raw): Record<string, unknown> {
   const expect: Record<string, unknown> = {};
   for (const key of Object.keys(patch)) {
-    const read = META_EXPECT[key];
+    // Own keys only: a field equal to an inherited name takes the same "after" fallback as after_add and after_remove.
+    const read = Object.hasOwn(META_EXPECT, key) ? META_EXPECT[key] : undefined;
     // An after_add or after_remove changes the one "after" link, so its expect is that whole list.
     if (read === undefined) expect['after'] = record?.after === undefined ? null : [...record.after];
     else expect[key] = read(record);
@@ -248,8 +249,10 @@ function opsOf(raw: readonly Raw[], context: PrepareContext): Result<TimelineOp[
   let view = projectTimelineBatch(context.state, []);
   if (!view.ok) return view;
   for (const [index, entry] of raw.entries()) {
-    // Anything that is not meta or move is a shift, the op the schema's third variant declares.
-    const build = OP_BUILDERS[String(entry['op'])] ?? shiftOp;
+    // Anything that is not meta or move is a shift, the op the schema's third variant declares; own keys only, so a tag
+    // equal to an inherited name (say `constructor` or `toString`) is a shift too.
+    const tag = String(entry['op']);
+    const build = Object.hasOwn(OP_BUILDERS, tag) ? (OP_BUILDERS[tag] ?? shiftOp) : shiftOp;
     const made = build(entry, index, context, view.value);
     if (!made.ok) return made;
     built.push(made.value);

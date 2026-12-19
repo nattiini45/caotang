@@ -63,9 +63,11 @@ export const sceneDraftPort: ToolPort = (params, context: PortContext) => {
 
   const title = node.value.title;
   const words = wordsOf(proposal.text);
+  // Own keys only: a mode that is not a row (even `constructor` or `toString`) reads as a plain draft.
+  const verb = Object.hasOwn(DRAFT_VERBS, mode) ? DRAFT_VERBS[mode] : undefined;
   return ok({
     data: { doc: { id: docId, title }, mode, words, range, revision: getRevision(state, docId) },
-    summary: `${DRAFT_VERBS[mode] ?? 'drafted'} "${title}" (${words} words)`,
+    summary: `${verb ?? 'drafted'} "${title}" (${words} words)`,
     ...writtenBy(result.value),
   });
 };
