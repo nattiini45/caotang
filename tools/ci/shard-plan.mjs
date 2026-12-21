@@ -1,7 +1,7 @@
 /**
  * The duration-balanced shard planner the browser legs share.
  *
- * Chromium's two shards, Firefox's four and WebKit's three are the same problem: a set of spec files with measured seconds each,
+ * Chromium's three shards and Firefox's and WebKit's four each are the same problem: a set of spec files with measured seconds each,
  * split so the legs finish together. The measurement lives in a `*-durations.json` beside this file, refreshed from a completed zero-retry
  * run (CONTRIBUTING.md), and a spec with no measurement takes the median of its kind — the browser specs' median, or the pure
  * model specs' own much smaller median.

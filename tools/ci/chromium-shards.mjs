@@ -5,7 +5,7 @@
  * still spends roughly 37 minutes of wall time in each leg on a slow runner — inside the 45-minute job limit only by luck, and
  * over it on the runs where the runner is slowest (#1100, #1093). Three legs leave every one of them near 25.
  *
- * The planner, the inventory and the filters live in `shard-plan.mjs`, which Firefox's four shards and WebKit's three use too. The
+ * The planner, the inventory and the filters live in `shard-plan.mjs`, which Firefox's and WebKit's four shards use too. The
  * measurement is `chromium-durations.json`; CONTRIBUTING.md says how to refresh it, and a spec it does not name takes the median of
  * its kind.
  *
