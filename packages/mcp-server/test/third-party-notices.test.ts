@@ -3,7 +3,7 @@
  * it. A committed copy that no longer matches the production tree names the wrong packages, so this guard regenerates the
  * document and compares. When it fails, run `node tools/third-party-notices.mjs --write` and commit the result.
  */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -98,6 +98,37 @@ describe('THIRD-PARTY-NOTICES.md', () => {
         },
       ];
       expect(externalPackages(tree).map((entry) => entry.name)).toEqual(['present']);
+    } finally {
+      rmSync(path, { recursive: true, force: true });
+    }
+  });
+
+  // pnpm installs only the host's build of a package published once per platform, and lists the others as absent. The committed
+  // copy is compared on Linux and on Windows, so every host has to name the same one.
+  it.each(['linux-x64-gnu', 'linux-arm64-musl', 'win32-x64-msvc', 'darwin-arm64'])('names a platform package by its Linux x64 build on a %s host', (host) => {
+    const path = mkdtempSync(join(tmpdir(), 'notices-platform-'));
+    try {
+      const builds = ['darwin-arm64', 'linux-arm64-musl', 'linux-x64-gnu', 'linux-x64-musl', 'win32-x64-msvc'].map((platform) => `canvas-${platform}`);
+      const installed = join(path, host);
+      mkdirSync(installed);
+      writeFileSync(join(path, 'package.json'), JSON.stringify({ name: 'canvas', version: '1.0.0', optionalDependencies: Object.fromEntries(builds.map((name) => [name, '1.0.0'])) }));
+      writeFileSync(join(installed, 'package.json'), JSON.stringify({ name: `canvas-${host}`, version: '1.0.0', license: 'MIT' }));
+      const children = Object.fromEntries(builds.map((name) => [name, { version: '1.0.0', path: name === `canvas-${host}` ? installed : join(path, 'absent', name) }]));
+      const listed = externalPackages([{ dependencies: { canvas: { version: '1.0.0', path, dependencies: children } } }]);
+      expect(listed.map((entry) => entry.name)).toEqual(['canvas', 'canvas-linux-x64-gnu']);
+      expect(listed[1]?.path).toBe(installed);
+    } finally {
+      rmSync(path, { recursive: true, force: true });
+    }
+  });
+
+  it('keeps the name of a platform package that has no Linux x64 build beside it', () => {
+    const path = mkdtempSync(join(tmpdir(), 'notices-platform-only-'));
+    try {
+      writeFileSync(join(path, 'package.json'), JSON.stringify({ name: 'watch', version: '1.0.0', optionalDependencies: { 'watch-darwin-arm64': '1.0.0', 'other-linux-x64': '1.0.0' } }));
+      const children = { 'watch-darwin-arm64': { version: '1.0.0', path }, 'other-linux-x64': { version: '1.0.0', path: join(path, 'absent') } };
+      const listed = externalPackages([{ dependencies: { watch: { version: '1.0.0', path, dependencies: children } } }]);
+      expect(listed.map((entry) => entry.name)).toEqual(['watch', 'watch-darwin-arm64']);
     } finally {
       rmSync(path, { recursive: true, force: true });
     }
