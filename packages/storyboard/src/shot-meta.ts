@@ -189,16 +189,17 @@ export function readShotMeta(raw: unknown): ShotMetaRead {
   }
 
   const into: ReadInto = { meta: {}, unknownValues: {}, notices: [] };
-  const unknownFields = Object.create(null) as Record<string, unknown>;
+  const unknown: [string, unknown][] = [];
   for (const [key, value] of Object.entries(raw)) {
     const read = FIELD_READERS.get(key);
     if (read !== undefined) {
       read(value, into);
     } else {
-      unknownFields[key] = value;
+      unknown.push([key, value]);
       into.notices.push(`unknown field "${key}" is kept in memory and dropped on the next save`);
     }
   }
+  const unknownFields = Object.setPrototypeOf(Object.fromEntries(unknown), null) as Record<string, unknown>;
 
   return { meta: into.meta as ShotMeta, unknownValues: into.unknownValues, unknownFields, notices: into.notices };
 }
