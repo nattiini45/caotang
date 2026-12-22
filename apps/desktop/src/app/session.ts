@@ -185,7 +185,7 @@ export class ProjectSession extends SessionCore {
    * Imports staged source PDFs through the command bus. One file is one `source.import`; several are the batch's all-or-nothing
    * undo group. A refusal is kept for the status line, as every dispatch's is, and a failed write leaves its token retryable.
    */
-  importStagedSources(items: readonly { readonly stagingId: string; readonly fileName: string; readonly via?: 'file' | 'drop' | 'import' }[]): Promise<Result<ExecutionOutcome, CommandError>> {
+  async importStagedSources(items: readonly { readonly stagingId: string; readonly fileName: string; readonly via?: 'file' | 'drop' | 'import' }[]): Promise<Result<ExecutionOutcome, CommandError>> {
     const first = items[0];
     if (first === undefined) throw new Error('at least one staged source is required');
     const item = ({ stagingId, fileName, via }: (typeof items)[number]) => ({ stagingId, fileName, ...(via === undefined ? {} : { via }) });
