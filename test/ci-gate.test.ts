@@ -23,7 +23,7 @@ type Shard = { files: string[]; filters: string[]; estimatedBrowserSeconds: numb
 const SHARD_PLANS = [
   { browser: 'chromium', shardCount: 3 },
   { browser: 'firefox', shardCount: 4 },
-  { browser: 'webkit', shardCount: 3 },
+  { browser: 'webkit', shardCount: 4 },
 ] as const;
 
 /** One browser's measured shard plan, printed by its `--plan` shard tool. */
@@ -179,9 +179,10 @@ describe('the required pull-request CI gate', () => {
   it('splits both browsers into measured shards without dropping coverage or hiding interrupted progress', () => {
     const e2e = jobBlock(browsers, 'e2e');
     expect(e2e).toContain('browser: [firefox, webkit]');
-    // Three numbered legs for both browsers, and a fourth for Firefox, whose suite is the longer of the two.
-    expect(e2e).toContain('shard: [1, 2, 3, modern]');
-    expect(e2e).toContain('include:\n          - browser: firefox\n            shard: 4');
+    // Four numbered legs for both browsers, every one labelled out of four.
+    expect(e2e).toContain('shard: [1, 2, 3, 4, modern]');
+    expect(e2e).toContain("format('{0}/4', matrix.shard)");
+    expect(e2e).not.toContain('include:');
     expect(e2e).not.toContain('exclude:');
     // Both browsers' numbered legs take the measured plan, which passes the same project and the same reporters from inside the tool.
     expect(e2e).toContain('run: node tools/ci/firefox-shards.mjs "$SHARD"');

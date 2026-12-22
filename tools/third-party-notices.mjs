@@ -18,6 +18,9 @@
  * package's own license file is reproduced. A package with no license file whose README carries the license gets that
  * section verbatim (README_LICENSE_OVERRIDES); any other package with no license file says so and names its declared license.
  *
+ * Platform packages. A package published once per platform (`@napi-rs/canvas-linux-x64-gnu`, `-win32-x64-msvc`, …) is installed
+ * only for the host, so it is named by its Linux x64 build on every host: the committed copy has to be the same everywhere.
+ *
  * Windows. pnpm's `.cmd` shim cannot be spawned directly from node on Windows, so the call goes through `cmd /c`.
  */
 
@@ -237,6 +240,16 @@ export const README_LICENSE_OVERRIDES = Object.freeze({
 
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 
+/** The platform suffix of a package published once per platform, and the builds the notices name it by, in order. */
+const PLATFORM_SUFFIX = /(?<=[-/])(?:android|darwin|freebsd|linux|netbsd|openbsd|win32)-[a-z0-9]+(?:-[a-z0-9]+)?$/;
+const REFERENCE_PLATFORMS = ['linux-x64-gnu', 'linux-x64'];
+
+/** The name a platform package is listed under: its reference build where the parent declares one beside it, else its own. */
+function referenceName(name, declared) {
+  if (!PLATFORM_SUFFIX.test(name)) return name;
+  return REFERENCE_PLATFORMS.map((platform) => name.replace(PLATFORM_SUFFIX, platform)).find((candidate) => declared.has(candidate)) ?? name;
+}
+
 /**
  * The production tree of the given workspace packages, as `pnpm list --json` prints it. `root` is the repository root,
  * where pnpm must run so that `--filter` resolves.
@@ -261,7 +274,8 @@ ${result.stdout ?? ''}${result.stderr ?? ''}`.trimEnd());
 /**
  * Every external package in the tree, once per name and version, sorted by name then version. Workspace links (`link:`)
  * are Caotang's own packages and are skipped, except a vendored one (VENDORED_WORKSPACE_PACKAGES), which is listed at the
- * version its package.json declares. The `path` of each is the package's directory, where its license file lives.
+ * version its package.json declares. The `path` of each is the package's directory, where its license file lives. An installed
+ * platform build stands in for its reference build (`referenceName`) when that one is not installed, so its `path` is used.
  */
 export function externalPackages(tree) {
   const found = new Map();
@@ -281,8 +295,13 @@ export function externalPackages(tree) {
       const isOptional = directOptional || optional.has(name);
       const shipped = typeof dependency.path === 'string' && (!isOptional || existsSync(dependency.path));
       if (typeof version === 'string' && !version.startsWith('link:') && shipped) {
-        const key = `${name}@${version}`;
-        if (!found.has(key)) found.set(key, { name, version, path: dependency.path });
+        const listed = isOptional ? referenceName(name, optional) : name;
+        // An installed reference build describes itself, so the other builds add nothing.
+        if (listed === name || !existsSync(dependencies[listed]?.path ?? '')) {
+          const listedVersion = listed === name ? version : (dependencies[listed]?.version ?? version);
+          const key = `${listed}@${listedVersion}`;
+          if (!found.has(key)) found.set(key, { name: listed, version: listedVersion, path: dependency.path });
+        }
       }
       visit(dependency.dependencies, dependency.path);
       visit(dependency.optionalDependencies, dependency.path, true);
