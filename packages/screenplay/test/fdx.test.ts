@@ -165,6 +165,24 @@ describe('importFdx — FDX to scenes (screenplay.md §5.2)', () => {
     const script = importFdx(xml);
     expect(script.notices).toContain('Paragraph type "Lyric" imported as action.');
   });
+
+  it('reports a paragraph type named like an inherited property as an action, and keeps its text', () => {
+    const xml = [
+      '<FinalDraft DocumentType="Script">',
+      '  <Content>',
+      '    <Paragraph Type="Scene Heading"><Text>INT. A - DAY</Text></Paragraph>',
+      '    <Paragraph Type="constructor"><Text>The door opens.</Text></Paragraph>',
+      '    <Paragraph Type="toString"><Text>Nobody is there.</Text></Paragraph>',
+      '  </Content>',
+      '</FinalDraft>',
+    ].join('\n');
+    const script = importFdx(xml);
+    expect(script.notices).toContain('Paragraph type "constructor" imported as action.');
+    expect(script.notices).toContain('Paragraph type "toString" imported as action.');
+    const body = script.nodes.map((node) => (node.kind === 'scene' ? node.body : '')).join('\n');
+    expect(body).toContain('The door opens.');
+    expect(body).toContain('Nobody is there.');
+  });
 });
 
 describe('renderFdx — emit to the D11 set', () => {

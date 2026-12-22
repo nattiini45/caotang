@@ -282,7 +282,9 @@ function fdxElements(paragraphs: readonly FdxParagraph[], notices: string[], cou
       push({ type: 'scene_heading', text: numbered ? `${text} #${p.number}#` : text, forced: false });
       if (p.summary !== null) push({ type: 'synopsis', text: p.summary });
     } else {
-      const rule = FDX_READ_RULES[p.type];
+      // A type named like an `Object.prototype` member (`constructor`, `toString`) is not a row of the table, so it is
+      // read as the unknown type it is and imported as action, as any other unknown type is.
+      const rule = Object.hasOwn(FDX_READ_RULES, p.type) ? FDX_READ_RULES[p.type] : undefined;
       if (rule === undefined) {
         notices.push(`Paragraph type "${p.type}" imported as action.`);
         push({ type: 'action', text });
