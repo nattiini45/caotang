@@ -1,6 +1,5 @@
 // The ambient `diff-match-patch` types travel with the module that imports it (see load-dmp.ts).
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
-// eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./ambient.d.ts" />
 
 /**
