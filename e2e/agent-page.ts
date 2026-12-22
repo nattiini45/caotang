@@ -60,10 +60,11 @@ export function agent(page: Page): AgentPage {
 }
 
 /**
- * Sends `intent` from the agent panel, to the active provider. `open` opens Classic's drawer first, for a new project that starts with
- * it shut.
+ * Sends `intent` from the agent panel, to the active provider. The drawer is opened first when it is shut — a new project starts with
+ * it shut, and closing the Skills dialog leaves it as it was — or when the caller asks for it with `open`.
  */
 export async function sendIntent(page: Page, intent: string, opts: { open?: boolean } = {}): Promise<void> {
-  if (opts.open === true) await agent(page).open();
-  await agent(page).send(intent);
+  const panel = agent(page);
+  if (opts.open === true || !(await panel.intent.isVisible())) await panel.open();
+  await panel.send(intent);
 }
