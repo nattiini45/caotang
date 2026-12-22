@@ -106,6 +106,8 @@ test('closing the panel returns focus to the project name that opened it', async
 
 test('the cover picker is not a Tab stop: Tab from Choose cover goes to the next control, never the hidden file input', async ({ page }) => {
   const panel = await projectPanel(page, 'Tab Book');
+  // The hall card shows a status line until its halls are read, and only then the select the next Tab stop is judged against.
+  await expect(panel.locator('.hall-details select')).toBeVisible();
   await panel.getByRole('button', { name: /Choose cover/ }).focus();
   await page.keyboard.press('Tab');
   // The hall card sits between the cover row and Done (halls.md §5.2), so the next stop is its select; what matters is that the hidden file
