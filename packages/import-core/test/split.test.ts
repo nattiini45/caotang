@@ -122,6 +122,21 @@ describe('bodies', () => {
     expect(r.notices.some((x) => x.code === 'unreferenced-notes')).toBe(false);
   });
 
+  it('finds a misplaced reference behind a long run of unclosed ones in linear time', () => {
+    const hostile = `[^] [^ x] ${'[^!'.repeat(100_000)} [^[^7] [^8]`;
+    const doc: ImportDocument = {
+      blocks: [h(1, 'One'), p(hostile), h(1, 'Two'), p('B.')],
+      footnotes: [
+        { blockIndex: 3, label: '[^7', md: 'Nested.' },
+        { blockIndex: 3, label: '8', md: 'Plain.' },
+      ],
+    };
+    const started = performance.now();
+    const r = splitImport(doc);
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(scene(r, 0, 0).body.endsWith('[^[^7]: Nested.\n[^8]: Plain.')).toBe(true);
+  });
+
   it('footnotes with no reference and comments on no block are kept under "Unreferenced notes" on the last scene, counted apart', () => {
     const doc: ImportDocument = {
       blocks: [h(1, 'One'), p('A[^1].'), h(1, 'Two'), p('B.'), br(), p('C.')],

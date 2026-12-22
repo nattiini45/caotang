@@ -334,7 +334,7 @@ function placeNotes(
   let refIndex: Map<string, number> | undefined;
   const referenceIndex = (): Map<string, number> => {
     const map = new Map<string, number>();
-    for (let i = 0; i < n; i++) for (const m of md(i).matchAll(/\[\^([^\]\s]+)\]/gu)) if (!map.has(m[1] as string)) map.set(m[1] as string, i);
+    for (let i = 0; i < n; i++) for (const [, label, close] of md(i).matchAll(/\[\^([^\]\s]*)(\]?)/gu)) if (label && close && !map.has(label)) map.set(label, i);
     return map;
   };
   for (const fn of doc.footnotes ?? []) {
