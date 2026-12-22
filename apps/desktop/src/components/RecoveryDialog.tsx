@@ -36,6 +36,7 @@ export function RecoveryDialog({ recovery, busy, refusal, files, onConfirm, onCa
   // Mounted only while there is an offer to answer, so it opens with the offer and closes when it is taken away.
   return (
     <DialogShell
+      className="confirm recovery-confirm"
       priority="confirm"
       title={copy.title}
       titleId={titleId}

@@ -501,6 +501,23 @@ test('the Recovery and Encoding dialogs a bundle import asks are glass, keep the
   await expect(encoding).toBeHidden();
 });
 
+for (const [device, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1440, height: 900 }]] as const) {
+  test(`the Recovery dialog wraps a long file name with no spaces on a ${device}, with no sideways scroll`, { tag: '@modern' }, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await start(page);
+    const { zipSync } = await ZIP_ENGINE.load();
+    const name = 'harbourbookmanuscript'.repeat(4);
+    await page.getByTestId('bundle-input').setInputFiles({
+      name: `${name}.caotang`,
+      mimeType: 'application/zip',
+      buffer: Buffer.from(zipSync({ 'caotang.json': new TextEncoder().encode('{"formatVersion": 1, "project": '), 'docs/one.md': new TextEncoder().encode('Words.\n') })),
+    });
+    const recovery = page.getByRole('dialog', { name: 'Rebuild this project from its documents?' });
+    await expect(recovery).toContainText(name);
+    expect(await recovery.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  });
+}
+
 test('a Choice dialog is glass, keeps the focus inside, and every control in it is 44 px', { tag: '@modern' }, async ({ page }) => {
   await start(page);
   await projectWithScene(page, 'Harbour Book');
