@@ -85,7 +85,11 @@ const BY_MODE: { readonly [M in FocusInput['mode']]: (input: FocusInput, cap: nu
 };
 
 export function focusText(input: FocusInput): FocusPlan {
-  return BY_MODE[input.mode](input, charsFor(input.budgetTokens));
+  // The mode is a typed union, so its row is always there. A name that is not a row (`constructor`, `toString`) is an
+  // inherited member of the table's prototype, not a row, and reads as no row at all: the caller then gets what the switch
+  // this table replaced gave it, nothing.
+  const plan = Object.hasOwn(BY_MODE, input.mode) ? BY_MODE[input.mode] : undefined;
+  return plan?.(input, charsFor(input.budgetTokens)) as FocusPlan;
 }
 
 function sentReport(node: TreeNode, mode: FocusReport['mode'], sent: string, documentChars: number): FocusReport {
