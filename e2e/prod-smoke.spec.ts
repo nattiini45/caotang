@@ -425,11 +425,15 @@ test('the agent harness and the exporter are fetched when first used, not with t
   await createProject(page, 'Lazy Heavy');
   await newScene(page, 'The Landing', { text: 'The boat came in with the tide.' });
   // The editor, the binder and the rails are up and a scene is saved; the tool registry, the provider gateway's agent loop and the exporter are not.
+  // The exporter's modules ride in the chunk the build names for them: `exporter` when the package's modules are shared with the renderers
+  // that load on their own, `lazy-exporter` (the module `SessionExports` imports) when they are not. No chunk named for the exporter is
+  // fetched before the first compile, whichever name it has, and the compile fetches one.
+  const exporterChunks = (): string[] => chunks().filter((name) => name.includes('exporter'));
   expect(chunks()).not.toContain('lazy-harness');
-  expect(chunks()).not.toContain('exporter');
+  expect(exporterChunks()).toEqual([]);
 
   expect(await compiledName(page, /^Word \(\.docx\)/)).toMatch(/\.docx$/);
-  expect(chunks()).toContain('exporter');
+  expect(exporterChunks().length, 'a chunk named for the exporter').toBeGreaterThan(0);
   expect(chunks()).not.toContain('lazy-harness');
 
   await page.getByRole('button', { name: 'Agent', exact: true }).click();
