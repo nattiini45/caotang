@@ -416,7 +416,7 @@ When the composer shows request context, the conversation body reserves up to 14
 
 The Intent box accepts keys as the window opens. If `/` or `@` opens its list during the morph, the list follows the box until the window settles.
 
-Built (M8, #309): the window is `AgentPanel placement="window"`, mounted while closed (`hidden`), so a running turn, its Intent draft and the panel's state survive a close; the open state is the workspace's `agentOpen`, which Classic's drawer shares. Ctrl/Cmd+J (`agent-toggle`) is resolved only with `KeyContext.shell: 'modern'`. A draft's ghost bar and the review bar stay on the page (reached by the walk from the demo agent, #313).
+Built (M8, #309): the window is `AgentPanel placement="window"`, mounted while closed (`hidden`), so a running turn, its Intent draft and the panel's state survive a close, and the conversation keeps its place: at its newest end, or where the writer scrolled up to; the open state is the workspace's `agentOpen`, which Classic's drawer shares. Ctrl/Cmd+J (`agent-toggle`) is resolved only with `KeyContext.shell: 'modern'`. A draft's ghost bar and the review bar stay on the page (reached by the walk from the demo agent, #313).
 
 ### 8.11 Keyboard map
 

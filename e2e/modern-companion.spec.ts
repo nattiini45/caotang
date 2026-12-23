@@ -268,6 +268,58 @@ test('Escape stops a running turn while the Intent box is empty; with words in i
   await expect(pane.locator('.agent-turn').last()).toContainText('Answered: Second held question');
 });
 
+/** How far the conversation is scrolled, and how far it can be. */
+const conversation = (page: Page): Promise<{ top: number; end: number }> =>
+  companionElement(page).locator('.agent-body').evaluate((body) => ({ top: Math.round(body.scrollTop), end: body.scrollHeight - body.clientHeight }));
+
+/** An answer long enough that the conversation has to scroll. */
+const long: FakeReply = (request) => {
+  const text = [`Answered: ${requestOf(request.user)}`, ...Array.from({ length: 30 }, (_, line) => `Line ${line + 1}.`)].join('\n\n');
+  return request.tools !== undefined ? { text } : JSON.stringify({ reply: text });
+};
+
+test('the conversation keeps its place while the window is closed: at its newest end, or where the writer scrolled up to', { tag: '@modern' }, async ({ page }) => {
+  await modern(page);
+  await fakeEndpoint(page, long);
+  const release = await hold(page, 'Request: Held question');
+  await useFakeEndpoint(page);
+  await createProject(page, 'Scroll Book');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press('ControlOrMeta+j');
+  const pane = companion(page);
+  const panel = companionElement(page).getByTestId('agent-panel');
+  await intentBox(page).fill('First question');
+  await intentBox(page).press('Enter');
+  await expect(panel).toContainText('Answered: First question');
+  await expect(panel).toHaveAttribute('data-state', 'idle');
+
+  // The answer arrives while the window is closed: opening it again shows the newest end.
+  await intentBox(page).fill('Held question');
+  await intentBox(page).press('Enter');
+  await expect(pane.getByTestId('agent-stop')).toBeVisible();
+  await page.getByTestId('agent-close').click();
+  await expect(pane).toBeHidden();
+  release();
+  await expect(panel).toContainText('Answered: Held question');
+  await expect(panel).toHaveAttribute('data-state', 'idle');
+  await page.keyboard.press('ControlOrMeta+j');
+  await expect(pane).toBeVisible();
+  await expect.poll(async () => { const at = await conversation(page); return at.end > 0 && at.end - at.top <= 1; }).toBe(true);
+
+  // Scrolled up to read, then closed and opened: the same place.
+  const reading = Math.round((await conversation(page)).end / 2);
+  expect(reading).toBeGreaterThan(24);
+  await pane.locator('.agent-body').evaluate((body, top) => new Promise<void>((resolve) => {
+    body.addEventListener('scroll', () => resolve(), { once: true });
+    body.scrollTop = top;
+  }), reading);
+  await page.getByTestId('agent-close').click();
+  await expect(pane).toBeHidden();
+  await page.keyboard.press('ControlOrMeta+j');
+  await expect(pane).toBeVisible();
+  await expect.poll(async () => (await conversation(page)).top).toBe(reading);
+});
+
 test('Classic keeps its drawer: Ctrl+J does nothing there, and the drawer still folds with its toggle', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('caotang.interface', 'classic'));
   await createProject(page, 'Classic Book');
