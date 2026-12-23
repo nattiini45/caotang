@@ -1,0 +1,16 @@
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"","role":"assistant"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"Mira Oland kommt an der Nacht an Land, in der die Laterne erlischt; im","role":"assistant"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":" Hafen riecht es nach Teer und Tau, der alte Fenn, der das Licht","role":"assistant"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":" hütet, weicht ihrem Blick aus, und der Hafenmeister preist unabläss","role":"assistant"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"ig ihre grauen Augen. Die Szene zeichnet eine geheimnisvolle, anges","role":"assistant"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"finish_reason":"stop","index":0,"delta":{"content":"pannte Ankunft und deutet bereits an, dass Fenn etwas belastet.","role":"assistant"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":{"total_tokens":10535,"total_characters":0,"prompt_tokens":10435,"completion_tokens":100,"completion_tokens_details":{"reasoning_tokens":0},"prompt_tokens_details":{"cached_tokens":10240}},"base_resp":{"status_code":0,"status_msg":""}}
+
+data: [DONE]
+

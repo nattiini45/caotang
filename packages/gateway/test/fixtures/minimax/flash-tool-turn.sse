@@ -1,0 +1,46 @@
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"","role":"assistant","reasoning_content":"Two changes: synopsis (write-confirm via synopsis.fill) and note (write-auto via notes.append). Plan"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"","role":"assistant","reasoning_content":" both, then execute.\n\nSynopsis fill: source text, max_words maybe 50 (one sentence).\n\n"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"","role":"assistant","reasoning_content":"Do we need confirmation for synopsis.fill — it proposes plan card then requires confirmation. We call it.\n\n"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"","role":"assistant","reasoning_content":"Notes.append is write-auto, applies automatically within an approved turn — but the turn must be approved? \""}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"","role":"assistant","reasoning_content":"Applies automatically within an approved turn.\" I'll just call it; the tool handles it.\n\nLet me do both in one"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"","role":"assistant","reasoning_content":" reply: synopsis.fill and notes.append. Actually the note should mention the count was wrong. Let's append"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"","role":"assistant","reasoning_content":" a note: \"The count on the tally board was wrong — the number of lamps Fenn counted is not accurate"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"","role":"assistant","reasoning_content":".\"\n\nDo both calls now."}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"Plan: (1) fill a one-sentence synopsis for \"The T","role":"assistant"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"ally\"; (2) append an inspector note recording that the count on the tally board was wrong. Making both","role":"assistant"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"content":"changes now.","role":"assistant"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"id":"call_function_fixture_1","type":"function","function":{"name":"synopsis__fill","arguments":""},"index":0}]}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"function":{"arguments":""},"index":0}]}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"function":{"arguments":"{\"docs\":[\"The Tally\"],\"source\":\"text\",\"max_words\":"},"index":0}]}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"function":{"arguments":"50}"},"index":0}]}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"id":"call_function_fixture_2","type":"function","function":{"name":"notes__append","arguments":""},"index":1}]}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"function":{"arguments":""},"index":1}]}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"function":{"arguments":"{\"doc\":\"The Tally\",\"text\":\"Continuity note: the count on the tally board was"},"index":1}]}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"function":{"arguments":" wrong — the number of lamps Fenn kept tally of is inaccurate, so the chapter's central count"},"index":1}]}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"function":{"arguments":" should not be trusted.\"}"},"index":1}]}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"finish_reason":"tool_calls","index":0,"delta":{"content":"","role":"assistant"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":null}
+
+data: {"id":"00000000000000000000000000000000","choices":[{"finish_reason":"tool_calls","index":0,"delta":{"content":"","role":"assistant"}}],"created":1798000000,"model":"MiniMax-M3.1-Flash","object":"chat.completion.chunk","usage":{"total_tokens":10940,"total_characters":0,"prompt_tokens":10617,"completion_tokens":323,"completion_tokens_details":{"reasoning_tokens":156},"prompt_tokens_details":{"cached_tokens":9472}}}
+
+data: [DONE]
+
