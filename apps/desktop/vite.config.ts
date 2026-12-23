@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -96,7 +96,9 @@ function workspaceModules(): { id: string; file: string }[] {
     name: string; dependencies?: Record<string, string>; exports?: Record<string, string>;
   };
   const used = read('./package.json').dependencies ?? {};
-  return readdirSync(new URL('../../packages/', import.meta.url)).flatMap((dir) => {
+  // A branch switch can leave a package's directory behind with only its node_modules in it.
+  const dirs = readdirSync(new URL('../../packages/', import.meta.url)).filter((dir) => existsSync(new URL(`../../packages/${dir}/package.json`, import.meta.url)));
+  return dirs.flatMap((dir) => {
     const { name, exports = {} } = read(`../../packages/${dir}/package.json`);
     if (used[name] === undefined) return [];
     return Object.entries(exports)
