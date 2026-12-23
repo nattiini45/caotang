@@ -473,11 +473,6 @@
   white-space: normal;
 }
 
-/* The recovery offer is drawn at #root, outside .home, and wraps as Home does: a file name may have no spaces. */
-:root[data-shell='modern'] dialog.recovery-confirm {
-  overflow-wrap: anywhere;
-}
-
 :root[data-shell='modern'] .home > :is(.home-head, .home-section, .storage-banner, .status-line) {
   margin-block: 20px 0;
   padding-block: 22px;

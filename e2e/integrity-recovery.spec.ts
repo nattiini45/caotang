@@ -26,6 +26,23 @@ async function damagedBundle(testInfo: TestInfo, bytes: Uint8Array, backup: bool
   return path;
 }
 
+for (const [device, viewport] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1440, height: 900 }]] as const) {
+  test(`the Recovery dialog wraps a long file name with no spaces on a ${device}, with no sideways scroll`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    const { zipSync } = await ZIP_ENGINE.load();
+    const name = 'harbourbookmanuscript'.repeat(4);
+    await page.getByTestId('bundle-input').setInputFiles({
+      name: `${name}.caotang`,
+      mimeType: 'application/zip',
+      buffer: Buffer.from(zipSync({ 'caotang.json': new TextEncoder().encode('{"formatVersion": 1, "project": '), 'docs/one.md': new TextEncoder().encode('Words.\n') })),
+    });
+    const recovery = page.getByRole('dialog', { name: 'Rebuild this project from its documents?' });
+    await expect(recovery).toContainText(name);
+    expect(await recovery.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  });
+}
+
 test('a bundle whose manifest will not load offers its backup copy, and opens it once the writer says so', async ({ page }, testInfo) => {
   await projectWithScene(page, 'Ladder Book', 'Opening', 'Words to keep.');
   const bundle = await exportedBundle(page);
