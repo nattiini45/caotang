@@ -17,6 +17,8 @@ import type { PresetDef } from './types.js';
 
 /** Anthropic omits `temperature`, `top_p` and `top_k` on Claude 4.7 and later (400 on non-default values). */
 const CLAUDE_DENY = ['temperature', 'top_p', 'top_k'] as const;
+/** MiniMax fixes temperature at 1 and top_p at 0.95 on its own models, so neither is sent. */
+const MINIMAX_DENY = ['temperature', 'top_p'] as const;
 /** Moonshot: do not send sampling knobs at all. */
 const MOONSHOT_DENY = ['temperature', 'top_p', 'n', 'presence_penalty', 'frequency_penalty'] as const;
 /**
@@ -74,6 +76,22 @@ const DEEPSEEK_LIMITS = { contextWindow: 1_048_576, maxOutputTokens: 393_216 } a
  * (01:00-04:00 and 06:00-10:00 UTC, Mon-Fri); every other hour is off-peak at half. Peak is the conservative price.
  */
 const DEEPSEEK_FLASH = { caps: { ...DEEPSEEK_CAPS, vision: true, cacheReadMultiplier: 0.02 }, ...DEEPSEEK_LIMITS, pricePer1k: { prompt: 0.0003, completion: 0.0012 } } as const;
+
+/**
+ * MiniMax M4, M4-Highspeed and M3.1-Flash on Chat Completions (platform.minimax.io docs, read 2026-12-23): thinking is always
+ * on (`thinking: {type: 'disabled'}` is a 400), `reasoning_effort` takes low..max with max the default, and thinking returns in
+ * `reasoning_content`, which a tool turn must send back. Caching is automatic, and a read is priced apart.
+ */
+const MINIMAX_THINKS = {
+  tools: true,
+  vision: true,
+  effortStyle: 'reasoning_effort',
+  effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
+  effortWire: { xhigh: 'xhigh', max: 'max' },
+  replayStyle: 'content-field',
+  cache: 'automatic',
+  denylist: MINIMAX_DENY,
+} as const satisfies Partial<ModelCaps>;
 
 /**
  * What every OpenAI row takes on the Responses route, checked against the live API on 2026-11-07 (provider-gateway §2, "Request
@@ -452,18 +470,22 @@ export const PRESETS: readonly PresetDef[] = [
     name: 'MiniMax',
     adapter: 'openai-chat',
     baseUrl: 'https://api.minimax.io/v1',
-    defaultModel: 'MiniMax-M3',
-    quirks: {},
-    // The chat route reads in a browser page (sweep, 2026-11-23).
+    defaultModel: 'MiniMax-M4',
+    // `max_tokens` is documented as legacy.
+    quirks: { maxTokensField: 'max_completion_tokens' },
+    // The chat route reads in a browser page (sweep, 2026-11-23). The Messages route's preflight does not allow the
+    // headers the Messages adapter sends, so this preset stays on Chat Completions.
     cors: 'ok',
     docsUrl: 'https://platform.minimax.io/docs',
     models: [
-      // M3 takes thinking adaptive|disabled on the Chat route (reasoning_effort is ignored). `reasoning_split` is
-      // not sent (no quirk for it), so thinking arrives as <think> tags in content.
-      { pattern: 'MiniMax-M3', caps: { tools: true, vision: true, effortStyle: 'thinking.type', effortLevels: ['off', 'high'], effortWire: { high: 'adaptive' }, replayStyle: 'think-tags' }, contextWindow: 1_000_000, pricePer1k: { prompt: 0.0003, completion: 0.0012 } },
-      // M3.1-Flash-Preview is subscription-gated (M Plan); Off returns 400; low..max with max the default.
-      // TODO: the docs now name `MiniMax-M3.1-Flash`; verify the preview id still answers.
-      { pattern: 'MiniMax-M3.1-Flash-Preview', caps: { tools: true, vision: true, effortStyle: 'reasoning_effort', effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], effortWire: OWN_NAMES, replayStyle: 'think-tags' }, contextWindow: 1_000_000 },
+      { pattern: 'MiniMax-M4', caps: { ...MINIMAX_THINKS, cacheReadMultiplier: 0.0625 }, contextWindow: 1_000_000, maxOutputTokens: 256_000, pricePer1k: { prompt: 0.0008, completion: 0.0031 } },
+      { pattern: 'MiniMax-M4-Highspeed', caps: { ...MINIMAX_THINKS, cacheReadMultiplier: 0.0625 }, contextWindow: 1_000_000, maxOutputTokens: 256_000, pricePer1k: { prompt: 0.0016, completion: 0.0062 } },
+      { pattern: 'MiniMax-M3.1-Flash', caps: { ...MINIMAX_THINKS, cacheReadMultiplier: 0.1 }, contextWindow: 1_000_000, maxOutputTokens: 512_000, pricePer1k: { prompt: 0.00015, completion: 0.0006 } },
+      // Legacy rows, for profiles that already name them. M3 takes thinking adaptive|disabled (reasoning_effort is ignored);
+      // `reasoning_split` is not sent, so its thinking arrives as <think> tags in content.
+      { pattern: 'MiniMax-M3', caps: { tools: true, vision: true, effortStyle: 'thinking.type', effortLevels: ['off', 'high'], effortWire: { high: 'adaptive' }, replayStyle: 'think-tags', cache: 'automatic', cacheReadMultiplier: 0.2, denylist: MINIMAX_DENY }, contextWindow: 1_000_000, maxOutputTokens: 512_000, pricePer1k: { prompt: 0.0003, completion: 0.0012 } },
+      // The id M3.1-Flash had before release: the same controls, and no listed price.
+      { pattern: 'MiniMax-M3.1-Flash-Preview', caps: MINIMAX_THINKS, contextWindow: 1_000_000, maxOutputTokens: 512_000 },
     ],
   },
   {
