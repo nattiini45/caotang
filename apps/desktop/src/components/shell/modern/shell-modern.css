@@ -295,6 +295,32 @@
   min-inline-size: 18ch;
 }
 
+/* Short of room (the Binder pinned beside the agent), the saved words wrap first and then the title gives way. */
+:root[data-shell='modern'] .modern-ornament > span.modern-ornament-state:not(:empty) {
+  flex-shrink: 100000;
+  min-inline-size: min(16ch, 26%);
+}
+
+:root[data-shell='modern'] .modern-ornament:has(> span.modern-ornament-state:not(:empty)) .modern-title {
+  flex-shrink: 1;
+  min-inline-size: 0;
+}
+
+:root[data-shell='modern'] .modern-ornament-state .save-state {
+  line-height: 1.25;
+  white-space: normal;
+}
+
+@media (max-width: 1599px) {
+  :root[data-shell='modern'] .modern-stage:has(> .modern-binder.is-pinned) .modern-ornament > span.modern-ornament-state {
+    padding-inline: var(--space-3);
+  }
+
+  :root[data-shell='modern'] .modern-stage:has(> .modern-binder.is-pinned) .modern-ornament-state .save-state {
+    padding-inline: 0;
+  }
+}
+
 :root[data-shell='modern'] .modern-ornament-state.is-failed {
   font: 500 var(--text-md)/var(--leading-ui) var(--ui);
   color: var(--danger);

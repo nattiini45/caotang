@@ -1,6 +1,6 @@
 import { expect, type Locator } from '@playwright/test';
 import { test } from './test.js';
-import { chooseInterfaceLanguage } from './support.js';
+import { chooseInterfaceLanguage, createProject } from './support.js';
 
 async function expectBarToFit(bar: Locator): Promise<void> {
   const measurements = await bar.evaluate((element) => {
@@ -26,6 +26,25 @@ async function expectBarToFit(bar: Locator): Promise<void> {
     previous = target.right;
   }
 }
+
+test('the saved words wrap instead of sliding under New with the Binder pinned beside the agent', { tag: '@modern' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await createProject(page, 'Sample manuscript');
+  await page.getByTestId('modern-binder-bar').getByRole('button', { name: 'Binder', exact: true }).click();
+  await page.locator('.modern-sidebar-pin').click();
+  await page.keyboard.press('Control+j');
+  await expect(page.locator('.modern-companion')).toBeVisible();
+  const words = page.getByTestId('save-state');
+  await expect(words).toHaveText('All changes saved in this browser');
+  const next = page.getByTestId('modern-top-ornament').locator('.modern-new');
+  await expect.poll(async () => {
+    const saved = await words.evaluate((element) => ({ right: element.getBoundingClientRect().right, cut: element.scrollWidth - element.clientWidth }));
+    return saved.cut <= 0 && saved.right <= (await next.boundingBox())!.x;
+  }).toBe(true);
+  expect(await page.locator('.modern-title-name').evaluate((name) => name.scrollWidth - name.clientWidth)).toBeLessThanOrEqual(0);
+});
 
 for (const language of ['de', 'ar-XB']) {
   test(`Modern views and tools keep their target sizes beside the open Binder in ${language}`, { tag: '@modern' }, async ({ page }) => {
