@@ -126,6 +126,8 @@ export async function makeUnder(page: Page, under: string, item: string): Promis
 export async function openProjectRow(page: Page, name?: string, opts: { openLabel?: string } = {}): Promise<void> {
   const row = name === undefined ? page.locator('.project-row') : page.locator('.project-row', { hasText: name });
   await expect(row).toBeVisible({ timeout: 20_000 });
+  // The hall chooser above the list gets its halls after the rows show and pushes them down, so a press before that can miss.
+  await expect(page.locator('.hall-chooser .hall-chip').nth(1)).toBeAttached({ timeout: 20_000 });
   await row.getByRole('button', { name: opts.openLabel ?? 'Open' }).click();
 }
 
