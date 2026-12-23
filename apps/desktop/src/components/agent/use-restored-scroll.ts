@@ -13,12 +13,14 @@ export function useRestoredScroll(
   useEffect(() => {
     const element = box?.current;
     if (element === null || element === undefined || typeof ResizeObserver === 'undefined') return;
-    let hidden = element.clientHeight === 0;
+    let drawn = element.clientHeight > 0;
+    let hidden = false;
     const observer = new ResizeObserver(() => {
       if (element.clientHeight === 0) {
-        hidden = true;
+        hidden = drawn;
         return;
       }
+      drawn = true;
       if (!hidden) return;
       hidden = false;
       element.scrollTop = stuckToEnd.current ? element.scrollHeight : top.current;
