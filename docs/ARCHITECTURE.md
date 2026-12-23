@@ -11,7 +11,7 @@ The forms differ; the spine does not. Each of them is long, structured, revised 
 
 Two promises:
 
-1. **Local-first & BYOK** — the manuscript never leaves the machine except through the writer's own configured provider (base URL + key + model, stored locally).
+1. **Local-first & BYOK** — the manuscript goes only to services the writer connects, such as their own configured provider (base URL + key + model, stored locally).
 2. **Agent as power tool** — "summarize chapter 2 and mark its scenes draft" is one instruction the agent executes through the same command surfaces the human uses, with plan preview, visibility and undo.
 
 ## 1. Principles

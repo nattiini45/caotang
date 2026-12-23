@@ -3,7 +3,7 @@
 Caotang for desktop is the studio in a window of its own. These packages are **unsigned** for now, so Windows and macOS
 show a warning the first time you open one; each package CI builds comes with a `SHA256SUMS` file so you can check you got
 what CI built. The packages are built from this repository's source in GitHub Actions (`.github/workflows/desktop-release.yml`), and
-nothing is sent anywhere except the AI provider and the MCP servers you configure yourself.
+your manuscript goes only to services you connect.
 
 | Platform | File | Install |
 | --- | --- | --- |
@@ -77,8 +77,8 @@ built and its checksum published, but a failure there does not hold up a release
 
 Your projects are folders you choose, and the folder holds the manuscript: uninstalling the program does not touch them. A
 project kept only inside the app, without a folder, lives in the app's own profile and is removed when you uninstall it, so
-**Copy to a folder** first if you want to keep one. The app sends your manuscript nowhere: model requests go to the provider
-you configured, with your key.
+**Copy to a folder** first if you want to keep one. Your manuscript goes only to services you connect: model requests go to the provider
+you configured, with your key, and account projects, if you connect an account server, are saved to that server.
 
 The app has no update check. To move to a newer version, install its package over this one; your projects, your project
 folders and your settings stay where they are.

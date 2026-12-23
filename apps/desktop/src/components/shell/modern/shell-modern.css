@@ -25,7 +25,8 @@
   --sidebar-w: 300px;
   position: fixed;
   inset: 0;
-  overflow: hidden;
+  /* Never scrolls: `hidden` still lets scrollIntoView and focus() move the whole screen. */
+  overflow: clip;
   background: var(--surface-app);
 }
 
@@ -100,9 +101,13 @@
 }
 
 /* ---- Glass, thick glass, scrim (§5.3). ---- */
+/* The rim below needs a positioned box. Only a default: a panel's own placement must win whichever sheet the build puts last. */
+:root[data-shell='modern'] :where(.mat-glass, .mat-thick) {
+  position: relative;
+}
+
 :root[data-shell='modern'] .mat-glass,
 :root[data-shell='modern'] .mat-thick {
-  position: relative;
   isolation: isolate;
   color: var(--on-glass);
   box-shadow:
@@ -289,6 +294,31 @@
 
 :root[data-shell='modern'] .modern-ornament:has(.modern-save-summary) .modern-title {
   min-inline-size: 18ch;
+}
+
+/* Short of room (the Binder pinned beside the agent), the saved words wrap first and then the title gives way. */
+:root[data-shell='modern'] .modern-ornament > span.modern-ornament-state:not(:empty) {
+  flex-shrink: 100000;
+  min-inline-size: min(16ch, 26%);
+}
+
+:root[data-shell='modern'] .modern-ornament:has(> span.modern-ornament-state:not(:empty)) .modern-title {
+  flex-shrink: 1;
+  min-inline-size: 0;
+}
+
+:root[data-shell='modern'] .modern-ornament-state .save-state {
+  white-space: normal;
+}
+
+@media (max-width: 1599px) {
+  :root[data-shell='modern'] .modern-stage:has(> .modern-binder.is-pinned):has(> .modern-companion.is-open) .modern-ornament > span.modern-ornament-state {
+    padding-inline: var(--space-3);
+  }
+
+  :root[data-shell='modern'] .modern-stage:has(> .modern-binder.is-pinned):has(> .modern-companion.is-open) .modern-ornament-state .save-state {
+    padding-inline: 0;
+  }
 }
 
 :root[data-shell='modern'] .modern-ornament-state.is-failed {

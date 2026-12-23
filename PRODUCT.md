@@ -16,7 +16,7 @@ Caotang is a local-first writing studio. The manuscript lives in a project folde
 
 ## Positioning
 
-Bring your own provider key (BYOK), or use the built-in demo without one. There is no Caotang backend server, account, subscription, credit meter or telemetry. Caotang is static files; a writer using a paid model pays that provider directly. Project documents and metadata remain plain text; pictures and covers remain local binary assets. Agent changes go through the command bus so they are gated, logged and undoable within the checkpoint limits. Sources: [README.md](README.md), [AGENTS.md](AGENTS.md), [the project format](docs/architecture/project-format.md).
+Bring your own provider key (BYOK), or use the built-in demo without one. No account is needed, the web app has no backend server, and there is no subscription, credit meter or telemetry. Caotang is static files; a writer using a paid model pays that provider directly. Project documents and metadata remain plain text; pictures and covers remain local binary assets. Agent changes go through the command bus so they are gated, logged and undoable within the checkpoint limits. Sources: [README.md](README.md), [AGENTS.md](AGENTS.md), [the project format](docs/architecture/project-format.md).
 
 ## Operating Context
 

@@ -76,3 +76,21 @@ test('a relation is edited on the entry that states it and shows on the entry it
   await page.getByRole('button', { name: /^Mara/ }).click();
   await expect(linked).not.toContainText('Linked from');
 });
+
+test('the graph counts one entry and one link in the singular', async ({ page }) => {
+  await createProject(page, 'Count Ledger');
+  const codex = page.getByRole('tab', { name: 'Codex' });
+  await codex.click();
+  for (const name of ['Fenn', 'Mara', 'Orla']) await addEntry(page, name);
+  await page.getByRole('button', { name: '← All entries' }).click();
+  await page.getByRole('button', { name: /^Fenn/ }).click();
+  const relations = page.getByRole('region', { name: 'Relations' });
+  await relations.getByRole('button', { name: 'Add relation' }).click();
+  await relations.getByLabel('Linked entry').selectOption({ label: 'Mara' });
+  await relations.getByRole('button', { name: 'Save relation' }).click();
+  await expect(relations.getByRole('button', { name: 'Edit relation to Mara' })).toBeVisible();
+  await page.getByRole('button', { name: '← All entries' }).click();
+  await page.getByRole('button', { name: 'Graph', pressed: false }).click();
+  await expect(page.getByText('3 entries with 1 link.', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 entry links to nothing.', { exact: true })).toBeVisible();
+});

@@ -33,7 +33,7 @@ Only the latest release is supported. Fixes go into the next release, not into o
 
 ## The security model
 
-There is no Caotang server. The app is static files plus, in the desktop app, one native process on your own computer. This section says what that process is allowed to do, what guards it, and what is not true yet. The full specs are [provider-gateway.md](docs/architecture/provider-gateway.md) §7, [extensibility.md](docs/architecture/extensibility.md) §4 and §9 for MCP, and [desktop.md](docs/architecture/desktop.md) for everything the desktop app adds.
+The web app is static files with no server behind it; the desktop app adds one native process on your own computer. This section says what that process is allowed to do, what guards it, and what is not true yet. The full specs are [provider-gateway.md](docs/architecture/provider-gateway.md) §7, [extensibility.md](docs/architecture/extensibility.md) §4 and §9 for MCP, and [desktop.md](docs/architecture/desktop.md) for everything the desktop app adds.
 
 ### In the browser
 
@@ -71,7 +71,7 @@ The desktop app is the same studio in an Electron window. It adds a main process
 
 **Deep links name a grant, never a path.** `caotang://project/<id>` is the whole grammar, and the id must be a folder this profile has already been granted — one you opened with the picker or one listed under **Recent project folders**. Another route, a query, a fragment, a user, a port, or an id this profile does not know is refused. A folder handed over by your file manager or a command line is accepted only when it is an absolute path to a readable directory that holds a `caotang.json`, and the app's own paths are never treated as a folder. [`links.mts`](apps/desktop-shell/src/links.mts) is the only place either rule is written.
 
-**Your work stays on your computer.** Projects are folders you choose, or the browser's storage; the app does not upload them anywhere. There is no account, no subscription, no telemetry and no analytics: the studio's only network dependency is the provider you configured, plus any MCP server you connected yourself. [README.md](README.md) states the same in one line — "There are no accounts, no subscriptions, no credit meters and no Caotang server" — and the desktop app has no update check: it never asks for, downloads or installs one.
+**Your manuscript goes only to services you connect.** Projects are folders you choose, or the browser's storage. The studio sends what a request needs to the provider you configured, and calls the MCP servers you connected yourself. No account is needed. The desktop app also has **File › Account projects…**, off until you enter the address of an account server: projects you open from that account are saved to that server, end-to-end encrypted, and connecting does not upload the projects on your computer ([desktop.md](docs/architecture/desktop.md), [hosted.md](docs/architecture/hosted.md)). There is no subscription, no telemetry and no analytics, and the desktop app has no update check: it never asks for, downloads or installs one.
 
 ### What this does not cover
 

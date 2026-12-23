@@ -639,6 +639,11 @@ msgstr "{added, plural, one {# finding} other {# findings}} kept."
 msgid "{added, plural, one {# finding} other {# findings}} kept. Start another review when you are ready."
 msgstr "{added, plural, one {# finding} other {# findings}} kept. Start another review when you are ready."
 
+#. alone is a number of codex entries that have no link in either direction.
+#: apps/desktop/src/components/CodexGraph.tsx
+msgid "{alone, plural, one {# entry links to nothing.} other {# entries link to nothing.}}"
+msgstr "{alone, plural, one {# entry links to nothing.} other {# entries link to nothing.}}"
+
 #. The picture board's storage actions. count, removed and remaining are numbers; name and title are a picture's caption or a file name; reason and detail are a sentence a command or a browser wrote.
 #: apps/desktop/src/media/picture-storage-model.ts
 msgid "{already, plural, one {# is already a working copy.} other {# are already working copies.}}"
@@ -1289,11 +1294,6 @@ msgstr "{count} as typed."
 msgid "{count} documents could not be drafted and are left out of the review."
 msgstr "{count} documents could not be drafted and are left out of the review."
 
-#. count is a number of codex entries that have no link in either direction.
-#: apps/desktop/src/components/CodexGraph.tsx
-msgid "{count} entries link to nothing."
-msgstr "{count} entries link to nothing."
-
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/commit.ts
 msgid "{count} in left-out text was not imported."
@@ -1541,10 +1541,10 @@ msgstr "{encoding} — the best reading"
 msgid "{entities, plural, one {# entity is offered as a codex entry with its own Research page} other {# entities are offered as codex entries with their own Research pages}}"
 msgstr "{entities, plural, one {# entity is offered as a codex entry with its own Research page} other {# entities are offered as codex entries with their own Research pages}}"
 
-#. entries counts codex entries and links the links between them; both are formatted numbers.
+#. entries counts codex entries and links the links between them.
 #: apps/desktop/src/components/CodexGraph.tsx
-msgid "{entries} entries with {links} links."
-msgstr "{entries} entries with {links} links."
+msgid "{entries, plural, one {# entry} other {# entries}} with {links, plural, one {# link} other {# links}}."
+msgstr "{entries, plural, one {# entry} other {# entries}} with {links, plural, one {# link} other {# links}}."
 
 #. Interpolated values: error
 #: apps/desktop/src/app/coherence-io.ts

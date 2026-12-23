@@ -148,6 +148,21 @@ test('Reduce transparency and Reduce motion in Appearance make the glass solid a
   ]);
 });
 
+test('bringing something past the stage’s edge into view never moves the Modern screen', { tag: '@modern' }, async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
+  await createProject(page);
+  const moved = await page.getByTestId('modern-stage').evaluate((stage) => {
+    const past = document.createElement('div');
+    past.style.cssText = 'position:absolute;top:150%;inline-size:1px;block-size:1px';
+    stage.append(past);
+    past.scrollIntoView({ block: 'nearest' });
+    const top = stage.scrollTop;
+    past.remove();
+    return top;
+  });
+  expect(moved).toBe(0);
+});
+
 test('Classic shows no Modern switches, and Modern’s chunk is not fetched while Classic is on', async ({ page }) => {
   const modern: string[] = [];
   page.on('request', (request) => {
