@@ -26,7 +26,7 @@ export const applyChosenHall = applyHall;
 
 export function HallChooser(props: HallChooserProps): ReactNode {
   return (
-    <LazyBoundary label={t`What are you writing?`} variant="notice">
+    <LazyBoundary label={t`What are you writing?`} variant="notice" onFailed={props.onSettled}>
       <Chooser {...props} />
     </LazyBoundary>
   );

@@ -79,6 +79,8 @@ export interface LazyBoundaryProps {
   readonly variant?: 'pane' | 'toast' | 'notice';
   /** For a `toast`: closes the thing that was being opened, so a failed load leaves nothing behind. */
   readonly onDismiss?: () => void;
+  /** Called when the view's code could not be loaded, for a parent that was waiting for the view to draw. */
+  readonly onFailed?: () => void;
   readonly children?: ReactNode;
 }
 
@@ -95,6 +97,10 @@ export class LazyBoundary extends Component<LazyBoundaryProps, LazyBoundaryState
 
   static getDerivedStateFromError(error: unknown): Pick<LazyBoundaryState, 'error'> {
     return { error };
+  }
+
+  override componentDidCatch(error: unknown): void {
+    if (error instanceof ChunkLoadError) this.props.onFailed?.();
   }
 
   override render(): ReactNode {

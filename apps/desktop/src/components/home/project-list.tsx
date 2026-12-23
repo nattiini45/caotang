@@ -18,6 +18,8 @@ import { NativeFolderControls } from './native-folder-controls.js';
 
 export interface ProjectListSectionProps {
   readonly projects: readonly ProjectSummary[] | null;
+  /** True while something above the list can still grow: the rows are laid out but not shown, so none moves under a press. */
+  readonly held: boolean;
   readonly renaming: { readonly id: string; readonly text: string } | null;
   readonly onChangeRenaming: (value: { readonly id: string; readonly text: string } | null) => void;
   readonly blocked: boolean;
@@ -33,7 +35,7 @@ export interface ProjectListSectionProps {
   readonly onAskRemove: (project: ProjectSummary) => void;
 }
 
-export function ProjectListSection({ projects, renaming, onChangeRenaming, blocked, native, folders, opening, onOpen, onReopenFolder, onCopyToFolder, onRename, onExport, onAskRemove }: ProjectListSectionProps): ReactNode {
+export function ProjectListSection({ projects, held, renaming, onChangeRenaming, blocked, native, folders, opening, onOpen, onReopenFolder, onCopyToFolder, onRename, onExport, onAskRemove }: ProjectListSectionProps): ReactNode {
   // The rename form submits on Enter (ui-modules §2.5): the mark from the keydown keeps a composing Enter from renaming.
   const renameIme = useComposingEnter();
   return (
@@ -46,7 +48,7 @@ export function ProjectListSection({ projects, renaming, onChangeRenaming, block
           <Trans>Create one above, or bring in a bundle you exported before. Projects stay in this browser until you remove them.</Trans>
         </EmptyState>
       ) : (
-        <ul className="project-list">
+        <ul className="project-list" data-held={held || undefined}>
           {projects.map((project) =>
             renaming !== null && renaming.id === project.id ? (
               <li key={project.id} className="project-row is-renaming">

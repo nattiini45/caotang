@@ -35,6 +35,43 @@ async function chips(page: Page): Promise<string[]> {
   return page.locator('.hall-chooser input[name="hall"]').evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
 }
 
+for (const answer of ['with the halls', 'that they could not be read'] as const) {
+  test(`a project row is drawn where it stays when the chooser answers ${answer}`, async ({ page }) => {
+    await createProject(page, 'Steady Row');
+    // Every place the row is shown at, one reading per frame.
+    await page.addInitScript(() => {
+      const tops: number[] = [];
+      (window as unknown as { rowTops: number[] }).rowTops = tops;
+      const read = (): void => {
+        const row = document.querySelector('.project-row');
+        if (row !== null && getComputedStyle(row).visibility === 'visible') {
+          const top = row.getBoundingClientRect().top;
+          if (tops.at(-1) !== top) tops.push(top);
+        }
+        requestAnimationFrame(read);
+      };
+      requestAnimationFrame(read);
+    });
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/halls/index.json', async (route) => {
+      await held;
+      await (answer === 'with the halls' ? route.continue() : route.abort());
+    });
+    await page.reload();
+
+    const chooser = page.locator('.hall-chooser');
+    await expect(chooser.locator('.hall-chip')).toHaveCount(1);
+    await expect(page.locator('.project-row')).toBeAttached();
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    release();
+    await expect(answer === 'with the halls' ? chooser.locator('.hall-chip').nth(3) : chooser.locator('.hall-note').nth(1)).toBeAttached();
+    await expect(page.getByRole('button', { name: 'Open', exact: true })).toBeVisible();
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    expect(await page.evaluate(() => (window as unknown as { rowTops: number[] }).rowTops)).toHaveLength(1);
+  });
+}
+
 test('Enter on the name still makes a Blank project, and no hall definition is fetched for it', async ({ page }) => {
   const hallFiles = watchHallFiles(page);
   await page.goto('/');
