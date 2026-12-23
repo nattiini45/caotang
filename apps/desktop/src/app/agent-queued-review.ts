@@ -178,7 +178,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     const model = resolved?.model ?? profile.defaultModel;
     const caps = this.providers.gateway.modelCaps(profile.id, model);
     const saved = resolved?.thinking;
-    const thinking = saved !== undefined && caps.effortLevels?.includes(saved) === true ? saved : (unaskedEffort(caps) ?? saved);
+    const thinking = saved !== undefined && caps.effortLevels?.includes(saved) === true ? saved : unaskedEffort(caps);
     return { profileId: profile.id, model, ...(thinking === undefined ? {} : { thinking }), label: `${profile.name}, ${model}` };
   }
 

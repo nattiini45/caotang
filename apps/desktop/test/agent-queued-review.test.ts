@@ -37,7 +37,7 @@ const reviewScripts: MockScript[] = [
   },
 ];
 
-async function fixture(seed?: (db: ReturnType<typeof memoryDb>, state: ProjectState, profileId: string) => void, extraScripts?: readonly MockScript[], savedThinking?: 'off') {
+async function fixture(seed?: (db: ReturnType<typeof memoryDb>, state: ProjectState, profileId: string) => void, extraScripts?: readonly MockScript[], savedThinking?: 'off' | 'low') {
   const state = sampleProjectState();
   const extend = savedThinking === undefined ? {} : { resolveForRole: () => ({ profile: mock.profile, model: mock.profile.defaultModel, thinking: savedThinking }) };
   const mock = await mockProviders({ scripts: [...reviewScripts, ...(extraScripts ?? [])], roles: true, extend });
@@ -106,6 +106,15 @@ it('shows the level that is sent, not a saved Off the model has no level for', a
   const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
   expectOk(prepared);
   expect(prepared.preview.route.thinking).toBe('low');
+});
+
+it('names no level when the profile leaves the model none, since none is sent', async () => {
+  const f = await fixture(undefined, undefined, 'low');
+  const caps = f.gateway.modelCaps(f.profile.id, f.profile.defaultModel);
+  vi.spyOn(f.gateway, 'modelCaps').mockReturnValue({ ...caps, effortLevels: [], defaultEffort: 'low' });
+  const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
+  expectOk(prepared);
+  expect(prepared.preview.route.thinking).toBeUndefined();
 });
 
 it('refuses to queue a review in Plan only mode', async () => {
