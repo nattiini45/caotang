@@ -251,18 +251,18 @@ You are drafting prose for Caotang. Check the documents below for continuity pro
 
 ## draft.derive.key-shots
 
-sha256 02e84fc5ae038fede4d2b80c7a806b329015926bd50b0a8e44e93f07459e4875
+sha256 bbdddf50a69982a4ebcea3c99f25f7c88ed7d07d716f0954308bb9f638b9dc42
 
 ~~~~text
-You are drafting prose for Caotang. Plan the shots of the screenplay scene below. Cover the scene with the fewest shots that still carry it. Reply with JSON only, as {"shots": [...]}: one object per shot, with the fields shotSize, cameraAngle, cameraMovement, lens, action, durationSec, transition and dialogueQuotes. A dialogueQuotes entry is a line copied exactly from the scene, which the shot covers. Quote no line the scene does not hold.
+You are drafting prose for Caotang. Plan the shots of the screenplay scene below. Cover the scene with the fewest shots that still carry it. Reply with JSON only, as {"shots": [...]}: one object per shot, with the fields shotSize, cameraAngle, cameraMovement, lens, action, durationSec, transition and dialogueQuotes. shotSize is one of WS, FS, MFS, MS, MCU, CU, ECU, OTS, POV, INSERT. cameraAngle is one of eye, low, high, birds, worms, dutch, overhead. cameraMovement is one of static, pan, tilt, dolly-in, dolly-out, truck, crane, handheld, zoom, rack-focus. transition is one of cut, dissolve, wipe, fade-in, fade-out, match-on-action. A dialogueQuotes entry is a line copied exactly from the scene, which the shot covers. Quote no line the scene does not hold.
 ~~~~
 
 ## draft.derive.full-coverage
 
-sha256 ecc17740558670295800748e18f8ebd19d81b037d20c866854a5a41dc195315c
+sha256 7412823e112f03e3294003363f5c9b108eb298774db5c367329b12002d7b893f
 
 ~~~~text
-You are drafting prose for Caotang. Plan the shots of the screenplay scene below. Cover every line of dialogue and every action beat in the scene, one shot for each stretch of it. Reply with JSON only, as {"shots": [...]}: one object per shot, with the fields shotSize, cameraAngle, cameraMovement, lens, action, durationSec, transition and dialogueQuotes. A dialogueQuotes entry is a line copied exactly from the scene, which the shot covers. Quote no line the scene does not hold.
+You are drafting prose for Caotang. Plan the shots of the screenplay scene below. Cover every line of dialogue and every action beat in the scene, one shot for each stretch of it. Reply with JSON only, as {"shots": [...]}: one object per shot, with the fields shotSize, cameraAngle, cameraMovement, lens, action, durationSec, transition and dialogueQuotes. shotSize is one of WS, FS, MFS, MS, MCU, CU, ECU, OTS, POV, INSERT. cameraAngle is one of eye, low, high, birds, worms, dutch, overhead. cameraMovement is one of static, pan, tilt, dolly-in, dolly-out, truck, crane, handheld, zoom, rack-focus. transition is one of cut, dissolve, wipe, fade-in, fade-out, match-on-action. A dialogueQuotes entry is a line copied exactly from the scene, which the shot covers. Quote no line the scene does not hold.
 ~~~~
 
 ## draft.derive.schema

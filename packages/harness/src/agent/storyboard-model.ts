@@ -7,7 +7,7 @@
 
 import type { ChatMessage } from '@caotang/gateway';
 import { nodeById, type ProjectState } from '@caotang/store';
-import { isShotNode, readShotMeta, shotFieldOf, type DeriveGranularity } from '@caotang/storyboard';
+import { isShotNode, readShotMeta, SHOT_ENUM_FIELDS, SHOT_ENUMS, shotFieldOf, type DeriveGranularity } from '@caotang/storyboard';
 import { VIDEO_MODES, type CoveredScript, type PromptModel, type ShotNode, type StoryboardSnapshot, type VideoShotRef } from '@caotang/video-prompt-pack';
 
 import { isRecord } from '../util.js';
@@ -53,7 +53,7 @@ export function storyboardOf(state: ProjectState): StoryboardSnapshot {
   };
 }
 
-/** The role text of one `shots.derive` call: the reply's shape, and what a quote must be. The scene is sent after it. */
+/** The role text of one `shots.derive` call: the reply's shape, the values a shot takes, and what a quote must be. The scene is sent after it. */
 export function deriveRole(granularity: DeriveGranularity): string {
   const coverage =
     granularity === 'full-coverage'
@@ -62,6 +62,7 @@ export function deriveRole(granularity: DeriveGranularity): string {
   return [
     `${DRAFT_SYSTEM_PREFIX} Plan the shots of the screenplay scene below. ${coverage}`,
     'Reply with JSON only, as {"shots": [...]}: one object per shot, with the fields shotSize, cameraAngle, cameraMovement, lens, action, durationSec, transition and dialogueQuotes.',
+    ...SHOT_ENUM_FIELDS.map((field) => `${field} is one of ${SHOT_ENUMS[field].join(', ')}.`),
     'A dialogueQuotes entry is a line copied exactly from the scene, which the shot covers. Quote no line the scene does not hold.',
   ].join(' ');
 }

@@ -61,11 +61,11 @@
   },
   {
     "id": "draft.derive.key-shots",
-    "sha256": "02e84fc5ae038fede4d2b80c7a806b329015926bd50b0a8e44e93f07459e4875"
+    "sha256": "bbdddf50a69982a4ebcea3c99f25f7c88ed7d07d716f0954308bb9f638b9dc42"
   },
   {
     "id": "draft.derive.full-coverage",
-    "sha256": "ecc17740558670295800748e18f8ebd19d81b037d20c866854a5a41dc195315c"
+    "sha256": "7412823e112f03e3294003363f5c9b108eb298774db5c367329b12002d7b893f"
   },
   {
     "id": "draft.derive.schema",
