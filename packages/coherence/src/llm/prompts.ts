@@ -124,16 +124,6 @@ function passageText(side: 'A' | 'B', span: PairBlock['a']): string {
 const VERDICTS = ['contradictory', 'consistent', 'unclear'] as const;
 
 function verificationSchema(): Readonly<Record<string, unknown>> {
-  const evidence = {
-    type: 'object',
-    required: ['docId', 'from', 'to', 'quote'],
-    properties: {
-      docId: { type: 'string' },
-      from: { type: 'integer', minimum: 0 },
-      to: { type: 'integer', minimum: 0 },
-      quote: { type: 'string', maxLength: 300 },
-    },
-  };
   return {
     type: 'object',
     required: ['verdicts'],
@@ -142,12 +132,11 @@ function verificationSchema(): Readonly<Record<string, unknown>> {
         type: 'array',
         items: {
           type: 'object',
-          required: ['pairId', 'verdict', 'reasoning', 'evidence', 'factGroup'],
+          required: ['pairId', 'verdict', 'reasoning', 'factGroup'],
           properties: {
             pairId: { type: 'string' },
             verdict: { type: 'string', enum: [...VERDICTS] },
             reasoning: { type: 'string' },
-            evidence: { type: 'array', minItems: 2, maxItems: 2, items: evidence },
             factGroup: {
               type: 'object',
               required: ['entity', 'attribute'],
@@ -176,7 +165,7 @@ export function verificationPrompt(blocks: readonly PairBlock[]): PromptParts {
     '"contradictory": the two passages cannot both be true of the same story.',
     '"consistent": they can both be true together.',
     '"unclear": the context does not settle it. Prefer "unclear" to a guess.',
-    'For each pair, return its pairId, the verdict, reasoning in at most two sentences, the two passages as evidence (copied exactly), and the entity and attribute they concern.',
+    'For each pair, return its pairId, the verdict, reasoning in at most two sentences, and the entity and attribute they concern. The passages are already known, so do not repeat them or count character offsets.',
     'Respond with JSON only, in the form {"verdicts": [...]}.',
   ].join('\n');
   const user = blocks

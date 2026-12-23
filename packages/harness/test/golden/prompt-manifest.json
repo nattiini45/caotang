@@ -81,11 +81,11 @@
   },
   {
     "id": "review.verification.system",
-    "sha256": "b18ddd5cc983df9f0424af865b6f5bd4aba00be2456e896728de770cdc71ce84"
+    "sha256": "caa2bc2f1521ea801a5d16f9533c7d0769709f89dd8dc4d6d545871bd8cc4ef2"
   },
   {
     "id": "review.verification.schema",
-    "sha256": "84f3a6506b359d226f57b0b5c8b656784ce4b3616590cfdf33d589dd35236532"
+    "sha256": "3c3377a04cb9f1a50e66115d53cda14a0a98631be1e1d57ed7a4aa0c9d8e2df0"
   },
   {
     "id": "review.goal.system",
