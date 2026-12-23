@@ -84,6 +84,12 @@ describe('a minimax call', () => {
     for (const field of ['max_tokens', 'temperature', 'top_p', 'thinking']) expect(body).not.toHaveProperty(field);
   });
 
+  it.each(['MiniMax-M3', 'MiniMax-M2.7'])('asks %s to keep its thinking out of the answer', async (model) => {
+    const h = await endpointHarness([() => sseResponse(ANSWER)], { profile: profile(model) });
+    await collect(h.gateway.complete(userMessage('Hi')));
+    expect(h.net.bodyOf(0).reasoning_split).toBe(true);
+  });
+
   it('leaves room for thinking when nobody set an output cap', async () => {
     const h = await endpointHarness([() => sseResponse(ANSWER)], { profile: profile('MiniMax-M3.1-Flash') });
     await collect(h.gateway.complete(userMessage('Hi')));

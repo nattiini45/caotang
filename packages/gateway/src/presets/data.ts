@@ -471,8 +471,9 @@ export const PRESETS: readonly PresetDef[] = [
     adapter: 'openai-chat',
     baseUrl: 'https://api.minimax.io/v1',
     defaultModel: 'MiniMax-M4',
-    // `max_tokens` is documented as legacy.
-    quirks: { maxTokensField: 'max_completion_tokens' },
+    // `max_tokens` is documented as legacy. Without `reasoning_split`, M3 and the M2 models write their thinking into the
+    // answer as <think> tags (live API, 2026-12-23).
+    quirks: { maxTokensField: 'max_completion_tokens', reasoningSplit: true },
     // The chat route reads in a browser page (sweep, 2026-11-23). The Messages route's preflight does not allow the
     // headers the Messages adapter sends, so this preset stays on Chat Completions.
     cors: 'ok',
@@ -481,9 +482,8 @@ export const PRESETS: readonly PresetDef[] = [
       { pattern: 'MiniMax-M4', caps: { ...MINIMAX_THINKS, cacheReadMultiplier: 0.0625 }, contextWindow: 1_000_000, maxOutputTokens: 256_000, pricePer1k: { prompt: 0.0008, completion: 0.0031 } },
       { pattern: 'MiniMax-M4-Highspeed', caps: { ...MINIMAX_THINKS, cacheReadMultiplier: 0.0625 }, contextWindow: 1_000_000, maxOutputTokens: 256_000, pricePer1k: { prompt: 0.0016, completion: 0.0062 } },
       { pattern: 'MiniMax-M3.1-Flash', caps: { ...MINIMAX_THINKS, cacheReadMultiplier: 0.1 }, contextWindow: 1_000_000, maxOutputTokens: 512_000, pricePer1k: { prompt: 0.00015, completion: 0.0006 } },
-      // Legacy rows, for profiles that already name them. M3 takes thinking adaptive|disabled (reasoning_effort is ignored);
-      // `reasoning_split` is not sent, so its thinking arrives as <think> tags in content.
-      { pattern: 'MiniMax-M3', caps: { tools: true, vision: true, effortStyle: 'thinking.type', effortLevels: ['off', 'high'], effortWire: { high: 'adaptive' }, replayStyle: 'think-tags', cache: 'automatic', cacheReadMultiplier: 0.2, denylist: MINIMAX_DENY }, contextWindow: 1_000_000, maxOutputTokens: 512_000, pricePer1k: { prompt: 0.0003, completion: 0.0012 } },
+      // Legacy rows, for profiles that already name them. M3 takes thinking adaptive|disabled (reasoning_effort is ignored).
+      { pattern: 'MiniMax-M3', caps: { tools: true, vision: true, effortStyle: 'thinking.type', effortLevels: ['off', 'high'], effortWire: { high: 'adaptive' }, replayStyle: 'content-field', cache: 'automatic', cacheReadMultiplier: 0.2, denylist: MINIMAX_DENY }, contextWindow: 1_000_000, maxOutputTokens: 512_000, pricePer1k: { prompt: 0.0003, completion: 0.0012 } },
       // The id M3.1-Flash had before release: the same controls, and no listed price.
       { pattern: 'MiniMax-M3.1-Flash-Preview', caps: MINIMAX_THINKS, contextWindow: 1_000_000, maxOutputTokens: 512_000 },
     ],
