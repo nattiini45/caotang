@@ -5,7 +5,7 @@
  * claims about the protocol. The second half uses the scripted server, where a test can fail one list and count requests.
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
   WireError,
@@ -22,42 +22,29 @@ import {
   type MockMcpScript,
   type WireDeps,
 } from '../src/index.js';
-import { FIXED_NOW, serverFor, startInProcessServer, textResult, type FixtureState, type FixtureTool, type InProcessServer } from './support.js';
-
-const KEY = 's_AAAAAAAAAA';
-
-const LORE: FixtureTool = {
-  name: 'search_lore',
-  description: 'Find a lore entry by name.',
-  inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
-  annotations: { readOnlyHint: true },
-};
-
-const NOTE: FixtureTool = {
-  name: 'write_note',
-  description: 'Append a note to a document.',
-  inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
-};
-
-const servers: InProcessServer[] = [];
-afterEach(async () => {
-  while (servers.length > 0) await servers.pop()?.close();
-});
+import {
+  FIXED_NOW,
+  LORE,
+  NOTE,
+  SERVER_KEY as KEY,
+  approveShown,
+  connectApproved,
+  serverFor,
+  startInProcessServer,
+  textResult,
+  wireClient,
+  type FixtureState,
+  type InProcessServer,
+} from './support.js';
 
 function fixture(extra: Partial<FixtureState> = {}): InProcessServer {
-  const state: FixtureState = { tools: [{ ...LORE }, { ...NOTE }], respond: () => textResult('ok'), ...extra };
-  const server = startInProcessServer(state);
-  servers.push(server);
-  return server;
+  return startInProcessServer({ tools: [{ ...LORE }, { ...NOTE }], respond: () => textResult('ok'), ...extra });
 }
 
 function clientFor(server: InProcessServer, config: McpServerConfig = serverFor(KEY)): { client: McpClient; saved: McpSettings[] } {
   const saved: McpSettings[] = [];
-  const client = createMcpClient({
+  const client = wireClient(server, {
     settings: { enabled: true, servers: [config] },
-    fetch: server.fetch,
-    probe: async () => false,
-    now: () => FIXED_NOW,
     listTimeoutMs: 2_000,
     callTimeoutMs: 2_000,
     onChange: (settings) => { saved.push(settings); },
@@ -207,8 +194,7 @@ describe('the client lists the catalog beside the tools, and a failed list holds
   it('keeps a healthy server healthy when its prompt list fails later, and says why', async () => {
     const server = fixture({ prompts: [RECAP] });
     const { client } = clientFor(server);
-    await client.connect(KEY);
-    await client.approveReview(KEY, client.review(KEY)?.fingerprint ?? '');
+    await connectApproved(client);
     expect(client.healthOf(KEY)?.state).toBe('healthy');
     server.failNext('prompts/list');
     // A fresh picker asks again; the server is healthy before and after, and the reason is on the card.
@@ -221,8 +207,7 @@ describe('the client lists the catalog beside the tools, and a failed list holds
 describe('prompts and resource templates are pinned under their own kinds', () => {
   async function reviewed(server: InProcessServer): Promise<{ client: McpClient; saved: McpSettings[] }> {
     const made = clientFor(server);
-    await made.client.connect(KEY);
-    await made.client.approveReview(KEY, made.client.review(KEY)?.fingerprint ?? '');
+    await connectApproved(made.client);
     return made;
   }
 
@@ -301,7 +286,7 @@ describe('prompts and resource templates are pinned under their own kinds', () =
     await client.refreshCatalog(KEY);
     const outcome = await client.approveReview(KEY, stale);
     expect(outcome.ok).toBe(false);
-    expect((await client.approveReview(KEY, client.review(KEY)?.fingerprint ?? '')).ok).toBe(true);
+    expect((await approveShown(client)).ok).toBe(true);
   });
 
   it('puts each kind in a hash of its own, so a prompt named like a template is another pin', async () => {
@@ -359,8 +344,7 @@ describe('a server saved before prompts and templates were pinned loads and veri
     expect(loaded.settings.servers[0]?.pinnedPrompts).toBeUndefined();
     expect(loaded.settings.servers[0]?.pinnedTemplates).toBeUndefined();
     const server = startInProcessServer({ tools: [{ ...LORE }, { ...NOTE }], respond: () => textResult('ok') });
-    servers.push(server);
-    const client = createMcpClient({ settings: loaded.settings, fetch: server.fetch, probe: async () => false, now: () => FIXED_NOW, listTimeoutMs: 2_000 });
+    const client = wireClient(server, { settings: loaded.settings, listTimeoutMs: 2_000 });
     const health = await client.connect(KEY);
     expect(health).toMatchObject({ state: 'healthy', pendingReview: false, toolsDiscovered: 2 });
     expect(client.review(KEY)?.fingerprint).toBe(FINGERPRINT);
@@ -372,8 +356,7 @@ describe('a server saved before prompts and templates were pinned loads and veri
   it('shows prompts the server has grown since as new, without holding its reviewed tools', async () => {
     const loaded = loadMcpSettings(JSON.parse(SAVED) as unknown, FIXED_NOW);
     const server = startInProcessServer({ tools: [{ ...LORE }, { ...NOTE }], respond: () => textResult('ok'), prompts: [RECAP], templates: [PAGE] });
-    servers.push(server);
-    const client = createMcpClient({ settings: loaded.settings, fetch: server.fetch, probe: async () => false, now: () => FIXED_NOW, listTimeoutMs: 2_000 });
+    const client = wireClient(server, { settings: loaded.settings, listTimeoutMs: 2_000 });
     expect(await client.connect(KEY)).toMatchObject({ state: 'healthy', pendingReview: false });
     expect(client.listPrompts(KEY)[0]?.pinState).toBe('new');
     expect(client.review(KEY)?.kind).toBe('changed');
@@ -437,8 +420,7 @@ describe('the scripted server: what is asked, and when', () => {
   it('keeps prompt identity through a catalogue refresh, changes its hash with its definition, and advances its generation on reconnect', async () => {
     const mock = script({ prompts: [RECAP] });
     const client = mockClient(mock);
-    await client.connect(KEY);
-    expect((await client.approveReview(KEY, client.review(KEY)?.fingerprint ?? '')).ok).toBe(true);
+    expect((await connectApproved(client)).ok).toBe(true);
     const original = client.listPrompts(KEY)[0]!;
     expect(original.candidateHash).toMatch(/^[a-f0-9]{64}$/);
     expect(original.connectionGeneration).toBe(0);

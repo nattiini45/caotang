@@ -45,13 +45,9 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import type { Node as PmNode, Schema } from '@tiptap/pm/model';
 import type { Root as MdastRoot } from 'mdast';
 import { caotangSchema } from './schema.js';
-import {
-  SAVE_STRINGIFY_OPTIONS,
-  compiledBlockSpan,
-  createParseHandlers,
-  warnMergedInlineRuns,
-} from './handlers.js';
+import { SAVE_STRINGIFY_OPTIONS, compiledBlockSpan } from './handlers.js';
 import type { LossWarning } from './handlers.js';
+import { createParseHandlers, warnMergedInlineRuns } from './parse-handlers.js';
 import { ProvenanceCapture, withProvenance } from './source-provenance.js';
 import { toSaveTree } from './save-tree.js';
 import { sniffDialect } from './dialect.js';
@@ -73,7 +69,7 @@ import { canonicalizeFootnoteTree, footnoteKey } from './footnotes.js';
  * serialization**, because `serialize` is what a keystroke calls (§9's dirty
  * pipeline hands the store a body on every user edit, and the body is the
  * serialized document). What is left is the document's own cost: the
- * `fromProseMirror` pass and the stringification, which are O(n) in the
+ * `toSaveTree` pass and the stringification, which are O(n) in the
  * document and cannot be avoided by a body that is written whole.
  *
  * The handler table is built on the same grounds: `createSerializeHandlers()`
@@ -86,7 +82,7 @@ const SAVE_CHAIN = unified()
   .freeze();
 
 /**
- * §5 **Save** (step 4): PM doc → mdast (`fromProseMirror`, synchronous) →
+ * §5 **Save** (step 4): PM doc → mdast (`toSaveTree`, synchronous) →
  * body projection, through remark-stringify with §5's dialect options.
  *
  * §5's *intent* is the three-character spellings `***` and ` ``` `; the library
@@ -154,72 +150,32 @@ export interface ParseResult {
   dialect: DialectNotice[];
 }
 
-/**
- * §5 **Load** (step 2): a body projection → PM doc, plus §3.3's `LossWarning[]`
- * and §5's `DialectNotice[]`.
- *
- * Returns the `doc` node, not a document object: there is no view, no position
- * and no selection here, which is what lets §4's interface stay the only thing
- * that knows about an engine.
- *
- * `remarkProseMirror` installs a **compiler** (`this.compiler = …`), not a
- * transformer. `run()` applies transformers only, so `run(parse(body))` returns
- * the mdast tree unchanged and any code written that way silently gets mdast
- * back where a PM doc was expected. The compiler is reached through
- * `stringify()`; `run()` first is what makes this correct if a transformer is
- * ever added to this chain. `run()` is typed as returning unist's base `Node`,
- * and with no transformers installed it hands back the very `Root` that `parse`
- * produced — which is what `stringify` takes. The cast is at that one boundary.
- *
- * **Both diagnostic arrays are created here and derived per load**, so §3.3's
- * *"same input → same output"* holds by construction: there is no shared collector
- * for two loads to write into. The dialect sniff reads the same `tree` the
- * compiler consumes rather than re-parsing the body, so it cannot see a different
- * document than the one being loaded — the one thing a second parse pass would put
- * at risk. A body with nothing to degrade and nothing foreign returns `[]` for
- * both, which is the same answer as "the banner has nothing to show" — §4
- * surfaces both lists, and an empty list is a banner that is not drawn.
- */
-/**
- * A body whose every block is a link definition. The schema has no node for a definition, so
- * such a body compiles to an empty `doc`, which the library refuses (`Invalid content for node
- * doc: <>`). A manuscript that holds only a reference's target therefore could not be opened.
- * It is handled like an empty body, one empty paragraph, and the definitions are kept in the document's
- * provenance (source-provenance.ts), so a save writes them back.
- */
-const definitionsOnly = (tree: MdastRoot): boolean =>
-  tree.children.length > 0 && tree.children.every((child) => child.type === 'definition');
-
-/**
- * §3.1's `doc` is `block+ footnote_definition*`, so a body that is only notes needs
- * one block before them: an empty paragraph, with no position, which the dialect
- * sniffer skips and `serialize` does not write.
- */
-const leadNotesWithABlock = (tree: MdastRoot): void => {
-  const first = tree.children[0];
-  if (first !== undefined && first.type === 'footnoteDefinition') {
-    tree.children.unshift({ type: 'paragraph', children: [] });
-  }
-};
-
-const parseWithDiagnosticsSync = (body: string, withDialect = true): ParseResult => {
-  const warnings: LossWarning[] = [];
-  const capture = new ProvenanceCapture(body);
-  const processor = unified()
+/** A load chain over fresh handlers; the sink and the capture belong to one load. */
+const loadChain = (warnings: LossWarning[], capture?: ProvenanceCapture) =>
+  unified()
     .use(remarkParse)
     .use(remarkGfm)
     .use(remarkProseMirror, {
       schema: caotangSchema,
       handlers: createParseHandlers(caotangSchema, warnings, capture) as never,
     });
-  // Every transformer on this chain is synchronous; runSync keeps the import commit's canonicalization synchronous too.
-  const tree = processor.runSync(processor.parse(body)) as MdastRoot;
-  // #270: the notes go to the end, in reference order, and numeric labels re-flow,
-  // before the compile, so the document and the parse tree the dialect sniffer
-  // reads agree on the order of their blocks.
-  const footnotes = canonicalizeFootnoteTree(tree);
-  leadNotesWithABlock(tree);
-  if (tree.children.length === 0 || definitionsOnly(tree)) {
+
+/**
+ * A body with no blocks, or whose every block is a link definition. The schema has no node for a definition, so
+ * such a body compiles to an empty `doc`, which the library refuses (`Invalid content for node
+ * doc: <>`). A manuscript that holds only a reference's target therefore could not be opened.
+ * It is handled like an empty body, one empty paragraph, and the definitions are kept in the document's
+ * provenance (source-provenance.ts), so a save writes them back.
+ */
+const compilesEmpty = (tree: MdastRoot): boolean => tree.children.every((child) => child.type === 'definition');
+
+/**
+ * §3.1's `doc` is `block+ footnote_definition*`, so a body that is only notes needs
+ * one block before them: an empty paragraph, with no position, which the dialect
+ * sniffer skips and `serialize` does not write.
+ */
+const compile = (processor: ReturnType<typeof loadChain>, tree: MdastRoot): PmNode => {
+  if (tree.children[0]?.type === 'footnoteDefinition') tree.children.unshift({ type: 'paragraph', children: [] });
     // An empty body projection compiles to an empty `doc`, and §3.1's `doc` is
     // `block+` — so the library's own `check()` throws
     // `Invalid content for node doc: <>` (measured while building §4's `mount`). §5 states load is total — *"parse cannot
@@ -238,11 +194,49 @@ const parseWithDiagnosticsSync = (body: string, withDialect = true): ParseResult
     // precondition every caller has to remember, and no text is invented here —
     // an empty body has no blocks, so one empty paragraph is the only faithful
     // reading of it. docs/decisions.md records the alternative.
-    const empty = caotangSchema.topNodeType.createAndFill() as PmNode;
-    return { doc: withProvenance(empty, capture.finish(tree, empty, compiledBlockSpan)), warnings, dialect: [] };
-  }
-  const compiled = processor.stringify(tree) as unknown as PmNode;
+  return compilesEmpty(tree)
+    ? (caotangSchema.topNodeType.createAndFill() as PmNode)
+    : (processor.stringify(tree) as unknown as PmNode);
+};
+
+/**
+ * §5 **Load** (step 2): a body projection → PM doc, plus §3.3's `LossWarning[]`
+ * and §5's `DialectNotice[]`.
+ *
+ * Returns the `doc` node, not a document object: there is no view, no position
+ * and no selection here, which is what lets §4's interface stay the only thing
+ * that knows about an engine.
+ *
+ * `remarkProseMirror` installs a **compiler** (`this.compiler = …`), not a
+ * transformer. `runSync()` applies transformers only, so `runSync(parse(body))` returns
+ * the mdast tree unchanged and any code written that way silently gets mdast
+ * back where a PM doc was expected. The compiler is reached through
+ * `stringify()`; `run()` first is what makes this correct if a transformer is
+ * ever added to this chain. `run()` is typed as returning unist's base `Node`,
+ * and with no transformers installed it hands back the very `Root` that `parse`
+ * produced — which is what `stringify` takes. The cast is at that one boundary.
+ *
+ * **Both diagnostic arrays are created here and derived per load**, so §3.3's
+ * *"same input → same output"* holds by construction: there is no shared collector
+ * for two loads to write into. The dialect sniff reads the same `tree` the
+ * compiler consumes rather than re-parsing the body, so it cannot see a different
+ * document than the one being loaded — the one thing a second parse pass would put
+ * at risk. A body with nothing to degrade and nothing foreign returns `[]` for
+ * both, which is the same answer as "the banner has nothing to show" — §4
+ * surfaces both lists, and an empty list is a banner that is not drawn.
+ */
+const parseWithDiagnosticsSync = (body: string, withDialect = true): ParseResult => {
+  const warnings: LossWarning[] = [];
+  const capture = new ProvenanceCapture(body);
+  const processor = loadChain(warnings, capture);
+  // Every transformer on this chain is synchronous; runSync keeps the import commit's canonicalization synchronous too.
+  const tree = processor.runSync(processor.parse(body)) as MdastRoot;
+  // #270: the notes go to the end and numeric labels re-flow before the compile, so the document
+  // and the parse tree the sniffer reads agree on the order of their blocks.
+  const footnotes = canonicalizeFootnoteTree(tree);
+  const compiled = compile(processor, tree);
   const doc = withProvenance(compiled, capture.finish(tree, compiled, compiledBlockSpan));
+  if (compilesEmpty(tree)) return { doc, warnings, dialect: [] };
   // **After** the compile, on purpose. The handlers own the order of the list this
   // is appended to, and this row is the one warning whose producer does not
   // participate in the compile that produced the others — interleaving it by
@@ -338,13 +332,7 @@ const stripFragmentStubs = (tree: MdastRoot, stubs: readonly string[]): MdastRoo
  * documented in `tiptap/adapter.ts`, not something this function can report.
  */
 export const parseFragment = (text: string, footnoteLabels: readonly string[] = []): PmNode => {
-  const processor = unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkProseMirror, {
-      schema: caotangSchema,
-      handlers: createParseHandlers(caotangSchema, []) as never,
-    });
+  const processor = loadChain([]);
   // #270: a fragment is read against the document it goes into. `[^1]` is a footnote
   // only where `[^1]:` is defined, so the labels the document already defines are
   // appended as stub definitions for the parse and taken out again afterwards; an
@@ -376,11 +364,7 @@ export const parseFragment = (text: string, footnoteLabels: readonly string[] = 
     const kept = stripFragmentStubs(stubbed, stubs);
     if (kept !== null) tree = kept;
   }
-  leadNotesWithABlock(tree);
-  if (tree.children.length === 0 || definitionsOnly(tree)) {
-    return caotangSchema.topNodeType.createAndFill() as PmNode;
-  }
-  return processor.stringify(tree) as unknown as PmNode;
+  return compile(processor, tree);
 };
 
 /**
@@ -468,4 +452,3 @@ export const insertionOf = (text: string, schema: Schema, footnoteLabels: readon
   if (blocks.length > 1 && last.isTextblock) edited[blocks.length - 1] = withEdge(last, '', trailing);
   return new Slice(Fragment.fromArray(edited), first.isLeaf ? 0 : 1, last.isLeaf ? 0 : 1);
 };
-

@@ -1,7 +1,4 @@
 import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
 import { expect, it } from 'vitest';
 import { REQUEST_PIN_REASON } from '@caotang/harness';
 import { assemble, buildPreview, toChatMessages } from '../../../packages/context/src/index.js';
@@ -9,6 +6,7 @@ import { droppedContextPins } from '../src/app/context-choices.js';
 import { sampleProjectState } from '../src/app/demo-sample.js';
 import { PromptPreview } from '../src/components/PromptPreview.js';
 import { activateEnglish } from '../src/i18n/runtime.js';
+import { renderMarkup } from './support/dom.js';
 
 it('shows a kept pinned excerpt without an unsent warning when L3 and L4 have zero budget', () => {
   activateEnglish();
@@ -25,7 +23,7 @@ it('shows a kept pinned excerpt without an unsent warning when L3 and L4 have ze
   const payload = JSON.stringify(toChatMessages(prompt));
   expect(payload).toContain('The Landing (pinned excerpt)');
   expect(payload).toContain('The ferry was late, as always.');
-  const html = renderToStaticMarkup(createElement(I18nProvider, { i18n, children: createElement(PromptPreview, { context: preview, pinned: [ref] }) }));
+  const html = renderMarkup(createElement(PromptPreview, { context: preview, pinned: [ref] }));
   expect(html).toContain('Pinned for this request');
   expect(html).not.toContain('Pinned context not sent');
   expect(html).toContain('The L4 budget of 0 tokens is full');

@@ -1,40 +1,21 @@
-import { readFileSync } from 'node:fs';
-
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, countOf, createProject, waitForSaved } from './support.js';
+import { binderTitle, compile, countOf, createProject, inspector, projectWithScene } from './support.js';
 
 /**
  * exporter.md §2, Per-scene styling: a document's Export style is Normal or Section. Section prints the scene's title as a heading in
  * the exports; Normal clears it. Each change is one `binder.setMeta`, so it is undoable.
  */
 
-function inspector(page: Page) {
-  return page.getByRole('complementary', { name: 'Inspector' });
-}
-
 /** A chapter with one scene that has words in it, the scene selected. */
 async function selectedScene(page: Page): Promise<void> {
-  await createProject(page, 'Style Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The boat came in with the tide.');
-  await waitForSaved(page);
+  await projectWithScene(page, 'Style Book', 'The Landing', 'The boat came in with the tide.');
   await binderTitle(page, 'The Landing').click();
 }
 
 /** Compiles the manuscript to Markdown from the Export dialog and returns the file's text. */
 async function compiledMarkdown(page: Page): Promise<string> {
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
-  await dialog.getByRole('radio', { name: /^Markdown \(\.md\)/ }).check();
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Compile', exact: true }).click(),
-  ]);
-  return readFileSync((await download.path()) ?? '', 'utf8');
+  return (await compile(page, { format: /^Markdown \(\.md\)/ })).text();
 }
 
 test('a scene starts as Normal, and Section prints its title in the export', async ({ page }) => {

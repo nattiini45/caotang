@@ -8,26 +8,13 @@ import { ok, type CommandError, type Result } from '@caotang/bus';
 import { joined, type ReadingProjection } from '@caotang/sources';
 import type { ProjectState } from '@caotang/store';
 
-import { failure, invalidParams, notFound, refusal } from '../errors.js';
+import { failure, invalidParams, refusal } from '../errors.js';
 import type { ContextOverrides } from '@caotang/context';
 import type { AsyncToolPort, CallParams, ToolValue } from '../types.js';
+import { readAnswer } from './result.js';
+import { missingRefusal, pinRefusal, sourceOf } from './source-gate.js';
 import { pinnedSourceIds, SOURCE_READ_CHARS } from './source-reads.js';
 import type { ObservationTable, SourceObservation } from './source-observations.js';
-
-function pinRefusal(sourceId: string, title: string | undefined): Result<ToolValue, CommandError> {
-  return failure(invalidParams(
-    `The source ${title ?? sourceId} is not pinned to this turn.`,
-    'pin the source in the context choices for this request, then read it',
-    'sourceId',
-  ));
-}
-
-function missingRefusal(sourceId: string): Result<ToolValue, CommandError> {
-  return failure(notFound(
-    `The source ${sourceId} is not on the shelf.`,
-    'source.list on a pinned source, or the shelf, names the sources this project holds',
-  ));
-}
 
 function projectionFailure(sourceId: string): Result<ToolValue, CommandError> {
   return failure(refusal(
@@ -49,10 +36,6 @@ function pageLead(lines: readonly string[]): string {
   return text.length <= pageLeadChars ? text : `${[...text].slice(0, pageLeadChars).join('')}…`;
 }
 
-function sourceOf(state: ProjectState, sourceId: string) {
-  return state.sources?.sources.find((source) => source.id === sourceId);
-}
-
 /** The page texts of a projection, in order. A source with blocks instead of pages has no page map. */
 function pagesOf(projection: ReadingProjection): readonly (readonly string[])[] {
   return (projection.pages ?? []).map((page) => page.lines);
@@ -63,7 +46,7 @@ export function createSourceReadPorts(host: SourceProjectionHost, observations?:
     const sourceId = typeof params['sourceId'] === 'string' ? params['sourceId'] : '';
     const record = sourceOf(context.state, sourceId);
     if (record === undefined) return { error: missingRefusal(sourceId), sourceId };
-    if (!pinnedSourceIds(context.contextOverrides).has(sourceId)) return { error: pinRefusal(sourceId, record.title), sourceId };
+    if (!pinnedSourceIds(context.contextOverrides).has(sourceId)) return { error: pinRefusal(sourceId, record.title, 'read it'), sourceId };
     return { sourceId };
   };
 
@@ -82,17 +65,12 @@ export function createSourceReadPorts(host: SourceProjectionHost, observations?:
         { correctiveHint: 'a block-addressed source reads by block once its shelf kind lands; this build reads pdf pages' },
       ));
     }
-    const value: ToolValue = {
-      data: {
-        source: { id: sourceId, title: record?.title ?? sourceId, kind: record?.kind ?? 'pdf' },
-        pages: pages.map((lines, index) => ({ page: index + 1, lead: pageLead(lines) })),
-        pageCount: pages.length,
-        annotations: (context.state.sources?.annotations ?? []).filter((annotation) => annotation.sourceId === sourceId).length,
-      },
-      summary: `mapped ${pages.length} pages of ${record?.title ?? sourceId}`,
-      affected: [],
-    };
-    return ok(value);
+    return ok(readAnswer({
+      source: { id: sourceId, title: record?.title ?? sourceId, kind: record?.kind ?? 'pdf' },
+      pages: pages.map((lines, index) => ({ page: index + 1, lead: pageLead(lines) })),
+      pageCount: pages.length,
+      annotations: (context.state.sources?.annotations ?? []).filter((annotation) => annotation.sourceId === sourceId).length,
+    }, `mapped ${pages.length} pages of ${record?.title ?? sourceId}`));
   };
 
   const read: AsyncToolPort = async (params, context) => {
@@ -159,21 +137,16 @@ export function createSourceReadPorts(host: SourceProjectionHost, observations?:
         break;
       }
     }
-    const value: ToolValue = {
-      data: {
-        sourceId,
-        text: parts.join('\n\n'),
-        from,
-        to: lastPage,
-        spans,
-        ...(nextOffset === undefined ? {} : { nextOffset }),
-      },
-      summary: `read ${lastPage - from + 1} ${lastPage === from ? 'page' : 'pages'} of ${sourceId}`,
-      affected: [],
-    };
     // sources-and-evidence.md §5.1: what the turn was shown is what a citation may rest on.
     observations?.record(context.turnId, spans.map((span): SourceObservation => ({ sourceId, ...span })));
-    return ok(value);
+    return ok(readAnswer({
+      sourceId,
+      text: parts.join('\n\n'),
+      from,
+      to: lastPage,
+      spans,
+      ...(nextOffset === undefined ? {} : { nextOffset }),
+    }, `read ${lastPage - from + 1} ${lastPage === from ? 'page' : 'pages'} of ${sourceId}`));
   };
 
   return { 'source.list': list, 'source.read': read };

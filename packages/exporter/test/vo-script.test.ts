@@ -5,27 +5,16 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  addDocument,
-  addFolder,
-  createEmptyManifest,
-  createProjectState,
-  MemoryArtifactFs,
-  type ProjectState,
-} from '@caotang/store';
-import { createExporter, renderMedia, type ExporterService, type MediaRequest } from '../src/index.js';
+import { addFolder, type ProjectState } from '@caotang/store';
+import { renderMedia, type ExportFormat, type MediaRequest } from '../src/index.js';
 import { MediaRefusedError } from '../src/errors.js';
 import { readRows } from './xlsx-read.js';
 import { unzipText } from './xml.js';
-import { COMPILED_AT, PROJECT_NAME } from './fixture.js';
-
-const OPENED = new Date(COMPILED_AT);
-
-const SHOW_ID = 'n_SHOW000001';
-const EPISODE_ID = 'n_EPISODE001';
+import { mediaRequest } from './rig.js';
+import { OPENED, SHOW_ID, addEpisode, compileShow, emptyProject, makeShowProject as showProject, showRig } from './show-fixture.js';
 
 /** One episode: a narration before the first segment, a declared and an estimated speech line, a text line, and a line still unminted. */
-export const EPISODE_BODY = [
+const EPISODE_BODY = [
   '# Episode 1',
   '',
   'NARRATION: Previously, on the show. [0:08] <!-- lineId: sl_0K3M9T2Q7X -->',
@@ -39,49 +28,20 @@ export const EPISODE_BODY = [
   'HOST_A: See you next week.',
 ].join('\n');
 
-export function makeShowProject(options: { episode?: string } = {}): ProjectState {
-  const state = createProjectState(createEmptyManifest(PROJECT_NAME, OPENED, { locale: 'en-US' }));
-  addFolder(state, { parentId: 'manuscript', title: 'The Show', now: OPENED, id: SHOW_ID });
-  const episode = addDocument(state, {
-    parentId: SHOW_ID,
-    title: 'Episode 1',
-    body: options.episode ?? EPISODE_BODY,
-    now: OPENED,
-    id: EPISODE_ID,
-  });
-  Object.assign(episode, { kind: 'av-script' });
-  return state;
+/** The show project (`show-fixture.ts`) with this file's episode, in a folder not marked as a show. */
+function makeShowProject(options: { episode?: string } = {}): ProjectState {
+  return showProject({ episode: options.episode ?? EPISODE_BODY, asShow: false });
 }
 
-function requestFor(state: ProjectState, format: MediaRequest['format']): MediaRequest {
-  return {
-    state,
-    format,
-    includeRootIds: ['manuscript'],
-    title: 'The Show',
-    author: '',
-    date: '2026-11-16',
-    titlePage: false,
-    base: 'Show',
-    assets: new Map(),
-  };
-}
+const requestFor = (state: ProjectState, format: MediaRequest['format']): MediaRequest =>
+  mediaRequest(state, format, { title: 'The Show', date: '2026-11-16', base: 'Show' });
 
-function rig(options: { state?: ProjectState } = {}): { readonly exporter: ExporterService } {
-  const state = options.state ?? makeShowProject();
-  return {
-    exporter: createExporter({
-      readState: () => state,
-      artifacts: new MemoryArtifactFs(),
-      clock: { now: () => COMPILED_AT },
-      metadata: () => ({ author: 'Ada Lovelace' }),
-    }),
-  };
-}
+/** The whole manuscript of this file's show project, or of `state`, compiled through the §4 API (`show-fixture.ts`). */
+const compile = (format: ExportFormat, state: ProjectState = makeShowProject()) => compileShow(format, state);
 
 describe('the VO script', () => {
   it('writes the CSV with the spec columns and one row per speakable line', async () => {
-    const result = await rig().exporter.compile({ includeRootIds: ['manuscript'] }, 'vo-script-csv');
+    const result = await compile('vo-script-csv');
     const file = result.files[0];
     expect(result.files.length).toBe(1);
     expect(file?.fileName).toContain('VO script');
@@ -100,18 +60,13 @@ describe('the VO script', () => {
   });
 
   it('refuses a selection with no episode, and one with no speakable line', async () => {
-    const state = createProjectState(createEmptyManifest(PROJECT_NAME, OPENED, { locale: 'en-US' }));
-    await expect(rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vo-script-csv')).rejects.toBeInstanceOf(
-      MediaRefusedError,
-    );
+    await expect(compile('vo-script-csv', emptyProject())).rejects.toBeInstanceOf(MediaRefusedError);
     const textOnly = makeShowProject({ episode: '## A\nOnly a text line.\n' });
-    await expect(rig({ state: textOnly }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vo-script-xlsx')).rejects.toThrow(
-      /no speakable line/,
-    );
+    await expect(compile('vo-script-xlsx', textOnly)).rejects.toThrow(/no speakable line/);
   });
 
   it('writes the same rows to the spreadsheet, as typed cells', async () => {
-    const result = await rig().exporter.compile({ includeRootIds: ['manuscript'] }, 'vo-script-xlsx');
+    const result = await compile('vo-script-xlsx');
     const file = result.files[0];
     expect(file?.mimeType).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     const parts = unzipText(new Uint8Array(await file!.blob.arrayBuffer()));
@@ -158,15 +113,8 @@ describe('the VO script', () => {
   it('limits the table to the selected show, so a second show stays out', async () => {
     const state = makeShowProject();
     const other = addFolder(state, { parentId: 'manuscript', title: 'Another show', now: OPENED, id: 'n_OTHER00001' });
-    const ep = addDocument(state, {
-      parentId: other.id,
-      title: 'Other episode',
-      body: '## A\nGUEST: Not in the selection. <!-- lineId: sl_1000000009 -->',
-      now: OPENED,
-      id: 'n_OTHEREPO001',
-    });
-    Object.assign(ep, { kind: 'av-script' });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: [SHOW_ID] }, 'vo-script-csv');
+    addEpisode(state, 'n_OTHEREPO001', 'Other episode', '## A\nGUEST: Not in the selection. <!-- lineId: sl_1000000009 -->', other.id);
+    const result = await showRig(state).exporter.compile({ includeRootIds: [SHOW_ID] }, 'vo-script-csv');
     const text = await result.files[0]!.blob.text();
     expect(text).not.toContain('Not in the selection');
     expect(text.trimEnd().split('\r\n').length).toBe(5);

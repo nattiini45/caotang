@@ -3,10 +3,10 @@
  * approximate and nothing here rewrites the writer's text.
  */
 
-import { excerpt, type ComicDraftFinding, type ComicPageInput } from './findings.js';
+import { excerpt, type ComicDraftFinding, type ComicFindingWhere, type ComicPageInput } from './findings.js';
 import { findEmDashes, stripEmphasis } from './lettering.js';
 import { msg } from './message.js';
-import type { ComicBookSettings } from './model.js';
+import type { Balloon, ComicBookSettings, Panel } from './model.js';
 import { countWords } from './words.js';
 
 /** More than this many words in one balloon draws a warning; exactly this many does not. */
@@ -22,6 +22,22 @@ export interface LintOptions {
 }
 
 const HAN_OR_KANA = /[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]/u;
+
+const where = (entry: ComicPageInput, panel: Panel, balloon?: Balloon): ComicFindingWhere => ({
+  pageId: entry.id,
+  pageNumber: entry.number,
+  panelId: panel.id,
+  ...(balloon === undefined ? {} : { balloonId: balloon.id }),
+});
+
+/** Calls `visit` for every balloon of every page, with its panel and the panel's 0-based position. */
+function eachBalloon(pages: readonly ComicPageInput[], visit: (entry: ComicPageInput, panel: Panel, panelIndex: number, balloon: Balloon) => void): void {
+  for (const entry of pages) {
+    entry.page.panels.forEach((panel, panelIndex) => {
+      for (const balloon of panel.balloons) visit(entry, panel, panelIndex, balloon);
+    });
+  }
+}
 
 export function checkBalloonDensity(pages: readonly ComicPageInput[], options: LintOptions): ComicDraftFinding[] {
   const balloonLimit = options.balloonWordLimit ?? MAX_WORDS_PER_BALLOON;
@@ -46,7 +62,7 @@ export function checkBalloonDensity(pages: readonly ComicPageInput[], options: L
             ),
             nextAction: msg('comic.density.balloon.next', 'Cut the balloon, or split it into two.'),
             evidence: excerpt(balloon.text),
-            where: { pageId: entry.id, pageNumber: entry.number, panelId: panel.id, balloonId: balloon.id },
+            where: where(entry, panel, balloon),
           });
         }
       }
@@ -63,7 +79,7 @@ export function checkBalloonDensity(pages: readonly ComicPageInput[], options: L
           ),
           nextAction: msg('comic.density.panel.next', 'Move some of the lettering to another panel, or cut it.'),
           evidence: `${total} words`,
-          where: { pageId: entry.id, pageNumber: entry.number, panelId: panel.id },
+          where: where(entry, panel),
         });
       }
     });
@@ -77,30 +93,24 @@ export function checkBalloonDensity(pages: readonly ComicPageInput[], options: L
  */
 export function checkEmDash(pages: readonly ComicPageInput[]): ComicDraftFinding[] {
   const out: ComicDraftFinding[] = [];
-  for (const entry of pages) {
-    entry.page.panels.forEach((panel, panelIndex) => {
-      for (const balloon of panel.balloons) {
-        if (HAN_OR_KANA.test(balloon.text)) continue;
-        const hits = findEmDashes(balloon.text);
-        const first = hits[0];
-        if (first === undefined) continue;
-        out.push({
-          checkId: 'comic.em-dash',
-          code: 'emDash',
-          severity: 'warning',
-          key: `comic.em-dash:${entry.id}:${panel.id}:${balloon.id}`,
-          message: msg(
-            'comic.lettering.emDash',
-            'A balloon on page {page}, panel {panel} uses an em dash. Comic lettering uses a double dash (--).',
-            { page: entry.number, panel: panelIndex + 1 },
-          ),
-          nextAction: msg('comic.lettering.emDash.next', 'Replace the em dash with two hyphens.'),
-          evidence: excerpt(balloon.text.slice(Math.max(0, first.from - 20), first.to + 20)),
-          where: { pageId: entry.id, pageNumber: entry.number, panelId: panel.id, balloonId: balloon.id },
-        });
-      }
+  eachBalloon(pages, (entry, panel, panelIndex, balloon) => {
+    const first = HAN_OR_KANA.test(balloon.text) ? undefined : findEmDashes(balloon.text)[0];
+    if (first === undefined) return;
+    out.push({
+      checkId: 'comic.em-dash',
+      code: 'emDash',
+      severity: 'warning',
+      key: `comic.em-dash:${entry.id}:${panel.id}:${balloon.id}`,
+      message: msg(
+        'comic.lettering.emDash',
+        'A balloon on page {page}, panel {panel} uses an em dash. Comic lettering uses a double dash (--).',
+        { page: entry.number, panel: panelIndex + 1 },
+      ),
+      nextAction: msg('comic.lettering.emDash.next', 'Replace the em dash with two hyphens.'),
+      evidence: excerpt(balloon.text.slice(Math.max(0, first.from - 20), first.to + 20)),
+      where: where(entry, panel, balloon),
     });
-  }
+  });
   return out;
 }
 
@@ -112,30 +122,23 @@ export function checkEmDash(pages: readonly ComicPageInput[]): ComicDraftFinding
 export function checkCapsPolicy(pages: readonly ComicPageInput[], options: LintOptions): ComicDraftFinding[] {
   if (!options.book.capsTransform || options.book.esszett) return [];
   const out: ComicDraftFinding[] = [];
-  for (const entry of pages) {
-    entry.page.panels.forEach((panel, panelIndex) => {
-      for (const balloon of panel.balloons) {
-        if (!balloon.text.includes('ß')) continue;
-        out.push({
-          checkId: 'comic.caps-policy',
-          code: 'esszettBecomesSS',
-          severity: 'info',
-          key: `comic.caps-policy:esszett:${entry.id}:${panel.id}:${balloon.id}`,
-          message: msg(
-            'comic.lettering.esszett',
-            'A balloon on page {page}, panel {panel} has a ß, which is lettered as SS in capitals.',
-            { page: entry.number, panel: panelIndex + 1 },
-          ),
-          nextAction: msg(
-            'comic.lettering.esszett.next',
-            'Keep SS, or turn on the capital ẞ in the book settings.',
-          ),
-          evidence: excerpt(balloon.text),
-          where: { pageId: entry.id, pageNumber: entry.number, panelId: panel.id, balloonId: balloon.id },
-        });
-      }
+  eachBalloon(pages, (entry, panel, panelIndex, balloon) => {
+    if (!balloon.text.includes('ß')) return;
+    out.push({
+      checkId: 'comic.caps-policy',
+      code: 'esszettBecomesSS',
+      severity: 'info',
+      key: `comic.caps-policy:esszett:${entry.id}:${panel.id}:${balloon.id}`,
+      message: msg(
+        'comic.lettering.esszett',
+        'A balloon on page {page}, panel {panel} has a ß, which is lettered as SS in capitals.',
+        { page: entry.number, panel: panelIndex + 1 },
+      ),
+      nextAction: msg('comic.lettering.esszett.next', 'Keep SS, or turn on the capital ẞ in the book settings.'),
+      evidence: excerpt(balloon.text),
+      where: where(entry, panel, balloon),
     });
-  }
+  });
   return out;
 }
 

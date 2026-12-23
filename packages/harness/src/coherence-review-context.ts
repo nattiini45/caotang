@@ -20,6 +20,7 @@ import { getBody, type ProjectState, type TreeNode } from '@caotang/store';
 import { newId } from '@caotang/ids';
 import type { ContextOverrides } from '@caotang/context';
 import { appendLanguageLine, type LanguagePolicy } from './agent/context.js';
+import { defined } from './util.js';
 
 /** The manuscript's documents in binder order, the order the story-so-far layer reads them in. */
 function manuscriptDocuments(state: ProjectState): TreeNode[] {
@@ -92,16 +93,28 @@ export function reviewContextOf(state: ProjectState, overrides?: ContextOverride
   };
 }
 
+/** The model, thinking level and languages a review model port is made with. */
+type ReviewDefaults = { readonly model?: string; readonly thinking?: ThinkingLevel; readonly languages?: LanguagePolicy };
+
+/** What both model ports send for one engine request, after their own attribution and role. */
+function requestParts(request: ModelRequest, defaults: ReviewDefaults | undefined) {
+  return {
+    messages: [
+      { role: 'system' as const, content: appendLanguageLine(request.system, defaults?.languages) },
+      { role: 'user' as const, content: request.user },
+    ],
+    responseFormat: { jsonSchemaHint: request.jsonSchemaHint },
+    temperature: 0,
+    ...(defaults?.model === undefined ? {} : { model: defaults.model }),
+    ...(defaults?.thinking === undefined ? {} : { thinking: defaults.thinking }),
+    ...defined({ maxOutputTokens: request.maxOutputTokens }),
+  };
+}
+
 export function backgroundCoherenceModel(
   gateway: Gateway,
   profile: ProfileView,
-  attribution: {
-    readonly turnId: string;
-    readonly sessionId: string;
-    readonly model?: string;
-    readonly thinking?: ThinkingLevel;
-    readonly languages?: LanguagePolicy;
-  },
+  attribution: ReviewDefaults & { readonly turnId: string; readonly sessionId: string },
   beforeSend?: () => void,
 ): CoherenceModel {
   return {
@@ -114,15 +127,7 @@ export function backgroundCoherenceModel(
           turnId: attribution.turnId,
           sessionId: attribution.sessionId,
           role: 'background',
-          messages: [
-            { role: 'system', content: appendLanguageLine(request.system, attribution.languages) },
-            { role: 'user', content: request.user },
-          ],
-          responseFormat: { jsonSchemaHint: request.jsonSchemaHint },
-          temperature: 0,
-          ...(attribution.model === undefined ? {} : { model: attribution.model }),
-          ...(attribution.thinking === undefined ? {} : { thinking: attribution.thinking }),
-          ...(request.maxOutputTokens !== undefined ? { maxOutputTokens: request.maxOutputTokens } : {}),
+          ...requestParts(request, attribution),
         },
         request.signal,
         beforeSend,
@@ -154,7 +159,7 @@ export function withReviewLanguages(model: CoherenceModel, languages: () => Lang
 export function gatewayCoherenceModel(
   gateway: ProviderGateway,
   profile: ProfileView,
-  defaults?: { readonly model?: string; readonly thinking?: ThinkingLevel; readonly languages?: LanguagePolicy },
+  defaults?: ReviewDefaults,
 ): CoherenceModel {
   const reviewId = `review-${newId('cmd')}`;
   return {
@@ -164,19 +169,11 @@ export function gatewayCoherenceModel(
         {
           profileId: profile.id,
           ...(request.turnId === undefined ? { usageTurnId: reviewId } : { turnId: request.turnId }),
-          ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
+          ...defined({ sessionId: request.sessionId }),
           // The review is a 'chat'-role task (provider-gateway §6): the role rides the ledger row, while the
           // profile stays pinned to the one the caller resolved.
           role: 'chat',
-          messages: [
-            { role: 'system', content: appendLanguageLine(request.system, defaults?.languages) },
-            { role: 'user', content: request.user },
-          ],
-          responseFormat: { jsonSchemaHint: request.jsonSchemaHint },
-          temperature: 0,
-          ...(defaults?.model === undefined ? {} : { model: defaults.model }),
-          ...(defaults?.thinking === undefined ? {} : { thinking: defaults.thinking }),
-          ...(request.maxOutputTokens !== undefined ? { maxOutputTokens: request.maxOutputTokens } : {}),
+          ...requestParts(request, defaults),
         },
         request.signal,
       );

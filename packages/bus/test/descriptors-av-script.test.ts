@@ -11,20 +11,9 @@ import {
   EPISODE_META_KEYS,
   SHOW_META_KEYS,
   type CommandError,
-  type ValidationNode,
   type ValidationSnapshot,
 } from '../src/index.js';
-
-const NODE = (overrides: Partial<ValidationNode> & { id: string; type: string }): ValidationNode => ({
-  parentId: null,
-  title: overrides.id,
-  status: null,
-  label: null,
-  keywords: [],
-  synopsis: '',
-  notes: '',
-  ...overrides,
-});
+import { testNode } from './fixtures.js';
 
 const SHOW = 'n_SHOWONE000';
 const EPISODE = 'n_EPISODE001';
@@ -33,12 +22,12 @@ const PROSE = 'n_SCENEONE00';
 const SNAPSHOT: ValidationSnapshot = {
   manifest: {
     tree: [
-      NODE({ id: 'root', type: 'root' }),
-      NODE({ id: 'manuscript', type: 'folder', parentId: 'root', title: 'Manuscript' }),
-      NODE({ id: 'research', type: 'folder', parentId: 'root', title: 'Research' }),
-      NODE({ id: SHOW, type: 'folder', parentId: 'manuscript', title: 'The Show', kind: 'show' }),
-      NODE({ id: EPISODE, type: 'document', parentId: SHOW, title: 'Episode 1', kind: 'av-script' }),
-      NODE({ id: PROSE, type: 'document', parentId: SHOW, title: 'Notes' }),
+      testNode({ id: 'root', type: 'root' }),
+      testNode({ id: 'manuscript', type: 'folder', parentId: 'root', title: 'Manuscript' }),
+      testNode({ id: 'research', type: 'folder', parentId: 'root', title: 'Research' }),
+      testNode({ id: SHOW, type: 'folder', parentId: 'manuscript', title: 'The Show', kind: 'show' }),
+      testNode({ id: EPISODE, type: 'document', parentId: SHOW, title: 'Episode 1', kind: 'av-script' }),
+      testNode({ id: PROSE, type: 'document', parentId: SHOW, title: 'Notes' }),
     ],
     vocabulary: { statuses: [], labels: [] },
     codex: [],

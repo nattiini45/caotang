@@ -19,26 +19,21 @@ export * from './model.js';
 export * from './port.js';
 export * from './errors.js';
 
-export { childrenOf, folderChain, scopeIdsOf, shotById, shotNumbers, storyboardRank, vendorRefOf, withVendorRef } from './shot.js';
+export { shotById, shotNumbers, storyboardRank, vendorRefOf } from './shot.js';
 
 export {
-  defineTemplate,
   type AcceptContext,
   type MapContext,
   type ReferenceRules,
   type RequiredField,
-  type TemplateDefinition,
   type VendorLimits,
   type VendorPayload,
   type VideoVendorTemplate,
 } from './template.js';
-export { genericIssues, type RuleSubject } from './validate.js';
 export { VIDEO_TEMPLATES, VIDEO_TEMPLATE_IDS, templateById } from './templates/index.js';
 
 export {
-  detectShotMentions,
   resolveReferences,
-  shotSurfaces,
   type ReferenceProvenance,
   type ReferenceResolution,
   type ResolveInput,
@@ -56,13 +51,11 @@ export {
   type ShotLayer,
 } from './context.js';
 
-export { DRAFT_FIELDS, parseDraftReply, parseJsonReply, parseVariantReply, type DraftField, type DraftReply } from './parse.js';
+export { parseDraftReply, parseJsonReply, parseVariantReply, type DraftField, type DraftReply } from './parse.js';
 
 export {
-  DRAFT_SHOT_LIMIT,
   cameraPhrase,
   commitPromptDraft,
-  requireTemplate,
   finishPromptDraftShot,
   preparePromptDraftShot,
   stagePromptDraft,
@@ -80,7 +73,6 @@ export {
 export {
   VARIATIONS,
   applyVariation,
-  currentValueOf,
   fieldOf,
   finishPromptVariant,
   preparePromptVariant,
@@ -110,7 +102,6 @@ export {
   PROMPT_PACK_TOOL_ENTRIES,
   PROMPT_PACK_TOOL_NAMES,
   commitPromptDraftTool,
-  isPromptPackToolName,
   pickVariantTool,
   stagePromptDraftTool,
   stagePromptVariantTool,

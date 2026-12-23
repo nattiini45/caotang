@@ -8,9 +8,11 @@
 
 import { parseAssetFileName } from './files.js';
 import { ASSET_ID_PATTERN, isAssetId } from './ids.js';
-import { cardLinkOf, nodeIdOfTarget, sortByOrder, targetKey } from './links.js';
+import { cardLinkOf, compareText, nodeIdOfTarget, sortByOrder, targetKey } from './links.js';
 import {
   ASSET_LINK_ROLES,
+  ASSET_TARGET_KINDS,
+  isOneOf,
   type AssetLink,
   type AssetRecord,
   type AssetTarget,
@@ -78,10 +80,8 @@ export type PictureUse =
       understood: boolean;
     };
 
-const KNOWN_TARGET_KINDS = new Set(['project', 'node', 'paragraph']);
-
 function linkUnderstood(link: AssetLink | ReadAssetLink): boolean {
-  return KNOWN_TARGET_KINDS.has(link.target.kind) && (ASSET_LINK_ROLES as readonly string[]).includes(link.role);
+  return isOneOf(ASSET_TARGET_KINDS, link.target.kind) && isOneOf(ASSET_LINK_ROLES, link.role);
 }
 
 /** Every use of every picture, in a stable order: cover, shots, codex, inline, vendor, panels, then links by order. */
@@ -201,7 +201,7 @@ export function decideDedup(
   const present = matches.find((r) => r.missing !== true) ?? matches[0];
   if (present !== undefined) return { action: 'reuse', assetId: present.id, restoreBytes: present.missing === true };
   if (unrecorded.authoritative) {
-    const files = unrecorded.files.filter((f) => f.sha256 === sha256).sort((a, b) => (a.assetId < b.assetId ? -1 : a.assetId > b.assetId ? 1 : 0));
+    const files = unrecorded.files.filter((f) => f.sha256 === sha256).sort((a, b) => compareText(a.assetId, b.assetId));
     const file = files[0];
     if (file !== undefined) return { action: 'adopt', assetId: file.assetId, file: file.file };
   }
@@ -244,7 +244,7 @@ export interface BackfillPlan {
 export function planBackfill(input: { records: readonly { id: string; file?: string }[]; used: ReadonlySet<string>; listing: AssetListing; now: string }): BackfillPlan {
   const recorded = new Set(input.records.map((r) => r.id));
   const byId = new Map<string, ListedFile & { mime: AssetRecord['mime'] }>();
-  for (const file of [...input.listing.files].sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0))) {
+  for (const file of [...input.listing.files].sort((a, b) => compareText(a.file, b.file))) {
     const parsed = parseAssetFileName(file.file);
     if (parsed !== undefined && !byId.has(parsed.assetId)) byId.set(parsed.assetId, { ...file, mime: parsed.mime });
   }

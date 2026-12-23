@@ -7,9 +7,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { addDocument, createEmptyManifest, createProjectState, type CodexEntry, type ProjectState } from '@caotang/store';
+import { codexEntry as baseEntry } from '@caotang/store/testing';
 
-import { ContextError, assemble, type AgentTask, type AppSnapshot, type LayerReport } from '../src/index.js';
+import { ContextError, assemble, type AgentTask, type AppSnapshot } from '../src/index.js';
 import { textOf } from '@caotang/gateway';
+import { layer } from './fixtures.js';
 
 const NOW = new Date('2026-10-09T09:00:00.000Z');
 const TAVERN = 'n_TAVERN0001';
@@ -18,23 +20,8 @@ const PROSE = 'n_PROSE00001';
 const INK = ['=== opening ===', 'Elena: The ferry is late again.', '-> arrival', '', '=== arrival ===', 'A bird sings from the rafters.', '-> END'].join('\n');
 
 function codexEntry(name: string, overrides: Partial<CodexEntry> = {}): CodexEntry {
-  return {
-    id: `c_${name.toUpperCase().padEnd(10, 'X').slice(0, 10)}`,
-    name,
-    aliases: [],
-    type: 'character',
-    description: `${name} keeps the light.`,
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    createdAt: NOW.toISOString(),
-    updatedAt: NOW.toISOString(),
-    ...overrides,
-  };
+  const at = NOW.toISOString();
+  return baseEntry({ id: `c_${name.toUpperCase().padEnd(10, 'X').slice(0, 10)}`, name, description: `${name} keeps the light.`, createdAt: at, updatedAt: at, ...overrides });
 }
 
 /** A manuscript with a prose scene and a dialogue container holding `ink`, and the codex `entries`. */
@@ -44,12 +31,6 @@ function appWith(ink: string, entries: readonly CodexEntry[]): AppSnapshot {
   addDocument(state, { id: TAVERN, parentId: 'manuscript', title: 'Tavern', type: 'dialogue', body: ink, now: NOW });
   state.manifest.codex = [...entries];
   return { state };
-}
-
-function layer(prompt: ReturnType<typeof assemble>, id: LayerReport['id']): LayerReport {
-  const found = prompt.layers.find((candidate) => candidate.id === id);
-  if (found === undefined) throw new Error(`no ${id} layer`);
-  return found;
 }
 
 const DIALOGUE: AgentTask = { tool: 'dialogue.draft', instruction: 'Brief: A thank-you.', focus: TAVERN };

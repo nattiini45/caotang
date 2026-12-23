@@ -1,41 +1,26 @@
-import { expect, test } from '@playwright/test';
-
 import {
   MANIFEST_FILE,
   MemoryArtifactFs,
-  MemoryIndexedDb,
   ZIP_ENGINE,
   addDocument,
-  createEmptyManifest,
-  createProjectState,
-  openRuntimeStore,
   readSourceFiles,
   writeProject,
   writeProjectState,
   writeSourceFiles,
   type ProjectState,
+  type RuntimeStore,
 } from '../../packages/store/src/index.js';
 
-import { completeEncodingReview, createFolderProject, exportStoredBundle, importBundle, removeProject, type Opened, type OpenOutcome } from '../../apps/desktop/src/app/lifecycle.js';
+import { completeEncodingReview, createFolderProject, exportStoredBundle, importBundle, removeProject, type OpenOutcome } from '../../apps/desktop/src/app/lifecycle.js';
 import { folderArtifactFs } from '../../apps/desktop/src/app/fs-access.js';
 
 import { zipEntries } from '../zip-entries.js';
 import { memoryFolder } from './memory-folder.js';
+import { standInPageEvents } from './page-events.js';
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
+import { emptyProject, expect, expectKind, test, type Closable } from './fixtures.js';
 
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInPageEvents();
 
 const NOW = new Date('2026-10-08T09:00:00Z');
 const SHELF = '{"version":1,"sources":[],"annotations":[]}\n';
@@ -46,7 +31,7 @@ const PROJECTION = new TextEncoder().encode('{"version":1,"pages":[]}');
 const SHELF_BYTES = Uint8Array.from([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(SHELF)]);
 
 function project(title: string): ProjectState {
-  return createProjectState(createEmptyManifest(title, NOW, { locale: 'en-US' }));
+  return emptyProject(title, NOW);
 }
 
 function sourceFiles(): Record<string, Uint8Array> {
@@ -57,24 +42,31 @@ function sourceFiles(): Record<string, Uint8Array> {
   };
 }
 
-async function openedOf(outcome: Promise<OpenOutcome>): Promise<Opened> {
+/** A project titled `title` written to `store` with the given source files, as a page that made it holds it. */
+async function storedProject(store: RuntimeStore, title: string, files: Record<string, Uint8Array>): Promise<ProjectState> {
+  const state = project(title);
+  await writeProjectState(store, state, { now: NOW });
+  await writeSourceFiles(store, state.manifest.project.id, files);
+  return state;
+}
+
+/** The session of an outcome that opened, tracked so it closes after the test. A pause or a recovery offer is a broken fixture. */
+async function openedSession(outcome: OpenOutcome | Promise<OpenOutcome>, track: <T extends Closable>(value: T) => T) {
   const result = await outcome;
-  if (result.kind !== 'opened') throw new Error('expected the project to open, not to pause or be offered a recovery');
-  return result.opened;
+  expectKind(result, 'opened', 'expected the project to open, not to pause or be offered a recovery');
+  return track(result.opened.session);
 }
 
 function expectBytes(actual: Uint8Array | undefined, expected: Uint8Array): void {
   expect(Array.from(actual ?? [])).toEqual(Array.from(expected));
 }
 
-test('a stored source shelf and its artifacts survive a bundle export and import byte-for-byte', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const state = project('Bundled sources');
-  await writeProjectState(store, state, { now: NOW });
-  const stored = sourceFiles();
-  stored['sources.json.bak.1'] = Uint8Array.from([1]);
-  stored['sources.json.corrupt-2026-10-08T09-00-00-000Z'] = Uint8Array.from([2]);
-  await writeSourceFiles(store, state.manifest.project.id, stored);
+test('a stored source shelf and its artifacts survive a bundle export and import byte-for-byte', async ({ store, track }) => {
+  const state = await storedProject(store, 'Bundled sources', {
+    ...sourceFiles(),
+    'sources.json.bak.1': Uint8Array.from([1]),
+    'sources.json.corrupt-2026-10-08T09-00-00-000Z': Uint8Array.from([2]),
+  });
 
   const bundle = await exportStoredBundle(store, state.manifest.project.id);
   const entries = zipEntries(bundle.bytes);
@@ -85,33 +77,26 @@ test('a stored source shelf and its artifacts survive a bundle export and import
   expect(entries.has('sources.json.corrupt-2026-10-08T09-00-00-000Z')).toBe(false);
 
   await removeProject(store, state.manifest.project.id);
-  const opened = await openedOf(importBundle(store, bundle.bytes, 'Bundled sources.caotang'));
-  const imported = await readSourceFiles(store, opened.session.projectId);
+  const session = await openedSession(importBundle(store, bundle.bytes, 'Bundled sources.caotang'), track);
+  const imported = await readSourceFiles(store, session.projectId);
   expectBytes(imported['sources.json'], SHELF_BYTES);
   expectBytes(imported[PDF_PATH], PDF);
   expectBytes(imported[PROJECTION_PATH], PROJECTION);
-  await opened.session.close();
 });
 
-test('a stored shelf whose bytes are not UTF-8 survives a bundle export and import byte-for-byte', async () => {
+test('a stored shelf whose bytes are not UTF-8 survives a bundle export and import byte-for-byte', async ({ store, track }) => {
   const invalidShelf = Uint8Array.from([0xff, 0x00, 0x41]);
-  const store = await openRuntimeStore(new MemoryIndexedDb(), 'caotang-sources-invalid-bundle');
-  const state = project('Invalid shelf');
-  await writeProjectState(store, state, { now: NOW });
-  await writeSourceFiles(store, state.manifest.project.id, { 'sources.json': invalidShelf, [PDF_PATH]: PDF });
+  const state = await storedProject(store, 'Invalid shelf', { 'sources.json': invalidShelf, [PDF_PATH]: PDF });
 
   const exported = await exportStoredBundle(store, state.manifest.project.id);
-  const outcome = await importBundle(store, exported.bytes, 'Invalid.caotang');
+  const session = await openedSession(importBundle(store, exported.bytes, 'Invalid.caotang'), track);
 
-  const openedProject = await openedOf(Promise.resolve(outcome));
-  const files = await readSourceFiles(store, openedProject.session.projectId);
-  expect(Array.from(files['sources.json'] ?? [])).toEqual(Array.from(invalidShelf));
-  expect(Array.from(files[PDF_PATH] ?? [])).toEqual(Array.from(PDF));
-  await openedProject.session.close();
-  store.close();
+  const files = await readSourceFiles(store, session.projectId);
+  expectBytes(files['sources.json'], invalidShelf);
+  expectBytes(files[PDF_PATH], PDF);
 });
 
-test('a bundle paused for a document encoding still carries its source shelf and artifacts into the adopt', async () => {
+test('a bundle paused for a document encoding still carries its source shelf and artifacts into the adopt', async ({ store, track }) => {
   const state = project('Encoding pause');
   const node = addDocument(state, { parentId: 'manuscript', title: 'Notes', body: 'A scene.', now: NOW });
   const fs = new MemoryArtifactFs();
@@ -126,27 +111,19 @@ test('a bundle paused for a document encoding still carries its source shelf and
     [PDF_PATH]: PDF,
     [PROJECTION_PATH]: PROJECTION,
   });
-  const store = await openRuntimeStore(new MemoryIndexedDb(), 'caotang-sources-encoding-bundle');
 
   const outcome = await importBundle(store, bytes, 'Encoding.caotang');
-  expect(outcome.kind).toBe('encoding');
-  if (outcome.kind !== 'encoding') return;
-  const done = await completeEncodingReview(store, outcome.encoding, [{ path, action: 'leave' }]);
+  expectKind(outcome, 'encoding');
+  const session = await openedSession(completeEncodingReview(store, outcome.encoding, [{ path, action: 'leave' }]), track);
 
-  const openedProject = await openedOf(Promise.resolve(done));
-  const files = await readSourceFiles(store, openedProject.session.projectId);
-  expect(Array.from(files['sources.json'] ?? [])).toEqual(Array.from(SHELF_BYTES));
-  expect(Array.from(files[PDF_PATH] ?? [])).toEqual(Array.from(PDF));
-  expect(Array.from(files[PROJECTION_PATH] ?? [])).toEqual(Array.from(PROJECTION));
-  await openedProject.session.close();
-  store.close();
+  const files = await readSourceFiles(store, session.projectId);
+  expectBytes(files['sources.json'], SHELF_BYTES);
+  expectBytes(files[PDF_PATH], PDF);
+  expectBytes(files[PROJECTION_PATH], PROJECTION);
 });
 
-test('a foreign file under sources is left out instead of blocking the bundle', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb(), 'caotang-sources-foreign-bundle');
-  const state = project('Foreign source file');
-  await writeProjectState(store, state, { now: NOW });
-  await writeSourceFiles(store, state.manifest.project.id, {
+test('a foreign file under sources is left out instead of blocking the bundle', async ({ store }) => {
+  const state = await storedProject(store, 'Foreign source file', {
     ...sourceFiles(),
     'sources/not-a-caotang-artifact.txt': Uint8Array.from([1, 2, 3]),
   });
@@ -157,20 +134,15 @@ test('a foreign file under sources is left out instead of blocking the bundle', 
   expectBytes(entries.get('sources.json'), SHELF_BYTES);
   expectBytes(entries.get(PDF_PATH), PDF);
   expect(entries.has('sources/not-a-caotang-artifact.txt')).toBe(false);
-  store.close();
 });
 
-test('copying a stored project into a new folder writes its source shelf and artifacts byte-for-byte', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const state = project('Copied sources');
-  await writeProjectState(store, state, { now: NOW });
-  await writeSourceFiles(store, state.manifest.project.id, sourceFiles());
+test('copying a stored project into a new folder writes its source shelf and artifacts byte-for-byte', async ({ store, track }) => {
+  const state = await storedProject(store, 'Copied sources', sourceFiles());
 
   const { handle } = memoryFolder();
-  const opened = await openedOf(createFolderProject(store, handle, 'Copied sources', state.manifest.project.id));
+  await openedSession(createFolderProject(store, handle, 'Copied sources', state.manifest.project.id), track);
   const fs = folderArtifactFs(handle);
   expectBytes(await fs.readBytes('sources.json'), SHELF_BYTES);
   expectBytes(await fs.readBytes(PDF_PATH), PDF);
   expectBytes(await fs.readBytes(PROJECTION_PATH), PROJECTION);
-  await opened.session.close();
 });

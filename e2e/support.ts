@@ -6,7 +6,11 @@
  * about state is an assertion about what the app did, not about what a test poked in.
  */
 
+import { readFileSync } from 'node:fs';
+
 import { expect, type Locator, type Page } from '@playwright/test';
+
+import type { CaotangTestHook } from '../apps/desktop/src/app/test-hook.js';
 
 export async function waitForEditorReady(page: Page): Promise<void> {
   await expect(page.locator('.editor-pane:visible[data-editor-state="ready"]')).toBeVisible();
@@ -25,9 +29,8 @@ export interface TraceRow {
 }
 
 /*
- * The hook is read inside `page.evaluate` callbacks, which are serialised and run in the
- * browser. Each callback types the one method it uses through `globalThis`, because this
- * package's tsconfig has no DOM lib: in the browser `globalThis` is `window`.
+ * The hook is read through `hook()`, whose `page.evaluate` callback is serialised and run in the browser; the readers below
+ * (trace, treeOf, codexOf, …) are its named forms, each with the empty answer a page without the hook gives.
  */
 
 /**
@@ -70,6 +73,148 @@ export function binderTitle(page: Page, title: string): Locator {
 /** The corkboard card for a title. */
 export function card(page: Page, title: string): Locator {
   return page.locator('article.card', { has: page.getByRole('heading', { name: title, exact: true }) });
+}
+
+/**
+ * A scene made with the binder's New document button and named, so it is open in the editor. With `chapter`, that chapter's title is
+ * clicked first and the scene goes into it; without, the scene goes into the selection, and an empty manuscript gets its Chapter 1
+ * first (the binder is read as it is, so call this once it is shown). With `text`, the text is typed into the editor and the project
+ * is saved.
+ */
+export async function newScene(page: Page, title: string, opts: { chapter?: string; text?: string } = {}): Promise<void> {
+  if (opts.chapter !== undefined) await binderTitle(page, opts.chapter).click();
+  else {
+    const create = page.getByRole('button', { name: 'Create Chapter 1' });
+    if ((await create.count()) > 0) await create.click();
+  }
+  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
+  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
+  await page.keyboard.press('Enter');
+  if (opts.text !== undefined) {
+    await page.getByRole('textbox', { name: 'Document text' }).fill(opts.text);
+    await waitForSaved(page);
+  }
+}
+
+/** A new project named `name` whose Chapter 1 holds one scene, open in the editor; with `text`, typed in and saved. */
+export async function projectWithScene(page: Page, name: string, scene = 'The Landing', text?: string): Promise<void> {
+  await createProject(page, name);
+  await newScene(page, scene, text === undefined ? {} : { text });
+}
+
+/**
+ * Chooses `item` from a binder row's context menu (`Actions for <title>`), and returns the menu. A plain item is followed by Escape,
+ * which leaves the node it made with its default name; a `radio` choice, or `keepOpen`, is not.
+ */
+export async function binderMenu(page: Page, title: string, item: string, opts: { radio?: boolean; keepOpen?: boolean } = {}): Promise<Locator> {
+  await binderTitle(page, title).click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: `Actions for ${title}` });
+  await menu.getByRole(opts.radio === true ? 'menuitemradio' : 'menuitem', { name: item }).click();
+  if (opts.radio !== true && opts.keepOpen !== true) await page.keyboard.press('Escape');
+  return menu;
+}
+
+/** Makes a media node from the binder menu of `under`; "Manuscript" means its first chapter, since the media entries are on chapters. */
+export async function makeUnder(page: Page, under: string, item: string): Promise<void> {
+  await binderMenu(page, under === 'Manuscript' ? await firstChapter(page) : under, item);
+}
+
+/**
+ * Presses Open on the project row naming `name` in the projects list, waiting for the row to load. The list loads after the heading
+ * shows, and under a loaded full-suite run that gap is longer than a fixed wait, so the row is waited for by what it shows, not by time.
+ */
+export async function openProjectRow(page: Page, name?: string, opts: { openLabel?: string } = {}): Promise<void> {
+  const row = name === undefined ? page.locator('.project-row') : page.locator('.project-row', { hasText: name });
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await row.getByRole('button', { name: opts.openLabel ?? 'Open' }).click();
+}
+
+/**
+ * Reloads, opens the project from the projects screen (the row naming `name`, when given), and waits for its shell: the binder tree
+ * of Classic or the bar of Modern, unless `shell` names the one the spec expects.
+ */
+export async function reopenProject(page: Page, name?: string, opts: { shell?: 'classic' | 'modern' | 'either' } = {}): Promise<void> {
+  await page.reload();
+  await openProjectRow(page, name);
+  const shell = opts.shell ?? 'either';
+  if (shell === 'classic') await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  else if (shell === 'modern') await expect(page.getByTestId('shell')).toHaveAttribute('data-state', 'modern');
+  else await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible({ timeout: 20_000 });
+}
+
+/** Leaves the open project for the projects screen, the way the Projects button does. */
+export async function leaveProject(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
+}
+
+/**
+ * Has the browser answer, before any page script runs, whether it keeps this origin's storage: `persisted()` gives `answer`, and so
+ * does `persist()` unless `askable` is false (then a request is the browser's own). Kept, the storage banner stays away; not kept, it
+ * shows.
+ */
+export async function storageKept(page: Page, answer: boolean, askable = true): Promise<void> {
+  await page.addInitScript(({ answer, askable }) => {
+    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
+    if (storage === undefined) return;
+    const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
+    proto['persisted'] = async () => answer;
+    if (askable) proto['persist'] = async () => answer;
+  }, { answer, askable });
+}
+
+/**
+ * The sample project, opened by the first-run card's read-only demo. `goto` (default true) loads the projects screen first; `report`
+ * also waits for the demo's first answer; `ready` replaces the wait for the Binder tree, for a layout that keeps it in a drawer.
+ */
+export async function openSample(page: Page, opts: { goto?: boolean; report?: boolean; ready?: (page: Page) => Promise<void> } = {}): Promise<void> {
+  if (opts.goto ?? true) await page.goto('/');
+  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
+  if (opts.ready === undefined) await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  else await opts.ready(page);
+  if (opts.report === true) await expect(page.locator('.agent-report-text').first()).toBeVisible();
+}
+
+export interface OpenSettingsOptions {
+  /** Load the projects screen first. */
+  readonly goto?: boolean;
+  /** The section to show, by its id (`data-section`: providers, agent, appearance, …), which reads the same in every language. */
+  readonly tab?: string;
+  /** Modern opens Settings from the top ornament's More menu. */
+  readonly shell?: 'classic' | 'modern';
+  /** The language the button and the menu are named in. */
+  readonly lang?: 'en' | 'de';
+  /** How Classic's Settings button is reached: by its name (default), by its test id (any language), or focused and pressed with Enter. */
+  readonly via?: 'name' | 'testid' | 'keyboard';
+}
+
+const SETTINGS_WORDS = { en: { settings: 'Settings', more: 'More' }, de: { settings: 'Einstellungen', more: 'Mehr' } } as const;
+
+/** Opens Settings and returns it, shown, on `tab` when one is named. */
+export async function openSettings(page: Page, opts: OpenSettingsOptions = {}): Promise<Locator> {
+  const words = SETTINGS_WORDS[opts.lang ?? 'en'];
+  if (opts.goto === true) await page.goto('/');
+  if (opts.shell === 'modern') {
+    await page.getByTestId('modern-top-ornament').getByRole('button', { name: words.more, exact: true }).click();
+    await page.getByRole('menuitem', { name: words.settings, exact: true }).click();
+  } else if (opts.via === 'keyboard') {
+    await page.getByTestId('open-settings').focus();
+    await page.keyboard.press('Enter');
+  } else if (opts.via === 'testid') {
+    await page.getByTestId('open-settings').click();
+  } else {
+    await page.getByRole('button', { name: words.settings, exact: true }).click();
+  }
+  const settings = page.getByTestId('settings');
+  await expect(settings).toBeVisible();
+  if (opts.tab !== undefined) await settings.locator(`[data-section="${opts.tab}"]`).click();
+  return settings;
+}
+
+/** Closes Settings by its header's one button, which reads Close in any language, and waits for it to go. */
+export async function closeSettings(settings: Locator): Promise<void> {
+  await settings.locator('.settings-head button').click();
+  await expect(settings).toBeHidden();
 }
 
 /** Drag one storyboard card to another through stepped mouse input and wait for the board's real drop-target state. */
@@ -163,12 +308,22 @@ export function savedMessage(name: string): RegExp {
   return new RegExp(`Saved “${writerText(name)}”\\.`);
 }
 
+type Hook = CaotangTestHook;
+type HookArgs<K extends keyof Hook> = Hook[K] extends (...args: infer A) => unknown ? A : never;
+type HookResult<K extends keyof Hook> = Hook[K] extends (...args: never[]) => infer R ? R : never;
+
+/** One method of `window.__caotang`, called in the page: its answer, or `null` when the page has no hook (a production build). */
+export async function hook<K extends keyof Hook>(page: Page, method: K, ...args: HookArgs<K>): Promise<HookResult<K> | null> {
+  const answer = await page.evaluate(({ method, args }) => {
+    const caotang = (globalThis as unknown as { __caotang?: Record<string, (...values: unknown[]) => unknown> }).__caotang;
+    return caotang === undefined ? null : caotang[method]?.(...args);
+  }, { method, args });
+  return (answer ?? null) as HookResult<K> | null;
+}
+
 /** Every activity row, in order. */
 export async function trace(page: Page): Promise<TraceRow[]> {
-  return page.evaluate(() => {
-    const caotang = (globalThis as unknown as { __caotang?: { activity(): unknown[] } }).__caotang;
-    return (caotang?.activity() ?? []) as TraceRow[];
-  });
+  return (await hook(page, 'activity')) ?? [];
 }
 
 /** Only the names, in order — the shape the trace assertions compare. */
@@ -194,10 +349,7 @@ export interface RejectedRow {
  * reads this as well.
  */
 export async function rejected(page: Page): Promise<RejectedRow[]> {
-  return page.evaluate(() => {
-    const caotang = (globalThis as unknown as { __caotang?: { rejected(): RejectedRow[] } }).__caotang;
-    return caotang?.rejected() ?? [];
-  });
+  return (await hook(page, 'rejected')) ?? [];
 }
 
 /**
@@ -217,10 +369,7 @@ export async function projectTrace(page: Page): Promise<string[]> {
 
 /** The open project's id, from the hook. */
 export async function projectIdOf(page: Page): Promise<string | null> {
-  return page.evaluate(() => {
-    const caotang = (globalThis as unknown as { __caotang?: { projectId(): string | null } }).__caotang;
-    return caotang?.projectId() ?? null;
-  });
+  return hook(page, 'projectId');
 }
 
 /**
@@ -257,6 +406,38 @@ export async function waitForShell(page: Page, shell: 'classic' | 'modern'): Pro
   await expect(page.getByTestId('shell')).toHaveAttribute('data-state', shell);
 }
 
+/** The Classic shell's Inspector panel. */
+export function inspector(page: Page): Locator {
+  return page.getByRole('complementary', { name: 'Inspector' });
+}
+
+/** The synopsis of a binder node, as the project holds it now. */
+export async function synopsisOf(page: Page, title: string): Promise<string> {
+  return (await treeOf(page)).find((row) => row.title === title)?.synopsis ?? '';
+}
+
+/** The first-run card's button for one demo, by its label. */
+export function demoButton(page: Page, label: string): Locator {
+  return page.getByRole('button', { name: label, exact: true });
+}
+
+/** A page of the same browser context: it shares the browser's storage with the first, as a second tab does. */
+export async function secondTab(page: Page): Promise<Page> {
+  const other = await page.context().newPage();
+  await other.goto('/');
+  return other;
+}
+
+/**
+ * Another writer stores newer text for the scene at the revision the tab holds: the store's own write, as a second writer
+ * would make it.
+ */
+export async function storeNewerText(other: Page, projectId: string | null, sceneId: string): Promise<void> {
+  const row = await idbGet<{ projectId: string; id: string; body: string; revision: number }>(other, 'caotang', 'documents', [projectId ?? '', sceneId]);
+  if (row === undefined) throw new Error(`the store holds no document ${sceneId}`);
+  await idbPut(other, 'caotang', 'documents', { ...row, body: 'Written in another tab.\n', revision: row.revision + 1 });
+}
+
 /** Show the raw Ink source in a dialogue container whose edit pane defaults to its line editor. */
 export async function showInkSource(page: Page): Promise<void> {
   const mode = page.locator('.dlg-edit-mode').getByRole('radio').nth(1);
@@ -266,32 +447,74 @@ export async function showInkSource(page: Page): Promise<void> {
 
 /** Read a document's body through the hook. */
 export async function bodyOf(page: Page, docId: string): Promise<string | null> {
-  return page.evaluate((id) => {
-    const caotang = (globalThis as unknown as { __caotang?: { body(docId: string): string | null } }).__caotang;
-    return caotang?.body(id) ?? null;
-  }, docId);
+  return hook(page, 'body', docId);
+}
+
+/** The body of the node titled `title`, or `''` when there is no such node or it has no body. */
+export async function bodyByTitle(page: Page, title: string): Promise<string> {
+  const id = (await treeOf(page)).find((node) => node.title === title)?.id;
+  return (id === undefined ? null : await bodyOf(page, id)) ?? '';
 }
 
 /** The node id for a title, read from the hook's tree. */
 export async function idOf(page: Page, title: string): Promise<string> {
-  const id = await page.evaluate((wanted) => {
-    const caotang = (globalThis as unknown as {
-      __caotang?: { tree(): { id: string; title: string }[] };
-    }).__caotang;
-    return caotang?.tree().find((node) => node.title === wanted)?.id ?? null;
-  }, title);
-  if (id === null) throw new Error(`no node titled "${title}"`);
+  const id = (await treeOf(page)).find((node) => node.title === title)?.id;
+  if (id === undefined) throw new Error(`no node titled "${title}"`);
   return id;
 }
 
+/** One node of the project's tree, as the hook reports it. */
+export interface TreeNode {
+  id: string;
+  parentId: string | null;
+  type: string;
+  title: string;
+  kind: string | null;
+  synopsis: string;
+  keywords: string[];
+  excludeFromCompile: boolean;
+  status: string | null;
+  label: string | null;
+}
+
 /** The project's tree, as the hook reports it. */
-export async function treeOf(page: Page): Promise<{ id: string; parentId: string | null; type: string; title: string; kind: string | null; synopsis: string; keywords: string[]; excludeFromCompile: boolean; status: string | null; label: string | null }[]> {
-  return page.evaluate(() => {
-    const caotang = (globalThis as unknown as {
-      __caotang?: { tree(): { id: string; parentId: string | null; type: string; title: string; kind: string | null; synopsis: string; keywords: string[]; excludeFromCompile: boolean; status: string | null; label: string | null }[] };
-    }).__caotang;
-    return caotang?.tree() ?? [];
-  });
+export async function treeOf(page: Page): Promise<TreeNode[]> {
+  return ((await hook(page, 'tree')) ?? []) as unknown as TreeNode[];
+}
+
+/** Codex entries as the manifest holds them. */
+export async function codexOf(page: Page): Promise<HookResult<'codex'>> {
+  return (await hook(page, 'codex')) ?? [];
+}
+
+/** What a scene's timeline declarations may hold; a spec names the fields it reads with the type parameter. */
+export interface SceneMetaRow {
+  pov?: string;
+  dayOffset?: number;
+  durationDays?: number;
+  expectedPresent?: string[];
+  locations?: string[];
+  threads?: { id: string; payoff: string }[];
+}
+
+/** Timeline declarations by document id, as the coherence file holds them. */
+export async function sceneMetaOf<T = SceneMetaRow>(page: Page): Promise<Record<string, T>> {
+  return ((await hook(page, 'sceneMeta')) ?? {}) as Record<string, T>;
+}
+
+/** The hall the manifest holds, or `null`. */
+export async function hallOf(page: Page): Promise<HookResult<'hall'>> {
+  return hook(page, 'hall');
+}
+
+/** How many undo groups the session holds. */
+export async function undoGroupsOf(page: Page): Promise<number> {
+  return (await hook(page, 'undoGroups')) ?? 0;
+}
+
+/** The picture registry: its records and its placements. */
+export async function picturesOf(page: Page): Promise<HookResult<'pictures'>> {
+  return (await hook(page, 'pictures')) ?? { records: [], links: [] };
 }
 
 /** Whether a title exists anywhere in the project tree. */
@@ -301,12 +524,7 @@ export async function hasTitle(page: Page, title: string): Promise<boolean> {
 
 /** The range the shown editor has selected, as body offsets in its document, or `null` when nothing is selected. */
 export async function selectionOf(page: Page): Promise<{ docId: string; from: number; to: number } | null> {
-  return page.evaluate(() => {
-    const caotang = (globalThis as unknown as {
-      __caotang?: { selection(): { docId: string; from: number; to: number } | null };
-    }).__caotang;
-    return caotang?.selection() ?? null;
-  });
+  return hook(page, 'selection');
 }
 
 export type ImeBelt = 'isComposing' | 'keyCode';
@@ -337,4 +555,132 @@ export async function composeAndConfirm(field: Locator, text: string, belt: ImeB
     },
     { text, belt },
   );
+}
+
+/** The IndexedDB databases the app keeps. */
+export type AppDatabase = 'caotang' | 'caotang-app' | 'caotang-assets' | 'caotang-provider-keys';
+
+interface IdbCall {
+  readonly db: AppDatabase;
+  readonly store: string;
+  readonly op: 'get' | 'put' | 'count' | 'keys';
+  readonly key?: IDBValidKey | undefined;
+  readonly value?: unknown;
+}
+
+/**
+ * One request against one of the app's object stores, in the page, in a transaction of its own. The database is opened at whatever
+ * version it is, so a spec that needs a particular version (an upgrade test) opens it itself. A database the app has not opened yet
+ * would be created empty here, so call these once the app has started.
+ */
+async function idb(page: Page, call: IdbCall): Promise<unknown> {
+  // The key travels as `unknown`: IDBValidKey is recursive, which Playwright's argument typing cannot unfold.
+  const arg: Omit<IdbCall, 'key'> & { readonly key?: unknown } = call;
+  return page.evaluate(async ({ db: name, store, op, key: raw, value }) => {
+    const key = raw as IDBValidKey | undefined;
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open(name);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise<unknown>((resolve, reject) => {
+        const transaction = db.transaction(store, op === 'put' ? 'readwrite' : 'readonly');
+        const objects = transaction.objectStore(store);
+        const request =
+          op === 'get' ? objects.get(key as IDBValidKey)
+          : op === 'count' ? objects.count(key)
+          : op === 'keys' ? objects.getAllKeys()
+          : key === undefined ? objects.put(value) : objects.put(value, key);
+        transaction.oncomplete = () => resolve(request.result);
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+    } finally {
+      db.close();
+    }
+  }, arg);
+}
+
+/** The record stored under `key`, or `undefined`. A store with an in-line key (the app's `kv`) gives back the whole `{ key, value }` row. */
+export async function idbGet<T>(page: Page, db: AppDatabase, store: string, key: IDBValidKey): Promise<T | undefined> {
+  return (await idb(page, { db, store, op: 'get', key })) as T | undefined;
+}
+
+/** Writes `value`; `key` only for a store whose keys are out of line (an in-line store reads the key from the value). */
+export async function idbPut(page: Page, db: AppDatabase, store: string, value: unknown, key?: IDBValidKey): Promise<void> {
+  await idb(page, { db, store, op: 'put', key, value });
+}
+
+/** How many records the store holds, or how many under `key`. */
+export async function idbCount(page: Page, db: AppDatabase, store: string, key?: IDBValidKey): Promise<number> {
+  return (await idb(page, { db, store, op: 'count', key })) as number;
+}
+
+/** Every key in the store, in key order. */
+export async function idbKeys(page: Page, db: AppDatabase, store: string): Promise<IDBValidKey[]> {
+  return (await idb(page, { db, store, op: 'keys' })) as IDBValidKey[];
+}
+
+/** A file the page downloaded: its suggested name, where Playwright saved it, and its bytes. */
+export interface Downloaded {
+  readonly name: string;
+  readonly path: string;
+  readonly bytes: Buffer;
+  /** The bytes as text: UTF-8 unless another encoding is named (`latin1` for a PDF's operators). */
+  text(encoding?: BufferEncoding): string;
+}
+
+/** Runs `trigger` while waiting for the download it starts, and reads the file. */
+export async function downloadOf(page: Page, trigger: () => Promise<unknown>): Promise<Downloaded> {
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), trigger()]);
+  const path = await download.path();
+  const bytes = readFileSync(path);
+  return { name: download.suggestedFilename(), path, bytes, text: (encoding = 'utf8') => bytes.toString(encoding) };
+}
+
+/** Opens the Export dialog from Compile… and returns it, shown. */
+export async function openExport(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Compile…' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Export' });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+/**
+ * Compiles through the Export dialog: `part` (what to export) and `format` are the radios to check, by their names, and `button` the one
+ * that starts it. Resolves to the download, with the dialog it came from.
+ */
+export async function compile(
+  page: Page,
+  opts: { format: string | RegExp; part?: string | RegExp; button?: 'Compile' | 'Compile anyway' },
+): Promise<Downloaded & { readonly dialog: Locator }> {
+  const dialog = await openExport(page);
+  if (opts.part !== undefined) await dialog.getByRole('radio', { name: opts.part }).check();
+  await dialog.getByRole('radio', { name: opts.format }).check();
+  const file = await downloadOf(page, () => dialog.getByRole('button', { name: opts.button ?? 'Compile', exact: true }).click());
+  return { ...file, dialog };
+}
+
+/**
+ * One scripted MCP server a development page answers from `__caotangMcpFixture` (apps/desktop/src/app/mcp.ts, `FixtureServer`): what it
+ * lists, what a call returns, a slow call's progress and a mid-call question.
+ */
+export interface McpFixtureServer {
+  readonly tools: readonly unknown[];
+  readonly content?: readonly unknown[];
+  readonly resources?: readonly unknown[];
+  readonly templates?: readonly unknown[];
+  readonly prompts?: readonly unknown[];
+  readonly resourceText?: string;
+  readonly resourcesError?: string;
+  readonly slow?: { readonly tool: string; readonly progress?: readonly unknown[]; readonly hold?: boolean };
+  readonly elicit?: { readonly tool: string; readonly params: unknown };
+}
+
+/** Installs fixture MCP servers, by URL, before the page loads, so nothing reaches a network host. */
+export async function mcpFixture(page: Page, servers: Readonly<Record<string, McpFixtureServer>>): Promise<void> {
+  await page.addInitScript((fixture) => {
+    (globalThis as unknown as { __caotangMcpFixture: unknown }).__caotangMcpFixture = fixture;
+  }, servers);
 }

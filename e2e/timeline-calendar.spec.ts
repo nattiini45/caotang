@@ -1,51 +1,20 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { projectTrace, reopenProject, waitForSaved, withoutIsolates } from './support.js';
+import { books, openTimeline, type BookSpec } from './timeline-book.js';
 
-import { emptyCoherenceFile, serializeCoherenceFile, type CoherenceFile, type SceneMeta } from '../packages/coherence/src/index.js';
-import { addDocument, createEmptyManifest, createProjectState, exportProjectZip } from '../packages/store/src/index.js';
+const { open, cell } = books('C');
 
-import { projectTrace, withoutIsolates } from './support.js';
-
-const NOW = new Date('2026-10-01T09:00:00.000Z');
-
-const ids = new Map<string, string>();
-function nodeId(key: string): string {
-  let id = ids.get(key);
-  if (id === undefined) {
-    id = `n_C${String(ids.size + 1).padStart(9, '0')}`;
-    ids.set(key, id);
-  }
-  return id;
-}
-
-const SCENES: readonly { id: string; title: string; day: number }[] = [
-  { id: 'a', title: 'Arrival', day: 0 },
-  { id: 'b', title: 'The letter', day: 1 },
-  { id: 'c', title: 'The quarrel', day: 12 },
-  { id: 'e', title: 'The feast', day: 31 },
-  { id: 'd', title: 'Departure', day: 40 },
-];
-
-async function openBook(page: Page, testInfo: TestInfo, name: string): Promise<void> {
-  const state = createProjectState(createEmptyManifest(name, NOW, { locale: 'en-US' }), { now: NOW });
-  const sceneMeta: Record<string, SceneMeta> = {};
-  for (const scene of SCENES) {
-    addDocument(state, { id: nodeId(scene.id), parentId: 'manuscript', title: scene.title, body: `${scene.title} is written here.`, now: NOW });
-    sceneMeta[nodeId(scene.id)] = { dayOffset: scene.day };
-  }
-  const file: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta, findings: [] };
-  const bundle = await exportProjectZip(state, { now: NOW, coherence: serializeCoherenceFile(file) });
-  const path = testInfo.outputPath(`${name.replace(/\W+/g, '-')}.caotang`);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, bundle.bytes);
-  await page.goto('/');
-  await page.getByTestId('bundle-input').setInputFiles(path);
-  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
-}
-
-const cell = (page: Page, key: string): Locator => page.locator(`[role="gridcell"][data-node="${nodeId(key)}"]`).first();
+const BOOK: BookSpec = {
+  name: 'Calendar Book',
+  scenes: [
+    { id: 'a', title: 'Arrival', meta: { dayOffset: 0 } },
+    { id: 'b', title: 'The letter', meta: { dayOffset: 1 } },
+    { id: 'c', title: 'The quarrel', meta: { dayOffset: 12 } },
+    { id: 'e', title: 'The feast', meta: { dayOffset: 31 } },
+    { id: 'd', title: 'Departure', meta: { dayOffset: 40 } },
+  ],
+};
 
 /**
  * The project's own calendar (timeline.md §3.8), through the dialog: a writer types a calendar with months of their own, an extra
@@ -84,9 +53,8 @@ async function openCalendar(page: Page): Promise<Locator> {
 }
 
 test('a custom calendar is written, checked, saved, used on the timeline, edited and kept after the project is reopened', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, 'Calendar Book');
-  await page.locator('#center-timeline').click();
-  await expect(page.getByTestId('timeline-view')).toBeVisible();
+  await open(page, testInfo, BOOK);
+  await openTimeline(page);
   await expect(cell(page, 'c')).toHaveAttribute('aria-label', /Day 12,/);
 
   const dialog = await openCalendar(page);
@@ -173,11 +141,8 @@ test('a custom calendar is written, checked, saved, used on the timeline, edited
   await expect(cell(page, 'c')).toHaveAttribute('aria-label', /3 Dusk, 100 EA,/);
 
   // The choice and the definition are the project's own: they are there after the project is closed and opened again.
-  await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'saved');
-  await page.reload();
-  const row = page.getByRole('listitem').filter({ hasText: 'Calendar Book' });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: 'Open' }).click();
+  await waitForSaved(page);
+  await reopenProject(page, 'Calendar Book');
   await page.locator('#center-timeline').click();
   await expect(cell(page, 'c')).toHaveAttribute('aria-label', /3 Dusk, 100 EA,/);
   await expect(cell(page, 'b')).toHaveAttribute('aria-label', /3 Ember, 100 EA,/);

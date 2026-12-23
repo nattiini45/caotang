@@ -23,6 +23,7 @@ import { nodeById, type TreeNode } from '@caotang/store';
 
 import type { ProjectSession } from '../app/session.js';
 import { useSession } from '../components/shared.js';
+import { arrowStepOf, edgeRect, offsetRect } from './comic-gestures.js';
 import { usePictureImage } from './picture-hooks.js';
 
 /** One photograph of the batch: the page it landed on, and the picture record it is stored as. */
@@ -76,7 +77,16 @@ export interface ComicPhotoReturnProps {
 /** One key press moves or resizes a crop by this share of the photograph. */
 const CROP_KEY_STEP = 0.01;
 
-const CROP_ARROWS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] as const;
+/** A crop moved, or resized from its bottom-right corner, by an offset in the photograph's 0..1 space, and clamped into it. */
+const nudgedCrop = (crop: Rect, resize: boolean, dx: number, dy: number): Rect =>
+  clampUnitRect(resize ? edgeRect(crop, { right: true, bottom: true }, dx, dy) : offsetRect(crop, dx, dy));
+
+/** The record without one key. */
+function without<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
+  const rest = { ...record };
+  delete rest[key];
+  return rest;
+}
 
 /**
  * The photograph's width over its height: the size the browser reads from the picture itself (so an orientation tag is
@@ -149,25 +159,18 @@ export function ComicPhotoReturn({ session, review, onReview, onClose, commitPag
       ...current,
       panels: current.panels.map((panel) => {
         const crop = panelCrops[panel.id];
-        return crop === undefined ? panel : { ...panel, assetId: batchEntry.assetId, crop: clampUnitRect([...crop]) };
+        return crop === undefined ? panel : { ...panel, assetId: batchEntry.assetId, crop: clampUnitRect(crop) };
       }),
     };
     const refusal = commitPage(pageId, next, review.expects[pageId] ?? null);
-    if (refusal === null) {
-      const stale = { ...review.stale };
-      delete stale[pageId];
-      onReview({ ...review, placed: [...review.placed, pageId], stale });
-    } else {
-      onReview({ ...review, stale: { ...review.stale, [pageId]: refusal } });
-    }
+    if (refusal === null) onReview({ ...review, placed: [...review.placed, pageId], stale: without(review.stale, pageId) });
+    else onReview({ ...review, stale: { ...review.stale, [pageId]: refusal } });
   };
 
   /** Reads a page again after a refusal, so its crops can be placed against what it holds now. */
   const readAgain = (pageId: string): void => {
     const node = nodeById(state, pageId);
-    const stale = { ...review.stale };
-    delete stale[pageId];
-    onReview({ ...review, expects: { ...review.expects, [pageId]: node?.comicPage ?? null }, stale });
+    onReview({ ...review, expects: { ...review.expects, [pageId]: node?.comicPage ?? null }, stale: without(review.stale, pageId) });
   };
 
   const toPhoto = (event: { clientX: number; clientY: number }): readonly [number, number] => {
@@ -180,13 +183,11 @@ export function ComicPhotoReturn({ session, review, onReview, onClose, commitPag
   /** The arrow keys' way to move a crop, and with Shift to resize it from its corner; the result is clamped as a drag's is. */
   const onCropKey = (event: React.KeyboardEvent, panelId: string): void => {
     if (entry === undefined || event.ctrlKey || event.metaKey || event.altKey) return;
-    if (!CROP_ARROWS.includes(event.key as (typeof CROP_ARROWS)[number])) return;
+    const arrow = arrowStepOf(event.key);
     const crop = crops[panelId];
-    if (crop === undefined) return;
+    if (arrow === undefined || crop === undefined) return;
     event.preventDefault();
-    const dx = event.key === 'ArrowLeft' ? -CROP_KEY_STEP : event.key === 'ArrowRight' ? CROP_KEY_STEP : 0;
-    const dy = event.key === 'ArrowUp' ? -CROP_KEY_STEP : event.key === 'ArrowDown' ? CROP_KEY_STEP : 0;
-    setCrop(entry.pageId, panelId, event.shiftKey ? clampUnitRect([crop[0], crop[1], crop[2] + dx, crop[3] + dy]) : clampUnitRect([crop[0] + dx, crop[1] + dy, crop[2], crop[3]]));
+    setCrop(entry.pageId, panelId, nudgedCrop(crop, event.shiftKey, arrow.dx * CROP_KEY_STEP, arrow.dy * CROP_KEY_STEP));
   };
 
   const onCropPointerDown = (event: React.PointerEvent, panelId: string, resize: boolean): void => {
@@ -201,12 +202,7 @@ export function ComicPhotoReturn({ session, review, onReview, onClose, commitPag
   const onCropPointerMove = (event: React.PointerEvent): void => {
     if (drag === null) return;
     const at = toPhoto(event);
-    const dx = at[0] - drag.start[0];
-    const dy = at[1] - drag.start[1];
-    const next = drag.resize
-      ? clampUnitRect([drag.orig[0], drag.orig[1], drag.orig[2] + dx, drag.orig[3] + dy])
-      : clampUnitRect([drag.orig[0] + dx, drag.orig[1] + dy, drag.orig[2], drag.orig[3]]);
-    setDrag({ ...drag, current: next });
+    setDrag({ ...drag, current: nudgedCrop(drag.orig, drag.resize, at[0] - drag.start[0], at[1] - drag.start[1]) });
   };
 
   const onCropPointerUp = (): void => {
@@ -218,6 +214,7 @@ export function ComicPhotoReturn({ session, review, onReview, onClose, commitPag
   const placedCount = review.placed.length;
   const skippedCount = review.skipped.length;
   const total = review.entries.length;
+  const settled = entry !== undefined && (review.placed.includes(entry.pageId) || review.skipped.includes(entry.pageId));
 
   return (
     <aside className="comic-review" aria-label={t`Review the returned photographs`}>
@@ -267,13 +264,16 @@ export function ComicPhotoReturn({ session, review, onReview, onClose, commitPag
             role="img"
             aria-label={t`The photograph of page ${{ number: entry.pageNumber }} with the proposed panel crops`}
           >
-            {image.url === null ? <rect x={0} y={0} width={sheetWidth} height={100} className="comic-review-missing" /> : null}
-            {image.url === null ? null : <image href={image.url} x={0} y={0} width={sheetWidth} height={100} preserveAspectRatio="xMidYMid meet" />}
             {image.url === null ? (
-              <text x={sheetWidth / 2} y={50} textAnchor="middle" className="comic-review-missing-text">
-                {t`The photograph's file could not be read`}
-              </text>
-            ) : null}
+              <>
+                <rect x={0} y={0} width={sheetWidth} height={100} className="comic-review-missing" />
+                <text x={sheetWidth / 2} y={50} textAnchor="middle" className="comic-review-missing-text">
+                  {t`The photograph's file could not be read`}
+                </text>
+              </>
+            ) : (
+              <image href={image.url} x={0} y={0} width={sheetWidth} height={100} preserveAspectRatio="xMidYMid meet" />
+            )}
             {page.panels.map((panel, index) => {
               const crop = drag !== null && drag.panelId === panel.id ? drag.current : (crops[panel.id] ?? proposedPanelCrop(panel.rect, page.size));
               return (
@@ -312,14 +312,7 @@ export function ComicPhotoReturn({ session, review, onReview, onClose, commitPag
             })}
           </svg>
           <div className="comic-review-actions">
-            <button
-              type="button"
-              className="button"
-              disabled={review.placed.includes(entry.pageId) || review.skipped.includes(entry.pageId)}
-              onClick={() => {
-                place(entry.pageId);
-              }}
-            >
+            <button type="button" className="button" disabled={settled} onClick={() => place(entry.pageId)}>
               {t`Place the crops on page ${{ number: entry.pageNumber }}`}
             </button>
             {review.stale[entry.pageId] === undefined ? null : (
@@ -327,12 +320,7 @@ export function ComicPhotoReturn({ session, review, onReview, onClose, commitPag
                 <Trans>Read the page again and place</Trans>
               </button>
             )}
-            <button
-              type="button"
-              className="button is-quiet"
-              disabled={review.placed.includes(entry.pageId) || review.skipped.includes(entry.pageId)}
-              onClick={() => onReview({ ...review, skipped: [...review.skipped, entry.pageId] })}
-            >
+            <button type="button" className="button is-quiet" disabled={settled} onClick={() => onReview({ ...review, skipped: [...review.skipped, entry.pageId] })}>
               <Trans>Skip this page</Trans>
             </button>
           </div>

@@ -17,6 +17,7 @@ import { resolveNode, TARGET } from '../resolve.js';
 import { param, type ObjectSpec } from '../schema.js';
 import { charBudget } from '../tokens.js';
 import type { CallParams, PreparedCall, PrepareContext } from '../types.js';
+import { readAnswer, readOnly } from './result.js';
 import { projectLensFor, timelineModelFor, type TimelineReadOptions } from './timeline-model.js';
 
 export { coherenceFileOf, timelineModelFor, type TimelineReadOptions } from './timeline-model.js';
@@ -241,8 +242,5 @@ export function prepareTimelineRead(params: CallParams, context: PrepareContext)
     ...(withheld === 0 ? [] : [`${withheld} ${withheld === 1 ? 'item is' : 'items are'} withheld from the agent by a rule and left out of this answer.`]),
   ];
   const answer = withheld === 0 ? data : { ...data, withheld };
-  return ok({
-    commands: [],
-    finish: () => ok({ data: answer, summary: summaryOf(state.manifest.project.name, data), affected: [], ...(notes.length === 0 ? {} : { notes }) }),
-  });
+  return ok(readOnly(readAnswer({ ...answer }, summaryOf(state.manifest.project.name, data), notes)));
 }

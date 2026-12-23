@@ -247,7 +247,6 @@ nav a:hover {
 }
 
 .button.compact {
-  min-height: 44px;
   padding: 0 18px;
   font-size: 0.95rem;
 }
@@ -429,7 +428,8 @@ section[id] {
 
 /* The bento: five pictures of the product, one set. Each tile's words are page text; its picture is a stage rendered at build time. */
 
-.bento {
+.bento,
+.halls {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
@@ -565,15 +565,8 @@ section[id] {
 }
 
 /* The halls: three cards, one per starting point, each with its starters beneath. The Preview tag is a word, not a colour, so it reads in
-   forced-colors mode too. */
-
-.halls {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-/* Three rows a card: the hall's name, what it is for, its starters. Subgrid keeps the three rule lines at one height whatever the copy. */
+   forced-colors mode too. Their grid is the bento's; three rows a card (the hall's name, what it is for, its starters), so subgrid
+   keeps the three rule lines at one height whatever the copy. */
 
 .hall {
   display: grid;
@@ -633,9 +626,15 @@ section[id] {
   margin: 56px 0 18px;
 }
 
-.also {
+.also,
+.split,
+.columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 40px;
+}
+
+.also {
   gap: 22px 40px;
   margin: 0;
 }
@@ -655,9 +654,6 @@ section[id] {
 }
 
 .split {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 40px;
   margin-top: 48px;
 }
 
@@ -667,12 +663,6 @@ section[id] {
 
 .split p:last-child {
   margin-bottom: 0;
-}
-
-.columns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 40px;
 }
 
 .columns ul {

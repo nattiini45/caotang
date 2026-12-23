@@ -7,22 +7,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PDFDict, PDFDocument, PDFName } from 'pdf-lib';
 import { loadComicLetteringFontInNode } from '@caotang/pdf-fonts/node-loader';
-import { MemoryArtifactFs, type ProjectState, type TreeNode } from '@caotang/store';
+import { MemoryArtifactFs, type ProjectState } from '@caotang/store';
 import { EXPORT_FORMATS, EXPORT_MIME, MediaRefusedError, createExporter, isBinaryFormat, isExportFormat, isMediaFormat, renderMedia, selectComic } from '../src/index.js';
 import { splitRendered } from '../src/emit.js';
 import { COMPILED_AT } from './fixture.js';
 import { ASSET_FILE, ASSET_ID, ASSETS, PROJECT_NAME, makeMediaProject } from './media-fixture.js';
+import { addTreeNode, COMIC_PAGE_TWO, comicProject as comicPages } from './comic-pdf-fixture.js';
 import { PNG_1X1 } from './epub-fixtures.js';
 
 vi.setConfig({ testTimeout: 30_000 });
 
 const NOW = new Date('2026-10-02T15:00:00.000Z').getTime();
-
-let order = 1000;
-function addNode(state: ProjectState, node: Partial<TreeNode> & Record<string, unknown> & Pick<TreeNode, 'id' | 'parentId' | 'type' | 'title'>): void {
-  order += 10;
-  state.manifest.tree.push({ order, status: null, label: null, keywords: [], synopsis: '', notes: '', ...node } as TreeNode);
-}
 
 const PAGE_ONE = {
   size: 'us-comic',
@@ -36,15 +31,7 @@ const PAGE_ONE = {
     },
   ],
 };
-const PAGE_TWO = { size: 'us-comic', panels: [{ id: 'pn_0000000002', rect: [0, 0, 1, 0.5], balloons: [] }] };
-
-function comicProject(): ProjectState {
-  const state = makeMediaProject();
-  addNode(state, { id: 'n_COMICBOOK01', parentId: 'manuscript', type: 'folder', title: 'Night Ferry', kind: 'comic', comic: { readingDirection: 'ltr', capsTransform: true } });
-  addNode(state, { id: 'n_COMICPAGE01', parentId: 'n_COMICBOOK01', type: 'comic-page', title: 'Page one', comicPage: PAGE_ONE });
-  addNode(state, { id: 'n_COMICPAGE02', parentId: 'n_COMICBOOK01', type: 'comic-page', title: 'Page two', comicPage: PAGE_TWO });
-  return state;
-}
+const comicProject = (): ProjectState => comicPages({ pageOne: PAGE_ONE });
 
 function request(state: ProjectState, extra: Partial<Parameters<typeof renderMedia>[0]> = {}, includeRootIds: readonly string[] = ['manuscript']): Parameters<typeof renderMedia>[0] {
   return {
@@ -142,8 +129,8 @@ describe('the comic PDF compile', () => {
 
   it('refuses pages of two comics in one file, naming both', () => {
     const state = comicProject();
-    addNode(state, { id: 'n_COMICBOOK02', parentId: 'manuscript', type: 'folder', title: 'Day Ferry', kind: 'comic', comic: {} });
-    addNode(state, { id: 'n_COMICPAGE03', parentId: 'n_COMICBOOK02', type: 'comic-page', title: 'Page one', comicPage: PAGE_TWO });
+    addTreeNode(state, { id: 'n_COMICBOOK02', parentId: 'manuscript', type: 'folder', title: 'Day Ferry', kind: 'comic', comic: {} });
+    addTreeNode(state, { id: 'n_COMICPAGE03', parentId: 'n_COMICBOOK02', type: 'comic-page', title: 'Page one', comicPage: COMIC_PAGE_TWO });
     expect(() => renderMedia(request(state))).toThrow('"Night Ferry", "Day Ferry"');
   });
 

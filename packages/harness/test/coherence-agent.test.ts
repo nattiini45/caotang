@@ -6,14 +6,14 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { BRANCH_CHECK_IDS, DETERMINISTIC_CHECK_IDS, type CoherenceModel, type DeterministicCheckId, type ModelReply, type ModelRequest } from '@caotang/coherence';
+import { BRANCH_CHECK_IDS, DETERMINISTIC_CHECK_IDS, type CoherenceModel, type ModelReply, type ModelRequest } from '@caotang/coherence';
 import { plannerSystem } from '../src/agent/protocol.js';
 import { portPreflights } from '../src/agent/ports.js';
 import { STORM, makeHarness, makeState, refusalOf, run, valueOf } from './fixtures.js';
 import { createAgentPorts, type Harness, type ToolListing } from '../src/index.js';
 
-/** A model that answers every review call with the same reply, and records each request it was sent. */
-function scriptedModel(content: string): { readonly model: CoherenceModel; readonly calls: ModelRequest[] } {
+/** A harness whose review model answers every call with the same reply, and the requests that model was sent. */
+function reviewHarness(content = '{"spans": []}', options: Parameters<typeof makeHarness>[0] = {}): { readonly harness: Harness; readonly calls: ModelRequest[] } {
   const calls: ModelRequest[] = [];
   const model: CoherenceModel = {
     model: 'test-model',
@@ -22,7 +22,7 @@ function scriptedModel(content: string): { readonly model: CoherenceModel; reado
       return { content, usage: { promptTokens: 10, completionTokens: 5 } };
     },
   };
-  return { model, calls };
+  return { harness: makeHarness({ ...options, coherence: { model: () => model } }), calls };
 }
 
 /** The listing of one tool, from the harness's own table. */
@@ -42,9 +42,17 @@ function stagedPlan(harness: Harness, docIds: readonly string[]) {
 /** The approval a plan's card gives, as the loop passes it to the harness. */
 const APPROVED = { turnId: 'turn-review', sessionId: 'visit', permission: { approvedPlan: true as const } };
 
+/** The review of the storm under a staged plan, as the loop calls it once the card is answered. */
+function review(harness: Harness, callId: string, plan: ReturnType<typeof stagedPlan>, context: Parameters<Harness['callAsync']>[1] = APPROVED) {
+  return harness.callAsync({ name: 'coherence.review', callId, params: { scope: { mode: 'doc', docIds: [STORM] } }, proposal: plan }, context);
+}
+
 describe('coherence.scan and the writer’s Coherence settings (coherence.md §5.1, Settings › Coherence)', () => {
-  it('runs every check and says nothing about settings when the app gives none, as a bare harness always has', () => {
-    const outcome = valueOf(run(makeHarness({}), 'coherence.scan', { scope: { mode: 'full' } }));
+  it.each<[string, Parameters<typeof makeHarness>[0]]>([
+    ['runs every check and says nothing about settings when the app gives none, as a bare harness always has', {}],
+    ['keeps every check when all are on, so the scan is the one the Findings tab runs', { coherence: { checks: () => [...DETERMINISTIC_CHECK_IDS] } }],
+  ])('%s', (_name, options) => {
+    const outcome = valueOf(run(makeHarness(options), 'coherence.scan', { scope: { mode: 'full' } }));
     expect(outcome.notes).toBeUndefined();
   });
 
@@ -64,12 +72,6 @@ describe('coherence.scan and the writer’s Coherence settings (coherence.md §5
     expect(refused.code).toBe('invalid-params');
     expect(refused.message).toContain('turned off in Settings');
     expect(harness.state.coherence?.runs ?? []).toEqual([]);
-  });
-
-  it('keeps every check when all are on, so the scan is the one the Findings tab runs', () => {
-    const all: readonly DeterministicCheckId[] = [...DETERMINISTIC_CHECK_IDS];
-    const outcome = valueOf(run(makeHarness({ coherence: { checks: () => all } }), 'coherence.scan', { scope: { mode: 'full' } }));
-    expect(outcome.notes).toBeUndefined();
   });
 
   it('reads the dialogue facts of the open project at each scan, and a full scan runs the branch checks on them (dialogue-narrative.md §5)', () => {
@@ -93,22 +95,18 @@ describe('coherence.scan and the writer’s Coherence settings (coherence.md §5
 });
 
 describe('coherence.review as an async port (coherence.md §5.3, §7 tool 16)', () => {
-  it('is not wired, and not async, without a model source', () => {
-    const listing = listingOf(makeHarness({}), 'coherence.review');
-    expect(listing.wired).toBe(false);
-    expect(listing.async).toBe(false);
-  });
-
-  it('is wired and async once the app gives a model source', () => {
-    const { model } = scriptedModel('{"spans": []}');
-    const listing = listingOf(makeHarness({ coherence: { model: () => model } }), 'coherence.review');
-    expect(listing.wired).toBe(true);
-    expect(listing.async).toBe(true);
+  it.each<[string, () => Harness, boolean]>([
+    ['is not wired, and not async, without a model source', () => makeHarness({}), false],
+    ['is wired and async once the app gives a model source', () => reviewHarness().harness, true],
+  ])('%s', (_name, harness, wired) => {
+    const listing = listingOf(harness(), 'coherence.review');
+    expect(listing.wired).toBe(wired);
+    expect(listing.async).toBe(wired);
   });
 
   it('plans with no model call, so the card can show what the review will read before anyone approves it', () => {
-    const { model, calls } = scriptedModel('{"spans": []}');
-    const plan = stagedPlan(makeHarness({ coherence: { model: () => model } }), [STORM]);
+    const { harness, calls } = reviewHarness();
+    const plan = stagedPlan(harness, [STORM]);
     expect(plan.scopeDocIds).toEqual([STORM]);
     expect(plan.documents.map((doc) => doc.docId)).toEqual([STORM]);
     expect(plan.estimate.extractCalls).toBe(1);
@@ -124,8 +122,7 @@ describe('coherence.review as an async port (coherence.md §5.3, §7 tool 16)', 
   });
 
   it('refuses a synchronous call, even under an approval, because it awaits a model and runs only through callAsync', () => {
-    const { model } = scriptedModel('{"spans": []}');
-    const harness = makeHarness({ coherence: { model: () => model } });
+    const { harness } = reviewHarness();
     // Without an approval the gate refuses first, as it does every write-confirm tool.
     expect(refusalOf(run(harness, 'coherence.review', { scope: { mode: 'full' } })).code).toBe('permission-denied');
     const approved = harness.call({ name: 'coherence.review', callId: 'c-sync', params: { scope: { mode: 'full' } } }, APPROVED);
@@ -136,19 +133,15 @@ describe('coherence.review as an async port (coherence.md §5.3, §7 tool 16)', 
   });
 
   it('refuses without the writer’s approval, and calls no model', async () => {
-    const { model, calls } = scriptedModel('{"spans": []}');
-    const harness = makeHarness({ coherence: { model: () => model } });
-    const plan = stagedPlan(harness, [STORM]);
-    const outcome = await harness.callAsync({ name: 'coherence.review', callId: 'c-1', params: { scope: { mode: 'doc', docIds: [STORM] } }, proposal: plan }, { turnId: 'turn-open' });
+    const { harness, calls } = reviewHarness();
+    const outcome = await review(harness, 'c-1', stagedPlan(harness, [STORM]), { turnId: 'turn-open' });
     expect(outcome.ok).toBe(false);
     expect(calls).toHaveLength(0);
   });
 
   it('runs the approved plan through the engine with the app’s model, and records the run in the held file', async () => {
-    const { model, calls } = scriptedModel('{"spans": []}');
-    const harness = makeHarness({ coherence: { model: () => model } });
-    const plan = stagedPlan(harness, [STORM]);
-    const outcome = await harness.callAsync({ name: 'coherence.review', callId: 'c-2', params: { scope: { mode: 'doc', docIds: [STORM] } }, proposal: plan }, APPROVED);
+    const { harness, calls } = reviewHarness();
+    const outcome = await review(harness, 'c-2', stagedPlan(harness, [STORM]));
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
     expect(outcome.value.summary).toMatch(/^Review /);
@@ -160,12 +153,10 @@ describe('coherence.review as an async port (coherence.md §5.3, §7 tool 16)', 
   });
 
   it('answers a replay of the same call from its record, so the review runs once', async () => {
-    const { model, calls } = scriptedModel('{"spans": []}');
-    const harness = makeHarness({ coherence: { model: () => model } });
+    const { harness, calls } = reviewHarness();
     const plan = stagedPlan(harness, [STORM]);
-    const call = { name: 'coherence.review', callId: 'c-3', params: { scope: { mode: 'doc', docIds: [STORM] } }, proposal: plan };
-    await harness.callAsync(call, APPROVED);
-    const again = await harness.callAsync(call, APPROVED);
+    await review(harness, 'c-3', plan);
+    const again = await review(harness, 'c-3', plan);
     expect(again.ok).toBe(true);
     expect(calls).toHaveLength(1);
     expect(harness.state.coherence?.runs).toHaveLength(1);
@@ -186,13 +177,13 @@ describe('coherence.review as an async port (coherence.md §5.3, §7 tool 16)', 
     };
     const harness = makeHarness({ coherence: { model: () => model } });
     const plan = stagedPlan(harness, [STORM]);
-    const review = harness.callAsync({ name: 'coherence.review', callId: 'c-race', params: { scope: { mode: 'doc', docIds: [STORM] } }, proposal: plan }, APPROVED);
+    const waited = review(harness, 'c-race', plan);
     // The review has sent its extraction and is waiting for the model's answer.
     expect(asked).toBe(1);
     // The writer scans while the review waits. The scan replaces the held findings file, with its run in it.
     const scan = valueOf(run(harness, 'coherence.scan', { scope: { mode: 'full' } }, { callId: 'scan-while-waiting' }));
     answer({ content: '{"spans": []}', usage: { promptTokens: 10, completionTokens: 5 } });
-    const outcome = await review;
+    const outcome = await waited;
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
     // Both runs are in the held file, in the order they were recorded: the scan's run was not replaced by the review's copy.
@@ -200,24 +191,20 @@ describe('coherence.review as an async port (coherence.md §5.3, §7 tool 16)', 
   });
 
   it('is refused to an external caller, which holds no approval and may not reach a model through Caotang', async () => {
-    const { model, calls } = scriptedModel('{"spans": []}');
-    const harness = makeHarness({ coherence: { model: () => model } });
+    const { harness, calls } = reviewHarness();
     const outcome = await harness.callAsync({ name: 'coherence.review', callId: 'c-4', params: { scope: { mode: 'full' } } }, { turnId: 'ext', source: 'mcp' });
     expect(outcome.ok).toBe(false);
     expect(calls).toHaveLength(0);
   });
 
   it('records no finding for a model answer it cannot read, so nothing unverified reaches the inbox', async () => {
-    const { model } = scriptedModel('this is not JSON');
-    const harness = makeHarness({ coherence: { model: () => model } });
-    const plan = stagedPlan(harness, [STORM]);
-    await harness.callAsync({ name: 'coherence.review', callId: 'c-5', params: { scope: { mode: 'doc', docIds: [STORM] } }, proposal: plan }, APPROVED);
+    const { harness } = reviewHarness('this is not JSON');
+    await review(harness, 'c-5', stagedPlan(harness, [STORM]));
     expect(harness.state.coherence?.findings ?? []).toEqual([]);
   });
 
   it('runs the port state check before an async call, so a plan and its call refuse alike', async () => {
-    const { model, calls } = scriptedModel('{"spans": []}');
-    const harness = makeHarness({ coherence: { model: () => model } });
+    const { harness, calls } = reviewHarness();
     const held = { message: 'the state refuses this review' };
     portPreflights['coherence.review'] = () => ({
       code: 'invalid-params',
@@ -225,8 +212,7 @@ describe('coherence.review as an async port (coherence.md §5.3, §7 tool 16)', 
       correctiveHint: 'check the scope and call again',
     });
     try {
-      const plan = stagedPlan(harness, [STORM]);
-      const outcome = await harness.callAsync({ name: 'coherence.review', callId: 'c-state', params: { scope: { mode: 'doc', docIds: [STORM] } }, proposal: plan }, APPROVED);
+      const outcome = await review(harness, 'c-state', stagedPlan(harness, [STORM]));
       expect(outcome.ok).toBe(false);
       if (outcome.ok) return;
       expect(outcome.error.message).toBe(held.message);
@@ -260,8 +246,7 @@ describe('project.overview names no write tool to a caller that may not write (e
 describe('the planner’s tool list (agent-harness §3, tool 10’s supersession note)', () => {
   // Every callable row is listed (`all`), because the review is deferred and the supersession is about the offered set, not the loaded one.
   it('offers the review, and not continuity.scan, once the review is wired', () => {
-    const { model } = scriptedModel('{"spans": []}');
-    const wired = plannerSystem(makeHarness({ ports: createAgentPorts(), coherence: { model: () => model } }).tools(), true);
+    const wired = plannerSystem(reviewHarness(undefined, { ports: createAgentPorts() }).harness.tools(), true);
     expect(wired).toContain('- coherence.review [write-confirm]');
     expect(wired).not.toContain('- continuity.scan');
   });

@@ -9,11 +9,11 @@
  * profile id and the endpoint origin, so a key cannot be read as another profile's, or as the same provider at another
  * address — a bug or an altered manifest inside the page fails the same way an altered byte does.
  */
-import { KEY_BYTES, NONCE_BYTES, TAG_BYTES, aeadOpen, aeadOpenWith, aeadSeal, aeadSealWith, associatedData } from './aead.js';
-import { buf, type RandomBytes } from './bytes.js';
+import { NONCE_BYTES, TAG_BYTES, aeadOpenWith, aeadSealWith, aesKey, associatedData } from './aead.js';
+import { type RandomBytes } from './bytes.js';
 import { CryptoError } from './errors.js';
 import { deriveVaultKey, type SecretKey } from './keys.js';
-import { paddedLength } from './seal.js';
+import { FRAME_BYTES, frame, paddedLength, unframe } from './seal.js';
 
 /** The vault's own format byte, so a vault value is refused by the file and manifest readers and the reverse. */
 export const VAULT_FORMAT_TAG = 2;
@@ -28,7 +28,6 @@ export const VAULT_CONTAINER_FORMAT_TAG = 3;
 /** The largest sealed vault the account server stores (sync-server.md), so the top bucket stops there. */
 export const MAX_SEALED_VAULT_BYTES = 64 * 1024;
 const MAX_FRAMED = MAX_SEALED_VAULT_BYTES - 1 - NONCE_BYTES - TAG_BYTES;
-const FRAME_BYTES = 4;
 
 /** The file bucket, except that the bucket past the server's cap is cut to exactly the cap. */
 function vaultPaddedLength(framed: number): number {
@@ -36,21 +35,8 @@ function vaultPaddedLength(framed: number): number {
 }
 
 function padVault(entries: Uint8Array): Uint8Array {
-  const framed = FRAME_BYTES + entries.length;
-  if (framed > MAX_FRAMED) throw new CryptoError('invalid-argument', `a sealed vault is at most ${MAX_SEALED_VAULT_BYTES} bytes`);
-  const out = new Uint8Array(vaultPaddedLength(framed));
-  new DataView(out.buffer).setUint32(0, entries.length);
-  out.set(entries, FRAME_BYTES);
-  return out;
-}
-
-function unpadVault(framed: Uint8Array): Uint8Array {
-  if (framed.length < FRAME_BYTES) throw new CryptoError('bad-format', 'the sealed frame is too short');
-  const length = new DataView(framed.buffer, framed.byteOffset, framed.byteLength).getUint32(0);
-  if (FRAME_BYTES + length > framed.length || vaultPaddedLength(FRAME_BYTES + length) !== framed.length) {
-    throw new CryptoError('bad-format', 'the sealed frame is not padded to its bucket');
-  }
-  return framed.slice(FRAME_BYTES, FRAME_BYTES + length);
+  if (FRAME_BYTES + entries.length > MAX_FRAMED) throw new CryptoError('invalid-argument', `a sealed vault is at most ${MAX_SEALED_VAULT_BYTES} bytes`);
+  return frame(entries, vaultPaddedLength);
 }
 
 /** What the whole vault is bound to: the account, and the version the server holds it at. */
@@ -79,12 +65,12 @@ function entryAd(ctx: VaultEntryContext): Uint8Array {
 
 /** Seals one profile's key material under the vault key. */
 export async function sealVaultEntry(master: SecretKey, ctx: VaultEntryContext, entry: Uint8Array, random?: RandomBytes): Promise<Uint8Array> {
-  return aeadSeal(await deriveVaultKey(master), entryAd(ctx), entry, random, VAULT_FORMAT_TAG);
+  return sealVaultEntryWith(await importVaultKey(master), ctx, entry, random);
 }
 
 /** Refuses an entry sealed for another account, another profile or another origin, and any altered byte. */
 export async function openVaultEntry(master: SecretKey, ctx: VaultEntryContext, sealed: Uint8Array): Promise<Uint8Array> {
-  return aeadOpen(await deriveVaultKey(master), entryAd(ctx), sealed, VAULT_FORMAT_TAG);
+  return openVaultEntryWith(await importVaultKey(master), ctx, sealed);
 }
 
 /**
@@ -92,14 +78,12 @@ export async function openVaultEntry(master: SecretKey, ctx: VaultEntryContext, 
  * vault key never sees a plaintext provider key.
  */
 export async function sealVault(master: SecretKey, ctx: VaultContext, entries: Uint8Array, random?: RandomBytes): Promise<Uint8Array> {
-  return aeadSeal(await deriveVaultKey(master), vaultAd(ctx), padVault(entries), random, VAULT_CONTAINER_FORMAT_TAG);
+  return sealVaultWith(await importVaultKey(master), ctx, entries, random);
 }
 
 /** Refuses a vault from another account or another version, and any altered byte. */
 export async function openVault(master: SecretKey, ctx: VaultContext, sealed: Uint8Array): Promise<Uint8Array> {
-  const key = await deriveVaultKey(master);
-  if (sealed[0] === VAULT_FORMAT_TAG) return aeadOpen(key, vaultAd(ctx), sealed, VAULT_FORMAT_TAG);
-  return unpadVault(await aeadOpen(key, vaultAd(ctx), sealed, VAULT_CONTAINER_FORMAT_TAG));
+  return openVaultWith(await importVaultKey(master), ctx, sealed);
 }
 
 /** What the server stores for a vault of this many plaintext bytes: the bucket its framed length pads to, sealed. */
@@ -113,9 +97,7 @@ export function sealedVaultLength(plaintextLength: number): number {
  * `crypto.subtle.exportKey` on the result throws.
  */
 export async function importVaultKey(master: SecretKey): Promise<CryptoKey> {
-  const raw = await deriveVaultKey(master);
-  if (raw.length !== KEY_BYTES) throw new CryptoError('invalid-argument', `an AES-256 key is ${KEY_BYTES} bytes, not ${raw.length}`);
-  return globalThis.crypto.subtle.importKey('raw', buf(raw), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return aesKey(await deriveVaultKey(master), 'encrypt', 'decrypt');
 }
 
 /** {@link sealVaultEntry} for a host holding the imported key rather than the master key. */
@@ -133,5 +115,5 @@ export async function sealVaultWith(key: CryptoKey, ctx: VaultContext, entries: 
 
 export async function openVaultWith(key: CryptoKey, ctx: VaultContext, sealed: Uint8Array): Promise<Uint8Array> {
   if (sealed[0] === VAULT_FORMAT_TAG) return aeadOpenWith(key, vaultAd(ctx), sealed, VAULT_FORMAT_TAG);
-  return unpadVault(await aeadOpenWith(key, vaultAd(ctx), sealed, VAULT_CONTAINER_FORMAT_TAG));
+  return unframe(await aeadOpenWith(key, vaultAd(ctx), sealed, VAULT_CONTAINER_FORMAT_TAG), vaultPaddedLength);
 }

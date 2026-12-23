@@ -69,12 +69,10 @@ describe('ids', () => {
   // coherence.md §3/§4.1/§4.3 and provider-gateway's `prv_` ids are minted by this family now,
   // so each new prefix must come out in the documented shape. Before this list grew, the
   // coherence module borrowed `c` and swapped the prefix, and this test would fail on that.
-  it('mints the coherence, provider, background-task and recurring-task prefixes in the documented shape', () => {
-    for (const prefix of ['f', 'r', 'w', 'k', 'prv', 'task', 't'] as const) {
-      const id = newId(prefix);
-      expect(id).toMatch(new RegExp(`^${prefix}_[0-9ABCDEFGHJKMNPQRSTVWXYZ]{10}$`));
-      expect(isIdWithPrefix(prefix, id)).toBe(true);
-    }
+  it.each(['f', 'r', 'w', 'k', 'prv', 'task', 't'] as const)('mints the %s_ prefix (coherence, provider, background and recurring tasks) in the documented shape', (prefix) => {
+    const id = newId(prefix);
+    expect(id).toMatch(new RegExp(`^${prefix}_[0-9ABCDEFGHJKMNPQRSTVWXYZ]{10}$`));
+    expect(isIdWithPrefix(prefix, id)).toBe(true);
   });
 
   it('refuses an id of another family even when the body is well formed', () => {

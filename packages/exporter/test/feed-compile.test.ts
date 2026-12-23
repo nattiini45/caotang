@@ -4,23 +4,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { MemoryArtifactFs } from '@caotang/store';
+import type { ProjectState } from '@caotang/store';
 
-import { createExporter, type ExporterService } from '../src/exporter.js';
-import { COMPILED_AT, IDS, makeProject } from './fixture.js';
+import { COMPILED_AT, IDS } from './fixture.js';
+import { exporterRig as rig } from './rig.js';
 
-function rig(): { readonly state: ReturnType<typeof makeProject>; readonly exporter: ExporterService; readonly fs: MemoryArtifactFs } {
-  const state = makeProject();
-  const fs = new MemoryArtifactFs();
-  const exporter = createExporter({
-    readState: () => state,
-    artifacts: fs,
-    clock: { now: () => COMPILED_AT },
-  });
-  return { state, exporter, fs };
-}
-
-function publishAll(state: ReturnType<typeof makeProject>): void {
+function publishAll(state: ProjectState): void {
   for (const [id, publish] of [
     [IDS.prologue, { publishedAt: '2026-11-10T09:00:00Z', canonical: 'https://example.com/prologue' }],
     [IDS.landing, { publishedAt: '2026-11-15T12:00:00Z', canonical: 'https://example.com/the-landing' }],

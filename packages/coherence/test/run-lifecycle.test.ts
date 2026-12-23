@@ -18,9 +18,8 @@ import {
   type Finding,
 } from '../src/index.js';
 
-import { LATER, NOW, buildState, detect, entry } from './fixtures.js';
+import { ELENA, LATER, NOW, buildState, detect, entry, runScan } from './fixtures.js';
 
-const ELENA = 'c_5H8QK2M9RT';
 const ANSEL = 'c_ANSELANSEL';
 
 function scenario(): ReturnType<typeof buildState> {
@@ -40,10 +39,6 @@ function declared(): CoherenceFile {
   };
 }
 
-function full(state: ReturnType<typeof buildState>, file: CoherenceFile, now: Date = NOW): ReturnType<typeof runDeterministic> {
-  return runDeterministic(state, file, { scope: { mode: 'full' }, now, detector: detect });
-}
-
 function byId(file: CoherenceFile, id: string): Finding {
   const found = file.findings.find((finding) => finding.id === id);
   if (found === undefined) throw new Error(`no finding ${id}`);
@@ -53,7 +48,7 @@ function byId(file: CoherenceFile, id: string): Finding {
 describe('runDeterministic: upsert and the findings lifecycle (§6.1)', () => {
   it('creates open findings stamped with the run, and advances review state for every scanned scene', () => {
     const state = scenario();
-    const first = full(state, declared());
+    const first = runScan(state, declared());
     expect(first.run).toMatchObject({ kind: 'deterministic', status: 'complete', findingsUpserted: expect.any(Array) });
     // Two presence violations (Elena absent from Harbour, Ansel absent from Shore) and Ansel never named at all.
     expect(first.run.findingsUpserted).toHaveLength(3);
@@ -68,8 +63,8 @@ describe('runDeterministic: upsert and the findings lifecycle (§6.1)', () => {
 
   it('re-running on unchanged facts updates the same findings and creates none', () => {
     const state = scenario();
-    const first = full(state, declared());
-    const second = full(state, first.file, LATER);
+    const first = runScan(state, declared());
+    const second = runScan(state, first.file, { now: LATER });
     expect(second.file.findings.map((f) => f.id).sort()).toEqual(first.file.findings.map((f) => f.id).sort());
     expect(second.run.findingsUpserted.sort()).toEqual(first.run.findingsUpserted.sort());
     const kept = byId(second.file, first.file.findings[0]?.id ?? '');
@@ -78,10 +73,10 @@ describe('runDeterministic: upsert and the findings lifecycle (§6.1)', () => {
 
   it('keeps a dismissed finding dismissed, appends its re-detection, and does not re-alarm', () => {
     const state = scenario();
-    const first = full(state, declared());
+    const first = runScan(state, declared());
     const target = first.file.findings[0]?.id ?? '';
     const dismissed = dismissFinding(first.file, target, { reason: 'intentional', note: 'deep POV' }, NOW);
-    const second = full(state, dismissed, LATER);
+    const second = runScan(state, dismissed, { now: LATER });
     const finding = byId(second.file, target);
     expect(finding.status).toBe('dismissed');
     expect(finding.redetections).toEqual([{ runId: second.run.id, at: LATER.toISOString(), evidence: finding.evidence }]);
@@ -91,10 +86,10 @@ describe('runDeterministic: upsert and the findings lifecycle (§6.1)', () => {
 
   it('keeps a fixed finding fixed, and reports its recurrence without re-opening it', () => {
     const state = scenario();
-    const first = full(state, declared());
+    const first = runScan(state, declared());
     const target = first.file.findings[0]?.id ?? '';
     const fixed = markFindingFixed(first.file, target, 'rewrote the opening', NOW);
-    const second = full(state, fixed, LATER);
+    const second = runScan(state, fixed, { now: LATER });
     expect(byId(second.file, target).status).toBe('fixed');
     // The note names the finding by the statement its card shows, never by its id.
     const message = byId(second.file, target).message;
@@ -104,11 +99,11 @@ describe('runDeterministic: upsert and the findings lifecycle (§6.1)', () => {
 
   it('clears an open finding that the check no longer produces, and says so in the run', () => {
     const state = scenario();
-    const first = full(state, declared());
+    const first = runScan(state, declared());
     const target = first.file.findings.find((f) => f.factGroup.startsWith(ELENA.toLowerCase()));
     expect(target).toBeDefined();
     setBody(state, 'harbour', 'Gulls only. Elena came down to the water.');
-    const second = full(state, first.file, LATER);
+    const second = runScan(state, first.file, { now: LATER });
     expect(second.file.findings.some((f) => f.id === target?.id)).toBe(false);
     expect(second.run.notes?.some((note) => note.includes('no longer detected were cleared'))).toBe(true);
   });
@@ -117,7 +112,7 @@ describe('runDeterministic: upsert and the findings lifecycle (§6.1)', () => {
 describe('runDeterministic: scope, review state and partial coverage (§6.2)', () => {
   it('a document scope upserts only findings that quote that document', () => {
     const state = scenario();
-    const result = runDeterministic(state, declared(), { scope: { mode: 'doc', docIds: ['harbour'] }, now: NOW, detector: detect });
+    const result = runScan(state, declared(), { scope: { mode: 'doc', docIds: ['harbour'] } });
     expect(result.run.scope.docIds).toEqual(['harbour']);
     // Codex-level findings quote nothing, so they belong to every run; document-level ones must touch the scope.
     expect(result.file.findings.some((f) => f.evidence.some((passage) => passage.docId === 'shore'))).toBe(false);
@@ -127,20 +122,20 @@ describe('runDeterministic: scope, review state and partial coverage (§6.2)', (
 
   it('a changed scope reads only the documents edited since their last review', () => {
     const state = scenario();
-    const first = full(state, declared());
+    const first = runScan(state, declared());
     setBody(state, 'shore', 'Elena watched the sea. Ansel waved.');
-    const changed = runDeterministic(state, first.file, { scope: { mode: 'changed' }, now: LATER, detector: detect });
+    const changed = runScan(state, first.file, { scope: { mode: 'changed' }, now: LATER });
     expect(changed.run.scope.docIds).toEqual(['shore']);
 
-    const quiet = runDeterministic(state, changed.file, { scope: { mode: 'changed' }, now: LATER, detector: detect });
+    const quiet = runScan(state, changed.file, { scope: { mode: 'changed' }, now: LATER });
     expect(quiet.run.scope.docIds).toEqual([]);
     expect(quiet.run.notes).toContain('no documents in scope');
   });
 
   it('records the mode the writer asked for, so the run can be scanned again in the same scope (coherence.md §8)', () => {
     const state = scenario();
-    expect(runDeterministic(state, declared(), { scope: { mode: 'doc', docIds: ['harbour'] }, now: NOW, detector: detect }).run.scope.mode).toBe('doc');
-    expect(full(state, declared()).run.scope.mode).toBe('full');
+    expect(runScan(state, declared(), { scope: { mode: 'doc', docIds: ['harbour'] } }).run.scope.mode).toBe('doc');
+    expect(runScan(state, declared()).run.scope.mode).toBe('full');
   });
 
   it('is partial when a document has no usable count, and does not advance that document', () => {
@@ -158,7 +153,7 @@ describe('runDeterministic: scope, review state and partial coverage (§6.2)', (
       ],
       entries: [entry(ELENA, 'Elena')],
     });
-    const result = full(state, emptyCoherenceFile());
+    const result = runScan(state, emptyCoherenceFile());
     expect(result.run.notes?.some((note) => note.includes('empty document(s) skipped: Blank'))).toBe(true);
     expect(result.file.reviewState['blank']).toBeUndefined();
   });
@@ -180,7 +175,7 @@ describe('runDeterministic: scope, review state and partial coverage (§6.2)', (
       findingsUpserted: [],
       status: 'complete',
     } satisfies CoherenceRun));
-    const result = full(state, seeded, LATER);
+    const result = runScan(state, seeded, { now: LATER });
     expect(result.file.runs).toHaveLength(RUN_HISTORY_LIMIT);
     expect(result.file.runs.at(-1)?.id).toBe(result.run.id);
     expect(result.file.runs[0]?.id).not.toBe(seeded.runs[0]?.id);
@@ -189,7 +184,7 @@ describe('runDeterministic: scope, review state and partial coverage (§6.2)', (
 
 describe('dismissal and re-open (§6.3)', () => {
   const found = (): { file: CoherenceFile; id: string } => {
-    const result = full(scenario(), declared());
+    const result = runScan(scenario(), declared());
     return { file: result.file, id: result.file.findings[0]?.id ?? '' };
   };
 
@@ -221,7 +216,7 @@ describe('dismissal and re-open (§6.3)', () => {
   });
 
   it('discards a run, removing what it created that nobody touched, and keeping what they dismissed', () => {
-    const result = full(scenario(), declared());
+    const result = runScan(scenario(), declared());
     const [keep, ...others] = result.file.findings;
     expect(keep).toBeDefined();
     expect(others).toHaveLength(2);
@@ -233,7 +228,7 @@ describe('dismissal and re-open (§6.3)', () => {
   });
 
   it('keeps a finding the writer dismissed and then re-opened, since the re-open is still the writer’s touch', () => {
-    const result = full(scenario(), declared());
+    const result = runScan(scenario(), declared());
     const target = result.file.findings[0]?.id ?? '';
     const reopened = reopenFinding(dismissFinding(result.file, target, { reason: 'intentional' }, LATER), target, LATER);
     const discarded = discardRun(reopened, result.run.id);
@@ -243,8 +238,8 @@ describe('dismissal and re-open (§6.3)', () => {
 
   it('keeps a finding an earlier run created when a later run updates it in the same millisecond', () => {
     const state = scenario();
-    const first = full(state, declared(), NOW);
-    const second = full(state, first.file, NOW);
+    const first = runScan(state, declared());
+    const second = runScan(state, first.file);
     expect(second.run.findingsUpserted.length).toBeGreaterThan(0);
     const discarded = discardRun(second.file, second.run.id);
     expect(discarded.removedFindingIds).toEqual([]);
@@ -257,7 +252,7 @@ describe('the agent fix path (§7 tool 17 and its postcondition)', () => {
 
   it('refuses a dismissal with the spec wording, and refuses any status other than fixed', () => {
     const state = scenario();
-    const { file } = full(state, declared());
+    const { file } = runScan(state, declared());
     const id = file.findings[0]?.id ?? '';
     const dismissed = setFindingStatusForAgent(state, file, { findingId: id, status: 'dismissed' }, options());
     expect(dismissed).toEqual({ ok: false, refusal: 'dismissal-is-writer-judgment', message: 'dismissal is a writer judgment; propose it in your report' });
@@ -268,13 +263,13 @@ describe('the agent fix path (§7 tool 17 and its postcondition)', () => {
 
   it('names an unknown finding and says where to look', () => {
     const state = scenario();
-    const outcome = setFindingStatusForAgent(state, full(state, declared()).file, { findingId: 'f_NOPENOPENO', status: 'fixed' }, options());
+    const outcome = setFindingStatusForAgent(state, runScan(state, declared()).file, { findingId: 'f_NOPENOPENO', status: 'fixed' }, options());
     expect(outcome.ok === false && outcome.message).toContain('use an id from a recent run report or the findings inbox');
   });
 
   it('marks fixed only once the check no longer produces the finding, then reports it already fixed', () => {
     const state = scenario();
-    const { file } = full(state, declared());
+    const { file } = runScan(state, declared());
     const id = file.findings.find((f) => f.factGroup.startsWith(ELENA.toLowerCase()))?.id ?? '';
 
     const blocked = setFindingStatusForAgent(state, file, { findingId: id, status: 'fixed' }, options());
@@ -317,7 +312,7 @@ describe('the agent fix path (§7 tool 17 and its postcondition)', () => {
 
   it('refuses a note past the limit, names the count and the limit, and stores a note at the limit', () => {
     const state = scenario();
-    const { file } = full(state, declared());
+    const { file } = runScan(state, declared());
     const id = file.findings.find((f) => f.factGroup.startsWith(ELENA.toLowerCase()))?.id ?? '';
     setBody(state, 'harbour', 'Gulls only. Elena came down to the water.');
 
@@ -331,7 +326,7 @@ describe('the agent fix path (§7 tool 17 and its postcondition)', () => {
 
   it('counts a note in code points, as the harness does, so 300 emoji fit', () => {
     const state = scenario();
-    const { file } = full(state, declared());
+    const { file } = runScan(state, declared());
     const id = file.findings.find((f) => f.factGroup.startsWith(ELENA.toLowerCase()))?.id ?? '';
     setBody(state, 'harbour', 'Gulls only. Elena came down to the water.');
     const outcome = setFindingStatusForAgent(state, file, { findingId: id, status: 'fixed', note: '😀'.repeat(300) }, options());
@@ -343,7 +338,7 @@ describe('the agent fix path (§7 tool 17 and its postcondition)', () => {
       scenes: [{ id: 'harbour', title: 'Harbour', body: 'Gulls only.' }],
       entries: [entry(ANSEL, 'Ansel')],
     });
-    const { file } = full(state, emptyCoherenceFile());
+    const { file } = runScan(state, emptyCoherenceFile());
     const id = file.findings.find((f) => f.checkId === 'codex.never-mentioned')?.id ?? '';
     expect(id).not.toBe('');
 

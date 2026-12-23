@@ -2,27 +2,20 @@ import { describe, expect, it } from 'vitest';
 
 import {
   GAP_THRESHOLD_DAYS,
-  assembleInput,
   storyPartOf,
   effectiveStoryParts,
-  emptyCoherenceFile,
-  parseCoherenceFile,
-  runChecks,
   snapshotManuscript,
   type CoherenceFile,
   type DeterministicCheckId,
   type SceneMeta,
 } from '../src/index.js';
 
-import { buildState, detect } from './fixtures.js';
-
-const withMeta = (sceneMeta: Record<string, SceneMeta>): CoherenceFile => ({ ...emptyCoherenceFile(), sceneMeta });
+import { buildState, checkDrafts, parsedOk, rawFile, withMeta } from './fixtures.js';
 
 const TIMELINE_CHECKS: readonly DeterministicCheckId[] = ['timeline.order-drift', 'timeline.relation', 'timeline.window', 'timeline.overlap', 'timeline.gap'];
 
 function findings(state: ReturnType<typeof buildState>, file: CoherenceFile, ids: readonly DeterministicCheckId[] = TIMELINE_CHECKS) {
-  const { input } = assembleInput(state, file, { detector: detect });
-  return runChecks(input, ids).drafts;
+  return checkDrafts(state, file, ids).drafts;
 }
 
 const LONG_APART = 4000;
@@ -210,13 +203,10 @@ describe('a uniform shift of every day (§5.2.2)', () => {
 });
 
 describe('loading a story part from coherence.json (§5.2.2)', () => {
-  const load = (sceneMeta: Record<string, unknown>) =>
-    parseCoherenceFile(JSON.stringify({ formatVersion: 1, findings: [], runs: [], sceneMeta, worldRules: [], reviewState: {} }));
+  const load = (sceneMeta: Record<string, unknown>) => parsedOk(rawFile({ sceneMeta }));
 
   it('keeps a declared part and a negative day, and says nothing', () => {
     const outcome = load({ sA: { dayOffset: -3650, storyPart: 'prologue' }, sB: { dayOffset: 10_000_000 }, sC: { dayOffset: -10_000_000, storyPart: 'epilogue' } });
-    expect(outcome.kind).toBe('ok');
-    if (outcome.kind !== 'ok') return;
     expect(outcome.file.sceneMeta['sA']).toEqual({ dayOffset: -3650, storyPart: 'prologue' });
     expect(outcome.file.sceneMeta['sC']).toEqual({ dayOffset: -10_000_000, storyPart: 'epilogue' });
     expect(outcome.notices).toEqual([]);
@@ -225,15 +215,13 @@ describe('loading a story part from coherence.json (§5.2.2)', () => {
   it('drops a day past the limit or not whole, keeping the rest of the declaration', () => {
     for (const day of [10_000_001, -10_000_001, 1.5, '3']) {
       const outcome = load({ sA: { dayOffset: day, durationDays: 2 } });
-      expect(outcome.kind === 'ok' && outcome.file.sceneMeta['sA'], String(day)).toEqual({ durationDays: 2 });
-      expect(outcome.kind === 'ok' && outcome.notices.map((notice) => notice.code)).toEqual(['dropped-scene-meta']);
+      expect(outcome.file.sceneMeta['sA'], String(day)).toEqual({ durationDays: 2 });
+      expect(outcome.notices.map((notice) => notice.code)).toEqual(['dropped-scene-meta']);
     }
   });
 
   it('reads an unknown part as inherit and says so once, however many scenes carry it', () => {
     const outcome = load({ sA: { storyPart: 'interlude', dayOffset: 2 }, sB: { storyPart: 'interlude' }, sC: { storyPart: 7 } });
-    expect(outcome.kind).toBe('ok');
-    if (outcome.kind !== 'ok') return;
     expect(outcome.file.sceneMeta['sA']).toEqual({ dayOffset: 2 });
     const notices = outcome.notices.filter((notice) => notice.code === 'unknown-story-part');
     expect(notices).toHaveLength(1);
@@ -243,7 +231,7 @@ describe('loading a story part from coherence.json (§5.2.2)', () => {
 
   it('loads a file written before parts existed unchanged', () => {
     const outcome = load({ sA: { dayOffset: 3, durationDays: 1, timelineMode: 'flashback' } });
-    expect(outcome.kind === 'ok' && outcome.file.sceneMeta['sA']).toEqual({ dayOffset: 3, durationDays: 1, timelineMode: 'flashback' });
-    expect(outcome.kind === 'ok' && outcome.notices).toEqual([]);
+    expect(outcome.file.sceneMeta['sA']).toEqual({ dayOffset: 3, durationDays: 1, timelineMode: 'flashback' });
+    expect(outcome.notices).toEqual([]);
   });
 });

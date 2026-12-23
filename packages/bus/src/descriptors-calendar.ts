@@ -22,7 +22,7 @@ export type ProjectSetCalendarParams = {
   readonly lens?: 'day' | 'calendar' | null;
 };
 
-/** The keys of `project.setCalendar`; the registry's closed-key table lists the same two. */
+/** The keys of `project.setCalendar`; its descriptor's `params` carries the same two. */
 export const SET_CALENDAR_KEYS = ['calendar', 'lens'] as const;
 
 /** The longest a stored calendar may be when written as JSON: far above a real calendar, far below a file that is a burden. */
@@ -34,6 +34,7 @@ export const projectSetCalendar: CommandDescriptor<ProjectSetCalendarParams> = {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'inverse',
+  params: SET_CALENDAR_KEYS,
   validate: (params) => {
     if (!isRecord(params)) {
       return invalid('params must be an object', `pass ${SET_CALENDAR_KEYS.join(' and/or ')}`);

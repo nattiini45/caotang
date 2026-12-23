@@ -1,6 +1,8 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
-import { binderRow, binderTitle, bodyOf, countOf, createProject, idOf, selectionOf, traceNames, waitForSaved } from './support.js';
+import { codexEntry } from './codex-support.js';
+import { chapterWithScenes, declareDay, declaredAndScanned, openDeclarations, scanManuscript } from './scene-declarations.js';
+import { binderTitle, bodyOf, countOf, idOf, reopenProject, selectionOf, traceNames, waitForSaved } from './support.js';
 
 /**
  * The findings tab and the scene declarations (coherence.md §5.2, §6.3, §8): declare two scenes in the inspector, run the scan,
@@ -8,76 +10,15 @@ import { binderRow, binderTitle, bodyOf, countOf, createProject, idOf, selection
  * is kept across a reload. Every status change is asserted against the command the bus logged.
  */
 
-/** A chapter with two scenes, built from the binder the way a writer would. */
-async function chapterWithScenes(page: Page): Promise<void> {
-  await createProject(page, 'Findings Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  for (const scene of ['Scene A', 'Scene B']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    const field = page.getByRole('textbox', { name: 'Rename Untitled' });
-    await field.fill(scene);
-    await page.keyboard.press('Enter');
-    await expect(binderRow(page, scene)).toBeVisible();
-  }
-}
-
-/** The inspector's scene declarations, opened (the disclosure starts closed for each scene). */
-async function openDeclarations(page: Page): Promise<void> {
-  const meta = page.getByTestId('scene-meta');
-  if ((await meta.getAttribute('open')) === null) await meta.locator('summary').click();
-}
-
-/** Opens a project from the projects screen, after a reload. */
-async function reopen(page: Page, name: string): Promise<void> {
-  await page.reload();
-  await page.locator('.project-row', { hasText: name }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
 /** The scene a quoted passage is in: the description of the button that opens it, which names its document. */
 async function sceneOfQuote(button: Locator): Promise<string> {
   return button.evaluate((element) => document.getElementById(element.getAttribute('aria-describedby') ?? '')?.textContent?.trim() ?? '');
 }
 
-/**
- * Two declared scenes, each with a line to be read from, and a scan run over them: the state every findings test starts from.
- * Scene A is declared on day five and Scene B, which the binder lists after it, follows it but is declared on day one, so the
- * declared order breaks the declared days (an error); the binder order is no longer the day order (a note).
- */
-async function declaredAndScanned(page: Page): Promise<void> {
-  await chapterWithScenes(page);
-
-  const surface = page.getByRole('textbox', { name: 'Document text' });
-  await binderTitle(page, 'Scene A').click();
-  await openDeclarations(page);
-  await page.getByRole('spinbutton', { name: 'Day offset' }).fill('5');
-  await page.getByRole('spinbutton', { name: 'Day offset' }).press('Enter');
-  await surface.click();
-  await page.keyboard.type('The ferry was late, as always.');
-  await waitForSaved(page);
-
-  await binderTitle(page, 'Scene B').click();
-  await openDeclarations(page);
-  await page.getByRole('spinbutton', { name: 'Day offset' }).fill('1');
-  await page.getByRole('spinbutton', { name: 'Day offset' }).press('Enter');
-  await page.getByRole('combobox', { name: 'Add a scene this follows' }).selectOption({ label: 'Scene A' });
-  await expect(page.getByRole('list', { name: 'Follows these scenes' })).toContainText('Scene A');
-  await expect.poll(() => traceNames(page)).toContain('coherence.setSceneMeta');
-  await surface.click();
-  await page.keyboard.type('The lamp went out before the ferry came in.');
-  await waitForSaved(page);
-
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
-  await expect(page.getByRole('region', { name: 'Errors' })).toBeVisible();
-  await expect(page.getByTestId('findings-open')).toHaveText('2 open');
-}
-
 test('a scan reports the scene declarations a writer made, and a dismissal is one reasoned command that survives a reload', async ({
   page,
 }) => {
-  await declaredAndScanned(page);
+  await declaredAndScanned(page, 'Findings Book');
 
   // The scan, from the Findings tab: the declared order that breaks the declared days is an error, and it is grouped as one.
   const errors = page.getByRole('region', { name: 'Errors' });
@@ -123,7 +64,7 @@ test('a scan reports the scene declarations a writer made, and a dismissal is on
 
   // The file was saved with the project: after a reload, the same open count and the same dismissal are there.
   await waitForSaved(page);
-  await reopen(page, 'Findings Book');
+  await reopenProject(page, 'Findings Book');
   await page.getByRole('tab', { name: 'Findings' }).click();
   await expect(page.getByTestId('findings-open')).toHaveText('1 open');
   await page.getByRole('combobox', { name: 'Show findings with status' }).selectOption('dismissed');
@@ -131,7 +72,7 @@ test('a scan reports the scene declarations a writer made, and a dismissal is on
 });
 
 test('a quoted passage the writer has edited since the scan is not revealed, and its card says so', async ({ page }) => {
-  await declaredAndScanned(page);
+  await declaredAndScanned(page, 'Findings Book');
   const errors = page.getByRole('region', { name: 'Errors' });
   const title = await sceneOfQuote(errors.locator('.finding-quote').first());
 
@@ -153,7 +94,7 @@ test('a quoted passage the writer has edited since the scan is not revealed, and
 });
 
 test('undoing a finding status change lets Discard run remove the untouched finding', async ({ page }) => {
-  await declaredAndScanned(page);
+  await declaredAndScanned(page, 'Findings Book');
   await page.getByRole('combobox', { name: 'Show findings with status' }).selectOption('all');
   const notes = page.getByRole('region', { name: 'Notes' });
   const finding = notes.locator('article.finding');
@@ -164,20 +105,20 @@ test('undoing a finding status change lets Discard run remove the untouched find
   await page.getByRole('region', { name: 'Run history' }).getByRole('button', { name: /Discard run from / }).click();
   await expect(page.locator('.findings article.finding')).toHaveCount(0);
   await waitForSaved(page);
-  await reopen(page, 'Findings Book');
+  await reopenProject(page, 'Findings Book');
   await page.getByRole('tab', { name: 'Findings' }).click();
   await expect(page.locator('.findings article.finding')).toHaveCount(0);
 });
 
 test('a finding is marked fixed and re-opened from its card, and a fixed finding stays fixed across a reload', async ({ page }) => {
-  await declaredAndScanned(page);
+  await declaredAndScanned(page, 'Findings Book');
   const notes = page.getByRole('region', { name: 'Notes' });
   await notes.getByRole('button', { name: 'Mark fixed' }).click();
   await expect(page.getByTestId('findings-open')).toHaveText('1 open');
   await expect.poll(() => traceNames(page)).toContain('coherence.setFindingStatus');
   await waitForSaved(page);
 
-  await reopen(page, 'Findings Book');
+  await reopenProject(page, 'Findings Book');
   await page.getByRole('tab', { name: 'Findings' }).click();
   await expect(page.getByTestId('findings-open')).toHaveText('1 open');
   await page.getByRole('combobox', { name: 'Show findings with status' }).selectOption('fixed');
@@ -192,18 +133,13 @@ test('a finding is marked fixed and re-opened from its card, and a fixed finding
 test('the scene declarations: point of view, duration, timeline mode and an expected entry are each kept across a reload, and can be removed', async ({
   page,
 }) => {
-  await chapterWithScenes(page);
+  await chapterWithScenes(page, 'Findings Book');
 
   // An entry in the codex, to be the scene's point of view and an entry expected in it.
-  await page.getByRole('tab', { name: 'Codex' }).click();
-  await page.getByRole('button', { name: 'New entry' }).click();
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Elena');
-  await page.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
-  await page.getByRole('button', { name: '← All entries' }).click();
+  await codexEntry(page, 'Elena');
 
   await page.getByRole('tab', { name: 'Binder' }).click();
-  await binderTitle(page, 'Scene A').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Scene A');
   await page.getByRole('combobox', { name: 'Point of view' }).selectOption({ label: 'Elena' });
   await page.getByRole('spinbutton', { name: 'Duration in days' }).fill('3');
   await page.getByRole('spinbutton', { name: 'Duration in days' }).press('Enter');
@@ -214,9 +150,8 @@ test('the scene declarations: point of view, duration, timeline mode and an expe
   await waitForSaved(page);
 
   // After a reload, every declaration reads back in its control.
-  await reopen(page, 'Findings Book');
-  await binderTitle(page, 'Scene A').click();
-  await openDeclarations(page);
+  await reopenProject(page, 'Findings Book');
+  await openDeclarations(page, 'Scene A');
   await expect(page.getByRole('combobox', { name: 'Point of view' }).locator('option:checked')).toHaveText('Elena');
   await expect(page.getByRole('spinbutton', { name: 'Duration in days' })).toHaveValue('3');
   await expect(page.getByRole('combobox', { name: 'Timeline mode' })).toHaveValue('flashback');
@@ -231,24 +166,16 @@ test('the scene declarations: point of view, duration, timeline mode and an expe
 test('two scenes a week or more apart raise a gap finding whose dismissal points at the Time skip mode, which is kept across a reload', async ({
   page,
 }) => {
-  await chapterWithScenes(page);
+  await chapterWithScenes(page, 'Findings Book');
 
-  const surface = page.getByRole('textbox', { name: 'Document text' });
   for (const [scene, day] of [
     ['Scene A', '2'],
     ['Scene B', '14'],
   ] as const) {
-    await binderTitle(page, scene).click();
-    await openDeclarations(page);
-    await page.getByRole('spinbutton', { name: 'Day offset' }).fill(day);
-    await page.getByRole('spinbutton', { name: 'Day offset' }).press('Enter');
-    await surface.click();
-    await page.keyboard.type(`The ferry on day ${day}.`);
-    await waitForSaved(page);
+    await declareDay(page, scene, day, `The ferry on day ${day}.`);
   }
 
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  await scanManuscript(page);
   const notes = page.getByRole('region', { name: 'Notes' });
   const gap = notes.locator('article.finding').filter({ hasText: '12 days after' });
   await expect(gap).toHaveCount(1);
@@ -264,13 +191,11 @@ test('two scenes a week or more apart raise a gap finding whose dismissal points
 
   // The mode the line points at is in the Inspector's dropdown, and it is kept.
   await page.getByRole('tab', { name: 'Binder' }).click();
-  await binderTitle(page, 'Scene B').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Scene B');
   await page.getByRole('combobox', { name: 'Timeline mode' }).selectOption({ label: 'Time skip' });
   await expect.poll(() => traceNames(page)).toContain('coherence.setSceneMeta');
   await waitForSaved(page);
-  await reopen(page, 'Findings Book');
-  await binderTitle(page, 'Scene B').click();
-  await openDeclarations(page);
+  await reopenProject(page, 'Findings Book');
+  await openDeclarations(page, 'Scene B');
   await expect(page.getByRole('combobox', { name: 'Timeline mode' })).toHaveValue('time-skip');
 });

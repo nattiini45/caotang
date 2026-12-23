@@ -63,17 +63,10 @@ interface Fixture {
   go(spec: SubagentSpec, params?: { brief?: string; scope?: readonly string[] }): ReturnType<ReturnType<typeof createSubagentRunner>['run']>;
 }
 
-async function fixture(scripts: readonly MockScript[], options: { native?: boolean; allowed?: boolean; seen?: ChatRequest[] } = {}): Promise<Fixture> {
+async function fixture(scripts: readonly MockScript[], options: { native?: boolean; allowed?: boolean } = {}): Promise<Fixture> {
   const state = makeState();
   const harness = makeHarness({ ports: createAgentPorts() }, state);
-  const base = await mockGateway(scripts);
-  const seen = options.seen ?? [];
-  const gateway = {
-    complete: (request: ChatRequest, signal?: AbortSignal) => {
-      seen.push(request);
-      return base.complete(request, signal);
-    },
-  };
+  const gateway = await mockGateway(scripts);
   const port = createContextPort({ state });
   const assembled: Fixture['assembled'] = [];
   const context: ContextPort = {

@@ -1,16 +1,12 @@
-import { expect, test } from '@playwright/test';
-
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { addShotNode, addStoryboardFolder } from '../../packages/storyboard/src/index.js';
 import {
   EXPORTS_DIR,
-  MemoryIndexedDb,
-  createEmptyManifest,
-  createProjectState,
-  openRuntimeStore,
   type ExportCommandDigest,
   type ProjectState,
 } from '../../packages/store/src/index.js';
+import { standInPageEvents } from './page-events.js';
+
+import { emptyProject, expect, sessionFor, test } from './fixtures.js';
 
 /**
  * The shot list a desktop compile writes names each shot's image by its file in `assets/`. The exporter reads the images it names
@@ -18,20 +14,7 @@ import {
  * project holds, and a listing it cannot make refuses the compile rather than writing "has no file" for every image.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInPageEvents();
 
 const NOW = new Date('2026-10-09T09:00:00Z');
 const FOLDER = 'n_SBFOLDER01';
@@ -42,15 +25,10 @@ const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 
 
 /** A film with one shot that holds an image, in a folder under the manuscript, so the manuscript's compile reaches it. */
 function board(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Film', NOW, { locale: 'en-US' }));
+  const state = emptyProject('Film', NOW);
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Scene 1 — Shots', id: FOLDER, now: NOW });
   addShotNode(state, { parentId: FOLDER, id: SHOT, title: 'Wide', stored: { shotSize: 'WS', durationSec: 4, image: ASSET }, now: NOW });
   return state;
-}
-
-async function sessionFor(state: ProjectState): Promise<ProjectSession> {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  return new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
 }
 
 test('a shot-list compile names the image a shot holds by its file in assets/, and writes no note that the file is missing', async () => {

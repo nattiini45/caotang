@@ -53,11 +53,14 @@ export function guard<T>(
       if (handles.timer !== undefined) clock.clearTimeout(handles.timer);
       signal?.removeEventListener('abort', onAbort);
     };
-    const onAbort = (): void => {
-      if (settled) return;
+    // The race is lost to the deadline or the caller: stop the work behind it and reject with which.
+    const stop = (error: Error): void => {
       release();
       onStop?.();
-      reject(new CallerCancelled());
+      reject(error);
+    };
+    const onAbort = (): void => {
+      if (!settled) stop(new CallerCancelled());
     };
 
     work.then(
@@ -78,16 +81,11 @@ export function guard<T>(
       return;
     }
     if (limitMs <= 0) {
-      settled = true;
-      onStop?.();
-      reject(new DeadlineReached());
+      stop(new DeadlineReached());
       return;
     }
     handles.timer = clock.setTimeout(() => {
-      if (settled) return;
-      release();
-      onStop?.();
-      reject(new DeadlineReached());
+      if (!settled) stop(new DeadlineReached());
     }, limitMs);
     signal?.addEventListener('abort', onAbort, { once: true });
   });

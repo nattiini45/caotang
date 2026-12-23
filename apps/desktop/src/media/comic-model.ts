@@ -19,7 +19,6 @@ import {
   balloonGeometry,
   clampUnitRect,
   gutterNormalized,
-  isTemplateId,
   loadComicBook,
   loadComicPage,
   mintBalloonId,
@@ -41,6 +40,7 @@ import {
   type SnapOptions,
   type TemplateId,
 } from '@caotang/comic';
+import { clamp, isRecord } from '@caotang/ids';
 import type { ProjectState, TreeNode } from '@caotang/store';
 
 export interface DrawnRect {
@@ -120,12 +120,12 @@ export function comicBookOf(tree: readonly TreeNode[], nodeId: string): TreeNode
 
 /** The page's place among its book's pages, from 1, and how many the book has. */
 export function pagePlaceOf(tree: readonly TreeNode[], page: TreeNode): { readonly number: number; readonly count: number } {
-  const siblings = tree.filter((candidate) => candidate.parentId === page.parentId && candidate.type === 'comic-page').sort((a, b) => a.order - b.order);
+  const siblings = comicPageNodesOf(tree, page.parentId);
   return { number: siblings.findIndex((candidate) => candidate.id === page.id) + 1, count: siblings.length };
 }
 
 /** A book's pages in binder order. */
-export function comicPageNodesOf(tree: readonly TreeNode[], bookId: string): TreeNode[] {
+export function comicPageNodesOf(tree: readonly TreeNode[], bookId: string | null): TreeNode[] {
   return tree.filter((candidate) => candidate.parentId === bookId && candidate.type === 'comic-page').sort((a, b) => a.order - b.order);
 }
 
@@ -140,33 +140,25 @@ export function drawnPageOf(rawPage: unknown, rawBook: unknown): DrawnPage {
     width: geometry.liveWidthMm,
     height: geometry.liveHeightMm,
   };
-  const place = (rect: Rect): DrawnRect => ({
-    x: live.x + rect[0] * live.width,
-    y: live.y + rect[1] * live.height,
-    width: rect[2] * live.width,
-    height: rect[3] * live.height,
-  });
-  const mm = (point: Point): PointMm => [live.x + point[0] * live.width, live.y + point[1] * live.height];
+  const place = (rect: Rect): DrawnRect => rectOfLive({ live }, rect);
+  const mm = (point: Point): PointMm => mmOfLive({ live }, point);
   return {
     width: geometry.trimWidthMm,
     height: geometry.trimHeightMm,
     live,
     geometry,
     direction,
-    panels: page.panels.map((panel, index) => {
-      const drawnPanel: DrawnRect = place(panel.rect);
-      return {
+    panels: page.panels.map(
+      (panel, index): DrawnPanel => ({
         id: panel.id,
         number: index + 1,
         assetId: panel.assetId,
         crop: panel.crop,
         border: panel.border,
-        ...drawnPanel,
-        balloons: panel.balloons.map((balloon) => {
-          const balloonGeometryOfPage = balloonGeometry(balloon, { aspect: geometry.aspect, panelRect: panel.rect });
-          const style = balloonGeometryOfPage.style;
-          const outline = balloonGeometryOfPage.outline;
-          const drawn: DrawnBalloon = {
+        ...place(panel.rect),
+        balloons: panel.balloons.map((balloon): DrawnBalloon => {
+          const { style, outline, textBox, tail, circles } = balloonGeometry(balloon, { aspect: geometry.aspect, panelRect: panel.rect });
+          return {
             id: balloon.id,
             kind: balloon.kind,
             text: balloon.text,
@@ -178,23 +170,20 @@ export function drawnPageOf(rawPage: unknown, rawBook: unknown): DrawnPage {
             italic: style.italic,
             fontRole: style.fontRole,
             ...place(balloon.rect),
-            textBox: place(balloonGeometryOfPage.textBox),
-            ...(balloonGeometryOfPage.tail === undefined
-              ? {}
-              : { tail: { base: [mm(balloonGeometryOfPage.tail.base[0]), mm(balloonGeometryOfPage.tail.base[1])], tip: mm(balloonGeometryOfPage.tail.tip) } }),
-            ...(balloonGeometryOfPage.circles === undefined
+            textBox: place(textBox),
+            ...(tail === undefined ? {} : { tail: { base: [mm(tail.base[0]), mm(tail.base[1])], tip: mm(tail.tip) } }),
+            ...(circles === undefined
               ? {}
               : {
-                  circles: balloonGeometryOfPage.circles.map((circle) => {
+                  circles: circles.map((circle) => {
                     const [cx, cy] = mm([circle.cx, circle.cy]);
                     return { cx, cy, rx: circle.rx * live.width, ry: circle.ry * live.height };
                   }),
                 }),
           };
-          return drawn;
         }),
-      };
-    }),
+      }),
+    ),
   };
 }
 
@@ -203,33 +192,35 @@ export function drawnPageOf(rawPage: unknown, rawBook: unknown): DrawnPage {
  * ------------------------------------------------------------------ */
 
 /** A point in the live area's 0..1 space, drawn at millimetres of the trim. */
-export function mmOfLive(page: DrawnPage, point: Point): PointMm {
+export function mmOfLive(page: Pick<DrawnPage, 'live'>, point: Point): PointMm {
   return [page.live.x + point[0] * page.live.width, page.live.y + point[1] * page.live.height];
+}
+
+/** A rectangle in the live area's 0..1 space, drawn in millimetres of the trim. */
+export function rectOfLive(page: Pick<DrawnPage, 'live'>, rect: Rect): DrawnRect {
+  return {
+    x: page.live.x + rect[0] * page.live.width,
+    y: page.live.y + rect[1] * page.live.height,
+    width: rect[2] * page.live.width,
+    height: rect[3] * page.live.height,
+  };
 }
 
 /** The live-area 0..1 point under a millimetre position of the trim, clamped into the live area. */
 export function liveOfMm(page: DrawnPage, xMm: number, yMm: number): Point {
-  const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
-  return [clamp01((xMm - page.live.x) / page.live.width), clamp01((yMm - page.live.y) / page.live.height)];
+  return [clamp((xMm - page.live.x) / page.live.width, 0, 1), clamp((yMm - page.live.y) / page.live.height, 0, 1)];
 }
 
 /* ------------------------------------------------------------------ *
  * Panel art: where a picture's crop lands on its panel
  * ------------------------------------------------------------------ */
 
-export interface ImagePlacement {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
 /**
  * Where a panel's picture is drawn, in millimetres: the crop region scaled to cover the panel and centred on it,
  * clipped to the panel — the same placement the comic PDF draws. Without the picture's pixel size the crop region is
  * stretched onto the panel instead.
  */
-export function imagePlacementOf(panel: DrawnRect, crop: Rect | undefined, imageWidth: number | undefined, imageHeight: number | undefined): ImagePlacement {
+export function imagePlacementOf(panel: DrawnRect, crop: Rect | undefined, imageWidth: number | undefined, imageHeight: number | undefined): DrawnRect {
   const c: Rect = crop ?? [0, 0, 1, 1];
   if (imageWidth === undefined || imageHeight === undefined || !(imageWidth > 0) || !(imageHeight > 0) || !(c[2] > 0) || !(c[3] > 0)) {
     return {
@@ -251,16 +242,16 @@ export function imagePlacementOf(panel: DrawnRect, crop: Rect | undefined, image
  * The one command every gesture becomes
  * ------------------------------------------------------------------ */
 
-export interface SetPageParams {
+/** A whole-value write: the new stored value over the one the gesture read (`expect`), so a value that changed since is refused. */
+interface StoredWrite {
   readonly nodeId: string;
   readonly stored: Record<string, unknown>;
-  /** The stored page the gesture read; a page that changed since is refused, not overwritten. */
   readonly expect: unknown;
 }
 
 export interface SetPageCommand {
   readonly name: 'comic.setPage';
-  readonly params: SetPageParams;
+  readonly params: StoredWrite;
 }
 
 /** The `comic.setPage` that writes a whole new page value over the one it replaces. `expect` defaults to what the node holds now; the photo return sends the value it read when its review opened. */
@@ -271,15 +262,9 @@ export function setPageCommand(node: TreeNode, next: ComicPage, expect?: unknown
   };
 }
 
-export interface SetBookParams {
-  readonly nodeId: string;
-  readonly stored: Record<string, unknown>;
-  readonly expect: unknown;
-}
-
 export interface SetBookCommand {
   readonly name: 'comic.setBook';
-  readonly params: SetBookParams;
+  readonly params: StoredWrite;
 }
 
 /** The `comic.setBook` that changes the book's reading direction, whole settings over the stored ones. */
@@ -310,15 +295,10 @@ export function scriptLinkOf(state: Pick<ProjectState, 'manifest' | 'documents'>
   return { kind: 'linked', docId, title: doc.title, revision: state.documents.get(docId)?.revision ?? 0 };
 }
 
-export interface ScriptFromPagesParams {
-  readonly nodeId: string;
-  /** The revision of the linked script the confirmation was shown against; absent when the book has no script yet. */
-  readonly expectedRevision?: number;
-}
-
 export interface ScriptFromPagesCommand {
   readonly name: 'comic.scriptFromPages';
-  readonly params: ScriptFromPagesParams;
+  /** `expectedRevision` is the linked script's revision the confirmation was shown against; absent when the book has no script yet. */
+  readonly params: { readonly nodeId: string; readonly expectedRevision?: number };
 }
 
 /** The `comic.scriptFromPages` for a book, or `null` when it cannot run: a broken link has to be chosen again first, and a book with no pages has nothing to write from. */
@@ -334,11 +314,6 @@ export function scriptFromPagesCommand(book: TreeNode, link: ScriptLink, pageCou
  * Gutter snapping
  * ------------------------------------------------------------------ */
 
-/** The snap options of a page: the default gutter in the page's own units, and a threshold of two per cent of the live area. */
-export function snapOptionsFor(size: string): SnapOptions {
-  return { gutter: gutterNormalized(DEFAULT_GUTTER_MM, size), threshold: 0.02 };
-}
-
 const othersOf = (page: ComicPage, panelId: string): readonly Rect[] => page.panels.filter((panel) => panel.id !== panelId).map((panel) => panel.rect);
 
 /** One arrow-key step, in the live area's 0..1 space. */
@@ -350,29 +325,30 @@ export const KEY_STEP = 0.01;
  */
 const KEY_SNAP_THRESHOLD = KEY_STEP / 2;
 
-const snapOptionsOf = (page: ComicPage, fine: boolean): SnapOptions => {
-  const options = snapOptionsFor(page.size);
-  return fine ? { ...options, threshold: KEY_SNAP_THRESHOLD } : options;
-};
+/** The default gutter in the page's own units, and a reach of two per cent of the live area, or half a step for a keyboard nudge. */
+const snapOptionsOf = (page: ComicPage, fine: boolean): SnapOptions => ({
+  gutter: gutterNormalized(DEFAULT_GUTTER_MM, page.size),
+  threshold: fine ? KEY_SNAP_THRESHOLD : 0.02,
+});
 
 /** A panel moved as one piece, its edges snapped to the gutters, the neighbours' edges and the live area. `fine` is a keyboard nudge. */
 export function movedPanelRect(page: ComicPage, panelId: string, rect: Rect, fine = false): Rect {
-  return snapMove(clampUnitRect([...rect]), othersOf(page, panelId), snapOptionsOf(page, fine));
+  return snapMove(clampUnitRect(rect), othersOf(page, panelId), snapOptionsOf(page, fine));
 }
 
 /** A panel resized by the dragged edges, each edge snapped like a move, never below the minimum size. `fine` is a keyboard nudge. */
 export function resizedPanelRect(page: ComicPage, panelId: string, edges: ResizeEdges, rect: Rect, fine = false): Rect {
-  return snapResize(clampUnitRect([...rect]), edges, othersOf(page, panelId), snapOptionsOf(page, fine));
+  return snapResize(clampUnitRect(rect), edges, othersOf(page, panelId), snapOptionsOf(page, fine));
 }
 
 /* ------------------------------------------------------------------ *
  * Page edits, each a whole new page value
  * ------------------------------------------------------------------ */
 
-const mapPanels = (page: ComicPage, edit: (panel: Panel, index: number) => Panel): ComicPage => ({ ...page, panels: page.panels.map(edit) });
-
-const mapPanel = (page: ComicPage, panelId: string, edit: (panel: Panel) => Panel): ComicPage =>
-  mapPanels(page, (panel) => (panel.id === panelId ? edit(panel) : panel));
+const mapPanel = (page: ComicPage, panelId: string, edit: (panel: Panel) => Panel): ComicPage => ({
+  ...page,
+  panels: page.panels.map((panel) => (panel.id === panelId ? edit(panel) : panel)),
+});
 
 const takenIdsOf = (page: ComicPage): Set<string> => {
   const taken = new Set<string>();
@@ -384,7 +360,7 @@ const takenIdsOf = (page: ComicPage): Set<string> => {
 };
 
 export function withPanelRect(page: ComicPage, panelId: string, rect: Rect): ComicPage {
-  return mapPanel(page, panelId, (panel) => ({ ...panel, rect: clampUnitRect([...rect]) }));
+  return mapPanel(page, panelId, (panel) => ({ ...panel, rect: clampUnitRect(rect) }));
 }
 
 export function withPanelBorder(page: ComicPage, panelId: string, border: Panel['border']): ComicPage {
@@ -393,7 +369,7 @@ export function withPanelBorder(page: ComicPage, panelId: string, border: Panel[
 
 /** A new panel at a rect, numbered after the ones the page has, so it reads last until the writer moves it. */
 export function withPanelAdded(page: ComicPage, rect: Rect): ComicPage {
-  const panel: Panel = { id: mintPanelId(takenIdsOf(page)), rect: clampUnitRect([...rect]), border: 'thin', balloons: [] };
+  const panel: Panel = { id: mintPanelId(takenIdsOf(page)), rect: clampUnitRect(rect), border: 'thin', balloons: [] };
   return { ...page, panels: [...page.panels, panel] };
 }
 
@@ -412,19 +388,25 @@ export function withTemplate(page: ComicPage, template: TemplateId, direction: R
   return { ...page, layout: template, panels };
 }
 
+/** The list with the item of that id moved `offset` places, or `null` when it is not there or would move past an end. */
+function reordered<T extends { readonly id: string }>(items: readonly T[], id: string, offset: number): T[] | null {
+  const index = items.findIndex((item) => item.id === id);
+  const target = index + offset;
+  if (index < 0 || target < 0 || target >= items.length) return null;
+  const next = [...items];
+  const [item] = next.splice(index, 1);
+  next.splice(target, 0, item as T);
+  return next;
+}
+
 /** The panel moved `offset` places in the stored order, which is the reading order (negative is earlier). */
 export function withPanelMoved(page: ComicPage, panelId: string, offset: number): ComicPage {
-  const index = page.panels.findIndex((panel) => panel.id === panelId);
-  const target = index + offset;
-  if (index < 0 || target < 0 || target >= page.panels.length) return page;
-  const panels = [...page.panels];
-  const [panel] = panels.splice(index, 1);
-  panels.splice(target, 0, panel as Panel);
-  return { ...page, panels };
+  const panels = reordered(page.panels, panelId, offset);
+  return panels === null ? page : { ...page, panels };
 }
 
 export function withPanelPicture(page: ComicPage, panelId: string, assetId: string, crop: Rect): ComicPage {
-  return mapPanel(page, panelId, (panel) => ({ ...panel, assetId, crop: clampUnitRect([...crop]) }));
+  return mapPanel(page, panelId, (panel) => ({ ...panel, assetId, crop: clampUnitRect(crop) }));
 }
 
 export function withPanelPictureCleared(page: ComicPage, panelId: string): ComicPage {
@@ -454,7 +436,7 @@ export function withBalloonPatch(page: ComicPage, panelId: string, balloonId: st
     balloons: panel.balloons.map((balloon) => {
       if (balloon.id !== balloonId) return balloon;
       const next: Balloon = { ...balloon, ...patch };
-      if (patch.rect !== undefined) next.rect = clampUnitRect([...patch.rect]);
+      if (patch.rect !== undefined) next.rect = clampUnitRect(patch.rect);
       if (patch.tail !== undefined) next.tail = [patch.tail[0], patch.tail[1]];
       if (patch.offPanel === undefined && patch.tail !== undefined) delete next.offPanel;
       return next;
@@ -469,13 +451,8 @@ export function withBalloonRemoved(page: ComicPage, panelId: string, balloonId: 
 /** The balloon moved `offset` places among its panel's balloons, the panel's own reading order. */
 export function withBalloonMoved(page: ComicPage, panelId: string, balloonId: string, offset: number): ComicPage {
   return mapPanel(page, panelId, (panel) => {
-    const index = panel.balloons.findIndex((balloon) => balloon.id === balloonId);
-    const target = index + offset;
-    if (index < 0 || target < 0 || target >= panel.balloons.length) return panel;
-    const balloons = [...panel.balloons];
-    const [balloon] = balloons.splice(index, 1);
-    balloons.splice(target, 0, balloon as Balloon);
-    return { ...panel, balloons };
+    const balloons = reordered(panel.balloons, balloonId, offset);
+    return balloons === null ? panel : { ...panel, balloons };
   });
 }
 
@@ -493,18 +470,12 @@ export interface PageSourceLink {
 export function pageSourceLinksOf(assetLinks: readonly unknown[] | undefined, pageId: string): PageSourceLink[] {
   if (assetLinks === undefined) return [];
   const out: PageSourceLink[] = [];
-  for (const entry of assetLinks) {
-    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue;
-    const link = entry as Record<string, unknown>;
+  for (const link of assetLinks) {
+    if (!isRecord(link) || link['role'] !== 'source') continue;
     const target = link['target'];
-    if (link['role'] !== 'source' || typeof target !== 'object' || target === null) continue;
-    const targetRecord = target as Record<string, unknown>;
-    if (targetRecord['kind'] !== 'node' || targetRecord['nodeId'] !== pageId) continue;
+    if (!isRecord(target) || target['kind'] !== 'node' || target['nodeId'] !== pageId) continue;
     if (typeof link['id'] !== 'string' || typeof link['assetId'] !== 'string') continue;
     out.push({ linkId: link['id'], assetId: link['assetId'], note: typeof link['note'] === 'string' ? link['note'] : undefined });
   }
   return out;
 }
-
-/** Whether a template id is one the editor offers. */
-export const isOfferedTemplate = isTemplateId;

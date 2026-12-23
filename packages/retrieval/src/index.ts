@@ -1,5 +1,5 @@
 import type { CodexEntry, ProjectState, TreeNode } from '@caotang/store';
-import { compare, fold, passages, boundary, type Token } from './internals.js';
+import { binderOrder, bm25Matches, bm25Params, compare, corpusStats, counted, parseQuery, passages, wordTokens, type Counted, type Token } from './internals.js';
 
 export type UnitField = 'body' | 'synopsis' | 'notes' | 'codex';
 type SearchNode = Pick<TreeNode, 'id' | 'parentId' | 'type' | 'title' | 'order' | 'synopsis' | 'notes'>;
@@ -50,31 +50,9 @@ export interface LexicalIndex {
   readonly stats: LexicalIndexStats;
 }
 
-interface IndexedUnit { readonly unit: SearchUnit; readonly tokens: readonly Token[]; readonly counts: ReadonlyMap<string, number> }
+interface IndexedUnit extends Counted { readonly unit: SearchUnit }
 interface CachedNode { readonly body: string; readonly synopsis: string; readonly notes: string; readonly revision: number; readonly units: readonly IndexedUnit[] }
 const FIELDS: readonly UnitField[] = ['body', 'synopsis', 'notes', 'codex'];
-
-
-function binderOrder(tree: readonly SearchNode[]): readonly SearchNode[] {
-  const children = new Map<string | null, SearchNode[]>();
-  for (const node of tree) {
-    const group = children.get(node.parentId) ?? [];
-    group.push(node);
-    children.set(node.parentId, group);
-  }
-  for (const group of children.values()) group.sort((a, b) => a.order - b.order || compare(a.id, b.id));
-  const result: SearchNode[] = [];
-  const seen = new Set<string>();
-  const stack = [...(children.get(null) ?? [])].reverse();
-  while (stack.length > 0) {
-    const node = stack.pop()!;
-    if (seen.has(node.id)) continue;
-    seen.add(node.id);
-    result.push(node);
-    stack.push(...[...(children.get(node.id) ?? [])].reverse());
-  }
-  return result;
-}
 
 export function searchCandidates(state: SearchState, options: SearchOptions = {}): { readonly ordered: readonly SearchNode[]; readonly eligible: readonly SearchNode[]; readonly research: ReadonlySet<string> } {
   const ordered = binderOrder(state.manifest.tree);
@@ -97,9 +75,7 @@ function contentRevision(text: string): number {
 }
 
 export function createLexicalIndex(config: { readonly locale?: string; readonly k1?: number; readonly b?: number } = {}): LexicalIndex {
-  const k1 = config.k1 ?? 1.2;
-  const b = config.b ?? 0.75;
-  if (!Number.isFinite(k1) || k1 <= 0 || !Number.isFinite(b) || b < 0 || b > 1) throw new RangeError('Invalid BM25 parameters.');
+  const params = bm25Params(config);
   const docs = new Map<string, CachedNode>();
   const codex = new Map<string, IndexedUnit>();
   let locale: string | undefined;
@@ -107,13 +83,8 @@ export function createLexicalIndex(config: { readonly locale?: string; readonly 
   let codexRevision = 0;
   let documentPasses = 0;
   let stats: LexicalIndexStats = { units: 0, terms: 0, documentPasses: 0, matches: 0 };
-  const tokenize = (text: string): Token[] => Array.from(segmenter.segment(text)).filter((segment) => segment.isWordLike).map((segment) => ({ term: fold(segment.segment), from: segment.index, to: segment.index + segment.segment.length }));
-  const indexUnit = (nodeId: string, field: UnitField, from: number, to: number, text: string, revision: number): IndexedUnit => {
-    const tokens = tokenize(text);
-    const counts = new Map<string, number>();
-    for (const token of tokens) counts.set(token.term, (counts.get(token.term) ?? 0) + 1);
-    return { unit: { id: `${nodeId}:${field}:${from}`, nodeId, field, from, to, text, revision }, tokens, counts };
-  };
+  const tokenize = (text: string): Token[] => wordTokens(segmenter, text);
+  const indexUnit = (nodeId: string, field: UnitField, from: number, to: number, text: string, revision: number): IndexedUnit => ({ unit: { id: `${nodeId}:${field}:${from}`, nodeId, field, from, to, text, revision }, ...counted(tokenize(text)) });
 
   return {
     get stats() { return { ...stats }; },
@@ -162,37 +133,16 @@ export function createLexicalIndex(config: { readonly locale?: string; readonly 
       }
       for (const id of codex.keys()) if (!visibleCodex.has(id)) codex.delete(id);
       const units = corpus.filter((item) => item.tokens.length > 0 && (options.fields === undefined || options.fields.includes(item.unit.field)));
-      const frequencies = new Map<string, number>();
-      let totalLength = 0;
-      for (const item of units) {
-        totalLength += item.tokens.length;
-        for (const term of item.counts.keys()) frequencies.set(term, (frequencies.get(term) ?? 0) + 1);
-      }
-      stats = { units: units.length, terms: frequencies.size, documentPasses, matches: 0 };
-      const clauses = [...query.matchAll(/"([^"]+)"|([^"\s]+(?:\s+[^"\s]+)*)/g)];
-      const phrases = clauses.filter((match) => match[1] !== undefined).map((match) => tokenize(match[1]!).map((token) => token.term)).filter((phrase) => phrase.length > 0);
-      const terms = [...new Set(tokenize(query).map((token) => token.term))].sort(compare);
-      if (terms.length === 0 || units.length === 0) return [];
-      const average = totalLength / units.length;
-      const matches: Omit<SearchHit, 'rank'>[] = [];
-      for (const item of units) {
-        if (phrases.some((phrase) => !item.tokens.some((_, index) => phrase.every((term, offset) => item.tokens[index + offset]?.term === term)))) continue;
-        const matched = terms.filter((term) => item.counts.has(term));
-        if (matched.length === 0) continue;
-        let score = 0;
-        for (const term of matched) {
-          const df = frequencies.get(term)!;
-          const tf = item.counts.get(term)!;
-          score += Math.log(1 + (units.length - df + 0.5) / (df + 0.5)) * tf * (k1 + 1) / (tf + k1 * (1 - b + b * item.tokens.length / average));
-        }
-        const first = item.tokens.find((token) => matched.includes(token.term))!.from;
-        const start = boundary(item.unit.text, Math.max(0, first - 100));
-        const end = boundary(item.unit.text, Math.min(item.unit.text.length, start + 300));
+      const counts = corpusStats(units);
+      stats = { units: units.length, terms: counts.frequencies.size, documentPasses, matches: 0 };
+      const parsed = parseQuery(query, tokenize);
+      if (parsed.terms.length === 0 || units.length === 0) return [];
+      const matches: Omit<SearchHit, 'rank'>[] = bm25Matches(units, (item) => item.unit.text, parsed, counts, params).map(({ unit: item, matched, score, start, end }) => {
         const index = order.get(item.unit.nodeId)!;
         const position: HitPosition = item.unit.field === 'codex' ? 'codex' : research.has(item.unit.nodeId) ? 'research' : focus === undefined ? 'manuscript' : index === focus ? 'focus' : index < focus ? 'before-focus' : 'after-focus';
         const title = nodes.get(item.unit.nodeId)?.title ?? codexNames.get(item.unit.nodeId) ?? '';
-        matches.push({ unit: item.unit, title, score: Math.round(score * 1e6) / 1e6, matched, snippet: { text: item.unit.text.slice(start, end), from: item.unit.from + start, to: item.unit.from + end }, position });
-      }
+        return { unit: item.unit, title, score: Math.round(score * 1e6) / 1e6, matched, snippet: { text: item.unit.text.slice(start, end), from: item.unit.from + start, to: item.unit.from + end }, position };
+      });
       matches.sort((a, z) => z.score - a.score || (order.get(a.unit.nodeId) ?? Infinity) - (order.get(z.unit.nodeId) ?? Infinity) || FIELDS.indexOf(a.unit.field) - FIELDS.indexOf(z.unit.field) || a.unit.from - z.unit.from || compare(a.unit.nodeId, z.unit.nodeId));
       stats = { ...stats, matches: matches.length };
       return matches.slice(0, Math.max(0, Math.min(25, options.limit ?? 8))).map((hit, index) => ({ ...hit, rank: index + 1 }));

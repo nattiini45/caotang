@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { bodyOf, idOf, waitForSaved, loose } from './support.js';
+import { bodyOf, demoButton, idOf, loose, synopsisOf, waitForSaved } from './support.js';
 
 /**
  * The first-run card (context-assembly §6): the three demo intents, each run end to end on the built-in demo provider with
@@ -10,19 +10,14 @@ import { bodyOf, idOf, waitForSaved, loose } from './support.js';
 
 const FRIEND_OPENING = 'The ferry came in on the evening tide';
 
-/** The card's button for one demo, by its label. */
-function demo(page: Page, label: string) {
-  return page.getByRole('button', { name: label, exact: true });
-}
-
 test('the first-run card shows the three demo intents, and the agent names the demo provider', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('first-run')).toBeVisible();
-  await expect(demo(page, 'Draft the opening scene')).toBeVisible();
-  await expect(demo(page, 'Fill in the synopses')).toBeVisible();
-  await expect(demo(page, 'Check for continuity problems')).toBeVisible();
+  await expect(demoButton(page, 'Draft the opening scene')).toBeVisible();
+  await expect(demoButton(page, 'Fill in the synopses')).toBeVisible();
+  await expect(demoButton(page, 'Check for continuity problems')).toBeVisible();
 
-  await demo(page, 'Check for continuity problems').click();
+  await demoButton(page, 'Check for continuity problems').click();
   // The demo profile's name already says it is a demo, so the label carries that once.
   await expect(page.getByTestId('agent-provider')).toHaveText(loose('Provider: Demo (no key)', true));
 });
@@ -31,7 +26,7 @@ test('drafting the opening scene of The Friend runs end to end with no key: one 
   page,
 }) => {
   await page.goto('/');
-  await demo(page, 'Draft the opening scene').click();
+  await demoButton(page, 'Draft the opening scene').click();
 
   // The agent proposes one write, so it shows a one-step card, and the draft waits in the editor's ghost preview.
   const card = page.getByTestId('plan-card');
@@ -53,7 +48,7 @@ test('drafting the opening scene of The Friend runs end to end with no key: one 
 
 test('a draft the writer applied is kept by the browser: after a reload the sample still holds it', async ({ page }) => {
   await page.goto('/');
-  await demo(page, 'Draft the opening scene').click();
+  await demoButton(page, 'Draft the opening scene').click();
   await expect(page.getByTestId('ghost-bar')).toBeVisible();
   await page.getByTestId('ghost-bar').getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.getByTestId('checkpoint')).toBeVisible();
@@ -70,7 +65,7 @@ test('filling the synopses of Chapter 1 runs end to end with no key: one batched
   page,
 }) => {
   await page.goto('/');
-  await demo(page, 'Fill in the synopses').click();
+  await demoButton(page, 'Fill in the synopses').click();
 
   const card = page.getByTestId('plan-card');
   await expect(card).toBeVisible();
@@ -82,15 +77,6 @@ test('filling the synopses of Chapter 1 runs end to end with no key: one batched
   await expect.poll(() => synopsisOf(page, 'The Storm')).toMatch(/^A storm takes the lamp/);
 });
 
-/** The synopsis of a binder node, as the project holds it now. */
-async function synopsisOf(page: Page, title: string): Promise<string> {
-  const found = await page.evaluate((wanted) => {
-    const caotang = (globalThis as unknown as { __caotang?: { tree(): { title: string; synopsis: string }[] } }).__caotang;
-    return caotang?.tree().find((row) => row.title === wanted)?.synopsis ?? null;
-  }, title);
-  return found ?? '';
-}
-
 test('the demo intents run on the built-in demo profile, and an endpoint that is active is never sent them', async ({ page }) => {
   let requests = 0;
   await fakeEndpoint(page, (request) => {
@@ -100,7 +86,7 @@ test('the demo intents run on the built-in demo profile, and an endpoint that is
   await useFakeEndpoint(page);
   requests = 0;
 
-  await demo(page, 'Draft the opening scene').click();
+  await demoButton(page, 'Draft the opening scene').click();
   await expect(page.getByTestId('ghost-bar')).toBeVisible();
   expect(requests).toBe(0);
   // The header names the active provider, and the turn names the one it ran on.
@@ -110,7 +96,7 @@ test('the demo intents run on the built-in demo profile, and an endpoint that is
 
 test('checking for continuity problems is a read: no card, the finding in the reply, and the finding in the Findings inbox', async ({ page }) => {
   await page.goto('/');
-  await demo(page, 'Check for continuity problems').click();
+  await demoButton(page, 'Check for continuity problems').click();
 
   // The scan reads the manuscript and writes its findings to the inbox, so no card is shown and nothing in the text changes.
   const report = page.locator('.agent-report');
@@ -135,7 +121,7 @@ test('a draft streams into the scene’s ghost preview as it is written, and rea
     }).observe(document.body, { subtree: true, childList: true, characterData: true });
   });
 
-  await demo(page, 'Draft the opening scene').click();
+  await demoButton(page, 'Draft the opening scene').click();
   await expect(page.getByTestId('ghost-bar')).toBeVisible();
   const friend = await idOf(page, 'The Friend');
   await expect(page.getByTestId('ghost-bar').getByRole('button', { name: 'Apply', exact: true })).toBeEnabled();

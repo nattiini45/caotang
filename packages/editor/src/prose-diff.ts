@@ -116,6 +116,7 @@ const diffTokenLists = (
 };
 
 /**
+/**
  * Re-aligns chunk boundaries that `diff_cleanupSemantic` shifted into the middle of
  * a grapheme cluster. The cleanup works on characters and knows nothing of ZWJ
  * sequences, flags or keycaps; a boundary inside one would render broken glyphs, so
@@ -134,9 +135,8 @@ const repairGraphemeBoundaries = (diffs: [number, string][], locale: string | un
   }
   let position = 0;
   for (let index = 0; index < diffs.length - 1; index += 1) {
-    const current = diffs[index];
-    const following = diffs[index + 1];
-    if (current === undefined || following === undefined) continue;
+    const current = diffs[index]!;
+    const following = diffs[index + 1]!;
     position += current[1].length;
     if (boundaries.has(position)) continue;
     // Find the next grapheme boundary and shift this chunk boundary to it.
@@ -149,14 +149,10 @@ const repairGraphemeBoundaries = (diffs: [number, string][], locale: string | un
   }
 };
 
-const toChunks = (diffs: readonly [number, string][]): ProseDiffChunk[] => {
-  const chunks: ProseDiffChunk[] = [];
-  for (const [op, text] of diffs) {
-    if (text.length === 0) continue;
-    chunks.push({ op: op === -1 ? 'delete' : op === 1 ? 'insert' : 'equal', text });
-  }
-  return chunks;
-};
+const toChunks = (diffs: readonly [number, string][]): ProseDiffChunk[] =>
+  diffs
+    .filter(([, text]) => text.length > 0)
+    .map(([op, text]) => ({ op: op === -1 ? 'delete' : op === 1 ? 'insert' : 'equal', text }));
 
 /** Paragraphs with their trailing blank-line separators, so alignment reassembles exactly. */
 const paragraphTokens = (text: string): string[] => {
@@ -200,17 +196,11 @@ export function diffTexts(oldText: string, newText: string, options?: ProseDiffO
   const aligned = diffTokenLists(engine, paragraphTokens(oldText), paragraphTokens(newText));
   const out: ProseDiffChunk[] = [];
   for (let index = 0; index < aligned.length; index += 1) {
-    const row = aligned[index];
-    if (row === undefined) continue;
-    const [op, text] = row;
+    const row = aligned[index]!;
     const next = aligned[index + 1];
-    if (op === -1 && next !== undefined && next[0] === 1) {
-      out.push(...toChunks(diffSmall(engine, text, next[1], locale)));
-      index += 1;
-      continue;
-    }
-    if (text.length === 0) continue;
-    out.push({ op: op === -1 ? 'delete' : op === 1 ? 'insert' : 'equal', text });
+    const paired = row[0] === -1 && next !== undefined && next[0] === 1;
+    out.push(...toChunks(paired ? diffSmall(engine, row[1], next[1], locale) : [row]));
+    if (paired) index += 1;
   }
   return out;
 }

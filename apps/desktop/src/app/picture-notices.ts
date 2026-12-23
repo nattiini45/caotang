@@ -9,6 +9,7 @@
  */
 
 import { t } from '@lingui/core/macro';
+import { isRecord } from '@caotang/ids';
 
 import { activeAppDb, type AppDb } from './app-db.js';
 import { formatBytes } from './storage.js';
@@ -39,14 +40,13 @@ export function pictureNoticesKey(projectId: string): string {
 const held = new Map<string, PictureNoticeRecord>();
 
 function recordOf(value: unknown): PictureNoticeRecord {
-  if (typeof value !== 'object' || value === null) return {};
-  const raw = value as Record<string, unknown>;
-  const at = raw['evictionDismissedAtBytes'];
-  const reminded = raw['bundleRemindedAt'];
+  if (!isRecord(value)) return {};
+  const at = value['evictionDismissedAtBytes'];
+  const reminded = value['bundleRemindedAt'];
   return {
     ...(typeof at === 'number' && Number.isFinite(at) && at >= 0 ? { evictionDismissedAtBytes: at } : {}),
     ...(typeof reminded === 'number' && Number.isFinite(reminded) && reminded >= 0 ? { bundleRemindedAt: reminded } : {}),
-    ...(raw['bundleReminderOff'] === true ? { bundleReminderOff: true } : {}),
+    ...(value['bundleReminderOff'] === true ? { bundleReminderOff: true } : {}),
   };
 }
 

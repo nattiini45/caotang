@@ -8,16 +8,12 @@
 import {
   BlobPreconditionFailedError,
   RemoteLeaseHeldError,
-  RemoteUnavailableError,
   type Precondition,
   type RemoteBlob,
   type RemoteBlobStore,
 } from './blob-store.js';
 import { RemoteQuotaExceededError } from './errors.js';
-
-function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && a.every((byte, i) => byte === b[i]);
-}
+import { attemptsOf, checkDevice, checkOrigin, checkProjectId, sameBytes, withRetries } from './http-client.js';
 
 export interface HttpBlobStoreOptions {
   /** The server's HTTPS origin, without a path. */
@@ -40,49 +36,35 @@ function assertName(name: string): void {
 }
 
 export function createHttpBlobStore(options: HttpBlobStoreOptions): RemoteBlobStore {
-  let origin: URL;
-  try {
-    origin = new URL(options.origin);
-  } catch {
-    throw new RangeError('Use the server’s HTTPS origin without a path.');
-  }
-  if (origin.protocol !== 'https:' || origin.origin !== options.origin) throw new RangeError('Use the server’s HTTPS origin without a path.');
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(options.projectId)) throw new RangeError('Use a project id of at most 64 letters, digits, - and _.');
-  const attempts = options.attempts ?? 3;
-  if (!Number.isSafeInteger(attempts) || attempts < 1) throw new RangeError('Use at least one attempt.');
+  checkOrigin(options.origin);
+  checkProjectId(options.projectId);
+  const attempts = attemptsOf(options.attempts);
   const device = options.device;
-  if (device !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(device)) throw new RangeError('Use a device label of at most 64 letters, digits, - and _.');
+  if (device !== undefined) checkDevice(device);
   const call = options.fetch ?? fetch;
   const base = `${options.origin}/v1/projects/${options.projectId}/blobs`;
 
+  /** A write's 409 means its key was settled: the retry goes under a fresh key, and the answer says it did. */
   async function request(method: string, url: string, init: RequestInit, operationId?: string): Promise<{ response: Response; rotated: boolean }> {
     let key = operationId;
     let rotated = false;
-    for (let attempt = 0; attempt < attempts; attempt += 1) {
-      if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 200 * attempt));
-      let response: Response;
-      try {
-        const requestInit: RequestInit & { credentials: 'include' } = {
-          ...init,
-          method,
-          credentials: 'include',
-          headers: { ...init.headers, ...(key !== undefined ? { 'Idempotency-Key': key } : {}) },
-        };
-        response = await call(url, requestInit);
-      } catch {
-        continue;
-      }
-      if (response.status === 503 || (response.status === 409 && key !== undefined)) {
-        await response.body?.cancel();
-        if (response.status === 409) {
-          key = crypto.randomUUID();
-          rotated = true;
-        }
-        continue;
-      }
-      return { response, rotated };
-    }
-    throw new RemoteUnavailableError();
+    const send = () => {
+      // Typed apart from the literal: the Workers types the server compiles this under have no `credentials` field.
+      const requestInit: RequestInit & { credentials: 'include' } = {
+        ...init,
+        method,
+        credentials: 'include',
+        headers: { ...init.headers, ...(key !== undefined ? { 'Idempotency-Key': key } : {}) },
+      };
+      return call(url, requestInit);
+    };
+    const response = await withRetries(attempts, send, (answer) => {
+      if (answer.status !== 409 || key === undefined) return false;
+      key = crypto.randomUUID();
+      rotated = true;
+      return true;
+    });
+    return { response, rotated };
   }
 
   function etagOf(response: Response, name: string): string {

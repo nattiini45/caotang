@@ -15,14 +15,14 @@
 
 import { CODEX_POLICIES } from './codex-enums.js';
 import { KEYWORD_CHARS_MAX, KEYWORDS_MAX } from './descriptors.js';
-import type { CommandDescriptor, ValidationNode, ValidationSnapshot } from './command.js';
+import type { ValidationNode, ValidationSnapshot } from './command.js';
 import {
+  defineCommand,
   invalid,
   isContainer,
   isRecord,
   limitExceeded,
   notFound,
-  requireDeclaredParams,
   requireNode,
   requireNonBlankString,
   requireString,
@@ -224,14 +224,13 @@ function importSeedsOf(value: unknown): Result<readonly ScreenplayImportSeed[] |
 }
 
 /** The shape `screenplay.import` takes, with the parent resolved to an id. */
-export const screenplayImport: CommandDescriptor<ScreenplayImportParams> = {
+export const screenplayImport = defineCommand<ScreenplayImportParams>('screenplay.import', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('screenplay.import', params);
-    if (!p.ok) return p;
-    const format = requireString(p.value, 'format');
+  params: ['format', 'text', 'parentId', 'codex'],
+  validate: (p, snapshot) => {
+    const format = requireString(p, 'format');
     if (!format.ok) return format;
     if (!(SCREENPLAY_IMPORT_FORMATS as readonly string[]).includes(format.value)) {
       return invalid(
@@ -240,14 +239,14 @@ export const screenplayImport: CommandDescriptor<ScreenplayImportParams> = {
         'format',
       );
     }
-    const text = requireNonBlankString(p.value, 'text', {
+    const text = requireNonBlankString(p, 'text', {
       maxChars: SCREENPLAY_IMPORT_TEXT_MAX,
       blankHint: 'pass the text of the script file: a blank file has no scenes to import',
     });
     if (!text.ok) return text;
-    const parent = importParentOf(snapshot, p.value);
+    const parent = importParentOf(snapshot, p);
     if (!parent.ok) return parent;
-    const codex = importSeedsOf(p.value['codex']);
+    const codex = importSeedsOf(p['codex']);
     if (!codex.ok) return codex;
     return ok({
       format: format.value as ScreenplayImportParams['format'],
@@ -256,19 +255,18 @@ export const screenplayImport: CommandDescriptor<ScreenplayImportParams> = {
       ...(codex.value === undefined ? {} : { codex: codex.value }),
     });
   },
-};
+});
 
 /** The shape `dialogue.importInk` takes: the planned containers, each with its title and Ink body. */
-export const dialogueImportInk: CommandDescriptor<DialogueImportInkParams> = {
+export const dialogueImportInk = defineCommand<DialogueImportInkParams>('dialogue.importInk', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('dialogue.importInk', params);
-    if (!p.ok) return p;
-    const parent = importParentOf(snapshot, p.value);
+  params: ['containers', 'parentId'],
+  validate: (p, snapshot) => {
+    const parent = importParentOf(snapshot, p);
     if (!parent.ok) return parent;
-    const list = p.value['containers'];
+    const list = p['containers'];
     if (!Array.isArray(list)) {
       return invalid(
         `params.containers must be an array, got ${list === undefined ? 'nothing' : typeof list}`,
@@ -348,17 +346,16 @@ export const dialogueImportInk: CommandDescriptor<DialogueImportInkParams> = {
     }
     return ok({ containers, parentId: parent.value });
   },
-};
+});
 
 /** The settings `dialogue.setMeta` may change, with their checks. The codex is read for the speaker. */
-export const dialogueSetMeta: CommandDescriptor<DialogueSetMetaParams> = {
+export const dialogueSetMeta = defineCommand<DialogueSetMetaParams>('dialogue.setMeta', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('dialogue.setMeta', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
+  params: ['nodeId', 'patch'],
+  validate: (p, snapshot) => {
+    const node = requireNode(snapshot, p, 'nodeId');
     if (!node.ok) return node;
     if (node.value.type !== 'dialogue') {
       return invalid(
@@ -367,7 +364,7 @@ export const dialogueSetMeta: CommandDescriptor<DialogueSetMetaParams> = {
         'nodeId',
       );
     }
-    const patch = p.value['patch'];
+    const patch = p['patch'];
     if (!isRecord(patch)) {
       return invalid(
         `params.patch must be an object, got ${patch === undefined ? 'nothing' : typeof patch}`,
@@ -451,4 +448,4 @@ export const dialogueSetMeta: CommandDescriptor<DialogueSetMetaParams> = {
     }
     return ok({ nodeId: node.value.id, patch: typed });
   },
-};
+});

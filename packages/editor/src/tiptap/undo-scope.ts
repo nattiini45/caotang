@@ -1,33 +1,11 @@
 /**
- * [editor-engine.md] §7 rule 1 — which part of the user's undo history an agent apply can reach.
+ * [editor-engine.md] §7 rule 1: which part of the user's undo history an agent apply can reach.
  *
- * ## The failure this module exists for
- *
- * An agent apply is history-excluded, and `prosemirror-history` still maps the user's
- * recorded events through it: an excluded transaction appends its step maps to the
- * stack, so an undo's inverse steps are rebased over the agent's text. When the agent
- * replaces text the user typed, the rebased inverse deletes the agent's replacement.
- * Measured on the adapter: `insertAtSelection('Mine ')` on `Hello.`, then an agent
- * `replaceRange({0,5}, 'Ours ')`, then Ctrl+Z returns `Hello.`, which removes the agent's
- * text and makes that removal a user edit that autosave then writes.
- *
- * ## What the adapter does with this module
- *
- * It tracks one **scope**: the smallest span of the document that holds every text the
- * user's undo stack can still reach. An agent apply whose replaced range overlaps the
- * scope empties the user's undo history, because a rebased inverse could then touch the
- * agent's text. An agent apply that does not overlap the scope leaves the history alone,
- * which is the case §7's rule 1 actually describes: the user's earlier keystrokes stay
- * undoable past an edit elsewhere in the document.
- *
- * The scope is one span, not a list, so it is an over-approximation: an overlap with the
- * gap between two of the user's edits resets the history too. That is the cheap side of
- * the error. The expensive side, an undo that deletes agent text, is what the reset
- * prevents, and it is never allowed. An exact per-event rebase would need the stack's own
- * events, which `prosemirror-history` does not expose.
- *
- * The spans here are plain `{from, to}` pairs in document positions. Nothing in this
- * file imports the view, the DOM or the store, so the rules are tested headless.
+ * `prosemirror-history` rebases the user's recorded events over a history-excluded transaction, so an undo after an agent replaced
+ * text the user typed would delete the agent's text and autosave that as a user edit. The adapter tracks one **scope**, the smallest
+ * span holding every text the user's undo can still reach; an agent apply that overlaps it empties the undo, and one elsewhere leaves
+ * it alone. One span over-approximates (an overlap with the gap between two edits resets too), which is the cheap side of the error;
+ * an exact rebase would need the stack's own events, which the library does not expose. The rules are pure and tested headless.
  */
 import type { Transaction } from '@tiptap/pm/state';
 import { Mapping } from '@tiptap/pm/transform';

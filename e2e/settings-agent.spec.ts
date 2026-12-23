@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { openSettings } from './support.js';
+import { expect, test } from './test.js';
 
 /**
  * Settings › Agent (agent-harness §3): "Load every tool on every request" is off until the writer turns it on, and what they chose
@@ -6,9 +7,7 @@ import { expect, test } from '@playwright/test';
  */
 
 test('the Agent section offers Load every tool on every request, off by default, and keeps it after a reload', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page, { goto: true });
   await settings.getByRole('button', { name: 'Agent', exact: true }).click();
 
   const toggle = settings.getByRole('checkbox', { name: 'Load every tool on every request' });
@@ -17,13 +16,12 @@ test('the Agent section offers Load every tool on every request, off by default,
   await expect(settings.getByText('Saved. It applies to the agent’s next request.')).toBeVisible();
 
   await page.reload();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByTestId('settings').getByRole('button', { name: 'Agent', exact: true }).click();
-  const again = page.getByTestId('settings').getByRole('checkbox', { name: 'Load every tool on every request' });
-  await expect(again).toBeChecked();
+  await openSettings(page);
+  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
+  await expect(toggle).toBeChecked();
 
-  await again.uncheck();
-  await expect(page.getByTestId('settings').getByText('Saved. It applies to the agent’s next request.')).toBeVisible();
+  await toggle.uncheck();
+  await expect(settings.getByText('Saved. It applies to the agent’s next request.')).toBeVisible();
 });
 
 test('when the browser refuses to save Keep agent traces, the Agent section says so beside the switch', async ({ page }) => {
@@ -39,9 +37,7 @@ test('when the browser refuses to save Keep agent traces, the Agent section says
       return request;
     };
   });
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page, { goto: true });
   await settings.getByRole('button', { name: 'Agent', exact: true }).click();
 
   const toggle = settings.getByTestId('agent-keep-traces');

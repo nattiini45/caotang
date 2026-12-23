@@ -8,10 +8,11 @@
  * The browser's copy is an in-memory IndexedDB here, set as the page's `indexedDB` for each test, the way the page's own is.
  */
 
-import { expect, test } from '@playwright/test';
+import { globals, standInDomEvents } from './agent-rig.js';
+import { emptyProject, expect, sessionOver, test } from './fixtures.js';
 
 import { ProjectAssets } from '../../apps/desktop/src/app/project-assets.js';
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
+import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { exportStoredBundle, imageDropNotice, openFolder, openProject, type Opened, type OpenOutcome } from '../../apps/desktop/src/app/lifecycle.js';
 import { folderArtifactFs, folderBytes } from '../../apps/desktop/src/app/fs-access.js';
 import { addShotNode, addStoryboardFolder, danglingImages } from '../../packages/storyboard/src/index.js';
@@ -19,9 +20,6 @@ import {
   MemoryIndexedDb,
   addDocument,
   addFolder,
-  createEmptyManifest,
-  createProjectState,
-  openRuntimeStore,
   writeProject,
   type ProjectState,
 } from '../../packages/store/src/index.js';
@@ -29,22 +27,8 @@ import {
 import { zipEntries } from '../zip-entries.js';
 import { filesIn, memoryFolder } from './memory-folder.js';
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown; indexedDB: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'], indexedDB: globals['indexedDB'] };
-  // The session's autosave listens to the page's visibility and page-hide events, which these stand in for, as session-exports.spec does.
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-  globals['indexedDB'] = previous.indexedDB;
-});
+// The session's autosave listens to the page's visibility and page-hide events, which these stand in for, as session-exports.spec does.
+standInDomEvents(['indexedDB']);
 
 const NOW = new Date('2026-10-09T09:00:00Z');
 /** Valid asset ids: `a_` and ten Crockford base32 characters (no I, L, O or U). */
@@ -55,10 +39,24 @@ const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x0
 
 /** A project with one chapter and one scene, so the project has a body of its own. */
 function manuscript(title: string): ProjectState {
-  const state = createProjectState(createEmptyManifest(title, NOW, { locale: 'en-US' }));
+  const state = emptyProject(title, NOW);
   addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', id: 'n_CH100000AA', now: NOW });
   addDocument(state, { parentId: 'n_CH100000AA', title: 'The Landing', id: 'n_SCA0000001', body: 'The boat came in with the tide.', now: NOW });
   return state;
+}
+
+/** The pictures of project `projectId`, kept in the browser's copy `factory`. */
+async function assetsFor(projectId: string, factory: MemoryIndexedDb): Promise<ProjectAssets> {
+  const assets = new ProjectAssets();
+  await assets.persistFor(projectId, factory);
+  return assets;
+}
+
+/** An in-memory project folder holding the given files under their paths. */
+async function folderHolding(files: Readonly<Record<string, Uint8Array>>): Promise<ReturnType<typeof memoryFolder>> {
+  const folder = memoryFolder();
+  for (const [path, bytes] of Object.entries(files)) await folderBytes(folder.handle).writeBytes(path, bytes);
+  return folder;
 }
 
 async function openedOf(outcome: Promise<OpenOutcome>): Promise<Opened> {
@@ -69,12 +67,10 @@ async function openedOf(outcome: Promise<OpenOutcome>): Promise<Opened> {
 
 test('a folder attached after a reload gets every picture the browser holds, not only the ones this page wrote', async () => {
   const factory = new MemoryIndexedDb();
-  const first = new ProjectAssets();
-  await first.persistFor('p_ATTACHALL01', factory);
+  const first = await assetsFor('p_ATTACHALL01', factory);
   await first.writeBytes(`assets/${PICTURE}.png`, PNG);
 
-  const reopened = new ProjectAssets();
-  await reopened.persistFor('p_ATTACHALL01', factory);
+  const reopened = await assetsFor('p_ATTACHALL01', factory);
   const { handle, tree } = memoryFolder();
   await reopened.attach(handle);
 
@@ -83,17 +79,14 @@ test('a folder attached after a reload gets every picture the browser holds, not
 
 test('a folder holding another file under one of the pictures is refused before any picture is written', async () => {
   const factory = new MemoryIndexedDb();
-  const first = new ProjectAssets();
-  await first.persistFor('p_REFUSEALL01', factory);
+  const first = await assetsFor('p_REFUSEALL01', factory);
   await first.writeBytes(`assets/${PICTURE}.png`, PNG);
   await first.writeBytes(`assets/${OTHER}.png`, PNG);
 
   // A page after a reload: both pictures are in the browser's copy only, so the clash is found there and not in memory.
-  const reopened = new ProjectAssets();
-  await reopened.persistFor('p_REFUSEALL01', factory);
-  const { handle, tree } = memoryFolder();
+  const reopened = await assetsFor('p_REFUSEALL01', factory);
   const theirs = Uint8Array.from([1, 2, 3]);
-  await folderBytes(handle).writeBytes(`assets/${PICTURE}.png`, theirs);
+  const { handle, tree } = await folderHolding({ [`assets/${PICTURE}.png`]: theirs });
 
   await expect(reopened.attach(handle)).rejects.toThrow(`assets/${PICTURE}.png`);
   expect(reopened.hasFolder()).toBe(false);
@@ -102,12 +95,11 @@ test('a folder holding another file under one of the pictures is refused before 
   expect(filesIn(tree).get(`assets/${PICTURE}.png`)).toEqual(theirs);
 });
 
-test('a bundle made from the projects list reads the browser’s copy of the pictures, with no session open', async () => {
+test('a bundle made from the projects list reads the browser’s copy of the pictures, with no session open', async ({ store }) => {
   const factory = new MemoryIndexedDb();
   globals['indexedDB'] = factory;
-  const store = await openRuntimeStore(new MemoryIndexedDb());
   const state = manuscript('Listed Book');
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
+  const session = await sessionOver(state, store);
   expect((await session.importCover(PNG)).ok).toBe(true);
   await session.settle();
 
@@ -118,10 +110,9 @@ test('a bundle made from the projects list reads the browser’s copy of the pic
   expect(pictures).toHaveLength(1);
 });
 
-test('a folder opened here puts its pictures into the browser’s copy, so a later open from the list still has them', async () => {
+test('a folder opened here puts its pictures into the browser’s copy, so a later open from the list still has them', async ({ store }) => {
   const factory = new MemoryIndexedDb();
   globals['indexedDB'] = factory;
-  const store = await openRuntimeStore(new MemoryIndexedDb());
   const state = manuscript('Folder Book');
   const { handle } = memoryFolder();
   await writeProject(folderArtifactFs(handle), state, { now: NOW });
@@ -131,8 +122,7 @@ test('a folder opened here puts its pictures into the browser’s copy, so a lat
   await opened.session.close();
 
   // A later open from the list has no folder, so it reads the browser's copy, which must now hold the picture.
-  const later = new ProjectAssets();
-  await later.persistFor(state.manifest.project.id, factory);
+  const later = await assetsFor(state.manifest.project.id, factory);
   expect(later.presentIds().has(PICTURE)).toBe(true);
 });
 
@@ -142,7 +132,7 @@ const THEIRS = Uint8Array.from([1, 2, 3]);
 
 /** A project whose one shot names `image`. */
 function shotProject(image: string): ProjectState {
-  const state = createProjectState(createEmptyManifest('Film', NOW, { locale: 'en-US' }));
+  const state = emptyProject('Film', NOW);
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Shots', id: BOARD, now: NOW });
   addShotNode(state, { parentId: BOARD, id: SHOT, title: 'Wide', stored: { shotSize: 'WS', durationSec: 4, image }, now: NOW });
   return state;
@@ -153,19 +143,11 @@ function dangling(session: ProjectSession): string[] {
   return danglingImages(session.state.manifest.tree, session.assets.presentIds()).map((d) => d.assetId);
 }
 
-async function sessionOn(state: ProjectState): Promise<ProjectSession> {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  return new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-}
-
 test('a folder whose attach is refused for a different file is still read: its pictures are present, and the browser’s copy is the one shown', async () => {
   const factory = new MemoryIndexedDb();
-  const assets = new ProjectAssets();
-  await assets.persistFor('p_REFUSEREAD1', factory);
+  const assets = await assetsFor('p_REFUSEREAD1', factory);
   await assets.writeBytes(`assets/${PICTURE}.png`, PNG);
-  const { handle, tree } = memoryFolder();
-  await folderBytes(handle).writeBytes(`assets/${PICTURE}.png`, THEIRS);
-  await folderBytes(handle).writeBytes(`assets/${OTHER}.png`, PNG);
+  const { handle, tree } = await folderHolding({ [`assets/${PICTURE}.png`]: THEIRS, [`assets/${OTHER}.png`]: PNG });
 
   await assets.listFolder(handle);
   await expect(assets.attach(handle)).rejects.toThrow(`assets/${PICTURE}.png`);
@@ -179,13 +161,11 @@ test('a folder whose attach is refused for a different file is still read: its p
   expect(filesIn(tree).get(`assets/${PICTURE}.png`)).toEqual(THEIRS);
 });
 
-test('a shot keeps the picture a refused folder holds, and the one that differs from the browser’s copy, with no drop notice', async () => {
+test('a shot keeps the picture a refused folder holds, and the one that differs from the browser’s copy, with no drop notice', async ({ store, track }) => {
   globals['indexedDB'] = new MemoryIndexedDb();
-  const session = await sessionOn(shotProject(OTHER));
+  const session = track(await sessionOver(shotProject(OTHER), store));
   await session.assets.writeBytes(`assets/${PICTURE}.png`, PNG);
-  const { handle } = memoryFolder();
-  await folderBytes(handle).writeBytes(`assets/${PICTURE}.png`, THEIRS);
-  await folderBytes(handle).writeBytes(`assets/${OTHER}.png`, PNG);
+  const { handle } = await folderHolding({ [`assets/${PICTURE}.png`]: THEIRS, [`assets/${OTHER}.png`]: PNG });
 
   await expect(session.attachFolder(handle)).rejects.toThrow(PICTURE);
   await session.settle();
@@ -193,30 +173,25 @@ test('a shot keeps the picture a refused folder holds, and the one that differs 
   expect(session.imageNotices()).toEqual([]);
   expect(dangling(session)).toEqual([]);
   expect(session.assetsInFolder()).toBe(false);
-  await session.close();
 });
 
-test('a shot naming the picture that differs from the browser’s copy keeps it', async () => {
+test('a shot naming the picture that differs from the browser’s copy keeps it', async ({ store, track }) => {
   globals['indexedDB'] = new MemoryIndexedDb();
-  const session = await sessionOn(shotProject(PICTURE));
+  const session = track(await sessionOver(shotProject(PICTURE), store));
   await session.assets.writeBytes(`assets/${PICTURE}.png`, PNG);
-  const { handle } = memoryFolder();
-  await folderBytes(handle).writeBytes(`assets/${PICTURE}.png`, THEIRS);
+  const { handle } = await folderHolding({ [`assets/${PICTURE}.png`]: THEIRS });
 
   await expect(session.attachFolder(handle)).rejects.toThrow(PICTURE);
   await session.settle();
 
   expect(session.imageNotices()).toEqual([]);
   expect(dangling(session)).toEqual([]);
-  await session.close();
 });
 
-test('a folder refused for its compile log still lends its pictures to the shots', async () => {
+test('a folder refused for its compile log still lends its pictures to the shots', async ({ store, track }) => {
   globals['indexedDB'] = new MemoryIndexedDb();
-  const session = await sessionOn(shotProject(OTHER));
-  const { handle } = memoryFolder();
-  await folderBytes(handle).writeBytes(`assets/${OTHER}.png`, PNG);
-  await folderBytes(handle).writeBytes('exports/compile-log.json', new TextEncoder().encode('{}'));
+  const session = track(await sessionOver(shotProject(OTHER), store));
+  const { handle } = await folderHolding({ [`assets/${OTHER}.png`]: PNG, 'exports/compile-log.json': new TextEncoder().encode('{}') });
 
   await expect(session.attachFolder(handle)).rejects.toThrow();
   await session.settle();
@@ -224,12 +199,11 @@ test('a folder refused for its compile log still lends its pictures to the shots
   expect(session.exportsToFolder()).toBe(false);
   expect(session.imageNotices()).toEqual([]);
   expect(await session.assets.readBytes(`assets/${OTHER}.png`)).toEqual(PNG);
-  await session.close();
 });
 
-test('with no browser copy and no folder listed nothing is dropped, and the check runs once a folder is listed', async () => {
+test('with no browser copy and no folder listed nothing is dropped, and the check runs once a folder is listed', async ({ store, track }) => {
   globals['indexedDB'] = undefined;
-  const session = await sessionOn(shotProject(PICTURE));
+  const session = track(await sessionOver(shotProject(PICTURE), store));
   await session.settle();
   await session.checkImageReferences();
   expect(session.assets.listingAuthoritative()).toBe(false);
@@ -237,18 +211,16 @@ test('with no browser copy and no folder listed nothing is dropped, and the chec
   expect(dangling(session)).toEqual([PICTURE]);
 
   // A folder that holds the picture is a list that can be trusted, and the reference resolves.
-  const { handle } = memoryFolder();
-  await folderBytes(handle).writeBytes(`assets/${PICTURE}.png`, PNG);
+  const { handle } = await folderHolding({ [`assets/${PICTURE}.png`]: PNG });
   await session.attachFolder(handle);
   expect(session.assets.listingAuthoritative()).toBe(true);
   expect(session.imageNotices()).toEqual([]);
   expect(dangling(session)).toEqual([]);
-  await session.close();
 });
 
-test('a folder that lists empty is a list that can be trusted: the reference is dropped, once', async () => {
+test('a folder that lists empty is a list that can be trusted: the reference is dropped, once', async ({ store, track }) => {
   globals['indexedDB'] = undefined;
-  const session = await sessionOn(shotProject(PICTURE));
+  const session = track(await sessionOver(shotProject(PICTURE), store));
   await session.settle();
   expect(session.imageNotices()).toEqual([]);
 
@@ -257,10 +229,9 @@ test('a folder that lists empty is a list that can be trusted: the reference is 
   expect(session.imageNotices()[0]).toContain(PICTURE);
   await session.checkImageReferences();
   expect(session.imageNotices()).toHaveLength(1);
-  await session.close();
 });
 
-test('a browser copy that cannot be listed is not an empty one: nothing is dropped', async () => {
+test('a browser copy that cannot be listed is not an empty one: nothing is dropped', async ({ store, track }) => {
   // Reads of the asset store fail, as an unreadable database would; the store opens.
   class ListFails extends MemoryIndexedDb {
     override open(name: string, version?: number): IDBOpenDBRequest {
@@ -287,22 +258,20 @@ test('a browser copy that cannot be listed is not an empty one: nothing is dropp
     }
   }
   globals['indexedDB'] = new ListFails();
-  const session = await sessionOn(shotProject(PICTURE));
+  const session = track(await sessionOver(shotProject(PICTURE), store));
   await session.settle();
   expect(session.assets.durable()).toBe(false);
   expect((session.assets as unknown as { durableListFailed: boolean }).durableListFailed).toBe(true);
   expect(session.assets.listingAuthoritative()).toBe(false);
   expect(session.imageNotices()).toEqual([]);
   expect(dangling(session)).toEqual([PICTURE]);
-  await session.close();
 });
 
-test('opening a project from the list runs the image check before any view opens, and the drop is saved', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+test('opening a project from the list runs the image check before any view opens, and the drop is saved', async ({ store }) => {
   const state = shotProject(PICTURE);
   const id = state.manifest.project.id;
   globals['indexedDB'] = new MemoryIndexedDb();
-  const first = new ProjectSession({ store, projectId: id, state, shadow: null });
+  const first = await sessionOver(state, store);
   await first.assets.writeBytes(`assets/${PICTURE}.png`, PNG);
   await first.settle();
   expect(first.imageNotices()).toEqual([]);

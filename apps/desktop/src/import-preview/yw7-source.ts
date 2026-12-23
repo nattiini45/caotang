@@ -9,11 +9,10 @@
 /* lingui-set comment="The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)" */
 
 import { plural, t } from '@lingui/core/macro';
-import type { Yw7Error, Yw7Import, Yw7Loss, Yw7Scene } from '@caotang/import-yw7';
+import type { Yw7Error, Yw7Loss, Yw7Scene } from '@caotang/import-yw7';
 
 import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
-import { ReaderHost } from './reader-host.js';
-import type { ReaderOpen } from './reader-protocol.js';
+import { EMPTY_COUNTS, NO_SETTINGS, lineBlocks, readerCache, replyValue, wordsIn } from './source-factory.js';
 
 /** The reader's refusal, in the writer's words. */
 export function yw7ErrorText(error: Yw7Error): string {
@@ -31,6 +30,17 @@ export function yw7ErrorText(error: Yw7Error): string {
   }
 }
 
+/** A truncated field's sentence, by the field the reader names; each parameter's name is the catalogue's placeholder. */
+const TRUNCATED_FIELD: Readonly<Record<string, (title: string, value: string) => string>> = {
+  synopsis: (title, value) => t`The synopsis of “${title}” is too long; text after ${value} characters is left out.`,
+  goal: (title, value) => t`The goal of “${title}” is too long; text after ${value} characters is left out.`,
+  conflict: (title, value) => t`The conflict of “${title}” is too long; text after ${value} characters is left out.`,
+  outcome: (title, value) => t`The outcome of “${title}” is too long; text after ${value} characters is left out.`,
+  description: (title, value) => t`The description of “${title}” is too long; text after ${value} characters is left out.`,
+  biography: (title, value) => t`The biography of “${title}” is too long; text after ${value} characters is left out.`,
+  goals: (title, value) => t`The goals of “${title}” are too long; text after ${value} characters is left out.`,
+  notes: (title, value) => t`The notes of “${title}” are too long; text after ${value} characters is left out.`,
+};
 
 /** One reader loss in the writer's interface language. */
 export function yw7LossText(loss: Yw7Loss): string {
@@ -49,16 +59,8 @@ export function yw7LossText(loss: Yw7Loss): string {
   if (loss.subject === 'truncated-title') return t`“${title}” is too long; text after ${value} characters is left out.`;
   if (loss.subject === 'truncated-body') return t`“${title}” is longer than one scene can hold; the text after one million characters is left out.`;
   if (loss.subject === 'truncated-notes') {
-    const detail = loss.detail ?? 'notes';
-    if (detail === 'synopsis') return t`The synopsis of “${title}” is too long; text after ${value} characters is left out.`;
-    if (detail === 'goal') return t`The goal of “${title}” is too long; text after ${value} characters is left out.`;
-    if (detail === 'conflict') return t`The conflict of “${title}” is too long; text after ${value} characters is left out.`;
-    if (detail === 'outcome') return t`The outcome of “${title}” is too long; text after ${value} characters is left out.`;
-    if (detail === 'description') return t`The description of “${title}” is too long; text after ${value} characters is left out.`;
-    if (detail === 'biography') return t`The biography of “${title}” is too long; text after ${value} characters is left out.`;
-    if (detail === 'goals') return t`The goals of “${title}” are too long; text after ${value} characters is left out.`;
-    if (detail === 'notes') return t`The notes of “${title}” are too long; text after ${value} characters is left out.`;
-    return t`A field of “${title}” is too long; text after ${value} characters is left out.`;
+    const field = TRUNCATED_FIELD[loss.detail ?? 'notes'];
+    return field === undefined ? t`A field of “${title}” is too long; text after ${value} characters is left out.` : field(title, value);
   }
   if (loss.code === 'clock-time') return t`The clock time of “${title}” sits in its notes: the timeline counts days.`;
   if (loss.code === 'calendar-date') return t`The date “${value}” of “${title}” is re-anchored to a story day; its exact date sits in its notes.`;
@@ -70,23 +72,19 @@ const DAY_ZERO = 'yw7-day-zero';
 const DAY_ZERO_PAGE = 'yw7-day-zero-page';
 const DAY_ZERO_PAGE_SIZE = 30;
 
-const wordsIn = (text: string): number => text.split(/\s+/).filter((word) => word !== '').length;
-
 /** A `.yw7` project in the preview, read in the Worker. */
 export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPreviewSource {
-  const host = new ReaderHost();
-  const openReq: ReaderOpen = { kind: 'open', reader: 'yw7', bytes };
-  let current: Yw7Import | null = null;
-  let loaded = false;
-  let currentSettings: PreviewSettings = { chips: {}, options: {} };
+  const cache = readerCache({
+    fileName,
+    open: { kind: 'open', reader: 'yw7', bytes },
+    read: async (host, _settings, signal) => replyValue(await host.read({ kind: 'read', reader: 'yw7' }, signal), 'yw7', t`It is not a yWriter import.`, yw7ErrorText),
+  });
+  const current = cache.current;
+  let currentSettings: PreviewSettings = NO_SETTINGS;
 
   const sceneNode = (scene: Yw7Scene, index: number, blocks: PreviewBlock[], dayOffset: number | undefined): PreviewNode => {
     const start = blocks.length;
-    for (const line of scene.body.split('\n')) {
-      if (line.trim() === '') continue;
-      if (line.startsWith('#')) blocks.push({ kind: 'heading', text: line.replace(/^#+\s*/, '') });
-      else blocks.push({ kind: 'para', text: line });
-    }
+    lineBlocks(scene.body, blocks);
     const notes = [...scene.notes];
     return {
       id: `yw7-scene-${scene.id}-${index}`,
@@ -110,14 +108,14 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
     };
   };
 
-  const allScenes = (): { scene: Yw7Scene; chapter: string }[] => (current?.parts ?? []).flatMap((part) => part.chapters.flatMap((chapter) => chapter.scenes.map((scene) => ({ scene, chapter: chapter.title }))));
+  const allScenes = (): { scene: Yw7Scene; chapter: string }[] => (current()?.parts ?? []).flatMap((part) => part.chapters.flatMap((chapter) => chapter.scenes.map((scene) => ({ scene, chapter: chapter.title }))));
   const datedScenes = (): { scene: Yw7Scene; chapter: string }[] => allScenes().filter(({ scene }) => scene.absoluteDay !== undefined);
 
   const plan = (settings: PreviewSettings): PreviewPlan => {
     currentSettings = settings;
     const blocks: PreviewBlock[] = [];
     const tree: PreviewNode[] = [];
-    const read = current;
+    const read = current();
     const dated = datedScenes();
     const chosen = settings.chips[DAY_ZERO];
     const chosenScene = chosen?.startsWith('scene:') === true ? dated.find(({ scene }) => `scene:${scene.id}` === chosen)?.scene : undefined;
@@ -149,11 +147,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       }
       for (const [index, doc] of read.research.entries()) {
         const start = blocks.length;
-        for (const line of doc.body.split('\n')) {
-          if (line.trim() === '') continue;
-          if (line.startsWith('#')) blocks.push({ kind: 'heading', text: line.replace(/^#+\s*/, '') });
-          else blocks.push({ kind: 'para', text: line });
-        }
+        lineBlocks(doc.body, blocks);
         tree.push({ id: `yw7-note-${index}`, role: 'back', title: doc.title, startBlock: start, endBlock: Math.max(start, blocks.length - 1), words: wordsIn(doc.body), body: doc.body, place: 'research' });
       }
     }
@@ -169,15 +163,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       blocks,
       markers: [],
       tree,
-      counts: {
-        words: blocks.reduce((sum, block) => sum + wordsIn(block.text), 0),
-        parts: read?.parts.length ?? 0,
-        chapters,
-        scenes,
-        images: 0,
-        comments: 0,
-        footnotes: 0,
-      },
+      counts: { ...EMPTY_COUNTS, words: blocks.reduce((sum, block) => sum + wordsIn(block.text), 0), parts: read?.parts.length ?? 0, chapters, scenes },
       losses: (read?.losses ?? []).map((loss) => ({ message: yw7LossText(loss), ...(loss.count === undefined ? {} : { count: loss.count }) })),
       flags: [],
     };
@@ -188,18 +174,10 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
     // The file already names its parts, chapters and scenes, so the manual split/merge controls would not mean anything here.
     readOnly: true,
     title: t`Import “${{ file: fileName }}”`,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open(openReq, signal);
-      const reply = await host.read({ kind: 'read', reader: 'yw7' }, signal);
-      if (reply.kind !== 'yw7') throw new Error(t`It is not a yWriter import.`);
-      if (!reply.result.ok) throw new Error(yw7ErrorText(reply.result.error));
-      current = reply.result.value;
-      loaded = true;
-    },
+    load: cache.lifecycle.load,
     prepare: async (settings) => { currentSettings = settings; },
-    prepared: () => loaded,
-    dispose: () => host.dispose(),
+    prepared: cache.lifecycle.prepared,
+    dispose: cache.lifecycle.dispose,
     chips: () => {
       const dated = datedScenes();
       if (dated.length === 0) return [];
@@ -231,13 +209,16 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
     options: () => [],
     plan,
     fields: () => {
-      const statuses = (current?.parts ?? []).flatMap((part) => part.chapters.flatMap((chapter) => chapter.scenes.flatMap((scene) => (scene.status === undefined ? [] : [scene.status]))));
+      const statuses = (current()?.parts ?? []).flatMap((part) => part.chapters.flatMap((chapter) => chapter.scenes.flatMap((scene) => (scene.status === undefined ? [] : [scene.status]))));
       if (statuses.length === 0) return [];
       return [{ key: 'Status', count: statuses.length, samples: [...new Set(statuses)], suggested: 'status' as const }];
     },
-    metadata: () => ({ ...(current?.project.title === undefined ? {} : { title: current.project.title }), ...(current?.project.author === undefined ? {} : { author: current.project.author }) }),
+    metadata: () => {
+      const project = current()?.project;
+      return { ...(project?.title === undefined ? {} : { title: project.title }), ...(project?.author === undefined ? {} : { author: project.author }) };
+    },
     codexRows: (): PreviewCodexRow[] => {
-      const read = current;
+      const read = current();
       if (read === null) return [];
       return read.codex.map((row) => ({
         id: `yw7-${row.kind}-${row.id}`,
@@ -250,13 +231,13 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
     },
     // Titles are imported text too, and the tree scan reads bodies, notes and synopses rather than titles.
     scanExtra: (): ScanExtra[] => {
-      const read = current;
+      const read = current();
       if (read === null) return [];
       const titles = [...read.parts.flatMap((part) => [part.title, ...part.chapters.flatMap((chapter) => [chapter.title, ...chapter.scenes.map((scene) => scene.title)])]), ...read.research.map((doc) => doc.title)];
       return titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }];
     },
     report: () => {
-      const read = current;
+      const read = current();
       if (read === null) return [];
       const lists = [];
       const carried: string[] = [];
@@ -279,7 +260,7 @@ export function yw7PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       return lists;
     },
     importLabel: () => {
-      const read = current;
+      const read = current();
       const scenes = read === null ? 0 : read.parts.reduce((sum, part) => sum + part.chapters.reduce((inner, chapter) => inner + chapter.scenes.length, 0), 0) + read.research.length;
       return scenes === 0 ? t`Import` : plural(scenes, { one: 'Import # document', other: 'Import # documents' });
     },

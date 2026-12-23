@@ -13,7 +13,7 @@ import { DIALOGUE_ENGINE_TARGETS, type DialogueMetaPatch } from '@caotang/bus';
 import { readDialogueMeta, validateContainer } from '@caotang/dialogue';
 import { getBody, type CodexEntry, type TreeNode } from '@caotang/store';
 
-import { explain } from './actions.js';
+import { succeeded } from './actions.js';
 import { InkGate } from './InkGate.js';
 import { isImeEnter } from '../app/keymap.js';
 import type { ProjectSession } from '../app/session.js';
@@ -44,10 +44,7 @@ export function DialogueMetaSection({ session, node }: { session: ProjectSession
   const characters = codex.filter((entry) => entry.type === 'character');
   const body = getBody(session.state, node.id);
 
-  const apply = (patch: DialogueMetaPatch): void => {
-    const outcome = session.dispatch('dialogue.setMeta', { nodeId: node.id, patch });
-    if (!outcome.ok) report({ text: explain(outcome.error), tone: 'error' });
-  };
+  const apply = (patch: DialogueMetaPatch): void => void succeeded(session.dispatch('dialogue.setMeta', { nodeId: node.id, patch }), report);
 
   return (
     <details className="inspector-section dlg-meta" data-testid="dialogue-meta" open>

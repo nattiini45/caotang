@@ -1,11 +1,17 @@
 import { expect, it, vi } from 'vitest';
 import { createEmptyManifest, createProjectState } from '@caotang/store';
 import { HostedTarget, type HostedQueuePort, type HostedReplay, type HostedSaveSession } from '../src/app/hosted-target.js';
+import { deferred } from './support/async.js';
 
 const state = createProjectState(createEmptyManifest('The Lighthouse', new Date(0)));
 const path = 'docs/a.md';
 const change = { path, bytes: new Uint8Array([1]), base: 1, version: 2, represented: true };
 const conflict: HostedReplay = { kind: 'conflict', versions: new Map([[path, 2]]) };
+
+/** A session whose browser saves land at once and stay idle, with `parts` in place of any of its own. */
+function session(parts: Partial<HostedSaveSession> = {}): HostedSaveSession {
+  return { state, assets: async () => ({}), saved: async () => {}, persistence: { subscribe: () => () => {}, getStatus: () => 'idle' }, ...parts };
+}
 
 async function target(pending: readonly string[] = [], durable = true, beforeExplicitSend?: () => Promise<boolean>) {
   const held = new Set(pending);
@@ -39,15 +45,12 @@ it('commits on the browser save landing, not on every status it passes through',
   const { saving, send, accepted } = await target();
   let listener: () => void = () => undefined;
   let status: ReturnType<HostedSaveSession['persistence']['getStatus']> = 'idle';
-  saving.attach({
-    state,
-    assets: async () => ({}),
-    saved: async () => {},
+  saving.attach(session({
     persistence: {
       subscribe: (next) => { listener = next; return () => {}; },
       getStatus: () => status,
     },
-  });
+  }));
   for (status of ['idle', 'writing', 'failed', 'idle', 'writing', 'idle', 'idle'] as const) listener();
   await saving.settled();
   expect(send).toHaveBeenCalledExactlyOnceWith(false, undefined);
@@ -58,12 +61,9 @@ it('commits on the browser save landing, not on every status it passes through',
 it('flushes the editor before deciding if its frame can leave and keeps a memory-only queue', async () => {
   const { saving, send } = await target([], false);
   send.mockResolvedValueOnce({ kind: 'unavailable' });
-  saving.attach({
-    state,
-    assets: async () => ({}),
-    persistence: { subscribe: () => () => {}, getStatus: () => 'idle' },
+  saving.attach(session({
     saved: vi.fn<() => Promise<void>>().mockImplementationOnce(async () => { void saving.save(state); }).mockResolvedValue(undefined),
-  });
+  }));
   expect(await saving.canLeave()).toBe(false);
   expect(saving.state()).toEqual({ kind: 'unsaved', paths: [path], persisted: false });
   expect(await saving.sendQueued()).toEqual({ kind: 'stale' });
@@ -73,12 +73,7 @@ it('flushes the editor before deciding if its frame can leave and keeps a memory
 it('allows frame teardown with a durable queue and refuses when the local save fails', async () => {
   const { saving, send } = await target([path]);
   expect(await saving.canLeave()).toBe(true);
-  saving.attach({
-    state,
-    assets: async () => ({}),
-    persistence: { subscribe: () => () => {}, getStatus: () => 'idle' },
-    saved: async () => { throw new Error('local save failed'); },
-  });
+  saving.attach(session({ saved: async () => { throw new Error('local save failed'); } }));
   expect(await saving.canLeave()).toBe(false);
   expect(send).not.toHaveBeenCalled();
 });
@@ -102,7 +97,7 @@ it('sends a held batch by itself when the connection comes back, through the sam
   vi.stubGlobal('addEventListener', events.addEventListener.bind(events));
   vi.stubGlobal('removeEventListener', events.removeEventListener.bind(events));
   try {
-    const detach = saving.attach({ state, assets: async () => ({}), saved: async () => {}, persistence: { subscribe: () => () => {}, getStatus: () => 'idle' } });
+    const detach = saving.attach(session());
     expect(send).not.toHaveBeenCalled();
     events.dispatchEvent(new Event('online'));
     events.dispatchEvent(new Event('online'));
@@ -151,13 +146,13 @@ it('a no-op save does not write anything', async () => {
 
 it('does not report the account saved while it is preparing the files', async () => {
   const { saving, changes, send } = await target();
-  let prepared: (value: typeof change[]) => void = () => undefined;
-  changes.mockImplementationOnce(() => new Promise((resolve) => { prepared = resolve; }));
+  const prepared = deferred<typeof change[]>();
+  changes.mockImplementationOnce(() => prepared.promise);
   const writing = saving.save(state);
   await vi.waitFor(() => expect(changes).toHaveBeenCalledOnce());
   expect(saving.state()).toEqual({ kind: 'saving' });
   expect(send).not.toHaveBeenCalled();
-  prepared([change]);
+  prepared.resolve([change]);
   await writing;
   expect(saving.state()).toEqual({ kind: 'idle' });
 });
@@ -223,15 +218,14 @@ it('does not apply an earlier approval to a new version of the same file', async
 
 it('a new save during a send is staged after the accepted batch, without replaying the old book', async () => {
   const { saving, send, accepted } = await target([path]);
-  let finish!: () => void;
-  const waiting = new Promise<void>((resolve) => { finish = resolve; });
+  const waiting = deferred();
   send.mockImplementationOnce(async () => {
-    await waiting;
+    await waiting.promise;
     return { kind: 'accepted', changes: [{ ...change, represented: false }] };
   });
   const sending = saving.sendQueued();
   const writing = saving.save(state);
-  finish();
+  waiting.resolve();
   await Promise.all([sending, writing]);
   expect(send).toHaveBeenCalledTimes(1);
   expect(accepted).not.toHaveBeenCalled();

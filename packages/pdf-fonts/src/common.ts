@@ -8,32 +8,27 @@
  * dynamically when a document holds text that needs a fallback font: the package's index never imports it.
  */
 
-import { decodeRanges, fallbackCovers, inRanges, type Ranges } from './coverage.js';
+import { fallbackCovers, rangesMap } from './coverage.js';
 import { NOTO_CJK_COMMON_RANGES, NOTO_EMOJI_COMMON_RANGES } from './coverage/noto-common-coverage.js';
 import { loaderFor, type FontLoader } from './font-bytes.js';
 
 const VS16 = /️/g;
 const KEYCAP = '⃣';
 
-let cjk: Ranges | undefined;
-let emoji: Ranges | undefined;
-
 /** Whether the common CJK font maps a character. It maps a subset of what the full font does ({@link fallbackCovers}). */
-export function cjkCommonCovers(ch: string): boolean {
-  cjk ??= decodeRanges(NOTO_CJK_COMMON_RANGES);
-  return inRanges(ch.codePointAt(0) ?? 0, cjk);
-}
+export const cjkCommonCovers = rangesMap(NOTO_CJK_COMMON_RANGES);
+
+const emojiCommonMaps = rangesMap(NOTO_EMOJI_COMMON_RANGES);
 
 /**
  * Whether the common emoji font draws an emoji cluster as the full font does: one code point of the common set, with its
  * variation selector (❤️), or a keycap (1️⃣). A ZWJ sequence, a skin tone, a flag or a tag sequence is not in it.
  */
 export function emojiCommonCovers(cluster: string): boolean {
-  emoji ??= decodeRanges(NOTO_EMOJI_COMMON_RANGES);
   const key = cluster.replace(VS16, '');
   const [first, second, ...rest] = [...key];
   if (first === undefined || rest.length > 0) return false;
-  if (second === undefined) return inRanges(first.codePointAt(0) ?? 0, emoji);
+  if (second === undefined) return emojiCommonMaps(first);
   return second === KEYCAP && /^[#*0-9]$/.test(first);
 }
 

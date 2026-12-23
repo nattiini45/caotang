@@ -23,13 +23,11 @@ function page(parent: 'same' | 'other' | null) {
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('opening a project folder', () => {
-  it('is offered at the top of a page that has a picker', () => {
-    vi.stubGlobal('window', page(null));
-    expect(folderAccessSupported()).toBe(true);
-  });
-
-  it('is offered in a frame whose parent is the same origin', () => {
-    vi.stubGlobal('window', page('same'));
+  it.each([
+    ['at the top of a page that has a picker', null],
+    ['in a frame whose parent is the same origin', 'same'],
+  ] as const)('is offered %s', (_case, parent) => {
+    vi.stubGlobal('window', page(parent));
     expect(folderAccessSupported()).toBe(true);
   });
 

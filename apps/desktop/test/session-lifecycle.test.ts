@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { MemoryIndexedDb, openRuntimeStore, readSourceFile, writeProjectState } from '@caotang/store';
+import { readSourceFile, writeProjectState } from '@caotang/store';
+import { closeOpenedStores, openTestStore } from '@caotang/store/testing';
 
 import { createProject } from '../src/app/lifecycle.js';
 import { acquireProjectLease } from '../src/app/project-lease.js';
@@ -9,7 +10,8 @@ import { pendingRows, trayOf, forgetTray } from '../src/app/timeline-tray.js';
 import { updateTray } from '../src/app/timeline-tray-update.js';
 import { project, IDS } from '../../../e2e/unit/fixtures.js';
 import { SaveChannel } from '../src/app/save-channel.js';
-
+import { deferred } from './support/async.js';
+import { expectOk } from './support/narrow.js';
 
 vi.mock('../src/source-pdf/host.js', () => ({
   SourcePdfHost: class {
@@ -36,7 +38,7 @@ beforeEach(() => {
 });
 
 it('disposes the constructed session when an opening attachment rejects', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+  const store = await openTestStore();
   const failed = new Error('The attachment failed.');
   let opened: ProjectSession | undefined;
   vi.spyOn(coherenceIo, 'attachCoherence').mockImplementationOnce(async (session) => {
@@ -49,12 +51,11 @@ it('disposes the constructed session when an opening attachment rejects', async 
     expect(close).toHaveBeenCalledOnce();
   } finally {
     await opened?.close();
-    store.close();
   }
 });
 
 it('forgets only the closing session’s timeline rows, ticks and suggestion preference', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+  const store = await openTestStore();
   const state = project();
   const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
   const add = (id: string): void => updateTray(id, state, () => ({
@@ -74,13 +75,11 @@ it('forgets only the closing session’s timeline rows, ticks and suggestion pre
     await session.close();
     forgetTray(session.projectId);
     forgetTray('another-open-project');
-    store.close();
   }
 });
 
-
 it('stages a PDF outside command params and imports it through the session registry', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+  const store = await openTestStore();
   const state = project();
   await writeProjectState(store, state);
   const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
@@ -88,53 +87,49 @@ it('stages a PDF outside command params and imports it through the session regis
     const bytes = new TextEncoder().encode('%PDF-1.7\na staged source\n%%EOF\n');
     const stagingId = await session.stageSourcePdf(bytes);
     const outcome = await session.importStagedSources([{ stagingId, fileName: 'staged.pdf', via: 'import' }]);
-    expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
-    if (!outcome.ok) return;
+    expectOk(outcome);
     const result = outcome.value.result as { sourceId: string; outcome: string; scan: boolean };
     expect(result).toMatchObject({ outcome: 'imported', scan: false });
     expect(await readSourceFile(store, session.projectId, `sources/${result.sourceId}.pdf`)).toEqual(bytes);
   } finally {
     await session.close();
-    store.close();
   }
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  closeOpenedStores();
 });
 
 it.each(['removed', 'replaced'] as const)('detaches the original asset event targets after the globals are %s while close settles', async (change) => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+  const store = await openTestStore();
   const state = project();
   const originalWindow = window;
   const originalDocument = document;
   const detachWindow = vi.spyOn(originalWindow, 'removeEventListener');
   const detachDocument = vi.spyOn(originalDocument, 'removeEventListener');
   const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-  let finish!: () => void;
-  let started!: () => void;
-  const held = new Promise<void>((resolve) => { finish = resolve; });
-  const entered = new Promise<void>((resolve) => { started = resolve; });
-  vi.spyOn(session, 'settle').mockImplementation(() => { started(); return held; });
+  const held = deferred();
+  const entered = deferred();
+  vi.spyOn(session, 'settle').mockImplementation(() => { entered.resolve(); return held.promise; });
   const closing = session.closeSafely();
-  await entered;
+  await entered.promise;
   vi.stubGlobal('window', change === 'removed' ? undefined : new EventTarget());
   vi.stubGlobal('document', change === 'removed' ? undefined : new EventTarget());
   try {
-    finish();
+    held.resolve();
     await expect(closing).resolves.toBeUndefined();
     expect(detachWindow).toHaveBeenCalledWith('focus', expect.any(Function));
     expect(detachDocument).toHaveBeenCalledWith('visibilitychange', expect.any(Function));
   } finally {
-    finish();
+    held.resolve();
     await closing.catch(() => undefined);
-    store.close();
   }
 });
 
 it('closes a newly created session when its first settle rejects', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+  const store = await openTestStore();
   const failed = new Error('The asset listing failed.');
   let opened: ProjectSession | undefined;
   const settle = vi.spyOn(ProjectSession.prototype, 'settle').mockRejectedValueOnce(failed);
@@ -148,12 +143,11 @@ it('closes a newly created session when its first settle rejects', async () => {
     next?.release();
   } finally {
     await opened?.close();
-    store.close();
   }
 });
 
 it('disposes autosave and releases the lease even if settlement and cleanup both reject', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+  const store = await openTestStore();
   const state = project();
   const released = vi.fn();
   const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null, onClosed: released });
@@ -171,12 +165,11 @@ it('disposes autosave and releases the lease even if settlement and cleanup both
     expect(session.handle.getSnapshot().kind).toBe('closed');
   } finally {
     await session.close().catch(() => undefined);
-    store.close();
   }
 });
 
 it('drains later save queues before releasing the lease after an earlier flush rejects', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+  const store = await openTestStore();
   const state = project();
   const released = vi.fn();
   const channel = new SaveChannel('settings');
@@ -184,23 +177,20 @@ it('drains later save queues before releasing the lease after an earlier flush r
   const failed = new Error('The initial settle failed.');
   vi.spyOn(session, 'settle').mockRejectedValue(failed);
   vi.spyOn(session.autosave, 'flush').mockRejectedValue(new Error('The flush failed too.'));
-  let finish!: () => void;
-  let started!: () => void;
-  const held = new Promise<void>((resolve) => { finish = resolve; });
-  const entered = new Promise<void>((resolve) => { started = resolve; });
-  const drain = vi.spyOn(channel, 'settled').mockImplementation(() => { started(); return held; });
+  const held = deferred();
+  const entered = deferred();
+  const drain = vi.spyOn(channel, 'settled').mockImplementation(() => { entered.resolve(); return held.promise; });
   const closing = session.closeSafely();
   try {
-    await Promise.race([entered, closing.catch(() => undefined)]);
+    await Promise.race([entered.promise, closing.catch(() => undefined)]);
     expect(drain).toHaveBeenCalledOnce();
     expect(released).not.toHaveBeenCalled();
     expect(session.handle.getSnapshot().kind).toBe('closing');
-    finish();
+    held.resolve();
     await expect(closing).rejects.toBe(failed);
     expect(released).toHaveBeenCalledOnce();
   } finally {
-    finish();
+    held.resolve();
     await closing.catch(() => undefined);
-    store.close();
   }
 });

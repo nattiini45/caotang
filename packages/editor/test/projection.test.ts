@@ -15,8 +15,14 @@ import { describe, expect, it } from 'vitest';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { CORPUS } from '@caotang/editor-audit';
 import { buildProjectionMap, parse, pmFromBodyOffset, serialize, textPositionFor } from '../src/index.js';
-import type { ProjectionBlock } from '../src/index.js';
+import type { ProjectionBlock, ProjectionMap, ProjectionRun } from '../src/index.js';
 import { prefixBlockSpans } from '../src/seam.js';
+
+/** The loaded document and its projection map. */
+const mapped = async (body: string): Promise<{ doc: PmNode; map: ProjectionMap }> => {
+  const doc = await parse(body);
+  return { doc, map: buildProjectionMap(doc) };
+};
 
 /** The first run's start, and whether the position is one text can be inserted at. */
 const isTextPosition = (doc: PmNode, pos: number): boolean => {
@@ -31,8 +37,7 @@ describe('an offset in a block’s leading syntax maps to the text it precedes',
     ['blockquote-first', '> quoted line\n\nAfter.\n'],
     ['scene-separator-first', '***\n\nSome text.\n'],
   ])('%s: every offset before the first text is a text position at that text', async (_name, body) => {
-    const doc = await parse(body);
-    const map = buildProjectionMap(doc);
+    const { doc, map } = await mapped(body);
     const first = map.runs[0]!;
     expect(first.bodyStart).toBeGreaterThan(0);
     for (let offset = 0; offset <= first.bodyStart; offset++) {
@@ -43,8 +48,7 @@ describe('an offset in a block’s leading syntax maps to the text it precedes',
   });
 
   it('the positions are never negative, which the arithmetic used to produce for `# Title`', async () => {
-    const doc = await parse('# Title\n\nSome text.\n');
-    const map = buildProjectionMap(doc);
+    const { map } = await mapped('# Title\n\nSome text.\n');
     for (let offset = 0; offset < map.body.length; offset++) {
       const pos = textPositionFor(map, offset);
       expect(pos).not.toBeNull();
@@ -73,6 +77,21 @@ const hasEmptyBlock = (doc: PmNode): boolean => {
   return empty;
 };
 
+const spansOf = (blocks: readonly ProjectionBlock[]) => blocks.map(({ bodyStart, bodyEnd }) => ({ bodyStart, bodyEnd }));
+
+/** Each body offset in `[start, start + length)` maps to the same character in the document. */
+const expectSameCharacters = (doc: PmNode, map: ProjectionMap, start: number, length: number): void => {
+  for (let offset = start; offset < start + length; offset++) {
+    const pos = pmFromBodyOffset(map, offset);
+    expect(doc.textBetween(pos, pos + 1), `offset ${offset} of ${JSON.stringify(map.body)}`).toBe(map.body[offset]);
+  }
+};
+
+/** What a run names in the body is what it names in the document, read from both sides. */
+const expectRunText = (doc: PmNode, map: ProjectionMap, run: ProjectionRun): void => {
+  expect(map.body.slice(run.bodyStart, run.bodyEnd), 'run body text').toBe(doc.textBetween(run.pmFrom, run.pmTo));
+};
+
 describe('block spans come from one render, and agree with the prefix algorithm', () => {
   it('the spans equal the prefix algorithm’s, block for block, on every corpus entry without an empty block', async () => {
     let compared = 0;
@@ -88,10 +107,7 @@ describe('block spans come from one render, and agree with the prefix algorithm'
       expectPartition(fast, body, entry.name);
       if (hasEmptyBlock(doc)) continue;
       const oracle = prefixBlockSpans(doc, body);
-      expect(
-        fast.map(({ bodyStart, bodyEnd }) => ({ bodyStart, bodyEnd })),
-        `${entry.name}: spans`,
-      ).toEqual(oracle.map(({ bodyStart, bodyEnd }) => ({ bodyStart, bodyEnd })));
+      expect(spansOf(fast), `${entry.name}: spans`).toEqual(spansOf(oracle));
       compared += 1;
     }
     // The control: a comparison over nothing is green for no reason.
@@ -108,9 +124,7 @@ describe('block spans come from one render, and agree with the prefix algorithm'
     const doc = await parse(body);
     const oracle = prefixBlockSpans(doc, serialize(doc));
     const fast = buildProjectionMap(doc).blocks;
-    expect(fast.map(({ bodyStart, bodyEnd }) => ({ bodyStart, bodyEnd }))).toEqual(
-      oracle.map(({ bodyStart, bodyEnd }) => ({ bodyStart, bodyEnd })),
-    );
+    expect(spansOf(fast)).toEqual(spansOf(oracle));
     expect(fast.length).toBeGreaterThan(200);
     // The oracle re-serialises every prefix, so it is quadratic by design: ~2 s alone,
     // past vitest's 5 s default when the whole suite shares the machine. Same budget
@@ -142,29 +156,20 @@ describe('a backslash inside a fenced code block', () => {
   // verifies the anchor against the same shifted map.
   it('maps 1:1 across the backslash, so a round trip returns the offset it started from', async () => {
     const body = '```\na\\b c\n```\n';
-    const doc = await parse(body);
-    const map = buildProjectionMap(doc);
+    const { doc, map } = await mapped(body);
     expect(map.body).toContain('a\\b c');
     for (const run of map.runs) {
       // Both sides read independently: a length equality would hold by
       // construction, since the builder derives `bodyEnd` and `pmTo` from the
       // same segment length. The characters themselves are the property — what
       // the run names in the body must be what it names in the document.
-      expect(map.body.slice(run.bodyStart, run.bodyEnd), 'run body text').toBe(
-        doc.textBetween(run.pmFrom, run.pmTo),
-      );
+      expectRunText(doc, map, run);
     }
-    const start = map.body.indexOf('a\\b');
-    for (let offset = start; offset < start + 'a\\b c'.length; offset++) {
-      // The character at this body offset and the character at the PM position it
-      // maps to must be the same one. A round trip through `bodyOffsetFromPmPos`
-      // would be ambiguous at a character boundary (the position *before* `b` is
-      // also the position *after* the backslash), so the character is compared.
-      const pos = pmFromBodyOffset(map, offset);
-      expect(doc.textBetween(pos, pos + 1), `offset ${offset} of ${JSON.stringify(map.body)}`).toBe(
-        map.body[offset],
-      );
-    }
+    // The character at this body offset and the character at the PM position it
+    // maps to must be the same one. A round trip through `bodyOffsetFromPmPos`
+    // would be ambiguous at a character boundary (the position *before* `b` is
+    // also the position *after* the backslash), so the character is compared.
+    expectSameCharacters(doc, map, map.body.indexOf('a\\b'), 'a\\b c'.length);
   });
 
   it('covers an inline code mark the same way: backslashes are literal there too', async () => {
@@ -172,23 +177,16 @@ describe('a backslash inside a fenced code block', () => {
     // what the fix rests on, so it must hold for both fenced blocks and `code`
     // marks — remark writes neither's backslashes as escapes.
     const body = 'intro `a\\bc def` outro\n';
-    const doc = await parse(body);
-    const map = buildProjectionMap(doc);
+    const { doc, map } = await mapped(body);
     const start = map.body.indexOf('a\\bc');
     expect(start).toBeGreaterThan(0);
-    for (let offset = start; offset < start + 'a\\bc def'.length; offset++) {
-      const pos = pmFromBodyOffset(map, offset);
-      expect(doc.textBetween(pos, pos + 1), `offset ${offset} of ${JSON.stringify(map.body)}`).toBe(
-        map.body[offset],
-      );
-    }
+    expectSameCharacters(doc, map, start, 'a\\bc def'.length);
   });
 
   it('still segments an escaped leaf outside a fence, where the backslash is syntax', async () => {
     // The control: the same characters in a paragraph are an escape, so the body
     // holds four characters for three text characters and the runs must skip it.
-    const doc = await parse('a\\*b\n');
-    const map = buildProjectionMap(doc);
+    const { doc, map } = await mapped('a\\*b\n');
     const at = map.body.indexOf('a\\*b');
     expect(at, 'the body lost the escaped leaf').toBeGreaterThan(-1);
     // The leaf is cut at the escape, so it contributes more than one run.
@@ -202,9 +200,7 @@ describe('a backslash inside a fenced code block', () => {
       const coversEscape = run.bodyStart <= backslash && backslash < run.bodyEnd;
       expect(coversEscape, `run ${run.bodyStart}..${run.bodyEnd} covers the backslash`).toBe(false);
       // And what the runs do cover is the leaf's own text, read from both sides.
-      expect(map.body.slice(run.bodyStart, run.bodyEnd), 'run body text').toBe(
-        doc.textBetween(run.pmFrom, run.pmTo),
-      );
+      expectRunText(doc, map, run);
     }
     // Skipping the backslash drops no text: the runs' body characters, joined,
     // are exactly the document's text.

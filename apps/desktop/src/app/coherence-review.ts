@@ -24,8 +24,8 @@ import { type ProfileView, type ProviderGateway, type TaskRole, type ThinkingLev
 import { gatewayCoherenceModel, reviewContextOf, reviewCostAt, type ReviewLimitsSource, type StepCost } from '@caotang/harness';
 import type { ProjectState } from '@caotang/store';
 
-// The review's context and its model port moved to the harness, which wires them for the agent; the Findings tab uses the same ones.
-export { gatewayCoherenceModel, reviewContextOf };
+// The review's model port is the harness's, which wires it for the agent; the Findings tab uses the same one.
+export { gatewayCoherenceModel };
 
 /** The provider service as a review reads it: the active profile, the gateway, and the role resolution. */
 export interface ReviewProviders {

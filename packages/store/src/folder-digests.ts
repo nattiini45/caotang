@@ -10,16 +10,16 @@
  * Digests are taken over the file's bytes, so a file another program re-encoded is a change even when its text reads the same.
  */
 
-import { isIdWithPrefix } from '@caotang/ids';
+import { toHex } from '@caotang/ids';
 
 import { ArtifactNotFoundError, type ArtifactFs } from './artifact-fs.js';
-import { CODEX_DIR, DOCS_DIR, bodyStemOf, isBodyFileName, isBodyType } from './paths.js';
+import { CODEX_DIR, DOCS_DIR, SKILLS_DIR, isBodyType, isCodexFileName, isDocumentFileName } from './paths.js';
 import { listAgentFilePaths } from './agent-files-fs.js';
 import { INSTRUCTIONS_FALLBACK, INSTRUCTIONS_FILE, MEMORY_INDEX, isAgentFilePath, memorySlugOfPath } from './agent-files.js';
 import { isSkillFilePath, listSkillFilePaths } from './skills-fs.js';
 import { listCarriedFilePaths } from './carried-extensions-fs.js';
 import { SOURCES_DIRECTORY, SOURCES_FILE_NAME, isSourceArtifactPath } from './source-paths.js';
-import { SKILLS_DIR } from './paths.js';
+import { joinWords } from './coherence-words.js';
 import type { ProjectState } from './state.js';
 
 /**
@@ -30,13 +30,7 @@ export type DigestReader = (path: string) => Promise<string | undefined>;
 
 /** The SHA-256 of `bytes`, as lowercase hex. */
 export async function digestOfBytes(bytes: Uint8Array): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
-/** Whether `path` is the live source shelf or one flat artifact file. */
-function isSourceProjectFile(path: string): boolean {
-  return path === SOURCES_FILE_NAME || isSourceArtifactPath(path);
+  return toHex(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new Uint8Array(bytes))));
 }
 
 /**
@@ -46,24 +40,20 @@ function isSourceProjectFile(path: string): boolean {
  * writes or removes it (project-format §1).
  */
 export function isProjectFile(path: string): boolean {
-  if (isSkillFilePath(path) || isAgentFilePath(path) || isSourceProjectFile(path)) return true;
+  if (isSkillFilePath(path) || isAgentFilePath(path) || path === SOURCES_FILE_NAME || isSourceArtifactPath(path)) return true;
   const slash = path.lastIndexOf('/');
   if (slash < 0) return false;
   const dir = path.slice(0, slash);
   const name = path.slice(slash + 1);
-  if (dir === DOCS_DIR) return isBodyFileName(name) && isIdWithPrefix('n', bodyStemOf(name));
-  if (dir === CODEX_DIR) return name.endsWith('.md') && isIdWithPrefix('c', name.slice(0, -3));
+  if (dir === DOCS_DIR) return isDocumentFileName(name);
+  if (dir === CODEX_DIR) return isCodexFileName(name);
   return false;
 }
 
 /** The paths of the project files in `fs`, sorted. */
-export async function projectFilePaths(fs: ArtifactFs): Promise<string[]> {
-  const documents = (await fs.listFiles(DOCS_DIR))
-    .filter((name) => isBodyFileName(name) && isIdWithPrefix('n', bodyStemOf(name)))
-    .map((name) => `${DOCS_DIR}/${name}`);
-  const codex = (await fs.listFiles(CODEX_DIR))
-    .filter((name) => name.endsWith('.md') && isIdWithPrefix('c', name.slice(0, -3)))
-    .map((name) => `${CODEX_DIR}/${name}`);
+async function projectFilePaths(fs: ArtifactFs): Promise<string[]> {
+  const documents = (await fs.listFiles(DOCS_DIR)).filter(isDocumentFileName).map((name) => `${DOCS_DIR}/${name}`);
+  const codex = (await fs.listFiles(CODEX_DIR)).filter(isCodexFileName).map((name) => `${CODEX_DIR}/${name}`);
   const sourceFiles = (await fs.listFiles(SOURCES_DIRECTORY))
     .filter((name) => isSourceArtifactPath(`${SOURCES_DIRECTORY}/${name}`))
     .map((name) => `${SOURCES_DIRECTORY}/${name}`);
@@ -80,8 +70,7 @@ const DIGEST_ATTEMPTS = 6;
 
 /** Whether an error is a transient sharing error, the kind a read of a file another program holds can fail with. */
 export function isTransientFileError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null || !('code' in error)) return false;
-  return TRANSIENT_CODES.has(String(error.code));
+  return typeof error === 'object' && error !== null && 'code' in error && TRANSIENT_CODES.has(String(error.code));
 }
 
 /**
@@ -225,20 +214,12 @@ export function projectFileChanges(
 ): ProjectFileChange[] {
   const current = projectFileTitles(state);
   const label = (path: string): string => projectFileLabel(path, current, heldTitles, holder);
-  const all = [
-    ...drift.changed.map((path) => ({ label: label(path), change: 'changed' as const })),
-    ...drift.removed.map((path) => ({ label: label(path), change: 'removed' as const })),
-    ...drift.added.map((path) => ({ label: label(path), change: 'added' as const })),
-  ];
+  const all = (['changed', 'removed', 'added'] as const).flatMap((change) => drift[change].map((path) => ({ label: label(path), change })));
   // A skill is several files, and the writer is told about the skill once.
   return all.filter((item, index) => all.findIndex((other) => other.label === item.label && other.change === item.change) === index);
 }
 
-/** Items joined for a sentence: `a`, `a and b`, `a, b and c`. */
-export function joinWords(items: readonly string[]): string {
-  if (items.length <= 1) return items.join('');
-  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
-}
+export { joinWords };
 
 /**
  * What another program did, in one sentence's words, from a drift: each file changed, removed or added, named by {@link projectFileLabel}.

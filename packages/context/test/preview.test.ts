@@ -8,7 +8,7 @@ import { createMockProvider } from '@caotang/gateway/mock';
 import { describe, expect, it } from 'vitest';
 
 import { assemble, buildPreview, toChatMessages, type AgentTask, type ContextConfig } from '../src/index.js';
-import { FOCUS_ID, IDS, TAIL, buildApp, scopeApp } from './fixtures.js';
+import { FOCUS_ID, IDS, TAIL, buildApp, scopeApp, layer } from './fixtures.js';
 
 const CONTINUE: AgentTask = {
   tool: 'scene.draft',
@@ -54,11 +54,11 @@ describe('zero drift between preview and execution (§5)', () => {
   it('shows each budgeted layer against its budget, as a fraction', () => {
     const assembled = assemble(CONTINUE, buildApp());
     const preview = buildPreview(assembled);
-    const codex = preview.layers.find((layer) => layer.id === 'L2');
+    const codex = layer(preview, 'L2');
     expect(codex?.budget).toBe(assembled.layers[3]?.budget);
     expect(codex?.fraction).toBeCloseTo((codex?.tokens ?? 0) / (codex?.budget ?? 1), 10);
-    expect(preview.layers.find((layer) => layer.id === 'L0')?.budget).toBeUndefined();
-    expect(preview.layers.find((layer) => layer.id === 'L7')?.fraction).toBeUndefined();
+    expect(layer(preview, 'L0').budget).toBeUndefined();
+    expect(layer(preview, 'L7').fraction).toBeUndefined();
   });
 });
 
@@ -134,14 +134,14 @@ describe('the window warning (§7)', () => {
 describe('the drops and notes of every layer (§5, D8)', () => {
   it('carries every layer’s drops and notes, and says nothing where nothing was cut', () => {
     const preview = buildPreview(assemble(CONTINUE, buildApp()));
-    expect(preview.layers.find((layer) => layer.id === 'L0')).toMatchObject({ drops: [], notes: [] });
-    expect(preview.layers.find((layer) => layer.id === 'L5')).toMatchObject({ drops: [], notes: [] });
+    expect(layer(preview, 'L0')).toMatchObject({ drops: [], notes: [] });
+    expect(layer(preview, 'L5')).toMatchObject({ drops: [], notes: [] });
   });
 
   it('a continuity scope past the document limit names the limit, with each document left out', () => {
     const { app, ids } = scopeApp(22);
     const preview = buildPreview(assemble({ tool: 'continuity.scan', instruction: 'Find drift.', scope: ids }, app));
-    const focus = preview.layers.find((layer) => layer.id === 'L5');
+    const focus = layer(preview, 'L5');
     expect(focus?.notes).toEqual(['The scope holds 22 documents; the first 20 are sent. Split the scope to cover the rest.']);
     expect(focus?.drops).toEqual([
       { label: 'Part 21', text: 'beyond the 20-document scope limit; split the scope', reason: { kind: 'scope-limit', limit: 20 } },
@@ -153,7 +153,7 @@ describe('the drops and notes of every layer (§5, D8)', () => {
     const full = assemble(CONTINUE, buildApp());
     const assembled = assemble(CONTINUE, buildApp(), { contextBudget: full.estimate.promptTokens - 1 });
     const preview = buildPreview(assembled);
-    const turns = preview.layers.find((layer) => layer.id === 'L6');
+    const turns = layer(preview, 'L6');
     expect(turns?.included).toBe(true);
     expect(turns?.drops.map((drop) => [drop.label, drop.reason.kind])).toEqual([
       ['turn t_3', 'total-budget'],
@@ -165,7 +165,7 @@ describe('the drops and notes of every layer (§5, D8)', () => {
 
   it('a budget cut in the structure layer reaches the preview with the budget named', () => {
     const preview = buildPreview(assemble(CONTINUE, buildApp(), { layerBudgets: { L3: 10 } }));
-    const structure = preview.layers.find((layer) => layer.id === 'L3');
+    const structure = layer(preview, 'L3');
     expect(structure?.drops.length).toBeGreaterThan(0);
     for (const drop of structure?.drops ?? []) {
       expect(drop.reason).toMatchObject({ kind: 'budget', layer: 'L3', budget: 10 });

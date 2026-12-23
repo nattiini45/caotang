@@ -7,23 +7,11 @@
 import { describe, expect, it } from 'vitest';
 
 import { ENTRY, makeHarness, makeState, refusalOf, run, snapshotOf, valueOf } from './fixtures.js';
+import { cardOf, entryOf } from './codex-fixture.js';
 
 const CONFIRMED = { confirmed: true } as const;
 const PORTRAIT = 'a_7K2QX9M4A1';
 const HARBOUR = 'a_8K3QZ2M7RD';
-
-function entryOf(state: ReturnType<typeof makeState>, id: string) {
-  const entry = (state.manifest.codex ?? []).find((candidate) => candidate.id === id);
-  if (entry === undefined) throw new Error(`no codex entry ${id}`);
-  return entry;
-}
-
-/** The plan-card diffs of a batch, as a preflight shows them (the card the writer approves). */
-function cardOf(entries: unknown[]): { entries: Record<string, unknown>[] } {
-  const preview = makeHarness().previewPlan({ steps: [{ tool: 'codex.write', params: { entries }, expect: 'write the entries' }] });
-  if (!preview.ok) throw new Error('expected a preflight');
-  return preview.value.steps[0]?.preview as { entries: Record<string, unknown>[] };
-}
 
 describe('codex.write visual references (video-prompt-pack.md §3, A5)', () => {
   it('a create carries its references onto the new entry', () => {

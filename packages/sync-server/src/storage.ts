@@ -8,16 +8,16 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { DurableAccount } from './accounts.js';
 import { payloadFingerprint } from './fingerprint.js';
+import { accountsUnavailable, badProjectId, NO_STORE, noContent, notFound, PROJECT_ID, readCapped, reply } from './http.js';
 import type { SyncServerBindings } from './index.js';
 import { checkLease, deviceOf } from './project-lease.js';
 import { QuotaStore, reconcileQuota, type QuotaResult, type QuotaSettlementAdapter } from './quota.js';
 
-export const MAX_OBJECT_BYTES = 64 * 1024 * 1024;
-export const MIN_CHARGED_BYTES = 285;
+const MAX_OBJECT_BYTES = 64 * 1024 * 1024;
+const MIN_CHARGED_BYTES = 285;
 const WRITE_LEASE_MS = 60_000;
 const PRUNE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 const SWEEP_BATCH = 100;
-const PROJECT_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const BLOB_NAME = /^[a-z0-9-]{1,64}$/;
 const OPERATION_ID = /^[A-Za-z0-9_-]{1,120}$/;
 const STRONG_ETAG = /^"[^"]+"$/;
@@ -30,19 +30,34 @@ const liveKey = (accountId: string, projectId: string, name: string): string => 
 const historyKey = (accountId: string, operationId: string): string => `${accountId}/history/${operationId}`;
 const fenceKey = (accountId: string, operationId: string): string => `${accountId}/fences/${operationId}`;
 
-function reply(status: number, message: string): Response {
-  return Response.json({ message }, { status, headers: { 'Cache-Control': 'no-store' } });
-}
+const UPLOAD_REFUSED = 'The upload was refused. Read the object and try again.';
+const CHANGED = 'The object changed since it was read. Nothing was written.';
+const storageUnavailable = (): Response => reply(503, 'Storage is unavailable. Try again shortly.');
 
 function objectResponse(status: number, etag: string): Response {
-  return new Response(null, { status, headers: { ETag: `"${bare(etag)}"`, 'Cache-Control': 'no-store' } });
+  return new Response(null, { status, headers: { ETag: `"${bare(etag)}"`, ...NO_STORE } });
 }
 
-function quotaFailure(reason: Exclude<QuotaResult, { ok: true }>['reason']): Response {
-  if (reason === 'capacity') return reply(507, 'The account’s storage allowance is exhausted.');
-  if (reason === 'unavailable') return reply(503, 'Accounts are unavailable. Try again shortly.');
-  if (reason === 'invalid') return reply(400, 'The upload could not be accepted.');
-  return reply(409, 'The upload was refused. Read the object and try again.');
+type QuotaRefusal = Exclude<QuotaResult, { ok: true }>['reason'];
+const QUOTA_FAILURES: Partial<Record<QuotaRefusal, () => Response>> = {
+  capacity: () => reply(507, 'The account’s storage allowance is exhausted.'),
+  unavailable: accountsUnavailable,
+  invalid: () => reply(400, 'The upload could not be accepted.'),
+};
+
+const quotaFailure = (reason: QuotaRefusal): Response => QUOTA_FAILURES[reason]?.() ?? reply(409, UPLOAD_REFUSED);
+
+/** The refusal a mutation meets while another device holds the project's lease, or null when it may write. */
+async function leaseRefusal(request: Request, env: SyncServerBindings, account: DurableAccount, projectId: string): Promise<Response | null> {
+  const leased = await checkLease(env.ACCOUNT_DB!.withSession('first-primary'), account, projectId, deviceOf(request));
+  if (leased.kind === 'other') return reply(423, 'Another device is editing this project. Open it read-only here, or take the lease over.');
+  if (leased.kind === 'unnamed') return reply(428, 'Send X-Caotang-Device with the device label you took the lease with.');
+  return null;
+}
+
+/** One call into the account's coordinator, which serialises every pointer publication and settlement. */
+function coordinate(env: SyncServerBindings, accountId: string, path: string, init: RequestInit): Promise<Response> {
+  return env.STORAGE_COORDINATOR!.getByName(accountId).fetch(`https://storage-coordinator/${path}`, { method: 'POST', ...init });
 }
 
 async function readPointer(bucket: R2Bucket, key: string): Promise<Pointer | null> {
@@ -66,31 +81,10 @@ async function retain(bucket: R2Bucket, accountId: string, projectId: string, na
   }));
 }
 
+/** Exactly the `declared` bytes of the body, or null for a body that is missing, shorter or longer. */
 async function readDeclaredBody(request: Request, declared: number): Promise<Uint8Array | null> {
-  if (!request.body) return null;
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (total < declared) {
-      const { value, done } = await reader.read();
-      if (done) return null;
-      if (total + value.byteLength > declared) return null;
-      chunks.push(value);
-      total += value.byteLength;
-    }
-  } catch {
-    return null;
-  } finally {
-    await reader.cancel().catch(() => undefined);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
+  const bytes = request.body ? await readCapped(request.body, declared) : null;
+  return bytes?.byteLength === declared ? bytes : null;
 }
 
 async function getBlob(bucket: R2Bucket, accountId: string, projectId: string, name: string): Promise<Response> {
@@ -100,10 +94,7 @@ async function getBlob(bucket: R2Bucket, accountId: string, projectId: string, n
   if (!object) return reply(500, 'The object could not be read. Try again.');
   return new Response(object.body, {
     status: 200,
-    headers: {
-      ETag: `"${pointer.etag}"`, 'Content-Type': 'application/octet-stream',
-      'Content-Length': String(pointer.size), 'Cache-Control': 'no-store',
-    },
+    headers: { ETag: `"${pointer.etag}"`, 'Content-Type': 'application/octet-stream', 'Content-Length': String(pointer.size), ...NO_STORE },
   });
 }
 
@@ -120,7 +111,7 @@ async function listBlobs(bucket: R2Bucket, accountId: string, projectId: string)
     }
     cursor = page.truncated ? page.cursor : undefined;
   } while (cursor !== undefined);
-  return Response.json(objects, { headers: { 'Cache-Control': 'no-store' } });
+  return Response.json(objects, { headers: NO_STORE });
 }
 
 type PublishMeta = { accountId: string; revision: number; operationId: string; projectId: string; name: string; create: boolean; ifMatch: string; deadline: number; fingerprint: string };
@@ -142,23 +133,19 @@ async function putBlob(request: Request, env: SyncServerBindings, account: Durab
   const operationId = request.headers.get('Idempotency-Key') ?? crypto.randomUUID();
   if (!OPERATION_ID.test(operationId)) return reply(400, 'Use an Idempotency-Key of at most 120 letters, digits, - and _.');
 
-  const db = env.ACCOUNT_DB!;
+  const refused = await leaseRefusal(request, env, account, projectId);
+  if (refused) return refused;
   const bucket = env.PROJECT_STORE!;
-  const leased = await checkLease(db.withSession('first-primary'), account, projectId, deviceOf(request));
-  if (leased.kind === 'other') return reply(423, 'Another device is editing this project. Open it read-only here, or take the lease over.');
-  if (leased.kind === 'unnamed') return reply(428, 'Send X-Caotang-Device with the device label you took the lease with.');
-  const quota = new QuotaStore(db, { accountId: account.id, revision: account.revision }, { leaseMs: WRITE_LEASE_MS });
+  const quota = new QuotaStore(env.ACCOUNT_DB!, { accountId: account.id, revision: account.revision }, { leaseMs: WRITE_LEASE_MS });
   const charged = Math.max(declared, MIN_CHARGED_BYTES);
   const reserved = await quota.reserve(operationId, operationId, charged);
   if (!reserved.ok) return quotaFailure(reserved.reason);
-  const live = liveKey(account.id, projectId, name);
-  const version = versionKey(account.id, operationId);
   if (reserved.operation.state === 'committed') {
-    const pointer = await readPointer(bucket, live);
+    const pointer = await readPointer(bucket, liveKey(account.id, projectId, name));
     if (!pointer || pointer.deleted || pointer.operationId !== operationId) {
       return reply(409, 'This upload was superseded by a later write. Read the object again.');
     }
-    const stored = await bucket.head(version);
+    const stored = await bucket.head(versionKey(account.id, operationId));
     const bytes = await readDeclaredBody(request, declared);
     if (bytes === null || stored?.customMetadata?.fingerprint !== await payloadFingerprint(projectId, name, bytes)) {
       return reply(409, 'This Idempotency-Key was used for a different upload.');
@@ -179,54 +166,50 @@ async function putBlob(request: Request, env: SyncServerBindings, account: Durab
     accountId: account.id, revision: account.revision, operationId, projectId, name, create,
     ifMatch: create ? '' : bare(ifMatch!), deadline: reserved.operation.deadline, fingerprint: print,
   };
-  const response = await env.STORAGE_COORDINATOR!.getByName(account.id).fetch('https://storage-coordinator/publish', {
-    method: 'POST',
-    headers: { 'X-Publish-Meta': JSON.stringify(meta) },
-    body: bytes,
-  });
-  if (!response.ok) return reply(503, 'Storage is unavailable. Try again shortly.');
+  const response = await coordinate(env, account.id, 'publish', { headers: { 'X-Publish-Meta': JSON.stringify(meta) }, body: bytes });
+  if (!response.ok) return storageUnavailable();
   const result = await response.json() as PublishResult;
   if (result.etag !== undefined) return objectResponse(result.status, result.etag);
-  return reply(result.status, result.message ?? 'The upload was refused. Read the object and try again.');
+  return reply(result.status, result.message ?? UPLOAD_REFUSED);
 }
+
+async function deleteBlob(request: Request, env: SyncServerBindings, account: DurableAccount, projectId: string, name: string): Promise<Response> {
+  const refused = await leaseRefusal(request, env, account, projectId);
+  if (refused) return refused;
+  const response = await coordinate(env, account.id, 'delete', { headers: { 'X-Delete-Meta': JSON.stringify({ accountId: account.id, projectId, name }) } });
+  if (!response.ok) return storageUnavailable();
+  const result = await response.json() as { status: number; message?: string };
+  if (result.status === 204) return noContent();
+  return reply(result.status, result.message ?? 'The object could not be deleted. Try again.');
+}
+
+type ObjectMethod = (request: Request, env: SyncServerBindings, account: DurableAccount, projectId: string, name: string) => Promise<Response>;
+const OBJECT_METHODS: Record<string, ObjectMethod> = {
+  GET: (_request, env, account, projectId, name) => getBlob(env.PROJECT_STORE!, account.id, projectId, name),
+  PUT: putBlob,
+  DELETE: deleteBlob,
+};
 
 export async function storageRoute(request: Request, url: URL, account: DurableAccount, env: SyncServerBindings): Promise<Response> {
   const match = /^\/v1\/projects\/([^/]+)\/blobs(?:\/([^/]+))?$/.exec(url.pathname);
-  if (!match) return reply(404, 'This API route does not exist.');
+  if (!match) return notFound();
   const projectId = match[1]!;
   const name = match[2];
-  if (!PROJECT_ID.test(projectId)) return reply(400, 'Use a project id of at most 64 letters, digits, - and _.');
+  if (!PROJECT_ID.test(projectId)) return badProjectId();
   try {
     if (name === undefined) return request.method === 'GET' ? await listBlobs(env.PROJECT_STORE!, account.id, projectId) : reply(405, 'Use GET to list objects.');
     if (!BLOB_NAME.test(name)) return reply(400, 'Use an object name of at most 64 lower-case letters, digits and -.');
-    if (request.method === 'GET') return await getBlob(env.PROJECT_STORE!, account.id, projectId, name);
-    if (request.method === 'PUT') return await putBlob(request, env, account, projectId, name);
-    if (request.method === 'DELETE') {
-      const leased = await checkLease(env.ACCOUNT_DB!.withSession('first-primary'), account, projectId, deviceOf(request));
-      if (leased.kind === 'other') return reply(423, 'Another device is editing this project. Open it read-only here, or take the lease over.');
-      if (leased.kind === 'unnamed') return reply(428, 'Send X-Caotang-Device with the device label you took the lease with.');
-      const response = await env.STORAGE_COORDINATOR!.getByName(account.id).fetch('https://storage-coordinator/delete', {
-        method: 'POST',
-        headers: { 'X-Delete-Meta': JSON.stringify({ accountId: account.id, projectId, name }) },
-      });
-      if (!response.ok) return reply(503, 'Storage is unavailable. Try again shortly.');
-      const result = await response.json() as { status: number; message?: string };
-      if (result.status === 204) return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
-      return reply(result.status, result.message ?? 'The object could not be deleted. Try again.');
-    }
-    return reply(405, 'Use GET, PUT or DELETE for an object.');
+    const method = Object.hasOwn(OBJECT_METHODS, request.method) ? OBJECT_METHODS[request.method] : undefined;
+    return method ? await method(request, env, account, projectId, name) : reply(405, 'Use GET, PUT or DELETE for an object.');
   } catch {
-    return reply(503, 'Storage is unavailable. Try again shortly.');
+    return storageUnavailable();
   }
 }
 
-export function createR2Settlement(coordinator: DurableObjectNamespace<StorageCoordinator>): QuotaSettlementAdapter {
+function r2Settlement(env: SyncServerBindings): QuotaSettlementAdapter {
   return {
     async settle({ accountId, operationId }) {
-      const response = await coordinator.getByName(accountId).fetch('https://storage-coordinator/settle', {
-        method: 'POST',
-        headers: { 'X-Account-Id': accountId, 'X-Operation-Id': operationId },
-      });
+      const response = await coordinate(env, accountId, 'settle', { headers: { 'X-Account-Id': accountId, 'X-Operation-Id': operationId } });
       if (!response.ok) return false;
       const result = await response.json() as { absent?: boolean };
       return result.absent === true;
@@ -237,7 +220,7 @@ export function createR2Settlement(coordinator: DurableObjectNamespace<StorageCo
 export async function sweepQuota(env: SyncServerBindings): Promise<void> {
   try {
     const db = env.ACCOUNT_DB!;
-    await reconcileQuota(db, createR2Settlement(env.STORAGE_COORDINATOR!), { now: () => Date.now(), batchSize: SWEEP_BATCH });
+    await reconcileQuota(db, r2Settlement(env), { now: () => Date.now(), batchSize: SWEEP_BATCH });
     const cutoff = Date.now() - PRUNE_AFTER_MS;
     const candidates = await db.prepare('SELECT account_id AS accountId, operation_id AS operationId FROM quota_operations WHERE state = ? AND swept_at <= ?')
       .bind('released', cutoff).all<{ accountId: string; operationId: string }>();
@@ -248,10 +231,7 @@ export async function sweepQuota(env: SyncServerBindings): Promise<void> {
       byAccount.set(row.accountId, ids);
     }
     for (const [accountId, operationIds] of byAccount) {
-      const response = await env.STORAGE_COORDINATOR!.getByName(accountId).fetch('https://storage-coordinator/reclaim', {
-        method: 'POST',
-        body: JSON.stringify({ accountId, operationIds }),
-      });
+      const response = await coordinate(env, accountId, 'reclaim', { body: JSON.stringify({ accountId, operationIds }) });
       if (!response.ok) throw new Error('Fence reclaim refused');
     }
     await db.prepare('DELETE FROM quota_operations WHERE state = ? AND swept_at <= ?').bind('released', cutoff).run();
@@ -269,39 +249,42 @@ export class StorageCoordinator extends DurableObject<SyncServerBindings> {
     return next;
   }
 
+  /** The coordinator's own calls; each answers the JSON the Worker reads, or null for a request it cannot read. */
+  private readonly routes: Record<string, (request: Request) => Promise<unknown>> = {
+    '/publish': async (request) => {
+      const meta = JSON.parse(request.headers.get('X-Publish-Meta') ?? 'null') as PublishMeta | null;
+      if (!meta || typeof meta.accountId !== 'string' || typeof meta.operationId !== 'string') return null;
+      const bytes = new Uint8Array(await request.arrayBuffer());
+      return this.serialize(() => this.publish(meta, bytes));
+    },
+    '/reclaim': async (request) => {
+      const body = await request.json() as { accountId?: unknown; operationIds?: unknown };
+      if (typeof body.accountId !== 'string' || !Array.isArray(body.operationIds)) return null;
+      const accountId = body.accountId;
+      const ids = body.operationIds.filter((id): id is string => typeof id === 'string' && OPERATION_ID.test(id));
+      await this.serialize(async () => {
+        for (const id of ids) await this.env.PROJECT_STORE!.delete(fenceKey(accountId, id));
+      });
+      return { ok: true };
+    },
+    '/delete': async (request) => {
+      const meta = JSON.parse(request.headers.get('X-Delete-Meta') ?? 'null') as { accountId?: unknown; projectId?: unknown; name?: unknown } | null;
+      if (!meta || typeof meta.accountId !== 'string' || typeof meta.projectId !== 'string' || typeof meta.name !== 'string') return null;
+      return this.serialize(() => this.deleteObject(meta.accountId as string, meta.projectId as string, meta.name as string));
+    },
+    '/settle': async (request) => {
+      const accountId = request.headers.get('X-Account-Id') ?? '';
+      const operationId = request.headers.get('X-Operation-Id') ?? '';
+      return { absent: await this.serialize(() => this.settle(accountId, operationId)) };
+    },
+  };
+
   override async fetch(request: Request): Promise<Response> {
-    const url = new URL(request.url);
+    const route = this.routes[new URL(request.url).pathname];
+    if (!route) return Response.json({ status: 404 }, { status: 404 });
     try {
-      if (url.pathname === '/publish') {
-        const meta = JSON.parse(request.headers.get('X-Publish-Meta') ?? 'null') as PublishMeta | null;
-        if (!meta || typeof meta.accountId !== 'string' || typeof meta.operationId !== 'string') return Response.json({ status: 400 }, { status: 400 });
-        const bytes = new Uint8Array(await request.arrayBuffer());
-        const result = await this.serialize(() => this.publish(meta, bytes));
-        return Response.json(result);
-      }
-      if (url.pathname === '/reclaim') {
-        const body = await request.json() as { accountId?: unknown; operationIds?: unknown };
-        if (typeof body.accountId !== 'string' || !Array.isArray(body.operationIds)) return Response.json({ status: 400 }, { status: 400 });
-        const accountId = body.accountId;
-        const ids = body.operationIds.filter((id): id is string => typeof id === 'string' && OPERATION_ID.test(id));
-        await this.serialize(async () => {
-          for (const id of ids) await this.env.PROJECT_STORE!.delete(fenceKey(accountId, id));
-        });
-        return Response.json({ ok: true });
-      }
-      if (url.pathname === '/delete') {
-        const meta = JSON.parse(request.headers.get('X-Delete-Meta') ?? 'null') as { accountId?: unknown; projectId?: unknown; name?: unknown } | null;
-        if (!meta || typeof meta.accountId !== 'string' || typeof meta.projectId !== 'string' || typeof meta.name !== 'string') return Response.json({ status: 400 }, { status: 400 });
-        const result = await this.serialize(() => this.deleteObject(meta.accountId as string, meta.projectId as string, meta.name as string));
-        return Response.json(result);
-      }
-      if (url.pathname === '/settle') {
-        const accountId = request.headers.get('X-Account-Id') ?? '';
-        const operationId = request.headers.get('X-Operation-Id') ?? '';
-        const absent = await this.serialize(() => this.settle(accountId, operationId));
-        return Response.json({ absent });
-      }
-      return Response.json({ status: 404 }, { status: 404 });
+      const result = await route(request);
+      return result === null ? Response.json({ status: 400 }, { status: 400 }) : Response.json(result);
     } catch {
       return Response.json({ status: 503 }, { status: 503 });
     }
@@ -313,6 +296,13 @@ export class StorageCoordinator extends DurableObject<SyncServerBindings> {
     const { accountId, operationId, projectId, name } = meta;
     const live = liveKey(accountId, projectId, name);
     const version = versionKey(accountId, operationId);
+    const ours = (pointer: Pointer): boolean => !pointer.deleted && pointer.operationId === operationId;
+    /** This upload already reached the live pointer: commit its charge and answer with the pointer's etag. */
+    const committedAs = async (etag: string): Promise<PublishResult> => (await quota.commit(operationId)).ok ? { status: 200, etag } : { status: 409, message: UPLOAD_REFUSED };
+    const lost = async (): Promise<PublishResult> => {
+      await quota.cancel(operationId);
+      return { status: 412, message: CHANGED };
+    };
     if (await bucket.head(fenceKey(accountId, operationId))) {
       return { status: 409, message: 'This upload was settled. Retry with a new Idempotency-Key.' };
     }
@@ -324,14 +314,8 @@ export class StorageCoordinator extends DurableObject<SyncServerBindings> {
       }
     }
     const current = await readPointer(bucket, live);
-    if (current && !current.deleted && current.operationId === operationId) {
-      const committed = await quota.commit(operationId);
-      return committed.ok ? { status: 200, etag: current.etag } : { status: 409, message: 'The upload was refused. Read the object and try again.' };
-    }
-    if (meta.create ? current !== null && !current.deleted : current === null || current.deleted || current.etag !== meta.ifMatch) {
-      await quota.cancel(operationId);
-      return { status: 412, message: 'The object changed since it was read. Nothing was written.' };
-    }
+    if (current && ours(current)) return committedAs(current.etag);
+    if (meta.create ? current !== null && !current.deleted : current === null || current.deleted || current.etag !== meta.ifMatch) return lost();
     if (current && !current.deleted) await retain(bucket, accountId, projectId, name, current, 'replaced');
     if (Date.now() >= meta.deadline) {
       await quota.cancel(operationId);
@@ -344,15 +328,10 @@ export class StorageCoordinator extends DurableObject<SyncServerBindings> {
     const written = await bucket.put(live, pointer.body, { customMetadata: pointer.customMetadata, onlyIf: condition });
     if (!written) {
       const again = await readPointer(bucket, live);
-      if (again && !again.deleted && again.operationId === operationId) {
-        const committed = await quota.commit(operationId);
-        return committed.ok ? { status: 200, etag: again.etag } : { status: 409, message: 'The upload was refused. Read the object and try again.' };
-      }
-      await quota.cancel(operationId);
-      return { status: 412, message: 'The object changed since it was read. Nothing was written.' };
+      return again && ours(again) ? committedAs(again.etag) : lost();
     }
     const committed = await quota.commit(operationId);
-    if (!committed.ok) return { status: committed.reason === 'unavailable' ? 503 : 409, message: 'The upload was refused. Read the object and try again.' };
+    if (!committed.ok) return { status: committed.reason === 'unavailable' ? 503 : 409, message: UPLOAD_REFUSED };
     return { status: meta.create ? 201 : 200, etag: written.etag };
   }
 

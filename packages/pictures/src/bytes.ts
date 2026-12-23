@@ -1,3 +1,12 @@
+export { concatBytes, crc32 } from '@caotang/ids';
+
+export const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+export const RIFF_SIGNATURE = [0x52, 0x49, 0x46, 0x46];
+export const WEBP_SIGNATURE = [0x57, 0x45, 0x42, 0x50];
+export const FTYP = [0x66, 0x74, 0x79, 0x70];
+export const PSD_SIGNATURE = [0x38, 0x42, 0x50, 0x53];
+export const EXR_SIGNATURE = [0x76, 0x2f, 0x31, 0x01];
+
 export function startsWith(bytes: Uint8Array, signature: readonly number[], offset = 0): boolean {
   if (offset < 0 || offset + signature.length > bytes.length) return false;
   for (let i = 0; i < signature.length; i += 1) {
@@ -10,6 +19,10 @@ export function u16(bytes: Uint8Array, at: number, little: boolean): number {
   const a = bytes[at] ?? 0;
   const b = bytes[at + 1] ?? 0;
   return little ? a | (b << 8) : (a << 8) | b;
+}
+
+export function u24le(bytes: Uint8Array, at: number): number {
+  return (bytes[at] ?? 0) | ((bytes[at + 1] ?? 0) << 8) | ((bytes[at + 2] ?? 0) << 16);
 }
 
 export function u32(bytes: Uint8Array, at: number, little: boolean): number {
@@ -39,36 +52,9 @@ export function ascii(bytes: Uint8Array, at: number, length: number): string {
   return out;
 }
 
-export function concatBytes(parts: readonly Uint8Array[]): Uint8Array {
-  let total = 0;
-  for (const part of parts) total += part.length;
-  const out = new Uint8Array(total);
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-}
-
-let crcTable: Uint32Array | undefined;
-
-export function crc32(bytes: Uint8Array): number {
-  if (crcTable === undefined) {
-    crcTable = new Uint32Array(256);
-    for (let n = 0; n < 256; n += 1) {
-      let c = n;
-      for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-      crcTable[n] = c >>> 0;
-    }
-  }
-  let crc = 0xffffffff;
-  for (let i = 0; i < bytes.length; i += 1) crc = (crcTable[(crc ^ (bytes[i] ?? 0)) & 0xff] ?? 0) ^ (crc >>> 8);
-  return (crc ^ 0xffffffff) >>> 0;
-}
-
-export function toHex(bytes: Uint8Array): string {
+/** The bytes as Latin-1 text, in chunks so a large block never becomes one giant argument list. */
+export function latin1(bytes: Uint8Array): string {
   let out = '';
-  for (const b of bytes) out += b.toString(16).padStart(2, '0');
+  for (let at = 0; at < bytes.length; at += 8192) out += String.fromCharCode(...bytes.subarray(at, at + 8192));
   return out;
 }

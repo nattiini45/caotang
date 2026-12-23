@@ -6,59 +6,22 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  createGateway,
-  createKeyStore,
-  createManualClock,
-  createMemoryVaultPort,
-  createProfileStore,
-  type ChatRequest,
-  type GatewayTraceEvent,
-} from '@caotang/gateway';
+import type { ChatRequest, Gateway } from '@caotang/gateway';
 
-import { createAgentPorts, createAgentSession, createContextPort, createHarness } from '../../src/index.js';
-import { clock, makeState } from '../fixtures.js';
-
-const KEY = 'test-key';
-
-function sseDone(): Response {
-  const body = `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { role: 'assistant', content: 'Done.' }, finish_reason: null }] })}\n\ndata: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5 } })}\n\ndata: [DONE]\n\n`;
-  return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
-}
+import { endpointGateway } from './gateway.js';
+import { sessionFixture } from './session.js';
 
 /** A gateway whose role route is `primary`, over one endpoint profile, recording every request the agent loop sent. */
-async function routed(): Promise<{ gateway: ReturnType<typeof createGateway>; profileId: string; requests: ChatRequest[] }> {
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const profile = await profiles.create({
-    name: 'Primary', kind: 'endpoint', baseUrl: 'https://a.example/v1', apiKey: KEY, defaultModel: 'model-x', isActive: true,
+async function routed(): Promise<{ gateway: Gateway; profileId: string; requests: ChatRequest[] }> {
+  const { gateway, views, requests } = await endpointGateway({
+    profiles: [{ name: 'Primary', kind: 'endpoint', baseUrl: 'https://a.example/v1', apiKey: 'test-key', defaultModel: 'model-x', isActive: true }],
+    roles: ([profile]) => ({ resolve: (role) => (role === 'chat' ? { profileId: profile?.id ?? '', model: 'model-x' } : undefined), allowed: () => [profile?.id ?? ''] }),
   });
-  const requests: ChatRequest[] = [];
-  const gateway = createGateway({
-    profiles,
-    keys,
-    clock: createManualClock(0),
-    fetch: () => Promise.resolve(sseDone()),
-    roles: { resolve: (role) => (role === 'chat' ? { profileId: profile.id, model: 'model-x' } : undefined), allowed: () => [profile.id] },
-    observe: (event: GatewayTraceEvent) => {
-      if (event.type === 'request') requests.push(event.req);
-    },
-  });
-  return { gateway, profileId: profile.id, requests };
+  return { gateway, profileId: views[0]?.id ?? '', requests };
 }
 
-async function say(gateway: ReturnType<typeof createGateway>, pins: { profileId?: string; model?: string }): Promise<void> {
-  const state = makeState();
-  const session = createAgentSession({
-    harness: createHarness({ state, ports: createAgentPorts(), clock: clock.now }),
-    gateway,
-    context: createContextPort({ state }),
-    decide: async () => ({ action: 'approve' }),
-    emit: () => undefined,
-    role: 'chat',
-    ...pins,
-    sessionId: 'pin-route',
-  });
+async function say(gateway: Gateway, pins: { profileId?: string; model?: string }): Promise<void> {
+  const { session } = await sessionFixture({ gateway, session: { role: 'chat', ...pins, sessionId: 'pin-route' } });
   await session.submit('Say hello.');
 }
 

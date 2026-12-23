@@ -13,8 +13,6 @@ import {
   SessionsShrinkError,
   UnsafeZipEntryError,
   ZIP_ENGINE,
-  addDocument,
-  addFolder,
   buildToc,
   bundleFilename,
   createEmptyManifest,
@@ -33,6 +31,7 @@ import {
   type ProjectState,
   type SessionRecord,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const NOW = new Date('2026-10-01T00:00:00.000Z');
 
@@ -47,11 +46,14 @@ async function zipOf(files: Record<string, Uint8Array>, options: { mtime: Date }
 
 /** A small project: a root folder, a nested folder, and two documents. */
 function sample(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW));
-  const folder = addFolder(state, { parentId: 'manuscript', title: 'Part One', now: NOW });
-  addDocument(state, { parentId: 'manuscript', title: 'Overture', body: 'Cold open.', now: NOW });
-  addDocument(state, { parentId: folder.id, title: 'Arrival', body: 'It was a dark and stormy night.', now: NOW });
-  return state;
+  return projectWith({
+    now: NOW,
+    nodes: [
+      { title: 'Part One', type: 'folder', id: 'n_PART000001' },
+      { title: 'Overture', body: 'Cold open.' },
+      { parentId: 'n_PART000001', title: 'Arrival', body: 'It was a dark and stormy night.' },
+    ],
+  });
 }
 
 /** The A5 record shape: `{startedAt, endedAt, wordsWritten, docIds[]}` — no project id. */
@@ -65,6 +67,7 @@ describe('§7 zip bundle', () => {
     const result = await exportProjectZip(sample(), { now: NOW });
     expect(result.filename).toBe(`The Lighthouse Keeper${BUNDLE_EXTENSION}`);
     expect(BUNDLE_EXTENSION).toBe('.caotang');
+    // A name ending in .zip would make the OS open it as an archive.
     // The whole point of .caotang: it must NOT end in .zip, or the OS launches it.
     expect(result.filename.endsWith('.zip')).toBe(false);
   });
@@ -113,12 +116,10 @@ describe('§7 zip bundle', () => {
     // literal-byte form made `zip.ts` unsearchable, and a rewrite of a
     // character class with no assertion on it is a change nobody can tell from
     // no change — so the assertion is over **the whole class**, written out.
-    //
     // Pinning only a few characters is not enough: narrowing the source class to
     // `[\u0000-\u0001\u001f\u007f]` — 4 of its 33 members — would leave a
     // spot-check green. Written out, that same narrowing drops 29 members and
     // this test fails, which is the whole point of writing it out.
-    //
     // Escapes, not literal bytes — writing the bytes here would reproduce in a
     // test file the defect this slice fixed in a source file.
     const control =
@@ -156,6 +157,7 @@ describe('§7 zip bundle', () => {
     expect(toc).toMatch(/^\s*\d+ — Overture — \S+ — docs\/n_[A-Z0-9]+\.md$/m);
     // a folder line ends in the em-dash, not a filename
     expect(toc).toMatch(/^\s*\d+ — Part One — \S+ — —$/m);
+    // Arrival sits one level under Part One; Overture is Part One's sibling.
     // depth indentation, so the shape is legible without Caotang:
     // root > manuscript > Part One > Arrival, so Arrival is one level deeper
     // than Part One, and both are deeper than the Overture beside Part One.
@@ -319,21 +321,16 @@ describe('§7 round-trip (export is lossless both ways)', () => {
 });
 
 describe('§7 import guardrails', () => {
-  it('refuses an unsafe entry name (zip slip) rather than sanitising it', async () => {
-    for (const entry of [
-      '../evil.md',
-      'docs/../../evil.md',
-      '/etc/passwd',
-      'C:/Windows/system.ini',
-    ]) {
+  it.each(['../evil.md', 'docs/../../evil.md', '/etc/passwd', 'C:/Windows/system.ini'])(
+    'refuses an unsafe entry name (zip slip, %s) rather than sanitising it',
+    async (entry) => {
       const evil: Record<string, Uint8Array> = {
         'caotang.json': new TextEncoder().encode('{"formatVersion":1}'),
         [entry]: new TextEncoder().encode('x'),
       };
-      const bytes = await zipOf(evil, { mtime: NOW });
-      await expect(importProjectZip(bytes)).rejects.toThrow(UnsafeZipEntryError);
-    }
-  });
+      await expect(importProjectZip(await zipOf(evil, { mtime: NOW }))).rejects.toThrow(UnsafeZipEntryError);
+    },
+  );
 
   it('refuses a nested manifest with the fix in the message', async () => {
     const bytes = await zipOf(
@@ -367,6 +364,7 @@ describe('§7 import guardrails', () => {
     const merged = await zipOf(entries, { mtime: NOW });
 
     const imported = await importProjectZip(merged);
+    // §1: the loader ignores the unknown file, and the bytes stay.
     // §1: loaders ignore unknown files, never error
     const loaded = await readProject(imported.fs, { now: NOW });
     expect(loaded.state.manifest).toEqual(state.manifest);

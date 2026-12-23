@@ -4,15 +4,10 @@ import type { AgentEvent } from '@caotang/harness';
 import { checkMachine } from '@caotang/machine/testing';
 
 import { createEventQueue, eventQueueMachine } from '../src/run.js';
+import { collect } from './fixture.js';
 
 const delta = (n: number): AgentEvent => ({ type: 'model.delta', turnId: 't', delta: String(n) });
 const turn = (n: number): AgentEvent => ({ type: 'turn', turnId: `t${n}`, phase: 'planning' }) as AgentEvent;
-
-async function drain(iterable: AsyncIterable<AgentEvent>): Promise<AgentEvent[]> {
-  const out: AgentEvent[] = [];
-  for await (const event of iterable) out.push(event);
-  return out;
-}
 
 describe('the event queue', () => {
   it('agrees with its table, including the existing failure-after-end behavior', () => {
@@ -89,12 +84,12 @@ describe('the event queue', () => {
     queue.push(delta(1));
     queue.push(delta(2));
     queue.end();
-    expect(await drain(queue.iterator())).toEqual([delta(1), delta(2)]);
+    expect(await collect(queue.iterator())).toEqual([delta(1), delta(2)]);
   });
 
   it('wakes a reader that is waiting', async () => {
     const queue = createEventQueue();
-    const reading = drain(queue.iterator());
+    const reading = collect(queue.iterator());
     await Promise.resolve();
     queue.push(delta(1));
     queue.end();
@@ -117,7 +112,7 @@ describe('the event queue', () => {
     for (let n = 1; n <= 6; n += 1) queue.push(delta(n));
     queue.push(turn(2));
     queue.end();
-    const events = await drain(queue.iterator());
+    const events = await collect(queue.iterator());
     expect(events.filter((event) => event.type === 'turn')).toHaveLength(2);
     expect(events.filter((event) => event.type === 'model.delta').length).toBeLessThan(6);
     expect(events[events.length - 1]).toEqual(turn(2));

@@ -1,4 +1,5 @@
 import { assertNever, canMove, defineMachine, type MachineTable } from '@caotang/machine';
+import { isRecord } from './guards.js';
 import type { ProfileVerification } from './types.js';
 
 export type VerificationEvent =
@@ -31,10 +32,7 @@ export const providerVerificationMachine = defineMachine(providerVerificationTab
 });
 
 export function readVerification(value: unknown): ProfileVerification {
-  if (typeof value !== 'object' || value === null) return { kind: 'unknown' };
-  const record = value as Record<string, unknown>;
-  if ((record['kind'] === 'verified' || record['kind'] === 'failed') && typeof record['checkedAt'] === 'number' && Number.isFinite(record['checkedAt']) && record['checkedAt'] >= 0) {
-    return { kind: record['kind'], checkedAt: record['checkedAt'] };
-  }
-  return { kind: 'unknown' };
+  const { kind, checkedAt } = isRecord(value) ? value : {};
+  const known = (kind === 'verified' || kind === 'failed') && typeof checkedAt === 'number' && Number.isFinite(checkedAt) && checkedAt >= 0;
+  return known ? { kind, checkedAt } : { kind: 'unknown' };
 }

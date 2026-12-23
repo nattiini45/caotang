@@ -1,19 +1,9 @@
-import { mkdir } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
-import { _electron, expect, test } from '@playwright/test';
-import { closeShell } from './teardown.js';
-
-const executablePath = createRequire(import.meta.url)('electron') as string;
-const shell = fileURLToPath(new URL('..', import.meta.url));
+import { expect, test } from '@playwright/test';
+import { studio, withShell } from './shell.js';
 
 test('account projects opens a packaged window without the local studio bridge', async () => {
-  const profile = test.info().outputPath('profile');
-  await mkdir(profile, { recursive: true });
-  const electron = await _electron.launch({ executablePath, args: [shell, `--user-data-dir=${profile}`, '--lang=en-US'], chromiumSandbox: true });
-  try {
-    const local = await electron.firstWindow();
-    await expect(local.getByRole('textbox', { name: 'Project name' })).toBeVisible();
+  await withShell(test.info().outputPath('profile'), async (electron) => {
+    const local = await studio(electron);
     await expect.poll(() => electron.evaluate(({ Menu }) => Boolean(Menu.getApplicationMenu()?.getMenuItemById('account-projects')))).toBe(true);
     const opening = electron.waitForEvent('window');
     await electron.evaluate(({ Menu }) => {
@@ -62,7 +52,5 @@ test('account projects opens a packaged window without the local studio bridge',
         derivesSameBits: new Uint8Array(actual).every((byte, index) => byte === expected[index]),
       };
     })).toEqual({ frameBridge: false, origin: 'app://account', fromAccountWindow: true, extractable: false, derivesSameBits: true });
-  } finally {
-    await closeShell(electron);
-  }
+  }, ['--lang=en-US']);
 });

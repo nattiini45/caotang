@@ -4,39 +4,19 @@
  * stores, so the words the coverage names are the words in the script.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { binderTitle, createProject, firstChapter, waitForSaved } from './support.js';
+import { reopenFirstShot, screenplaySource, storyboardWithShot } from './storyboard-support.js';
 
 const PROJECT = 'Cover Story';
 const SCENE_TEXT = 'INT. LIGHTHOUSE - NIGHT\n\nThe lamp turns.\n';
 
-/** Makes a node from the context menu of the row it goes under, and keeps its default title. */
-async function makeUnder(page: Page, under: string, item: string): Promise<void> {
-  // The media entries are on chapters, so "under the manuscript" is its first chapter, made when there is none.
-  const parent = under === 'Manuscript' ? await firstChapter(page) : under;
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: item }).click();
-  await page.keyboard.press('Escape');
-}
-
-/** Reloads the page and opens the project from the projects list. */
-async function reopen(page: Page): Promise<void> {
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: PROJECT }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
 test('the words a shot covers are selected in the script, kept across a reload, and can be removed', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await makeUnder(page, 'Manuscript', 'New screenplay scene here');
-  await page.getByRole('radio', { name: 'Source', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Fountain source' }).fill(SCENE_TEXT);
+  await (await screenplaySource(page, PROJECT)).fill(SCENE_TEXT);
   await waitForSaved(page);
 
-  await makeUnder(page, 'Manuscript', 'New storyboard here');
-  await makeUnder(page, 'Storyboard', 'New shot here');
-  await page.getByRole('article', { name: 'Shot 1: New shot' }).getByRole('button', { name: 'Edit the fields of shot 1' }).click();
+  await storyboardWithShot(page);
 
   // The picker shows the scene's stored text, verbatim.
   const script = page.getByRole('textbox', { name: 'Script text' });
@@ -56,9 +36,7 @@ test('the words a shot covers are selected in the script, kept across a reload, 
   const covered = page.getByRole('list', { name: 'Covered script text' });
   await expect(covered).toContainText('INT.');
 
-  await reopen(page);
-  await binderTitle(page, 'Storyboard').click();
-  await page.getByRole('article', { name: 'Shot 1: New shot' }).getByRole('button', { name: 'Edit the fields of shot 1' }).click();
+  await reopenFirstShot(page, PROJECT);
   await expect(page.getByRole('list', { name: 'Covered script text' })).toContainText('INT.');
 
   await page.getByRole('button', { name: /^Remove the coverage of/ }).click();
@@ -83,9 +61,7 @@ test('a shot covers an AV script line, and both the shot and the episode show th
   })).toContain('<!-- lineId: sl_');
   await waitForSaved(page);
 
-  await makeUnder(page, 'Manuscript', 'New storyboard here');
-  await makeUnder(page, 'Storyboard', 'New shot here');
-  await page.getByRole('article', { name: 'Shot 1: New shot' }).getByRole('button', { name: 'Edit the fields of shot 1' }).click();
+  await storyboardWithShot(page);
   await page.getByLabel('Script to cover from').selectOption({ label: 'Untitled episode (episode)' });
   const script = page.getByRole('textbox', { name: 'Script text' });
   await script.evaluate((el: HTMLTextAreaElement) => {

@@ -23,6 +23,7 @@
  * `invalid` means the request itself is malformed, and `too-large` means it would spend more memory than the port allows.
  */
 
+import { hasControl, hasCredentials, isBareOrigin, isRecord, parseUrl } from './guards.js';
 import { isLoopbackHost, isLoopbackLiteral } from './loopback.js';
 import { REDACTED_SECRET, redactLiterals } from './redact.js';
 
@@ -122,15 +123,6 @@ export function handleIds(text: string): readonly string[] {
   return [...ids];
 }
 
-/** Whether a header value carries a control character: a line break would split one header into two, and nothing here sends one. */
-function hasControl(text: string): boolean {
-  for (let index = 0; index < text.length; index += 1) {
-    const code = text.charCodeAt(index);
-    if (code < 0x20 || code === 0x7f) return true;
-  }
-  return false;
-}
-
 /**
  * The addresses a host may reach, from the entries the app configured. An entry that is not a bare origin, or is this
  * computer without being a `local` entry, is dropped rather than repaired: the app's own profile and server records are what
@@ -140,15 +132,11 @@ function hasControl(text: string): boolean {
 export function nativeEgressTargets(entries: readonly unknown[]): ReadonlyMap<string, NativeEgressAllowance> {
   const targets = new Map<string, NativeEgressAllowance>();
   for (const entry of entries) {
-    if (entry === null || typeof entry !== 'object') continue;
-    const candidate = entry as { origin?: unknown; keys?: unknown; local?: unknown };
-    if (typeof candidate.origin !== 'string') continue;
-    const local = candidate.local === true;
-    const origin = normalizeOrigin(candidate.origin, local);
+    if (!isRecord(entry) || typeof entry.origin !== 'string') continue;
+    const local = entry.local === true;
+    const origin = normalizeOrigin(entry.origin, local);
     if (origin === undefined) continue;
-    const keys = Array.isArray(candidate.keys)
-      ? candidate.keys.filter((key): key is string => typeof key === 'string' && KEY_ID.test(key))
-      : [];
+    const keys = Array.isArray(entry.keys) ? entry.keys.filter((key): key is string => typeof key === 'string' && KEY_ID.test(key)) : [];
     const known = targets.get(origin);
     targets.set(origin, { keys: new Set([...(known?.keys ?? []), ...keys]), local: known?.local === true || local });
   }
@@ -161,24 +149,19 @@ export function nativeEgressTargets(entries: readonly unknown[]): ReadonlyMap<st
  * port reaches.
  */
 export function normalizeOrigin(raw: string, local = false): string | undefined {
-  let url: URL;
-  try {
-    url = new URL(raw);
-  } catch {
-    return undefined;
-  }
-  if (url.username !== '' || url.password !== '') return undefined;
-  // An origin carries no path, query or fragment: `https://api.example.com/v1` is a base URL, not an origin.
-  if (url.pathname !== '/' || url.search !== '' || url.hash !== '') return undefined;
-  if (local) {
-    if (url.protocol === 'https:' && !isLoopbackHost(url.hostname)) return undefined;
-    if (url.protocol === 'http:' && !isLoopbackLiteral(url.hostname)) return undefined;
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : undefined;
-  }
-  if (url.protocol !== 'https:') return undefined;
-  if (isLoopbackHost(url.hostname)) return undefined;
-  return url.origin;
+  const url = parseUrl(raw);
+  if (url === undefined || !isBareOrigin(url)) return undefined;
+  const { protocol, hostname } = url;
+  const allowed = local
+    ? (protocol === 'https:' && isLoopbackHost(hostname)) || (protocol === 'http:' && isLoopbackLiteral(hostname))
+    : protocol === 'https:' && !isLoopbackHost(hostname);
+  return allowed ? url.origin : undefined;
 }
+
+const refused = (refusal: NativeEgressRefusal): NativeEgressCheck => Object.freeze({ ok: false, refusal });
+const INVALID = refused('invalid');
+const DENIED = refused('denied');
+const TOO_LARGE = refused('too-large');
 
 /**
  * Whether one request may be made, and with which key. Every field is checked here and not in the host that runs the network
@@ -189,49 +172,42 @@ export function checkNativeEgress(
   candidate: unknown,
   limits: NativeEgressLimits = NATIVE_EGRESS_LIMITS,
 ): NativeEgressCheck {
-  if (candidate === null || typeof candidate !== 'object') return { ok: false, refusal: 'invalid' };
-  const spec = candidate as { url?: unknown; method?: unknown; headers?: unknown; body?: unknown };
-  if (typeof spec.url !== 'string' || spec.url.length > 2048) return { ok: false, refusal: 'invalid' };
-  let url: URL;
-  try {
-    url = new URL(spec.url);
-  } catch {
-    return { ok: false, refusal: 'invalid' };
-  }
-  if (url.username !== '' || url.password !== '') return { ok: false, refusal: 'invalid' };
+  if (!isRecord(candidate)) return INVALID;
+  const url = typeof candidate.url === 'string' && candidate.url.length <= 2048 ? parseUrl(candidate.url) : undefined;
+  if (url === undefined || hasCredentials(url)) return INVALID;
   // Only a local entry may be plain http, and only to a loopback literal: anywhere else a non-https address is a shape this port
   // does not carry, which is a malformed request rather than an address the writer did not configure.
   const plain = url.protocol === 'http:';
-  if (!plain && url.protocol !== 'https:') return { ok: false, refusal: 'invalid' };
+  if (!plain && url.protocol !== 'https:') return INVALID;
   const target = targets.get(url.origin);
-  if (target === undefined) return { ok: false, refusal: plain ? 'invalid' : 'denied' };
-  if (plain && !(target.local && isLoopbackLiteral(url.hostname))) return { ok: false, refusal: 'invalid' };
+  if (target === undefined) return plain ? INVALID : DENIED;
+  if (plain && !(target.local && isLoopbackLiteral(url.hostname))) return INVALID;
 
-  if (typeof spec.method !== 'string' || !METHODS.has(spec.method)) return { ok: false, refusal: 'invalid' };
-  const method = spec.method as NativeEgressRequest['method'];
+  if (typeof candidate.method !== 'string' || !METHODS.has(candidate.method)) return INVALID;
+  const method = candidate.method as NativeEgressRequest['method'];
 
-  if (spec.headers === null || typeof spec.headers !== 'object' || Array.isArray(spec.headers)) return { ok: false, refusal: 'invalid' };
+  if (!isRecord(candidate.headers)) return INVALID;
   const headers: Record<string, string> = {};
   let headerBytes = 0;
-  const entries = Object.entries(spec.headers as Record<string, unknown>);
-  if (entries.length > limits.maxHeaders) return { ok: false, refusal: 'too-large' };
+  const entries = Object.entries(candidate.headers);
+  if (entries.length > limits.maxHeaders) return TOO_LARGE;
   for (const [name, value] of entries) {
     const lower = name.toLowerCase();
-    if (!HEADER_NAME.test(name) || REFUSED_HEADERS.has(lower)) return { ok: false, refusal: 'invalid' };
-    if (typeof value !== 'string' || hasControl(value)) return { ok: false, refusal: 'invalid' };
+    if (!HEADER_NAME.test(name) || REFUSED_HEADERS.has(lower)) return INVALID;
+    if (typeof value !== 'string' || hasControl(value)) return INVALID;
     headerBytes += name.length + value.length;
-    if (headerBytes > limits.maxHeaderBytes) return { ok: false, refusal: 'too-large' };
+    if (headerBytes > limits.maxHeaderBytes) return TOO_LARGE;
     headers[lower] = value;
   }
 
   let body: string | undefined;
-  if (spec.body !== undefined && spec.body !== null) {
-    if (typeof spec.body !== 'string') return { ok: false, refusal: 'invalid' };
+  if (candidate.body !== undefined && candidate.body !== null) {
+    if (typeof candidate.body !== 'string') return INVALID;
     // A GET carries no body: the network stack refuses one outright, and a request that fails inside it would reach the page
     // as a dead network rather than as the malformed request it is.
-    if (method === 'GET') return { ok: false, refusal: 'invalid' };
-    if (byteLength(spec.body) > limits.maxBodyBytes) return { ok: false, refusal: 'too-large' };
-    body = spec.body;
+    if (method === 'GET') return INVALID;
+    if (byteLength(candidate.body) > limits.maxBodyBytes) return TOO_LARGE;
+    body = candidate.body;
   }
 
   // A handle is only a request to attach a secret where that secret belongs: an address this key was not configured for is
@@ -239,7 +215,7 @@ export function checkNativeEgress(
   const keys = new Set<string>();
   for (const text of [url.href, ...Object.values(headers)]) {
     for (const id of handleIds(text)) {
-      if (!target.keys.has(id)) return { ok: false, refusal: 'denied' };
+      if (!target.keys.has(id)) return DENIED;
       keys.add(id);
     }
   }
@@ -287,6 +263,17 @@ function byteLength(text: string): number {
   return bytes;
 }
 
+/** The parts joined into one new array. */
+function concat(parts: readonly Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.byteLength;
+  }
+  return out;
+}
+
 /** Where a response's bytes go as they arrive: the host forwards them to the page it is answering. */
 export type EgressSink = (bytes: Uint8Array) => void;
 
@@ -327,10 +314,8 @@ const REDACTED = new TextEncoder().encode(REDACTED_SECRET);
 export { REDACTED_SECRET };
 
 /**
- * `text` with every one of `secrets` replaced by {@link REDACTED_SECRET}, once each, longest first and without reading what it
- * wrote. The answer's body goes through {@link createSecretScrubber}, which holds a chunk boundary together; a header value and
- * the reason phrase are strings already read whole, so this is their form of the same rule — a provider that echoes a key in a
- * header must not reach the page with it.
+ * `text` with every one of `secrets` replaced by {@link REDACTED_SECRET}: {@link createSecretScrubber}'s rule for a header value or
+ * a reason phrase, which arrive already read whole.
  */
 export function redactSecrets(text: string, secrets: readonly string[]): string {
   return redactLiterals(text, secrets);
@@ -342,10 +327,8 @@ export function redactSecrets(text: string, secrets: readonly string[]): string 
  * back; this is what keeps "a key never reaches a log" true once the key lives here.
  *
  * Bytes are matched as bytes, so a multi-byte character split across two chunks is unaffected. The tail of each chunk is held
- * back by one byte less than the longest secret, because a secret can start there and finish in the next chunk — and what is
- * held is the provider's own bytes, never a replacement this pass wrote. A replacement goes straight to the sink: kept in the
- * buffer, the next chunk would read the marker as candidate text, redact it into itself and pass on an answer nobody sent
- * (#870, #877).
+ * back by one byte less than the longest secret, because a secret can start there and finish in the next chunk. Only the
+ * provider's own bytes are held; a replacement goes straight to the sink, so no later pass reads it as candidate text (#870, #877).
  */
 export function createSecretScrubber(secrets: readonly string[], sink: EgressSink): { write(bytes: Uint8Array): void; end(): void } {
   // Longest first, so a secret that carries a shorter one's text goes as a whole.
@@ -390,26 +373,12 @@ export function createSecretScrubber(secrets: readonly string[], sink: EgressSin
 
   /** One message per chunk for the page, whatever number of pieces the pass made of it. */
   const emit = (parts: readonly Uint8Array[]): void => {
-    const only = parts.length === 1 ? parts[0] : undefined;
-    if (only !== undefined) {
-      sink(only);
-      return;
-    }
-    if (parts.length === 0) return;
-    const out = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
-    let offset = 0;
-    for (const part of parts) {
-      out.set(part, offset);
-      offset += part.byteLength;
-    }
-    sink(out);
+    if (parts.length > 0) sink(parts.length === 1 ? parts[0]! : concat(parts));
   };
 
   return {
     write(bytes) {
-      const joined = new Uint8Array(pending.byteLength + bytes.byteLength);
-      joined.set(pending);
-      joined.set(bytes, pending.byteLength);
+      const joined = concat([pending, bytes]);
       const decided = decide(joined, Math.max(0, joined.byteLength - hold));
       pending = joined.slice(decided.at);
       emit(decided.parts);

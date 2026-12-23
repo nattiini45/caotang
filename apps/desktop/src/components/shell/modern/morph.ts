@@ -19,21 +19,17 @@
  * - The opener is the control the writer last pressed (within a moment), or failing that the last control that had focus outside the
  *   dialog: the chip, button or tree row that asked for it. A menu item that opened a dialog has gone by then, and its menu has handed
  *   focus back to the button it opened from, which is what the dialog grows out of.
- * - It is a FLIP through the Web Animations API, from the opener's rectangle to the dialog's: `--dur-3` with `--ease-spring` to open,
- *   `--dur-2` with `--ease-standard` to close, the content fading in after the first third. Focus is not touched: the dialog has it
- *   from the moment it opens and is interactive at once.
- * - Reduced motion (the system's, or Settings › Appearance) makes every duration 0 in tokens/modern.css: the dialog then appears with
- *   a 120 ms fade, and nothing moves.
+ * - It is the same FLIP and the same reduced-motion fade as {@link morph}, closing with `--ease-standard`. Focus is not touched: the
+ *   dialog has it from the moment it opens and is interactive at once.
  * - Only while `data-shell="modern"` is on `<html>`; in Classic it does nothing. No inline style attribute is written (§11): positions
  *   go through the CSSOM and the animation API.
  *
  * Installed once, when the `modern-shell` chunk loads (modern-shell.tsx), so it works on the projects screen as in a project.
  */
 
-/** Milliseconds from a CSS time (`520ms`, `0.24s`, `0s`); 0 for anything unreadable. */
+/** Milliseconds from a CSS time (`520ms`, `0.24s`, `0s`); 0 for anything unreadable. Every motion token of Modern is read with it. */
 export function parseDuration(value: string): number {
-  const text = value.trim();
-  const match = /^(-?[\d.]+)(ms|s)$/.exec(text);
+  const match = /^\s*(-?[\d.]+)\s*(ms|s)\s*$/.exec(value);
   if (match === null) return 0;
   const amount = Number.parseFloat(match[1] ?? '0');
   if (!Number.isFinite(amount) || amount <= 0) return 0;
@@ -48,7 +44,7 @@ export interface Motion {
   readonly standard: string;
 }
 
-/** The motion tokens in force now, from the root (tokens/modern.css). */
+/** The motion tokens in force now, from the root (tokens/modern.css) or an element under it. */
 export function currentMotion(root: Element = document.documentElement): Motion {
   const style = getComputedStyle(root);
   const read = (name: string): string => style.getPropertyValue(name).trim();
@@ -160,29 +156,13 @@ function controlOf(target: EventTarget | null): HTMLElement | null {
   return target instanceof Element ? target.closest<HTMLElement>(CONTROL) : null;
 }
 
-/** Milliseconds from a CSS time (`520ms`, `0.24s`, `0s`); `null` when the token is missing. */
-export function cssTime(value: string): number | null {
-  const text = value.trim();
-  const match = /^(-?[\d.]+)(ms|s)$/.exec(text);
-  if (match === null) return null;
-  const amount = Number.parseFloat(match[1] ?? '');
-  if (!Number.isFinite(amount)) return null;
-  return match[2] === 's' ? amount * 1000 : amount;
-}
-
-interface DialogMotion {
-  readonly open: number;
-  readonly close: number;
-  readonly spring: string;
-  readonly standard: string;
-}
-
-function dialogMotion(): DialogMotion {
+/** The dialog morph's tokens; unlike {@link currentMotion}, an empty token falls back to the shipped value, not to 0. */
+function dialogMotion(): Omit<Motion, 'fade'> {
   const style = getComputedStyle(document.documentElement);
   const read = (name: string, fallback: string): string => style.getPropertyValue(name).trim() || fallback;
   return {
-    open: cssTime(read('--dur-3', '520ms')) ?? 520,
-    close: cssTime(read('--dur-2', '240ms')) ?? 240,
+    open: parseDuration(read('--dur-3', '520ms')),
+    close: parseDuration(read('--dur-2', '240ms')),
     spring: read('--ease-spring', 'ease-out'),
     standard: read('--ease-standard', 'ease'),
   };

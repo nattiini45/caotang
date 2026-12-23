@@ -87,81 +87,110 @@ export function manuscriptImportHandlers(
   };
 }
 
+/** A hidden file input: what it accepts, whether it picks a folder whole, and what happens to the files chosen. */
+interface ImportInput {
+  readonly key: string;
+  readonly label: string;
+  readonly accept?: string;
+  /** A folder is picked whole; the browser lists its files with their paths (webkitRelativePath). */
+  readonly directory?: boolean;
+  /** Several files at once, not a folder (NovelCrafter's export zip and its loose files). */
+  readonly multiple?: boolean;
+  readonly testId?: string;
+  readonly pick: (files: readonly File[]) => void;
+}
+
+/** One button of the bar: opens its hidden input, or asks the browser for a folder where it can, else opens the input. */
+interface ImportButton {
+  readonly key: string;
+  readonly label: ReactNode;
+  /** The folder picker to run where the browser has one; without it the button opens its hidden input. */
+  readonly folderPick?: () => Promise<void>;
+}
 
 export function ManuscriptImportActions(): ReactNode {
   const report = useReport();
   const scriptBridge = useContext(ScriptImportBridgeContext);
-  const textFile = useRef<HTMLInputElement>(null);
-  const rtfFile = useRef<HTMLInputElement>(null);
-  const rtfdFolder = useRef<HTMLInputElement>(null);
-  const captionsFile = useRef<HTMLInputElement>(null);
-  const htmlFile = useRef<HTMLInputElement>(null);
-  const epubFile = useRef<HTMLInputElement>(null);
-  const ao3File = useRef<HTMLInputElement>(null);
-  const kankaFile = useRef<HTMLInputElement>(null);
-  const docxFile = useRef<HTMLInputElement>(null);
-  const odtFile = useRef<HTMLInputElement>(null);
-  const tableFile = useRef<HTMLInputElement>(null);
-  const yw7File = useRef<HTMLInputElement>(null);
-  const plottrFile = useRef<HTMLInputElement>(null);
-  const scappleFile = useRef<HTMLInputElement>(null);
-  const novelWriterZip = useRef<HTMLInputElement>(null);
-  const novelWriterFolder = useRef<HTMLInputElement>(null);
-  const novelcrafterZip = useRef<HTMLInputElement>(null);
-  const novelcrafterFolder = useRef<HTMLInputElement>(null);
-  const markdownFile = useRef<HTMLInputElement>(null);
-  const markdownFolder = useRef<HTMLInputElement>(null);
-  const textbundleFile = useRef<HTMLInputElement>(null);
-  const textbundleFolder = useRef<HTMLInputElement>(null);
-  const obsidianFolder = useRef<HTMLInputElement>(null);
-  const obsidianZip = useRef<HTMLInputElement>(null);
-  const scrivenerZip = useRef<HTMLInputElement>(null);
-  const scrivenerFolder = useRef<HTMLInputElement>(null);
-
+  const inputs = useRef<Record<string, HTMLInputElement | null>>({});
   const handlers = manuscriptImportHandlers({ report, scriptBridge });
-  const { openText, openRtf, openCaptions, openRtfd, openHtml, openEpub, openKanka, openDocx, openOdt, openTable, openYw7, openPlottr, openScapple, openNovelWriterZip, openNovelWriterFolder, openNovelCrafterZip, openNovelCrafterFolder, openMarkdown, openMarkdownFolder, openObsidianZip, openObsidianFolder, openTextPack, openTextBundleFolder, openScrivenerZip, openScrivenerFolder, openAo3 } = handlers;
-  const pickNovelWriterFolder = async (): Promise<void> => {
+  const single = (open: (file: File) => Promise<void>) => (files: readonly File[]): void => {
+    const file = files[0];
+    if (file !== undefined) void open(file);
+  };
+  const many = (open: (files: readonly File[]) => Promise<void>) => (files: readonly File[]): void => {
+    if (files.length > 0) void open(files);
+  };
+
+  const buttons: readonly ImportButton[] = [
+    { key: 'text', label: <Trans>Import plain text…</Trans> },
+    { key: 'rtf', label: <Trans>Import RTF…</Trans> },
+    { key: 'rtfd', label: <Trans>Import RTFD…</Trans> },
+    { key: 'captions', label: <Trans>Import captions…</Trans> },
+    { key: 'html', label: <Trans>Import HTML…</Trans> },
+    { key: 'epub', label: <Trans>Import EPUB…</Trans> },
+    { key: 'ao3', label: <Trans>Import AO3…</Trans> },
+    { key: 'docx', label: <Trans>Import Word…</Trans> },
+    { key: 'odt', label: <Trans>Import OpenDocument…</Trans> },
+    { key: 'table', label: <Trans>Import spreadsheet…</Trans> },
+    { key: 'plottr', label: <Trans>Import Plottr…</Trans> },
+    { key: 'scapple', label: <Trans>Import Scapple…</Trans> },
+    { key: 'kanka', label: <Trans>Import Kanka…</Trans> },
+    { key: 'yw7', label: <Trans>Import yWriter…</Trans> },
+    { key: 'novelwriterZip', label: <Trans>Import novelWriter zip…</Trans> },
+    { key: 'novelwriterFolder', label: <Trans>Import novelWriter folder…</Trans>, folderPick: handlers.pickNovelWriterFolder },
+    { key: 'novelcrafterZip', label: <Trans>Import NovelCrafter zip…</Trans> },
+    { key: 'novelcrafterFolder', label: <Trans>Import NovelCrafter folder…</Trans>, folderPick: handlers.pickNovelCrafterFolder },
+    { key: 'markdownFile', label: <Trans>Import Markdown…</Trans> },
+    { key: 'markdownFolder', label: <Trans>Import Markdown folder…</Trans>, folderPick: handlers.pickMarkdownFolder },
+    { key: 'textpack', label: <Trans>Import TextPack…</Trans> },
+    { key: 'textbundleFolder', label: <Trans>Import TextBundle…</Trans>, folderPick: handlers.pickTextBundleFolder },
+    { key: 'obsidianZip', label: <Trans>Import Obsidian zip…</Trans> },
+    { key: 'obsidianFolder', label: <Trans>Import Obsidian vault…</Trans>, folderPick: handlers.pickObsidianFolder },
+  ];
+
+  // The inputs keep the order they always had in the DOM; the folder pickers read a package whole, the rest either one file or a zip's files.
+  const files: readonly ImportInput[] = [
+    { key: 'text', label: t`Plain text file`, accept: '.txt,.text,text/plain', pick: single(handlers.openText) },
+    { key: 'rtf', label: t`RTF file`, accept: '.rtf,application/rtf,text/rtf', pick: single(handlers.openRtf) },
+    { key: 'captions', label: t`Captions file`, accept: '.srt,.vtt,text/vtt,application/x-subrip', pick: single(handlers.openCaptions) },
+    { key: 'yw7', label: t`yWriter file`, accept: '.yw7,text/xml', pick: single(handlers.openYw7) },
+    {
+      key: 'table',
+      label: t`Spreadsheet file`,
+      accept: '.csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-values,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      pick: single(handlers.openTable),
+    },
+    { key: 'rtfd', label: t`RTFD package folder`, directory: true, pick: many(handlers.openRtfd) },
+    { key: 'novelwriterZip', label: t`novelWriter zip`, accept: '.zip,application/zip', testId: 'novelwriter-zip-input', pick: single(handlers.openNovelWriterZip) },
+    { key: 'novelwriterFolder', label: t`novelWriter project folder`, directory: true, pick: many(handlers.openNovelWriterFolder) },
+    { key: 'novelcrafterZip', label: t`NovelCrafter export zip`, accept: '.zip,.md,.markdown,.mdown,.mkd,.txt', multiple: true, pick: many(handlers.openNovelCrafterZip) },
+    { key: 'novelcrafterFolder', label: t`NovelCrafter export folder`, directory: true, pick: many(handlers.openNovelCrafterFolder) },
+    { key: 'markdownFile', label: t`Markdown file or zip`, accept: '.md,.markdown,.mdown,.mkd,.zip,text/markdown,application/zip', pick: single(handlers.openMarkdown) },
+    { key: 'markdownFolder', label: t`Markdown folder`, directory: true, pick: many(handlers.openMarkdownFolder) },
+    { key: 'scrivenerZip', label: t`Scrivener project zip`, accept: '.zip,application/zip', pick: single(handlers.openScrivenerZip) },
+    { key: 'scrivenerFolder', label: t`Scrivener project folder`, directory: true, pick: many(handlers.openScrivenerFolder) },
+    { key: 'obsidianZip', label: t`Obsidian vault zip`, accept: '.zip,application/zip', pick: single(handlers.openObsidianZip) },
+    { key: 'obsidianFolder', label: t`Obsidian vault folder`, directory: true, pick: many(handlers.openObsidianFolder) },
+    { key: 'textpack', label: t`TextPack file`, accept: '.textpack,.zip,application/zip', pick: single(handlers.openTextPack) },
+    { key: 'textbundleFolder', label: t`TextBundle folder`, directory: true, pick: many(handlers.openTextBundleFolder) },
+    { key: 'html', label: t`HTML file`, accept: '.html,.htm,.xhtml,.zip', pick: single(handlers.openHtml) },
+    { key: 'epub', label: t`EPUB file`, accept: '.epub,application/epub+zip', pick: single(handlers.openEpub) },
+    { key: 'ao3', label: t`AO3 download`, accept: '.html,.htm,.epub', pick: single(handlers.openAo3) },
+    { key: 'plottr', label: t`Plottr file`, accept: '.pltr,application/json', pick: single(handlers.openPlottr) },
+    { key: 'scapple', label: t`Scapple board`, accept: '.scap,text/xml', pick: single(handlers.openScapple) },
+    { key: 'kanka', label: t`Kanka export`, accept: '.zip', pick: single(handlers.openKanka) },
+    { key: 'docx', label: t`Word file`, accept: '.docx,.zip', pick: single(handlers.openDocx) },
+    { key: 'odt', label: t`OpenDocument file`, accept: '.odt,.fodt', pick: single(handlers.openOdt) },
+  ];
+
+  const pickFolder = (key: string, pick: () => Promise<void>): void => {
     if (!folderAccessSupported()) {
-      novelWriterFolder.current?.click();
+      inputs.current[key]?.click();
       return;
     }
-    await handlers.pickNovelWriterFolder();
+    void pick();
   };
-  const pickNovelCrafterFolder = async (): Promise<void> => {
-    if (!folderAccessSupported()) {
-      novelcrafterFolder.current?.click();
-      return;
-    }
-    await handlers.pickNovelCrafterFolder();
-  };
-  const pickMarkdownFolder = async (): Promise<void> => {
-    if (!folderAccessSupported()) {
-      markdownFolder.current?.click();
-      return;
-    }
-    await handlers.pickMarkdownFolder();
-  };
-  const pickObsidianFolder = async (): Promise<void> => {
-    if (!folderAccessSupported()) {
-      obsidianFolder.current?.click();
-      return;
-    }
-    await handlers.pickObsidianFolder();
-  };
-  const pickTextBundleFolder = async (): Promise<void> => {
-    if (!folderAccessSupported()) {
-      textbundleFolder.current?.click();
-      return;
-    }
-    await handlers.pickTextBundleFolder();
-  };
-  const pickScrivenerFolder = async (): Promise<void> => {
-    if (!folderAccessSupported()) {
-      scrivenerFolder.current?.click();
-      return;
-    }
-    await handlers.pickScrivenerFolder();
-  };
+
   const dropScrivener = async (event: DragEvent<HTMLElement>): Promise<void> => {
     event.preventDefault();
     const items = [...event.dataTransfer.items];
@@ -175,421 +204,54 @@ export function ManuscriptImportActions(): ReactNode {
 
   return (
     <div className="script-import" role="group" aria-label={t`Import a manuscript`}>
-      <button type="button" className="button is-quiet" onClick={() => textFile.current?.click()}>
-        <Trans>Import plain text…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => rtfFile.current?.click()}>
-        <Trans>Import RTF…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => rtfdFolder.current?.click()}>
-        <Trans>Import RTFD…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => captionsFile.current?.click()}>
-        <Trans>Import captions…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => htmlFile.current?.click()}>
-        <Trans>Import HTML…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => epubFile.current?.click()}>
-        <Trans>Import EPUB…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => ao3File.current?.click()}>
-        <Trans>Import AO3…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => docxFile.current?.click()}>
-        <Trans>Import Word…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => odtFile.current?.click()}>
-        <Trans>Import OpenDocument…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => tableFile.current?.click()}>
-        <Trans>Import spreadsheet…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => plottrFile.current?.click()}>
-        <Trans>Import Plottr…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => scappleFile.current?.click()}>
-        <Trans>Import Scapple…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => kankaFile.current?.click()}>
-        <Trans>Import Kanka…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => yw7File.current?.click()}>
-        <Trans>Import yWriter…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => novelWriterZip.current?.click()}>
-        <Trans>Import novelWriter zip…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => void pickNovelWriterFolder()}>
-        <Trans>Import novelWriter folder…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => novelcrafterZip.current?.click()}>
-        <Trans>Import NovelCrafter zip…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => void pickNovelCrafterFolder()}>
-        <Trans>Import NovelCrafter folder…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => markdownFile.current?.click()}>
-        <Trans>Import Markdown…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => void pickMarkdownFolder()}>
-        <Trans>Import Markdown folder…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => textbundleFile.current?.click()}>
-        <Trans>Import TextPack…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => void pickTextBundleFolder()}>
-        <Trans>Import TextBundle…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => obsidianZip.current?.click()}>
-        <Trans>Import Obsidian zip…</Trans>
-      </button>
-      <button type="button" className="button is-quiet" onClick={() => void pickObsidianFolder()}>
-        <Trans>Import Obsidian vault…</Trans>
-      </button>
+      {buttons.map((button) => (
+        <button
+          key={button.key}
+          type="button"
+          className="button is-quiet"
+          onClick={() => {
+            if (button.folderPick !== undefined) pickFolder(button.key, button.folderPick);
+            else inputs.current[button.key]?.click();
+          }}
+        >
+          {button.label}
+        </button>
+      ))}
       <section className="scrivener-drop" aria-label={t`Import a Scrivener project`} onDragOver={(event) => event.preventDefault()} onDrop={(event) => void dropScrivener(event)}>
         <strong><Trans>Import Scrivener project…</Trans></strong>
         <p><Trans>Drop a .zip or .scriv folder here.</Trans></p>
         <p><Trans>On a Mac: Control-click the project → Compress, then drop the .zip here</Trans></p>
-        <button type="button" className="button is-quiet" onClick={() => scrivenerZip.current?.click()}>
+        <button type="button" className="button is-quiet" onClick={() => inputs.current['scrivenerZip']?.click()}>
           <Trans>Choose Scrivener zip…</Trans>
         </button>
-        <button type="button" className="button is-quiet" onClick={() => void pickScrivenerFolder()}>
+        <button type="button" className="button is-quiet" onClick={() => pickFolder('scrivenerFolder', handlers.pickScrivenerFolder)}>
           <Trans>Choose Scrivener folder…</Trans>
         </button>
       </section>
 
-      <input
-        ref={textFile}
-        type="file"
-        hidden
-        accept=".txt,.text,text/plain"
-        aria-label={t`Plain text file`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openText(file);
-        }}
-      />
-      <input
-        ref={rtfFile}
-        type="file"
-        hidden
-        accept=".rtf,application/rtf,text/rtf"
-        aria-label={t`RTF file`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openRtf(file);
-        }}
-      />
-      <input
-        ref={captionsFile}
-        type="file"
-        hidden
-        accept=".srt,.vtt,text/vtt,application/x-subrip"
-        aria-label={t`Captions file`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openCaptions(file);
-        }}
-      />
-      <input
-        ref={yw7File}
-        type="file"
-        hidden
-        accept=".yw7,text/xml"
-        aria-label={t`yWriter file`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openYw7(file);
-        }}
-      />
-      <input
-        ref={tableFile}
-        type="file"
-        hidden
-        accept=".csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-values,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        aria-label={t`Spreadsheet file`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openTable(file);
-        }}
-      />
-      <input
-        ref={rtfdFolder}
-        type="file"
-        multiple
-        hidden
-        aria-label={t`RTFD package folder`}
-        // A package folder is picked whole; the browser lists its files with their paths (webkitRelativePath).
-        {...{ webkitdirectory: '' }}
-        onChange={(event) => {
-          // Snapshot the files before clearing the input: a FileList is live, so resetting value empties it.
-          const files = event.currentTarget.files;
-          const list = files === null ? [] : [...files];
-          event.currentTarget.value = '';
-          if (list.length > 0) void openRtfd(list);
-        }}
-      />
-      <input
-        ref={novelWriterZip}
-        type="file"
-        hidden
-        data-testid="novelwriter-zip-input"
-        accept=".zip,application/zip"
-        aria-label={t`novelWriter zip`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openNovelWriterZip(file);
-        }}
-      />
-      <input
-        ref={novelWriterFolder}
-        type="file"
-        multiple
-        hidden
-        aria-label={t`novelWriter project folder`}
-        {...{ webkitdirectory: '' }}
-        onChange={(event) => {
-          const files = event.currentTarget.files;
-          const list = files === null ? [] : [...files];
-          event.currentTarget.value = '';
-          if (list.length > 0) void openNovelWriterFolder(list);
-        }}
-      />
-      <input
-        ref={novelcrafterZip}
-        type="file"
-        multiple
-        hidden
-        accept=".zip,.md,.markdown,.mdown,.mkd,.txt"
-        aria-label={t`NovelCrafter export zip`}
-        onChange={(event) => {
-          const files = event.currentTarget.files;
-          const list = files === null ? [] : [...files];
-          event.currentTarget.value = '';
-          if (list.length > 0) void openNovelCrafterZip(list);
-        }}
-      />
-      <input
-        ref={novelcrafterFolder}
-        type="file"
-        multiple
-        hidden
-        aria-label={t`NovelCrafter export folder`}
-        {...{ webkitdirectory: '' }}
-        onChange={(event) => {
-          const files = event.currentTarget.files;
-          const list = files === null ? [] : [...files];
-          event.currentTarget.value = '';
-          if (list.length > 0) void openNovelCrafterFolder(list);
-        }}
-      />
-      <input
-        ref={markdownFile}
-        type="file"
-        hidden
-        accept=".md,.markdown,.mdown,.mkd,.zip,text/markdown,application/zip"
-        aria-label={t`Markdown file or zip`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openMarkdown(file);
-        }}
-      />
-      <input
-        ref={markdownFolder}
-        type="file"
-        multiple
-        hidden
-        aria-label={t`Markdown folder`}
-        {...{ webkitdirectory: '' }}
-        onChange={(event) => {
-          const files = event.currentTarget.files;
-          const list = files === null ? [] : [...files];
-          event.currentTarget.value = '';
-          if (list.length > 0) void openMarkdownFolder(list);
-        }}
-      />
-      <input
-        ref={scrivenerZip}
-        type="file"
-        hidden
-        accept=".zip,application/zip"
-        aria-label={t`Scrivener project zip`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openScrivenerZip(file);
-        }}
-      />
-      <input
-        ref={scrivenerFolder}
-        type="file"
-        multiple
-        hidden
-        aria-label={t`Scrivener project folder`}
-        {...{ webkitdirectory: '' }}
-        onChange={(event) => {
-          const files = event.currentTarget.files;
-          const list = files === null ? [] : [...files];
-          event.currentTarget.value = '';
-          if (list.length > 0) void openScrivenerFolder(list);
-        }}
-      />
-      <input
-        ref={obsidianZip}
-        type="file"
-        hidden
-        accept=".zip,application/zip"
-        aria-label={t`Obsidian vault zip`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openObsidianZip(file);
-        }}
-      />
-      <input
-        ref={obsidianFolder}
-        type="file"
-        multiple
-        hidden
-        aria-label={t`Obsidian vault folder`}
-        {...{ webkitdirectory: '' }}
-        onChange={(event) => {
-          const files = event.currentTarget.files;
-          const list = files === null ? [] : [...files];
-          event.currentTarget.value = '';
-          if (list.length > 0) void openObsidianFolder(list);
-        }}
-      />
-      <input
-        ref={textbundleFile}
-        type="file"
-        hidden
-        accept=".textpack,.zip,application/zip"
-        aria-label={t`TextPack file`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openTextPack(file);
-        }}
-      />
-      <input
-        ref={textbundleFolder}
-        type="file"
-        multiple
-        hidden
-        aria-label={t`TextBundle folder`}
-        {...{ webkitdirectory: '' }}
-        onChange={(event) => {
-          const files = event.currentTarget.files;
-          const list = files === null ? [] : [...files];
-          event.currentTarget.value = '';
-          if (list.length > 0) void openTextBundleFolder(list);
-        }}
-      />
-      <input
-        ref={htmlFile}
-        type="file"
-        hidden
-        accept=".html,.htm,.xhtml,.zip"
-        aria-label={t`HTML file`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openHtml(file);
-        }}
-      />
-      <input
-        ref={epubFile}
-        type="file"
-        hidden
-        accept=".epub,application/epub+zip"
-        aria-label={t`EPUB file`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openEpub(file);
-        }}
-      />
-      <input
-        ref={ao3File}
-        type="file"
-        hidden
-        accept=".html,.htm,.epub"
-        aria-label={t`AO3 download`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openAo3(file);
-        }}
-      />
-      <input
-        ref={plottrFile}
-        type="file"
-        hidden
-        accept=".pltr,application/json"
-        aria-label={t`Plottr file`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openPlottr(file);
-        }}
-      />
-      <input
-        ref={scappleFile}
-        type="file"
-        hidden
-        accept=".scap,text/xml"
-        aria-label={t`Scapple board`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openScapple(file);
-        }}
-      />
-      <input
-        ref={kankaFile}
-        type="file"
-        hidden
-        accept=".zip"
-        aria-label={t`Kanka export`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openKanka(file);
-        }}
-      />
-      <input
-        ref={docxFile}
-        type="file"
-        hidden
-        accept=".docx,.zip"
-        aria-label={t`Word file`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openDocx(file);
-        }}
-      />
-      <input
-        ref={odtFile}
-        type="file"
-        hidden
-        accept=".odt,.fodt"
-        aria-label={t`OpenDocument file`}
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = '';
-          if (file !== undefined) void openOdt(file);
-        }}
-      />
+      {files.map((file) => (
+        <input
+          key={file.key}
+          ref={(element) => {
+            inputs.current[file.key] = element;
+          }}
+          type="file"
+          hidden
+          accept={file.accept}
+          multiple={file.directory === true || file.multiple === true ? true : undefined}
+          aria-label={file.label}
+          data-testid={file.testId}
+          // A package folder is picked whole; the browser lists its files with their paths (webkitRelativePath).
+          {...(file.directory === true ? { webkitdirectory: '' } : {})}
+          onChange={(event) => {
+            // Snapshot the files before clearing the input: a FileList is live, so resetting value empties it.
+            const input = event.currentTarget;
+            const picked = input.files === null ? [] : [...input.files];
+            input.value = '';
+            file.pick(picked);
+          }}
+        />
+      ))}
     </div>
   );
 }

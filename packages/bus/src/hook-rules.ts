@@ -9,8 +9,9 @@
  * exists) and the project (that a status is in the vocabulary) are the harness's, at the time the hook runs.
  */
 
-import { invalidError, isRecord } from './params.js';
-import { err, ok, type CommandError, type Result } from './result.js';
+import { codePoints, invalid } from './params.js';
+import { ok, type CommandError, type Result } from './result.js';
+import { isCrockfordId, isPlainObject, unknownKeyOf } from './rule-shape.js';
 
 /** Hooks in one project. */
 export const HOOKS_MAX = 20;
@@ -69,15 +70,11 @@ export interface ProjectHook {
 /** A hook as `hook.save` takes it: the store mints the id when there is none. */
 export type HookDraft = Omit<ProjectHook, 'id'> & { readonly id?: string };
 
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const HOOK_KEYS = ['id', 'name', 'event', 'matcher', 'handler', 'onBlock', 'failClosed', 'enabled'] as const;
-const FORBIDDEN_KEYS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
 
 /** Whether `value` is a hook id: `h_` and ten Crockford characters. Scanned, not matched by a pattern. */
 export function isHookId(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length !== 12 || !value.startsWith('h_')) return false;
-  for (let i = 2; i < value.length; i += 1) if (!CROCKFORD.includes(value.charAt(i))) return false;
-  return true;
+  return isCrockfordId(value, 'h_');
 }
 
 /** A check id (`pov.coverage`): lower-case words joined by dots and hyphens. Whether the coherence module has it is the harness's check. */
@@ -91,29 +88,9 @@ export function isHookCheckId(value: unknown): value is string {
   return true;
 }
 
-const codePoints = (text: string): number => [...text].length;
-
-function invalid(message: string, hint: string, target: string): Result<never, CommandError> {
-  return err(invalidError(message, hint, target));
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (!isRecord(value)) return false;
-  const proto = Object.getPrototypeOf(value) as unknown;
-  return proto === Object.prototype || proto === null;
-}
-
-/** A closed key set: the first key outside `allowed` is the refusal. */
-function unknownKey(value: Record<string, unknown>, allowed: readonly string[], at: string): Result<never, CommandError> | undefined {
-  for (const key of Object.keys(value)) {
-    if (FORBIDDEN_KEYS.includes(key)) return invalid(`${at} has a "${key}" key, which a hook never holds`, `remove the "${key}" key`, `${at}.${key}`);
-    if (!allowed.includes(key)) {
-      const hint = key === 'regex' ? 'a pattern is a literal word or phrase; regular expressions are not supported' : `${at} carries only: ${allowed.join(', ')}`;
-      return invalid(`${at}.${key} is not a hook field`, hint, `${at}.${key}`);
-    }
-  }
-  return undefined;
-}
+/** A closed key set: the first key outside `allowed` is the refusal, with the hook's own hint for `regex`. */
+const unknownKey = (value: Record<string, unknown>, allowed: readonly string[], at: string): Result<never, CommandError> | undefined =>
+  unknownKeyOf(value, allowed, at, 'hook', (key) => (key === 'regex' ? 'a pattern is a literal word or phrase; regular expressions are not supported' : undefined));
 
 function textField(value: unknown, at: string, max: number, what: string): Result<string, CommandError> {
   if (typeof value !== 'string' || value.trim() === '') return invalid(`${at} must be non-blank text`, `give the hook ${what}`, at);

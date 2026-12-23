@@ -24,7 +24,10 @@
 
 import { MOCK_BASE_URL } from '../base-url.js';
 import { createManualClock } from '../clock.js';
-import { providerMessages, providerRefs, ProviderError } from '../errors.js';
+import type { MessageRef } from '@caotang/i18n';
+
+import { providerRefs, ProviderError, type ProviderErrorKind } from '../errors.js';
+import { englishOf } from '../field-error.js';
 import { collectOnce } from '../once.js';
 import { UsageLedger } from '../ledger.js';
 import type {
@@ -45,44 +48,33 @@ function isAsyncIterable(value: unknown): value is AsyncIterable<ChatChunk> {
 }
 
 /**
- * The message a scripted failure carries: the gateway's own text for its kind, so the
- * harness sees what a real failure would show. The host is the mock's base URL.
+ * The ref a scripted failure of each kind carries: the gateway's own text for its kind, so the harness sees what a real failure
+ * would show. The host is the mock's base URL.
  */
-function scriptedMessage(req: ChatRequest, error: MockError): { readonly message: string; readonly messageRef?: ReturnType<typeof providerRefs.auth> } {
-  if (error.message !== undefined) return { message: error.message };
-  const host = MOCK_BASE_URL;
-  switch (error.kind) {
-    case 'network':
-      return { message: providerMessages.network(host, error.detail), messageRef: providerRefs.network(host, error.detail) };
-    case 'auth':
-      return { message: providerMessages.auth(host), messageRef: providerRefs.auth(host) };
-    case 'endpoint':
-      return { message: providerMessages.endpoint('/chat/completions', host), messageRef: providerRefs.endpoint('/chat/completions', host) };
-    case 'rate_limit':
-      return { message: providerMessages.rateLimit(host), messageRef: providerRefs.rateLimit(host) };
-    case 'provider':
-      return { message: providerMessages.provider(host, error.status ?? 500, error.detail ?? ''), messageRef: providerRefs.provider(host, error.status ?? 500, error.detail ?? '') };
-    case 'protocol':
-      return { message: providerMessages.protocol(host, error.detail ?? ''), messageRef: providerRefs.protocol(host, error.detail ?? '') };
-    case 'context_length': {
-      const model = MOCK_MODELS.find((m) => m.id === req.model) ?? MOCK_MODELS[0];
-      const prompt = usageFor(req.messages, '').promptTokens;
-      const window = model?.contextWindow ?? 'unknown';
-      return { message: providerMessages.contextLength(prompt, window), messageRef: providerRefs.contextLength(prompt, window) };
-    }
-  }
-}
+const SCRIPTED_REFS: { readonly [K in ProviderErrorKind]: (req: ChatRequest, error: MockError) => MessageRef } = {
+  network: (_req, error) => providerRefs.network(MOCK_BASE_URL, error.detail),
+  auth: () => providerRefs.auth(MOCK_BASE_URL),
+  endpoint: () => providerRefs.endpoint('/chat/completions', MOCK_BASE_URL),
+  rate_limit: () => providerRefs.rateLimit(MOCK_BASE_URL),
+  provider: (_req, error) => providerRefs.provider(MOCK_BASE_URL, error.status ?? 500, error.detail ?? ''),
+  protocol: (_req, error) => providerRefs.protocol(MOCK_BASE_URL, error.detail ?? ''),
+  context_length: (req) => {
+    const model = MOCK_MODELS.find((m) => m.id === req.model) ?? MOCK_MODELS[0];
+    return providerRefs.contextLength(usageFor(req.messages, '').promptTokens, model?.contextWindow ?? 'unknown');
+  },
+};
 
 /** A plain response as a stream: its text as one delta, then its terminal reason. A scripted error raises first. */
 async function* responseChunks(req: ChatRequest, response: MockResponse): AsyncGenerator<ChatChunk> {
   if (response.error !== undefined) {
     const { error } = response;
-    const text = scriptedMessage(req, error);
-    throw new ProviderError(error.kind, text.message, {
+    // A script that words its failure itself (a demo refusal) carries those words and no ref.
+    const messageRef = error.message === undefined ? SCRIPTED_REFS[error.kind](req, error) : undefined;
+    throw new ProviderError(error.kind, messageRef === undefined ? (error.message ?? '') : englishOf(messageRef), {
       status: error.status,
       detail: error.detail,
       retryAfterMs: error.retryAfterMs,
-      ...(text.messageRef === undefined ? {} : { messageRef: text.messageRef }),
+      ...(messageRef === undefined ? {} : { messageRef }),
     });
   }
   if (response.content.length > 0) yield { delta: response.content };
@@ -102,6 +94,9 @@ async function* responseChunks(req: ChatRequest, response: MockResponse): AsyncG
   if (response.reasoning !== undefined) yield { reasoningDelta: response.reasoning };
   yield { finishReason: response.finishReason ?? 'stop' };
 }
+
+/** What answers when no script matched: §8's fallback is `echo`, and a caller that removed it still gets an answer rather than a hang. */
+const NO_MATCH: MockScript = { match: () => true, respond: () => ({ content: '' }) };
 
 export interface MockProviderOptions {
   /** Replaces the default library. Order is match order; first match wins. */
@@ -136,20 +131,10 @@ export class MockProvider implements ProviderGateway {
     this.capsVision = options.capsVision ?? false;
   }
 
-  private pick(req: ChatRequest): MockScript {
-    const found = this.scripts.find((s) => s.match(req));
-    if (!found) {
-      // No script matched. §8 says first-match-wins with `echo` as the shipped
-      // fallback; if a caller removed `echo` we still answer rather than hang.
-      return { match: () => true, respond: () => ({ content: '' }) };
-    }
-    return found;
-  }
-
   async *complete(req: ChatRequest, signal?: AbortSignal): AsyncIterable<ChatChunk> {
     this.calls.push(req);
     this.sequence += 1;
-    const result = this.pick(req).respond(req, this.sequence);
+    const result = (this.scripts.find((s) => s.match(req)) ?? NO_MATCH).respond(req, this.sequence);
     const source = isAsyncIterable(result) ? result : responseChunks(req, result as MockResponse);
     yield* settle(req, source, signal);
   }

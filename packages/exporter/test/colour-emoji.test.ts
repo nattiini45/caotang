@@ -11,10 +11,9 @@ import { PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 
 import type { FontLoader } from '@caotang/pdf-fonts';
 import { loadCjkFontInNode, loadColourEmojiInNode, loadEmojiFontInNode } from '@caotang/pdf-fonts/node-loader';
 import type { ProjectState } from '@caotang/store';
-import { addShotNode } from '@caotang/storyboard';
 import { renderMedia } from '../src/index.js';
 import { COMPILED_AT } from './fixture.js';
-import { MEDIA_IDS, OPENED, makeMediaProject } from './media-fixture.js';
+import { MEDIA_IDS, makeMediaProject, withAction } from './media-fixture.js';
 
 type Format = 'contact-sheet-pdf' | 'pdf';
 
@@ -26,12 +25,6 @@ interface Rig {
 
 function rig(state: ProjectState, loaders: { colour?: FontLoader } = {}): Rig {
   return { state, ...(loaders.colour === undefined ? {} : { colour: loaders.colour }) };
-}
-
-function withAction(action: string): ProjectState {
-  const state = makeMediaProject();
-  addShotNode(state, { parentId: MEDIA_IDS.shots, title: 'World', id: 'n_WORLD00001', now: OPENED, stored: { action } });
-  return state;
 }
 
 async function compile(host: Rig, format: Format, options?: { colourEmoji?: boolean }) {

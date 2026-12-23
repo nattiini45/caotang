@@ -4,6 +4,7 @@
  * often wrap one. Anything else that is not a JSON object is malformed.
  */
 
+import { AUDIO_CUES, PROMPT_PARTS } from './compose.js';
 import { MalformedReplyError } from './errors.js';
 
 type Obj = Record<string, unknown>;
@@ -23,7 +24,7 @@ function unfence(text: string): string | null {
 }
 
 /** The fields the draft reply may carry. Audio and negatives are read only when the template takes them. */
-export const DRAFT_FIELDS = ['camera', 'subject', 'action', 'context', 'style', 'dialogue', 'sfx', 'ambient', 'music', 'negativePrompt'] as const;
+const DRAFT_FIELDS = [...PROMPT_PARTS, ...AUDIO_CUES, 'negativePrompt'] as const;
 export type DraftField = (typeof DRAFT_FIELDS)[number];
 
 function isRecord(value: unknown): value is Obj {

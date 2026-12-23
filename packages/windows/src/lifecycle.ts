@@ -1,4 +1,4 @@
-import { defineMachine, type Machine } from '@caotang/machine';
+import { defineMachine, type Machine, type MachineTable } from '@caotang/machine';
 import type { WindowState } from './model.js';
 
 /**
@@ -20,54 +20,25 @@ export type WindowLifecycleEvent =
   | { type: 'move' }
   | { type: 'close' };
 
-export const windowLifecycle: Machine<WindowLifecycle, WindowLifecycleEvent> = defineMachine<WindowLifecycle, WindowLifecycleEvent>(
-  {
-    id: 'windows.window',
-    initial: 'opening',
-    final: ['closed'],
-    on: {
-      opening: { loaded: ['normal', 'maximised', 'snapped'], close: ['closed'] },
-      normal: { minimise: ['minimised'], maximise: ['maximised'], snap: ['snapped'], move: ['normal'], close: ['closed'] },
-      maximised: { minimise: ['minimised'], restore: ['normal'], snap: ['snapped'], move: ['normal'], close: ['closed'] },
-      snapped: { minimise: ['minimised'], restore: ['normal'], maximise: ['maximised'], snap: ['snapped'], move: ['normal'], close: ['closed'] },
-      minimised: { restore: ['normal', 'maximised', 'snapped'], close: ['closed'] },
-      closed: {},
-    },
+const table: MachineTable<WindowLifecycle, WindowLifecycleEvent> = {
+  id: 'windows.window',
+  initial: 'opening',
+  final: ['closed'],
+  on: {
+    opening: { loaded: ['normal', 'maximised', 'snapped'], close: ['closed'] },
+    normal: { minimise: ['minimised'], maximise: ['maximised'], snap: ['snapped'], move: ['normal'], close: ['closed'] },
+    maximised: { minimise: ['minimised'], restore: ['normal'], snap: ['snapped'], move: ['normal'], close: ['closed'] },
+    snapped: { minimise: ['minimised'], restore: ['normal'], maximise: ['maximised'], snap: ['snapped'], move: ['normal'], close: ['closed'] },
+    minimised: { restore: ['normal', 'maximised', 'snapped'], close: ['closed'] },
+    closed: {},
   },
-  (state, event) => {
-    switch (state.kind) {
-      case 'opening':
-        if (event.type === 'loaded') return { kind: state.target };
-        if (event.type === 'close') return { kind: 'closed' };
-        return state;
-      case 'normal':
-        if (event.type === 'minimise') return { kind: 'minimised' };
-        if (event.type === 'maximise') return { kind: 'maximised' };
-        if (event.type === 'snap') return { kind: 'snapped' };
-        if (event.type === 'move') return { kind: 'normal' };
-        if (event.type === 'close') return { kind: 'closed' };
-        return state;
-      case 'maximised':
-        if (event.type === 'minimise') return { kind: 'minimised' };
-        if (event.type === 'restore') return { kind: 'normal' };
-        if (event.type === 'snap') return { kind: 'snapped' };
-        if (event.type === 'move') return { kind: 'normal' };
-        if (event.type === 'close') return { kind: 'closed' };
-        return state;
-      case 'snapped':
-        if (event.type === 'minimise') return { kind: 'minimised' };
-        if (event.type === 'restore') return { kind: 'normal' };
-        if (event.type === 'maximise') return { kind: 'maximised' };
-        if (event.type === 'snap') return { kind: 'snapped' };
-        if (event.type === 'move') return { kind: 'normal' };
-        if (event.type === 'close') return { kind: 'closed' };
-        return state;
-      case 'minimised':
-        if (event.type === 'restore') return { kind: event.to };
-        if (event.type === 'close') return { kind: 'closed' };
-        return state;
-      case 'closed':
-        return state;
-    }
-  },
-);
+};
+
+/** Every listed move has one target, except the two that carry their choice: `loaded` and a restore from minimised. */
+export const windowLifecycle: Machine<WindowLifecycle, WindowLifecycleEvent> = defineMachine(table, (state, event) => {
+  const targets = table.on[state.kind][event.type];
+  if (targets === undefined) return state;
+  if (state.kind === 'opening' && event.type === 'loaded') return { kind: state.target };
+  if (state.kind === 'minimised' && event.type === 'restore') return { kind: event.to };
+  return { kind: targets[0] as Exclude<WindowLifecycle['kind'], 'opening'> };
+});

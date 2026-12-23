@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { createProject, waitForSaved } from './support.js';
+import { createProject, newScene } from './support.js';
 
 /**
  * command-bus.md §8: the activity log holds one row per executed command. The panel shows those rows with a
@@ -16,11 +16,7 @@ test('the activity panel lists the commands of a scripted session, newest first,
   await page.getByRole('button', { name: 'New folder' }).click();
   await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Act One');
   await page.keyboard.press('Enter');
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Scene');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('Words to keep.');
-  await waitForSaved(page);
+  await newScene(page, 'Scene', { text: 'Words to keep.' });
 
   await page.getByRole('tab', { name: 'Activity' }).click();
   const rows = page.getByRole('list', { name: 'Activity' }).getByRole('listitem');
@@ -41,12 +37,8 @@ test('Undo on a row takes back its group, and the row keeps the record that it w
   await page.getByRole('button', { name: 'New folder' }).click();
   await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Part');
   await page.keyboard.press('Enter');
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Draft');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'Draft', { text: 'A passage to take back.' });
   const surface = page.getByRole('textbox', { name: 'Document text' });
-  await surface.fill('A passage to take back.');
-  await waitForSaved(page);
 
   await page.getByRole('tab', { name: 'Activity' }).click();
   const newest = page.getByRole('list', { name: 'Activity' }).getByRole('listitem').first();

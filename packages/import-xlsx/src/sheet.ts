@@ -4,10 +4,11 @@
  * so the rows read exactly as the CSV twin Excel would write.
  */
 
-import { attr, readXml, textOf, type XmlElement } from '@caotang/import-read/xml';
+import { attr, readXml, textOf } from '@caotang/import-read/xml';
 import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS, type TableCellRow } from '@caotang/import-table';
 
-import { isDateStyle, isTimeOnlyStyle, xlsxString, type XlsxWorkbook } from './workbook.js';
+import { isDateStyle, isTimeOnlyStyle, type XlsxWorkbook } from './workbook.js';
+import { kid, kids, richText, xlsxString } from './xml.js';
 
 /**
  * The safety caps one worksheet may hold. Excel's own last column is XFD (16,384): a cell reference places its cell,
@@ -36,11 +37,6 @@ export interface SheetReading {
   readonly truncatedCells: number;
 }
 
-function kids(element: XmlElement, local: string): XmlElement[] {
-  return element.children.filter((child): child is XmlElement => child.type === 'element' && child.local === local);
-}
-const kid = (element: XmlElement, local: string): XmlElement | undefined => kids(element, local)[0];
-
 /** `BC12` → column 54 (0-based). Letters only; a malformed reference gives -1. */
 export function columnIndex(reference: string): number {
   const letters = /^([A-Za-z]+)/.exec(reference)?.[1];
@@ -67,17 +63,6 @@ export function serialDate(serial: number, date1904: boolean): { date: string; t
   const shift = date1904 || whole < 60 ? whole : whole - 1;
   const at = new Date(base + shift * 86_400_000);
   return { date: at.toISOString().slice(0, 10), time: fraction > 0 };
-}
-
-/** An inline string: its own `t`, or every run's `t`, without phonetic reading aids. */
-function inlineText(container: XmlElement): string {
-  const own = kid(container, 't');
-  if (own !== undefined) return xlsxString(textOf(own));
-  return kids(container, 'r')
-    .map((run) => kid(run, 't'))
-    .filter((text): text is XmlElement => text !== undefined)
-    .map((text) => xlsxString(textOf(text)))
-    .join('');
 }
 
 /** A number as Excel would write it to CSV: no exponent for ordinary values, no trailing `.0`. */
@@ -119,7 +104,7 @@ export function sheetGrid(bytes: Uint8Array, workbook: XlsxWorkbook, path: strin
       if (type === 's') text = raw === '' ? '' : workbook.shared[Number(raw)] ?? '';
       else if (type === 'inlineStr') {
         const inline = kid(cell, 'is');
-        text = inline === undefined ? '' : inlineText(inline);
+        text = inline === undefined ? '' : richText(inline);
       } else if (type === 'b') text = raw === '' ? '' : raw === '1' ? 'TRUE' : 'FALSE';
       else if (type === 'e') {
         if (raw !== '') errors += 1;

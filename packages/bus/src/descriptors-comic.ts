@@ -27,14 +27,14 @@ import {
 } from '@caotang/comic';
 import { isAssetId } from '@caotang/pictures';
 
-import type { CommandDescriptor, ValidationNode, ValidationSnapshot } from './command.js';
+import type { ValidationNode, ValidationSnapshot } from './command.js';
 import {
+  defineCommand,
   changesNothing,
   invalid,
   isRecord,
   limitExceeded,
   notFound,
-  requireDeclaredParams,
   requireInteger,
   requireNode,
   requireNonBlankString,
@@ -182,21 +182,20 @@ export function comicParentRefusal(parent: ValidationNode): string | undefined {
  * comic.createBook
  * ------------------------------------------------------------------ */
 
-export const comicCreateBook: CommandDescriptor<ComicCreateBookParams> = {
+export const comicCreateBook = defineCommand<ComicCreateBookParams>('comic.createBook', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('comic.createBook', params);
-    if (!p.ok) return p;
-    const parent = requireNode(snapshot, p.value, 'parentId');
+  params: ['parentId', 'title', 'settings', 'pages'],
+  validate: (p, snapshot) => {
+    const parent = requireNode(snapshot, p, 'parentId');
     if (!parent.ok) return parent;
     const refusal = comicParentRefusal(parent.value);
     if (refusal !== undefined) return invalid(refusal, 'create the book under "manuscript" or "research", or under a chapter', 'parentId');
-    const title = requireNonBlankString(p.value, 'title');
+    const title = requireNonBlankString(p, 'title');
     if (!title.ok) return title;
 
-    const given = p.value['settings'];
+    const given = p['settings'];
     if (given !== undefined && !isRecord(given)) {
       return invalid(`settings must be an object of book settings, got ${showValue(given)}`, 'pass readingDirection, letteringFace, capsTransform, esszett or pageSize, or leave settings out', 'settings');
     }
@@ -207,8 +206,8 @@ export const comicCreateBook: CommandDescriptor<ComicCreateBookParams> = {
     if (!book.ok) return invalid(errorsText(book.errors), undefined, 'settings');
 
     let pages = 0;
-    if (p.value['pages'] !== undefined) {
-      const count = requireInteger(p.value, 'pages', { min: 0 });
+    if (p['pages'] !== undefined) {
+      const count = requireInteger(p, 'pages', { min: 0 });
       if (!count.ok) return count;
       if (count.value > COMIC_CREATE_PAGES_MAX) {
         return limitExceeded(`pages is ${count.value}, limit ${COMIC_CREATE_PAGES_MAX}`, `create at most ${COMIC_CREATE_PAGES_MAX} pages, then add more`, 'pages');
@@ -217,26 +216,25 @@ export const comicCreateBook: CommandDescriptor<ComicCreateBookParams> = {
     }
     return ok({ parentId: parent.value.id, title: title.value, settings: serializeComicBook(book.value), pages });
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * comic.setBook
  * ------------------------------------------------------------------ */
 
-export const comicSetBook: CommandDescriptor<ComicSetBookParams> = {
+export const comicSetBook = defineCommand<ComicSetBookParams>('comic.setBook', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('comic.setBook', params);
-    if (!p.ok) return p;
-    const node = requireBook(snapshot, p.value, 'holds these settings');
+  params: ['nodeId', 'stored', 'expect'],
+  validate: (p, snapshot) => {
+    const node = requireBook(snapshot, p, 'holds these settings');
     if (!node.ok) return node;
-    const expect = requireExpectKey(p.value, 'book settings');
+    const expect = requireExpectKey(p, 'book settings');
     if (!expect.ok) return expect;
     if (!sameJson(node.value.comic ?? null, expect.value ?? null)) return stale(`the settings of "${node.value.title}"`);
 
-    const stored = p.value['stored'];
+    const stored = p['stored'];
     const current = loadComicBook(node.value.comic).value;
     const linked = current.scriptDocId;
     if (stored === null) {
@@ -258,7 +256,7 @@ export const comicSetBook: CommandDescriptor<ComicSetBookParams> = {
     }
     return ok({ nodeId: node.value.id, stored: value, expect: expect.value });
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * comic.setPage
@@ -304,23 +302,22 @@ function referenceProblem(snapshot: ValidationSnapshot, next: Record<string, unk
   return undefined;
 }
 
-export const comicSetPage: CommandDescriptor<ComicSetPageParams> = {
+export const comicSetPage = defineCommand<ComicSetPageParams>('comic.setPage', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('comic.setPage', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
+  params: ['nodeId', 'stored', 'expect'],
+  validate: (p, snapshot) => {
+    const node = requireNode(snapshot, p, 'nodeId');
     if (!node.ok) return node;
     if (!isComicPage(node.value)) {
       return invalid(`"${node.value.id}" is a ${node.value.type}, and only a comic page holds panels`, 'choose the comic page whose panels to change', 'nodeId');
     }
-    const expect = requireExpectKey(p.value, 'page');
+    const expect = requireExpectKey(p, 'page');
     if (!expect.ok) return expect;
     if (!sameJson(node.value.comicPage ?? null, expect.value ?? null)) return stale(`the page "${node.value.title}"`);
 
-    const stored = p.value['stored'];
+    const stored = p['stored'];
     if (stored === null) return ok({ nodeId: node.value.id, stored: null, expect: expect.value });
     if (!isRecord(stored)) return invalid('stored must be the whole page object, or null to remove it', undefined, 'stored');
     const before = node.value.comicPage === undefined ? undefined : loadComicPage(node.value.comicPage).value;
@@ -334,22 +331,21 @@ export const comicSetPage: CommandDescriptor<ComicSetPageParams> = {
     }
     return ok({ nodeId: node.value.id, stored: value, expect: expect.value });
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * comic.setScript
  * ------------------------------------------------------------------ */
 
-export const comicSetScript: CommandDescriptor<ComicSetScriptParams> = {
+export const comicSetScript = defineCommand<ComicSetScriptParams>('comic.setScript', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('comic.setScript', params);
-    if (!p.ok) return p;
-    const node = requireBook(snapshot, p.value, 'has a script link');
+  params: ['nodeId', 'scriptDocId', 'expect'],
+  validate: (p, snapshot) => {
+    const node = requireBook(snapshot, p, 'has a script link');
     if (!node.ok) return node;
-    const expect = requireExpectKey(p.value, 'script link');
+    const expect = requireExpectKey(p, 'script link');
     if (!expect.ok) return expect;
     if (expect.value !== null && typeof expect.value !== 'string') {
       return invalid(`expect must be the linked document id, or null when the book had none, got ${showValue(expect.value)}`, undefined, 'expect');
@@ -357,7 +353,7 @@ export const comicSetScript: CommandDescriptor<ComicSetScriptParams> = {
     const linked = loadComicBook(node.value.comic).value.scriptDocId ?? null;
     if (linked !== expect.value) return stale(`the script link of "${node.value.title}"`);
 
-    const target = p.value['scriptDocId'];
+    const target = p['scriptDocId'];
     if (target !== null && (typeof target !== 'string' || target.trim() === '')) {
       return invalid(`scriptDocId must be a document id, or null to unlink, got ${showValue(target)}`, undefined, 'scriptDocId');
     }
@@ -381,26 +377,25 @@ export const comicSetScript: CommandDescriptor<ComicSetScriptParams> = {
     }
     return ok({ nodeId: node.value.id, scriptDocId: target, expect: expect.value });
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * comic.scriptFromPages
  * ------------------------------------------------------------------ */
 
-export const comicScriptFromPages: CommandDescriptor<ComicScriptFromPagesParams> = {
+export const comicScriptFromPages = defineCommand<ComicScriptFromPagesParams>('comic.scriptFromPages', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('comic.scriptFromPages', params);
-    if (!p.ok) return p;
-    const node = requireBook(snapshot, p.value, 'has pages to write a script from');
+  params: ['nodeId', 'expectedRevision'],
+  validate: (p, snapshot) => {
+    const node = requireBook(snapshot, p, 'has pages to write a script from');
     if (!node.ok) return node;
     if (comicPagesOf(snapshot, node.value.id).length === 0) {
       return invalid(`"${node.value.title}" has no pages, so there is nothing to write a script from`, 'add a page to the book first', 'nodeId');
     }
     const linked = loadComicBook(node.value.comic).value.scriptDocId;
-    const revision = p.value['expectedRevision'];
+    const revision = p['expectedRevision'];
     if (linked === undefined) {
       if (revision !== undefined) {
         return invalid('expectedRevision names the revision of a script, and this book has none', 'leave expectedRevision out; the command makes the script', 'expectedRevision');
@@ -415,7 +410,7 @@ export const comicScriptFromPages: CommandDescriptor<ComicScriptFromPagesParams>
         'nodeId',
       );
     }
-    const expected = requireInteger(p.value, 'expectedRevision', { min: 0 });
+    const expected = requireInteger(p, 'expectedRevision', { min: 0 });
     if (!expected.ok) {
       return invalid(
         `"${doc.title}" is this book's script, so writing it needs the revision the plan read`,
@@ -435,7 +430,7 @@ export const comicScriptFromPages: CommandDescriptor<ComicScriptFromPagesParams>
     }
     return ok({ nodeId: node.value.id, expectedRevision: expected.value });
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * comic.derive and comic.letter
@@ -497,19 +492,18 @@ function requireBookScript(
   return ok({ doc, revision: held.revision, body: held.body, link });
 }
 
-export const comicDerive: CommandDescriptor<ComicDeriveParams> = {
+export const comicDerive = defineCommand<ComicDeriveParams>('comic.derive', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('comic.derive', params);
-    if (!p.ok) return p;
-    const book = requireBook(snapshot, p.value, 'has pages to derive');
+  params: ['nodeId', 'doc', 'expectedRevision', 'expect'],
+  validate: (p, snapshot) => {
+    const book = requireBook(snapshot, p, 'has pages to derive');
     if (!book.ok) return book;
-    const script = requireBookScript(snapshot, p.value, book.value, { linkIfFree: true });
+    const script = requireBookScript(snapshot, p, book.value, { linkIfFree: true });
     if (!script.ok) return script;
 
-    const expect = p.value['expect'];
+    const expect = p['expect'];
     if (!Array.isArray(expect)) {
       return invalid('expect must be the stored value of each of the book\'s pages the plan read, in order, or an empty list when it has none', undefined, 'expect');
     }
@@ -540,16 +534,15 @@ export const comicDerive: CommandDescriptor<ComicDeriveParams> = {
     }
     return ok({ nodeId: book.value.id, doc: script.value.doc.id, expectedRevision: script.value.revision, expect: expect as ComicDeriveParams['expect'] });
   },
-};
+});
 
-export const comicLetter: CommandDescriptor<ComicLetterParams> = {
+export const comicLetter = defineCommand<ComicLetterParams>('comic.letter', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('comic.letter', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
+  params: ['nodeId', 'doc', 'expectedRevision', 'expect', 'panel', 'line'],
+  validate: (p, snapshot) => {
+    const node = requireNode(snapshot, p, 'nodeId');
     if (!node.ok) return node;
     if (!isComicPage(node.value)) {
       return invalid(`"${node.value.id}" is a ${node.value.type}, and only a comic page is lettered`, 'choose the comic page to letter', 'nodeId');
@@ -558,15 +551,15 @@ export const comicLetter: CommandDescriptor<ComicLetterParams> = {
     if (book === undefined || !isComicFolder(book)) {
       return invalid(`the page "${node.value.title}" is not in a comic book`, 'move the page into a comic book first', 'nodeId');
     }
-    const script = requireBookScript(snapshot, p.value, book, { linkIfFree: false });
+    const script = requireBookScript(snapshot, p, book, { linkIfFree: false });
     if (!script.ok) return script;
-    const expect = requireExpectKey(p.value, 'page');
+    const expect = requireExpectKey(p, 'page');
     if (!expect.ok) return expect;
     if (!sameJson(node.value.comicPage ?? null, expect.value ?? null)) return stale(`the page "${node.value.title}"`);
 
-    const panel = p.value['panel'] === undefined ? undefined : requireInteger(p.value, 'panel', { min: 1 });
+    const panel = p['panel'] === undefined ? undefined : requireInteger(p, 'panel', { min: 1 });
     if (panel !== undefined && !panel.ok) return panel;
-    const line = p.value['line'] === undefined ? undefined : requireInteger(p.value, 'line', { min: 1 });
+    const line = p['line'] === undefined ? undefined : requireInteger(p, 'line', { min: 1 });
     if (line !== undefined && !line.ok) return line;
     if (line !== undefined && panel === undefined) {
       return invalid('line names a lettering line of a panel, so it needs panel as well', 'send panel with line, or leave line out to letter every line of the page', 'line');
@@ -602,7 +595,7 @@ export const comicLetter: CommandDescriptor<ComicLetterParams> = {
       ...(line?.ok ? { line: line.value } : {}),
     });
   },
-};
+});
 
 export const comicCommands = {
   comicCreateBook,

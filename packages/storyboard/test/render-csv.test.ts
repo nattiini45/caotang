@@ -11,12 +11,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   SHOT_LIST_COLUMNS,
-  ShotListCsvRenderer,
   addShotNode,
   addStoryboardFolder,
   csvCell,
   guardFormula,
   importImage,
+  listAssets,
   renderShotListCsv,
   setStoredMeta,
   shotFieldOf,
@@ -214,7 +214,7 @@ describe('csvCell: RFC 4180 quoting', () => {
   });
 });
 
-describe('the renderer class reads the assets folder for the image column', () => {
+describe('the image column reads the assets folder', () => {
   it('names the file a shot’s image is stored under', async () => {
     const fixture = project();
     const fs = new CountingFs();
@@ -224,12 +224,9 @@ describe('the renderer class reads the assets folder for the image column', () =
     if (shot === undefined) throw new Error('fixture has no shot');
     setStoredMeta(shot, { ...(storedOf(shotFieldOf(shot)) ?? {}), image: imported.value.assetId });
 
-    const result = await new ShotListCsvRenderer().render(fs, fixture.state, ['board1']);
+    const fileNames = new Map((await listAssets(fs)).map((asset) => [asset.assetId, asset.fileName] as const));
+    const result = renderShotListCsv(fixture.state, ['board1'], fileNames);
     expect(result.csv.split('\r\n')[1]?.startsWith(`1,${imported.value.fileName},WS`)).toBe(true);
-  });
-
-  it('is the shot-list recipe the exporter will name', () => {
-    expect(new ShotListCsvRenderer()).toMatchObject({ id: 'shot-list-csv', mime: 'text/csv' });
   });
 
   it('adds no rows for a plain folder that holds no shots', () => {

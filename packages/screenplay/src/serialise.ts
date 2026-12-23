@@ -13,7 +13,7 @@
  * source text, which is what makes Fountain export byte-identical (import.ts).
  */
 
-import { cueOf, isSceneHeadingText, isTransitionText } from './classify.js';
+import { cueOf, isAnnotation, isSceneHeadingText, isTransitionText } from './classify.js';
 import type { ScreenplayElement } from './types.js';
 
 export function serialiseFountain(elements: readonly ScreenplayElement[]): string {
@@ -28,10 +28,6 @@ export function serialiseFountain(elements: readonly ScreenplayElement[]): strin
     else out += `${joinsBlock(prev, el, next) ? '\n' : '\n\n'}${block}`;
   });
   return out === '' ? '' : `${out}\n`;
-}
-
-function isAnnotation(el: ScreenplayElement | undefined): boolean {
-  return el !== undefined && (el.type === 'note' || el.type === 'boneyard');
 }
 
 /** The nearest element before `i` that is not an annotation. */

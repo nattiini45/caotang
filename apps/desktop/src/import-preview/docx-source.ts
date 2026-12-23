@@ -10,12 +10,13 @@
 /* lingui-set comment="The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)" */
 
 import { plural, t } from '@lingui/core/macro';
-import type { DocxError, DocxImport, DocxOptions, TrackedMode } from '@caotang/import-docx';
+import type { DocxError, DocxImport, TrackedMode } from '@caotang/import-docx';
 
 import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewChip, PreviewOption, PreviewPicture, PreviewReportList, PreviewSettings, ScanExtra } from './model.js';
-import { ReaderHost } from './reader-host.js';
+import type { ImportPreviewSource, PreviewChip, PreviewReportList, PreviewSettings, ScanExtra } from './model.js';
+import type { ReaderHost } from './reader-host.js';
 import type { ReaderOpen } from './reader-protocol.js';
+import { documentParts, droppedLines, picturesOption, readerCache, remotePicturesList, replyValue, reportList, type DocumentRead } from './source-factory.js';
 import { splitterPreviewSource } from './splitter-source.js';
 
 export const DOCX_CHIPS = { tracked: 'docx-tracked' } as const;
@@ -39,62 +40,61 @@ export function docxErrorText(error: DocxError): string {
   }
 }
 
-function trackedOf(settings: PreviewSettings): TrackedMode {
-  const value = settings.chips[DOCX_CHIPS.tracked];
-  return value === 'reject' || value === 'keep' ? value : 'accept';
+/** What the Word and OpenDocument readers share: tracked changes, comments, deleted text and the remote pictures they list. */
+export interface TrackedDocumentRead extends DocumentRead {
+  readonly changes: { readonly insertions: number; readonly deletions: number };
+  readonly deletions: readonly { readonly text: string }[];
+  readonly remoteImages: readonly string[];
 }
 
-function optionsOf(settings: PreviewSettings): DocxOptions {
-  return {
+/** The reader options a tracked document is read with: the tracked-changes chip, underline as italics and the comments. */
+export interface TrackedReadOptions {
+  readonly tracked: TrackedMode;
+  readonly underlineAs: 'italic' | 'none';
+  readonly comments: boolean;
+}
+
+/**
+ * A Word or OpenDocument file in the preview: the tracked changes are a chip, underline and comments are options, and a change to
+ * any of them re-reads the Worker's cached copy.
+ */
+export function trackedDocumentSource<T extends TrackedDocumentRead>(input: {
+  readonly fileName: string;
+  readonly open: ReaderOpen;
+  readonly trackedChip: string;
+  readonly read: (host: ReaderHost, options: TrackedReadOptions, signal: AbortSignal) => Promise<T>;
+  /** The comments option's label for this many comments. */
+  readonly commentsLabel: (count: number) => string;
+  /** What the file carried and what the import removed, before the remote pictures. */
+  readonly report: (read: T, settings: PreviewSettings) => PreviewReportList[];
+}): ImportPreviewSource {
+  const trackedOf = (settings: PreviewSettings): TrackedMode => {
+    const value = settings.chips[input.trackedChip];
+    return value === 'reject' || value === 'keep' ? value : 'accept';
+  };
+  const optionsOf = (settings: PreviewSettings): TrackedReadOptions => ({
     tracked: trackedOf(settings),
     underlineAs: settings.options[DOCX_OPTIONS.underline] === false ? 'none' : 'italic',
     comments: settings.options[DOCX_OPTIONS.comments] !== false,
-  };
-}
+  });
+  const cache = readerCache({
+    fileName: input.fileName,
+    open: input.open,
+    key: (settings) => {
+      const { tracked, underlineAs, comments } = optionsOf(settings);
+      return `${tracked}|${underlineAs}|${comments ? 'on' : 'off'}`;
+    },
+    read: (host, settings, signal) => input.read(host, optionsOf(settings), signal),
+  });
+  const parts = documentParts(cache, DOCX_OPTIONS.pictures);
+  const changes = (): number => (cache.current()?.changes.insertions ?? 0) + (cache.current()?.changes.deletions ?? 0);
+  const comments = (): number => cache.current()?.document.comments?.length ?? 0;
 
-const keyOf = (settings: PreviewSettings): string => `${trackedOf(settings)}|${settings.options[DOCX_OPTIONS.underline] === false ? 'none' : 'italic'}|${settings.options[DOCX_OPTIONS.comments] === false ? 'off' : 'on'}`;
-
-/** A Word file, or a zip of Word files, in the preview. */
-export function docxPreviewSource(fileName: string, bytes: Uint8Array): ImportPreviewSource {
-  const host = new ReaderHost();
-  const openReq: ReaderOpen = { kind: 'open', reader: 'docx', bytes };
-  const reads = new Map<string, DocxImport>();
-  let current: DocxImport | null = null;
-
-  const readAs = async (settings: PreviewSettings, signal: AbortSignal): Promise<DocxImport> => {
-    const key = keyOf(settings);
-    const held = reads.get(key);
-    if (held !== undefined) {
-      current = held;
-      return held;
-    }
-    const reply = await host.read({ kind: 'read', reader: 'docx', options: optionsOf(settings) }, signal);
-    if (reply.kind !== 'docx') throw new Error(t`It is not a Word import.`);
-    if (!reply.result.ok) throw new Error(docxErrorText(reply.result.error));
-    reads.set(key, reply.result.value);
-    current = reply.result.value;
-    return reply.result.value;
-  };
-
-  const pictures = (): PreviewPicture[] => {
-    const read = current;
-    if (read === null) return [];
-    const alts = new Map<string, string>();
-    for (const block of read.document.blocks) if (block.kind === 'image' && block.alt.trim() !== '') alts.set(block.assetRef, block.alt);
-    return (read.document.assets ?? []).flatMap((asset) => {
-      const data = read.assetData.get(asset.ref);
-      if (data === undefined) return [];
-      const alt = alts.get(asset.ref);
-      return [{ ref: asset.ref, name: asset.name ?? asset.ref, bytes: data.length, ...(alt === undefined ? {} : { alt }), data: () => data }];
-    });
-  };
-
-  const readerChips = (): PreviewChip[] => {
-    const read = current;
-    const changes = (read?.changes.insertions ?? 0) + (read?.changes.deletions ?? 0);
-    if (changes === 0) return [];
-    return [{
-      id: DOCX_CHIPS.tracked,
+  return splitterPreviewSource({
+    fileName: input.fileName,
+    ...parts,
+    readerChips: (): PreviewChip[] => changes() === 0 ? [] : [{
+      id: input.trackedChip,
       label: t`Tracked changes`,
       value: 'accept',
       options: [
@@ -102,105 +102,74 @@ export function docxPreviewSource(fileName: string, bytes: Uint8Array): ImportPr
         { value: 'reject', label: t`Reject them` },
         { value: 'keep', label: t`Accept, and list what was deleted` },
       ],
-    }];
-  };
-
-  const readerOptions = (): PreviewOption[] => {
-    const read = current;
-    const shown = pictures();
-    const count = shown.length;
-    const comments = read?.document.comments?.length ?? 0;
-    const megabytes = shown.reduce((sum, picture) => sum + picture.bytes, 0) / 1_000_000;
-    const size = formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10));
-    return [
+    }],
+    readerOptions: () => [
       { id: DOCX_OPTIONS.underline, label: t`Underline becomes italics`, checked: true, detail: t`Off, underlined text is kept without its underline.` },
-      ...(comments === 0 ? [] : [{ id: DOCX_OPTIONS.comments, label: plural(comments, { one: 'Comments become scene notes (#)', other: 'Comments become scene notes (#)' }), checked: true }]),
-      ...(count === 0 ? [] : [{ id: DOCX_OPTIONS.pictures, label: plural(count, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${size} MB.` }]),
-    ];
-  };
+      ...(comments() === 0 ? [] : [{ id: DOCX_OPTIONS.comments, label: input.commentsLabel(comments()), checked: true }]),
+      ...picturesOption(DOCX_OPTIONS.pictures, parts.pictures()),
+    ],
+    scanExtra: (): ScanExtra[] => {
+      const read = cache.current();
+      if (read === null) return [];
+      const deleted = t`Deleted text the import keeps in the notes`;
+      const links = t`Link targets`;
+      return [...read.deletions.map((deletion) => ({ label: deleted, text: deletion.text })), ...read.remoteImages.map((target) => ({ label: links, text: target }))];
+    },
+    report: () => {
+      const read = cache.current();
+      return read === null ? [] : [...input.report(read, cache.settings()), ...remotePicturesList(read.remoteImages.length)];
+    },
+  });
+}
 
-  const report = (): PreviewReportList[] => {
-    const read = current;
-    if (read === null) return [];
-    const lists: PreviewReportList[] = [];
-    const carried: string[] = [];
-    const insertions = read.changes.insertions;
-    const deletions = read.changes.deletions;
-    const notes = read.document.footnotes?.length ?? 0;
-    const comments = read.document.comments?.length ?? 0;
-    if (insertions > 0) carried.push(plural(insertions, { one: '# insertion was read', other: '# insertions were read' }));
-    if (deletions > 0) carried.push(plural(deletions, { one: '# deletion was read', other: '# deletions were read' }));
-    if (read.changes.paragraphMarks > 0) {
-      const marks = read.changes.paragraphMarks;
-      carried.push(plural(marks, { one: '# changed paragraph mark was counted; the paragraphs were not merged', other: '# changed paragraph marks were counted; the paragraphs were not merged' }));
-    }
-    if (notes > 0) carried.push(plural(notes, { one: '# note became a footnote of its scene', other: '# notes became footnotes of their scenes' }));
-    if (comments > 0) carried.push(plural(comments, { one: '# comment became a scene note', other: '# comments became scene notes' }));
-    if (carried.length > 0) lists.push({ heading: t`Word`, label: t`What the file carried`, lines: carried });
+/** What a tracked document carried, counted the same way for Word and OpenDocument up to its comments. */
+export function changesCarried(insertions: number, deletions: number): string[] {
+  return [
+    ...(insertions > 0 ? [plural(insertions, { one: '# insertion was read', other: '# insertions were read' })] : []),
+    ...(deletions > 0 ? [plural(deletions, { one: '# deletion was read', other: '# deletions were read' })] : []),
+  ];
+}
 
-    const removed: string[] = [];
-    const dropped = read.dropped;
-    const smallCaps = dropped.smallCaps;
-    const fonts = dropped.fonts;
-    const colours = dropped.colours + dropped.highlighting;
-    const indents = dropped.indents;
-    const underline = dropped.underline;
-    const unsafeLinks = dropped.unsafeLinks;
-    const textBoxes = dropped.textBoxes;
-    const emf = dropped.emf;
-    const svg = dropped.svg;
-    const toc = dropped.toc;
-    if (underline > 0) removed.push(plural(underline, { one: '# underlined run was read as italics', other: '# underlined runs were read as italics' }));
-    if (smallCaps > 0) removed.push(plural(smallCaps, { one: '# small-caps run lost its capitals', other: '# small-caps runs lost their capitals' }));
-    if (fonts > 0) removed.push(plural(fonts, { one: '# font choice was not kept', other: '# font choices were not kept' }));
-    if (colours > 0) removed.push(plural(colours, { one: '# colour or highlight was not kept', other: '# colours or highlights were not kept' }));
-    if (indents > 0) removed.push(plural(indents, { one: '# indent was not kept', other: '# indents were not kept' }));
-    if (unsafeLinks > 0) removed.push(plural(unsafeLinks, { one: '# unsafe link kept its text only', other: '# unsafe links kept their text only' }));
-    if (textBoxes > 0) removed.push(plural(textBoxes, { one: '# text box was read as a paragraph', other: '# text boxes were read as paragraphs' }));
-    if (emf > 0) removed.push(plural(emf, { one: '# Windows metafile picture (EMF or WMF) was left out', other: '# Windows metafile pictures (EMF or WMF) were left out' }));
-    if (svg > 0) removed.push(plural(svg, { one: '# SVG picture was refused, because it can carry script', other: '# SVG pictures were refused, because they can carry script' }));
-    if (toc > 0) removed.push(plural(toc, { one: '# line of the generated contents was kept out of the chapters', other: '# lines of the generated contents were kept out of the chapters' }));
-    if (removed.length > 0) lists.push({ heading: t`Word`, label: t`What the import removed`, lines: removed });
+/** The footnotes a tracked document carried. */
+export function notesCarried(notes: number): string[] {
+  return notes > 0 ? [plural(notes, { one: '# note became a footnote of its scene', other: '# notes became footnotes of their scenes' })] : [];
+}
 
-    if (read.remoteImages.length > 0) {
-      const remote = read.remoteImages.length;
-      lists.push({ heading: t`Remote pictures`, label: t`What was not downloaded`, lines: [plural(remote, { one: '# picture on the internet was not downloaded', other: '# pictures on the internet were not downloaded' })] });
-    }
-    return lists;
-  };
-
-  const scanExtra = (): ScanExtra[] => {
-    const read = current;
-    if (read === null) return [];
-    const parts: ScanExtra[] = [];
-    const deleted = t`Deleted text the import keeps in the notes`;
-    for (const deletion of read.deletions) parts.push({ label: deleted, text: deletion.text });
-    const links = t`Link targets`;
-    for (const target of read.remoteImages) parts.push({ label: links, text: target });
-    return parts;
-  };
-
-  const first: PreviewSettings = { chips: {}, options: {} };
-
-  return splitterPreviewSource({
+/** A Word file, or a zip of Word files, in the preview. */
+export function docxPreviewSource(fileName: string, bytes: Uint8Array): ImportPreviewSource {
+  return trackedDocumentSource({
     fileName,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open(openReq, signal);
-      await readAs(first, signal);
+    open: { kind: 'open', reader: 'docx', bytes },
+    trackedChip: DOCX_CHIPS.tracked,
+    read: async (host, options, signal) => replyValue(await host.read({ kind: 'read', reader: 'docx', options }, signal), 'docx', t`It is not a Word import.`, docxErrorText),
+    commentsLabel: (comments) => plural(comments, { one: 'Comments become scene notes (#)', other: 'Comments become scene notes (#)' }),
+    report: (read: DocxImport) => {
+      const comments = read.document.comments?.length ?? 0;
+      const marks = read.changes.paragraphMarks;
+      const carried = [
+        ...changesCarried(read.changes.insertions, read.changes.deletions),
+        ...(marks > 0 ? [plural(marks, { one: '# changed paragraph mark was counted; the paragraphs were not merged', other: '# changed paragraph marks were counted; the paragraphs were not merged' })] : []),
+        ...notesCarried(read.document.footnotes?.length ?? 0),
+        ...(comments > 0 ? [plural(comments, { one: '# comment became a scene note', other: '# comments became scene notes' })] : []),
+      ];
+      const dropped = read.dropped;
+      const smallCaps = dropped.smallCaps;
+      const colours = dropped.colours + dropped.highlighting;
+      const indents = dropped.indents;
+      const emf = dropped.emf;
+      const toc = dropped.toc;
+      const removed = [
+        ...droppedLines(dropped, ['underline']),
+        ...(smallCaps > 0 ? [plural(smallCaps, { one: '# small-caps run lost its capitals', other: '# small-caps runs lost their capitals' })] : []),
+        ...droppedLines(dropped, ['fonts']),
+        ...(colours > 0 ? [plural(colours, { one: '# colour or highlight was not kept', other: '# colours or highlights were not kept' })] : []),
+        ...(indents > 0 ? [plural(indents, { one: '# indent was not kept', other: '# indents were not kept' })] : []),
+        ...droppedLines(dropped, ['unsafeLinks', 'textBoxes']),
+        ...(emf > 0 ? [plural(emf, { one: '# Windows metafile picture (EMF or WMF) was left out', other: '# Windows metafile pictures (EMF or WMF) were left out' })] : []),
+        ...droppedLines(dropped, ['svg']),
+        ...(toc > 0 ? [plural(toc, { one: '# line of the generated contents was kept out of the chapters', other: '# lines of the generated contents were kept out of the chapters' })] : []),
+      ];
+      return [...reportList(t`Word`, t`What the file carried`, carried), ...reportList(t`Word`, t`What the import removed`, removed)];
     },
-    prepare: async (settings, signal) => {
-      await readAs(settings, signal);
-    },
-    prepared: (settings) => reads.has(keyOf(settings)),
-    dispose: () => host.dispose(),
-    readerChips,
-    readerOptions,
-    read: (settings) => ({ doc: (reads.get(keyOf(settings)) ?? current)?.document ?? { blocks: [] } }),
-    readKey: keyOf,
-    picturesOption: DOCX_OPTIONS.pictures,
-    pictures,
-    scanExtra,
-    report,
   });
 }

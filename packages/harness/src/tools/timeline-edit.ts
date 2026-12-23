@@ -145,17 +145,25 @@ function recordIn(state: ProjectState, view: TimelineProjection, id: string): Sc
   return view.sceneMeta.has(id) ? view.sceneMeta.get(id) : sceneMetaOf(state)[id];
 }
 
-/** The `expect` entry for each field a patch changes, read from what the scene holds now. `null` is "not set", as the bus reads it. */
-function metaExpect(record: SceneMetaRecord | undefined, patch: Raw): Record<string, unknown> {
+/** How each patch field's `expect` reads what the scene holds now. `null` is "not set", as the bus reads it. */
+const META_EXPECT: Readonly<Record<string, (record: SceneMetaRecord | undefined) => unknown>> = {
+  dayOffset: (record) => record?.dayOffset ?? null,
+  durationDays: (record) => record?.durationDays ?? null,
+  timelineMode: (record) => (record?.timelineMode === undefined || record.timelineMode === 'linear' ? null : record.timelineMode),
+  pov: (record) => record?.pov ?? null,
+  storyPart: (record) => record?.storyPart ?? null,
+  mainStory: (record) => record?.mainStory ?? null,
+};
+
+/** The `expect` entry for each field a patch changes, read from what the scene holds now. */
+export function metaExpect(record: SceneMetaRecord | undefined, patch: Raw): Record<string, unknown> {
   const expect: Record<string, unknown> = {};
   for (const key of Object.keys(patch)) {
-    if (key === 'dayOffset') expect['dayOffset'] = record?.dayOffset ?? null;
-    else if (key === 'durationDays') expect['durationDays'] = record?.durationDays ?? null;
-    else if (key === 'timelineMode') expect['timelineMode'] = record?.timelineMode === undefined || record.timelineMode === 'linear' ? null : record.timelineMode;
-    else if (key === 'pov') expect['pov'] = record?.pov ?? null;
-    else if (key === 'storyPart') expect['storyPart'] = record?.storyPart ?? null;
-    else if (key === 'mainStory') expect['mainStory'] = record?.mainStory ?? null;
-    else expect['after'] = record?.after === undefined ? null : [...record.after];
+    // Own keys only: a field equal to an inherited name takes the same "after" fallback as after_add and after_remove.
+    const read = Object.hasOwn(META_EXPECT, key) ? META_EXPECT[key] : undefined;
+    // An after_add or after_remove changes the one "after" link, so its expect is that whole list.
+    if (read === undefined) expect['after'] = record?.after === undefined ? null : [...record.after];
+    else expect[key] = read(record);
   }
   return expect;
 }
@@ -228,13 +236,24 @@ function shiftOp(entry: Raw, index: number, context: PrepareContext, view: Timel
   return ok({ op: 'shift', delta: entry['delta'] as number, nodeIds: ids.value, expect: { fingerprint: shiftFingerprint(pairs) } });
 }
 
+/** Each op kind's builder, keyed by the op's tag. */
+const OP_BUILDERS: Readonly<Record<string, (entry: Raw, index: number, context: PrepareContext, view: TimelineProjection) => Result<TimelineOp, CommandError>>> = {
+  meta: metaOp,
+  move: moveOp,
+  shift: shiftOp,
+};
+
 /** The model's ops as `timeline.apply`'s, each with the `expect` the project holds as the ops before it leave it. */
 function opsOf(raw: readonly Raw[], context: PrepareContext): Result<TimelineOp[], CommandError> {
   const built: TimelineOp[] = [];
   let view = projectTimelineBatch(context.state, []);
   if (!view.ok) return view;
   for (const [index, entry] of raw.entries()) {
-    const made = entry['op'] === 'meta' ? metaOp(entry, index, context, view.value) : entry['op'] === 'move' ? moveOp(entry, index, context, view.value) : shiftOp(entry, index, context, view.value);
+    // Anything that is not meta or move is a shift, the op the schema's third variant declares; own keys only, so a tag
+    // equal to an inherited name (say `constructor` or `toString`) is a shift too.
+    const tag = String(entry['op']);
+    const build = Object.hasOwn(OP_BUILDERS, tag) ? (OP_BUILDERS[tag] ?? shiftOp) : shiftOp;
+    const made = build(entry, index, context, view.value);
     if (!made.ok) return made;
     built.push(made.value);
     view = projectTimelineBatch(context.state, built);

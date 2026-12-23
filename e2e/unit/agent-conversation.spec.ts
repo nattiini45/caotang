@@ -1,13 +1,13 @@
-import { expect, test } from '@playwright/test';
-
-import { addDocument, getBody, MemoryIndexedDb, openRuntimeStore, type ProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
+import { addDocument, getBody, type ProjectState } from '../../packages/store/src/index.js';
 import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore } from '../../packages/gateway/src/index.js';
-import { createMockProvider, isDraftCall, isPlannerCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
+import { createMockProvider, isDraftCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
 
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { AgentController } from '../../apps/desktop/src/app/agent.js';
 import type { ProviderService } from '../../apps/desktop/src/app/providers.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
+
+import { expect, scriptedProviders, sessionOver, test } from './fixtures.js';
+import { autoApprover, planOf, plannerReply, standInDomEvents } from './agent-rig.js';
 
 /**
  * The conversation the agent panel keeps across turns (context-assembly §2, L6). Two turns in the same
@@ -18,57 +18,16 @@ import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
  * (each turn carries its own pins), and the app has no affordance that clears it within a visit.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
-
-async function sessionOver(state: ProjectState, store: RuntimeStore) {
-  return new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
-}
+standInDomEvents();
 
 /** A screenplay scene, so the draft-preview gate treats its draft as previewed when the card is shown (agent-model §5.2). */
 function withScreenplayScene(state: ProjectState, title: string): void {
   addDocument(state, { parentId: 'manuscript', title, kind: 'screenplay', body: '', now: new Date() });
 }
 
-/**
- * A provider service on a scripted mock profile, whose scripts answer every request and send nothing to
- * the network. Every drafting call is kept in `seen`, in order, so a test can read what the model was
- * shown for each turn.
- */
-async function scriptedProviders(scripts: readonly MockScript[]): Promise<ProviderService> {
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const profile = await profiles.create({ name: 'Scripted', kind: 'mock', isActive: true });
-  const gateway = createGateway({ profiles, keys, clock: createManualClock(0), mock: createMockProvider({ scripts: [...scripts] }) });
-  return { gateway, active: () => profile, demoProfile: async () => profile, persist: async () => undefined } as unknown as ProviderService;
-}
-
-/**
- * A planner script that proposes one `scene.draft` step against `doc`. The match is guarded on the
- * turn's own request text, because the mock gateway picks the first matching script and never consumes
- * it: an unguarded planner match would answer every turn from the first script alone.
- */
+/** A planner script that proposes one `scene.draft` step against `doc`. */
 function plansASceneDraft(doc: string, intent: string): MockScript {
-  return {
-    match: (req) => isPlannerCall(req) && userTextOf(req).includes(`Request: ${intent}`),
-    respond: () => ({
-      content: JSON.stringify({
-        steps: [{ tool: 'scene.draft', params: { doc, instruction: 'Continue the chapter.', mode: 'continue' }, expect: 'drafted' }],
-      }),
-    }),
-  };
+  return plannerReply(intent, planOf({ tool: 'scene.draft', params: { doc, instruction: 'Continue the chapter.', mode: 'continue' }, expect: 'drafted' }));
 }
 
 /** A drafting script that answers each `scene.draft` call, and keeps every request it answered. */
@@ -82,31 +41,12 @@ function draftsAScene(seen: string[]): MockScript {
   };
 }
 
-/** Approves every card the controller shows. The screenplay scene lets the approval through without a draft preview. */
-function autoApprover(controller: AgentController, approvals: { count: number }): () => void {
-  let lastPending = false;
-  return controller.subscribe(() => {
-    const snapshot = controller.snapshot();
-    if (!snapshot.busy) return;
-    if (snapshot.pending === null) {
-      lastPending = false;
-      return;
-    }
-    if (lastPending) return;
-    if (!snapshot.approvable) return;
-    lastPending = true;
-    approvals.count += 1;
-    Promise.resolve().then(() => controller.answer({ action: 'approve' }));
-  });
-}
-
-test('the second turn in an open panel carries the first turn as L6, so the model reads what it just did', async () => {
+test('the second turn in an open panel carries the first turn as L6, so the model reads what it just did', async ({ store }) => {
   const state = sampleProjectState();
   withScreenplayScene(state, 'The Ferry');
   // A title of its own: the sample already holds a prose document called "The Storm", and a second
   // document with that exact title would make the draft step's lookup ambiguous.
   withScreenplayScene(state, 'The Gale');
-  const store = await openRuntimeStore(new MemoryIndexedDb());
   const session = await sessionOver(state, store);
   const seen: string[] = [];
   const controller = new AgentController(
@@ -158,11 +98,10 @@ async function switchableProviders(scripts: readonly MockScript[]): Promise<{ pr
   return { providers, use: (index) => void (current = index === 0 ? first : second), ids: [first.id, second.id] };
 }
 
-test('turn ids stay under one session id, the second draft reads the first turn’s outcome and undo group, and a provider switch keeps the conversation', async () => {
+test('turn ids stay under one session id, the second draft reads the first turn’s outcome and undo group, and a provider switch keeps the conversation', async ({ store }) => {
   const state = sampleProjectState();
   withScreenplayScene(state, 'The Ferry');
   withScreenplayScene(state, 'The Gale');
-  const store = await openRuntimeStore(new MemoryIndexedDb());
   const session = await sessionOver(state, store);
   const seen: string[] = [];
   const profilesSeen: (string | undefined)[] = [];
@@ -179,7 +118,7 @@ test('turn ids stay under one session id, the second draft reads the first turn�
     },
   ]);
   const controller = new AgentController(session, providers);
-  const unsubscribe = autoApprover(controller, { count: 0 });
+  const unsubscribe = autoApprover(controller);
 
   const first = await controller.submit('Name the ferryman.');
   use(1);
@@ -204,24 +143,20 @@ test('turn ids stay under one session id, the second draft reads the first turn�
   expect(seen[1]).toContain(`Undo group: ${first?.undoGroupId}`);
 });
 
-test('a turn that only replied leaves its answer as the outcome the next draft reads', async () => {
+test('a turn that only replied leaves its answer as the outcome the next draft reads', async ({ store }) => {
   const state = sampleProjectState();
   withScreenplayScene(state, 'The Ferry');
-  const store = await openRuntimeStore(new MemoryIndexedDb());
   const session = await sessionOver(state, store);
   const seen: string[] = [];
   const controller = new AgentController(
     session,
     await scriptedProviders([
-      {
-        match: (req) => isPlannerCall(req) && userTextOf(req).includes('Request: Who rows the ferry?'),
-        respond: () => ({ content: JSON.stringify({ reply: 'Oren rows the ferry.' }) }),
-      },
+      plannerReply('Who rows the ferry?', JSON.stringify({ reply: 'Oren rows the ferry.' })),
       plansASceneDraft('The Ferry', 'Write the crossing.'),
       draftsAScene(seen),
     ]),
   );
-  const unsubscribe = autoApprover(controller, { count: 0 });
+  const unsubscribe = autoApprover(controller);
 
   const reply = await controller.submit('Who rows the ferry?');
   const draft = await controller.submit('Write the crossing.');

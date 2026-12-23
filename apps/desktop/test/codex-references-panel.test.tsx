@@ -3,28 +3,21 @@
  * the project with no control to clear it, counting against the cap, so it keeps a row of its own — named, removable, never editable —
  * while a record with no id at all keeps only the note that it is held.
  */
-import type { ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { CODEX_REFERENCE_MAX } from '@caotang/bus';
 
 import { CodexReferences } from '../src/components/CodexReferences.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
+import { renderMarkup } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
 
-beforeEach(() => activateEnglish());
-
-function markup(node: ReactNode): string {
-  return renderToStaticMarkup(<I18nProvider i18n={i18n}>{node}</I18nProvider>);
-}
+setupEnglish();
 
 const noEdit = (): boolean => true;
 
 describe('an unreadable saved reference', () => {
   it('keeps a row named by its stored title, removable and never editable', () => {
-    const html = markup(
+    const html = renderMarkup(
       <CodexReferences
         records={[{ id: 'ref_0000000001', title: 'Tide Tables', date: '2026-02-30' }]}
         onEdit={noEdit}
@@ -38,7 +31,7 @@ describe('an unreadable saved reference', () => {
   });
 
   it('names a record whose title does not read as an untitled one', () => {
-    const html = markup(
+    const html = renderMarkup(
       <CodexReferences records={[{ id: 'ref_0000000002', title: 7 }]} onEdit={noEdit} />,
     );
     expect(html).toContain('Untitled reference');
@@ -46,7 +39,7 @@ describe('an unreadable saved reference', () => {
   });
 
   it('still refuses a record with no readable id a control, and says it is held', () => {
-    const html = markup(
+    const html = renderMarkup(
       <CodexReferences records={[{ title: 'Tide Tables', date: '2026-02-30' }]} onEdit={noEdit} />,
     );
     expect(html).toContain('Some saved references could not be shown. They are kept in the project.');
@@ -58,13 +51,13 @@ describe('an unreadable saved reference', () => {
       id: `ref_${String(index).padStart(10, '0')}`,
       title: `Reference ${String(index)}`,
     }));
-    const full = markup(
+    const full = renderMarkup(
       <CodexReferences records={[...readable, { id: 'ref_0000000099', title: 'Tide Tables', publisher: 7 }]} onEdit={noEdit} />,
     );
     expect(full).toContain('Remove a reference before adding another.');
     expect(full).toContain('aria-label="Remove reference Tide Tables"');
 
-    const room = markup(<CodexReferences records={readable} onEdit={noEdit} />);
+    const room = renderMarkup(<CodexReferences records={readable} onEdit={noEdit} />);
     expect(room).not.toContain('Remove a reference before adding another.');
   });
 });

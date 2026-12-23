@@ -12,9 +12,10 @@
  * project. Both are information, never a block: a call the writer meant still runs, after one more click when it quotes the project.
  */
 
-import type { ExternalToolDescriptor } from './client.js';
+import type { ExternalToolDescriptor } from './client-types.js';
 import type { PinState } from './pins.js';
 import type { EffectiveRisk } from './risk.js';
+import { riskBadge } from './search.js';
 
 /** Project text that an external call's arguments repeat: a run of words in a row that is also in a document or a codex entry. */
 export interface QuoteFinding {
@@ -114,12 +115,12 @@ export function cautionOf(target: string, context: ApprovalContext): ApprovalCau
 
 /** The card for one call: the tool's descriptor from the client, the arguments the model sent, and the server's trust grant. */
 export function approvalCardFor(tool: ExternalToolDescriptor, args: Record<string, unknown>, trustReads: boolean, context: ApprovalContext = {}): ApprovalCard {
-  const caution = cautionOf(tool.serverName, context);
+  const { requiresSecondClick, ...caution } = cautionOf(tool.serverName, context) ?? { requiresSecondClick: false };
   return {
     serverName: tool.serverName,
     serverKey: tool.serverKey,
     trustState: trustReads ? 'trusted for reads' : 'not trusted for reads',
-    badge: tool.effectiveRisk === 'read-auto' ? 'read' : 'write',
+    badge: riskBadge(tool),
     risk: tool.effectiveRisk,
     requiresConfirm: tool.effectiveRisk !== 'read-auto',
     qualifiedName: tool.qualifiedName,
@@ -128,7 +129,7 @@ export function approvalCardFor(tool: ExternalToolDescriptor, args: Record<strin
     description: tool.description,
     argumentsJson: JSON.stringify(args, null, 2),
     notice: APPROVAL_NOTICE,
-    ...(caution === undefined ? {} : { followsUntrusted: caution.followsUntrusted, quotes: caution.quotes, hits: caution.hits, ...(caution.lead === undefined ? {} : { lead: caution.lead }) }),
-    requiresSecondClick: caution?.requiresSecondClick ?? false,
+    ...caution,
+    requiresSecondClick,
   };
 }

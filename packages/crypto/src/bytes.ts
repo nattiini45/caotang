@@ -12,9 +12,7 @@ export function utf8(text: string): Uint8Array {
 }
 
 export function concat(...parts: readonly Uint8Array[]): Uint8Array {
-  let total = 0;
-  for (const part of parts) total += part.length;
-  const out = new Uint8Array(total);
+  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
   let at = 0;
   for (const part of parts) {
     out.set(part, at);
@@ -57,21 +55,29 @@ export function encodeBase32(bytes: Uint8Array): string {
 
 /** The inverse of {@link encodeBase32}, canonical only: an unknown character or non-zero trailing bits is refused. */
 export function decodeBase32(text: string): Uint8Array {
+  const values = Array.from(text, (ch) => {
+    const value = ALPHABET.indexOf(ch);
+    if (value < 0) throw new CryptoError('bad-format', `"${ch}" is not a base32 character`);
+    return value;
+  });
+  return unpack(values, 5, 'base32');
+}
+
+/** The bytes `width`-bit symbol values spell, refused when the last symbol leaves non-zero bits over. */
+function unpack(values: readonly number[], width: number, name: string): Uint8Array {
   const out: number[] = [];
   let acc = 0;
   let bits = 0;
-  for (const ch of text) {
-    const value = ALPHABET.indexOf(ch);
-    if (value < 0) throw new CryptoError('bad-format', `"${ch}" is not a base32 character`);
-    acc = (acc << 5) | value;
-    bits += 5;
+  for (const value of values) {
+    acc = (acc << width) | value;
+    bits += width;
     if (bits >= 8) {
       out.push((acc >>> (bits - 8)) & 255);
       bits -= 8;
     }
     acc &= (1 << bits) - 1;
   }
-  if (acc !== 0) throw new CryptoError('bad-format', 'the base32 text has stray trailing bits');
+  if (acc !== 0) throw new CryptoError('bad-format', `the ${name} text has stray trailing bits`);
   return Uint8Array.from(out);
 }
 
@@ -101,18 +107,5 @@ export function decodeBase64(text: string): Uint8Array {
   const rem = clean.length % 4;
   if (padding > 2 || rem === 1 || (padding > 0 && rem + padding !== 4)) throw new CryptoError('bad-format', 'the base64 text has a malformed length or padding');
   if (/[^A-Za-z0-9+/]/.test(clean)) throw new CryptoError('bad-format', 'the base64 text holds a non-base64 character');
-  const out: number[] = [];
-  let acc = 0;
-  let bits = 0;
-  for (const ch of clean) {
-    acc = (acc << 6) | B64.indexOf(ch);
-    bits += 6;
-    if (bits >= 8) {
-      out.push((acc >>> (bits - 8)) & 255);
-      bits -= 8;
-    }
-    acc &= (1 << bits) - 1;
-  }
-  if (acc !== 0) throw new CryptoError('bad-format', 'the base64 text has stray trailing bits');
-  return Uint8Array.from(out);
+  return unpack(Array.from(clean, (ch) => B64.indexOf(ch)), 6, 'base64');
 }

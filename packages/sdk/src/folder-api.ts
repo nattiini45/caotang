@@ -22,50 +22,18 @@ export {
   isDocumentFileName,
   manifestOnDisk,
   manifestTextAt,
-  openFolder,
-  type OpenFolder,
-  type OpenFolderOptions,
-} from './folder.js';
-export {
-  FIELD_WORDS,
-  SCENE_FIELDS,
-  declarationChanges,
-  declarationClashes,
-  declarationsWritten,
-  entryNamesOf,
-  movedSince,
-  placesOf,
-  readbackOf,
-  titlesOf,
-  type MoveReadback,
-  type SceneClash,
-  type SceneField,
-  type SceneReadback,
-  type TimelineApplied,
-  type TimelineConflict,
-  type TimelineFile,
-  type TimelineReadback,
-  type TimelineWriteResult,
-  type TreePlace,
-} from './timeline-persistence.js';
+} from './folder-files.js';
+export { openFolder, type OpenFolder, type OpenFolderOptions } from './folder.js';
+export type { TimelineApplied, TimelineWriteResult } from './timeline-persistence.js';
 export {
   PictureReadError,
-  linkSummaryOf,
+  kib,
   pictureListOf,
   pictureRegistryOf,
   pictureSummaryOf,
   readPictureFile,
   tooLargeMessage,
-  type LinkPlacement,
-  type LinkSummary,
-  type ListedPicture,
   type PictureFile,
-  type PictureListQuery,
-  type PictureReadCode,
-  type PictureRegistry,
-  type PictureSummary,
-  type PictureUseSummary,
-  type ReadPictureOptions,
 } from './pictures.js';
 export { MCP_VOICE, type FolderVoice } from './voice.js';
 // The project's agent rules as a headless host reads them, so the SDK and the MCP server cannot drift on the posture (agent-harness §4).

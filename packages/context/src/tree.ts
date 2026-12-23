@@ -57,6 +57,22 @@ export function manuscriptDocuments(tree: TreeIndex): TreeNode[] {
   return out;
 }
 
+/** The manuscript documents before and after a document, in manuscript order. `found` is false, and both lists empty, outside the manuscript. */
+export function aroundInManuscript(tree: TreeIndex, node: TreeNode): { found: boolean; earlier: TreeNode[]; later: TreeNode[] } {
+  const sequence = manuscriptDocuments(tree);
+  const position = sequence.findIndex((candidate) => candidate.id === node.id);
+  if (position === -1) return { found: false, earlier: [], later: [] };
+  return { found: true, earlier: sequence.slice(0, position), later: sequence.slice(position + 1) };
+}
+
+/** The manuscript documents before a scope's first document that are not in the scope: the story leading into it, in manuscript order. */
+export function leadingInto(tree: TreeIndex, scope: readonly TreeNode[]): TreeNode[] {
+  const first = scope[0];
+  if (first === undefined) return [];
+  const inScope = new Set(scope.map((node) => node.id));
+  return aroundInManuscript(tree, first).earlier.filter((node) => !inScope.has(node.id));
+}
+
 /**
  * The folders that enclose a node, nearest first. The walk stops after the manuscript,
  * and before the project root, which L1 already names. A node outside the manuscript

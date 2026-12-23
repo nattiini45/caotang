@@ -1,8 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './test.js';
 
 import { fakeEndpoint, FAKE_ENDPOINT, planThenAnswer } from './endpoint.js';
 import { addCustomEndpoint, CUSTOM_PROFILE_NAME } from './provider-setup-support.js';
-import { createProject, savedMessage } from './support.js';
+import { closeSettings, createProject, openSettings, savedMessage } from './support.js';
 
 /**
  * Settings (ui-modules §5): saving a profile, the list-models probe at save time, activation with its response-format probe,
@@ -10,17 +11,12 @@ import { createProject, savedMessage } from './support.js';
  * app really sent, and the log is the app's own record of it.
  */
 
-async function openSettings(page: Page): Promise<ReturnType<Page['getByTestId']>> {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  return page.getByTestId('settings');
-}
+for (const shell of ['classic', 'modern'] as const) test.describe(() => {
+  test.use({ shell });
 
-for (const shell of ['classic', 'modern'] as const) {
   test(`${shell}: the Settings header stays in place while provider settings scroll`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 600 });
-    await page.addInitScript((value) => localStorage.setItem('caotang.interface', value), shell);
-    await page.goto('/');
-    const settings = await openSettings(page);
+    const settings = await openSettings(page, { goto: true });
     const close = settings.getByRole('button', { name: 'Close', exact: true });
     await close.click({ trial: true });
     const before = await close.boundingBox();
@@ -35,11 +31,10 @@ for (const shell of ['classic', 'modern'] as const) {
     await close.click();
     await expect(settings).toBeHidden();
   });
-}
+});
 
 test('the demo profile can be renamed and saved, with no key', async ({ page }) => {
-  await page.goto('/');
-  const settings = await openSettings(page);
+  const settings = await openSettings(page, { goto: true });
   const demo = settings.locator('[data-profile="Demo (no key)"]');
   await expect(demo).toContainText('Demo, no key');
   await expect(demo).toContainText('Active');
@@ -58,8 +53,7 @@ test('adding an endpoint lists its models and probes its response format once, s
   page,
 }) => {
   await fakeEndpoint(page, planThenAnswer({ reply: 'unused' }));
-  await page.goto('/');
-  const settings = await openSettings(page);
+  const settings = await openSettings(page, { goto: true });
 
   await addCustomEndpoint(settings);
   // The setup listed the models and sent the one format probe; the profile is saved, verified and the one the agent calls.
@@ -81,12 +75,11 @@ test('adding an endpoint lists its models and probes its response format once, s
 
 test('the endpoint profile and its activation survive a reload, and the restored profile keeps its id', async ({ page }) => {
   await fakeEndpoint(page, planThenAnswer({ reply: 'unused' }));
-  await page.goto('/');
-  let settings = await openSettings(page);
+  let settings = await openSettings(page, { goto: true });
   await addCustomEndpoint(settings, { name: 'Survivor' });
   await expect(settings.getByText(savedMessage('Survivor'))).toBeVisible();
   await expect(settings.locator('[data-profile="Survivor"]')).toContainText('Active');
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await closeSettings(settings);
 
   await page.reload();
   settings = await openSettings(page);
@@ -96,17 +89,14 @@ test('the endpoint profile and its activation survive a reload, and the restored
 });
 
 test('the request log says what it holds before any request, without repeating a word', async ({ page }) => {
-  await page.goto('/');
-  const settings = await openSettings(page);
+  const settings = await openSettings(page, { goto: true });
   await expect(settings.getByText('No request has been sent yet.')).toBeVisible();
   await expect(settings.getByText('Requests, retries included.')).toBeVisible();
   await expect(settings.getByText(/The last requests/)).toHaveCount(0);
 });
 
 test('the writing settings save, and survive a reload', async ({ page }) => {
-  await page.goto('/');
-  const settings = await openSettings(page);
-  await settings.getByRole('button', { name: 'Writing' }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'writing' });
   // 1,234 is not a multiple of 50: the field takes any whole number, and the form's own check decides (the native step would not).
   await settings.getByLabel('Daily target, in words (0 for none)').fill('1234');
   await settings.getByLabel(/Save after typing stops/).fill('1200');
@@ -114,31 +104,29 @@ test('the writing settings save, and survive a reload', async ({ page }) => {
   await expect(settings.getByText(/Saved\. The save delay applies/)).toBeVisible();
 
   await page.reload();
-  await openSettings(page).then((again) => again.getByRole('button', { name: 'Writing' }).click());
-  await expect(page.getByTestId('settings').getByLabel('Daily target, in words (0 for none)')).toHaveValue('1234');
-  await expect(page.getByTestId('settings').getByLabel(/Save after typing stops/)).toHaveValue('1200');
+  const again = await openSettings(page, { tab: 'writing' });
+  await expect(again.getByLabel('Daily target, in words (0 for none)')).toHaveValue('1234');
+  await expect(again.getByLabel(/Save after typing stops/)).toHaveValue('1200');
 });
 
 const FOCUS_TOGGLE = 'In focus mode, hide the binder and the inspector';
 
 /** Sets the focus-mode toggle in Settings › Writing, saves it, and closes Settings. */
 async function setFocusRails(page: Page, hide: boolean): Promise<void> {
-  const settings = await openSettings(page);
-  await settings.getByRole('button', { name: 'Writing' }).click();
+  const settings = await openSettings(page, { tab: 'writing' });
   const toggle = settings.getByRole('checkbox', { name: FOCUS_TOGGLE });
   if (hide) await toggle.check();
   else await toggle.uncheck();
   await settings.getByRole('button', { name: 'Save writing settings' }).click();
   await expect(settings.getByText(/Saved\. The save delay applies/)).toBeVisible();
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await closeSettings(settings);
 }
 
 test('focus mode hides the binder and the inspector while the Writing setting is on, which it is by default', async ({ page }) => {
   await createProject(page, 'Focus Default');
-  const settings = await openSettings(page);
-  await settings.getByRole('button', { name: 'Writing' }).click();
+  const settings = await openSettings(page, { tab: 'writing' });
   await expect(settings.getByRole('checkbox', { name: FOCUS_TOGGLE })).toBeChecked();
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await closeSettings(settings);
 
   await page.getByRole('button', { name: 'Focus', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Project panels' })).toHaveCount(0);
@@ -178,30 +166,24 @@ test('the focus mode choice survives a reload', async ({ page }) => {
   await setFocusRails(page, false);
 
   await page.reload();
-  const again = await openSettings(page);
-  await again.getByRole('button', { name: 'Writing' }).click();
+  const again = await openSettings(page, { tab: 'writing' });
   await expect(again.getByRole('checkbox', { name: FOCUS_TOGGLE })).not.toBeChecked();
 });
 
 test('the data section says where the projects are kept, and that the browser app cannot move them', async ({ page }) => {
-  await page.goto('/');
-  const settings = await openSettings(page);
-  await settings.getByRole('button', { name: 'Data' }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'data' });
   await expect(settings.getByTestId('storage-location')).toContainText('Storage location: this browser');
   await expect(settings.getByTestId('storage-location')).toContainText('read-only in the browser app');
 });
 
 test.describe('the request log clock follows the formatter locale', () => {
-  // An English browser set to Britain: the formatter locale is en-GB, whose clock is 24-hour with no AM or PM. This proves the
-  // panel shows a 24-hour clock under en-GB, so a regression to a fixed American clock (AM/PM) would fail it. It does not prove
-  // the helper itself: the pre-fix `toLocaleTimeString()` also printed 09:04:05 under en-GB. The padded two-digit hour is pinned by
-  // the helper's unit tests in e2e/unit/activity-model.spec.ts.
+  // An English browser set to Britain: the formatter locale is en-GB, whose clock is 24-hour with no AM or PM. The padded
+  // two-digit hour is pinned by the helper's unit tests in e2e/unit/activity-model.spec.ts.
   test.use({ locale: 'en-GB' });
 
   test('shows a 24-hour time rather than the English default’s AM or PM', async ({ page }) => {
     await fakeEndpoint(page, planThenAnswer({ reply: 'unused' }));
-    await page.goto('/');
-    const settings = await openSettings(page);
+    const settings = await openSettings(page, { goto: true });
     await addCustomEndpoint(settings);
 
     const log = settings.getByTestId('request-log');

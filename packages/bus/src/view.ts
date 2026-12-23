@@ -1,5 +1,5 @@
 /**
- * The three `view.*` applies — [command-bus.md §2](docs/architecture/command-bus.md).
+ * The `view.*` commands — [command-bus.md §2](docs/architecture/command-bus.md).
  *
  * **These are the non-vacuous case, and that is exactly why they exist here.**
  * `execute()` needs a command that really runs end to end, and every other name
@@ -12,7 +12,7 @@
  *
  * ## The state is the bus's, and the bus's is the only one
  *
- * `ViewState` is declared in `command.ts` beside `ValidationSnapshot` for the
+ * `ViewState` is declared beside `ValidationSnapshot` in the bus's command model for the
  * same reason: the bus owns this state, so it can type it, and no store or app
  * needs to satisfy it. The app creates one with `createViewState()` and passes
  * it to `execute()` as `bus.view`; `execute()` chooses it over `bus.state`
@@ -38,6 +38,16 @@ import type {
   ViewSetScrollParams,
   ViewSetSelectionParams,
 } from './command.js';
+import { ok } from './result.js';
+import {
+  describe,
+  invalid,
+  need,
+  requireInteger,
+  defineCommand,
+  requireNonBlankString,
+  requireStringArray,
+} from './params.js';
 
 /** A fresh view state. Nothing is persisted, so there is nothing to load. */
 export function createViewState(): ViewState {
@@ -70,12 +80,12 @@ export function isViewState(value: unknown): value is ViewState {
 }
 
 /**
- * The three applies. Each returns the value it set, so a caller's outcome
- * carries what changed without re-reading the state — the bus's *log and
+ * A view apply: `step` sets the state and returns the value it set, so a caller's
+ * outcome carries what changed without re-reading the state — the bus's *log and
  * subscribers* re-read from the store (§3), which is a different statement
  * about a different surface.
  *
- * ## All three report `affected: []`, and that is a fact rather than a gap
+ * ## All of them report `affected: []`, and that is a fact rather than a gap
  *
  * §8's `affected` is *"{ nodeId, title }[] — human titles, not bare ids"*, and a
  * view apply has **no title to give**: `ViewState` holds ids and offsets, the bus
@@ -90,68 +100,123 @@ export function isViewState(value: unknown): value is ViewState {
  * view state a subscriber already holds — so the empty list is the true answer
  * and **the digest is what carries the fact**.
  */
+function viewApply<P>(step: (state: ViewState, params: P) => { readonly result: unknown; readonly summary: string }): CommandApply<P, ViewState> {
+  return (state, params, context) => {
+    const { result, summary } = step(state, params);
+    context.report({ affected: [], summary });
+    return result;
+  };
+}
 
-export const viewSetSelectionApply: CommandApply<ViewSetSelectionParams, ViewState> = (
-  state,
-  params,
-  context,
-) => {
+export const viewSetSelectionApply = viewApply<ViewSetSelectionParams>((state, params) => {
   state.selection = [...params.nodeIds];
-  context.report({ affected: [], summary: `selected ${countOf(state.selection.length, 'node')}` });
-  return { selection: state.selection };
-};
+  return { result: { selection: state.selection }, summary: `selected ${countOf(state.selection.length, 'node')}` };
+});
 
-export const viewSetActiveDocApply: CommandApply<ViewSetActiveDocParams, ViewState> = (
-  state,
-  params,
-  context,
-) => {
-  state.activeDocId = params.docId;
+export const viewSetActiveDocApply = viewApply<ViewSetActiveDocParams>((state, params) => {
   // No title: §2 makes the active doc id ephemeral UI state, and the bus holds no
   // project state to resolve one from. See the header.
-  context.report({ affected: [], summary: 'switched the active document' });
-  return { activeDocId: state.activeDocId };
-};
+  state.activeDocId = params.docId;
+  return { result: { activeDocId: state.activeDocId }, summary: 'switched the active document' };
+});
 
-export const viewSetScrollApply: CommandApply<ViewSetScrollParams, ViewState> = (
-  state,
-  params,
-  context,
-) => {
+export const viewSetScrollApply = viewApply<ViewSetScrollParams>((state, params) => {
   state.scroll = { ...state.scroll, [params.nodeId]: params.offset };
-  context.report({ affected: [], summary: `scrolled to offset ${params.offset}` });
-  return { nodeId: params.nodeId, offset: params.offset };
-};
+  return { result: { nodeId: params.nodeId, offset: params.offset }, summary: `scrolled to offset ${params.offset}` };
+});
 
-export const viewSetExpandedApply: CommandApply<ViewSetExpandedParams, ViewState> = (
-  state,
-  params,
-  context,
-) => {
+export const viewSetExpandedApply = viewApply<ViewSetExpandedParams>((state, params) => {
   state.expanded = { ...state.expanded, [params.nodeId]: params.expanded };
-  context.report({
-    affected: [],
+  return {
+    result: { nodeId: params.nodeId, expanded: params.expanded },
     summary: `${params.expanded ? 'expanded' : 'collapsed'} a folder in the binder`,
-  });
-  return { nodeId: params.nodeId, expanded: params.expanded };
-};
+  };
+});
 
-export const viewSetCorkboardScopeApply: CommandApply<ViewSetCorkboardScopeParams, ViewState> = (
-  state,
-  params,
-  context,
-) => {
+export const viewSetCorkboardScopeApply = viewApply<ViewSetCorkboardScopeParams>((state, params) => {
   state.corkboardScope = params.nodeId;
   // No title, for the reason the header gives: the scope is ephemeral UI state and
   // the bus holds no tree to resolve a name from.
-  context.report({
-    affected: [],
+  return {
+    result: { nodeId: params.nodeId },
     summary: params.nodeId === null ? 'showed the manuscript on the corkboard' : 'showed a container on the corkboard',
-  });
-  return { nodeId: params.nodeId };
-};
+  };
+});
 
 /** "1 node" / "3 nodes" — for the digest, which is all a view event leaves behind. */
 function countOf(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
 }
+
+/**
+ * The view commands validate shape only, never existence: a selection outlives a deleted node, and refusing to clear a stale one
+ * would leave a selection the user cannot dismiss. §9 says "various"; these are the minimum shapes that make each name mean what it says.
+ */
+const VIEW_COMMAND = { mutates: 'view', agentRisk: 'read', undo: 'none' } as const;
+
+export const viewSetSelection = defineCommand<ViewSetSelectionParams>('view.setSelection', {
+  ...VIEW_COMMAND,
+  params: ['nodeIds'],
+  validate: (p) => {
+    const nodeIds = need(requireStringArray(p, 'nodeIds'));
+    return ok({ nodeIds });
+  },
+});
+
+export const viewSetActiveDoc = defineCommand<ViewSetActiveDocParams>('view.setActiveDoc', {
+  ...VIEW_COMMAND,
+  params: ['docId'],
+  validate: (p) => {
+    // Blank after trim, not only empty: three spaces name no document either.
+    const docId = need(requireNonBlankString(p, 'docId', {
+      blankHint: 'pass the id of the document to focus',
+    }));
+    return ok({ docId });
+  },
+});
+
+export const viewSetScroll = defineCommand<ViewSetScrollParams>('view.setScroll', {
+  ...VIEW_COMMAND,
+  params: ['nodeId', 'offset'],
+  validate: (p) => {
+    // A blank id would write a junk key into the scroll map.
+    const nodeId = need(requireNonBlankString(p, 'nodeId', {
+      blankHint: 'pass the id of the node being scrolled',
+    }));
+    const offset = need(requireInteger(p, 'offset', { min: 0 }));
+    return ok({ nodeId, offset });
+  },
+});
+
+// A deleted folder's flag is stale, not refused; the binder ignores it at render time.
+export const viewSetExpanded = defineCommand<ViewSetExpandedParams>('view.setExpanded', {
+  ...VIEW_COMMAND,
+  params: ['nodeId', 'expanded'],
+  validate: (p) => {
+    const nodeId = need(requireNonBlankString(p, 'nodeId', {
+      blankHint: 'pass the id of the folder to expand or collapse',
+    }));
+    const expanded = p['expanded'];
+    if (typeof expanded !== 'boolean') {
+      return invalid(
+        `params.expanded must be a boolean, got ${describe(expanded)}`,
+        'pass expanded as true or false',
+        'expanded',
+      );
+    }
+    return ok({ nodeId, expanded });
+  },
+});
+
+export const viewSetCorkboardScope = defineCommand<ViewSetCorkboardScopeParams>('view.setCorkboardScope', {
+  ...VIEW_COMMAND,
+  params: ['nodeId'],
+  validate: (p) => {
+    // `null` (back to the manuscript) is read before the string rule that would refuse it.
+    if (p['nodeId'] === null) return ok({ nodeId: null });
+    const nodeId = need(requireNonBlankString(p, 'nodeId', {
+      blankHint: 'pass the id of a container to show, or null to show the manuscript',
+    }));
+    return ok({ nodeId });
+  },
+});

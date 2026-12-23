@@ -78,20 +78,8 @@ export function itemsInSpan(
 
 /** Offset in whitespace-collapsed text corresponding to a raw-text offset. */
 export function collapsedRawOffset(raw: string, rawOffset: number): number {
-  let collapsed = 0;
-  let inWhitespace = false;
-  for (let index = 0; index < Math.min(rawOffset, raw.length); index += 1) {
-    if (/\s/u.test(raw[index] ?? '')) {
-      if (!inWhitespace) collapsed += 1;
-      inWhitespace = true;
-    } else {
-      collapsed += 1;
-      inWhitespace = false;
-    }
-  }
-  return collapsed;
+  return raw.slice(0, Math.max(0, rawOffset)).replace(/\s+/gu, ' ').length;
 }
-
 
 /** Offset in the joined projection for a raw page-text offset, through whitespace collapsing and NFC. */
 export function projectionOffset(raw: string, rawOffset: number): number {
@@ -128,18 +116,8 @@ export function chooseOccurrence(text: string, exact: string, approximateStart?:
   if (occurrences.length === 0) return 'not-found';
   if (occurrences.length === 1) return occurrences[0] ?? 'not-found';
   if (approximateStart === undefined) return 'ambiguous';
-  let best: number | undefined;
-  let bestDistance = Number.POSITIVE_INFINITY;
-  let tied = false;
-  for (const occurrence of occurrences) {
-    const distance = Math.abs(occurrence - approximateStart);
-    if (distance < bestDistance) {
-      best = occurrence;
-      bestDistance = distance;
-      tied = false;
-    } else if (distance === bestDistance) {
-      tied = true;
-    }
-  }
-  return tied || best === undefined ? 'ambiguous' : best;
+  const distances = occurrences.map((occurrence) => Math.abs(occurrence - approximateStart));
+  const nearest = distances.reduce((least, distance) => Math.min(least, distance), Number.POSITIVE_INFINITY);
+  const index = distances.indexOf(nearest);
+  return index === -1 || distances.lastIndexOf(nearest) !== index ? 'ambiguous' : (occurrences[index] ?? 'ambiguous');
 }

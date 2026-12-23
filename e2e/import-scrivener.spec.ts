@@ -6,11 +6,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { expect, test } from '@playwright/test';
-
 import { ZIP_ENGINE } from '../packages/store/src/index.js';
 
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { previewOf, undoAndSave } from './import-flow.js';
+import { chooseFile, expectOneStepImport } from './import-support.js';
+import { bodyOf, createProject, treeOf } from './support.js';
+import { expect, test } from './test.js';
 
 async function scrivenerZip(): Promise<Buffer> {
   const root = 'packages/import-scrivener/test/fixtures/ScrivenerTesting.scriv';
@@ -30,10 +31,9 @@ async function scrivenerZip(): Promise<Buffer> {
 
 test('a Scrivener zip keeps its nested binder, compile exclusion, Research and media stubs in one undo step', async ({ page }) => {
   await createProject(page, 'Scrivener Import');
-  await page.locator('input[aria-label="Scrivener project zip"]').setInputFiles({ name: 'ScrivenerTesting.zip', mimeType: 'application/zip', buffer: await scrivenerZip() });
+  await chooseFile(page, 'Scrivener project zip', { name: 'ScrivenerTesting.zip', mimeType: 'application/zip', buffer: await scrivenerZip() });
 
-  const dialog = page.getByRole('dialog', { name: 'Import “ScrivenerTesting.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'ScrivenerTesting.zip');
   await expect(dialog).toContainText('Volume 1');
   await expect(dialog).toContainText('Chapter 1: Departure');
   await expect(dialog).toContainText('compile formats');
@@ -42,15 +42,10 @@ test('a Scrivener zip keeps its nested binder, compile exclusion, Research and m
   await expect(dialog.getByLabel('“Places” folder')).toHaveValue('place');
   await expect(dialog).toContainText('writing history stays out');
   await expect(dialog).toContainText('8 Scrivener snapshots become Research documents');
-    await expect(dialog).toContainText('Import 8 snapshots 515 words.');
+  await expect(dialog).toContainText('Import 8 snapshots 515 words.');
   await expect(dialog.getByLabel('Snapshots per document')).toHaveValue('all');
 
-  await dialog.getByRole('button', { name: /^Import \d/ }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
+  const tree = await expectOneStepImport(page, dialog, { button: /^Import \d/ });
   const volume = tree.find((node) => node.title === 'Volume 1');
   const part = tree.find((node) => node.title === 'Part One: The Salt Road');
   const chapter = tree.find((node) => node.title === 'Chapter 1: Departure');
@@ -80,7 +75,6 @@ test('a Scrivener zip keeps its nested binder, compile exclusion, Research and m
   expect(tree.some((node) => node.title === 'Novel Format')).toBe(false);
   expect(tree.some((node) => node.title === 'Character Sketch')).toBe(false);
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect((await treeOf(page)).some((node) => node.title === 'Volume 1')).toBe(false);
 });

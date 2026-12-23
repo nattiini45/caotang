@@ -8,33 +8,20 @@ import { describe, expect, it } from 'vitest';
 
 import {
   COMMAND_REGISTRY,
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
   type ApplyContext,
-  type BusContext,
-  type Command,
   type CommandApply,
   type CommandRegistry,
   type UndoEntry,
-  type UndoStore,
 } from '../src/index.js';
+import { command, createTestBus, expectRefusal, okValue, type TestBus } from '../src/testing.js';
 import { makeSnapshot } from './fixtures.js';
 
 type Lines = string[];
 
-interface Rig {
-  readonly lines: Lines;
-  readonly undo: UndoStore;
-  readonly bus: BusContext<Lines>;
-  readonly registry: CommandRegistry;
-}
+type Rig = TestBus<Lines>;
 
 /** A bus over a list of lines. `doc.write` appends `params.lines` and registers a compensation that truncates back. */
 function rig(options: { failing?: readonly string[]; dispatchInverses?: boolean } = {}): Rig {
-  const lines: Lines = [];
   const inverse = options.dispatchInverses === true;
   const registry = {
     ...COMMAND_REGISTRY,
@@ -75,33 +62,12 @@ function rig(options: { failing?: readonly string[]; dispatchInverses?: boolean 
       }) as CommandApply<never, unknown>,
     },
   } as unknown as CommandRegistry;
-  const bus: BusContext<Lines> = {
-    state: lines,
-    view: createViewState(),
-    read: () => makeSnapshot(),
-    get undo() {
-      return undo;
-    },
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => undefined,
-  };
-  const undo: UndoStore = createUndoStore(inverse ? { dispatch: (command) => execute(command, bus as BusContext, registry) } : {});
-  return { lines, undo, bus, registry };
+  return createTestBus(registry, [] as Lines, { read: () => makeSnapshot(), dispatchInverses: inverse });
 }
 
-let serial = 0;
 function write(r: Rig, callId: string | undefined, ...lines: string[]): void {
-  serial += 1;
-  const command: Command = {
-    id: `cmd_${String(serial).padStart(10, '0')}`,
-    name: 'doc.write',
-    params: { lines },
-    issuedBy: callId === undefined ? 'user' : 'agent',
-    ...(callId === undefined ? {} : { turnId: 'turn_1', callId }),
-    createdAt: 1_760_000_000_000,
-  };
-  const outcome = execute(command, r.bus as BusContext, r.registry);
+  const step = callId === undefined ? {} : ({ issuedBy: 'agent', turnId: 'turn_1', callId } as const);
+  const outcome = r.execute(command('doc.write', { lines }, { ...step, createdAt: 1_760_000_000_000 }));
   expect(outcome.ok).toBe(true);
 }
 
@@ -132,15 +98,14 @@ describe('undoFrom', () => {
 
     const outcome = five.undo.undoFrom(id, 's.3');
 
-    expect(outcome.ok).toBe(true);
-    if (!outcome.ok) return;
-    expect(outcome.value.undone.map((entry) => entry.callId)).toEqual(['s.5', 's.4', 's.3']);
-    expect(outcome.value.failures).toEqual([]);
-    expect(five.lines).toEqual(twoOnly.lines);
+    const outcomeValue = okValue(outcome);
+    expect(outcomeValue.undone.map((entry) => entry.callId)).toEqual(['s.5', 's.4', 's.3']);
+    expect(outcomeValue.failures).toEqual([]);
+    expect(five.state).toEqual(twoOnly.state);
     expect(five.undo.group(id)?.entries.map((entry) => entry.callId)).toEqual(['s.1', 's.2']);
     // What is left is still one undoable group.
     expect(five.undo.undo(id).ok).toBe(true);
-    expect(five.lines).toEqual([]);
+    expect(five.state).toEqual([]);
     expect(five.undo.groups()).toEqual([]);
   });
 
@@ -148,7 +113,7 @@ describe('undoFrom', () => {
     const r = turnOf(['s.1', 'one'], ['s.2', 'two']);
     const id = groupOf(r).id;
     expect(r.undo.undoFrom(id, 's.1').ok).toBe(true);
-    expect(r.lines).toEqual([]);
+    expect(r.state).toEqual([]);
     expect(r.undo.group(id)).toBeUndefined();
   });
 
@@ -158,19 +123,19 @@ describe('undoFrom', () => {
 
     const start = r.undo.undoFrom(id, 'p.2');
     expect(start.ok && start.value.undone.map((entry) => entry.callId)).toEqual(['p.3:port:2', 'p.2:1', 'p.2:0']);
-    expect(r.lines).toEqual(['a', 'b']);
+    expect(r.state).toEqual(['a', 'b']);
 
     // `p.1` is a prefix of `p.10`: it selects its own entry, not the longer id's, and takes the later one with it.
     const tail = r.undo.undoFrom(id, 'p.1');
     expect(tail.ok && tail.value.undone.map((entry) => entry.callId)).toEqual(['p.10', 'p.1']);
-    expect(r.lines).toEqual([]);
+    expect(r.state).toEqual([]);
   });
 
   it('does not take a step whose id only begins with the digits of another', () => {
     const r = turnOf(['p.1', 'a'], ['p.10', 'b'], ['p.11', 'c']);
     const outcome = r.undo.undoFrom(groupOf(r).id, 'p.10');
     expect(outcome.ok && outcome.value.undone.map((entry) => entry.callId)).toEqual(['p.11', 'p.10']);
-    expect(r.lines).toEqual(['a']);
+    expect(r.state).toEqual(['a']);
   });
 
   it('is not-found for a call id no entry carries, and for a group that is gone, and changes nothing', () => {
@@ -178,15 +143,13 @@ describe('undoFrom', () => {
     const id = groupOf(r).id;
 
     const missingStep = r.undo.undoFrom(id, 's.9');
-    expect(missingStep.ok).toBe(false);
-    if (!missingStep.ok) expect(missingStep.error.code).toBe('not-found');
+    expectRefusal(missingStep, 'not-found');
     // An id that merely begins with a step's text is not that step.
     expect(r.undo.undoFrom(id, 's').ok).toBe(false);
-    expect(r.lines).toEqual(['one', 'two']);
+    expect(r.state).toEqual(['one', 'two']);
 
     const missingGroup = r.undo.undoFrom('grp_none', 's.1');
-    expect(missingGroup.ok).toBe(false);
-    if (!missingGroup.ok) expect(missingGroup.error.code).toBe('not-found');
+    expectRefusal(missingGroup, 'not-found');
     expect(r.undo.group(id)?.entries).toHaveLength(2);
   });
 
@@ -206,10 +169,9 @@ describe('undoFrom', () => {
 
     const outcome = r.undo.undoFrom(id, 's.2');
 
-    expect(outcome.ok).toBe(true);
-    if (!outcome.ok) return;
-    expect(outcome.value.undone.map((entry) => entry.callId)).toEqual(['s.4', 's.2']);
-    expect(outcome.value.failures.map((failure) => failure.message)).toEqual([expect.stringContaining('cannot take back three')]);
+    const outcomeValue = okValue(outcome);
+    expect(outcomeValue.undone.map((entry) => entry.callId)).toEqual(['s.4', 's.2']);
+    expect(outcomeValue.failures.map((failure) => failure.message)).toEqual([expect.stringContaining('cannot take back three')]);
     // The step before the start stays applied, and the entry that failed stays, in registration order.
     expect(r.undo.group(id)?.entries.map((entry) => entry.callId)).toEqual(['s.1', 's.3']);
   });
@@ -222,7 +184,7 @@ describe('undoFrom', () => {
     const outcome = r.undo.undoFrom(id, 's.2');
 
     expect(outcome.ok && outcome.value.failures).toEqual([]);
-    expect(r.lines).toEqual(['one']);
+    expect(r.state).toEqual(['one']);
     // The inverses were replays: the group holds only the step that is still applied, and no group appeared.
     expect(r.undo.groups().map((group) => group.entries.map((entry) => entry.callId))).toEqual([['s.1']]);
     expect(r.undo.replayingGroupId()).toBeUndefined();

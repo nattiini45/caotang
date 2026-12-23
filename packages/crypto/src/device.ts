@@ -7,8 +7,8 @@
  *
  * The wrap is bound to the account it was made for, so a store that returns another account's row fails to open.
  */
-import { KEY_BYTES, NONCE_BYTES, TAG_BYTES, associatedData } from './aead.js';
-import { buf, concat, systemRandom, type RandomBytes } from './bytes.js';
+import { KEY_BYTES, NONCE_BYTES, TAG_BYTES, aeadOpenWith, aeadSealWith, associatedData } from './aead.js';
+import { systemRandom, type RandomBytes } from './bytes.js';
 import { CryptoError } from './errors.js';
 import { SecretKey } from './keys.js';
 
@@ -36,14 +36,7 @@ export async function rememberDevice(master: SecretKey, accountId: string, store
   if (master.role !== 'master') throw new CryptoError('invalid-argument', 'remember-device wraps the master key');
   const ad = rememberAd(accountId);
   const key = await globalThis.crypto.subtle.generateKey({ name: 'AES-GCM', length: KEY_BYTES * 8 }, false, ['encrypt', 'decrypt']);
-  const nonce = random(NONCE_BYTES);
-  if (nonce.length !== NONCE_BYTES) throw new CryptoError('invalid-argument', 'the nonce source returned the wrong length');
-  const sealed = await globalThis.crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: buf(nonce), additionalData: buf(ad), tagLength: TAG_BYTES * 8 },
-    key,
-    buf(master.export()),
-  );
-  await store.save({ key, wrapped: concat(Uint8Array.of(DEVICE_WRAP_FORMAT_TAG), nonce, new Uint8Array(sealed)) });
+  await store.save({ key, wrapped: await aeadSealWith(key, ad, master.export(), random, DEVICE_WRAP_FORMAT_TAG) });
 }
 
 /**
@@ -62,15 +55,8 @@ export async function unlockRememberedDevice(store: DeviceWrapStore, accountId: 
   }
   if (wrapped.length < 1 + NONCE_BYTES + TAG_BYTES) throw new CryptoError('bad-format', 'the remembered key is too short');
   if (wrapped[0] !== DEVICE_WRAP_FORMAT_TAG) throw new CryptoError('bad-format', `unknown remembered key format ${wrapped[0]}`);
-  const nonce = wrapped.subarray(1, 1 + NONCE_BYTES);
-  const body = wrapped.subarray(1 + NONCE_BYTES);
   try {
-    const plain = await globalThis.crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv: buf(nonce), additionalData: buf(ad), tagLength: TAG_BYTES * 8 },
-      key,
-      buf(body),
-    );
-    return new SecretKey('master', new Uint8Array(plain));
+    return new SecretKey('master', await aeadOpenWith(key, ad, wrapped, DEVICE_WRAP_FORMAT_TAG));
   } catch {
     throw new CryptoError('unauthentic', 'the remembered key did not authenticate');
   }

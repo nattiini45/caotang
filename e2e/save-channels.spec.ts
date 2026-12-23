@@ -1,14 +1,15 @@
 import { expect } from '@playwright/test';
 import { test } from './test.js';
 
-import { createProject, waitForSaved } from './support.js';
+import { closeSettings, createProject, openSettings, waitForSaved } from './support.js';
 import { installSaveRefusals, makeFailingDocument, makeFailingSettings, makeFailingTask, openSaveSettings, refuseSave } from './save-channel-fixture.js';
 
 test.beforeEach(async ({ page }) => installSaveRefusals(page));
 
-for (const shell of ['classic', 'modern'] as const) {
+for (const shell of ['classic', 'modern'] as const) test.describe(() => {
+  test.use({ shell });
+
   test(`${shell}: a failed save capsule survives modal ownership`, { tag: shell === 'modern' ? '@modern' : [] }, async ({ page }) => {
-    await page.addInitScript((chosen) => localStorage.setItem('caotang.interface', chosen), shell);
     await createProject(page, 'A save under a modal');
     await makeFailingSettings(page);
     const indicator = page.getByTestId('save-state');
@@ -29,7 +30,6 @@ for (const shell of ['classic', 'modern'] as const) {
   });
 
   test(`${shell}: a document conflict stays named after an unchanged flush and clears after recovery`, { tag: shell === 'modern' ? '@modern' : [] }, async ({ page }) => {
-    await page.addInitScript((chosen) => localStorage.setItem('caotang.interface', chosen), shell);
     await createProject(page, 'Documents waiting to save');
     await makeFailingDocument(page);
     const indicator = page.getByTestId('save-state');
@@ -49,7 +49,7 @@ for (const shell of ['classic', 'modern'] as const) {
     await editor.fill('The resolved words.');
     await waitForSaved(page);
   });
-}
+});
 
 test('a refused task write cannot satisfy the saved-state helper', async ({ page }) => {
   await createProject(page, 'Tasks waiting to save');
@@ -69,11 +69,9 @@ test('a refused settings write names settings and clears after retry', async ({ 
   await makeFailingSettings(page);
   await expect(page.getByTestId('save-state')).toContainText('Not saved: Settings.');
   await refuseSave(page, 'settings', false);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Writing', exact: true }).click();
+  const settings = await openSettings(page, { tab: 'writing' });
   await settings.getByLabel('Daily target, in words (0 for none)').fill('2345');
   await settings.getByRole('button', { name: 'Save writing settings' }).click();
-  await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeSettings(settings);
   await waitForSaved(page);
 });

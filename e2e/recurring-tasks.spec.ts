@@ -1,10 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type * as RecurringModule from '../apps/desktop/src/app/recurring-tasks.js';
 import type { TaskRecord } from '../apps/desktop/src/app/task-store.js';
 
-import { fakeEndpoint, useFakeEndpoint, type FakeReply } from './endpoint.js';
-import { binderTitle, createProject, waitForSaved, chooseInterfaceLanguage} from './support.js';
-import { projectTrace } from './support.js';
+import { countedEndpoint } from './agent-run-support.js';
+import type { FakeReply } from './endpoint.js';
+import { binderTitle, chooseInterfaceLanguage, closeSettings, createProject, idbGet, idbKeys, idbPut, newScene, openProjectRow, openSettings, projectTrace, waitForSaved } from './support.js';
 
 /**
  * Recurring tasks as a writer meets them (agent-harness.md §12): a task made in the agent drawer, a scan that starts by itself when
@@ -16,13 +16,33 @@ import { projectTrace } from './support.js';
 /** The wait for what a project does as it opens, on a machine that is also building the app for other specs. */
 const LOADED = 20_000;
 
-async function chapterWithScene(page: Page, scene: string): Promise<void> {
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The ferry was late, as always.');
-  await waitForSaved(page);
+/** A new project whose Chapter 1 holds the scene Opening, its text saved. */
+async function projectWithOpening(page: Page, name: string): Promise<void> {
+  await createProject(page, name);
+  await newScene(page, 'Opening', { text: 'The ferry was late, as always.' });
+}
+
+/** The task row named `name` in the drawer's task list. */
+function taskRow(page: Page, name: string): Locator {
+  return page.getByTestId('recurring-tasks').locator('[data-task]', { hasText: name });
+}
+
+/** Switches the interface to German through Settings › Appearance, and closes Settings. */
+async function switchToGerman(page: Page): Promise<void> {
+  const settings = await openSettings(page, { tab: 'appearance' });
+  await chooseInterfaceLanguage(page, settings, 'de');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await closeSettings(settings);
+}
+
+/** Shows the task list once it may be hidden: Classic's drawer by its toggle, Modern's by its Ask button. */
+async function revealTasks(page: Page, shell: 'classic' | 'modern' = 'classic'): Promise<void> {
+  const tasks = page.getByTestId('recurring-tasks');
+  if (shell === 'classic') {
+    const toggle = page.locator('.agent-toggle');
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  } else if (!(await tasks.isVisible())) await page.getByRole('button', { name: 'Fragen', exact: true }).click();
+  await expect(tasks).toBeVisible();
 }
 
 async function openAgent(page: Page): Promise<void> {
@@ -34,9 +54,7 @@ async function openAgent(page: Page): Promise<void> {
 async function reopen(page: Page, name: string, openLabel = 'Open', shell: 'classic' | 'modern' = 'classic'): Promise<void> {
   await waitForSaved(page);
   await page.reload();
-  const row = page.getByRole('listitem').filter({ hasText: name });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: openLabel }).click();
+  await openProjectRow(page, name, { openLabel });
   if (shell === 'classic') await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
   else await expect(page.getByTestId('shell')).toHaveAttribute('data-state', 'modern');
 }
@@ -62,27 +80,19 @@ async function makeTask(page: Page, task: NewTask): Promise<void> {
   await form.getByLabel('When it is due').selectOption({ label: task.due });
   if (task.calls !== undefined) await form.getByLabel('Most model calls in a run').fill(task.calls);
   await form.getByRole('button', { name: 'Save task' }).click();
-  await expect(page.getByTestId('recurring-tasks').locator('[data-task]', { hasText: task.name })).toBeVisible();
+  await expect(taskRow(page, task.name)).toBeVisible();
 }
 
-/** A fake model that counts the chat requests it is asked for and answers with a plain reply. */
-function countingReply(counter: { calls: number }): FakeReply {
-  return (request) => {
-    counter.calls += 1;
-    return request.tools !== undefined ? { text: 'Looked it over.' } : JSON.stringify({ reply: 'Looked it over.' });
-  };
-}
+/** A fake model's plain reply, on either wire. */
+const lookedOver: FakeReply = (request) => request.tools !== undefined ? { text: 'Looked it over.' } : JSON.stringify({ reply: 'Looked it over.' });
 
 test('a scan set to start when the project opens runs by itself the next time, and makes no model request', async ({ page }) => {
-  const counter = { calls: 0 };
-  await fakeEndpoint(page, countingReply(counter));
-  await useFakeEndpoint(page);
-  await createProject(page, 'Scan Book');
-  await chapterWithScene(page, 'Opening');
+  const calls = await countedEndpoint(page, lookedOver);
+  await projectWithOpening(page, 'Scan Book');
   await openAgent(page);
   await makeTask(page, { name: 'Open scan', does: 'Scan for continuity problems', when: 'Each time the project opens', due: 'Start it by itself' });
 
-  const row = page.getByTestId('recurring-tasks').locator('[data-task]', { hasText: 'Open scan' });
+  const row = taskRow(page, 'Open scan');
   await expect(row).toContainText('Each time the project opens');
   await expect(row).toContainText('Calls no model');
   // Made this visit, it has not been due: the open that made it is behind it.
@@ -90,7 +100,7 @@ test('a scan set to start when the project opens runs by itself the next time, a
 
   await reopen(page, 'Scan Book');
   await openAgent(page);
-  const again = page.getByTestId('recurring-tasks').locator('[data-task]', { hasText: 'Open scan' });
+  const again = taskRow(page, 'Open scan');
   // No click started it, and nothing is offered for it.
   await expect(again.getByText('Runs on this machine (1)')).toBeVisible({ timeout: LOADED });
   await expect(page.getByTestId('task-offers').getByRole('group')).toHaveCount(0);
@@ -98,15 +108,12 @@ test('a scan set to start when the project opens runs by itself the next time, a
   await expect(again.getByRole('list', { name: 'Runs of Open scan' })).toContainText('Done');
   await expect(again.getByRole('list', { name: 'Runs of Open scan' })).toContainText('Scan complete');
   await expect(again.getByRole('list', { name: 'Runs of Open scan' })).toContainText('no model calls');
-  expect(counter.calls).toBe(0);
+  expect(calls()).toBe(0);
 });
 
 test('a task that is due is offered with the drawer closed, announced, and Skip keeps it from coming back', async ({ page }) => {
-  const counter = { calls: 0 };
-  await fakeEndpoint(page, countingReply(counter));
-  await useFakeEndpoint(page);
-  await createProject(page, 'Offer Book');
-  await chapterWithScene(page, 'Opening');
+  const calls = await countedEndpoint(page, lookedOver);
+  await projectWithOpening(page, 'Offer Book');
   await openAgent(page);
   await makeTask(page, { name: 'Daily read', does: 'Ask the agent', ask: 'Look over the newest scene.', when: 'Every day', from: '00:00', due: 'Offer it to me' });
 
@@ -117,28 +124,25 @@ test('a task that is due is offered with the drawer closed, announced, and Skip 
   await expect(offer).toBeVisible({ timeout: LOADED });
   await expect(offer).toContainText('It uses the model');
   await expect(page.getByTestId('task-announcement')).toHaveText('Task due: Daily read. Run now or Skip.');
-  expect(counter.calls).toBe(0);
+  expect(calls()).toBe(0);
 
   // Skip is a button the keyboard reaches.
   await offer.getByRole('button', { name: 'Skip' }).focus();
   await page.keyboard.press('Enter');
   await expect(offer).toHaveCount(0);
-  expect(counter.calls).toBe(0);
+  expect(calls()).toBe(0);
 
   await reopen(page, 'Offer Book');
   await expect(page.getByTestId('task-offers').getByRole('group')).toHaveCount(0);
   await openAgent(page);
-  const row = page.getByTestId('recurring-tasks').locator('[data-task]', { hasText: 'Daily read' });
+  const row = taskRow(page, 'Daily read');
   await row.getByText('Runs on this machine (1)').click();
   await expect(row.getByRole('list', { name: 'Runs of Daily read' })).toContainText('Skipped');
 });
 
 test('Run now on an offered model task is an agent turn in the Background role, recorded with what it used', async ({ page }) => {
-  const counter = { calls: 0 };
-  await fakeEndpoint(page, countingReply(counter));
-  await useFakeEndpoint(page);
-  await createProject(page, 'Run Book');
-  await chapterWithScene(page, 'Opening');
+  const calls = await countedEndpoint(page, lookedOver);
+  await projectWithOpening(page, 'Run Book');
   await openAgent(page);
   await makeTask(page, { name: 'Daily read', does: 'Ask the agent', ask: 'Look over the newest scene.', when: 'Every day', from: '00:00', due: 'Offer it to me', calls: '3' });
   await expect(page.getByTestId('recurring-tasks')).toContainText('at most 3 model calls');
@@ -147,10 +151,10 @@ test('Run now on an offered model task is an agent turn in the Background role, 
   await expect(page.getByTestId('task-offers').getByRole('button', { name: 'Run now' })).toBeVisible({ timeout: LOADED });
   await page.getByTestId('task-offers').getByRole('button', { name: 'Run now' }).focus();
   await page.keyboard.press('Enter');
-  await expect.poll(() => counter.calls).toBeGreaterThan(0);
+  await expect.poll(calls).toBeGreaterThan(0);
 
   await openAgent(page);
-  const row = page.getByTestId('recurring-tasks').locator('[data-task]', { hasText: 'Daily read' });
+  const row = taskRow(page, 'Daily read');
   await row.getByText('Runs on this machine (1)').click();
   const runs = row.getByRole('list', { name: 'Runs of Daily read' });
   await expect(runs).toContainText('Done');
@@ -161,11 +165,8 @@ test('Run now on an offered model task is an agent turn in the Background role, 
 });
 
 test('a model task saved to start by itself is offered instead, and says so', async ({ page }) => {
-  const counter = { calls: 0 };
-  await fakeEndpoint(page, countingReply(counter));
-  await useFakeEndpoint(page);
-  await createProject(page, 'Consent Book');
-  await chapterWithScene(page, 'Opening');
+  const calls = await countedEndpoint(page, lookedOver);
+  await projectWithOpening(page, 'Consent Book');
   await openAgent(page);
   await page.getByRole('button', { name: 'New task' }).click();
   const form = page.getByRole('form', { name: 'New task' });
@@ -180,23 +181,22 @@ test('a model task saved to start by itself is offered instead, and says so', as
   await form.getByLabel('Most model calls in a run').fill('2');
   await form.getByRole('button', { name: 'Save task' }).click();
   // The task is a row of its own once it is saved. The note alone proves nothing: the form shows the same sentence before the save.
-  const saved = page.getByTestId('recurring-tasks').locator('[data-task]', { hasText: 'Self-start read' });
+  const saved = taskRow(page, 'Self-start read');
   await expect(saved).toContainText('An instruction needs a plan before it can start by itself');
 
   await reopen(page, 'Consent Book');
   await expect(page.getByTestId('task-offers').getByRole('group', { name: 'Task due: Self-start read' })).toBeVisible({ timeout: LOADED });
-  expect(counter.calls).toBe(0);
+  expect(calls()).toBe(0);
 });
 
 test('tasks are the writer’s: they are kept in the project, switched off and deleted from the drawer', async ({ page }) => {
-  await createProject(page, 'Keep Book');
-  await chapterWithScene(page, 'Opening');
+  await projectWithOpening(page, 'Keep Book');
   await openAgent(page);
   await makeTask(page, { name: 'Weekly scan', does: 'Scan for continuity problems', when: 'Only when I run it', due: 'Offer it to me' });
   await reopen(page, 'Keep Book');
   await binderTitle(page, 'Opening').click();
   await openAgent(page);
-  const row = page.getByTestId('recurring-tasks').locator('[data-task]', { hasText: 'Weekly scan' });
+  const row = taskRow(page, 'Weekly scan');
   await expect(row).toBeVisible();
 
   await row.getByRole('button', { name: /^Turn off/ }).click();
@@ -253,25 +253,10 @@ for (const language of ['en', 'de'] as const) {
     : { newTask: 'Neue Aufgabe', taskName: 'Aufgabenname', does: 'Was es tut', when: 'Wann', onlyMine: 'Nur wenn ich es ausführe', may: 'Was es darf', nothing: 'Nichts ändern', plan: 'Einen Plan ausführen', steps: 'Schritte des Plans', save: 'Aufgabe speichern', open: 'Öffnen', mayNot: 'Darf nichts ändern', edit: 'Bearbeiten', cancel: 'Abbrechen', runs: 'Durchläufe auf diesem Rechner (1)', runNow: 'Jetzt ausführen', planOf1: 'Einen Plan mit 1 Schritt ausführen' };
   test(`a plan is written, refused when it does not parse, edited and run from the keyboard (${language})`, async ({ page }, testInfo) => {
     test.setTimeout(90_000);
-    const counter = { calls: 0 };
-    await fakeEndpoint(page, countingReply(counter));
-    await useFakeEndpoint(page);
-    await createProject(page, 'Plan Book');
-    await chapterWithScene(page, 'Opening');
-    if (language === 'de') {
-      await page.getByRole('button', { name: 'Settings', exact: true }).click();
-      const settings = page.getByTestId('settings');
-      await settings.locator('[data-section="appearance"]').click();
-      await chooseInterfaceLanguage(page, settings, 'de');
-      await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-      await settings.locator('.settings-head button').click();
-    }
-    const toggle = page.locator('.agent-toggle');
-    const openDrawer = async (): Promise<void> => {
-      if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-      await expect(page.getByTestId('recurring-tasks')).toBeVisible();
-    };
-    await openDrawer();
+    const calls = await countedEndpoint(page, lookedOver);
+    await projectWithOpening(page, 'Plan Book');
+    if (language === 'de') await switchToGerman(page);
+    await revealTasks(page);
 
     const tasks = page.getByTestId('recurring-tasks');
     await tasks.getByRole('button', { name: words.newTask, exact: true }).click();
@@ -295,61 +280,62 @@ for (const language of ['en', 'de'] as const) {
     await page.screenshot({ path: testInfo.outputPath(`plan-form-${language}.png`) });
 
     const save = form.getByRole('button', { name: words.save });
-    await steps.focus();
-    await page.keyboard.press('ControlOrMeta+a');
-    await page.keyboard.insertText('[{"tool":');
-    await save.focus();
-    await page.keyboard.press('Enter');
+    /** Replaces the steps with `text` from the keyboard, and saves with Enter on Save. */
+    const saveSteps = async (text: string): Promise<void> => {
+      await steps.focus();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.insertText(text);
+      await save.focus();
+      await page.keyboard.press('Enter');
+    };
+    const editOf = (row: Locator) => row.getByRole('button', { name: new RegExp(`^${words.edit}`) });
+    await saveSteps('[{"tool":');
     await expect(form.getByRole('alert')).toContainText('The steps are not valid JSON');
     await expect(steps).toHaveValue('[{"tool":');
     await expect(steps).toBeFocused();
     await expect(steps).toHaveAttribute('aria-invalid', 'true');
 
     const written = [{ tool: 'coherence.scan', params: { scope: { mode: 'full' } }, expect: 'A scan is recorded' }];
-    await steps.focus();
-    await page.keyboard.press('ControlOrMeta+a');
-    await page.keyboard.insertText(JSON.stringify(written));
-    await save.focus();
-    await page.keyboard.press('Enter');
+    await saveSteps(JSON.stringify(written));
     const row = tasks.locator('[data-task]', { hasText: 'Weekly plan scan' });
     await expect(row).toContainText(words.planOf1);
     await expect(row).toContainText(words.mayNot);
-    await expect(row.getByRole('button', { name: new RegExp(`^${words.edit}`) })).toBeFocused();
+    await expect(editOf(row)).toBeFocused();
 
-    await row.getByRole('button', { name: new RegExp(`^${words.edit}`) }).click();
+    await editOf(row).click();
     await expect(steps).toHaveValue(JSON.stringify(written, null, 2));
     const changed = [{ ...written[0], expect: 'A scan is recorded and its findings are listed' }];
-    await steps.focus();
-    await page.keyboard.press('ControlOrMeta+a');
-    await page.keyboard.insertText(JSON.stringify(changed, null, 2));
-    await save.focus();
-    await page.keyboard.press('Enter');
+    await saveSteps(JSON.stringify(changed, null, 2));
     await expect(form).toHaveCount(0);
 
     await reopen(page, 'Plan Book', words.open);
     await binderTitle(page, 'Opening').click();
-    await openDrawer();
+    await revealTasks(page);
     const kept = tasks.locator('[data-task]', { hasText: 'Weekly plan scan' });
     await expect(kept).toContainText(words.planOf1);
-    await kept.getByRole('button', { name: new RegExp(`^${words.edit}`) }).click();
+    await editOf(kept).click();
     await expect(form.getByLabel(words.steps)).toHaveValue(JSON.stringify(changed, null, 2));
     await form.getByRole('button', { name: words.cancel }).click();
-    await expect(kept.getByRole('button', { name: new RegExp(`^${words.edit}`) })).toBeFocused();
+    await expect(editOf(kept)).toBeFocused();
 
     await kept.getByRole('button', { name: new RegExp(`^${words.runNow}`) }).click();
     await expect(kept.getByText(words.runs)).toBeVisible({ timeout: LOADED });
-    expect(counter.calls).toBe(0);
+    expect(calls()).toBe(0);
   });
 }
 
+const ALLOWANCE_WORDS = {
+  en: { open: 'Open', intent: 'Intent', cancel: 'Cancel', allow: 'Allow automatic starts', revoke: 'Revoke automatic starts', resume: 'Resume', dialog: 'Allow this task to start by itself?' },
+  de: { open: 'Öffnen', intent: 'Absicht', cancel: 'Abbrechen', allow: 'Automatische Starts erlauben', revoke: 'Automatische Starts widerrufen', resume: 'Fortsetzen', dialog: 'Diese Aufgabe automatisch starten lassen?' },
+} as const;
+
 for (const [shell, language] of [['classic', 'en'], ['modern', 'de']] as const) {
+  const words = ALLOWANCE_WORDS[language];
+  const startsWith = (label: string) => new RegExp(`^${label}`);
   test(`an exact plan allowance stages due drafts in the Inbox without applying them (${shell}, ${language})`, async ({ page }, testInfo) => {
     test.setTimeout(90_000);
-    let calls = 0;
-    await fakeEndpoint(page, () => { calls += 1; return { text: 'The ferry arrives after a long wait.' }; });
-    await useFakeEndpoint(page);
-    await createProject(page, 'Allowed Plan Book');
-    await chapterWithScene(page, 'Opening');
+    const calls = await countedEndpoint(page, () => ({ text: 'The ferry arrives after a long wait.' }));
+    await projectWithOpening(page, 'Allowed Plan Book');
     await openAgent(page);
     await page.getByRole('button', { name: 'New task' }).click();
     const form = page.getByRole('form', { name: 'New task' });
@@ -361,43 +347,35 @@ for (const [shell, language] of [['classic', 'en'], ['modern', 'de']] as const) 
     await form.getByLabel('Most model calls in a run').fill('2');
     await form.getByRole('button', { name: 'Save task' }).click();
     await expect(form).toHaveCount(0);
-    expect(calls).toBe(0);
-    if (language === 'de') {
-      await page.getByRole('button', { name: 'Settings', exact: true }).click();
-      const settings = page.getByTestId('settings');
-      await settings.locator('[data-section="appearance"]').click();
-      await chooseInterfaceLanguage(page, settings, 'de');
-      await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-      await settings.locator('.settings-head button').click();
-    }
+    expect(calls()).toBe(0);
+    if (language === 'de') await switchToGerman(page);
     await page.evaluate((value) => localStorage.setItem('caotang.interface', value), shell);
-    await reopen(page, 'Allowed Plan Book', language === 'de' ? 'Öffnen' : 'Open', shell);
-    expect(calls).toBe(0);
     const tasks = page.getByTestId('recurring-tasks');
-    const reveal = async (): Promise<void> => {
-      if (shell === 'classic') {
-        const toggle = page.locator('.agent-toggle');
-        if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-      } else if (!(await tasks.isVisible())) await page.getByRole('button', { name: 'Fragen', exact: true }).click();
-      await expect(tasks).toBeVisible();
+    const reopenAndReveal = async (): Promise<void> => {
+      await reopen(page, 'Allowed Plan Book', words.open, shell);
+      await revealTasks(page, shell);
     };
-    await reveal();
+    await reopen(page, 'Allowed Plan Book', words.open, shell);
+    expect(calls()).toBe(0);
+    await revealTasks(page, shell);
     const row = tasks.locator('[data-task]', { hasText: 'Opening synopsis' });
-    const allow = row.getByRole('button', { name: language === 'de' ? /^Automatische Starts erlauben/ : /^Allow automatic starts/ });
+    const allow = row.getByRole('button', { name: startsWith(words.allow) });
     await allow.focus();
     await page.keyboard.press('Enter');
-    const dialog = page.getByRole('dialog', { name: language === 'de' ? 'Diese Aufgabe automatisch starten lassen?' : 'Allow this task to start by itself?' });
+    const dialog = page.getByRole('dialog', { name: words.dialog });
+    const cancel = dialog.getByRole('button', { name: words.cancel, exact: true });
+    const confirm = dialog.getByRole('button', { name: words.allow, exact: true });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('button', { name: language === 'de' ? 'Abbrechen' : 'Cancel', exact: true })).toBeFocused();
+    await expect(cancel).toBeFocused();
     await expect(dialog).toContainText('synopsis.fill');
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
     await expect(allow).toBeFocused();
-    expect(calls).toBe(0);
+    expect(calls()).toBe(0);
     await allow.click();
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('button', { name: language === 'de' ? 'Abbrechen' : 'Cancel', exact: true })).toBeInViewport({ ratio: 1 });
-    await expect(dialog.getByRole('button', { name: language === 'de' ? 'Automatische Starts erlauben' : 'Allow automatic starts', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await expect(confirm).toBeInViewport({ ratio: 1 });
     const bounds = await dialog.boundingBox();
     const viewport = page.viewportSize();
     expect(bounds).not.toBeNull();
@@ -405,61 +383,44 @@ for (const [shell, language] of [['classic', 'en'], ['modern', 'de']] as const) 
     await page.screenshot({ path: testInfo.outputPath(`allowance-${shell}-${language}.png`) });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('button', { name: language === 'de' ? 'Abbrechen' : 'Cancel', exact: true })).toBeInViewport({ ratio: 1 });
-    await expect(dialog.getByRole('button', { name: language === 'de' ? 'Automatische Starts erlauben' : 'Allow automatic starts', exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await expect(confirm).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`allowance-${shell}-${language}-narrow.png`) });
     await page.setViewportSize({ width: 1280, height: 720 });
-    await dialog.getByRole('button', { name: language === 'de' ? 'Automatische Starts erlauben' : 'Allow automatic starts', exact: true }).click();
+    await confirm.click();
     await expect(dialog).not.toBeVisible();
-    await expect(row.getByRole('button', { name: language === 'de' ? /^Automatische Starts widerrufen/ : /^Revoke automatic starts/ })).toBeFocused();
-    expect(calls).toBe(0);
-    await reopen(page, 'Allowed Plan Book', language === 'de' ? 'Öffnen' : 'Open', shell);
-    await reveal();
+    await expect(row.getByRole('button', { name: startsWith(words.revoke) })).toBeFocused();
+    expect(calls()).toBe(0);
+    await reopenAndReveal();
     const inbox = page.getByTestId('review-inbox');
     await expect(inbox.locator('[data-task][data-status="ready"]')).toBeVisible({ timeout: LOADED });
-    expect(calls).toBe(1);
+    expect(calls()).toBe(1);
     expect(await projectTrace(page)).not.toContain('binder.setSynopsis');
-    await expect(page.getByRole('combobox', { name: language === 'de' ? 'Absicht' : 'Intent' })).toBeEnabled();
+    await expect(page.getByRole('combobox', { name: words.intent })).toBeEnabled();
     await inbox.locator('[data-task][data-status="ready"]').scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`inbox-${shell}-${language}.png`) });
-    const interrupted = await page.evaluate(() => new Promise<number>((resolve, reject) => {
-      const request = indexedDB.open('caotang-app');
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        const db = request.result;
-        const tx = db.transaction('kv', 'readwrite');
-        const store = tx.objectStore('kv');
-        const rows = store.getAll();
-        let changed = 0;
-        rows.onsuccess = () => {
-          for (const row of rows.result as { key: string; value?: TaskRecord }[]) {
-            if (row.value?.recurringTaskId === undefined || row.value.status !== 'ready') continue;
-            store.put({ ...row, value: { ...row.value, status: 'interrupted', items: row.value.items.map((item) => ({ ...item, state: 'pending' })) } });
-            changed += 1;
-          }
-        };
-        tx.oncomplete = () => { db.close(); resolve(changed); };
-        tx.onabort = () => { db.close(); reject(tx.error); };
-      };
-    }));
+    let interrupted = 0;
+    for (const key of await idbKeys(page, 'caotang-app', 'kv')) {
+      const row = await idbGet<{ key: string; value?: TaskRecord }>(page, 'caotang-app', 'kv', key);
+      if (row?.value?.recurringTaskId === undefined || row.value.status !== 'ready') continue;
+      await idbPut(page, 'caotang-app', 'kv', { ...row, value: { ...row.value, status: 'interrupted', items: row.value.items.map((item) => ({ ...item, state: 'pending' })) } });
+      interrupted += 1;
+    }
     expect(interrupted).toBe(1);
-    await reopen(page, 'Allowed Plan Book', language === 'de' ? 'Öffnen' : 'Open', shell);
-    await reveal();
+    await reopenAndReveal();
     const backgroundTasks = page.getByTestId('background-tasks');
     const recovered = backgroundTasks.locator('[data-task][data-status="interrupted"]');
     await expect(recovered).toBeVisible();
-    await expect(recovered.getByRole('button', { name: language === 'de' ? /^Fortsetzen/ : /^Resume/ })).toBeVisible();
-    await expect(recovered.getByRole('button', { name: language === 'de' ? /^Abbrechen/ : /^Cancel/ })).toBeVisible();
-    const revoke = tasks.locator('[data-task]', { hasText: 'Opening synopsis' }).getByRole('button', { name: language === 'de' ? /^Automatische Starts widerrufen/ : /^Revoke automatic starts/ });
-    await revoke.click();
+    await expect(recovered.getByRole('button', { name: startsWith(words.resume) })).toBeVisible();
+    await expect(recovered.getByRole('button', { name: startsWith(words.cancel) })).toBeVisible();
+    await row.getByRole('button', { name: startsWith(words.revoke) }).click();
     await expect(backgroundTasks.locator('[data-task][data-status="cancelled"]')).toBeVisible();
     await expect(backgroundTasks.locator('[data-task][data-status="interrupted"]')).toHaveCount(0);
-    await expect(tasks.getByRole('button', { name: language === 'de' ? /^Automatische Starts erlauben/ : /^Allow automatic starts/ })).toBeVisible();
-    await reopen(page, 'Allowed Plan Book', language === 'de' ? 'Öffnen' : 'Open', shell);
-    await reveal();
+    await expect(tasks.getByRole('button', { name: startsWith(words.allow) })).toBeVisible();
+    await reopenAndReveal();
     await expect(page.getByTestId('task-offers').locator('[data-task]', { hasText: 'Opening synopsis' })).toBeVisible({ timeout: LOADED });
-    expect(calls).toBe(1);
+    expect(calls()).toBe(1);
   });
 }
 

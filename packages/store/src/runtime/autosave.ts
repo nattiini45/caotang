@@ -148,6 +148,8 @@
  * would put back the state it replaced. The base never moves backwards (see `reseat`).
  * It drops the unsaved body on purpose: the restore that calls it has decided that
  * the unsaved text is obsolete, and keeping it would store the text it removed.
+ *
+ * The lifecycle reducer and its slot states live in `autosave-machine.ts`; this file owns the clock, ports and effects.
  */
 
 import type { DocWriteParams } from '@caotang/bus';
@@ -168,10 +170,7 @@ import {
  */
 export const AUTOSAVE_DEBOUNCE_MS = 800;
 
-// ---------------------------------------------------------------------------
 // Platform bindings
-// ---------------------------------------------------------------------------
-
 /**
  * The timer seam.
  *
@@ -212,6 +211,9 @@ export interface FlushSignalTargets {
   readonly page: EventTarget;
 }
 
+/** The §4 lifecycle events, and the target each fires on. */
+const LIFECYCLE_EVENTS = [['visibility', 'visibilitychange'], ['page', 'pagehide'], ['page', 'beforeunload']] as const;
+
 /**
  * The browser binding for the §4 lifecycle flush.
  *
@@ -238,22 +240,15 @@ export interface FlushSignalTargets {
 export function domFlushSignals(targets: FlushSignalTargets): FlushSignalSource {
   return {
     subscribe(listener) {
-      targets.visibility.addEventListener('visibilitychange', listener);
-      targets.page.addEventListener('pagehide', listener);
-      targets.page.addEventListener('beforeunload', listener);
+      for (const [target, type] of LIFECYCLE_EVENTS) targets[target].addEventListener(type, listener);
       return () => {
-        targets.visibility.removeEventListener('visibilitychange', listener);
-        targets.page.removeEventListener('pagehide', listener);
-        targets.page.removeEventListener('beforeunload', listener);
+        for (const [target, type] of LIFECYCLE_EVENTS) targets[target].removeEventListener(type, listener);
       };
     },
   };
 }
 
-// ---------------------------------------------------------------------------
 // The write port
-// ---------------------------------------------------------------------------
-
 export interface DocumentWriteRequest {
   readonly projectId: string;
   readonly docId: string;
@@ -276,10 +271,7 @@ export interface DocumentWriteRequest {
  */
 export type DocumentWriter = (request: DocumentWriteRequest) => Promise<WriteDocumentResult>;
 
-// ---------------------------------------------------------------------------
 // Observable state — what the "unsaved changes" indicator renders from
-// ---------------------------------------------------------------------------
-
 /**
  * - `clean` — nothing outstanding.
  * - `pending` — unsaved work, a flush is scheduled.
@@ -349,12 +341,7 @@ export type FlushOutcome =
   | 'unchanged'
   /** A write for this document is already in flight; the caller joined it. */
   | 'skipped'
-  /**
-   * The flush failed for a reason other than a revision conflict: the write
-   * failed, or the producer that yields the body failed to yield it, so no write
-   * was attempted. Both leave the body unsaved, and both carry the cause in
-   * {@link FlushReport.error}.
-   */
+  /** The write failed, or the producer failed to yield the body; the cause is in {@link FlushReport.error}. */
   | 'failed'
   /** [command-bus.md §6](docs/architecture/command-bus.md)'s optimistic-concurrency mismatch. */
   | 'conflict';
@@ -524,6 +511,9 @@ interface DocumentSlot {
   inFlight: Promise<WriteDocumentResult> | null;
 }
 
+/** §9's dirty flag: a body is unsaved or mid-write. */
+const isDirty = (slot: DocumentSlot): boolean => slot.current.pending !== null || slot.current.kind === 'saving';
+
 export function createAutosave(options: AutosaveOptions): Autosave {
   const projectId = options.projectId;
   const sessions = options.sessions;
@@ -548,7 +538,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     const state = slot.current;
     return {
       state: state.kind,
-      dirty: state.pending !== null || state.kind === 'saving',
+      dirty: isDirty(slot),
       revision: state.revision,
       lastError: state.lastError,
       revisionConflict: state.revisionConflict,
@@ -684,6 +674,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     const slot = slots.get(docId);
     if (!slot) throw new Error(`cannot reseat "${docId}": it was never opened, so there is no stored body to rebase`);
     send(slot, { type: 'reseat' });
+    // Inline, so an idle slot rebases synchronously: a helper's own await would defer `reseated` by a tick.
     while (slot.inFlight !== null) await slot.inFlight.catch(() => undefined);
     send(slot, { type: 'reseated', ...seed });
   }
@@ -698,9 +689,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
       const slot = slots.get(docId);
       return slot ? statusOf(slot) : { state: 'clean', dirty: false, revision: 0, lastError: null, revisionConflict: false };
     },
-    dirtyDocIds: () => [...slots.values()]
-      .filter((slot) => slot.current.pending !== null || slot.current.kind === 'saving')
-      .map((slot) => slot.id).sort(),
+    dirtyDocIds: () => [...slots.values()].filter(isDirty).map((slot) => slot.id).sort(),
     pendingBodyOf(docId) {
       const slot = slots.get(docId);
       if (!slot) return null;

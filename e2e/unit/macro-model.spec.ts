@@ -27,6 +27,19 @@ function keyOf(step: number, ...path: (string | number)[]): string {
   return leafKey({ step, path });
 }
 
+/** The macro draft a plan makes; fails the test with the problem when it makes none. */
+function draftFrom(...args: Parameters<typeof macroFromPlan>) {
+  const made = macroFromPlan(...args);
+  if (!('draft' in made)) throw new Error(made.problem);
+  return made.draft;
+}
+
+/** Why a plan makes no macro, or `false` when it makes one. */
+function problemFrom(...args: Parameters<typeof macroFromPlan>): string | false {
+  const made = macroFromPlan(...args);
+  return 'problem' in made && made.problem;
+}
+
 test('a slug comes from a name, within its length, and a param name from where a value sits', () => {
   expect(slugFromName('Revise a scene')).toBe('revise-a-scene');
   expect(slugFromName('  --Ünï: 2nd pass!  ')).toBe('n-2nd-pass');
@@ -44,20 +57,19 @@ test('the values of a plan that can be marked are found in lists and objects, wi
 });
 
 test('a plan card with marked values becomes a macro that, run as it stands, reproduces the plan', () => {
-  const made = macroFromPlan(PLAN, FORM, {
+  const draft = draftFrom(PLAN, FORM, {
     [keyOf(0, 'targets', 0)]: 'scene',
     [keyOf(1, 'doc')]: 'scene',
     [keyOf(0, 'status')]: 'status',
   });
-  if (!('draft' in made)) throw new Error(made.problem);
-  expect(made.draft.slug).toBe('revise-a-scene');
-  expect(Object.keys(made.draft.params.properties)).toEqual(['scene', 'status']);
-  expect(made.draft.params.properties['scene']).toMatchObject({ kind: 'string', default: 'The Landing', nonBlank: true });
-  expect(made.draft.params.properties['status']).toMatchObject({ kind: 'string', default: 'final' });
-  expect(made.draft.steps[0]?.params).toEqual({ targets: [{ $param: 'scene' }], status: { $param: 'status' } });
-  expect(made.draft.steps[1]?.params).toEqual({ doc: { $param: 'scene' }, text: 'Revised.' });
+  expect(draft.slug).toBe('revise-a-scene');
+  expect(Object.keys(draft.params.properties)).toEqual(['scene', 'status']);
+  expect(draft.params.properties['scene']).toMatchObject({ kind: 'string', default: 'The Landing', nonBlank: true });
+  expect(draft.params.properties['status']).toMatchObject({ kind: 'string', default: 'final' });
+  expect(draft.steps[0]?.params).toEqual({ targets: [{ $param: 'scene' }], status: { $param: 'status' } });
+  expect(draft.steps[1]?.params).toEqual({ doc: { $param: 'scene' }, text: 'Revised.' });
 
-  const macro: ProjectMacro = { id: 'm_7K2QX9M4A1', ...made.draft };
+  const macro: ProjectMacro = { id: 'm_7K2QX9M4A1', ...draft };
   const same = expandMacro(macro, {});
   expect(same.ok && same.value.steps).toEqual(PLAN);
   const other = expandMacro(macro, { scene: 'The Storm', status: 'draft' });
@@ -65,10 +77,9 @@ test('a plan card with marked values becomes a macro that, run as it stands, rep
 });
 
 test('a macro with nothing marked is a fixed sequence, and still reproduces the plan', () => {
-  const made = macroFromPlan(PLAN, FORM, {});
-  if (!('draft' in made)) throw new Error(made.problem);
-  expect(made.draft.params.properties).toEqual({});
-  const run = expandMacro({ id: 'm_7K2QX9M4A1', ...made.draft }, {});
+  const draft = draftFrom(PLAN, FORM, {});
+  expect(draft.params.properties).toEqual({});
+  const run = expandMacro({ id: 'm_7K2QX9M4A1', ...draft }, {});
   expect(run.ok && run.value.steps).toEqual(PLAN);
 });
 
@@ -77,33 +88,25 @@ test('a value takes the kind of the field it stands in: a choice, a number', () 
     { tool: 'binder.restructure', params: { ops: [{ action: 'rename', node: 'n_CHAPTR0001', title: 'Prologue' }] }, expect: 'Renamed.' },
     { tool: 'export.compile', params: { format: 'md', selection: { root: 'manuscript' } }, expect: 'Compiled.' },
   ];
-  const made = macroFromPlan(steps, { ...FORM, name: 'Rename and compile' }, { [keyOf(0, 'ops', 0, 'title')]: 'title', [keyOf(1, 'format')]: 'format' });
-  if (!('draft' in made)) throw new Error(made.problem);
-  expect(made.draft.params.properties['title']).toMatchObject({ kind: 'string', default: 'Prologue' });
-  const format = made.draft.params.properties['format'];
+  const draft = draftFrom(steps, { ...FORM, name: 'Rename and compile' }, { [keyOf(0, 'ops', 0, 'title')]: 'title', [keyOf(1, 'format')]: 'format' });
+  expect(draft.params.properties['title']).toMatchObject({ kind: 'string', default: 'Prologue' });
+  const format = draft.params.properties['format'];
   expect(format?.kind).toBe('enum');
   if (format?.kind === 'enum') expect(format.values).toContain('md');
 });
 
 test('marking leaves out what cannot be saved, each with a reason in words', () => {
-  const none = macroFromPlan(PLAN, { ...FORM, name: '   ' }, {});
-  expect('problem' in none && none.problem).toContain('name');
-  const clash = macroFromPlan(PLAN, FORM, { [keyOf(0, 'targets', 0)]: 'x', [keyOf(0, 'status')]: 'x' });
-  expect('problem' in clash && clash.problem).toContain('two different values');
-  const bad = macroFromPlan(PLAN, FORM, { [keyOf(0, 'status')]: 'not a name' });
-  expect('problem' in bad && bad.problem).toContain('not a param name');
-  const slug = macroFromPlan(PLAN, { ...FORM, slug: 'Bad Slug' }, {});
-  expect('problem' in slug && slug.problem).toContain('slug');
-  const tag = macroFromPlan(
+  expect(problemFrom(PLAN, { ...FORM, name: '   ' }, {})).toContain('name');
+  expect(problemFrom(PLAN, FORM, { [keyOf(0, 'targets', 0)]: 'x', [keyOf(0, 'status')]: 'x' })).toContain('two different values');
+  expect(problemFrom(PLAN, FORM, { [keyOf(0, 'status')]: 'not a name' })).toContain('not a param name');
+  expect(problemFrom(PLAN, { ...FORM, slug: 'Bad Slug' }, {})).toContain('slug');
+  expect(problemFrom(
     [{ tool: 'binder.restructure', params: { ops: [{ action: 'rename', node: 'n_CHAPTR0001', title: 'P' }] }, expect: 'x' }],
     FORM,
     { [keyOf(0, 'ops', 0, 'action')]: 'action' },
-  );
-  expect('problem' in tag && tag.problem).toContain('choose the operation');
-  const unknown = macroFromPlan([{ tool: 'book.delete', params: { title: 'x' }, expect: 'x' }], FORM, { [keyOf(0, 'title')]: 'title' });
-  expect('problem' in unknown).toBe(true);
-  const builtin = macroFromPlan(PLAN, { ...FORM, name: 'Draft', slug: 'draft' }, {});
-  expect('problem' in builtin && builtin.problem).toContain('built-in command');
+  )).toContain('choose the operation');
+  expect(problemFrom([{ tool: 'book.delete', params: { title: 'x' }, expect: 'x' }], FORM, { [keyOf(0, 'title')]: 'title' })).not.toBe(false);
+  expect(problemFrom(PLAN, { ...FORM, name: 'Draft', slug: 'draft' }, {})).toContain('built-in command');
 });
 
 test('the run form asks for each value the macro declares, with the default it starts at, and reads them back typed', () => {

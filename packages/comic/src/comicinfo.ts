@@ -7,7 +7,7 @@
  * rather than a blank. The elements follow the order of the v2.0 schema.
  */
 
-import type { Open, ReadingDirection } from './model.js';
+import { isOneOf, type Open, type ReadingDirection } from './model.js';
 
 /** The `Type` values of a `Page` element in the v2.0 schema. */
 export const COMIC_INFO_PAGE_TYPES = [
@@ -55,6 +55,11 @@ export interface ComicInfoInput {
 
 const WELL_FORMED_LANGUAGE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
 
+const XML_ENTITIES: Readonly<Record<number, string>> = { 0x0d: '&#13;', 0x26: '&amp;', 0x3c: '&lt;', 0x3e: '&gt;', 0x22: '&quot;', 0x27: '&apos;' };
+
+const isXmlIllegal = (code: number): boolean =>
+  (code < 0x20 && code !== 0x09 && code !== 0x0a) || (code >= 0x7f && code <= 0x9f) || code === 0xfffe || code === 0xffff;
+
 /**
  * Text for an XML 1.0 element or attribute. `& < > " '` become entities. The characters XML 1.0 cannot carry at all
  * (C0 controls other than tab and line feed, the DEL and C1 controls, U+FFFE and U+FFFF, a lone surrogate) are dropped,
@@ -73,15 +78,9 @@ export function escapeXml(text: string): string {
       continue;
     }
     if (code >= 0xdc00 && code <= 0xdfff) continue;
-    if (code === 0x0d) out += '&#13;';
-    else if (code === 0x09 || code === 0x0a) out += text[index];
-    else if (code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0xfffe || code === 0xffff) continue;
-    else if (code === 0x26) out += '&amp;';
-    else if (code === 0x3c) out += '&lt;';
-    else if (code === 0x3e) out += '&gt;';
-    else if (code === 0x22) out += '&quot;';
-    else if (code === 0x27) out += '&apos;';
-    else out += text[index];
+    const entity = XML_ENTITIES[code];
+    if (entity !== undefined) out += entity;
+    else if (!isXmlIllegal(code)) out += text[index];
   }
   return out;
 }
@@ -102,7 +101,7 @@ function dimension(name: string, value: number | undefined): string {
 }
 
 function pageElement(page: ComicInfoPage, index: number): string {
-  const type = page.type !== undefined && (COMIC_INFO_PAGE_TYPES as readonly string[]).includes(page.type) ? ` Type="${page.type}"` : '';
+  const type = isOneOf(COMIC_INFO_PAGE_TYPES, page.type) ? ` Type="${page.type}"` : '';
   const double = page.doublePage === true ? ' DoublePage="true"' : '';
   return `    <Page Image="${index}"${type}${double}${dimension('ImageWidth', page.width)}${dimension('ImageHeight', page.height)} />`;
 }

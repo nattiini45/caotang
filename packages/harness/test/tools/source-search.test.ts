@@ -2,24 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProjectState } from '@caotang/store';
 
 import { createSourceSearchPort } from '../../src/tools/source-search-port.js';
-import type { ContextOverrides } from '@caotang/context';
-
-function stateWithSources(): ProjectState {
-  return {
-    manifest: { tree: [] },
-    sources: {
-      sources: [
-        { id: 's_AAAAAAAAAA', kind: 'pdf', title: 'A Study', text: { extractor: 'test', sha256: 'a'.repeat(64), extractedAt: '2026-01-01T00:00:00.000Z' }, origin: { importedAt: '2026-01-01T00:00:00.000Z', via: 'file' }, addedAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
-        { id: 's_BBBBBBBBBB', kind: 'pdf', title: 'Another', text: { extractor: 'test', sha256: 'b'.repeat(64), extractedAt: '2026-01-01T00:00:00.000Z' }, origin: { importedAt: '2026-01-01T00:00:00.000Z', via: 'file' }, addedAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' },
-      ],
-      annotations: [],
-    },
-  } as unknown as ProjectState;
-}
-
-function pinned(ids: readonly string[]): ContextOverrides {
-  return { include: ids.map((id) => ({ kind: 'source' as const, id })) };
-}
+import { pinned, stateWithSources } from '../sources-fixture.js';
 
 const HITS = [
   { sourceId: 's_AAAAAAAAAA', page: 2, from: 10, to: 19, snippet: 'the tide turned' },

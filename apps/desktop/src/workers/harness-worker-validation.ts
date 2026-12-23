@@ -1,7 +1,7 @@
 import { DETERMINISTIC_CHECK_IDS, FINDING_SEVERITIES, type ScanComputeOutcome } from '@caotang/coherence';
 import { LAYER_IDS, stagedOf, type AssembledCall } from '@caotang/harness';
+import { isRecord as record } from '@caotang/ids';
 
-const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const count = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const strings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
 const checks = (value: unknown): boolean => strings(value) && value.every((id) => (DETERMINISTIC_CHECK_IDS as readonly string[]).includes(id));

@@ -1,5 +1,5 @@
 /**
- * The shot list as CSV — [storyboard.md](../../../docs/architecture/storyboard.md) §6, `ShotListCsvRenderer`.
+ * The shot list as CSV — [storyboard.md](../../../docs/architecture/storyboard.md) §6, the `shot-list-csv` recipe.
  *
  * The columns are the spec's, in the spec's order: shotNumber, image filename, shotSize, cameraAngle,
  * cameraMovement, lens, action, dialogue, durationSec, transition. The convention is StudioBinder's
@@ -18,12 +18,12 @@
  * formula opens with an apostrophe. The numbers (shotNumber, durationSec) are generated and are not guarded.
  */
 
-import { nodeById, type ArtifactFs, type ProjectState, type TreeNode } from '@caotang/store';
+import { nodeById, type ProjectState, type TreeNode } from '@caotang/store';
 
-import { listAssets } from './assets.js';
 import { durationText, type DialogueCoverage, type ShotEnumField } from './model.js';
 import { shotFieldOf } from './nodes.js';
 import { exportNumbers, shotsInBinderOrder } from './ordering.js';
+import { firstLineOf } from './result.js';
 import { readShotMeta } from './shot-meta.js';
 
 /** The columns, in the order the spec gives them, under the header names the spec gives (storyboard.md §6). */
@@ -41,10 +41,6 @@ export const SHOT_LIST_COLUMNS = [
 ] as const;
 
 export type ShotListColumn = (typeof SHOT_LIST_COLUMNS)[number];
-
-export type ShotListRow = Readonly<Record<ShotListColumn, string>>;
-
-export const SHOT_LIST_MIME = 'text/csv';
 
 /** RFC 4180 record terminator. */
 export const CSV_NEWLINE = '\r\n';
@@ -76,23 +72,13 @@ function csvLine(cells: readonly string[]): string {
   return cells.map((cell) => csvCell(cell)).join(',') + CSV_NEWLINE;
 }
 
-function firstLineOf(text: string): string {
-  const line = text
-    .split('\n')
-    .map((part) => part.trim())
-    .find((part) => part !== '');
-  if (line === undefined) return '';
-  const chars = [...line];
-  return chars.length <= CUE_CHARS ? line : `${chars.slice(0, CUE_CHARS - 1).join('')}…`;
-}
-
 /** The `DOC:cue` references a shot's dialogue coverage renders as, one per covered range. */
 export function dialogueRefs(state: ProjectState, dialogue: readonly DialogueCoverage[]): string[] {
   return dialogue.map((coverage) => {
     const doc = nodeById(state, coverage.docId);
     const title = doc !== undefined && doc.type === 'document' ? doc.title : `(missing document ${coverage.docId})`;
-    const cue = firstLineOf(coverage.anchor.exact);
-    return cue === '' ? title : `${title}:${cue}`;
+    const cue = firstLineOf(coverage.anchor.exact, CUE_CHARS);
+    return cue === undefined ? title : `${title}:${cue}`;
   });
 }
 
@@ -151,20 +137,11 @@ function cellsOf(
   };
 }
 
-/** One shot's CSV row: every text cell through the formula guard; the numbers (shotNumber, durationSec) are generated. */
-function csvRowOf(cells: ShotListCells): ShotListRow {
-  return {
-    shotNumber: String(cells.shotNumber),
-    'image filename': guardFormula(cells['image filename']),
-    shotSize: guardFormula(cells.shotSize),
-    cameraAngle: guardFormula(cells.cameraAngle),
-    cameraMovement: guardFormula(cells.cameraMovement),
-    lens: guardFormula(cells.lens),
-    action: guardFormula(cells.action),
-    dialogue: guardFormula(cells.dialogue),
-    durationSec: cells.durationSec === null ? '' : durationText(cells.durationSec),
-    transition: guardFormula(cells.transition),
-  };
+/** One CSV cell of a shot: every text cell through the formula guard; the numbers (shotNumber, durationSec) are generated. */
+function csvCellOf(cells: ShotListCells, column: ShotListColumn): string {
+  if (column === 'shotNumber') return String(cells.shotNumber);
+  if (column === 'durationSec') return cells.durationSec === null ? '' : durationText(cells.durationSec);
+  return guardFormula(cells[column]);
 }
 
 /** The shot list's rows before they are written, with the notes the build raised. */
@@ -202,8 +179,7 @@ export interface ShotListCsv {
 
 /**
  * Renders the shot list for `selection` (node ids whose subtree is listed), or for the whole
- * project when there is no selection. `fileNames` maps an asset id to its file name in `assets/`;
- * the class below lists the folder for the caller.
+ * project when there is no selection. `fileNames` maps an asset id to its file name in `assets/`.
  */
 export function renderShotListCsv(
   state: ProjectState,
@@ -212,21 +188,6 @@ export function renderShotListCsv(
 ): ShotListCsv {
   const { rows, notes } = shotListRows(state, selection, fileNames);
   let csv = csvLine(SHOT_LIST_COLUMNS);
-  for (const cells of rows) {
-    const row = csvRowOf(cells);
-    csv += csvLine(SHOT_LIST_COLUMNS.map((column) => row[column]));
-  }
+  for (const cells of rows) csv += csvLine(SHOT_LIST_COLUMNS.map((column) => csvCellOf(cells, column)));
   return { csv, rowCount: rows.length, notes };
-}
-
-/** The shot-list renderer, as the exporter's recipe names it. */
-export class ShotListCsvRenderer {
-  readonly id = 'shot-list-csv';
-  readonly mime = SHOT_LIST_MIME;
-
-  /** Lists `assets/` first, so the image column carries the file name the card points at. */
-  async render(fs: ArtifactFs, state: ProjectState, selection?: readonly string[]): Promise<ShotListCsv> {
-    const fileNames = new Map((await listAssets(fs)).map((asset) => [asset.assetId, asset.fileName] as const));
-    return renderShotListCsv(state, selection, fileNames);
-  }
 }

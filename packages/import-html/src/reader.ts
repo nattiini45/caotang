@@ -6,7 +6,8 @@
  */
 
 import type { ImportDocument, ImportAsset } from '@caotang/import-core';
-import { decodePlainText } from '@caotang/import-read/text';
+import { baseOf } from '@caotang/import-core';
+import { decodePlainText, type PlainTextDecode } from '@caotang/import-read/text';
 import { openZip, isArchiveResidue, type ImportArchive } from '@caotang/import-read/zip';
 import { collectHtmlFootnotes, htmlToBlocks, type HtmlDropped } from './walker.js';
 import { dropUnresolvedPictures, pictureRefusal, relativeCandidates, type PictureRefusal } from './pictures.js';
@@ -34,6 +35,31 @@ export type HtmlResult = { ok: true; value: HtmlImport } | { ok: false; error: H
 const HTML_EXT = /\.(html?|xhtml)$/i;
 const EMPTY_DROPPED: HtmlDropped = { scripts: 0, styles: 0, iframes: 0, forms: 0, eventAttrs: 0, unsafeLinks: 0, media: 0 };
 
+type RefusedText = Exclude<PlainTextDecode, { status: 'decoded' }>['status'];
+const TEXT_ERROR: Readonly<Record<RefusedText, HtmlError>> = {
+  ask: { kind: 'ask-encoding' },
+  'too-large': { kind: 'too-large' },
+  'too-many-lines': { kind: 'too-many-lines' },
+};
+
+/** The bytes as text, or the refusal the preview shows for an encoding choice or a plain-text cap. */
+function decodedText(bytes: Uint8Array): { ok: true; text: string } | { ok: false; error: HtmlError } {
+  const decoded = decodePlainText(bytes);
+  if (decoded.status !== 'decoded') return { ok: false, error: TEXT_ERROR[decoded.status] };
+  return { ok: true, text: decoded.text };
+}
+
+/**
+ * Whether the picture pipeline would take these bytes: a PNG, JPEG or WebP within its caps. A refused target is
+ * recorded so the report names the reason, and never becomes an asset.
+ */
+function acceptPicture(ref: string, bytes: Uint8Array, refused: Map<string, PictureRefusal>): boolean {
+  const why = pictureRefusal(bytes);
+  if (why === undefined) return true;
+  refused.set(ref, why);
+  return false;
+}
+
 const titleOf = (html: string, fallback: string): string => {
   const match = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const text = (match?.[1] ?? '').replace(/\s+/g, ' ').trim();
@@ -56,10 +82,8 @@ function dataUriBytes(target: string): Uint8Array | null {
 
 /** Read one HTML page's bytes into blocks and its resolved pictures. */
 export function readHtmlFile(bytes: Uint8Array, fileName: string): HtmlResult {
-  const decoded = decodePlainText(bytes);
-  if (decoded.status === 'ask') return { ok: false, error: { kind: 'ask-encoding' } };
-  if (decoded.status === 'too-large') return { ok: false, error: { kind: 'too-large' } };
-  if (decoded.status === 'too-many-lines') return { ok: false, error: { kind: 'too-many-lines' } };
+  const decoded = decodedText(bytes);
+  if (!decoded.ok) return decoded;
 
   const walked = htmlToBlocks(decoded.text);
   if (!walked.ok) return { ok: false, error: { kind: 'not-xml', message: walked.error.message } };
@@ -72,11 +96,7 @@ export function readHtmlFile(bytes: Uint8Array, fileName: string): HtmlResult {
     const data = dataUriBytes(target);
     if (data === null) continue; // a relative target with no archive to resolve it against
     // The commit's picture pipeline is strict over the whole batch, so bytes it would refuse never become an offer.
-    const why = pictureRefusal(data);
-    if (why !== undefined) {
-      refused.set(ref, why);
-      continue;
-    }
+    if (!acceptPicture(ref, data, refused)) continue;
     assetData.set(ref, data);
     assets.push({ ref, name: ref, bytes: data.length });
   }
@@ -115,10 +135,8 @@ export async function readHtmlArchive(archive: ImportArchive): Promise<HtmlResul
   for (const [pageIndex, path] of paths.entries()) {
     const read = await archive.read(path);
     if (!read.ok) return { ok: false, error: { kind: 'archive', message: read.error.message } };
-    const decoded = decodePlainText(read.value);
-    if (decoded.status === 'ask') return { ok: false, error: { kind: 'ask-encoding' } };
-    if (decoded.status === 'too-large') return { ok: false, error: { kind: 'too-large' } };
-    if (decoded.status === 'too-many-lines') return { ok: false, error: { kind: 'too-many-lines' } };
+    const decoded = decodedText(read.value);
+    if (!decoded.ok) return decoded;
 
     // Each page has its own image-ref namespace: two pages' pictures must never share a ref.
     const walked = htmlToBlocks(decoded.text, { unit: path, refPrefix: `import:html-image-${pageIndex}-`, firstNoteLabel: nextNoteLabel });
@@ -132,26 +150,17 @@ export async function readHtmlArchive(archive: ImportArchive): Promise<HtmlResul
     nextNoteLabel = collectedNotes.nextLabel;
     losses.push(...walked.value.losses.map((loss) => ({ ...loss, blockIndex: loss.blockIndex === undefined ? undefined : loss.blockIndex + offset })));
     remoteImages.push(...walked.value.remoteImages);
-    dropped.scripts += walked.value.dropped.scripts;
-    dropped.styles += walked.value.dropped.styles;
-    dropped.iframes += walked.value.dropped.iframes;
-    dropped.forms += walked.value.dropped.forms;
-    dropped.eventAttrs += walked.value.dropped.eventAttrs;
-    dropped.unsafeLinks += walked.value.dropped.unsafeLinks;
-    dropped.media += walked.value.dropped.media;
+    for (const key of Object.keys(dropped) as (keyof HtmlDropped)[]) dropped[key] += walked.value.dropped[key];
 
     // Resolve each image: a data: URI decodes; a relative path reads from the zip near the page, `./` and `../` included.
     for (const [ref, target] of walked.value.images) {
       targets.set(ref, target);
       const data = dataUriBytes(target);
       if (data !== null) {
-        const why = pictureRefusal(data);
-        if (why !== undefined) {
-          refused.set(ref, why);
-          continue;
+        if (acceptPicture(ref, data, refused)) {
+          assetData.set(ref, data);
+          assets.set(ref, { ref, name: ref, bytes: data.length });
         }
-        assetData.set(ref, data);
-        assets.set(ref, { ref, name: ref, bytes: data.length });
         continue;
       }
       if (/^[a-z][a-z0-9+.-]*:/i.test(target) || target.startsWith('//')) continue; // remote: listed, not fetched
@@ -159,13 +168,9 @@ export async function readHtmlArchive(archive: ImportArchive): Promise<HtmlResul
       if (resolved === null) continue;
       const imageRead = await archive.read(resolved);
       if (!imageRead.ok) continue;
-      const why = pictureRefusal(imageRead.value);
-      if (why !== undefined) {
-        refused.set(ref, why);
-        continue;
-      }
+      if (!acceptPicture(ref, imageRead.value, refused)) continue;
       assetData.set(ref, imageRead.value);
-      assets.set(ref, { ref, name: resolved.split('/').pop() ?? ref, bytes: imageRead.value.length });
+      assets.set(ref, { ref, name: baseOf(resolved), bytes: imageRead.value.length });
     }
   }
 

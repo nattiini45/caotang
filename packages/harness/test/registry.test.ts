@@ -225,48 +225,55 @@ describe('the registry joins every tool to its metadata', () => {
 describe('the refusals that come before any tool runs', () => {
   const harness = makeHarness();
   const turn = { turnId: 'turn-registry' };
+  const refusals = [
+    {
+      title: 'refuses an unknown tool name, and lists the names that exist',
+      name: 'book.delete',
+      callId: 'c1',
+      turn,
+      expected: { code: 'not-found', message: '"book.delete" is not a tool in this build', hint: 'project.overview', notHint: 'agent.plan' },
+    },
+    {
+      title: 'refuses a direct call to agent.plan and points at the plan protocol',
+      name: 'agent.plan',
+      callId: 'c2',
+      turn,
+      expected: { code: 'invalid-params', message: 'executePlan' },
+    },
+    {
+      title: 'refuses a call with no turnId, and names what the turn is for',
+      name: 'project.overview',
+      callId: 'c3',
+      turn: { turnId: '' },
+      expected: { message: 'turnId is required' },
+    },
+    {
+      title: 'refuses a call with no callId, because a replay could not be recognised without one',
+      name: 'project.overview',
+      callId: '  ',
+      turn,
+      expected: { message: 'callId is required' },
+    },
+    {
+      title: 'refuses a source that is neither native nor mcp',
+      name: 'project.overview',
+      callId: 'c4',
+      turn: { turnId: 'turn-registry', source: 'web' as unknown as 'native' },
+      expected: { message: 'source must be "native" or "mcp"' },
+    },
+  ];
 
-  it('refuses an unknown tool name, and lists the names that exist', () => {
-    const result = harness.call({ name: 'book.delete', callId: 'c1', params: {} }, turn);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('not-found');
-    expect(result.error.message).toContain('"book.delete" is not a tool in this build');
-    expect(result.error.correctiveHint).toContain('project.overview');
-    expect(result.error.correctiveHint).not.toContain('agent.plan');
-  });
-
-  it('refuses a direct call to agent.plan and points at the plan protocol', () => {
-    const result = harness.call({ name: 'agent.plan', callId: 'c2', params: {} }, turn);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('invalid-params');
-    expect(result.error.message).toContain('executePlan');
-  });
-
-  it('refuses a call with no turnId, and names what the turn is for', () => {
-    const result = harness.call({ name: 'project.overview', callId: 'c3', params: {} }, { turnId: '' });
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.message).toContain('turnId is required');
-  });
-
-  it('refuses a call with no callId, because a replay could not be recognised without one', () => {
-    const result = harness.call({ name: 'project.overview', callId: '  ', params: {} }, turn);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.message).toContain('callId is required');
-  });
-
-  it('refuses a source that is neither native nor mcp', () => {
-    const result = harness.call(
-      { name: 'project.overview', callId: 'c4', params: {} },
-      { turnId: 'turn-registry', source: 'web' as unknown as 'native' },
-    );
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.message).toContain('source must be "native" or "mcp"');
-  });
+  for (const { title, name, callId, turn: givenTurn, expected } of refusals) {
+    it(title, () => {
+      const result = harness.call({ name, callId, params: {} }, givenTurn);
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      if (expected.code !== undefined) expect(result.error.code).toBe(expected.code);
+      if (expected.message !== undefined) expect(result.error.message).toContain(expected.message);
+      if (expected.hint !== undefined) expect(result.error.correctiveHint).toContain(expected.hint);
+      if (expected.notHint !== undefined) expect(result.error.correctiveHint).not.toContain(expected.notHint);
+    });
+  }
 });
 
 describe('a harness over an empty project', () => {

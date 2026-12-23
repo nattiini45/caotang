@@ -7,9 +7,10 @@ export const NONCE_BYTES = 12;
 export const TAG_BYTES = 16;
 export const KEY_BYTES = 32;
 
-async function aesKey(raw: Uint8Array, usage: 'encrypt' | 'decrypt'): Promise<CryptoKey> {
+/** `raw` as a non-extractable AES-256-GCM key for `usages`. */
+export async function aesKey(raw: Uint8Array, ...usages: readonly ('encrypt' | 'decrypt')[]): Promise<CryptoKey> {
   if (raw.length !== KEY_BYTES) throw new CryptoError('invalid-argument', `an AES-256 key is ${KEY_BYTES} bytes, not ${raw.length}`);
-  return globalThis.crypto.subtle.importKey('raw', buf(raw), 'AES-GCM', false, [usage]);
+  return globalThis.crypto.subtle.importKey('raw', buf(raw), 'AES-GCM', false, [...usages]);
 }
 
 /** `format ‖ nonce(12) ‖ ciphertext ‖ tag(16)`, the nonce random and fresh for every call. */

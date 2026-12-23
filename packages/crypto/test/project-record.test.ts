@@ -6,7 +6,6 @@
 import { describe, expect, it } from 'vitest';
 import { FORMAT_TAG, aeadSeal, associatedData } from '../src/aead.js';
 import {
-  CryptoError,
   MAX_PROJECT_NAME,
   MAX_SEALED_PROJECT_RECORD,
   PROJECT_RECORD_FORMAT_TAG,
@@ -16,19 +15,11 @@ import {
   sealProjectRecord,
   sealedProjectRecordLength,
 } from '../src/index.js';
+import { flipped, rejected } from './helpers.js';
 
 const project = (fill = 6): SecretKey => new SecretKey('project', new Uint8Array(32).fill(fill));
 const context = { accountId: '00000000-0000-4000-8000-000000000001', projectId: 'p_LIGHTHOUSE' };
 const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
-
-async function rejected(action: Promise<unknown>): Promise<string> {
-  try {
-    await action;
-    return 'opened';
-  } catch (error) {
-    return error instanceof CryptoError ? error.code : `other: ${String(error)}`;
-  }
-}
 
 describe('a project record', () => {
   it('round-trips the name the writer gave it', async () => {
@@ -64,9 +55,7 @@ describe('a project record', () => {
 
   it('refuses an altered byte, a file or vault value, and a layout it does not know', async () => {
     const sealed = await sealProjectRecord(project(), context, { name: 'The Lighthouse' });
-    const altered = sealed.slice();
-    altered[altered.length - 1] = altered[altered.length - 1]! ^ 1;
-    expect(await rejected(openProjectRecord(project(), context, altered))).toBe('unauthentic');
+    expect(await rejected(openProjectRecord(project(), context, flipped(sealed)))).toBe('unauthentic');
 
     const asFile = sealed.slice();
     asFile[0] = FORMAT_TAG;

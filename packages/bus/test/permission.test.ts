@@ -35,10 +35,12 @@ const specPath = resolve(__dirname, '../../../docs/architecture/command-bus.md')
 /**
  * Every context a caller can hand the gate, so "no flow" is testable.
  *
- * **The space is 2³, and all eight are here.** The gate reads exactly three things
- * about a context — whether `inheritedGrant` is *present*, whether `approvedPlan`
- * is *true*, whether `confirmed` is *true* — and nothing reads the inherited grant's
- * **value**, so eight boolean triples are the whole set of distinguishable inputs.
+ * **The space is 2³, and all eight are here** (plus one more inherited value,
+ * `write-auto`, to show the grant's *value* is not read). The gate reads exactly
+ * three things about a context — whether `inheritedGrant` is *present*, whether
+ * `approvedPlan` is *true*, whether `confirmed` is *true* — and nothing reads the
+ * inherited grant's **value**, so eight boolean triples are the whole set of
+ * distinguishable inputs.
  *
  * Six were listed first, and the three that combine an inherited grant with a plan
  * and/or a card were missing: not because they behave differently (they do not, and
@@ -387,8 +389,9 @@ describe('the gate\'s own lists are held against the spec, not against themselve
   it('hard-denies exactly two commands, and both are deletions', () => {
     // Three of §4's four classes have no command in §9's closed set (the bus has no
     // network, provider settings are app-level, and codex deletion is not an
-    // `action` value yet). A third member therefore cannot be added without this
-    // failing and naming it. `memory.forget` is the second: a memory note is the writer's to remove.
+    // `action` value yet). A new member therefore cannot be added without this
+    // failing and naming it. `memory.forget` is the second: a memory note is the writer's to remove, and
+    // `project.restoreRun` the third: restoring a run removes what it wrote.
     expect(Object.keys(HARD_DENIED)).toEqual(['project.deleteNode', 'memory.forget', 'project.restoreRun']);
     expect(hardDenyClass('project.deleteNode')).toBe('deletion');
     expect(hardDenyClass('memory.forget')).toBe('deletion');
@@ -411,6 +414,8 @@ describe('the gate\'s own lists are held against the spec, not against themselve
     // pick is the only way to it, and no tool is written over it. `codex.importBatch`, the writer's batch import from the app, is the
     // same: no tool and no compound apply issues it, so the agent's import stays `codex.import` with its cap of 20. `binder.importTree`, the import
     // preview's commit, is the same: the agent imports one document at a time through doc.import. `hall.apply` is the same: the agent cannot apply a hall, and `hall.clear` the same, since removing one is the same decision read backwards.
+    // `asset.sweep`, the destructive storage sweep (pictures.md §6.6.1), has no tool and cannot be undone: the writer confirms it.
+    // `project.setCalendar` is the writer's choice of how a story's days are named (timeline.md §3.8), a dialog setting with no tool over it.
     expect([...inheritable].sort()).toEqual(['asset.sweep', 'binder.importTree', 'codex.importBatch', 'editor.insert', 'editor.replaceRange', 'extension.install', 'extension.remove', 'extension.setEnabled', 'hall.apply', 'hall.clear', 'hook.delete', 'hook.save', 'macro.delete', 'macro.save', 'mcp.readResource', 'project.setCalendar', 'skill.delete', 'skill.import', 'skill.setEnabled', 'skill.write']);
     for (const name of inheritable) {
       expect(granted(name, 'agent', { inheritedGrant: 'write-confirm' }).via, name).toBe('inherited');

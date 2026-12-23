@@ -20,7 +20,7 @@ import {
   type VideoShotRef,
 } from './model.js';
 import { audioParts, clean, countWords, hasAudio } from './compose.js';
-import type { AcceptContext, VendorLimits } from './template.js';
+import type { AcceptContext, RequiredField, VendorLimits } from './template.js';
 
 /** The fields `genericIssues` reads from a template. A `TemplateDefinition` has all of them. */
 export interface RuleSubject {
@@ -33,6 +33,18 @@ export interface RuleSubject {
 function list(values: readonly (string | number)[]): string {
   return values.map(String).join(', ');
 }
+
+function inSeedRange(seed: number): boolean {
+  return Number.isInteger(seed) && seed >= SEED_MIN && seed <= SEED_MAX;
+}
+
+/** What a required field asks the writer to set, when the shot leaves it unset. */
+const REQUIRED_RULES: Readonly<Record<RequiredField, (shot: VideoShotRef, limits: VendorLimits) => string | undefined>> = {
+  durationSec: (shot, limits) => (shot.durationSec === undefined ? `a duration: set one of ${list(limits.durations)} seconds` : undefined),
+  aspectRatio: (shot, limits) => (shot.aspectRatio === undefined ? `an aspect ratio: set one of ${list(limits.aspectRatios)}` : undefined),
+  resolution: (shot, limits) =>
+    shot.resolution === undefined && limits.resolutions !== undefined ? `a resolution: set one of ${list(limits.resolutions)}` : undefined,
+};
 
 /**
  * The rows every vendor is checked against. The order is fixed, so a shot's rows come out
@@ -55,15 +67,8 @@ export function genericIssues(shot: VideoShotRef, subject: RuleSubject, context:
   }
 
   for (const field of limits.required) {
-    if (field === 'durationSec' && shot.durationSec === undefined) {
-      add('missing-field', 'error', 'durationSec', `${displayName} needs a duration: set one of ${list(limits.durations)} seconds for this shot.`);
-    }
-    if (field === 'aspectRatio' && shot.aspectRatio === undefined) {
-      add('missing-field', 'error', 'aspectRatio', `${displayName} needs an aspect ratio: set one of ${list(limits.aspectRatios)} for this shot.`);
-    }
-    if (field === 'resolution' && shot.resolution === undefined && limits.resolutions !== undefined) {
-      add('missing-field', 'error', 'resolution', `${displayName} needs a resolution: set one of ${list(limits.resolutions)} for this shot.`);
-    }
+    const need = REQUIRED_RULES[field](shot, limits);
+    if (need !== undefined) add('missing-field', 'error', field, `${displayName} needs ${need} for this shot.`);
   }
 
   if (shot.durationSec !== undefined && !limits.durations.includes(shot.durationSec)) {
@@ -83,7 +88,7 @@ export function genericIssues(shot: VideoShotRef, subject: RuleSubject, context:
   }
 
   if (shot.seed !== undefined) {
-    if (!Number.isInteger(shot.seed) || shot.seed < SEED_MIN || shot.seed > SEED_MAX) {
+    if (!inSeedRange(shot.seed)) {
       add('out-of-range', 'error', 'seed', `A seed is a whole number from ${SEED_MIN} to ${SEED_MAX}; this shot has ${shot.seed}.`);
     }
     if (!limits.seed) {
@@ -95,7 +100,7 @@ export function genericIssues(shot: VideoShotRef, subject: RuleSubject, context:
   // a take. It is held to the same range as the shot's seed. The check runs whether or not this vendor takes
   // a seed, because the record is re-exported in full.
   const take = shot.bestTake;
-  if (take !== undefined && (!Number.isInteger(take.seed) || take.seed < SEED_MIN || take.seed > SEED_MAX)) {
+  if (take !== undefined && !inSeedRange(take.seed)) {
     add('out-of-range', 'error', 'bestTake.seed', `A best take's seed is a whole number from ${SEED_MIN} to ${SEED_MAX}; this take has ${take.seed}.`);
   }
 

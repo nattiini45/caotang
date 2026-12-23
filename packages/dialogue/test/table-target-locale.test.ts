@@ -6,26 +6,14 @@ import { createHash } from 'node:crypto';
 
 import { seededId } from '@caotang/ids';
 import { addDocument, createEmptyManifest, createProjectState, type CodexEntry } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 import { describe, expect, it } from 'vitest';
 
 import { TABLE_COLUMNS, YARN_COLUMNS, buildRows, dialogueTableTool, exportCsv, readDialogueMeta, toCsv, toYarnCsv, type TableRow } from '../src/index.js';
 
 const lockOf = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 8);
 
-const ALICE: CodexEntry = {
-  id: 'c_ALICE00001',
-  name: 'Alice',
-  aliases: ['Al'],
-  type: 'character',
-  description: '',
-  includePolicy: 'detected',
-  caseSensitive: false,
-  exclude: [],
-  attachments: [],
-  keywords: [],
-  origin: 'manual',
-  sources: [],
-};
+const ALICE: CodexEntry = codexEntry({ id: 'c_ALICE00001', name: 'Alice', aliases: ['Al'] });
 
 const BODY = [
   'Hello from the top. # lineId: l_0000000001',

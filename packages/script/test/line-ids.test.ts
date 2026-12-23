@@ -143,18 +143,13 @@ describe('a tag with words after it, or a truncated tag, is never minted twice (
     expect(ensureScriptLineIds(body, { randomBytes: counter() })).toEqual({ body, minted: [] });
   });
 
-  it('reports a truncated tag as malformed, reads a session-local id, and does not mint over it', () => {
-    const body = '## A\nHOST: Hi. <!-- lineId: sl_SHORT';
+  it.each([
+    ['as malformed', 'sl_SHORT'],
+    ['even when its id looks valid', 'sl_0K3M9T2Q7X'],
+  ])('reports a truncated tag %s, reads a session-local id, and does not mint over it', (_label, id) => {
+    const body = `## A\nHOST: Hi. <!-- lineId: ${id}`;
     const parsed = parseEpisode(body);
     expect(parsed.segments[0]?.lines[0]).toMatchObject({ id: '~l2', minted: false, text: 'Hi.' });
-    expect(parsed.notices.map((n) => [n.kind, n.line])).toEqual([['id-malformed', 2]]);
-    expect(ensureScriptLineIds(body, { randomBytes: counter() })).toEqual({ body, minted: [] });
-  });
-
-  it('reports a truncated tag even when its id looks valid, and does not mint over it', () => {
-    const body = '## A\nHOST: Hi. <!-- lineId: sl_0K3M9T2Q7X';
-    const parsed = parseEpisode(body);
-    expect(parsed.segments[0]?.lines[0]).toMatchObject({ id: '~l2', minted: false });
     expect(parsed.notices.map((n) => [n.kind, n.line])).toEqual([['id-malformed', 2]]);
     expect(ensureScriptLineIds(body, { randomBytes: counter() })).toEqual({ body, minted: [] });
   });

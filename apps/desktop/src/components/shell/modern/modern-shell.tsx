@@ -135,17 +135,18 @@ export function ModernShell({
   const chrome: ShellRegions = view.hideRails ? { ...regions, view: { ...view, hideRails: false } } : regions;
   const slot = (Slot: ModernSlot | null): ReactNode => (Slot === null ? null : <Slot regions={chrome} pageId={PAGE_ID} lastAgent={lastAgent} />);
   const windowed = useSyncExternalStore(subscribeWindows, currentWindows) && !view.narrow;
+  const focusMode = view.focusMode ? (
+    <LazyBoundary label={t`Focus mode`} variant="toast">
+      <Suspense fallback={null}>
+        <FocusMode regions={regions} pageId={PAGE_ID} />
+      </Suspense>
+    </LazyBoundary>
+  ) : null;
   if (windowed) {
     return (
       <DocumentModeProvider>
         <Stage sidebar={false}>
-          {view.focusMode ? (
-            <LazyBoundary label={t`Focus mode`} variant="toast">
-              <Suspense fallback={null}>
-                <FocusMode regions={regions} pageId={PAGE_ID} />
-              </Suspense>
-            </LazyBoundary>
-          ) : null}
+          {focusMode}
           <LazyBoundary label={t`the windows`}>
             <Suspense fallback={null}>
               <WindowedDesktop regions={chrome} view={current} notices={slot(slots.notices)} palette={slots.palette} />
@@ -167,13 +168,7 @@ export function ModernShell({
           <Trans>Skip to the page</Trans>
         </a>
         {slot(slots.notices)}
-        {view.focusMode ? (
-          <LazyBoundary label={t`Focus mode`} variant="toast">
-            <Suspense fallback={null}>
-              <FocusMode regions={regions} pageId={PAGE_ID} />
-            </Suspense>
-          </LazyBoundary>
-        ) : null}
+        {focusMode}
         {slot(slots.topOrnament)}
         {bar ? slot(slots.sidebar) : null}
         {/* Below 960 px (§13, #312): the binder's button and drawer, the one scrim, and the one-panel-at-a-time rule. */}

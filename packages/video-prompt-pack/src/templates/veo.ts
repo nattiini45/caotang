@@ -12,9 +12,9 @@
  */
 
 import type { ValidationIssue, VideoShotRef } from '../model.js';
-import { audioParts, clean, joinSentences, promptParts, speakersOf } from '../compose.js';
+import { audioParts, compact, joinSentences, joinWords, promptParts, speakersOf } from '../compose.js';
 import { defineTemplate, type AcceptContext } from '../template.js';
-import { fieldIf, modelField, refName, refNames } from './shared.js';
+import { imageRefNames, negativeOf, refName } from './shared.js';
 
 /** Audio first, then `[Cinematography] + [Subject] + [Action] + [Dialogue] + [Context] + [Style]`. */
 function veoText(shot: VideoShotRef): string {
@@ -25,7 +25,7 @@ function veoText(shot: VideoShotRef): string {
     cues.sfx !== '' ? `Sound effects: ${cues.sfx}` : undefined,
     cues.music !== '' ? `Music: ${cues.music}` : undefined,
     parts.camera,
-    [parts.subject, parts.action].filter((part) => part !== '').join(' '),
+    joinWords([parts.subject, parts.action]),
     cues.dialogue !== '' ? `Dialogue: ${cues.dialogue}` : undefined,
     parts.context,
     parts.style,
@@ -80,19 +80,16 @@ export const VEO_3_1 = defineTemplate({
   ].join('\n'),
   compose: veoText,
   extra: veoRules,
-  map: (shot, context) => {
-    const negative = clean(shot.negativePrompt);
-    const referenceImages = refNames(context.references, ['image', 'character']);
-    return {
-      ...modelField(shot),
+  map: (shot, context) =>
+    compact({
+      model: shot.model,
       prompt: veoText(shot),
-      ...fieldIf('negativePrompt', negative === '' ? undefined : negative),
-      ...fieldIf('durationSeconds', shot.durationSec),
-      ...fieldIf('aspectRatio', shot.aspectRatio),
-      ...fieldIf('resolution', shot.resolution),
-      ...(referenceImages.length > 0 ? { referenceImages } : {}),
-      ...fieldIf('firstFrame', refName(context.references, 'firstFrame')),
-      ...fieldIf('lastFrame', refName(context.references, 'lastFrame')),
-    };
-  },
+      negativePrompt: negativeOf(shot),
+      durationSeconds: shot.durationSec,
+      aspectRatio: shot.aspectRatio,
+      resolution: shot.resolution,
+      referenceImages: imageRefNames(context.references),
+      firstFrame: refName(context.references, 'firstFrame'),
+      lastFrame: refName(context.references, 'lastFrame'),
+    }),
 });

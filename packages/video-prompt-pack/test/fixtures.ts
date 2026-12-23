@@ -5,6 +5,7 @@
  */
 
 import type { TreeNode } from '@caotang/store';
+import { codexEntry as storeEntry } from '@caotang/store/testing';
 
 import type {
   AssetRecord,
@@ -17,22 +18,9 @@ import type {
   VideoShotRef,
 } from '../src/index.js';
 
+/** The store kit's manual character, with an id from its name and a one-line description. */
 export function codexEntry(name: string, overrides: Partial<CodexEntryWithRefs> = {}): CodexEntryWithRefs {
-  return {
-    id: `c_${name.toLowerCase().replace(/\W+/g, '_')}`,
-    name,
-    aliases: [],
-    type: 'character',
-    description: `About ${name}.`,
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    ...overrides,
-  };
+  return storeEntry({ id: `c_${name.toLowerCase().replace(/\W+/g, '_')}`, name, description: `About ${name}.`, ...overrides });
 }
 
 export function treeNode(id: string, parentId: string | null, type: string, title: string, order: number, synopsis = ''): TreeNode {
@@ -125,6 +113,12 @@ export function storyboard(overrides: Partial<StoryboardSnapshot> = {}): Storybo
   return { tree: TREE, shots: SHOTS, codex: CODEX, assets: ASSETS, ...overrides };
 }
 
+/** The shared storyboard with one codex entry changed by `fields`. */
+export function boardWith(entry: CodexEntryWithRefs, fields: Partial<CodexEntryWithRefs>): StoryboardSnapshot {
+  const changed = codexEntry(entry.name, { ...entry, ...fields });
+  return storyboard({ codex: CODEX.map((candidate) => (candidate.id === entry.id ? changed : candidate)) });
+}
+
 /** A shot's record for one vendor, for tests that start from a drafted or hand-set prompt. */
 export function refFor(vendor: string, overrides: Partial<VideoShotRef> = {}): VideoShotRef {
   return {
@@ -139,6 +133,11 @@ export function refFor(vendor: string, overrides: Partial<VideoShotRef> = {}): V
 /** A shot with its record for one vendor set. */
 export function withRef(shot: ShotNode, ref: VideoShotRef): ShotNode {
   return { ...shot, vendorRefs: [ref] };
+}
+
+/** The shared storyboard with a record set on each of its first shots, in order: the first ref on s1, the next on s2. */
+export function boardWithRefs(...refs: readonly VideoShotRef[]): StoryboardSnapshot {
+  return storyboard({ shots: SHOTS.map((shot, index) => (refs[index] === undefined ? shot : withRef(shot, refs[index]))) });
 }
 
 export interface FakeModel extends PromptModel {

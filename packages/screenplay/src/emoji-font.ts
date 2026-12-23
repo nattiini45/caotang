@@ -19,10 +19,11 @@
  * prints.
  */
 
-import { cutCidSubset, emojiKey, emojiLayoutGlyph, firstCodePoint, isEmojiCluster, loadFont, type FontLoader } from '@caotang/pdf-fonts';
+import { cutCidSubset, emojiKey, emojiLayoutGlyph, firstCodePoint, isEmojiCluster, type FontLoader } from '@caotang/pdf-fonts';
 import { emojiLoaderFor } from '@caotang/pdf-fonts/common';
 import type { Font, Glyph } from '@pdf-lib/fontkit';
 
+import { fontCache } from './font-cache.js';
 import type { PdfEmojiFont, PdfEmojiGlyph } from './pdf.js';
 import { LAYOUT } from './paginate.js';
 import { unitColumns } from './width.js';
@@ -36,20 +37,11 @@ export const NOTO_EMOJI_POSTSCRIPT_NAME = 'NotoEmoji-Regular';
  */
 export const EMOJI_SIZE = 10;
 
-const loaded = new WeakMap<FontLoader, Promise<Font>>();
+const loadFile = /* @__PURE__ */ fontCache();
 
 /** The parsed emoji font, from the common file when `units` are all in it and the full font otherwise. Loaded once per file. */
 export function loadNotoEmoji(load: FontLoader, units: Iterable<string>): Promise<Font> {
-  const file = emojiLoaderFor(load, units);
-  let font = loaded.get(file);
-  if (font === undefined) {
-    font = loadFont(file, 'the emoji fallback font').catch((error: unknown) => {
-      loaded.delete(file);
-      throw error;
-    });
-    loaded.set(file, font);
-  }
-  return font;
+  return loadFile(emojiLoaderFor(load, units), 'the emoji fallback font');
 }
 
 /** The one glyph fontkit's layout gives a text, or undefined when it gives more than one or the font lacks it. */
@@ -77,8 +69,8 @@ export function emojiGlyph(font: Font, unit: string): Glyph | undefined {
   return undefined;
 }
 
-/** Code point order, so the same units always give the same subset. */
-function byCodePoints(a: string, b: string): number {
+/** Code point order, so the same units always give the same subset or fonts. */
+export function byCodePoints(a: string, b: string): number {
   const x = [...a].map((ch) => ch.codePointAt(0) ?? 0);
   const y = [...b].map((ch) => ch.codePointAt(0) ?? 0);
   for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return (x[i] ?? 0) - (y[i] ?? 0);

@@ -4,13 +4,12 @@
  * into a JPEG, and reads pixels back from whatever the transcoder returned.
  */
 
-export type Rgb = readonly [number, number, number];
+type Rgb = readonly [number, number, number];
 
-export const RED: Rgb = [255, 0, 0];
-export const GREEN: Rgb = [0, 255, 0];
-export const BLUE: Rgb = [0, 0, 255];
-export const YELLOW: Rgb = [255, 255, 0];
-export const GRAY: Rgb = [128, 128, 128];
+const RED: Rgb = [255, 0, 0];
+const GREEN: Rgb = [0, 255, 0];
+const BLUE: Rgb = [0, 0, 255];
+const YELLOW: Rgb = [255, 255, 0];
 
 type Draw = (context: OffscreenCanvasRenderingContext2D) => void;
 

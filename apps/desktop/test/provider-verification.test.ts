@@ -1,28 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { ProviderService } from '../src/app/providers.js';
-import { APP_KEYS, type AppDb } from '../src/app/app-db.js';
+import { APP_KEYS } from '../src/app/app-db.js';
 import { createManualClock } from '@caotang/gateway';
 import { createMockProvider } from '@caotang/gateway/mock';
-
-function memoryDb(): AppDb & { rows: Map<string, unknown> } {
-  const rows = new Map<string, unknown>();
-  return {
-    rows,
-    async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
-    async put(key, value) { rows.set(key, structuredClone(value)); },
-    async delete(key) { rows.delete(key); },
-    async list<T>(prefix: string) { return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T })); },
-    close() {},
-  };
-}
+import { deferred } from './support/async.js';
+import { memoryDb } from './support/session.js';
 
 const endpoint = { name: 'Endpoint', kind: 'endpoint' as const, baseUrl: 'https://127.0.0.1:5999/v1', defaultModel: 'test-model' };
-
-function deferred<T>() {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => { resolve = done; });
-  return { promise, resolve };
-}
 
 describe('profile probes never select a provider', () => {
   it('keeps following turns on the chosen profile while a model listing is pending', async () => {

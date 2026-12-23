@@ -31,9 +31,9 @@ import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
 
-import { MODEL_FACING_MARKER, isMain, posixPath, sourceFilesUnder } from './i18n-lib.mjs';
+import { MODEL_FACING_MARKER, isMain, isModelFacingSource, posixPath, sourceFilesUnder } from './i18n-lib.mjs';
 
-export { MODEL_FACING_MARKER };
+export { MODEL_FACING_MARKER, isModelFacingSource as isModelFacing };
 
 /** The tree whose English surface the ratchet covers. */
 export const UI_ROOT = 'apps/desktop/src';
@@ -83,13 +83,6 @@ const DEVELOPER_CALLEES = [
 ];
 
 const CJK = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/;
-
-/** True when the source declares itself model-facing at the top (i18n.md §3.4). */
-export function isModelFacing(source) {
-  return source
-    .split(/\r?\n/, 12)
-    .some((line) => line.trim().startsWith(MODEL_FACING_MARKER));
-}
 
 /** True when the text has a letter a writer could read. */
 function hasLetters(text) {
@@ -260,7 +253,7 @@ function templateText(node) {
  * marked model-facing.
  */
 export function scanSource(filePath, source) {
-  const modelFacing = isModelFacing(source);
+  const modelFacing = isModelFacingSource(source);
   if (modelFacing) return { file: filePath, modelFacing, sites: [] };
 
   const scriptKind = /\.tsx$/.test(filePath) ? ts.ScriptKind.TSX : ts.ScriptKind.TS;

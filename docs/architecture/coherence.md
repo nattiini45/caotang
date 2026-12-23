@@ -21,6 +21,8 @@ Rejected alternatives: inline marks for findings in v0.1-of-track (report-first;
 - **Never:** mutates manuscript text, binder structure, or codex entries directly. A finding's fix path routes through the *existing* tools (`scene.draft` plan card, `codex.write`) — coherence proposes, the approved plan disposes.
 - **Depends on:** `codex` (entries, aliases, mention caches — codex.md §4), `context-assembly` (review-pass context + estimator), `provider-gateway` (LLM stage transport), `command-bus` (the few coherence mutations), `exporter` selection rule (scope defaults, §5.1).
 
+The spec presents none of `fitBlocks`, `FittedLayer`, `declaredStoryPart` or `isCoherenceToolName` as public: `fitBlocks` and `FittedLayer` (`llm/plan.ts`) are module-private, and `declaredStoryPart` and `isCoherenceToolName` were removed as unused.
+
 ## 3. Data model (`coherence.json`, project-folder top-level file)
 
 ```ts

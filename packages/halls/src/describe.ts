@@ -39,30 +39,24 @@ function hookLines(state: ProjectState): string[] {
     const tools = hook.matcher?.tools?.join(', ') ?? 'every tool call';
     const why = check.kind === 'deny' ? check.reason : check.kind === 'words' && check.max !== undefined ? `at most ${check.max} words` : '';
     const does = CHECK_KIND_NOTE[check.kind] ?? 'checks';
-    const where = hook.event === 'tool.before' || hook.event === 'tool.after' ? tools : HOOK_WHEN[hook.event] ?? 'during a run';
+    const where = hook.event === 'tool.before' || hook.event === 'tool.after' ? tools : HOOK_MOMENTS[hook.event]?.when ?? 'during a run';
     // "refuses" and "warns about" read as a sentence about the tools; every other verb needs the preposition the place wants.
     const action = hook.event !== 'tool.before' ? does : hook.onBlock === 'block' ? 'refuses' : 'warns about';
-    const joiner = action === 'refuses' || action === 'warns about' ? ' ' : ` ${PREPOSITION[hook.event] ?? 'over'} `;
+    const joiner = action === 'refuses' || action === 'warns about' ? ' ' : ` ${HOOK_MOMENTS[hook.event]?.preposition ?? 'over'} `;
     return `- A hook ${hook.enabled ? '' : 'that is switched off '}${action}${joiner}${where}${why === '' ? '' : `: ${why}`}`;
   });
 }
 
-/** Each event, said as the moment it happens (hooks.md §2). The two tool events name their tools instead. */
-const HOOK_WHEN: Readonly<Record<string, string>> = {
-  'export.before': 'every export',
-  'export.after': 'every export',
-  'project.save': 'every project save',
-  'turn.submit': 'every turn submission',
-  'turn.end': 'every turn that ends',
-};
-
-/** The word a check's own verb wants before the moment it runs at, for the events that are not tool calls. */
-const PREPOSITION: Readonly<Record<string, string>> = {
-  'export.before': 'before',
-  'export.after': 'after',
-  'project.save': 'at',
-  'turn.submit': 'at',
-  'turn.end': 'at',
+/**
+ * Each event that is not a tool call, said as the moment it happens (hooks.md §2), with the word a check's own verb wants before that
+ * moment. The two tool events name their tools instead.
+ */
+const HOOK_MOMENTS: Readonly<Record<string, { readonly when: string; readonly preposition: string }>> = {
+  'export.before': { when: 'every export', preposition: 'before' },
+  'export.after': { when: 'every export', preposition: 'after' },
+  'project.save': { when: 'every project save', preposition: 'at' },
+  'turn.submit': { when: 'every turn submission', preposition: 'at' },
+  'turn.end': { when: 'every turn that ends', preposition: 'at' },
 };
 
 /** The recipes the project holds, which a hall's plan usually made: the one to compile with unless asked otherwise. */

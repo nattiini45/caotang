@@ -17,42 +17,27 @@ import { cspViolations, test, walk, watchCsp } from './modern-walk.js';
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-for (const home of MODERN_HOMES) {
-  test.describe(`§${home.section} ${home.classic}`, () => {
-    test.use({ setup: home.setup });
-    for (const route of home.routes) {
-      // A route with a setup of its own (open findings) starts from that project; its title stays the same.
-      test.describe(() => {
-        if (route.setup !== undefined) test.use({ setup: route.setup });
-        test(`${home.modern}: ${route.via}`, { tag: '@modern' }, async ({ page, browserName }) => {
-          test.fixme(route.pending !== undefined, `#${route.pending ?? ''}: ${route.why ?? 'its home is still being built'}`);
-          test.skip(route.chromiumOnly === true && browserName !== 'chromium', 'File System Access is Chromium-only');
-          await watchCsp(page);
-          await walk(page, home.setup, route);
-          expect(await cspViolations(page)).toEqual([]);
-        });
-      });
-    }
-  });
-}
-
 /**
- * The windowed column (window-manager.md §12, W-4, #989): every home reached again with Modern's Windows switch on, by the routes of
- * WINDOWED_ROUTES. The setup is the same, with the switch on before Modern is chosen, so the walk starts on the windowed desktop.
+ * Modern first, then the windowed column (window-manager.md §12, W-4, #989): every home reached again with Modern's Windows switch on,
+ * by the routes of WINDOWED_ROUTES. The setup is the same, with the switch on before Modern is chosen, so the walk starts on the windowed desktop.
  */
-for (const home of MODERN_HOMES) {
-  test.describe(`windowed §${home.section} ${home.classic}`, () => {
-    test.use({ setup: home.setup });
-    for (const route of WINDOWED_ROUTES[home.id] ?? []) {
-      test.describe(() => {
-        if (route.setup !== undefined) test.use({ setup: route.setup });
-        test(`windows: ${route.via}`, { tag: '@modern' }, async ({ page, browserName }) => {
-          test.skip(route.chromiumOnly === true && browserName !== 'chromium', 'File System Access is Chromium-only');
-          await watchCsp(page);
-          await walk(page, home.setup, route, { windowed: true });
-          expect(await cspViolations(page)).toEqual([]);
+for (const windowed of [false, true]) {
+  for (const home of MODERN_HOMES) {
+    test.describe(`${windowed ? 'windowed ' : ''}§${home.section} ${home.classic}`, () => {
+      test.use({ setup: home.setup });
+      for (const route of windowed ? (WINDOWED_ROUTES[home.id] ?? []) : home.routes) {
+        // A route with a setup of its own (open findings) starts from that project; its title stays the same.
+        test.describe(() => {
+          if (route.setup !== undefined) test.use({ setup: route.setup });
+          test(windowed ? `windows: ${route.via}` : `${home.modern}: ${route.via}`, { tag: '@modern' }, async ({ page, browserName }) => {
+            test.fixme(route.pending !== undefined, `#${route.pending ?? ''}: ${route.why ?? 'its home is still being built'}`);
+            test.skip(route.chromiumOnly === true && browserName !== 'chromium', 'File System Access is Chromium-only');
+            await watchCsp(page);
+            await walk(page, home.setup, route, { windowed });
+            expect(await cspViolations(page)).toEqual([]);
+          });
         });
-      });
-    }
-  });
+      }
+    });
+  }
 }

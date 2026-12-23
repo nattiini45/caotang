@@ -33,6 +33,7 @@ import {
   type AssetSweepParams,
   type AssetUnlinkParams,
   type CommandApply,
+  type CommandError,
   type CommandRegistry,
 } from '@caotang/bus';
 import {
@@ -54,6 +55,7 @@ import {
   WORKING_COPY_LONG_EDGE,
   type AssetTarget,
   type ReadAssetRecord,
+  type StripResult,
 } from '@caotang/pictures';
 
 
@@ -122,6 +124,38 @@ function refusedValidation(issues: readonly { message: string }[], target: strin
   });
 }
 
+/** A refusal an apply raises on purpose: the bus's error fields with the refusal class around them. */
+function refuse(
+  code: CommandError['code'],
+  message: string,
+  target: string,
+  correctiveHint: string,
+  details?: CommandError['details'],
+): ApplyRefusal {
+  return new ApplyRefusal({ code, message, target, correctiveHint, ...(details === undefined ? {} : { details }) });
+}
+
+/**
+ * The tail every compensable picture apply shares, in the order the pipeline expects: note the captured ids in the
+ * retention ledger, register the one compensation, then report the §8 row.
+ */
+function captureAndReport(
+  context: ApplyContext,
+  state: ProjectState,
+  ledger: UndoRetentionLedger | undefined,
+  capture: {
+    readonly label: string;
+    readonly assetIds: readonly string[];
+    readonly reason: string;
+    readonly undos: readonly ListUndo[];
+  },
+  report: Parameters<ApplyContext['report']>[0],
+): void {
+  ledger?.note(context.commandId, capture.assetIds, capture.reason);
+  compensate(context, capture.label, capture.undos, state);
+  context.report(report);
+}
+
 /* ------------------------------------------------------------------ *
  * A record's and a link's own text
  * ------------------------------------------------------------------ */
@@ -160,11 +194,9 @@ function assetSetMetaApply(clock: ApplyClock, ledger?: UndoRetentionLedger): Pic
     const next = applyRecordPatch(record, params.patch, new Date(clock.now()).toISOString());
     const undo = replaceList(state, 'assets', records.map((candidate) => (candidate === record ? next : candidate)), [params.assetId]);
     const fields = Object.keys(params.patch).map((key) => (key === 'sourceLabel' ? 'source label' : key));
-    ledger?.note(context.commandId, [params.assetId], 'a record capture');
-    compensate(context, `put back the ${fields.join(', ')} of ${nameOf(record)}`, [undo], state);
     // Main's row (§8): a picture is named by its caption when it has one, never by its file name.
     const named = record.caption !== undefined && record.caption !== '' ? `the picture "${record.caption}"` : 'a picture';
-    context.report({ affected: [], summary: `changed the ${fields.join(', ')} of ${named}` });
+    captureAndReport(context, state, ledger, { label: `put back the ${fields.join(', ')} of ${nameOf(record)}`, assetIds: [params.assetId], reason: 'a record capture', undos: [undo] }, { affected: [], summary: `changed the ${fields.join(', ')} of ${named}` });
     return { assetId: params.assetId };
   };
 }
@@ -175,9 +207,7 @@ function assetSetLinkMetaApply(ledger?: UndoRetentionLedger): PictureApply<Asset
     if (!edit.ok) throw refusedValidation(edit.issues, 'linkId');
     const link = linksOf(state).find((candidate) => candidate.id === params.linkId);
     const undo = replaceList(state, 'assetLinks', edit.value.links, [params.linkId]);
-    ledger?.note(context.commandId, link === undefined ? [] : [link.assetId], 'a placement capture');
-    compensate(context, 'put back the note of a placement', [undo], state);
-    context.report({ affected: link === undefined ? [] : affectedNodes(state, [link.target]), summary: params.patch.note === null ? 'cleared a placement note' : 'changed a placement note' });
+    captureAndReport(context, state, ledger, { label: 'put back the note of a placement', assetIds: link === undefined ? [] : [link.assetId], reason: 'a placement capture', undos: [undo] }, { affected: link === undefined ? [] : affectedNodes(state, [link.target]), summary: params.patch.note === null ? 'cleared a placement note' : 'changed a placement note' });
     return { linkId: params.linkId };
   };
 }
@@ -197,10 +227,8 @@ function assetLinkApply(ledger?: UndoRetentionLedger): PictureApply<AssetLinkPar
     if (!placed.ok) throw refusedValidation(placed.issues, 'target');
     const undo = replaceList(state, 'assetLinks', placed.value.links, placed.value.changes.map((change) => change.linkId));
     const record = recordsOf(state).find((candidate) => candidate.id === params.assetId);
-    ledger?.note(context.commandId, [params.assetId], 'a placement capture');
-    compensate(context, 'take the picture off where it was placed', [undo], state);
     const demoted = placed.value.changes.length - 1;
-    context.report({
+    captureAndReport(context, state, ledger, { label: 'take the picture off where it was placed', assetIds: [params.assetId], reason: 'a placement capture', undos: [undo] }, {
       affected: affectedNodes(state, [params.target]),
       summary: `placed ${record === undefined ? 'a picture' : nameOf(record)}${params.role === 'card' ? ' as a card picture' : ''}${demoted > 0 ? `, and the earlier card picture became a reference` : ''}`,
     });
@@ -214,9 +242,7 @@ function assetUnlinkApply(ledger?: UndoRetentionLedger): PictureApply<AssetUnlin
     const removed = removeLink(linksOf(state), params.linkId);
     if (!removed.ok || link === undefined) throw refusedValidation(removed.ok ? [{ message: `there is no placement ${params.linkId}` }] : removed.issues, 'linkId');
     const undo = replaceList(state, 'assetLinks', removed.value.links, [params.linkId]);
-    ledger?.note(context.commandId, [link.assetId], 'a placement capture');
-    compensate(context, 'put the picture back where it was placed', [undo], state);
-    context.report({ affected: affectedNodes(state, [link.target]), summary: 'took a picture off where it was placed' });
+    captureAndReport(context, state, ledger, { label: 'put the picture back where it was placed', assetIds: [link.assetId], reason: 'a placement capture', undos: [undo] }, { affected: affectedNodes(state, [link.target]), summary: 'took a picture off where it was placed' });
     return { linkId: params.linkId };
   };
 }
@@ -253,9 +279,7 @@ function assetMakeDocumentLevelApply(ledger?: UndoRetentionLedger): PictureApply
       touched = merged === twin ? [params.linkId] : [params.linkId, twin.id];
     }
     const undo = replaceList(state, 'assetLinks', next, touched);
-    ledger?.note(context.commandId, [link.assetId], 'a document-level placement capture');
-    compensate(context, 'put the picture back under its paragraph', [undo], state);
-    context.report({ affected: affectedNodes(state, [target]), summary: 'placed a picture on the whole item and took off its lost paragraph placement' });
+    captureAndReport(context, state, ledger, { label: 'put the picture back under its paragraph', assetIds: [link.assetId], reason: 'a document-level placement capture', undos: [undo] }, { affected: affectedNodes(state, [target]), summary: 'placed a picture on the whole item and took off its lost paragraph placement' });
     return { linkId: twin?.id ?? params.linkId };
   };
 }
@@ -272,28 +296,26 @@ function assetRepinApply(ledger?: UndoRetentionLedger): PictureApply<AssetRepinP
   return (state, params, context) => {
     const links = linksOf(state);
     const link = links.find((candidate) => candidate.id === params.linkId);
-    if (link === undefined) throw new ApplyRefusal({ code: 'not-found', message: `there is no placement "${params.linkId}", so nothing was re-pinned`, target: 'linkId', correctiveHint: 'choose a placement from the picture\'s uses' });
+    if (link === undefined) throw refuse('not-found', `there is no placement "${params.linkId}", so nothing was re-pinned`, 'linkId', 'choose a placement from the picture\'s uses');
     const target = link.target as { kind?: unknown; nodeId?: unknown; anchor?: unknown } & Record<string, unknown>;
     if (target.kind !== 'paragraph' || typeof target.nodeId !== 'string') {
-      throw new ApplyRefusal({ code: 'invalid-params', message: `the placement "${params.linkId}" is not anchored to a paragraph, so nothing was re-pinned`, target: 'linkId', correctiveHint: 're-pin only a placement a paragraph holds' });
+      throw refuse('invalid-params', `the placement "${params.linkId}" is not anchored to a paragraph, so nothing was re-pinned`, 'linkId', 're-pin only a placement a paragraph holds');
     }
     // The marks a re-pin clears are the ones the capture no longer earns: the picture now names the paragraph under the selection.
     const { orphaned: _orphaned, moved: _moved, ...targetRest } = target;
     const document = state.documents.get(target.nodeId);
     if (document === undefined) {
-      throw new ApplyRefusal({ code: 'not-found', message: `the document of the placement "${params.linkId}" is no longer in the project, so nothing was re-pinned`, target: 'linkId', correctiveHint: 'choose a placement whose document still exists' });
+      throw refuse('not-found', `the document of the placement "${params.linkId}" is no longer in the project, so nothing was re-pinned`, 'linkId', 'choose a placement whose document still exists');
     }
     const anchor = captureParagraphAnchor(document.body, { from: params.selection.from }, document.revision);
     if (anchor === undefined) {
-      throw new ApplyRefusal({ code: 'invalid-params', message: 'the document holds no paragraph at the selection, so nothing was re-pinned', target: 'selection', correctiveHint: 'select a paragraph in the document, then re-pin' });
+      throw refuse('invalid-params', 'the document holds no paragraph at the selection, so nothing was re-pinned', 'selection', 'select a paragraph in the document, then re-pin');
     }
     const next = links.map((candidate) =>
       candidate.id === params.linkId ? { ...candidate, target: { ...targetRest, anchor } } : candidate,
     );
     const undo = replaceList(state, 'assetLinks', next, [params.linkId]);
-    ledger?.note(context.commandId, [link.assetId], 'a re-pin capture');
-    compensate(context, 'put the placement back where it was pinned', [undo], state);
-    context.report({ affected: affectedNodes(state, [link.target]), summary: 're-pinned a picture to the paragraph under the selection' });
+    captureAndReport(context, state, ledger, { label: 'put the placement back where it was pinned', assetIds: [link.assetId], reason: 'a re-pin capture', undos: [undo] }, { affected: affectedNodes(state, [link.target]), summary: 're-pinned a picture to the paragraph under the selection' });
     return { linkId: params.linkId };
   };
 }
@@ -303,9 +325,7 @@ function assetReorderLinksApply(ledger?: UndoRetentionLedger): PictureApply<Asse
     const edit = reorderLinks(linksOf(state), params.target, params.orderedIds);
     if (!edit.ok) throw refusedValidation(edit.issues, 'orderedIds');
     const undo = replaceList(state, 'assetLinks', edit.value.links, params.orderedIds);
-    ledger?.note(context.commandId, linksOf(state).filter((link) => params.orderedIds.includes(link.id)).map((link) => link.assetId), 'a placement capture');
-    compensate(context, 'put the pictures back in their order', [undo], state);
-    context.report({ affected: affectedNodes(state, [params.target]), summary: `reordered ${plural(params.orderedIds.length, 'picture', 'pictures')}` });
+    captureAndReport(context, state, ledger, { label: 'put the pictures back in their order', assetIds: linksOf(state).filter((link) => params.orderedIds.includes(link.id)).map((link) => link.assetId), reason: 'a placement capture', undos: [undo] }, { affected: affectedNodes(state, [params.target]), summary: `reordered ${plural(params.orderedIds.length, 'picture', 'pictures')}` });
     return { count: params.orderedIds.length };
   };
 }
@@ -325,9 +345,7 @@ function assetDeleteApply(ledger?: UndoRetentionLedger): PictureApply<AssetDelet
     if (gone.length > 0) {
       undo.push(replaceList(state, 'assetLinks', links.filter((link) => link.assetId !== params.assetId), gone.map((link) => link.id)));
     }
-    ledger?.note(context.commandId, [params.assetId], 'a delete capture');
-    compensate(context, `put ${nameOf(record)} back with its placements`, undo, state);
-    context.report({
+    captureAndReport(context, state, ledger, { label: `put ${nameOf(record)} back with its placements`, assetIds: [params.assetId], reason: 'a delete capture', undos: undo }, {
       affected: affectedNodes(state, gone.map((link) => link.target)),
       summary: `deleted ${nameOf(record)}${gone.length === 0 ? '' : ` and ${plural(gone.length, 'placement', 'placements')}`}; the file stays until it is swept`,
     });
@@ -381,12 +399,7 @@ export async function runImport(
   for (const item of items) {
     const missing = missingTargets(state, item.links)[0];
     if (missing !== undefined && missing.kind !== 'project') {
-      throw new ApplyRefusal({
-        code: 'not-found',
-        message: `the binder item "${missing.nodeId}" does not exist, so nothing was imported`,
-        target: 'links',
-        correctiveHint: 'choose an item from the binder',
-      });
+      throw refuse('not-found', `the binder item "${missing.nodeId}" does not exist, so nothing was imported`, 'links', 'choose an item from the binder');
     }
   }
 
@@ -404,13 +417,13 @@ export async function runImport(
     if (!(failure instanceof PictureWriteError)) throw failure;
     const saved = failure.written === 1 ? 'it' : 'them';
     const left = failure.written === 0 ? '' : ` ${plural(failure.written, 'file was', 'files were')} already saved, and no picture names ${saved}; the next import will find ${saved}.`;
-    throw new ApplyRefusal({
-      code: failure.quota ? 'limit-exceeded' : 'internal',
-      message: `${failure.quota ? `there is no room left to keep the pictures (${failure.message})` : `the pictures could not be saved (${failure.message})`}, so nothing was imported.${left} The pictures are still here.`,
-      target: 'stagingId',
-      correctiveHint: failure.quota ? 'attach a folder or export a bundle to make room, then import again' : 'try again once the project can be written to',
-      details: { quota: failure.quota, kept: true, filesWritten: failure.written },
-    });
+    throw refuse(
+      failure.quota ? 'limit-exceeded' : 'internal',
+      `${failure.quota ? `there is no room left to keep the pictures (${failure.message})` : `the pictures could not be saved (${failure.message})`}, so nothing was imported.${left} The pictures are still here.`,
+      'stagingId',
+      failure.quota ? 'attach a folder or export a bundle to make room, then import again' : 'try again once the project can be written to',
+      { quota: failure.quota, kept: true, filesWritten: failure.written },
+    );
   }
 
   const published = publishPlan(state, plan, now);
@@ -530,27 +543,15 @@ function assetRelinkApply(clock: ApplyClock, assets: ProjectAssetPort, ledger?: 
       const record = recordsOf(state).find((candidate) => candidate.id === pair.assetId);
       const bytes = await readBytes.call(assets, `assets/${pair.file}`);
       if (record === undefined || bytes === undefined || bytes === null || (await sha256Hex(bytes)) !== record.sha256) {
-        throw new ApplyRefusal({
-          code: 'revision-conflict',
-          message: `the file "${pair.file}" no longer holds the bytes of the picture "${pair.assetId}", so nothing was re-linked`,
-          target: 'pairs',
-          correctiveHint: 'read the project again and re-link against what the folder holds now',
-        });
+        throw refuse('revision-conflict', `the file "${pair.file}" no longer holds the bytes of the picture "${pair.assetId}", so nothing was re-linked`, 'pairs', 'read the project again and re-link against what the folder holds now');
       }
       verified.push(pair);
     }
     if (verified.length === 0) {
-      throw new ApplyRefusal({
-        code: 'not-found',
-        message: 'none of the named files holds the bytes of its picture, so nothing was re-linked',
-        target: 'pairs',
-        correctiveHint: 'read the project again and re-link against what the folder holds now',
-      });
+      throw refuse('not-found', 'none of the named files holds the bytes of its picture, so nothing was re-linked', 'pairs', 'read the project again and re-link against what the folder holds now');
     }
     const undo = applyRelink(state, verified, new Date(clock.now()).toISOString());
-    ledger?.note(context.commandId, verified.map((pair) => pair.assetId), 'a re-link capture');
-    compensate(context, `point ${plural(verified.length, 'a picture', 'pictures')} back at the old file ${verified.length === 1 ? 'name' : 'names'}`, [undo], state);
-    context.report({ affected: [], summary: `re-linked ${plural(verified.length, 'a renamed picture', 'renamed pictures')} by hash` });
+    captureAndReport(context, state, ledger, { label: `point ${plural(verified.length, 'a picture', 'pictures')} back at the old file ${verified.length === 1 ? 'name' : 'names'}`, assetIds: verified.map((pair) => pair.assetId), reason: 'a re-link capture', undos: [undo] }, { affected: [], summary: `re-linked ${plural(verified.length, 'a renamed picture', 'renamed pictures')} by hash` });
     return { pairs: verified.map((pair) => ({ ...pair })) };
   });
 }
@@ -566,6 +567,116 @@ interface WorkingCopyPlan {
   /** The copy's own orientation: the decoder turns it upright, so this is absent unless a host kept a tag. */
   readonly orientation: 2 | 3 | 4 | 5 | 6 | 7 | 8 | undefined;
   readonly workingCopy: { fromBytes: number; fromWidth: number; fromHeight: number };
+}
+
+interface WorkingCopyPlanning {
+  readonly assets: ProjectAssetPort;
+  readonly readBytes: NonNullable<ProjectAssetPort['readBytes']>;
+  readonly makeCopy: NonNullable<NonNullable<ProjectAssetPort['decoder']>['workingCopy']>;
+  readonly stripPrivateMetadata: (bytes: Uint8Array, format: 'png' | 'jpeg' | 'webp') => StripResult;
+  readonly taken: Set<string>;
+}
+
+/**
+ * Phase 1 for one picture: read its bytes, make the 4096 px working copy, strip the private metadata the source kept, and mint
+ * the copy's id. Nothing in the manifest has changed yet, so any refusal here leaves the project as it was.
+ */
+async function planWorkingCopy(record: ReadAssetRecord, { assets, readBytes, makeCopy, stripPrivateMetadata, taken }: WorkingCopyPlanning): Promise<WorkingCopyPlan> {
+  const bytes = await readBytes.call(assets, `assets/${record.file}`);
+  if (bytes === undefined || bytes === null) {
+    throw refuse('not-found', `the file of ${nameOf(record)} is not held, so no working copy was made and nothing was changed`, 'assetIds', 'attach a folder, or import the picture again, then store the working copy');
+  }
+  const header = readPictureHeader(bytes, record.mime);
+  const fromWidth = header.ok ? header.width : record.width;
+  const fromHeight = header.ok ? header.height : record.height;
+  if (fromWidth === undefined || fromHeight === undefined) {
+    throw refuse('invalid-params', `the size of ${nameOf(record)} is not known, so no working copy was made and nothing was changed`, 'assetIds', 'open the picture in the app once, then store the working copy');
+  }
+  const format = formatOfMime(record.mime);
+  const copy = format === undefined ? undefined : await makeCopy.call(assets.decoder, bytes, format, Math.min(Math.max(fromWidth, fromHeight), WORKING_COPY_LONG_EDGE));
+  const sniffed = copy === undefined ? undefined : sniffPicture(copy);
+  const outHeader = copy !== undefined && sniffed !== undefined && sniffed.ok ? readPictureHeader(copy, sniffed.mime) : undefined;
+  if (copy === undefined || sniffed === undefined || !sniffed.ok || sniffed.mime !== record.mime || outHeader === undefined || !outHeader.ok) {
+    throw refuse('invalid-params', `${nameOf(record)} could not be made into a working copy, so nothing was changed`, 'assetIds', 'keep the original instead');
+  }
+  // The import's lossless strip (pictures.md §6.4 step 4): a working copy keeps Orientation and loses any location the encoder kept.
+  const stored = stripPrivateMetadata(copy, formatOfMime(sniffed.mime) ?? 'png').bytes;
+  const newId = mintAssetId(taken, assets.randomBytes);
+  taken.add(newId);
+  return {
+    record,
+    newId,
+    newFile: `${newId}.${extensionOfMime(sniffed.mime)}`,
+    bytes: stored,
+    sha256: await sha256Hex(stored),
+    width: outHeader.width,
+    height: outHeader.height,
+    orientation: recordOrientation(outHeader.orientation),
+    workingCopy: { fromBytes: bytes.length, fromWidth, fromHeight },
+  };
+}
+
+/**
+ * Refuses a reference shape this build cannot rewrite: a stored field naming the picture outside the known ones, or an inline
+ * spelling with another extension. The probe is a clone, so the first check changes nothing; the second runs on the live state.
+ */
+function refuseUnknownShapes(state: ProjectState, plans: readonly WorkingCopyPlan[]): void {
+  const probe = structuredClone(state.manifest);
+  for (const plan of plans) rewriteTypedRefs(probe, plan.record.id, plan.newId);
+  for (const plan of plans) {
+    // The record itself is kept (its bytes stay for undo), so its own `id` is not an unknown shape.
+    const left = assetIdPathsIn(probe, plan.record.id).filter((path) => !/^manifest\.assets\[\d+\]\.id$/.test(path));
+    if (left.length > 0) {
+      throw refuse('invalid-params', `a stored field this build does not know names ${nameOf(plan.record)} (${left[0]}), so no working copy was made and nothing was changed`, 'assetIds', 'remove that reference by hand, then store the working copy');
+    }
+    const extension = parseAssetFileName(plan.record.file)?.extension ?? '';
+    for (const document of state.documents.values()) {
+      const shapes = unknownInlineShapes(document.body, plan.record.id, extension);
+      if (shapes.length > 0) {
+        throw refuse('invalid-params', `a body references ${shapes[0]} in a shape this build cannot rewrite, so no working copy was made and nothing was changed`, 'assetIds', 'fix the reference in the document, then store the working copy');
+      }
+    }
+  }
+}
+
+/**
+ * Reads the live records once the batch's files are written: a record deleted or replaced in the meantime, or a new record that took a
+ * minted id, refuses the batch (the written files stay as harmless orphans), and the records the batch adds go onto this list.
+ */
+function workingCopyBase(state: ProjectState, plans: readonly WorkingCopyPlan[]): { readonly current: readonly ReadAssetRecord[]; readonly currentOf: ReadonlyMap<string, ReadAssetRecord> } {
+  const current = recordsOf(state);
+  const currentOf = new Map<string, ReadAssetRecord>();
+  for (const plan of plans) {
+    const now = current.find((candidate) => candidate.id === plan.record.id);
+    if (now === undefined || now.file !== plan.record.file || now.sha256 !== plan.record.sha256 || current.some((candidate) => candidate.id === plan.newId)) {
+      throw refuse('revision-conflict', 'the pictures changed while the working copies were being made, so nothing was changed', 'assetIds', 'read the pictures again, then store the working copies');
+    }
+    currentOf.set(plan.record.id, now);
+  }
+  return { current, currentOf };
+}
+
+/** The new working-copy record for one plan, validated before it is added to the manifest. */
+function workingCopyRecord(plan: WorkingCopyPlan, current: ReadAssetRecord | undefined, stamp: string): ReadAssetRecord {
+  // The original's orientation does not carry over: the copy states its own (pictures.md §2.1).
+  const { orientation: _originalOrientation, ...base } = current ?? plan.record;
+  const record: ReadAssetRecord = {
+    ...base,
+    ...(plan.orientation === undefined ? {} : { orientation: plan.orientation }),
+    id: plan.newId,
+    file: plan.newFile,
+    mime: parseAssetFileName(plan.newFile)?.mime ?? plan.record.mime,
+    sha256: plan.sha256,
+    bytes: plan.bytes.length,
+    width: plan.width,
+    height: plan.height,
+    workingCopy: plan.workingCopy,
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  const checked = validateAssetRecord(record);
+  if (!checked.ok) throw new Error(`the working-copy record for ${plan.newId} is not valid: ${checked.issues.map((issue) => issue.message).join('; ')}`);
+  return record;
 }
 
 /**
@@ -584,12 +695,7 @@ function assetStoreWorkingCopiesApply(clock: ApplyClock, assets: ProjectAssetPor
     const readBytes = assets.readBytes;
     const list = assets.list;
     if (makeCopy === undefined || readBytes === undefined || list === undefined) {
-      throw new ApplyRefusal({
-        code: 'invalid-params',
-        message: 'this host cannot make 4096 px working copies, so nothing was changed',
-        target: 'assetIds',
-        correctiveHint: 'open the project in the app to store working copies',
-      });
+      throw refuse('invalid-params', 'this host cannot make 4096 px working copies, so nothing was changed', 'assetIds', 'open the project in the app to store working copies');
     }
     const records = recordsOf(state);
     const listing = await list.call(assets);
@@ -602,88 +708,15 @@ function assetStoreWorkingCopiesApply(clock: ApplyClock, assets: ProjectAssetPor
     // Phase 1: make every working copy. Nothing in the manifest has changed yet.
     const plans: WorkingCopyPlan[] = [];
     const { stripPrivateMetadata } = await import('@caotang/pictures/prepare');
+    const planning: WorkingCopyPlanning = { assets, readBytes, makeCopy, stripPrivateMetadata, taken };
     for (const assetId of params.assetIds) {
       const record = records.find((candidate) => candidate.id === assetId);
       if (record === undefined) throw new Error(`asset.storeWorkingCopies reached its apply with no picture "${assetId}"`);
-      const bytes = await readBytes.call(assets, `assets/${record.file}`);
-      if (bytes === undefined || bytes === null) {
-        throw new ApplyRefusal({
-          code: 'not-found',
-          message: `the file of ${nameOf(record)} is not held, so no working copy was made and nothing was changed`,
-          target: 'assetIds',
-          correctiveHint: 'attach a folder, or import the picture again, then store the working copy',
-        });
-      }
-      const header = readPictureHeader(bytes, record.mime);
-      const fromWidth = header.ok ? header.width : record.width;
-      const fromHeight = header.ok ? header.height : record.height;
-      if (fromWidth === undefined || fromHeight === undefined) {
-        throw new ApplyRefusal({
-          code: 'invalid-params',
-          message: `the size of ${nameOf(record)} is not known, so no working copy was made and nothing was changed`,
-          target: 'assetIds',
-          correctiveHint: 'open the picture in the app once, then store the working copy',
-        });
-      }
-      const format = formatOfMime(record.mime);
-      const copy = format === undefined ? undefined : await makeCopy.call(assets.decoder, bytes, format, Math.min(Math.max(fromWidth, fromHeight), WORKING_COPY_LONG_EDGE));
-      const sniffed = copy === undefined ? undefined : sniffPicture(copy);
-      const outHeader = copy !== undefined && sniffed !== undefined && sniffed.ok ? readPictureHeader(copy, sniffed.mime) : undefined;
-      if (copy === undefined || sniffed === undefined || !sniffed.ok || sniffed.mime !== record.mime || outHeader === undefined || !outHeader.ok) {
-        throw new ApplyRefusal({
-          code: 'invalid-params',
-          message: `${nameOf(record)} could not be made into a working copy, so nothing was changed`,
-          target: 'assetIds',
-          correctiveHint: 'keep the original instead',
-        });
-      }
-      // The import's lossless strip (pictures.md §6.4 step 4): a working copy keeps Orientation and loses any location the encoder kept.
-      const stored = stripPrivateMetadata(copy, formatOfMime(sniffed.mime) ?? 'png').bytes;
-      const newId = mintAssetId(taken, assets.randomBytes);
-      taken.add(newId);
-      plans.push({
-        record,
-        newId,
-        newFile: `${newId}.${extensionOfMime(sniffed.mime)}`,
-        bytes: stored,
-        sha256: await sha256Hex(stored),
-        width: outHeader.width,
-        height: outHeader.height,
-        orientation: recordOrientation(outHeader.orientation),
-        workingCopy: { fromBytes: bytes.length, fromWidth, fromHeight },
-      });
+      plans.push(await planWorkingCopy(record, planning));
     }
 
     // Phase 2: refuse unknown reference shapes before anything is written. The probe is a clone, so a refusal changes nothing.
-    const refuseUnknownShapes = (): void => {
-      const probe = structuredClone(state.manifest);
-      for (const plan of plans) rewriteTypedRefs(probe, plan.record.id, plan.newId);
-      for (const plan of plans) {
-        // The record itself is kept (its bytes stay for undo), so its own `id` is not an unknown shape.
-        const left = assetIdPathsIn(probe, plan.record.id).filter((path) => !/^manifest\.assets\[\d+\]\.id$/.test(path));
-        if (left.length > 0) {
-          throw new ApplyRefusal({
-            code: 'invalid-params',
-            message: `a stored field this build does not know names ${nameOf(plan.record)} (${left[0]}), so no working copy was made and nothing was changed`,
-            target: 'assetIds',
-            correctiveHint: 'remove that reference by hand, then store the working copy',
-          });
-        }
-        const extension = parseAssetFileName(plan.record.file)?.extension ?? '';
-        for (const document of state.documents.values()) {
-          const shapes = unknownInlineShapes(document.body, plan.record.id, extension);
-          if (shapes.length > 0) {
-            throw new ApplyRefusal({
-              code: 'invalid-params',
-              message: `a body references ${shapes[0]} in a shape this build cannot rewrite, so no working copy was made and nothing was changed`,
-              target: 'assetIds',
-              correctiveHint: 'fix the reference in the document, then store the working copy',
-            });
-          }
-        }
-      }
-    };
-    refuseUnknownShapes();
+    refuseUnknownShapes(state, plans);
 
     // Phase 3: write the new files. A failed write leaves the manifest untouched, so the new files are harmless orphans.
     for (const plan of plans) await assets.writeBytes(`assets/${plan.newFile}`, plan.bytes);
@@ -691,21 +724,8 @@ function assetStoreWorkingCopiesApply(clock: ApplyClock, assets: ProjectAssetPor
     // Every await above let other commands change the project, so Phase 4 starts from what it holds now: a record deleted or replaced
     // in the meantime, a new record that took a minted id, or a reference added in a shape this build cannot rewrite refuses the batch
     // (the written files stay as harmless orphans), and the records the batch adds go onto the current list, not the one read first.
-    const current = recordsOf(state);
-    const currentOf = new Map<string, ReadAssetRecord>();
-    for (const plan of plans) {
-      const now = current.find((candidate) => candidate.id === plan.record.id);
-      if (now === undefined || now.file !== plan.record.file || now.sha256 !== plan.record.sha256 || current.some((candidate) => candidate.id === plan.newId)) {
-        throw new ApplyRefusal({
-          code: 'revision-conflict',
-          message: `the pictures changed while the working copies were being made, so nothing was changed`,
-          target: 'assetIds',
-          correctiveHint: 'read the pictures again, then store the working copies',
-        });
-      }
-      currentOf.set(plan.record.id, now);
-    }
-    refuseUnknownShapes();
+    const { current, currentOf } = workingCopyBase(state, plans);
+    refuseUnknownShapes(state, plans);
 
     // Phase 4: one captured batch — every supported reference moves to the new records, the old files and records stay.
     const stamp = new Date(clock.now()).toISOString();
@@ -713,28 +733,7 @@ function assetStoreWorkingCopiesApply(clock: ApplyClock, assets: ProjectAssetPor
     const codexBefore = state.manifest.codex === undefined ? undefined : structuredClone(state.manifest.codex);
     const coverBefore = state.manifest.project.coverAssetId;
     const bodiesBefore = new Map([...state.documents].map(([id, document]) => [id, { body: document.body, revision: document.revision }]));
-    const newRecords: ReadAssetRecord[] = [];
-    for (const plan of plans) {
-      // The original's orientation does not carry over: the copy states its own (pictures.md §2.1).
-      const { orientation: _originalOrientation, ...base } = currentOf.get(plan.record.id) ?? plan.record;
-      const record: ReadAssetRecord = {
-        ...base,
-        ...(plan.orientation === undefined ? {} : { orientation: plan.orientation }),
-        id: plan.newId,
-        file: plan.newFile,
-        mime: parseAssetFileName(plan.newFile)?.mime ?? plan.record.mime,
-        sha256: plan.sha256,
-        bytes: plan.bytes.length,
-        width: plan.width,
-        height: plan.height,
-        workingCopy: plan.workingCopy,
-        createdAt: stamp,
-        updatedAt: stamp,
-      };
-      const checked = validateAssetRecord(record);
-      if (!checked.ok) throw new Error(`the working-copy record for ${plan.newId} is not valid: ${checked.issues.map((issue) => issue.message).join('; ')}`);
-      newRecords.push(record);
-    }
+    const newRecords = plans.map((plan) => workingCopyRecord(plan, currentOf.get(plan.record.id), stamp));
     const byOldId = new Map(plans.map((plan) => [plan.record.id, plan]));
     const linksNext = linksOf(state).map((link) => (byOldId.has(link.assetId) ? { ...link, assetId: byOldId.get(link.assetId)!.newId } : link));
     const linksUndo = replaceList(state, 'assetLinks', linksNext, linksOf(state).filter((link) => byOldId.has(link.assetId)).map((link) => link.id));

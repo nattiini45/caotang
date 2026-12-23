@@ -6,6 +6,12 @@ import { anchorLibrariesLoaded, preloadAnchorLibraries } from '../src/edit-ancho
 const text = (chunks: readonly { op: string; text: string }[], op: string): string =>
   chunks.filter((chunk) => chunk.op === op).map((chunk) => chunk.text).join('');
 
+/** Both sides rebuild exactly from the chunks. */
+const expectSides = (chunks: readonly { op: string; text: string }[], before: string, after: string): void => {
+  expect(chunks.filter((c) => c.op !== 'insert').map((c) => c.text).join('')).toBe(before);
+  expect(chunks.filter((c) => c.op !== 'delete').map((c) => c.text).join('')).toBe(after);
+};
+
 beforeAll(async () => {
   await loadProseDiff();
 });
@@ -86,10 +92,7 @@ describe('diffTexts (editor-engine §14.2)', () => {
     const before = 'One paragraph here.\n\nAnother one follows it.\n';
     const after = 'One paragraph here.\n\nA different one follows it.\n';
     const chunks = diffTexts(before, after);
-    const oldSide = chunks.filter((c) => c.op !== 'insert').map((c) => c.text).join('');
-    const newSide = chunks.filter((c) => c.op !== 'delete').map((c) => c.text).join('');
-    expect(oldSide).toBe(before);
-    expect(newSide).toBe(after);
+    expectSides(chunks, before, after);
   });
 
   it('diffs a 10,000-word scene with a three-paragraph rewrite within the time budget', () => {
@@ -110,10 +113,7 @@ describe('diffTexts (editor-engine §14.2)', () => {
     const elapsed = performance.now() - started;
     // The budget is 50 ms on the unit runner; the margin here is generous for CI.
     expect(elapsed).toBeLessThan(250);
-    const oldSide = chunks.filter((c) => c.op !== 'insert').map((c) => c.text).join('');
-    const newSide = chunks.filter((c) => c.op !== 'delete').map((c) => c.text).join('');
-    expect(oldSide).toBe(before);
-    expect(newSide).toBe(after);
+    expectSides(chunks, before, after);
   });
 });
 

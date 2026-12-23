@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { fakeEndpoint, useFakeEndpoint, type FakeReply } from './endpoint.js';
-import { binderTitle, bodyOf, countOf, createProject, firstChapter, idOf, savedMessage, waitForSaved } from './support.js';
+import { binderTitle, bodyOf, countOf, createProject, idOf, makeUnder, openSample, openSettings, projectWithScene, savedMessage, waitForSaved } from './support.js';
 
 /**
  * Composition-safe input (#188, ui-modules §2.5). With an input method, the Enter that commits a candidate reaches the app as a
@@ -18,38 +18,31 @@ type ComposingKind = 'isComposing' | 'keyCode-229';
 
 const BOTH: readonly ComposingKind[] = ['isComposing', 'keyCode-229'];
 
-/** An Enter that belongs to the input method, dispatched on the focused field as the candidate window's keydown. */
-async function composingKeyDown(locator: Locator, kind: ComposingKind): Promise<void> {
-  await locator.evaluate((element, kind) => {
-    const event = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      code: 'Enter',
-      bubbles: true,
-      cancelable: true,
-      isComposing: kind === 'isComposing',
-    });
-    if (kind === 'keyCode-229') Object.defineProperty(event, 'keyCode', { value: 229 });
-    element.dispatchEvent(event);
-  }, kind);
+/**
+ * An Enter that belongs to the input method, dispatched on the focused field as the candidate window's keydown. With `submit`, the
+ * Enter is inside a form and is followed in the same task by the submit the browser's default action would run: a synthetic keydown
+ * has no default action of its own, so the submit is dispatched beside it, and the form's guard sees the two as one Enter.
+ */
+async function composingKeyDown(locator: Locator, kind: ComposingKind, submit = false): Promise<void> {
+  await locator.evaluate(
+    (element, { kind, submit }) => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        code: 'Enter',
+        bubbles: true,
+        cancelable: true,
+        isComposing: kind === 'isComposing',
+      });
+      if (kind === 'keyCode-229') Object.defineProperty(event, 'keyCode', { value: 229 });
+      element.dispatchEvent(event);
+      if (submit) element.closest('form')?.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }));
+    },
+    { kind, submit },
+  );
 }
 
-/**
- * The same Enter inside a form, followed in the same task by the submit the browser's default action would run. A synthetic
- * keydown has no default action of its own, so the submit is dispatched beside it: the form's guard sees the two as one Enter.
- */
 async function composingEnterWithSubmit(input: Locator, kind: ComposingKind): Promise<void> {
-  await input.evaluate((element, kind) => {
-    const key = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      code: 'Enter',
-      bubbles: true,
-      cancelable: true,
-      isComposing: kind === 'isComposing',
-    });
-    if (kind === 'keyCode-229') Object.defineProperty(key, 'keyCode', { value: 229 });
-    element.dispatchEvent(key);
-    element.closest('form')?.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }));
-  }, kind);
+  await composingKeyDown(input, kind, true);
 }
 
 /** The browser's side of a composition: it starts before the candidate and ends after the commit. */
@@ -58,13 +51,6 @@ async function compositionStart(locator: Locator): Promise<void> {
 }
 async function compositionEnd(locator: Locator): Promise<void> {
   await locator.dispatchEvent('compositionend', { data: '' });
-}
-
-/** The sample project, opened by the first-run card's demo, with the agent panel showing its one demo turn. */
-async function openSample(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await expect(page.locator('.agent-report-text').first()).toBeVisible();
 }
 
 /** A plain answer to every call: one model call per turn, and no tool steps to follow. */
@@ -79,20 +65,26 @@ function countModelCalls(page: Page): string[] {
   return calls;
 }
 
+/** Settings, with the demo profile's form open (it is saved in the browser alone: renaming it needs no endpoint and no key) and renamed. */
+async function demoProfileRenamed(page: Page, to: string): Promise<{ settings: Locator; form: Locator; name: Locator }> {
+  const settings = await openSettings(page, { goto: true });
+  await settings.locator('[data-profile="Demo (no key)"]').getByRole('button', { name: 'Edit' }).click();
+  const form = settings.getByRole('form', { name: 'Edit provider' });
+  const name = form.getByLabel('Name');
+  await name.fill(to);
+  return { settings, form, name };
+}
+
 /** A chapter with one scene in it, selected, so the inspector shows the scene's fields. */
 async function selectedScene(page: Page): Promise<void> {
-  await createProject(page, 'IME Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
+  await projectWithScene(page, 'IME Book');
   await binderTitle(page, 'The Landing').click();
 }
 
 test('the Intent box sends on the ordinary Enter and never on the composing one, where both Enter facts are used', async ({ page }) => {
   await fakeEndpoint(page, ANSWER);
   await useFakeEndpoint(page);
-  await openSample(page);
+  await openSample(page, { goto: false, report: true });
   const calls = countModelCalls(page);
   const turns = page.locator('.agent-turn');
   await expect(turns).toHaveCount(1);
@@ -119,7 +111,7 @@ test('a browser-level Chromium composition keeps its text in the Intent box and 
   test.skip(browserName !== 'chromium', 'The composition is driven through CDP, which only Chromium offers; the synthetic cases cover the rest.');
   await fakeEndpoint(page, ANSWER);
   await useFakeEndpoint(page);
-  await openSample(page);
+  await openSample(page, { goto: false, report: true });
   const calls = countModelCalls(page);
   const turns = page.locator('.agent-turn');
   await expect(turns).toHaveCount(1);
@@ -191,14 +183,7 @@ test('an Inspector keyword saves on the ordinary Enter and never on the composin
 });
 
 test('a settings form saves on the ordinary Enter and never on the composing one', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  // The demo profile's form is saved in the browser alone: renaming it needs no endpoint and no key.
-  await settings.locator('[data-profile="Demo (no key)"]').getByRole('button', { name: 'Edit' }).click();
-  const form = settings.getByRole('form', { name: 'Edit provider' });
-  const name = form.getByLabel('Name');
-  await name.fill('Demo, candidate');
+  const { settings, form, name } = await demoProfileRenamed(page, 'Demo, candidate');
 
   await compositionStart(name);
   for (const kind of BOTH) await composingEnterWithSubmit(name, kind);
@@ -217,13 +202,7 @@ test('a settings form saves on the ordinary Enter and never on the composing one
 });
 
 test('a composing Enter that caused no submit leaves no mark behind to swallow a later Save click', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-profile="Demo (no key)"]').getByRole('button', { name: 'Edit' }).click();
-  const form = settings.getByRole('form', { name: 'Edit provider' });
-  const name = form.getByLabel('Name');
-  await name.fill('Demo, clicked');
+  const { settings, form, name } = await demoProfileRenamed(page, 'Demo, clicked');
 
   // A composing Enter whose keydown causes no submit at all: a synthetic keydown has no default action, so nothing consumes
   // the mark the keydown sets. The mark clears at the end of the keydown's own task (useComposingEnter).
@@ -271,9 +250,7 @@ test('the binder’s saved-filter name saves on the ordinary Enter and never on 
 
 test('the screenplay Source acts on the ordinary Enter and never on the composing one', async ({ page }) => {
   await createProject(page, 'IME Screenplay');
-  await binderTitle(page, await firstChapter(page)).click({ button: 'right' });
-  await page.getByRole('menu', { name: 'Actions for Chapter 1' }).getByRole('menuitem', { name: 'New screenplay scene here' }).click();
-  await page.keyboard.press('Escape');
+  await makeUnder(page, 'Manuscript', 'New screenplay scene here');
   await expect(page.getByRole('region', { name: 'Screenplay: Untitled scene' })).toBeVisible();
   await page.getByRole('radio', { name: 'Source', exact: true }).click();
 

@@ -81,7 +81,6 @@ export const DEFAULT_MAX_MODEL_CALLS = 8;
 
 /** How a run ended. `skipped` is the writer declining an offer; it is a record so the offer is not made again before the next occurrence. */
 export type TaskRunStatus = 'queued' | 'ready' | 'done' | 'failed' | 'stopped' | 'skipped';
-export const TASK_RUN_STATUSES: readonly TaskRunStatus[] = ['queued', 'ready', 'done', 'failed', 'stopped', 'skipped'];
 
 /** One run of a task, kept on the writer's machine (the app database), never in the project. */
 export interface TaskRunRecord {

@@ -13,29 +13,15 @@
  * with the one this account's row holds.
  */
 import type { DurableAccount } from './accounts.js';
+import { accountChanged, ACTIVE_SESSION, badProjectId, NO_STORE, noContent, PROJECT_ID, reply, sessionAlive, signInAgain } from './http.js';
 
-export const LEASE_TTL_MS = 60_000;
-
-const PROJECT_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const LEASE_TTL_MS = 60_000;
 const DEVICE = /^[A-Za-z0-9_-]{1,64}$/;
-
-const ACTIVE_SESSION = `FROM accounts a JOIN invitations i ON i.account_id = a.account_id
-WHERE a.account_id = ? AND a.github_id = ? AND a.session_revision = ?
-AND a.status = 'active' AND i.state = 'claimed'`;
-
-function reply(status: number, message: string): Response {
-  return Response.json({ message }, { status, headers: { 'Cache-Control': 'no-store' } });
-}
 
 /** The device this request says it is, or `null` when the header is missing or malformed. */
 export function deviceOf(request: Request): string | null {
   const value = request.headers.get('X-Caotang-Device');
   return value !== null && DEVICE.test(value) ? value : null;
-}
-
-interface LeaseRow {
-  device: string;
-  until: number;
 }
 
 /**
@@ -53,23 +39,24 @@ export async function checkLease(db: D1DatabaseSession, account: DurableAccount,
   return device === null ? { kind: 'unnamed' } : { kind: 'other' };
 }
 
+const unavailable = (): Response => reply(503, 'The project lease is unavailable. Try again shortly.');
+
 export async function projectLeaseRoute(request: Request, projectId: string, account: DurableAccount, db: D1DatabaseSession): Promise<Response> {
   const { id, githubId, revision } = account;
-  if (!PROJECT_ID.test(projectId)) return reply(400, 'Use a project id of at most 64 letters, digits, - and _.');
-  if (request.headers.get('X-Caotang-Account') !== id) return reply(412, 'The signed-in account changed. Load the account again.');
+  if (!PROJECT_ID.test(projectId)) return badProjectId();
+  const changed = accountChanged(request, account);
+  if (changed) return changed;
   const device = deviceOf(request);
   if (device === null) return reply(400, 'Send X-Caotang-Device with the device label you keep for this session.');
   const takeover = request.headers.get('X-Caotang-Takeover');
   if (takeover !== null && takeover !== '1') return reply(400, 'Send X-Caotang-Takeover: 1 to take the lease over, or nothing at all.');
-  const alive = async (): Promise<boolean> =>
-    (await db.prepare(`SELECT a.account_id AS id ${ACTIVE_SESSION}`).bind(id, githubId, revision).first<{ id: string }>()) !== null;
   try {
     if (request.method === 'DELETE') {
       const released = await db.prepare(`DELETE FROM project_leases
         WHERE project_id = ? AND device = ? AND account_id IN (SELECT a.account_id ${ACTIVE_SESSION})`)
         .bind(projectId, device, id, githubId, revision).run();
-      if (released.meta.changes === 1) return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
-      if (!await alive()) return reply(401, 'Sign in to continue.');
+      if (released.meta.changes === 1) return noContent();
+      if (!await sessionAlive(db, account)) return signInAgain();
       // Another device holds it: nothing was released, and saying which one would tell this device about that one.
       return reply(409, 'Another device is editing this project.');
     }
@@ -85,19 +72,12 @@ export async function projectLeaseRoute(request: Request, projectId: string, acc
         WHERE l.account_id IN (SELECT a.account_id ${ACTIVE_SESSION}) AND l.project_id = ?`)
         .bind(id, githubId, revision, projectId),
     ]);
-    if (taken === undefined) {
-      if (await alive()) return reply(503, 'The project lease is unavailable. Try again shortly.');
-      return reply(401, 'Sign in to continue.');
-    }
-    const row = (taken.results as LeaseRow[])[0];
-    if (row === undefined) {
-      if (await alive()) return reply(503, 'The project lease is unavailable. Try again shortly.');
-      return reply(401, 'Sign in to continue.');
-    }
+    const row = taken?.results[0] as { device: string; until: number } | undefined;
+    if (row === undefined) return await sessionAlive(db, account) ? unavailable() : signInAgain();
     // The row this account holds after the attempt. A device that lost the race learns when the lease ends, and not
     // which device holds it: a lease is not a device directory.
-    return Response.json({ leased: row.device === device && row.until > now, until: row.until }, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ leased: row.device === device && row.until > now, until: row.until }, { headers: NO_STORE });
   } catch {
-    return reply(503, 'The project lease is unavailable. Try again shortly.');
+    return unavailable();
   }
 }

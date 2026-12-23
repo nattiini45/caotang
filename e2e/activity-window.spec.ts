@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { createProject, trace } from './support.js';
+import { createProject, newScene, trace } from './support.js';
 
 /**
  * The Activity panel's window (command-bus.md §8).
@@ -19,9 +19,7 @@ test('the activity panel shows a window of a long sitting, and the button opens 
   await page.getByRole('button', { name: 'New folder' }).click();
   await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Act One');
   await page.keyboard.press('Enter');
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Scene');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'Scene');
 
   const tree = page.getByRole('tree', { name: 'Binder' });
   await tree.getByRole('treeitem').first().click();

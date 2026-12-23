@@ -44,6 +44,11 @@ const labelsOf = (doc: PmNode): { refs: string[]; notes: string[] } => {
   return { refs, notes };
 };
 
+/** A note for the planner with no footnotes of its own. */
+const plannedNote = (label: string) => ({ label, innerRefs: [] });
+
+const gfmTree = (body: string): Root => unified().use(remarkParse).use(remarkGfm).parse(body) as Root;
+
 /** The issue's fixtures, in the canonical spelling. */
 const SCENE_WITH_SEPARATORS = [
   'The harbour was quiet[^1].',
@@ -70,15 +75,7 @@ const SCENE_WITH_SEPARATORS = [
 
 describe('§3.4 · the planner', () => {
   it('orders by first reference, re-flows numeric labels and keeps named ones', () => {
-    const plan = planFootnotes(
-      ['7', 'note', '7', '3'],
-      [
-        { label: '3', innerRefs: [] },
-        { label: 'note', innerRefs: [] },
-        { label: '7', innerRefs: [] },
-        { label: '9', innerRefs: [] },
-      ],
-    );
+    const plan = planFootnotes(['7', 'note', '7', '3'], [plannedNote('3'), plannedNote('note'), plannedNote('7'), plannedNote('9')]);
     expect(plan.notes).toEqual([
       { def: 2, label: '1' },
       { def: 1, label: 'note' },
@@ -94,21 +91,13 @@ describe('§3.4 · the planner', () => {
   });
 
   it('numbers a footnote inside a note after the text’s own, as a reader meets it', () => {
-    const plan = planFootnotes(['a', '5'], [
-      { label: '1', innerRefs: [] },
-      { label: 'a', innerRefs: ['1'] },
-      { label: '5', innerRefs: [] },
-    ]);
+    const plan = planFootnotes(['a', '5'], [plannedNote('1'), { label: 'a', innerRefs: ['1'] }, plannedNote('5')]);
     expect(plan.notes.map((note) => note.label)).toEqual(['a', '2', '3']);
     expect(plan.notes.map((note) => note.def)).toEqual([1, 2, 0]);
   });
 
   it('keeps a second definition of a label as a note of its own, never a collision', () => {
-    const plan = planFootnotes(['1'], [
-      { label: '1', innerRefs: [] },
-      { label: '1', innerRefs: [] },
-      { label: '1-2', innerRefs: [] },
-    ]);
+    const plan = planFootnotes(['1'], [plannedNote('1'), plannedNote('1'), plannedNote('1-2')]);
     expect(plan.notes).toEqual([
       { def: 0, label: '1' },
       { def: 1, label: '1-3' },
@@ -221,18 +210,18 @@ describe('§3.4 · load and save', () => {
   });
 
   it('a definition nested in a block quote is hoisted to the tail, and the quote it emptied is dropped', () => {
-    const tree = unified().use(remarkParse).use(remarkGfm).parse('Text[^1].\n\n> [^1]: The note.\n\nAfter.') as Root;
+    const tree = gfmTree('Text[^1].\n\n> [^1]: The note.\n\nAfter.');
     expect(canonicalizeFootnoteTree(tree).changed).toBe(true);
     expect(tree.children.map((child) => child.type)).toEqual(['paragraph', 'paragraph', 'footnoteDefinition']);
   });
 
   it('a canonical tail is unchanged when compared in one index space', () => {
-    const tree = unified().use(remarkParse).use(remarkGfm).parse('A[^1] B[^2].\n\n[^1]: One.\n\n[^2]: Two.') as Root;
+    const tree = gfmTree('A[^1] B[^2].\n\n[^1]: One.\n\n[^2]: Two.');
     expect(canonicalizeFootnoteTree(tree)).toEqual({ changed: false, relabelled: new Map() });
   });
 
   it('the mdast rule leaves a tree without footnotes alone', () => {
-    const tree = unified().use(remarkParse).use(remarkGfm).parse('Plain.\n\n> Quote.') as Root;
+    const tree = gfmTree('Plain.\n\n> Quote.');
     const before = JSON.stringify(tree);
     expect(canonicalizeFootnoteTree(tree)).toEqual({ changed: false, relabelled: new Map() });
     expect(JSON.stringify(tree)).toBe(before);
@@ -247,12 +236,12 @@ describe('§3.4 · the ProseMirror rule', () => {
   it('a marker inserted before the others takes number 1, and the notes follow it', async () => {
     const doc = await parse('A[^1] B[^2]\n\n[^1]: one\n\n[^2]: two\n');
     const ref = caotangSchema.nodes.footnote_reference!.create({ label: '3' });
-    const note = caotangSchema.nodes.footnote_definition!.createAndFill({ label: '3' })!;
+    const definition = caotangSchema.nodes.footnote_definition!.createAndFill({ label: '3' })!;
     // `A` is at 1; insert the marker before it, and its note at the end.
     const edited = doc.copy(
       doc.content
         .replaceChild(0, doc.child(0).copy(doc.child(0).content.addToStart(ref)))
-        .addToEnd(note),
+        .addToEnd(definition),
     );
     const fix = planPmFootnotes(edited)!;
     expect(fix).not.toBeNull();

@@ -1,6 +1,7 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, createProject, waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { fitsWidth } from './a11y-support.js';
+import { binderRow, binderTitle, createProject, openSettings, waitForSaved, chooseInterfaceLanguage} from './support.js';
 
 /**
  * The right-to-left shell (i18n.md §5, §8.3; I9 / #199). The shell mirrors with the interface language, the tree and the tabs read
@@ -14,25 +15,12 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-async function openSettings(page: Page): Promise<Locator> {
-  await page.getByTestId('open-settings').focus();
-  await page.keyboard.press('Enter');
-  const settings = page.getByTestId('settings');
-  await expect(settings).toBeVisible();
-  return settings;
-}
-
 /** Switches to the RTL pseudo catalogue, then closes Settings by structure. */
 async function switchToRtl(page: Page): Promise<void> {
-  const settings = await openSettings(page);
-  await settings.locator('[data-section="appearance"]').click();
+  const settings = await openSettings(page, { via: 'keyboard', tab: 'appearance' });
   await chooseInterfaceLanguage(page, settings, 'ar-XB');
   await expect.poll(() => page.evaluate(() => document.documentElement.dir)).toBe('rtl');
   await settings.locator('.settings-head button').click();
-}
-
-async function fitsWidth(page: Page): Promise<boolean> {
-  return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 }
 
 for (const width of [960, 1100]) {

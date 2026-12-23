@@ -316,3 +316,53 @@ describe('the XHTML walker (#299)', () => {
     expect(out.value.skipped[1]?.element.local).toBe('div');
   });
 });
+
+/** Whether any value in a reader result is a function, which a document name must never turn into. */
+function hasFunction(value: unknown): boolean {
+  if (typeof value === 'function') return true;
+  if (value === null || typeof value !== 'object') return false;
+  return Object.values(value).some(hasFunction);
+}
+
+describe('document names that match Object.prototype members (#299)', () => {
+  const HOSTILE = ['constructor', 'hasOwnProperty', 'valueOf', 'toString', '__proto__'];
+
+  it('does not read a heading tag named like a prototype member as a heading', () => {
+    for (const name of HOSTILE) {
+      const out = htmlToBlocks(page(`<${name}>Heading</${name}>`));
+      expect(out.ok).toBe(true);
+      if (!out.ok) continue;
+      expect(out.value.blocks.map((block) => block.kind)).toEqual(['para']);
+      expect(out.value.blocks[0]?.kind === 'para' ? out.value.blocks[0].text : '').toBe('Heading');
+      expect(hasFunction(out.value.blocks)).toBe(false);
+    }
+  });
+
+  it('does not wrap content in an emphasis tag named like a prototype member', () => {
+    for (const name of HOSTILE) {
+      const { blocks } = walk(`<p>She <${name}>ran</${name}> home.</p>`);
+      const md = blocks[0]?.kind === 'para' ? blocks[0].md : '';
+      expect(md).toBe('She ran home.');
+      expect(md).not.toContain('function');
+      expect(hasFunction(blocks)).toBe(false);
+    }
+  });
+
+  it('does not count an element named like a prototype member as dropped', () => {
+    const keys = Object.keys(walk('<p>Safe.</p>').dropped).sort();
+    for (const name of HOSTILE) {
+      const out = htmlToBlocks(`<html><head><${name}></${name}></head><body><p>Safe.</p></body></html>`);
+      expect(out.ok).toBe(true);
+      if (!out.ok) continue;
+      expect(Object.keys(out.value.dropped).sort()).toEqual(keys);
+      expect(hasFunction(out.value.dropped)).toBe(false);
+      expect(hasFunction(out.value.blocks)).toBe(false);
+    }
+  });
+
+  it('leaves a named entity that matches a prototype member undecoded', () => {
+    for (const name of HOSTILE) {
+      expect(normaliseHtml(`&${name};`)).toBe(`&${name};`);
+    }
+  });
+});

@@ -2,6 +2,7 @@ import { parseRunEvents, type TurnReport } from '@caotang/harness';
 import { redactDeep, sumUsage, textOf, type TurnUsageRow } from '@caotang/gateway';
 import type { AgentSessionRow, AgentSessionTurnRef, RunRow } from '@caotang/store';
 import { newTurnRecord, type TurnRecord } from './agent-model.js';
+import { definedFields } from './defined.js';
 
 export interface SessionTurnPresentation {
   readonly version: 1;
@@ -155,8 +156,7 @@ export function projectSessionTurn(run: RunRow, rows: readonly unknown[], usage?
       if (turn.turnId === end.turnId && turn.report?.turnId === end.turnId && turn.report.status === end.status && turn.tasks.turnId === end.turnId) {
         return sessionPresentation({ ...turn, report: { ...turn.report,
           ...(external || turn.report.trace.some((entry) => entry.tool.startsWith('mcp__')) ? { external: true } : {}),
-          ...(end.readPolicy === undefined ? {} : { readPolicy: end.readPolicy }),
-          ...(recordedCompactions === undefined ? {} : { compactions: recordedCompactions }),
+          ...definedFields({ readPolicy: end.readPolicy, compactions: recordedCompactions }),
         } }, start.hiddenFromPlanner === true);
       }
     }
@@ -173,13 +173,12 @@ export function projectSessionTurn(run: RunRow, rows: readonly unknown[], usage?
   const report: TurnReport = {
     turnId: end.turnId, status: end.status, summary: end.summary,
     ...(external ? { external: true } : {}),
-    ...(end.readPolicy === undefined ? {} : { readPolicy: end.readPolicy }),
-    ...(recordedCompactions === undefined ? {} : { compactions: recordedCompactions }),
+    ...definedFields({ readPolicy: end.readPolicy, compactions: recordedCompactions }),
     ...(end.status === 'replied' ? { text: end.summary } : {}),
     steps: applied.map((event) => ({ index: event.index, tool: event.tool, expect: '', status: 'done', ...(event.summary === undefined ? {} : { summary: event.summary }) })),
     cards: [], trace: [], tokens: { promptTokens, completionTokens, requests: calls },
-    ...(savedUsage.length === 0 ? {} : { usage: savedUsage }), ...(costUsd === undefined ? {} : { costUsd }),
-    ...(recorded === undefined ? {} : { spend: recorded }),
+    ...(savedUsage.length === 0 ? {} : { usage: savedUsage }),
+    ...definedFields({ costUsd, spend: recorded }),
     ...(run.outcome === 'stopped' ? { stop: { by: 'user', during: 'running' } as const } : {}),
     dropped: [], modelCalls: calls, mode: 'ask', budgetUse: { wordsChanged: 0, documents: 0, modelCalls: calls, tokens: promptTokens + completionTokens, steps: recorded?.steps ?? applied.length },
     ...(start.command === undefined ? {} : { command: start.command }),
@@ -200,12 +199,9 @@ export function recentSessionTurns(turns: readonly TurnRecord[], refs: readonly 
     if (turn === undefined || !ids.has(turn.turnId)) return [];
     return [{ turnId: turn.turnId, intent: turn.intent, outcome: turn.report?.summary.slice(0, 1200) ?? '',
       ...(turn.report?.external === true ? { external: true } : {}),
-      ...(turn.report?.readPolicy === undefined ? {} : { readPolicy: turn.report.readPolicy }),
-      ...(turn.report?.undoGroupId === undefined ? {} : { undoGroupId: turn.report.undoGroupId }),
+      ...definedFields({ readPolicy: turn.report?.readPolicy, undoGroupId: turn.report?.undoGroupId }),
       ...(stored?.hidden === true ? { hidden: true } : {}),
-      ...(ref.rewound === undefined ? {} : { rewound: ref.rewound }),
-      ...(ref.restoredAt === undefined ? {} : { restoredAt: ref.restoredAt }),
-      ...(ref.restoredFromStep === undefined ? {} : { restoredFromStep: ref.restoredFromStep }),
+      ...definedFields({ rewound: ref.rewound, restoredAt: ref.restoredAt, restoredFromStep: ref.restoredFromStep }),
     }];
   });
 }

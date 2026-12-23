@@ -1,39 +1,20 @@
 /** The Plottr import on the shared preview (#290): beat hierarchy, scene cards, threads, codex rows, notes and pictures. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { activateEnglish } from '../src/i18n/runtime.js';
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { NO_EDITS, buildCommit, initialSettings, type PreviewSettings } from '../src/import-preview/model.js';
-import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { initialSettings, type PreviewSettings } from '../src/import-preview/model.js';
 import { plottrPreviewSource } from '../src/import-preview/plottr-source.js';
+import { commitOf, loadedSource, setupImportPreview } from './support/import-preview.js';
 
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => { activateEnglish(); pinFormatLocale('en-US'); vi.stubGlobal('Worker', InProcessWorker); });
-afterEach(() => { activateEnglish(); pinFormatLocale(undefined); vi.unstubAllGlobals(); });
+setupImportPreview();
 
 const fixture = (name: string): Uint8Array => new Uint8Array(readFileSync(resolve(__dirname, '../../../packages/import-plottr/test/fixtures', name)));
 async function openBytes(name: string, bytes: Uint8Array) {
   const opened = plottrPreviewSource(name, bytes);
   expect(opened.ok).toBe(true);
   if (!opened.ok) throw new Error('not opened');
-  await opened.source.load?.(() => {}, new AbortController().signal);
-  return opened.source;
+  return loadedSource(opened.source);
 }
 async function open(name = 'simple-story.pltr') {
   return openBytes(name, fixture(name));
@@ -141,7 +122,7 @@ describe('plottrPreviewSource', () => {
     const source = await open();
     const initial = settings(source);
     const plan = source.plan(initial, { noSplit: [], sceneAt: [], chapterAt: [] });
-    const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: source.codexRows?.() ?? [], codexAnswers: {}, codexHeld: [], pictures: source.pictures?.() ?? [] }, PREVIEW_HELPERS);
+    const commit = commitOf(plan, { codexRows: source.codexRows?.() ?? [], pictures: source.pictures?.() ?? [] });
     expect(commit.params.nodes.filter((node) => node.type === 'document')).toHaveLength(5);
     expect(commit.params.nodes[1]?.sceneMeta?.threads?.length).toBeGreaterThan(0);
     const hamlet = plottrPreviewSource('hamlet.pltr', fixture('hamlet.pltr'));
@@ -160,7 +141,7 @@ describe('plottrPreviewSource', () => {
     const initial = settings(source);
     const plan = source.plan(initial, { noSplit: [], sceneAt: [], chapterAt: [] });
     const rows = source.codexRows?.() ?? [];
-    const commit = buildCommit({ plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: rows, codexAnswers: {}, codexHeld: [], pictures: source.pictures?.() ?? [] }, PREVIEW_HELPERS);
+    const commit = commitOf(plan, { codexRows: rows, pictures: source.pictures?.() ?? [] });
     const hamlet = commit.params.codex?.entries.find((entry) => entry.name === 'Hamlet');
     expect(hamlet?.alsoAttach?.length).toBeGreaterThan(0);
     expect(hamlet?.alsoAttach?.every((at) => commit.params.nodes[at]?.place === 'research')).toBe(true);
@@ -245,7 +226,6 @@ describe('plottrPreviewSource', () => {
     const threads = plan.tree[0]?.children?.flatMap((node) => node.sceneMeta?.threads ?? []).map((thread) => thread.id) ?? [];
     expect(new Set(threads.map((id) => id.toLowerCase())).size).toBe(threads.length);
   });
-
 
   it('leaves out a supported picture whose encoded reference cannot fit the shared ref limit', async () => {
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';

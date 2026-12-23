@@ -8,18 +8,14 @@ import { describe, expect, it } from 'vitest';
 import {
   COMMAND_REGISTRY,
   checkPermission,
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
   execute,
   executeAsync,
   ok,
-  type BusContext,
   type Command,
   type CommandRegistry,
   type ValidationSnapshot,
 } from '../src/index.js';
+import { createTestBus } from '../src/testing.js';
 
 const descriptor = COMMAND_REGISTRY['mcp.readResource'].descriptor;
 
@@ -89,15 +85,7 @@ describe('through the pipeline, with a stand-in apply', () => {
         },
       },
     } as unknown as CommandRegistry;
-    const bus: BusContext<unknown> = {
-      state: {},
-      view: createViewState(),
-      read: () => ({}) as ValidationSnapshot,
-      undo: createUndoStore(),
-      log: createActivityLog(),
-      idempotency: createIdempotencyCache(),
-      notify: () => undefined,
-    };
+    const { bus } = createTestBus(registry, {}, { read: () => ({}) as ValidationSnapshot });
     return { registry, bus, reached: () => reached };
   }
 

@@ -21,13 +21,13 @@
 
 import { tokensForChars } from '@caotang/codex';
 import type { Clock } from './clock.js';
-import { abortError, EgressDeniedError, ProviderError, providerMessages, providerRefs } from './errors.js';
+import { abortError, EgressDeniedError, ProviderError, providerError, providerRefs } from './errors.js';
 import { backoffMs, isRetryable, parseRetryAfter, type RetryPolicy, type TransportTimeouts } from './retry.js';
 import type { RequestLog, RequestLogEntry, RequestOutcome } from './request-log.js';
-import { redact } from './redact.js';
 import { createSseParser, type SseEvent } from './sse.js';
 import { CallerCancelled, DeadlineReached, guard, sleep } from './timing.js';
-import { classifyLocalFailure, loopbackPermission, supportsTargetAddressSpace, type LocalHint } from './local.js';
+import { supportsTargetAddressSpace, type LocalHint } from './local.js';
+import { abandon, clean, describe, discard, localFailure, networkError, protocolError, statusError } from './transport-errors.js';
 import type { StreamParser } from './adapters/types.js';
 import type { ChatChunk, FinishReason, ReasoningBlock, ToolCall, Usage } from './types.js';
 
@@ -86,8 +86,6 @@ export interface CallSpec {
   readonly beforeAttempt?: () => Promise<void>;
   readonly beforeSend?: () => void;
   readonly onRateLimit?: (delayMs: number) => void;
-  /** overrides the policy's retry count. The §5 probe makes exactly one attempt. */
-  readonly maxRetries?: number;
   /** Declares the target a local-network-aware browser should expect (Chrome's Local Network Access). Sent only where fetch supports it. */
   readonly addressSpace?: 'loopback';
   /** Deadlines for this call, over the transport's own. */
@@ -147,30 +145,13 @@ interface StreamOutcome {
   readonly terminal: { toolCalls?: readonly ToolCall[]; reasoning?: readonly ReasoningBlock[] };
 }
 
-const EXCERPT_LIMIT = 300;
-/** How much of an error body is read. Enough for any provider message; not a page dump. */
-const ERROR_BODY_LIMIT = 2_048;
 /** How much of a successful body is kept, so a protocol excerpt can show what arrived. */
 const HEAD_LIMIT = 2_048;
-const CONTEXT_OVERFLOW = /context[_ ]length|maximum context|context window|too many tokens|reduce the length/i;
 const REJECTS_RESPONSE_FORMAT = /response_format|json_object|json_schema/i;
+const ZERO: Usage = { promptTokens: 0, completionTokens: 0 };
 
 function seconds(ms: number): string {
   return `${Math.round(ms / 1000)}s`;
-}
-
-function describe(err: unknown): string {
-  if (err instanceof Error) {
-    const cause = (err as { cause?: unknown }).cause;
-    return cause instanceof Error ? `${err.message}: ${cause.message}` : err.message;
-  }
-  return String(err);
-}
-
-/** Redacts, collapses whitespace, and bounds. Every excerpt that leaves this file passes through here. */
-function clean(text: string, spec: CallSpec): string {
-  if (spec.privatePayload === true) return '';
-  return redact(text, spec.secrets).replace(/\s+/g, ' ').trim().slice(0, EXCERPT_LIMIT);
 }
 
 /** Appends `text` to the kept head of a body, up to `HEAD_LIMIT`, and no further. */
@@ -183,62 +164,9 @@ function scoped(deps: TransportDeps, spec: CallSpec): TransportDeps {
   return spec.timeouts === undefined ? deps : { ...deps, timeouts: { ...deps.timeouts, ...spec.timeouts } };
 }
 
-function networkError(spec: CallSpec, reason: string, rejected = false, timedOut = false): ProviderError {
-  const detail = clean(reason, spec);
-  return new ProviderError('network', providerMessages.network(spec.host, detail), { detail, messageRef: providerRefs.network(spec.host, detail), ...(rejected ? { rejected } : {}), ...(timedOut ? { reason: 'timeout' } : {}) });
-}
-
-function protocolError(spec: CallSpec, raw: string, fromProvider = false): ProviderError {
-  const excerpt = clean(raw, spec);
-  return new ProviderError('protocol', providerMessages.protocol(spec.host, excerpt), { detail: excerpt, messageRef: providerRefs.protocol(spec.host, excerpt), ...(fromProvider ? { providerReply: excerpt } : {}) });
-}
-
-/**
- * True when a request that needs no CORS reaches the server at all: any HTTP answer, however opaque, resolves it. It is a bare
- * GET with no headers, body or credentials, so it carries nothing of the writer's. A no-cors request must follow redirects
- * (the browser refuses `manual` for that mode), which is why this one does, unlike the real call.
- */
-async function serverAnswers(deps: TransportDeps, spec: CallSpec): Promise<boolean> {
-  const controller = new AbortController();
-  try {
-    const pending = deps.fetch(spec.url, { method: 'GET', mode: 'no-cors', signal: controller.signal });
-    const response = await guard(pending, Math.min(deps.timeouts.connectMs, 5_000), deps.clock, spec.signal, () => {
-      controller.abort();
-      pending.then(
-        (late) => void late.body?.cancel().catch(() => undefined),
-        () => undefined,
-      );
-    });
-    void response.body?.cancel().catch(() => undefined);
-    return true;
-  } catch (err) {
-    if (err instanceof CallerCancelled) throw err;
-    return false;
-  }
-}
-
-/**
- * A rejected fetch to a model server on this computer, explained. A browser reports a CORS refusal, a refused
- * connection and a Local Network Access denial identically, so an opaque failure is told apart by asking whether the
- * server answers a request that needs no CORS (it does: the browser blocked the real one), and failing that, whether the
- * browser's loopback permission was denied. None of these changes on a second try, so none is retried.
- */
-async function localFailure(deps: TransportDeps, spec: CallSpec, err: unknown): Promise<ProviderError | undefined> {
-  if (spec.local === undefined) return undefined;
-  const found = classifyLocalFailure(err);
-  if (found === undefined) return undefined;
-  let kind: 'cors' | 'refused' | 'denied';
-  if (found !== 'opaque') kind = found;
-  else if (await serverAnswers(deps, spec)) kind = 'cors';
-  else kind = (await (deps.loopbackPermission ?? loopbackPermission)()) === 'denied' ? 'denied' : 'refused';
-  const { product, corsFix } = spec.local;
-  const { message, messageRef } =
-    kind === 'cors'
-      ? { message: providerMessages.localCors(product, corsFix), messageRef: providerRefs.localCors(product, corsFix) }
-      : kind === 'denied'
-        ? { message: providerMessages.localDenied(product), messageRef: providerRefs.localDenied(product) }
-        : { message: providerMessages.localRefused(product, spec.host), messageRef: providerRefs.localRefused(product, spec.host) };
-  return new ProviderError('network', message, { detail: clean(describe(err), spec), permanent: true, messageRef });
+/** The whole-request limit's reason, when it is the one that fires. */
+function overTotal(deps: TransportDeps): string {
+  return `request exceeded ${Math.round(deps.timeouts.totalMs / 60_000)} minutes`;
 }
 
 /**
@@ -249,10 +177,7 @@ async function localFailure(deps: TransportDeps, spec: CallSpec, err: unknown): 
 function limitAt(deps: TransportDeps, deadline: Deadline, phaseEnd: number, phaseReason: string): Limit {
   const now = deps.clock.now();
   if (phaseEnd <= deadline.totalAt) return { ms: phaseEnd - now, reason: phaseReason };
-  return {
-    ms: deadline.totalAt - now,
-    reason: `request exceeded ${Math.round(deps.timeouts.totalMs / 60_000)} minutes`,
-  };
+  return { ms: deadline.totalAt - now, reason: overTotal(deps) };
 }
 
 /**
@@ -307,87 +232,16 @@ function outcomeOf(err: unknown): RequestOutcome {
   return 'failed';
 }
 
-async function discard(response: Response): Promise<void> {
-  try {
-    await response.body?.cancel();
-  } catch {
-    // Already closed or errored: there is nothing left to release.
-  }
+/** A fetch that rejected: a local server's own fix when the preset names one, else the network failure. */
+async function rejected(deps: TransportDeps, spec: CallSpec, err: unknown): Promise<ProviderError> {
+  return (await localFailure(deps, spec, err)) ?? networkError(spec, describe(err), true);
 }
 
-async function readExcerpt(deps: TransportDeps, spec: CallSpec, response: Response): Promise<string> {
-  try {
-    const text = await guard(response.text(), deps.timeouts.connectMs, deps.clock, spec.signal);
-    return text.slice(0, ERROR_BODY_LIMIT);
-  } catch (err) {
-    if (err instanceof CallerCancelled) throw err;
-    await discard(response);
-    return '';
-  }
-}
-
-/**
- * Recognises a context-window refusal in a 400 body and extracts the two numbers the
- * user needs. Providers phrase this differently, so the regexes take what they can and
- * fall back to the local estimate of the prompt.
- */
-export function contextOverflow(body: string, estimate: number): { prompt: number; window: number | undefined } | undefined {
-  if (!CONTEXT_OVERFLOW.test(body)) return undefined;
-  const window = /maximum context length is ([\d,]+)/i.exec(body)?.[1];
-  const prompt = /resulted in ([\d,]+) tokens/i.exec(body)?.[1];
-  return {
-    prompt: prompt === undefined ? estimate : Number(prompt.replace(/,/g, '')),
-    window: window === undefined ? undefined : Number(window.replace(/,/g, '')),
-  };
-}
-
-/** Turns a non-2xx response into the §4 error for its status. Never copies the key. */
-async function statusError(deps: TransportDeps, spec: CallSpec, response: Response): Promise<ProviderError> {
-  const raw = await readExcerpt(deps, spec, response);
-  const excerpt = clean(raw, spec);
-  const status = response.status;
-  let reply = raw;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed === 'object' && parsed !== null) {
-      const payload = parsed as Record<string, unknown>;
-      const error = payload['error'];
-      const message = typeof error === 'object' && error !== null ? (error as Record<string, unknown>)['message'] : undefined;
-      if (typeof error === 'string') reply = error;
-      else if (typeof message === 'string') reply = message;
-      else if (typeof payload['message'] === 'string') reply = payload['message'];
-    }
-  } catch {
-    reply = raw;
-  }
-  const replyExcerpt = clean(reply, spec);
-  const providerReply = replyExcerpt === '' ? {} : { providerReply: replyExcerpt };
-
-  if (status === 401 || status === 403) {
-    return new ProviderError('auth', providerMessages.auth(spec.host), { status, messageRef: providerRefs.auth(spec.host), ...providerReply });
-  }
-  if (status === 404) {
-    // A local server answers 404 for a model it has not pulled; "no endpoint at ..." would send the writer to the wrong setting.
-    if (spec.local !== undefined && excerpt.toLowerCase().includes('model')) {
-      return new ProviderError('provider', providerMessages.provider(spec.host, status, excerpt), { status, detail: excerpt, messageRef: providerRefs.provider(spec.host, status, excerpt), ...providerReply });
-    }
-    return new ProviderError('endpoint', providerMessages.endpoint(spec.path, spec.baseUrl), { status, detail: excerpt, messageRef: providerRefs.endpoint(spec.path, spec.baseUrl), ...providerReply });
-  }
-  if (status === 429) {
-    const retryAfterMs = parseRetryAfter(response.headers.get('retry-after'), deps.clock.now());
-    return new ProviderError('rate_limit', providerMessages.rateLimit(spec.host), { status, detail: excerpt, retryAfterMs, messageRef: providerRefs.rateLimit(spec.host), ...providerReply });
-  }
-  if (status === 400) {
-    const overflow = contextOverflow(raw, spec.promptTokens);
-    if (overflow !== undefined) {
-      return new ProviderError(
-        'context_length',
-        providerMessages.contextLength(overflow.prompt, overflow.window ?? 'unknown'),
-        { status, detail: excerpt, messageRef: providerRefs.contextLength(overflow.prompt, overflow.window ?? 'unknown'), ...providerReply },
-      );
-    }
-  }
-  return new ProviderError('provider', providerMessages.provider(spec.host, status, excerpt), { status, detail: excerpt, messageRef: providerRefs.provider(spec.host, status, excerpt), ...providerReply });
+/** Maps a read that threw under the clock: a caller cancel is rethrown as itself, a missed deadline is the call's timeout, and anything else is a network failure. */
+function throwReadFailure(spec: CallSpec, err: unknown, reason: string): never {
+  if (err instanceof CallerCancelled) throw err;
+  if (err instanceof DeadlineReached) throw networkError(spec, reason, false, true);
+  throw networkError(spec, describe(err));
 }
 
 /**
@@ -414,7 +268,7 @@ async function connect(deps: TransportDeps, spec: CallSpec, deadline: Deadline, 
     });
   } catch (err) {
     // A fetch that throws rather than rejecting is still a failure to reach the provider.
-    throw (await localFailure(deps, spec, err)) ?? networkError(spec, describe(err), true);
+    throw await rejected(deps, spec, err);
   }
   const limit = limitAt(
     deps,
@@ -425,18 +279,11 @@ async function connect(deps: TransportDeps, spec: CallSpec, deadline: Deadline, 
 
   let response: Response;
   try {
-    response = await guard(pending, limit.ms, deps.clock, spec.signal, () => {
-      // The race is lost, so stop the fetch, and release a response that still arrives.
-      controller.abort();
-      pending.then(
-        (late) => void late.body?.cancel().catch(() => undefined),
-        () => undefined,
-      );
-    });
+    response = await guard(pending, limit.ms, deps.clock, spec.signal, () => abandon(controller, pending));
   } catch (err) {
     if (err instanceof DeadlineReached) throw networkError(spec, limit.reason, false, true);
     if (err instanceof CallerCancelled) throw err;
-    throw (await localFailure(deps, spec, err)) ?? networkError(spec, describe(err), true);
+    throw await rejected(deps, spec, err);
   }
 
   if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
@@ -451,10 +298,107 @@ async function connect(deps: TransportDeps, spec: CallSpec, deadline: Deadline, 
 }
 
 /** The wait before the next attempt: the provider's `Retry-After` if it sent one, else the backoff. */
-function retryWait(deps: TransportDeps, err: ProviderError, retries: number, maxRetries: number, totalAt: number, selectedBackoff?: number): number | undefined {
-  if (!isRetryable(err) || retries >= maxRetries) return undefined;
+function retryWait(deps: TransportDeps, err: ProviderError, retries: number, totalAt: number, selectedBackoff?: number): number | undefined {
+  if (!isRetryable(err) || retries >= deps.retry.maxRetries) return undefined;
   const wait = err.retryAfterMs ?? selectedBackoff ?? backoffMs(retries, deps.random, deps.retry);
   return deps.clock.now() + wait < totalAt ? wait : undefined;
+}
+
+/** One connected attempt, as a call's reader gets it. */
+interface Attempt {
+  readonly deps: TransportDeps;
+  readonly response: Response;
+  readonly deadline: Deadline;
+  /** Logs the attempt as answered. The reader calls it once it holds the whole answer, before it hands the end over. */
+  ok(): void;
+}
+
+/** What differs between a streamed call and a call read whole; the attempts, the deadlines and the retries do not. */
+interface AttemptPlan<Y, T> {
+  /** Reads a connected attempt: a stream yields as it reads, a value call reads its answer whole. */
+  read(attempt: Attempt): AsyncGenerator<Y, T, undefined> | Promise<T>;
+  /** A 429 paces the profile (`spec.onRateLimit`), and its delay stands in for the backoff. */
+  readonly paced: boolean;
+  /** A cancelled attempt is written to the request log. */
+  readonly logsCancel: boolean;
+  /** Told as each attempt starts. */
+  started?(): void;
+  /** Told of every failed attempt, before the retry decision. */
+  failed?(): void;
+  /** Whether a failure may still be retried; absent means always (nothing of a value call reaches the caller early). */
+  retryable?(): boolean;
+  /** Turns a failed attempt into the call's own answer instead of an error; the attempt is logged as answered. */
+  recover?(err: ProviderError): T | undefined;
+}
+
+/**
+ * Runs a call's attempts under the retry and timeout policy. A caller's abort leaves as `CallerCancelled`, which each call
+ * turns into its own ending; every other failure is thrown once no retry is left. The controller of the attempt in flight
+ * is aborted on the way out, so a fetch never outlives the call that started it, whichever branch ends it.
+ */
+async function* attempts<Y, T>(base: TransportDeps, spec: CallSpec, plan: AttemptPlan<Y, T>): AsyncGenerator<Y, T, undefined> {
+  const deps = scoped(base, spec);
+  const { clock } = deps;
+  const totalAt = clock.now() + deps.timeouts.totalMs;
+  let controller: AbortController | undefined;
+  try {
+    for (let attempt = 0; ; attempt += 1) {
+      if (spec.beforeAttempt !== undefined) {
+        await spec.beforeAttempt();
+        if (spec.signal?.aborted === true) throw new CallerCancelled();
+      }
+      spec.beforeSend?.();
+      plan.started?.();
+      const deadline: Deadline = { attemptStart: clock.now(), totalAt };
+      let status: number | undefined;
+      let paceMs: number | undefined;
+      controller = new AbortController();
+      const pace = (limited: Response): void => {
+        status = limited.status;
+        paceMs = parseRetryAfter(limited.headers.get('retry-after'), clock.now()) ?? backoffMs(attempt, deps.random, deps.retry);
+        spec.onRateLimit?.(paceMs);
+      };
+
+      try {
+        const response = await connect(deps, spec, deadline, controller, plan.paced ? pace : undefined);
+        status = response.status;
+        const read = plan.read({ deps, response, deadline, ok: () => logAttempt(deps, spec, attempt, 'ok', { status }) });
+        return read instanceof Promise ? await read : yield* read;
+      } catch (err) {
+        if (err instanceof CallerCancelled) {
+          if (plan.logsCancel) logAttempt(deps, spec, attempt, 'cancelled', { status });
+          throw err;
+        }
+        if (err instanceof ProviderError) {
+          const recovered = plan.recover?.(err);
+          if (recovered !== undefined) {
+            logAttempt(deps, spec, attempt, 'ok', { status: err.status, error: err });
+            return recovered;
+          }
+        }
+        plan.failed?.();
+        const wait = err instanceof ProviderError && (plan.retryable?.() ?? true) ? retryWait(deps, err, attempt, totalAt, paceMs) : undefined;
+        if (wait === undefined) {
+          logAttempt(deps, spec, attempt, outcomeOf(err), { status, error: err });
+          throw err;
+        }
+        logAttempt(deps, spec, attempt, 'retrying', { status, error: err });
+        await sleep(wait, clock, spec.signal);
+      }
+    }
+  } finally {
+    controller?.abort();
+  }
+}
+
+/** Runs a value call's attempts and returns the value it read, mapping a caller's cancel to the value call's abort error. */
+async function valueCall<T>(base: TransportDeps, spec: CallSpec, plan: AttemptPlan<never, T>): Promise<T> {
+  const run = attempts<never, T>(base, spec, plan);
+  try {
+    return (await run.next()).value;
+  } catch (err) {
+    throw err instanceof CallerCancelled ? abortError() : err;
+  }
 }
 
 function* chunksOf(
@@ -471,7 +415,7 @@ function* chunksOf(
       if (piece.malformed !== undefined) throw protocolError(spec, piece.malformed);
       if (piece.error !== undefined) {
         const detail = clean(piece.error, spec);
-        throw new ProviderError('provider', providerMessages.providerStream(spec.host, detail), { detail, messageRef: providerRefs.providerStream(spec.host, detail) });
+        throw providerError('provider', providerRefs.providerStream(spec.host, detail), { detail });
       }
       if (piece.usage !== undefined) acc.usage = piece.usage;
       if (piece.finish !== undefined) acc.finish = piece.finish;
@@ -546,26 +490,16 @@ async function* readStream(
       try {
         read = await guard(reader.read(), limit.ms, clock, spec.signal);
       } catch (err) {
-        if (err instanceof CallerCancelled) throw err;
-        if (err instanceof DeadlineReached) {
-          // The provider finished and then went quiet. The answer is whole, so end it.
-          if (acc.finish !== undefined) break;
-          throw networkError(spec, limit.reason, false, true);
-        }
-        throw networkError(spec, describe(err));
+        // The provider finished and then went quiet. The answer is whole, so end it.
+        if (err instanceof DeadlineReached && acc.finish !== undefined) break;
+        throwReadFailure(spec, err, limit.reason);
       }
 
-      if (read.done) {
-        const tail = decoder.decode();
-        head = keepHead(head, tail);
-        for (const chunk of chunksOf(spec, parser, [...sse.push(tail), ...sse.end()], acc, state)) yield chunk;
-        break;
-      }
-
-      const text = decoder.decode(read.value, { stream: true });
+      const text = read.done ? decoder.decode() : decoder.decode(read.value, { stream: true });
       head = keepHead(head, text);
-      for (const chunk of chunksOf(spec, parser, sse.push(text), acc, state)) yield chunk;
-      if (acc.done) break;
+      const events = read.done ? [...sse.push(text), ...sse.end()] : sse.push(text);
+      for (const chunk of chunksOf(spec, parser, events, acc, state)) yield chunk;
+      if (read.done || acc.done) break;
     }
   } finally {
     void reader.cancel().catch(() => undefined);
@@ -595,104 +529,46 @@ export async function* streamChat(
   base: TransportDeps,
   spec: CallSpec,
   stats: StreamStats,
-  /** Receives the fault the last attempt ended on: an exhausted stream ends with `finishReason: 'error'` and throws nothing. */
-  gaveUp?: (fault: ProviderError | undefined) => void,
 ): AsyncGenerator<ChatChunk, void, undefined> {
-  const deps = scoped(base, spec);
-  const { clock } = deps;
-  const maxRetries = spec.maxRetries ?? deps.retry.maxRetries;
-  const totalAt = clock.now() + deps.timeouts.totalMs;
   const state: StreamState = { delivered: '', reasoningChars: 0, sawDelta: false };
-  const estimated = (): Usage => ({
-    promptTokens: spec.promptTokens,
-    completionTokens: tokensForChars(state.delivered.length + state.reasoningChars),
-    ...(state.reasoningChars === 0 ? {} : { reasoningTokens: tokensForChars(state.reasoningChars) }),
-  });
-  let retries = 0;
+  const estimate = (): Usage => {
+    stats.usage = {
+      promptTokens: spec.promptTokens,
+      completionTokens: tokensForChars(state.delivered.length + state.reasoningChars),
+      ...(state.reasoningChars === 0 ? {} : { reasoningTokens: tokensForChars(state.reasoningChars) }),
+    };
+    stats.usageSource = 'estimate';
+    return stats.usage;
+  };
 
-  // The controller of the attempt in flight. Aborting it on the way out means a fetch never
-  // outlives the generator that started it, whichever branch ends the stream.
-  let controller: AbortController | undefined;
   try {
-    for (;;) {
-      if (spec.beforeAttempt !== undefined) {
-        await spec.beforeAttempt();
-        if (spec.signal?.aborted === true) {
-          yield { finishReason: 'error', usage: stats.usage ?? { promptTokens: 0, completionTokens: 0 } };
-          return;
-        }
-      }
-      spec.beforeSend?.();
-      const attempt = stats.attempts;
-      stats.attempts += 1;
-      const deadline: Deadline = { attemptStart: clock.now(), totalAt };
-      let status: number | undefined;
-      let rateLimitDelay: number | undefined;
-      controller = new AbortController();
-
-      try {
-        const response = await connect(deps, spec, deadline, controller, (response) => {
-          status = response.status;
-          rateLimitDelay = parseRetryAfter(response.headers.get('retry-after'), clock.now()) ?? backoffMs(retries, deps.random, deps.retry);
-          spec.onRateLimit?.(rateLimitDelay);
-        });
-        status = response.status;
+    yield* attempts(base, spec, {
+      paced: true,
+      logsCancel: true,
+      started: () => {
+        stats.attempts += 1;
+      },
+      failed: estimate,
+      // Once output reached the caller, another attempt would repeat it.
+      retryable: () => !state.sawDelta,
+      async *read({ deps, response, deadline, ok }) {
         const outcome = yield* readStream(deps, spec, response, deadline, state);
-        const usage = outcome.usage ?? estimated();
+        const usage = outcome.usage ?? estimate();
         stats.usage = usage;
         stats.usageSource = outcome.usage === undefined ? 'estimate' : 'provider';
-        logAttempt(deps, spec, attempt, 'ok', { status });
+        ok();
         yield { finishReason: outcome.finish, usage, ...outcome.terminal };
-        return;
-      } catch (err) {
-        if (err instanceof CallerCancelled) {
-          logAttempt(deps, spec, attempt, 'cancelled', { status });
-          stats.usage = estimated();
-          stats.usageSource = 'estimate';
-          yield { finishReason: 'error', usage: stats.usage };
-          return;
-        }
-
-        stats.usage = estimated();
-        stats.usageSource = 'estimate';
-        const wait =
-          err instanceof ProviderError && !state.sawDelta ? retryWait(deps, err, retries, maxRetries, totalAt, rateLimitDelay) : undefined;
-
-        if (err instanceof ProviderError && err.kind === 'rate_limit' && rateLimitDelay === undefined) {
-          spec.onRateLimit?.(err.retryAfterMs ?? wait ?? backoffMs(retries, deps.random, deps.retry));
-        }
-
-        if (wait !== undefined && err instanceof ProviderError) {
-          logAttempt(deps, spec, attempt, 'retrying', { status, error: err });
-          retries += 1;
-          try {
-            await sleep(wait, clock, spec.signal);
-          } catch (cancel) {
-            if (cancel instanceof CallerCancelled) {
-              stats.usage = estimated();
-              stats.usageSource = 'estimate';
-              yield { finishReason: 'error', usage: stats.usage };
-              return;
-            }
-            throw cancel;
-          }
-          continue;
-        }
-
-        logAttempt(deps, spec, attempt, outcomeOf(err), { status, error: err });
-        gaveUp?.(err instanceof ProviderError ? err : undefined);
-        throw err;
-      }
-    }
+      },
+    });
+  } catch (err) {
+    if (!(err instanceof CallerCancelled)) throw err;
+    // Cancelled before any attempt started: nothing was sent, so nothing is estimated.
+    yield { finishReason: 'error', usage: stats.attempts > 0 ? estimate() : stats.usage ?? ZERO };
   } finally {
     // A consumer that stops reading part-way (`return()` on the iterator) skips every
     // branch above. The provider still generated the deltas that were delivered, so they
     // are counted, as an estimate, rather than dropped from the ledger.
-    if (stats.usageSource !== 'provider' && state.sawDelta) {
-      stats.usage = estimated();
-      stats.usageSource = 'estimate';
-    }
-    controller?.abort();
+    if (stats.usageSource !== 'provider' && state.sawDelta) estimate();
   }
 }
 
@@ -701,19 +577,10 @@ export async function* streamChat(
  * is read whole, under the whole-request deadline. Returns the parsed JSON.
  */
 export async function requestJson(base: TransportDeps, spec: CallSpec): Promise<unknown> {
-  const deps = scoped(base, spec);
-  const { clock } = deps;
-  const maxRetries = spec.maxRetries ?? deps.retry.maxRetries;
-  const totalAt = clock.now() + deps.timeouts.totalMs;
-  let retries = 0;
-
-  for (let attempt = 0; ; attempt += 1) {
-    const deadline: Deadline = { attemptStart: clock.now(), totalAt };
-    const controller = new AbortController();
-    let status: number | undefined;
-    try {
-      const response = await connect(deps, spec, deadline, controller);
-      status = response.status;
+  return valueCall(base, spec, {
+    paced: false,
+    logsCancel: false,
+    read: async ({ deps, response, deadline, ok }) => {
       const text = await readWhole(deps, spec, response, deadline);
       let json: unknown;
       try {
@@ -721,25 +588,10 @@ export async function requestJson(base: TransportDeps, spec: CallSpec): Promise<
       } catch {
         throw protocolError(spec, text, true);
       }
-      logAttempt(deps, spec, attempt, 'ok', { status });
+      ok();
       return json;
-    } catch (err) {
-      if (err instanceof CallerCancelled) throw abortError();
-      const wait = err instanceof ProviderError ? retryWait(deps, err, retries, maxRetries, totalAt) : undefined;
-      if (wait !== undefined && err instanceof ProviderError) {
-        logAttempt(deps, spec, attempt, 'retrying', { status, error: err });
-        retries += 1;
-        try {
-          await sleep(wait, clock, spec.signal);
-        } catch {
-          throw abortError();
-        }
-        continue;
-      }
-      logAttempt(deps, spec, attempt, outcomeOf(err), { status, error: err });
-      throw err;
-    }
-  }
+    },
+  });
 }
 
 /**
@@ -748,7 +600,7 @@ export async function requestJson(base: TransportDeps, spec: CallSpec): Promise<
  * its reader: a `response.text()` that is still pulling cannot be stopped.
  */
 async function readWhole(deps: TransportDeps, spec: CallSpec, response: Response, deadline: Deadline): Promise<string> {
-  const limit = { ms: deadline.totalAt - deps.clock.now(), reason: `request exceeded ${Math.round(deps.timeouts.totalMs / 60_000)} minutes` };
+  const limit = { ms: deadline.totalAt - deps.clock.now(), reason: overTotal(deps) };
   const body = response.body;
   if (body === null) return '';
   const reader = body.getReader();
@@ -771,9 +623,7 @@ async function readWhole(deps: TransportDeps, spec: CallSpec, response: Response
       void reader.cancel().catch(() => undefined);
     });
   } catch (err) {
-    if (err instanceof CallerCancelled) throw err;
-    if (err instanceof DeadlineReached) throw networkError(spec, limit.reason, false, true);
-    throw networkError(spec, describe(err));
+    throwReadFailure(spec, err, limit.reason);
   } finally {
     void reader.cancel().catch(() => undefined);
   }
@@ -786,26 +636,22 @@ async function readWhole(deps: TransportDeps, spec: CallSpec, response: Response
  * name, is not an answer about the format, so it is thrown and not cached.
  */
 export async function probeJsonObject(base: TransportDeps, spec: CallSpec): Promise<boolean> {
-  const deps = scoped(base, spec);
-  const deadline: Deadline = { attemptStart: deps.clock.now(), totalAt: deps.clock.now() + deps.timeouts.totalMs };
-  const controller = new AbortController();
-  try {
-    const response = await connect(deps, { ...spec, maxRetries: 0 }, deadline, controller);
-    await discard(response);
-    logAttempt(deps, spec, 0, 'ok', { status: response.status });
-    return true;
-  } catch (err) {
-    if (err instanceof CallerCancelled) throw abortError();
-    if (
-      err instanceof ProviderError &&
+  return valueCall(base, spec, {
+    paced: false,
+    logsCancel: false,
+    // The probe asks once: a refusal or a fault is the answer, never a second request.
+    retryable: () => false,
+    read: async ({ response, ok }) => {
+      await discard(response);
+      ok();
+      return true;
+    },
+    // A 400 or 422 that names the field is the endpoint refusing it, so the answer is false.
+    recover: (err) =>
       err.kind === 'provider' &&
       (err.status === 400 || err.status === 422) &&
       REJECTS_RESPONSE_FORMAT.test(err.detail ?? '')
-    ) {
-      logAttempt(deps, spec, 0, 'ok', { status: err.status, error: err });
-      return false;
-    }
-    logAttempt(deps, spec, 0, outcomeOf(err), { error: err });
-    throw err;
-  }
+        ? false
+        : undefined,
+  });
 }

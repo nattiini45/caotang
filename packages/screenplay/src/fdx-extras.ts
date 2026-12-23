@@ -10,6 +10,7 @@
 
 import { childElements, ownText, type XmlElement } from './fdx-xml.js';
 import type { ImportedScene } from './import.js';
+import { plural } from './fdx/text.js';
 
 /** `#RRRRGGGGBBBB` (Final Draft), `#RRGGBB` or `#RGB` as `#rrggbb`; null for anything else, a blank value included. */
 export function fdxColour(value: string | null | undefined): string | null {
@@ -336,10 +337,6 @@ export function arcBeatsWithText(sceneProperties: XmlElement): number {
     for (const beat of childElements(beats)) if (hasText(beat)) count += 1;
   }
   return count;
-}
-
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
 }
 
 /** One notice per kind of production data present, each with its count, in a fixed order. */

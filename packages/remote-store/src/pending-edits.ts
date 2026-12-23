@@ -22,33 +22,28 @@ export type SaveOutcome = 'saved' | 'queued';
 
 const QUEUE_FORMAT = 1;
 
-function toBytes(contents: string | Uint8Array): Uint8Array {
-  return typeof contents === 'string' ? new TextEncoder().encode(contents) : contents.slice();
-}
-
 /** What a save left waiting: one entry per path, in the order it was first staged. */
 export class PendingEdits {
   readonly #edits = new Map<string, Uint8Array | null>();
 
   /** Stages a file's new contents; a later stage of the same path replaces it. */
   stage(path: string, contents: string | Uint8Array): void {
-    assertContained(path);
-    if (path === '') throw new Error('a project file needs a path');
-    this.#edits.set(path, toBytes(contents));
+    this.#set(path, typeof contents === 'string' ? new TextEncoder().encode(contents) : contents.slice());
   }
 
   /** Stages a deletion; a later stage of the same path replaces it, and a deletion after a write removes the write. */
   stageRemoval(path: string): void {
-    assertContained(path);
-    if (path === '') throw new Error('a project file needs a path');
-    this.#edits.set(path, null);
+    this.#set(path, null);
   }
 
   stageAll(changes: readonly RemoteChange[]): void {
-    for (const change of changes) {
-      if (change.bytes === null) this.stageRemoval(change.path);
-      else this.stage(change.path, change.bytes);
-    }
+    for (const change of changes) this.#set(change.path, change.bytes === null ? null : change.bytes.slice());
+  }
+
+  #set(path: string, bytes: Uint8Array | null): void {
+    assertContained(path);
+    if (path === '') throw new Error('a project file needs a path');
+    this.#edits.set(path, bytes);
   }
 
   get size(): number {
@@ -108,8 +103,7 @@ export class PendingEdits {
       if (!Array.isArray(row) || row.length !== 2) return fail('a malformed row');
       const [path, value] = row as unknown[];
       if (typeof path !== 'string' || (value !== null && typeof value !== 'string')) return fail('a malformed row');
-      if (value === null) queue.stageRemoval(path);
-      else queue.stage(path, decodeBase64(value));
+      queue.#set(path, value === null ? null : decodeBase64(value));
     }
     return queue;
   }

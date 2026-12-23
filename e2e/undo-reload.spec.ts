@@ -1,18 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, createProject, waitForSaved } from './support.js';
+import { binderTitle, createProject, projectWithScene, waitForSaved } from './support.js';
 
 /**
  * The writer's undo survives a reload (history-store.ts, editor-engine §7), and `caotang-app` gains its journal stores without losing the
  * records version 1 kept (app-db.ts).
  */
-
-async function chapterWithScene(page: Page, scene: string): Promise<void> {
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-  await page.keyboard.press('Enter');
-}
 
 /** How many transactions the kept undo journal of the open project's documents holds, summed, or 0. */
 async function keptEntries(page: Page): Promise<number> {
@@ -41,8 +34,7 @@ async function keptEntries(page: Page): Promise<number> {
 }
 
 test('undo of the last typing still works after a reload, one burst at a time', async ({ page }) => {
-  await createProject(page, 'Undo Book');
-  await chapterWithScene(page, 'Opening');
+  await projectWithScene(page, 'Undo Book', 'Opening');
   const surface = page.getByRole('textbox', { name: 'Document text' });
   await surface.click();
 

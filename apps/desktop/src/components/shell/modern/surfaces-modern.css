@@ -1,18 +1,7 @@
 /*
- * Modern's dialogs, menus, notices and projects screen (docs/architecture/modern-interface.md §6, §7.6, §8.2, §8.3, §8.6, §9.5; M10,
- * #311). In the `modern-shell` chunk's stylesheet with tokens/modern.css and shell-modern.css, loaded only while Modern is on. The
- * components are Classic's own (same markup, same handlers, same focus code in dialog-focus.ts); only their look changes here.
- *
- * Rules, as for every Modern sheet (test/modern-css.test.ts): every selector starts with :root[data-shell='modern'] and only logical
- * properties are used. A fallback changes a token, never a rule.
- *
- * Sheet glass. A dialog holds Classic's text as it is: muted notes, danger and accent words, as well as ink. On the spec's thick glass
- * (.40 light, .64 dark) over the wallpaper, muted text falls to about 2.3:1, so dialogs, menus and toasts take a denser glass, settled
- * by the computed test in e2e/unit/modern-surfaces.spec.ts (§9.3): a dialog's sheet sits over its own veil (the ::backdrop tint, which
- * the sheet's blur samples), a menu or a toast has no veil and so is denser still. Both are still blurred glass, but dense: they hold
- * text over the page, and nothing translucent sits under text (Stageshow polish, #358), so the page's words never read through even
- * where a browser drops the blur. The float material is also every popover's, Scene info's, the palette's, the agent window's as a
- * sheet over the page, and the binder sidebar's while it is not pinned. Glass stays on the chrome over the wallpaper.
+ * Modern's dialogs, menus, notices and projects screen (docs/architecture/modern-interface.md §6, §7.6, §8.2, §8.3, §8.6, §9.5; #311):
+ * Classic's own components, restyled. Muted text on thick glass falls to about 2.3:1, so they take a denser sheet glass (§9.3,
+ * e2e/unit/modern-surfaces.spec.ts); a menu or a toast has no veil and is denser still, so the page never reads through (#358).
  */
 
 /* ---- Tokens. The scheme blocks set the primitives (--m-*); the --mat-* names are what the rules read and what a fallback changes. ---- */
@@ -86,9 +75,8 @@
   }
 }
 
-/* ---- Dialogs (§7.6): every native dialog, in sheet glass with concentric corners, over a veil. Width, height and scrolling stay
-   Classic's, so nothing inside reflows differently. The palette (#310) keeps its own thick glass and entry (palette.css): it is left
-   out with a zero-specificity :where(), so no rule here gains weight against Classic's. ---- */
+/* ---- Dialogs (§7.6): every native dialog in sheet glass over a veil; size and scrolling stay Classic's. The palette (#310) keeps
+   its own glass (palette.css), left out by a zero-specificity :where() so no rule here gains weight against Classic's. ---- */
 :root[data-shell='modern'] dialog:where(:not(.modern-palette)) {
   border: 1px solid var(--mat-sheet-rim);
   border-radius: var(--radius-sheet);
@@ -101,9 +89,8 @@
     inset 0 -1px 0 var(--mat-glass-edge-lo);
 }
 
-/* A modal dialog stays in the overlay band (tokens/modern.css), centred in it, and scrolls inside rather than covering the title capsule
-   or the bottom ornament; on a phone that band is between the top bar and the tab bar, clear of the safe areas. Settings on a phone
-   fills the screen instead (below). */
+/* A modal dialog stays centred in the overlay band (tokens/modern.css) and scrolls inside rather than covering the ornaments.
+   Settings on a phone fills the screen instead (below). */
 :root[data-shell='modern'] dialog:where(:not(.modern-palette)):modal {
   inset-block: var(--overlay-top) var(--overlay-bottom);
   max-block-size: calc(100dvh - var(--overlay-top) - var(--overlay-bottom));
@@ -121,7 +108,7 @@
 }
 
 /* Classic's opaque panels inside a dialog step back, so the sheet reads as one piece of glass; their lines stay. */
-:root[data-shell='modern'] dialog:where(:not(.modern-palette)) :is(.settings-nav, .settings-head, .export-actions, .project-dialog-actions) {
+:root[data-shell='modern'] dialog:where(:not(.modern-palette)) :is(.settings-nav, .settings-head) {
   background: transparent;
 }
 
@@ -129,8 +116,8 @@
   letter-spacing: -0.01em;
 }
 
-/* The ghost a closing dialog leaves, shrinking back into its opener (§8.3, morph.ts). Decorative, never in the way. Drawn left to right
-   whatever the interface's direction, because morph.ts places it by viewport coordinates. */
+/* The ghost a closing dialog leaves, shrinking back into its opener (§8.3). Left to right in any direction: morph.ts places it by
+   viewport coordinates. */
 :root[data-shell='modern'] .modern-morph-ghost {
   position: fixed;
   inset-block-start: 0;
@@ -146,13 +133,11 @@
   pointer-events: none;
 }
 
-/* ---- Context menus (§7.6, §8.2): float glass, rows of at least 44 px, a highlight capsule on the row in focus. Kept in the overlay
-   band (shared.tsx clamps its top), scrolling inside with soft edges (shell-modern.css) when it is taller. One menu style with ⋯
-   (shell-modern.css, #362): the same corner, insets, type, check column and highlight, read from the --menu-* tokens there. ---- */
+/* ---- Context menus (§7.6, §8.2): float glass, 44 px rows, kept in the overlay band (shared.tsx clamps its top). One menu style
+   with ⋯ (#362): corner, insets, check column and highlight come from shell-modern.css's --menu-* tokens. ---- */
 :root[data-shell='modern'] .menu {
   --fade-to: var(--mat-float-bg);
-  /* As wide as its longest label, so each action keeps one line, but never wider than the screen: a long status or label name
-     wraps inside the menu instead of pushing its actions out of reach. */
+  /* As wide as its longest label, never wider than the screen. */
   inline-size: max-content;
   min-inline-size: min(264px, calc(100dvw - 2 * var(--space-4)));
   max-inline-size: calc(100dvw - 2 * var(--space-4));
@@ -192,8 +177,7 @@
   padding-inline: var(--menu-text-inset) var(--space-5);
   border-radius: var(--menu-item-radius);
   font: 500 15px/1.2 var(--ui);
-  /* One line per action: the menu grows to its longest label (the overlay band and the right edge still hold it); only a label
-     wider than the screen wraps, whatever white-space the menu's opener would hand it. */
+  /* Only a label wider than the screen wraps, whatever white-space the menu's opener hands it. */
   white-space: normal;
   overflow-wrap: anywhere;
   transition: background-color var(--dur-1) var(--ease-standard);
@@ -352,14 +336,9 @@
   display: none;
 }
 
-/* ---- Browser storage and account save notices reserve a row of their own instead of floating over the page.
-   The rule covers every view — the empty editor (#647),
-   the Codex (#735), and any field a writer scrolls to — at every width; the narrow layout changes only the row's offsets, where its
-   own bars and safe areas decide the room.
-   The row's room comes from the two participants' own margins and never from the stage's padding: the wallpaper, the floating capsules
-   and the binder bar resolve their insets against the stage's own box, so a padded stage would move every one of them. The page keeps
-   its absolute placement and its inline insets — the geometry's room for the agent window and a docked Scene info — and is given only
-   the row it sits in. ---- */
+/* ---- Browser storage and account save notices take a row of their own instead of floating over the page, in every view and at
+   every width (#647, #735). The room comes from the participants' margins, never the stage's padding, which would move everything
+   inset against the stage; the page keeps its absolute placement and inline insets and is given only its row. ---- */
 :root[data-shell='modern'] .modern-stage:has(.notice-row) {
   display: grid;
   grid-template-rows: fit-content(50%) minmax(0, 1fr);
@@ -410,7 +389,8 @@
   pointer-events: none;
 }
 
-:root[data-shell='modern'] .modern-notices:not(:has(.modern-toast:not(:empty))) {
+:root[data-shell='modern'] .modern-notices:not(:has(.modern-toast:not(:empty))),
+:root[data-shell='modern'] :is(.modern-toast, .modern-ornament-state):empty {
   display: none;
 }
 
@@ -427,10 +407,6 @@
     opacity: 0;
     transform: translateY(-12px) scale(0.98);
   }
-}
-
-:root[data-shell='modern'] :is(.modern-toast, .modern-ornament-state):empty {
-  display: none;
 }
 
 :root[data-shell='modern'] .modern-toast > :is(.status-line, .storage-banner) {
@@ -491,9 +467,15 @@
   overflow-wrap: anywhere;
 }
 
-:root[data-shell='modern'] .home .button {
+:root[data-shell='modern'] .home .button,
+:root[data-shell='modern'] dialog.recovery-confirm .button {
   max-inline-size: 100%;
   white-space: normal;
+}
+
+/* The recovery offer is drawn at #root, outside .home, and wraps as Home does: a file name may have no spaces. */
+:root[data-shell='modern'] dialog.recovery-confirm {
+  overflow-wrap: anywhere;
 }
 
 :root[data-shell='modern'] .home > :is(.home-head, .home-section, .storage-banner, .status-line) {
@@ -634,8 +616,8 @@
   --scroll-ground: var(--mat-sheet-bg);
 }
 
-/* ---- Import and Export (#363). Dialogs that hold text to read are opaque: Firefox drew the page through the glass of the sheet. Their
-   actions stay pinned at the foot while the body scrolls, on the sheet's own surface, out to its edges. ---- */
+/* ---- Import and Export (#363): opaque, because Firefox drew the page through the sheet's glass. Their actions stay pinned at the
+   foot while the body scrolls, on the sheet's own surface out to its edges. ---- */
 :root[data-shell='modern'] dialog:is(.export-dialog, .import-preview) {
   background: var(--m-solid);
   backdrop-filter: none;

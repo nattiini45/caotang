@@ -20,7 +20,7 @@ import { binderSaveFilter, projectSaveGoal, type ProjectGoalParams, type SavedFi
 import { hookSave } from './descriptors-hooks.js';
 import { recipeSave, vocabularyUpsert } from './descriptors-project.js';
 import type { HookDraft } from './hook-rules.js';
-import { changesNothing, invalid, limitExceeded, requireDeclaredParams, showValue } from './params.js';
+import { defineCommand, changesNothing, invalid, limitExceeded, showValue } from './params.js';
 import { SKILL_LIMITS, isSkillName, skillFilesProblem } from '@caotang/skills';
 import { ok, type CommandError, type Result } from './result.js';
 import type { RecipeSaveParams, VocabularyUpsertParams } from './command.js';
@@ -143,14 +143,13 @@ function withAddedTerms(snapshot: ValidationSnapshot, terms: readonly Vocabulary
   return { ...snapshot, manifest: { ...snapshot.manifest, vocabulary: { statuses: add('status', vocabulary.statuses), labels: add('label', vocabulary.labels) } } };
 }
 
-export const hallApply: CommandDescriptor<HallApplyParams> = {
+export const hallApply = defineCommand<HallApplyParams>('hall.apply', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'compensable',
-  validate: (params: unknown, snapshot: ValidationSnapshot): Result<HallApplyParams, CommandError> => {
-    const p = requireDeclaredParams('hall.apply', params);
-    if (!p.ok) return p;
-    const hall = p.value['hall'];
+  params: ['hall', 'codexTypeLabels', 'nodes', 'vocabulary', 'recipes', 'instructions', 'hooks', 'filters', 'goal', 'codex', 'skills'],
+  validate: (p, snapshot) => {
+    const hall = p['hall'];
     if (!isRecord(hall) || Object.keys(hall).some((key) => !['id', 'version', 'starter'].includes(key))) return invalid('params.hall must be { id, version, starter? }', undefined, 'hall');
     if (typeof hall['id'] !== 'string' || !HALL_ID.test(hall['id'])) return invalid('params.hall.id must be 2 to 40 lowercase letters, digits or hyphens', undefined, 'hall.id');
     if (typeof hall['version'] !== 'number' || !Number.isInteger(hall['version']) || hall['version'] < 1) return invalid('params.hall.version must be a whole number of at least 1', undefined, 'hall.version');
@@ -160,7 +159,7 @@ export const hallApply: CommandDescriptor<HallApplyParams> = {
       hall: { id: hall['id'], version: hall['version'], ...(starter === undefined ? {} : { starter }) },
     };
 
-    const labels = p.value['codexTypeLabels'];
+    const labels = p['codexTypeLabels'];
     if (labels !== undefined) {
       if (!isRecord(labels)) return invalid('params.codexTypeLabels must be an object of codex type to label', undefined, 'codexTypeLabels');
       for (const [type, label] of Object.entries(labels)) {
@@ -170,7 +169,7 @@ export const hallApply: CommandDescriptor<HallApplyParams> = {
       out.codexTypeLabels = labels as Record<string, string>;
     }
 
-    const nodes = readNodes(p.value['nodes']);
+    const nodes = readNodes(p['nodes']);
     if (!nodes.ok) return nodes;
     if (nodes.value.length > 0) out.nodes = nodes.value;
 
@@ -182,7 +181,7 @@ export const hallApply: CommandDescriptor<HallApplyParams> = {
       ['filters', binderSaveFilter, (v: unknown) => ({ filter: v })],
     ] as const;
     for (const [field, descriptor, wrap] of parts) {
-      const items = list(p.value[field], field);
+      const items = list(p[field], field);
       if (!items.ok) return items;
       const read: unknown[] = [];
       for (const [index, item] of items.value.entries()) {
@@ -200,21 +199,21 @@ export const hallApply: CommandDescriptor<HallApplyParams> = {
       if (field === 'vocabulary') withTerms = withAddedTerms(snapshot, read as VocabularyUpsertParams[]);
     }
 
-    const instructions = p.value['instructions'];
+    const instructions = p['instructions'];
     // Instructions the project already holds word for word are nothing to write; the apply skips them, as it skips any part already present.
     if (instructions !== undefined && !(instructions === snapshot.agentFiles?.instructions?.text && snapshot.agentFiles.instructions.path === 'CAOTANG.md')) {
       const read = through(projectSetInstructions, { text: instructions }, snapshot, 'instructions');
       if (!read.ok) return read;
       out.instructions = read.value.text;
     }
-    const goal = p.value['goal'];
+    const goal = p['goal'];
     if (goal !== undefined) {
       const read = through(projectSaveGoal, { goal }, snapshot, 'goal');
       if (!read.ok) return read;
       out.goal = read.value.goal;
     }
 
-    const codex = list(p.value['codex'], 'codex');
+    const codex = list(p['codex'], 'codex');
     if (!codex.ok) return codex;
     const entries: HallApplyCodexEntry[] = [];
     for (const [index, item] of codex.value.entries()) {
@@ -231,7 +230,7 @@ export const hallApply: CommandDescriptor<HallApplyParams> = {
     }
     if (entries.length > 0) out.codex = entries;
 
-    const skills = list(p.value['skills'], 'skills');
+    const skills = list(p['skills'], 'skills');
     if (!skills.ok) return skills;
     if (skills.value.length > SKILL_LIMITS.maxSkills) return limitExceeded(`params.skills holds ${skills.value.length} skills, limit ${SKILL_LIMITS.maxSkills}`, undefined, 'skills');
     const folders: HallApplySkill[] = [];
@@ -260,7 +259,7 @@ export const hallApply: CommandDescriptor<HallApplyParams> = {
     if (folders.length > 0) out.skills = folders;
     return ok(out);
   },
-};
+});
 
 /**
  * `hall.clear` ([halls.md §5.2](docs/architecture/halls.md)): **Remove hall**, which clears the project's hall key and the codex labels a hall
@@ -270,13 +269,12 @@ export const hallApply: CommandDescriptor<HallApplyParams> = {
  * **One compensable restore**, like the apply it reverses: the before-image of the two manifest keys, put back by one undo. `agentRisk:
  * 'never'`, on the same footing as the apply — a hall is a structure and a vocabulary decision, so the agent cannot remove one.
  */
-export const hallClear: CommandDescriptor<HallClearParams> = {
+export const hallClear = defineCommand<HallClearParams>('hall.clear', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'compensable',
-  validate: (params: unknown, snapshot: ValidationSnapshot): Result<HallClearParams, CommandError> => {
-    const p = requireDeclaredParams('hall.clear', params);
-    if (!p.ok) return p;
+  params: [],
+  validate: (_p, snapshot) => {
     // A project with neither key has nothing to forget, and saying it removed a hall would be an activity row about a change that never
     // happened, with an undo behind it that puts nothing back (command-bus §8's changes-nothing refusal).
     const hall = snapshot.manifest.hall;
@@ -286,4 +284,4 @@ export const hallClear: CommandDescriptor<HallClearParams> = {
     }
     return ok({});
   },
-};
+});

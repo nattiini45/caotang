@@ -15,17 +15,15 @@ import { failure, invalidParams, notFound } from '../errors.js';
 import { childrenOf, descendantsOf, DOCUMENT, resolveId, resolveNode } from '../resolve.js';
 import { firstCodePoints } from '../util.js';
 import { param, type ObjectSpec } from '../schema.js';
-import type { CallParams, PreparedCall, PrepareContext, ToolValue } from '../types.js';
+import type { CallParams, PreparedCall, PrepareContext } from '../types.js';
 import { bodyOf, wordsOfDocument } from './common.js';
+import { readOnly } from './result.js';
+import { docParam } from './schema-parts.js';
 
 /** Characters a read's JSON wrapper takes beyond its rows, reserved from the cap. */
 const WRAPPER_RESERVE_CHARS = 400;
 
 const NO_NODES: ReadonlySet<string> = new Set();
-
-function readOnly(value: ToolValue): PreparedCall {
-  return { commands: [], finish: () => ok(value) };
-}
 
 function fail<T>(error: CommandError): Result<T, CommandError> {
   return failure(error) as Result<T, CommandError>;
@@ -265,7 +263,7 @@ const LEAD_CODE_POINTS = 280;
 export const docReadParams: ObjectSpec = param.object(
   'Which document to read, and how much of it.',
   {
-    doc: param.string('The document: a title, or an id. An ambiguous title lists its candidates.', { nonBlank: true }),
+    doc: docParam,
     range: param.object(
       'A character range in the body projection, from and to, 0-indexed. Omit for the whole body.',
       {
@@ -388,7 +386,7 @@ const NOTES_READ_CAP = capOf('notes.read');
 export const notesReadParams: ObjectSpec = param.object(
   'Which document, and which inspector fields.',
   {
-    doc: param.string('The document: a title, or an id. An ambiguous title lists its candidates.', { nonBlank: true }),
+    doc: docParam,
     fields: param.either('The fields to read: a list of synopsis, notes and keywords, or "all" (the default).', [
       param.list('A list of the fields to read, in the order given.', param.choice('One field.', [...NOTE_FIELDS]), {
         minItems: 1,

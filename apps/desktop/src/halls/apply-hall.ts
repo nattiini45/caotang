@@ -31,7 +31,8 @@ export async function applyHall(session: ProjectSession, choice: HallChoice): Pr
   if (!outcome.ok) return [outcome.error.message];
   // The writer lands on the page the starter asks them to read first (halls.md §2): the apply plans it last, so its index names the node the
   // command reports among the ids it holds — the one it made, or the one already there when the same hall is applied again. No tour, no wizard.
-  const startHere = plan.plan.startHereTitle === undefined ? undefined : (outcome.value.result as { readonly nodeIds?: readonly string[] } | undefined)?.nodeIds?.[(plan.plan.params.nodes?.length ?? 0) - 1];
+  const nodeIds = (outcome.value.result as { readonly nodeIds?: readonly string[] } | undefined)?.nodeIds;
+  const startHere = plan.plan.startHereTitle === undefined ? undefined : nodeIds?.[(plan.plan.params.nodes?.length ?? 0) - 1];
   if (startHere !== undefined) session.dispatch('view.setActiveDoc', { docId: startHere });
   const notices: string[] = [];
   if (plan.plan.fellBack) notices.push(t`Some of this hall's text is not in your project's language yet, so English was used there.`);

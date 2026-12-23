@@ -3,44 +3,15 @@
  * backup lands in Research with its dates kept as note lines, its tags as keywords or as folders by the writer's choice, and an iA
  * Writer project's Content Blocks come in in index order. The commit is the one `binder.importTree` the bus accepts.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { COMMAND_REGISTRY } from '@caotang/bus';
-import { createEmptyManifest, createProjectState } from '@caotang/store';
+import { describe, expect, it } from 'vitest';
 
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
-import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type CommitInput, type PreviewNode, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
+import { NO_OVERRIDES, initialSettings, type PreviewSettings } from '../src/import-preview/model.js';
+import { flattenTree } from '../src/import-preview/shape.js';
 import { TEXTBUNDLE_CHIPS, textbundlePreviewSource, textbundleZipPreviewSource } from '../src/import-preview/textbundle-source.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
 import { textZip } from '../../../packages/import-read/test/zip-fixtures.js';
+import { acceptedCommit, commitOf, folderFiles, loadedSource, settingsWith, setupImportPreview } from './support/import-preview.js';
 
-/** The same reader session the real Worker runs, in process, so these tests exercise real reader output in Node. */
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  pinFormatLocale(undefined);
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 const bearInfo = (title: string, created: string): string =>
   JSON.stringify({ version: 2, creatorIdentifier: 'net.shinyfrog.bear', title, 'net.shinyfrog.bear': { creationDate: created, modificationDate: created } });
@@ -62,7 +33,6 @@ const PROJECT: Record<string, string> = {
   'Book.textbundle/data.csv': 'Name,Place\nAda,The Rock',
 };
 
-
 const MIXED: Record<string, string> = {
   'Group/AAA.textbundle/info.json': JSON.stringify({ title: 'First note' }),
   'Group/AAA.textbundle/text.md': 'The first note.',
@@ -72,39 +42,11 @@ const MIXED: Record<string, string> = {
   'Group/ZZZ.textbundle/text.md': 'The last note.',
 };
 
-const filesOf = (files: Record<string, string>): { path: string; size: number; bytes: Uint8Array }[] =>
-  Object.entries(files).map(([path, text]) => {
-    const bytes = new TextEncoder().encode(text);
-    return { path, size: bytes.length, bytes };
-  });
-
 async function open(files: Record<string, string>, fileName = 'notes.bear2bk') {
-  const source = textbundlePreviewSource(fileName, filesOf(files));
-  await source.load?.(() => {}, new AbortController().signal);
-  return source;
+  return loadedSource(textbundlePreviewSource(fileName, folderFiles(files)));
 }
 
-function commitOf(plan: PreviewPlan): ReturnType<typeof buildCommit> {
-  const input: CommitInput = {
-    plan,
-    edits: NO_EDITS,
-    destination: 'manuscript',
-    mapping: {},
-    statuses: [],
-    labels: [],
-    statusAnswers: {},
-    labelAnswers: {},
-    codexRows: [],
-    codexAnswers: {},
-    codexHeld: [],
-    pictures: [],
-  };
-  return buildCommit(input, PREVIEW_HELPERS);
-}
-
-const project = () => createProjectState(createEmptyManifest('Fixture', new Date('2026-11-01T10:00:00Z')), { now: new Date('2026-11-01T10:00:00Z') });
-
-const withChip = (base: PreviewSettings, value: string): PreviewSettings => ({ ...base, chips: { ...base.chips, [TEXTBUNDLE_CHIPS.tags]: value } });
+const withChip = (base: PreviewSettings, value: string): PreviewSettings => settingsWith(base, { [TEXTBUNDLE_CHIPS.tags]: value });
 
 describe('a Bear backup in the preview', () => {
   it('proposes every note as a chapter, oldest first, and sends them to Research', async () => {
@@ -121,7 +63,7 @@ describe('a Bear backup in the preview', () => {
     expect(top).toHaveLength(3);
     expect(top.every((node) => node.place === 'research')).toBe(true);
     expect(commit.params.nodes.filter((node) => node.parent !== undefined).every((node) => node.place === undefined)).toBe(true);
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
+    expect(acceptedCommit(commit)).toBe(true);
   });
 
   it('threads the .bear2bk file name into a one-note backup’s classification', async () => {
@@ -158,14 +100,7 @@ describe('a Bear backup in the preview', () => {
     });
     const settings = initialSettings(source.chips(), source.options());
     const plan = source.plan(settings, NO_OVERRIDES);
-    const notes: string[] = [];
-    const walk = (nodes: readonly PreviewNode[]): void => {
-      for (const node of nodes) {
-        if (node.notes !== undefined) notes.push(node.notes);
-        walk(node.children ?? []);
-      }
-    };
-    walk(plan.tree);
+    const notes = flattenTree(plan.tree).flatMap((node) => (node.notes === undefined ? [] : [node.notes]));
     const created = notes.join('\n').match(/Created May 1, 2024/g) ?? [];
     expect(created).toHaveLength(1);
   });
@@ -189,7 +124,7 @@ describe('a Bear backup in the preview', () => {
     expect(source.fixedDestination?.(folders)).toBeUndefined();
     const commit = commitOf(plan);
     expect(commit.params.nodes.some((node) => node.place === 'research')).toBe(false);
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
+    expect(acceptedCommit(commit)).toBe(true);
   });
 
   it('a tag folder spans the notes it holds', async () => {
@@ -212,14 +147,7 @@ describe('TextBundle front matter in the preview', () => {
     }, 'Book.textbundle');
     const settings = initialSettings(source.chips(), source.options());
     const plan = source.plan(settings, NO_OVERRIDES);
-    const nodes: PreviewNode[] = [];
-    const walk = (entries: readonly PreviewNode[]): void => {
-      for (const node of entries) {
-        nodes.push(node);
-        walk(node.children ?? []);
-      }
-    };
-    walk(plan.tree);
+    const nodes = flattenTree(plan.tree);
     const withMeta = nodes.filter((node) => node.sceneMeta?.pov === 'Elena');
     expect(withMeta).toHaveLength(1);
     expect(withMeta[0]?.sceneMeta).toMatchObject({ pov: 'Elena', dayOffset: 3, storyPart: 'prologue' });
@@ -237,14 +165,7 @@ describe('a mixed Fountain and Markdown container in the preview', () => {
     const source = await open(MIXED, 'mixed.textpack');
     const settings = initialSettings(source.chips(), source.options());
     const plan = source.plan(settings, NO_OVERRIDES);
-    const docs: { title: string; body: string; kind: string | undefined }[] = [];
-    const walk = (nodes: readonly PreviewNode[]): void => {
-      for (const node of nodes) {
-        if (node.body !== undefined) docs.push({ title: node.title, body: node.body, kind: node.kind });
-        walk(node.children ?? []);
-      }
-    };
-    walk(plan.tree);
+    const docs = flattenTree(plan.tree).flatMap((node) => (node.body === undefined ? [] : [{ title: node.title, body: node.body, kind: node.kind }]));
     expect(docs.filter((doc) => doc.kind === 'screenplay')).toHaveLength(1);
     expect(docs.filter((doc) => doc.kind === undefined)).toHaveLength(2);
     const script = docs.find((doc) => doc.kind === 'screenplay');
@@ -258,7 +179,7 @@ describe('a mixed Fountain and Markdown container in the preview', () => {
     const commit = commitOf(plan);
     expect(commit.params.nodes.filter((node) => node.type === 'document')).toHaveLength(3);
     expect(commit.params.nodes.filter((node) => node.kind === 'screenplay')).toHaveLength(1);
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
+    expect(acceptedCommit(commit)).toBe(true);
   });
 });
 

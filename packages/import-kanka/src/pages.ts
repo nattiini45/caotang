@@ -7,6 +7,7 @@
 import type { ImportAsset, ImportBlock, LossWarning } from '@caotang/import-core';
 import { htmlToBlocks, type HtmlDropped } from '@caotang/import-html';
 
+import { addDropped, EMPTY_DROPPED } from './dropped.js';
 import type { KankaEntity, KankaReminder } from './entity.js';
 import { rewriteMentions } from './mentions.js';
 
@@ -30,17 +31,6 @@ export interface PageParts {
   /** The pictures the walker found in the entry, by ref, for the reader to resolve inside the zip. */
   images: Map<string, string>;
 }
-
-const EMPTY_DROPPED: HtmlDropped = { scripts: 0, styles: 0, iframes: 0, forms: 0, eventAttrs: 0, unsafeLinks: 0, media: 0 };
-
-const addDropped = (into: HtmlDropped, from: HtmlDropped): void => {
-  into.scripts += from.scripts;
-  into.styles += from.styles;
-  into.iframes += from.iframes;
-  into.eventAttrs += from.eventAttrs;
-  into.unsafeLinks += from.unsafeLinks;
-  into.media += from.media;
-};
 
 /**
  * A Kanka entry is an HTML fragment, not a page: the walker reads one root, so the fragment is wrapped. A fragment

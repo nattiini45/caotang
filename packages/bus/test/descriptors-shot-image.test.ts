@@ -8,14 +8,17 @@ import { describe, expect, it } from 'vitest';
 import { COMMAND_NAMES, COMMAND_REGISTRY, shotImageCommands, type ValidationSnapshot } from '../src/index.js';
 import { makeSnapshot } from './fixtures.js';
 
-function validate(params: unknown): { ok: boolean; value?: unknown; code?: string; target?: string } {
+type Outcome = { ok: boolean; value?: unknown; code?: string; target?: string };
+
+/** A validate result flattened to what the rows below assert on: acceptance value, or code and target. */
+function outcome(result: unknown): Outcome {
+  const raw = result as { ok: boolean; value?: unknown; error?: { code: string; target?: string } };
+  return raw.ok ? { ok: true, value: raw.value } : { ok: false, code: raw.error?.code, target: raw.error?.target };
+}
+
+function validate(params: unknown): Outcome {
   const snapshot: ValidationSnapshot = makeSnapshot();
-  const result = shotImageCommands.shotImportImage.validate(params, snapshot) as {
-    ok: boolean;
-    value?: unknown;
-    error?: { code: string; target?: string };
-  };
-  return result.ok ? { ok: true, value: result.value } : { ok: false, code: result.error?.code, target: result.error?.target };
+  return outcome(shotImageCommands.shotImportImage.validate(params, snapshot));
 }
 
 describe('shot.importImage: the descriptor', () => {
@@ -52,13 +55,8 @@ describe('shot.importImage: the descriptor', () => {
 });
 
 describe('shot.importImages: the descriptor', () => {
-  function validateBatch(params: unknown): { ok: boolean; value?: unknown; code?: string; target?: string } {
-    const result = shotImageCommands.shotImportImages.validate(params, makeSnapshot()) as {
-      ok: boolean;
-      value?: unknown;
-      error?: { code: string; target?: string };
-    };
-    return result.ok ? { ok: true, value: result.value } : { ok: false, code: result.error?.code, target: result.error?.target };
+  function validateBatch(params: unknown): Outcome {
+    return outcome(shotImageCommands.shotImportImages.validate(params, makeSnapshot()));
   }
 
   const item = (nodeId: string, stagingId = 'stg_ABCDEF0123') => ({ nodeId, stagingId });

@@ -1,6 +1,6 @@
 /**
  * The exporter of one open project, in a module of its own so the compile pipeline (the renderers, the PDF writer and what they pull in)
- * is downloaded when the writer first compiles, and not with the page. `ProjectSession` imports this file only through `import()`; nothing
+ * is downloaded when the writer first compiles, and not with the page. `SessionExports` imports this file only through `import()`; nothing
  * that loads at start may import it statically (the first-load budget in `tools/check-bundle-size.mjs` is what notices).
  */
 

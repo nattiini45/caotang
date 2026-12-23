@@ -1,11 +1,10 @@
-import { expect, test } from '@playwright/test';
 import { emptyCoherenceFile } from '../../packages/coherence/src/index.js';
 import type { ChatMessage, ChatRequest, ModelLimits, ProfileView, ProviderGateway } from '../../packages/gateway/src/index.js';
 
 import { reviewCostOf } from '../../packages/harness/src/index.js';
 
 import { gatewayCoherenceModel, planCoherenceReview, runCoherenceReview } from '../../apps/desktop/src/app/coherence-review.js';
-import { IDS, project } from './fixtures.js';
+import { expect, IDS, project, test } from './fixtures.js';
 
 /** A gateway that answers one-shot requests from a script. Only `completeOnce` is used by the review. */
 function scriptedGateway(replies: readonly (string | Error)[]): { gateway: ProviderGateway; requests: ChatRequest[] } {

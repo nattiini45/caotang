@@ -38,6 +38,14 @@ function harnessFor(state: ProjectState): Harness {
   return checkedHarness({ state, ports: createAgentPorts(), clock: () => 1 });
 }
 
+/** The preflight of one derive step of `doc`, with `proposal` staged for it when one is given. */
+function derivePreflight(state: ProjectState, doc: string, proposal?: unknown) {
+  const plan = { steps: [{ tool: 'shots.derive', params: { doc }, expect: 'the scene has shots' }] };
+  const checked = proposal === undefined ? harnessFor(state).previewPlan(plan) : harnessFor(state).previewPlan(plan, { from: 0, proposals: [proposal] });
+  if (!checked.ok) throw new Error(`the plan was refused: ${checked.error.message}`);
+  return checked.value;
+}
+
 describe('the preview a derive card shows (storyboard.md §4 row 18)', () => {
   it('names the new folder, each proposed shot with its number, title and spec row, and the target tree diff', () => {
     const preview = previewFor(sceneState(), 'shots.derive', { doc: SCENE }, PROPOSAL) as {
@@ -71,36 +79,21 @@ describe('the preview a derive card shows (storyboard.md §4 row 18)', () => {
 
 describe('the preflight of a derive step (agent-harness §2)', () => {
   it('refuses a derive of a prose document, so a plan card containing it is not approvable', () => {
-    const state = makeState();
-    const checked = harnessFor(state).previewPlan({ steps: [{ tool: 'shots.derive', params: { doc: FRIEND }, expect: 'the friend has shots' }] }, {
-      from: 0,
-      proposals: [PROPOSAL],
-    });
-    expect(checked.ok).toBe(true);
-    if (!checked.ok) return;
-    const step = checked.value.steps[0];
-    expect(checked.value.ok).toBe(false);
-    expect(step?.status).toBe('refused');
-    expect(step?.error?.message).toContain('derive works on screenplay scenes');
+    const checked = derivePreflight(makeState(), FRIEND, PROPOSAL);
+    expect(checked.ok).toBe(false);
+    expect(checked.steps[0]?.status).toBe('refused');
+    expect(checked.steps[0]?.error?.message).toContain('derive works on screenplay scenes');
   });
 
   it('refuses an empty proposal, and says that no shots were proposed', () => {
-    const checked = harnessFor(sceneState()).previewPlan({ steps: [{ tool: 'shots.derive', params: { doc: SCENE }, expect: 'the scene has shots' }] }, {
-      from: 0,
-      proposals: [{ shots: [] }],
-    });
-    expect(checked.ok && checked.value.ok).toBe(false);
-    if (checked.ok) expect(checked.value.steps[0]?.error?.message).toContain('no shots were proposed');
+    const checked = derivePreflight(sceneState(), SCENE, { shots: [] });
+    expect(checked.ok).toBe(false);
+    expect(checked.steps[0]?.error?.message).toContain('no shots were proposed');
   });
 
   it('passes a valid derive, and a step staged with no proposal is left to the port', () => {
-    const valid = harnessFor(sceneState()).previewPlan({ steps: [{ tool: 'shots.derive', params: { doc: SCENE }, expect: 'the scene has shots' }] }, {
-      from: 0,
-      proposals: [PROPOSAL],
-    });
-    expect(valid.ok && valid.value.ok).toBe(true);
-    const unstaged = harnessFor(sceneState()).previewPlan({ steps: [{ tool: 'shots.derive', params: { doc: SCENE }, expect: 'the scene has shots' }] });
-    expect(unstaged.ok && unstaged.value.ok).toBe(true);
+    expect(derivePreflight(sceneState(), SCENE, PROPOSAL).ok).toBe(true);
+    expect(derivePreflight(sceneState(), SCENE).ok).toBe(true);
   });
 
   it('refuses the same derive when it is called, and writes nothing, as the plan preflight refused it', () => {

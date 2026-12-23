@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Trans } from '@lingui/react/macro';
 import { Button } from '@ui-sdk/react/button';
 import { isBodyType, type TreeNode } from '@caotang/store';
@@ -8,6 +8,29 @@ import { readHostedSnapshot, type ReaderSource } from './read.js';
 
 type Snapshot = Awaited<ReturnType<typeof readHostedSnapshot>>;
 type Load<T> = { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; value: T };
+
+/** A read that may fail and be tried again: its state, and the retry that starts it over. Nothing lands once the reader is closed. */
+function useLoad<T>(read: () => Promise<T>, signal: AbortSignal): readonly [Load<T>, () => void] {
+  const [result, setResult] = useState<Load<T>>({ kind: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    const land = (next: Load<T>): void => {
+      if (current && !signal.aborted) setResult(next);
+    };
+    void read().then((value) => land({ kind: 'ready', value }), () => land({ kind: 'failed' }));
+    return () => { current = false; };
+  }, [read, signal, attempt]);
+  const retry = (): void => {
+    setResult({ kind: 'loading' });
+    setAttempt((count) => count + 1);
+  };
+  return [result, retry];
+}
+
+function RetryButton({ onClick }: { onClick: () => void }): ReactNode {
+  return <Button className="reader-retry" onClick={onClick}><Trans>Try again</Trans></Button>;
+}
 
 function BinderGroup({ childrenOf, parent, selected, select }: {
   childrenOf: ReadonlyMap<string, readonly TreeNode[]>;
@@ -33,21 +56,13 @@ function BinderGroup({ childrenOf, parent, selected, select }: {
 }
 
 function DocumentBody({ snapshot, node, signal }: { snapshot: Snapshot; node: TreeNode; signal: AbortSignal }) {
-  const [result, setResult] = useState<Load<ReactNode>>({ kind: 'loading' });
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    let current = true;
-    void snapshot.body(node).then(async (text) => {
-      if (!current || signal.aborted) return;
-      const value = node.type === 'document' && node.kind !== 'screenplay' && node.kind !== 'av-script'
-        ? <Prose node={await parse(text)} />
-        : <pre>{text}</pre>;
-      if (current && !signal.aborted) setResult({ kind: 'ready', value });
-    }).catch(() => {
-      if (current && !signal.aborted) setResult({ kind: 'failed' });
-    });
-    return () => { current = false; };
-  }, [snapshot, node, signal, attempt]);
+  const read = useCallback(async (): Promise<ReactNode> => {
+    const text = await snapshot.body(node);
+    return node.type === 'document' && node.kind !== 'screenplay' && node.kind !== 'av-script'
+      ? <Prose node={await parse(text)} />
+      : <pre>{text}</pre>;
+  }, [snapshot, node]);
+  const [result, retry] = useLoad(read, signal);
   return (
     <article className="reader-document">
       <h2 dir="auto">{node.title}</h2>
@@ -55,9 +70,7 @@ function DocumentBody({ snapshot, node, signal }: { snapshot: Snapshot; node: Tr
       {result.kind === 'failed' && (
         <div>
           <p role="alert"><Trans>The file could not be read.</Trans></p>
-          <Button className="reader-retry" onClick={() => { setResult({ kind: 'loading' }); retry(attempt + 1); }}>
-            <Trans>Try again</Trans>
-          </Button>
+          <RetryButton onClick={retry} />
         </div>
       )}
       {result.kind === 'ready' && <div className="reader-prose" dir="auto" lang={snapshot.manifest.project.language}>{result.value}</div>}
@@ -107,14 +120,8 @@ function SnapshotView({ snapshot, signal }: { snapshot: Snapshot; signal: AbortS
 }
 
 export function HostedReader({ source }: { source: ReaderSource }) {
-  const [result, setResult] = useState<Load<Snapshot>>({ kind: 'loading' });
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    void readHostedSnapshot(source).then(
-      (value) => { if (!source.signal.aborted) setResult({ kind: 'ready', value }); },
-      () => { if (!source.signal.aborted) setResult({ kind: 'failed' }); },
-    );
-  }, [source, attempt]);
+  const read = useCallback(() => readHostedSnapshot(source), [source]);
+  const [result, retry] = useLoad(read, source.signal);
   return (
     <div className="hosted-reader">
       {result.kind === 'ready' ? (
@@ -128,9 +135,7 @@ export function HostedReader({ source }: { source: ReaderSource }) {
           {result.kind === 'loading' ? <p role="status"><Trans>Reading the project</Trans></p> : (
             <>
               <p role="alert"><Trans>This project could not be read.</Trans></p>
-              <Button className="reader-retry" onClick={() => { setResult({ kind: 'loading' }); retry(attempt + 1); }}>
-                <Trans>Try again</Trans>
-              </Button>
+              <RetryButton onClick={retry} />
             </>
           )}
         </main>

@@ -1,0 +1,6 @@
+---
+section: Media track
+---
+
+- `@caotang/storyboard` keeps no renderer classes of its own: `ShotListCsvRenderer` and `ContactSheetPdfRenderer` (with its `ContactSheetEmitter` port and `ContactSheetDocument`) are gone, because nothing but their own tests used them. The two recipes of storyboard.md §6 are the exporter's `shot-list-csv` (from `renderShotListCsv`) and `contact-sheet-pdf` (from `planContactSheet`) formats, which never went through the classes. The same pass removed the package's unused types and constants — `ShotListRow`, `SHOT_LIST_MIME`, `ShotCommandName`, `StoryboardParamSpec`, `StoryboardParamsObject` and `DeriveProposal` — none of which storyboard.md names. [delegated 2026-12-10]
+- `@caotang/pdf-fonts` removed its Devanagari-only aliases of the Indic helpers (`DEVANAGARI_FONT_NAME`, `devanagariFontMaps`, `devanagariFontPrints`, `devanagariRuns`, `hasDevanagari`, `isDevanagariUnit` and the `DevanagariRun` type) and the `node-loader` candidate helpers `bengaliFontCandidates`, `gujaratiFontCandidates`, `gurmukhiFontCandidates`, `kannadaFontCandidates`, `malayalamFontCandidates`, `oriyaFontCandidates`, `sinhalaFontCandidates`, `tamilFontCandidates`, `teluguFontCandidates`, `colourEmojiCandidates` and `comicLetteringFontCandidates`; no doc names them, and the candidates were used only inside the module. [delegated 2026-12-10]

@@ -5,14 +5,14 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { createEmptyManifest, createProjectState } from '@caotang/store';
+import { projectWith } from '@caotang/store/testing';
 
 import { HALL_BRIEF_MAX, describeHall } from '../src/describe.js';
 
 const NOW = new Date('2026-12-04T09:00:00.000Z');
 
 function project() {
-  return createProjectState(createEmptyManifest('A Thesis', NOW, { uuid: () => '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d', locale: 'en' }));
+  return projectWith({ title: 'A Thesis', now: NOW, identity: { uuid: () => '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d', locale: 'en' } });
 }
 
 const STUDY_NAME = { id: 'study', name: 'Study Hall', starter: 'thesis' };

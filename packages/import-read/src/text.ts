@@ -120,16 +120,11 @@ const tooManyLines = (text: string): TextTooManyLines | null => {
 export function decodePlainText(bytes: Uint8Array, options: DecodePlainTextOptions = {}): PlainTextDecode {
   if (bytes.length > MAX_TEXT_BYTES) return { status: 'too-large', bytes: bytes.length, limit: MAX_TEXT_BYTES };
   const detection = detectEncoding(bytes);
-  if (options.encoding) {
-    const text = decodeAs(bytes, options.encoding).text;
-    return tooManyLines(text) ?? { status: 'decoded', text, encoding: options.encoding, guessed: !detection.certain || detection.best !== options.encoding, candidates: detection.candidates };
-  }
-  const best = detection.best;
-  if (best === 'utf-8' || best === 'utf-16le' || best === 'utf-16be' || best === 'windows-1252') {
-    const text = decodeAs(bytes, best).text;
-    return tooManyLines(text) ?? { status: 'decoded', text, encoding: best, guessed: !detection.certain, candidates: detection.candidates };
-  }
-  return { status: 'ask', detection, suggested: detection.candidates[0]?.encoding };
+  const { best } = detection;
+  const encoding = options.encoding || (best === 'utf-8' || best === 'utf-16le' || best === 'utf-16be' || best === 'windows-1252' ? best : undefined);
+  if (encoding === undefined) return { status: 'ask', detection, suggested: detection.candidates[0]?.encoding };
+  const text = decodeAs(bytes, encoding).text;
+  return tooManyLines(text) ?? { status: 'decoded', text, encoding, guessed: !detection.certain || best !== encoding, candidates: detection.candidates };
 }
 
 export interface PlainTextBlockOptions {
@@ -346,19 +341,13 @@ export function plainTextBlocks(input: string, options: PlainTextBlockOptions = 
     para = [];
   });
 
-  const losses: LossWarning[] = [];
-  if (noBreakSpaces > 0) {
-    losses.push({ code: 'formatting', count: noBreakSpaces, message: 'No-break spaces were read as ordinary spaces.' });
-  }
-  if (indented > 0) {
-    losses.push({ code: 'formatting', count: indented, message: 'Leading indentation was dropped from lines that had it.' });
-  }
-  if (controls > 0) {
-    losses.push({ code: 'unsupported', count: controls, message: 'Control characters that are not text were removed.' });
-  }
-  if (replacement > 0) {
-    losses.push({ code: 'unsupported', count: replacement, message: 'Some bytes did not decode in the chosen encoding and show as \uFFFD.' });
-  }
+  const counted: readonly LossWarning[] = [
+    { code: 'formatting', count: noBreakSpaces, message: 'No-break spaces were read as ordinary spaces.' },
+    { code: 'formatting', count: indented, message: 'Leading indentation was dropped from lines that had it.' },
+    { code: 'unsupported', count: controls, message: 'Control characters that are not text were removed.' },
+    { code: 'unsupported', count: replacement, message: 'Some bytes did not decode in the chosen encoding and show as \uFFFD.' },
+  ];
+  const losses = counted.filter((loss) => (loss.count ?? 0) > 0);
 
   const doc: ImportDocument = { blocks };
   const title = options.fileName ? titleFromFileName(options.fileName) : '';

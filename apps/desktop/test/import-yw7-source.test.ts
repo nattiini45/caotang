@@ -1,37 +1,12 @@
 /** The yWriter import on the shared preview (#291): calendar-date anchoring and scene declarations. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { NO_OVERRIDES, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { flattenTree } from '../src/import-preview/shape.js';
 import { yw7LossText, yw7PreviewSource } from '../src/import-preview/yw7-source.js';
+import { bytesOf, loadedSource, settingsWith, setupImportPreview } from './support/import-preview.js';
 
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  pinFormatLocale(undefined);
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 const PROJECT = `<?xml version="1.0" encoding="utf-8"?>
 <YWRITER7>
@@ -46,20 +21,21 @@ const PROJECT = `<?xml version="1.0" encoding="utf-8"?>
 <CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID><ScID>2</ScID></Scenes></CHAPTER></CHAPTERS>
 </YWRITER7>`;
 
-const open = async () => {
-  const source = yw7PreviewSource('dated.yw7', new TextEncoder().encode(PROJECT));
-  await source.load?.(() => {}, new AbortController().signal);
-  return source;
-};
+const open = (fileName = 'dated.yw7', xml = PROJECT) => loadedSource(yw7PreviewSource(fileName, bytesOf(xml)));
+
+/** A one-chapter project of 35 scenes, "Day 1" to "Day 35", the scene at each index dated by `date`. */
+function datedProject(date: (index: number) => string): string {
+  const scenes = Array.from({ length: 35 }, (_, index) => `<SCENE><ID>${index + 1}</ID><Title>Day ${index + 1}</Title><SceneContent>Text.</SceneContent><SpecificDateTime>${date(index)} 08:00</SpecificDateTime></SCENE>`).join('');
+  const refs = Array.from({ length: 35 }, (_, index) => `<ScID>${index + 1}</ScID>`).join('');
+  return `<?xml version="1.0"?><YWRITER7><SCENES>${scenes}</SCENES><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes>${refs}</Scenes></CHAPTER></CHAPTERS></YWRITER7>`;
+}
 const prepare = async (source: Awaited<ReturnType<typeof open>>, chips: Record<string, string> = {}): Promise<PreviewSettings> => {
-  const initial = initialSettings(source.chips(), source.options());
-  const settings = { chips: { ...initial.chips, ...chips }, options: { ...initial.options } };
+  const settings = settingsWith(initialSettings(source.chips(), source.options()), chips);
   await source.prepare?.(settings, new AbortController().signal);
   return settings;
 };
-const flatten = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);
 const scene = (source: Awaited<ReturnType<typeof open>>, settings: PreviewSettings, title: string): PreviewNode | undefined =>
-  flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === title);
+  flattenTree(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === title);
 
 describe('yWriter loss wording', () => {
   it('leaves the count to the dialog instead of repeating it', () => {
@@ -101,13 +77,8 @@ describe('the yWriter preview', () => {
     expect(source.codexRows?.().find((row) => row.name === 'Compass')?.type).toBe('object');
   });
 
-
   it('pages the day-zero choices so a scene beyond the first thirty can anchor the import', async () => {
-    const scenes = Array.from({ length: 35 }, (_, index) => `<SCENE><ID>${index + 1}</ID><Title>Day ${index + 1}</Title><SceneContent>Text.</SceneContent><SpecificDateTime>2020-${String(Math.floor(index / 28) + 1).padStart(2, '0')}-${String((index % 28) + 1).padStart(2, '0')} 08:00</SpecificDateTime></SCENE>`).join('');
-    const refs = Array.from({ length: 35 }, (_, index) => `<ScID>${index + 1}</ScID>`).join('');
-    const xml = `<?xml version="1.0"?><YWRITER7><SCENES>${scenes}</SCENES><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes>${refs}</Scenes></CHAPTER></CHAPTERS></YWRITER7>`;
-    const source = yw7PreviewSource('many-dates.yw7', new TextEncoder().encode(xml));
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await open('many-dates.yw7', datedProject((index) => `2020-${String(Math.floor(index / 28) + 1).padStart(2, '0')}-${String((index % 28) + 1).padStart(2, '0')}`));
     await prepare(source);
     const firstPage = source.chips().find((item) => item.id === 'yw7-day-zero');
     expect(firstPage?.options.some((option) => option.value === 'scene:35')).toBe(false);
@@ -122,11 +93,7 @@ describe('the yWriter preview', () => {
   });
 
   it('follows the day-zero page chosen in the dialog without a second Worker read', async () => {
-    const scenes = Array.from({ length: 35 }, (_, index) => `<SCENE><ID>${index + 1}</ID><Title>Day ${index + 1}</Title><SceneContent>Text.</SceneContent><SpecificDateTime>2020-01-${String(index + 1).padStart(2, '0')} 08:00</SpecificDateTime></SCENE>`).join('');
-    const refs = Array.from({ length: 35 }, (_, index) => `<ScID>${index + 1}</ScID>`).join('');
-    const xml = `<?xml version="1.0"?><YWRITER7><SCENES>${scenes}</SCENES><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes>${refs}</Scenes></CHAPTER></CHAPTERS></YWRITER7>`;
-    const source = yw7PreviewSource('many-dates.yw7', new TextEncoder().encode(xml));
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await open('many-dates.yw7', datedProject((index) => `2020-01-${String(index + 1).padStart(2, '0')}`));
     const initial = await prepare(source);
     const paged = { chips: { ...initial.chips, 'yw7-day-zero-page': '1' }, options: initial.options };
     source.plan(paged, NO_OVERRIDES);
@@ -135,8 +102,7 @@ describe('the yWriter preview', () => {
 
   it('does not let an empty scene claim the next scene’s first block', async () => {
     const xml = `<?xml version="1.0"?><YWRITER7><SCENES><SCENE><ID>1</ID><Title>Empty</Title><SceneContent></SceneContent></SCENE><SCENE><ID>2</ID><Title>Next</Title><SceneContent>Text.</SceneContent></SCENE></SCENES><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID><ScID>2</ScID></Scenes></CHAPTER></CHAPTERS></YWRITER7>`;
-    const source = yw7PreviewSource('empty.yw7', new TextEncoder().encode(xml));
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await open('empty.yw7', xml);
     const settings = await prepare(source);
     const empty = scene(source, settings, 'Empty');
     const next = scene(source, settings, 'Next');

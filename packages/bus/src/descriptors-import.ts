@@ -21,13 +21,13 @@
  * first write.
  */
 
-import type { CodexImportBatchEntry, CodexImportPage, CommandDescriptor, ValidationNode, ValidationSnapshot } from './command.js';
+import type { CodexImportBatchEntry, CodexImportPage, ValidationNode, ValidationSnapshot } from './command.js';
 import { THREAD_NOTE_LIMIT, type SceneMetaRecord } from './coherence.js';
 import { codexImportBatch } from './descriptors-codex-import.js';
 import { GOALS_MAX, isRealDay } from './descriptors-furniture.js';
 import { CHAPTERLESS_DOCUMENT_REFUSAL, CODEX_VISUAL_REFS_MAX, KEYWORD_CHARS_MAX, KEYWORDS_MAX, NOTES_MAX, SYNOPSIS_MAX } from './descriptors.js';
 import { ok, type CommandError, type PerOpFailure, type Result } from './result.js';
-import { batchRefusal, invalid, isContainer, isRecord, limitExceeded, notFound, requireDeclaredParams, showValue } from './params.js';
+import { codePoints, defineCommand, batchRefusal, invalid, isContainer, isRecord, limitExceeded, notFound, showValue } from './params.js';
 
 /** The most nodes one import makes: a 200,000-word book split into 1,500-word scenes is about 140, so this is a ceiling only. */
 export const IMPORT_TREE_NODES_MAX = 5000;
@@ -110,8 +110,6 @@ const DEFAULT_PARENT = 'manuscript';
 /** The id a not-yet-created node carries in the projection. Never written anywhere. */
 export const PENDING_IMPORT_PREFIX = 'pending:import:';
 
-const codePoints = (text: string): number => [...text].length;
-
 /** The folder the top-level nodes land in: the manuscript when absent; a plain folder, never the root or a media folder. */
 function destinationOf(snapshot: ValidationSnapshot, raw: unknown): Result<ValidationNode, CommandError> {
   const id = raw === undefined ? DEFAULT_PARENT : raw;
@@ -147,7 +145,7 @@ function termNames(value: unknown, field: string): Result<string[], CommandError
   return ok(out);
 }
 
-export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
+export const binderImportTree = defineCommand<ImportTreeParams>('binder.importTree', {
   mutates: 'project',
   // The writer's import, from the preview. An agent imports one document at a time through doc.import.
   agentRisk: 'never',
@@ -155,13 +153,12 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
   undo: 'compensable',
   // The pictures go through the picture pipeline, which awaits (commands-pictures.ts); the rest is synchronous.
   asyncApply: true,
-  validate: (params, snapshot): Result<ImportTreeParams, CommandError> => {
-    const p = requireDeclaredParams('binder.importTree', params);
-    if (!p.ok) return p;
-    const destination = destinationOf(snapshot, p.value['parentId']);
+  params: ['parentId', 'nodes', 'vocabulary', 'termColors', 'codex', 'pictures', 'goals'],
+  validate: (p, snapshot) => {
+    const destination = destinationOf(snapshot, p['parentId']);
     if (!destination.ok) return destination;
 
-    const list = p.value['nodes'];
+    const list = p['nodes'];
     if (!Array.isArray(list)) {
       return invalid(`params.nodes must be an array of nodes, got ${showValue(list)}`, 'pass the proposed tree, one node per folder and document; it may be empty only when codex entries or pages carry the import', 'nodes');
     }
@@ -170,7 +167,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
     }
 
     // The vocabulary terms the import adds, and the ones the project holds, by id and by name.
-    const vocabulary = p.value['vocabulary'];
+    const vocabulary = p['vocabulary'];
     if (vocabulary !== undefined && (!isRecord(vocabulary) || Object.keys(vocabulary).some((key) => !(VOCABULARY_KEYS as readonly string[]).includes(key)))) {
       return invalid('params.vocabulary must be {statuses?, labels?}, lists of the term names the import adds', undefined, 'vocabulary');
     }
@@ -178,7 +175,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
     if (!newStatuses.ok) return newStatuses;
     const newLabels = termNames(isRecord(vocabulary) ? vocabulary['labels'] : undefined, 'vocabulary.labels');
     if (!newLabels.ok) return newLabels;
-    const rawColors = p.value['termColors'];
+    const rawColors = p['termColors'];
     if (rawColors !== undefined && (!isRecord(rawColors) || Object.keys(rawColors).some((key) => !(VOCABULARY_KEYS as readonly string[]).includes(key)))) {
       return invalid('params.termColors must be {statuses?, labels?}, records of term names to #rrggbb colours', undefined, 'termColors');
     }
@@ -307,7 +304,6 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
         }
       }
 
-
       nodes.push({
         type: type === 'document' ? 'document' : 'folder',
         title: typeof title === 'string' ? title : '',
@@ -329,7 +325,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
     }
 
     // The pictures: staged bytes, each with a ref the bodies use. A ref no body uses is still stored (the reader listed it).
-    const rawPictures = p.value['pictures'];
+    const rawPictures = p['pictures'];
     const pictures: ImportTreePicture[] = [];
     const pictureRefs = new Set<string>();
     if (rawPictures !== undefined) {
@@ -366,7 +362,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
     }
 
     // The codex rows, checked by codex.importBatch's own validator against a projection that holds the new documents.
-    const rawCodex = p.value['codex'];
+    const rawCodex = p['codex'];
     let codex: ImportTreeParams['codex'];
     if (rawCodex !== undefined && failures.length === 0) {
       if (!isRecord(rawCodex) || Object.keys(rawCodex).some((key) => !(CODEX_KEYS as readonly string[]).includes(key)) || !Array.isArray(rawCodex['entries'])) {
@@ -429,7 +425,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
       }
     }
 
-    const rawGoals = p.value['goals'];
+    const rawGoals = p['goals'];
     const goals: ImportTreeGoal[] = [];
     if (rawGoals !== undefined) {
       const existingGoals = snapshot.manifest.goals?.length ?? 0;
@@ -544,7 +540,7 @@ export const binderImportTree: CommandDescriptor<ImportTreeParams> = {
       ...(goals.length === 0 ? {} : { goals }),
     });
   },
-};
+});
 
 /** The snapshot with a placeholder node and body for each imported node, so the codex rows can name and cite them. */
 function projectedSnapshot(snapshot: ValidationSnapshot, destinationId: string, nodes: readonly ImportTreeNode[]): ValidationSnapshot {

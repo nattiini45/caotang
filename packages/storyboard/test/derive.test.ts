@@ -57,27 +57,25 @@ function refusalOf(fixture: Fixture, proposal: unknown, docId = 'scene1') {
 }
 
 describe('planning: the proposal is checked before anything else', () => {
-  it('refuses a document id that names no document', () => {
-    expect(refusalOf(buildFixture(), GOOD, 'nope')).toMatchObject({ code: 'doc-missing' });
+  it.each([
+    ['a document id that names no document', 'nope', GOOD, { code: 'doc-missing' }],
+    ['an empty scene, asking the writer and not the model', 'empty1', GOOD, { code: 'doc-empty', askBack: 'needs_input' }],
+    ['a proposal that is not an object', 'scene1', undefined, { code: 'proposal-malformed' }],
+    ['a proposal whose shots are not a list', 'scene1', { shots: 'three' }, { code: 'proposal-malformed' }],
+    ['a proposal of no shots at all, asking the writer', 'scene1', { shots: [] }, { code: 'proposal-empty', askBack: 'needs_input' }],
+    ['an action over 1000 code points', 'scene1', { shots: [{ action: 'a'.repeat(1001) }] }, { code: 'action-too-long' }],
+    ['a negative duration', 'scene1', { shots: [{ durationSec: -2 }] }, { code: 'duration-invalid' }],
+    ['dialogue quotes that are not a list', 'scene1', { shots: [{ dialogueQuotes: 'ELENA' }] }, { code: 'proposal-malformed' }],
+    ['an empty quote', 'scene1', { shots: [{ dialogueQuotes: [''] }] }, { code: 'proposal-malformed' }],
+    ['a quote over the anchor bound', 'scene1', { shots: [{ dialogueQuotes: ['x'.repeat(2001)] }] }, { code: 'quote-too-long' }],
+  ])('refuses %s', (_, docId, proposal, expected) => {
+    expect(refusalOf(buildFixture(), proposal, docId)).toMatchObject(expected);
   });
 
   it('refuses a prose document, in the spec’s words', () => {
     const refusal = refusalOf(buildFixture(), GOOD, 'prose1');
     expect(refusal.code).toBe('not-screenplay');
     expect(refusal.message.startsWith('derive works on screenplay scenes — this doc is prose')).toBe(true);
-  });
-
-  it('asks the writer, not the model, when the scene is empty', () => {
-    expect(refusalOf(buildFixture(), GOOD, 'empty1')).toMatchObject({ code: 'doc-empty', askBack: 'needs_input' });
-  });
-
-  it('refuses a proposal that is not an object with a list of shots', () => {
-    expect(refusalOf(buildFixture(), undefined)).toMatchObject({ code: 'proposal-malformed' });
-    expect(refusalOf(buildFixture(), { shots: 'three' })).toMatchObject({ code: 'proposal-malformed' });
-  });
-
-  it('asks the writer when the model proposes no shots at all', () => {
-    expect(refusalOf(buildFixture(), { shots: [] })).toMatchObject({ code: 'proposal-empty', askBack: 'needs_input' });
   });
 
   it('refuses more than 60 shots and says to split the scene', () => {
@@ -97,17 +95,6 @@ describe('planning: the proposal is checked before anything else', () => {
     const refusal = refusalOf(buildFixture(), { shots: [{ action: 'a', colour: 'red' }] });
     expect(refusal.code).toBe('proposal-unknown-field');
     expect(refusal.message).toContain('"colour"');
-  });
-
-  it('refuses an action over 1000 code points, and a negative duration', () => {
-    expect(refusalOf(buildFixture(), { shots: [{ action: 'a'.repeat(1001) }] }).code).toBe('action-too-long');
-    expect(refusalOf(buildFixture(), { shots: [{ durationSec: -2 }] }).code).toBe('duration-invalid');
-  });
-
-  it('refuses a quote that is not text, is empty, or is over the anchor bound', () => {
-    expect(refusalOf(buildFixture(), { shots: [{ dialogueQuotes: 'ELENA' }] }).code).toBe('proposal-malformed');
-    expect(refusalOf(buildFixture(), { shots: [{ dialogueQuotes: [''] }] }).code).toBe('proposal-malformed');
-    expect(refusalOf(buildFixture(), { shots: [{ dialogueQuotes: ['x'.repeat(2001)] }] }).code).toBe('quote-too-long');
   });
 
   it('refuses a plan that makes no change to the state', () => {

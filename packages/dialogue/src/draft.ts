@@ -80,7 +80,7 @@ export function planDraft(body: string, ink: string, fromBeats: readonly string[
       // A new beat goes after the whole section of the anchor's top-level knot. A header inserted
       // inside that section would take the stitches that follow it under the new beat, and a stitch
       // header placed at the section's end becomes one more stitch of the same knot.
-      const knot = node.kind === 'knot' ? node : parsed.graph.nodes.find((n) => n.kind === 'knot' && n.id === node.knot);
+      const knot = node.kind === 'knot' ? node : findNode(parsed.graph, node.knot);
       const at = knot?.subtreeTo ?? node.to;
       const before = body.slice(0, at);
       const after = body.slice(at);

@@ -9,24 +9,21 @@
  */
 import { t } from '@lingui/core/macro';
 
+import { desktopAt } from './desktop-bridge.js';
 import type { NativeCommand, NativeDesktop, NativeLabels, NativeOsBridge, NativeRefusal, NativeShellState, NativeWindowState } from '../../../desktop-shell/src/os-contract.cjs';
 
 /** The `os` namespace, or `undefined` on the web build and in any shell older than version 3. */
 export function osBridge(): NativeOsBridge | undefined {
-  if (typeof window === 'undefined') return undefined;
-  const bridge = window.caotangDesktop;
-  return bridge !== undefined && bridge.version >= 3 ? bridge.os : undefined;
+  return desktopAt(3)?.os;
 }
 
 /** The account calls, only in a shell of version 8 or later (desktop.md §Account connector). */
 export function accountBridge(): Pick<NativeOsBridge, 'accountProjects' | 'onAccountProjects' | 'openAccount'> | undefined {
-  if (typeof window === 'undefined') return undefined;
-  const bridge = window.caotangDesktop;
-  return bridge !== undefined && bridge.version >= 8 ? bridge.os : undefined;
+  return desktopAt(8)?.os;
 }
 
 export function canSetCloseToTray(): boolean {
-  return typeof window !== 'undefined' && (window.caotangDesktop?.version ?? 0) >= 7;
+  return desktopAt(7) !== undefined;
 }
 
 /** The commands the shell has sent since this page started: a native menu item, a link, or a folder the system handed over. */
@@ -143,18 +140,16 @@ export function nativeLabels(): NativeLabels {
   };
 }
 
+const refusalSentences: Record<NativeRefusal, () => string> = {
+  'link-route': () => t`That link is not a Caotang project link, so nothing was opened. A Caotang link names a project you have opened before.`,
+  'link-unknown': () => t`That link names a project this copy of Caotang does not have. Open the folder once, and the link will work.`,
+  'folder-not-a-project': () => t`That folder does not hold a Caotang project, so nothing was opened.`,
+  'folder-unreadable': () => t`Caotang could not read that folder, so nothing was opened. Check that the folder still exists and that you can open it.`,
+};
+
 /** A sentence for something outside the studio asked for and did not get. */
 export function nativeRefusalSentence(reason: NativeRefusal): string {
-  switch (reason) {
-    case 'link-route':
-      return t`That link is not a Caotang project link, so nothing was opened. A Caotang link names a project you have opened before.`;
-    case 'link-unknown':
-      return t`That link names a project this copy of Caotang does not have. Open the folder once, and the link will work.`;
-    case 'folder-not-a-project':
-      return t`That folder does not hold a Caotang project, so nothing was opened.`;
-    case 'folder-unreadable':
-      return t`Caotang could not read that folder, so nothing was opened. Check that the folder still exists and that you can open it.`;
-  }
+  return refusalSentences[reason]();
 }
 
 /**

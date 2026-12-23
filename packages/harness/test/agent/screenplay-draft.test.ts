@@ -5,15 +5,15 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { type ChatRequest, textOf} from '@caotang/gateway';;
+import { type ChatRequest, textOf } from '@caotang/gateway';
 import { userTextOf, type MockScript } from '@caotang/gateway/mock';
 import { addDocument, getBody, type ProjectState } from '@caotang/store';
 
-import { createAgentPorts, createAgentSession, createContextPort, scenePromptPreview, type Decision, type PendingCard } from '../../src/index.js';
+import { createAgentPorts, scenePromptPreview } from '../../src/index.js';
 import { sceneRole } from '../../src/agent/drafting.js';
 import { checkedHarness, clock, makeState, OPENED } from '../fixtures.js';
-import { mockGateway } from './gateway.js';
 import { steps, transcript } from './scripts.js';
+import { sessionFixture } from './session.js';
 
 const INTENT = 'Draft the lighthouse scene.';
 const SCENE = 'n_LAMP000001';
@@ -86,38 +86,30 @@ describe('the scene draft role names the document kind (screenplay.md §3, §6)'
   });
 });
 
+/** One approved turn that drafts `doc` in `mode` through the loop, the draft answered with `reply`; `roles` records the system text it was asked in. */
+async function draftTurn(doc: string, mode: 'draft' | 'continue', expectation: string, reply: string, sessionId: string) {
+  const state = withScenes();
+  const roles: string[] = [];
+  // The drafting call for the brief: the system message it was given is recorded, and `reply` is its answer.
+  const drafting: MockScript = {
+    match: (req: ChatRequest) => req.responseFormat === 'text' && userTextOf(req).includes(`Brief: ${BRIEF}`),
+    respond: (req: ChatRequest) => {
+      roles.push(textOf(req.messages[0]?.content ?? ''));
+      return { content: reply };
+    },
+  };
+  const { session } = await sessionFixture({
+    harness: checkedHarness({ state, ports: createAgentPorts(), clock: clock.now }),
+    scripts: [transcript(INTENT, [steps({ tool: 'scene.draft', params: { doc, instruction: BRIEF, mode }, expect: expectation })]), drafting],
+    session: { sessionId },
+  });
+  const report = await session.submit(INTENT);
+  return { state, roles, report };
+}
+
 describe('a scene draft of a screenplay scene, through the loop', () => {
   it('is asked for in the Fountain role, and an approved draft is written into the scene', async () => {
-    const state = withScenes();
-    const roles: string[] = [];
-    // The drafting call for the brief: the system message it was given is recorded, and the Fountain text is its reply.
-    const drafting: MockScript = {
-      match: (req: ChatRequest) => req.responseFormat === 'text' && userTextOf(req).includes(`Brief: ${BRIEF}`),
-      respond: (req: ChatRequest) => {
-        roles.push(textOf(req.messages[0]?.content ?? ''));
-        return { content: FOUNTAIN };
-      },
-    };
-    const gateway = await mockGateway([
-      transcript(INTENT, [steps({ tool: 'scene.draft', params: { doc: SCENE, instruction: BRIEF, mode: 'draft' }, expect: 'the scene holds the draft' })]),
-      drafting,
-    ]);
-    const harness = checkedHarness({ state, ports: createAgentPorts(), clock: clock.now });
-    const pending: PendingCard[] = [];
-    const decision: Decision = { action: 'approve' };
-    const session = createAgentSession({
-      harness,
-      gateway,
-      context: createContextPort({ state }),
-      decide: async (card) => {
-        pending.push(card);
-        return decision;
-      },
-      emit: () => undefined,
-      sessionId: 'screenplay-draft',
-    });
-    const report = await session.submit(INTENT);
-
+    const { state, roles, report } = await draftTurn(SCENE, 'draft', 'the scene holds the draft', FOUNTAIN, 'screenplay-draft');
     expect(roles).toHaveLength(1);
     expect(roles[0]).toContain('Fountain');
     expect(roles[0]).not.toContain('Output the prose only');
@@ -126,58 +118,14 @@ describe('a scene draft of a screenplay scene, through the loop', () => {
   });
 
   it('is asked for a continuation in the passage role, with no scene heading, when the mode is continue', async () => {
-    const state = withScenes();
-    const roles: string[] = [];
-    const drafting: MockScript = {
-      match: (req: ChatRequest) => req.responseFormat === 'text' && userTextOf(req).includes(`Brief: ${BRIEF}`),
-      respond: (req: ChatRequest) => {
-        roles.push(textOf(req.messages[0]?.content ?? ''));
-        return { content: 'ELENA\nIs anyone there?' };
-      },
-    };
-    const gateway = await mockGateway([
-      transcript(INTENT, [steps({ tool: 'scene.draft', params: { doc: SCENE, instruction: BRIEF, mode: 'continue' }, expect: 'the scene carries on' })]),
-      drafting,
-    ]);
-    const harness = checkedHarness({ state, ports: createAgentPorts(), clock: clock.now });
-    const session = createAgentSession({
-      harness,
-      gateway,
-      context: createContextPort({ state }),
-      decide: async () => ({ action: 'approve' }),
-      emit: () => undefined,
-      sessionId: 'screenplay-continue',
-    });
-    await session.submit(INTENT);
+    const { roles } = await draftTurn(SCENE, 'continue', 'the scene carries on', 'ELENA\nIs anyone there?', 'screenplay-continue');
     expect(roles).toHaveLength(1);
     expect(roles[0]).toContain('Do not write a scene heading (INT. or EXT.)');
     expect(roles[0]).not.toContain('Keep its scene heading');
   });
 
   it('keeps the prose role for a scene draft of a prose scene', async () => {
-    const state = withScenes();
-    const roles: string[] = [];
-    const drafting: MockScript = {
-      match: (req: ChatRequest) => req.responseFormat === 'text' && userTextOf(req).includes(`Brief: ${BRIEF}`),
-      respond: (req: ChatRequest) => {
-        roles.push(textOf(req.messages[0]?.content ?? ''));
-        return { content: 'The lamp went out.' };
-      },
-    };
-    const gateway = await mockGateway([
-      transcript(INTENT, [steps({ tool: 'scene.draft', params: { doc: PROSE, instruction: BRIEF, mode: 'continue' }, expect: 'the scene continues' })]),
-      drafting,
-    ]);
-    const harness = checkedHarness({ state, ports: createAgentPorts(), clock: clock.now });
-    const session = createAgentSession({
-      harness,
-      gateway,
-      context: createContextPort({ state }),
-      decide: async () => ({ action: 'approve' }),
-      emit: () => undefined,
-      sessionId: 'prose-draft',
-    });
-    await session.submit(INTENT);
+    const { roles } = await draftTurn(PROSE, 'continue', 'the scene continues', 'The lamp went out.', 'prose-draft');
     expect(roles[0]).toContain('Output the prose only');
     expect(roles[0]).not.toContain('Fountain');
   });

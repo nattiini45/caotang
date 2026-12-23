@@ -1,35 +1,14 @@
 /** The novelWriter import on the shared preview (#294): structure, codex rows, scene declarations and the Archive/Trash choice. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-import { activateEnglish } from '../src/i18n/runtime.js';
-import { NO_OVERRIDES, initialSettings, type PreviewNode } from '../src/import-preview/model.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { NO_OVERRIDES, initialSettings } from '../src/import-preview/model.js';
+import { flattenTree } from '../src/import-preview/shape.js';
+import type { ReaderOpen } from '../src/import-preview/reader-protocol.js';
 import { novelWriterLossText, novelWriterPreviewSource } from '../src/import-preview/novelwriter-source.js';
+import { folderOpen, loadedSource, setupImportPreview } from './support/import-preview.js';
 
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 const files: Record<string, string> = {
   'nwProject.nwx': `<?xml version="1.0" encoding="utf-8"?>
@@ -48,16 +27,10 @@ const files: Record<string, string> = {
   'content/0000000000006.nwd': '# Location: Harbour\n\n@tag: Harbour\n\nFog.',
   'content/000000000000a.nwd': '# Old\n\n@tag: Old\n\nOld text.',
 };
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
-const reqOf = (input: Record<string, string>): ReaderOpen => ({ kind: 'open', reader: 'novelwriter-folder', files: Object.entries(input).map(([path, text]) => ({ path, size: bytesOf(text).length, bytes: bytesOf(text) })) });
+const reqOf = (input: Record<string, string>): ReaderOpen => folderOpen('novelwriter-folder', input);
 const folderReq = reqOf(files);
 
-const open = async (req: ReaderOpen = folderReq) => {
-  const source = novelWriterPreviewSource('sample', req);
-  await source.load?.(() => {}, new AbortController().signal);
-  return source;
-};
-const flatten = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);
+const open = (req: ReaderOpen = folderReq) => loadedSource(novelWriterPreviewSource('sample', req));
 
 describe('novelWriter loss wording', () => {
   it('localises shortcode counts without repeating the count in singular text', () => {
@@ -70,7 +43,7 @@ describe('the novelWriter preview', () => {
   it('shows headings as chapters and scenes with synopsis, notes, fields and scene declarations', async () => {
     const source = await open();
     const settings = initialSettings(source.chips(), source.options());
-    const nodes = flatten(source.plan(settings, NO_OVERRIDES).tree);
+    const nodes = flattenTree(source.plan(settings, NO_OVERRIDES).tree);
     const scene = nodes.find((node) => node.title === 'Arrival');
     expect(nodes.find((node) => node.title === 'Chapter One')?.role).toBe('chapter');
     expect(scene).toMatchObject({ role: 'scene', synopsis: 'Mara comes home.' });
@@ -90,12 +63,12 @@ describe('the novelWriter preview', () => {
     const source = await open();
     const initial = initialSettings(source.chips(), source.options());
     const initialPlan = source.plan(initial, NO_OVERRIDES);
-    expect(flatten(initialPlan.tree).some((node) => node.title === 'Old note')).toBe(false);
+    expect(flattenTree(initialPlan.tree).some((node) => node.title === 'Old note')).toBe(false);
     expect(source.report?.(initialPlan).flatMap((list) => list.lines).some((line) => line.includes('stays out'))).toBe(true);
     expect(source.scanExtra?.(initial)[0]?.text).not.toContain('Old note');
     const settings = { ...initial, options: { ...initial.options, 'include-archive-trash': true } };
     const chosenPlan = source.plan(settings, NO_OVERRIDES);
-    const doc = flatten(chosenPlan.tree).find((node) => node.title === 'Old note');
+    const doc = flattenTree(chosenPlan.tree).find((node) => node.title === 'Old note');
     expect(doc?.place).toBe('research');
     expect(source.report?.(chosenPlan).flatMap((list) => list.lines).some((line) => line.includes('stays out'))).toBe(false);
     expect(source.scanExtra?.(settings)[0]?.text).toContain('Old note');
@@ -103,7 +76,7 @@ describe('the novelWriter preview', () => {
 
   it('keeps an empty scene out of the following scene\'s block range', async () => {
     const source = await open(reqOf({ ...files, 'content/0000000000002.nwd': '## Chapter One\n\n### Empty\n\n### Full\n\nText.' }));
-    const nodes = flatten(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree);
+    const nodes = flattenTree(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree);
     const empty = nodes.find((node) => node.title === 'Empty');
     const full = nodes.find((node) => node.title === 'Full');
     expect(empty?.endBlock).toBeLessThan(empty?.startBlock ?? 0);
@@ -114,6 +87,6 @@ describe('the novelWriter preview', () => {
     const zip = new Uint8Array(Buffer.from(readFileSync('apps/desktop/test/fixtures/novelwriter-sample.zip.base64', 'utf8'), 'base64'));
     const source = await open({ kind: 'open', reader: 'novelwriter', bytes: zip });
     const settings = initialSettings(source.chips(), source.options());
-    expect(flatten(source.plan(settings, NO_OVERRIDES).tree).some((node) => node.title === 'Arrival')).toBe(true);
+    expect(flattenTree(source.plan(settings, NO_OVERRIDES).tree).some((node) => node.title === 'Arrival')).toBe(true);
   });
 });

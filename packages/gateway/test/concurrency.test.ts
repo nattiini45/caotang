@@ -3,7 +3,7 @@ import { createGateway } from '../src/gateway.js';
 import { EgressDeniedError } from '../src/errors.js';
 import { sumUsage } from '../src/ledger.js';
 import { createMockProvider } from '../src/mock/mock-provider.js';
-import { addEndpoint, collect, delta, finish, flush, harness, KEY, openSse, ScriptedFetch, sseResponse, userMessage } from './helpers.js';
+import { addEndpoint, collect, delta, finish, flush, harness, KEY, openSse, ScriptedFetch, sseResponse, userMessage, endpointHarness, stopResponse } from './helpers.js';
 
 const limit = (n: number) => ({ policy: () => ({ start: n, max: n }) });
 
@@ -26,8 +26,7 @@ function heldStreams(count: number) {
 describe('shared gateway completion admission', () => {
   it('immediately schedules a limit raised by a successful call, foreground first', async () => {
     const held = heldStreams(3);
-    const h = harness({ net: held.net, concurrency: { policy: () => ({ start: 1, max: 2 }), successesPerStep: 1 } });
-    await addEndpoint(h);
+    const h = await endpointHarness([], { net: held.net, concurrency: { policy: () => ({ start: 1, max: 2 }), successesPerStep: 1 } });
     const first = h.gateway.completeOnce(userMessage('first'));
     await flush();
     const background = h.gateway.completeOnce({ ...userMessage('background'), role: 'background' });
@@ -49,25 +48,23 @@ describe('shared gateway completion admission', () => {
 
   it('lowers the limit on a 429 without preempting the call that holds a slot', async () => {
     const held = openSse();
-    const net = new ScriptedFetch().push(
+    const h = await endpointHarness([
       () => held.response,
       () => new Response('Slow down', { status: 429, headers: { 'retry-after': '2' } }),
-      () => sseResponse([finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net, retry: { maxRetries: 0 }, concurrency: { policy: () => ({ start: 2, max: 2 }) } });
-    await addEndpoint(h);
+      stopResponse,
+    ], { retry: { maxRetries: 0 }, concurrency: { policy: () => ({ start: 2, max: 2 }) } });
     const running = h.gateway.completeOnce(userMessage('running'));
     await flush();
     await expect(h.gateway.completeOnce(userMessage('limited'))).rejects.toMatchObject({ kind: 'rate_limit' });
     const queued = h.gateway.completeOnce(userMessage('queued'));
     h.clock.advance(2_000);
     await flush();
-    expect(net.calls).toHaveLength(2);
+    expect(h.net.calls).toHaveLength(2);
     held.event(finish('stop'));
     held.close();
     await running;
     await queued;
-    expect(net.calls).toHaveLength(3);
+    expect(h.net.calls).toHaveLength(3);
     expect(h.clock.pending).toBe(0);
   });
 
@@ -92,8 +89,7 @@ describe('shared gateway completion admission', () => {
 
   it('caps mixed streaming and collected endpoint calls at the default three', async () => {
     const held = heldStreams(4);
-    const h = harness({ net: held.net });
-    await addEndpoint(h);
+    const h = await endpointHarness([], { net: held.net });
     const calls = [
       collect(h.gateway.complete(userMessage('one'))),
       h.gateway.completeOnce(userMessage('two')),
@@ -119,9 +115,8 @@ describe('shared gateway completion admission', () => {
   it('serves queued foreground calls first and keeps each priority in order', async () => {
     const held = openSse();
     const net = new ScriptedFetch().push(() => held.response);
-    net.push(...Array.from({ length: 4 }, () => () => sseResponse([finish('stop'), '[DONE]'])));
-    const h = harness({ net, concurrency: limit(1) });
-    await addEndpoint(h);
+    net.push(...Array.from({ length: 4 }, () => stopResponse));
+    const h = await endpointHarness([], { net, concurrency: limit(1) });
     const active = h.gateway.completeOnce({ ...userMessage('active'), role: 'background' });
     await flush();
     const pending = [
@@ -143,8 +138,7 @@ describe('shared gateway completion admission', () => {
 
   it('cancels queued streams and completeOnce without a key reveal, send or accounting row', async () => {
     const held = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => held.response), concurrency: limit(1) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => held.response], { concurrency: limit(1) });
     const reveal = vi.spyOn(h.keys, 'revealPayload');
     const active = h.gateway.completeOnce({ ...userMessage('active'), turnId: 'active' });
     await flush();
@@ -169,8 +163,7 @@ describe('shared gateway completion admission', () => {
 
   it.each(['return', 'throw'] as const)('cancels queued iterator %s before a slot is released', async (method) => {
     const held = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => held.response, () => sseResponse([finish('stop'), '[DONE]'])), concurrency: limit(1) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => held.response, stopResponse], { concurrency: limit(1) });
     const reveal = vi.spyOn(h.keys, 'revealPayload');
     const active = h.gateway.completeOnce(userMessage('active'));
     await flush();
@@ -195,8 +188,7 @@ describe('shared gateway completion admission', () => {
   });
 
   it('cancels iterator return racing a freshly granted slot before credentials are read', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])) });
-    await addEndpoint(h);
+    const h = await endpointHarness([stopResponse]);
     const reveal = vi.spyOn(h.keys, 'revealPayload');
     const iterator = h.gateway.complete({ ...userMessage('abandoned'), turnId: 'abandoned' })[Symbol.asyncIterator]();
     const pending = iterator.next();
@@ -210,7 +202,7 @@ describe('shared gateway completion admission', () => {
   it('does not send after iterator return while an admitted call is revealing credentials', async () => {
     const observe = vi.fn();
     const headerSecret = 'synthetic-secret-header';
-    const h = harness({ observe, net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])) });
+    const h = harness({ observe, net: new ScriptedFetch().push(stopResponse) });
     await addEndpoint(h, { customHeaders: { 'x-team': headerSecret } });
     const revealPayload = h.keys.revealPayload.bind(h.keys);
     let resume!: () => void;
@@ -241,10 +233,9 @@ describe('shared gateway completion admission', () => {
     const held = openSse();
     const net = new ScriptedFetch().push(
       () => phase === 'transport read' ? held.response : new Response('Slow down', { status: 429, headers: { 'retry-after': '2' } }),
-      () => sseResponse([finish('stop'), '[DONE]']),
+      stopResponse,
     );
-    const h = harness({ observe, net });
-    await addEndpoint(h);
+    const h = await endpointHarness([], { observe, net });
     const iterator = h.gateway.complete({ ...userMessage('abandoned'), turnId: 'abandoned' })[Symbol.asyncIterator]();
     const pending = iterator.next();
     await flush();
@@ -260,12 +251,10 @@ describe('shared gateway completion admission', () => {
   });
 
   it('removes a returned queued iterator and its rate-limit timer without sending', async () => {
-    const net = new ScriptedFetch().push(
+    const h = await endpointHarness([
       () => new Response('Slow down', { status: 429, headers: { 'retry-after': '2' } }),
-      () => sseResponse([finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net, retry: { maxRetries: 0 } });
-    await addEndpoint(h);
+      stopResponse,
+    ], { retry: { maxRetries: 0 } });
     await expect(h.gateway.completeOnce(userMessage('limited'))).rejects.toMatchObject({ kind: 'rate_limit' });
     const iterator = h.gateway.complete({ ...userMessage('abandoned'), turnId: 'abandoned' })[Symbol.asyncIterator]();
     const pending = iterator.next();
@@ -276,49 +265,45 @@ describe('shared gateway completion admission', () => {
     h.clock.advance(2_000);
     await closed;
     expect((await pending).value).toEqual({ finishReason: 'error', usage: { promptTokens: 0, completionTokens: 0 } });
-    expect(net.calls).toHaveLength(1);
+    expect(h.net.calls).toHaveLength(1);
     expect(h.gateway.ledger.turnTotals('abandoned').requests).toBe(0);
   });
 
   it('pauses new admission even on an exhausted 429, without blocking another profile', async () => {
-    const net = new ScriptedFetch().push(
+    const h = await endpointHarness([
       () => new Response('Slow down', { status: 429, headers: { 'retry-after': '2' } }),
-      () => sseResponse([finish('stop'), '[DONE]']),
-      () => sseResponse([finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net, retry: { maxRetries: 0 }, timeouts: { connectMs: 100, firstTokenMs: 100, idleMs: 100, totalMs: 100 }, concurrency: limit(1) });
-    const first = await addEndpoint(h);
+      stopResponse,
+      stopResponse,
+    ], { retry: { maxRetries: 0 }, timeouts: { connectMs: 100, firstTokenMs: 100, idleMs: 100, totalMs: 100 }, concurrency: limit(1) });
     const second = await addEndpoint(h, { name: 'Another endpoint' });
-    await expect(h.gateway.completeOnce({ ...userMessage('limited'), profileId: first.id })).rejects.toMatchObject({ kind: 'rate_limit' });
-    const queued = h.gateway.completeOnce({ ...userMessage('queued'), profileId: first.id });
+    await expect(h.gateway.completeOnce({ ...userMessage('limited'), profileId: h.profile.id })).rejects.toMatchObject({ kind: 'rate_limit' });
+    const queued = h.gateway.completeOnce({ ...userMessage('queued'), profileId: h.profile.id });
     await h.gateway.completeOnce({ ...userMessage('other'), profileId: second.id });
-    expect(net.calls).toHaveLength(2);
+    expect(h.net.calls).toHaveLength(2);
     h.clock.advance(1_999);
     await flush();
-    expect(net.calls).toHaveLength(2);
+    expect(h.net.calls).toHaveLength(2);
     h.clock.advance(1);
     await queued;
-    expect(net.calls).toHaveLength(3);
+    expect(h.net.calls).toHaveLength(3);
     expect(sumUsage(h.gateway.ledger.dayRows()).requests).toBe(3);
     expect(h.clock.pending).toBe(0);
   });
 
   it('holds an admitted retry slot and counts only actual attempts', async () => {
-    const net = new ScriptedFetch().push(
+    const h = await endpointHarness([
       () => new Response('Slow down', { status: 429, headers: { 'retry-after': '1' } }),
       () => sseResponse([finish('stop', { prompt_tokens: 5, completion_tokens: 2 }), '[DONE]']),
-      () => sseResponse([finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net, concurrency: limit(1) });
-    await addEndpoint(h);
+      stopResponse,
+    ], { concurrency: limit(1) });
     const active = h.gateway.completeOnce({ ...userMessage('background'), role: 'background', turnId: 'retry' });
     await flush();
     const queued = h.gateway.completeOnce({ ...userMessage('foreground'), role: 'chat', turnId: 'next' });
     await flush();
-    expect(net.calls).toHaveLength(1);
+    expect(h.net.calls).toHaveLength(1);
     h.clock.advance(1_000);
     await Promise.all([active, queued]);
-    expect(net.calls.map((_call, index) => net.bodyOf(index)['messages'])).toEqual(
+    expect(h.net.calls.map((_call, index) => h.net.bodyOf(index)['messages'])).toEqual(
       ['background', 'background', 'foreground'].map((content) => [{ role: 'user', content }]),
     );
     expect(h.gateway.ledger.turnTotals('retry')).toMatchObject({ requests: 2, promptTokens: 5, completionTokens: 2, unpricedRequests: 2 });
@@ -328,25 +313,23 @@ describe('shared gateway completion admission', () => {
 
   it.each([false, true])('pauses at 429 headers while its body is stalled, even if cancelled: %s', async (cancel) => {
     const stalled = openSse();
-    const net = new ScriptedFetch().push(
+    const h = await endpointHarness([
       () => new Response(stalled.response.body, { status: 429, headers: { 'retry-after': '2' } }),
-      () => sseResponse([finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net, retry: { maxRetries: 0 }, concurrency: limit(4) });
-    await addEndpoint(h);
+      stopResponse,
+    ], { retry: { maxRetries: 0 }, concurrency: limit(4) });
     const abort = new AbortController();
     const active = collect(h.gateway.complete(userMessage('limited'), abort.signal));
     await flush();
     const queued = h.gateway.completeOnce(userMessage('queued'));
     await flush();
-    expect(net.calls).toHaveLength(1);
+    expect(h.net.calls).toHaveLength(1);
     if (cancel) abort.abort();
     h.clock.advance(1_999);
     await flush();
-    expect(net.calls).toHaveLength(1);
+    expect(h.net.calls).toHaveLength(1);
     h.clock.advance(1);
     await queued;
-    expect(net.calls).toHaveLength(2);
+    expect(h.net.calls).toHaveLength(2);
     stalled.close();
     const result = await active;
     if (cancel) expect(result.chunks.at(-1)?.finishReason).toBe('error');
@@ -357,32 +340,28 @@ describe('shared gateway completion admission', () => {
 
   it('selects one fallback delay for both header-time pause and the admitted retry', async () => {
     const random = vi.fn().mockReturnValueOnce(0).mockReturnValue(1);
-    const net = new ScriptedFetch().push(
+    const h = await endpointHarness([
       () => new Response('Slow down', { status: 429 }),
-      () => sseResponse([finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net, random, retry: { maxRetries: 1 }, concurrency: limit(1) });
-    await addEndpoint(h);
+      stopResponse,
+    ], { random, retry: { maxRetries: 1 }, concurrency: limit(1) });
     const active = h.gateway.completeOnce(userMessage('retry'));
     await flush();
     h.clock.advance(799);
     await flush();
-    expect(net.calls).toHaveLength(1);
+    expect(h.net.calls).toHaveLength(1);
     h.clock.advance(1);
     await active;
-    expect(net.calls).toHaveLength(2);
+    expect(h.net.calls).toHaveLength(2);
     expect(random).toHaveBeenCalledTimes(1);
     expect(h.clock.pending).toBe(0);
   });
 
   it('keeps a dated Retry-After absolute when reading the error body takes time', async () => {
     const stalled = openSse();
-    const net = new ScriptedFetch().push(
+    const h = await endpointHarness([
       () => new Response(stalled.response.body, { status: 429, headers: { 'retry-after': new Date(h.clock.now() + 2_000).toUTCString() } }),
-      () => sseResponse([finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net, retry: { maxRetries: 1 }, concurrency: limit(1) });
-    await addEndpoint(h);
+      stopResponse,
+    ], { retry: { maxRetries: 1 }, concurrency: limit(1) });
     const active = h.gateway.completeOnce(userMessage('retry'));
     await flush();
     h.clock.advance(1_000);
@@ -390,10 +369,10 @@ describe('shared gateway completion admission', () => {
     await flush();
     h.clock.advance(999);
     await flush();
-    expect(net.calls).toHaveLength(1);
+    expect(h.net.calls).toHaveLength(1);
     h.clock.advance(1);
     await active;
-    expect(net.calls).toHaveLength(2);
+    expect(h.net.calls).toHaveLength(2);
     expect(h.clock.pending).toBe(0);
   });
 
@@ -402,36 +381,32 @@ describe('shared gateway completion admission', () => {
     { label: 'unreadable', header: 'not a delay' },
     { label: 'overflowing', header: '9'.repeat(400) },
   ])('shares the policy backoff for an exhausted 429 with a $label Retry-After', async ({ header }) => {
-    const net = new ScriptedFetch().push(
+    const h = await endpointHarness([
       () => new Response('Slow down', { status: 429, headers: header === undefined ? {} : { 'retry-after': header } }),
-      () => sseResponse([finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net, retry: { maxRetries: 0 } });
-    await addEndpoint(h);
+      stopResponse,
+    ], { retry: { maxRetries: 0 } });
     await expect(h.gateway.completeOnce(userMessage('limited'))).rejects.toMatchObject({ kind: 'rate_limit' });
     const next = h.gateway.completeOnce(userMessage('next'));
     h.clock.advance(999);
     await flush();
-    expect(net.calls).toHaveLength(1);
+    expect(h.net.calls).toHaveLength(1);
     h.clock.advance(1);
     await next;
-    expect(net.calls).toHaveLength(2);
+    expect(h.net.calls).toHaveLength(2);
     expect(h.clock.pending).toBe(0);
   });
 
   it('extends admission to the latest concurrent rate-limit deadline', async () => {
     let first!: (response: Response) => void;
     let second!: (response: Response) => void;
-    const net = new ScriptedFetch().push(
+    const h = await endpointHarness([
       () => new Promise<Response>((resolve) => { first = resolve; }),
       () => new Promise<Response>((resolve) => { second = resolve; }),
-      () => sseResponse([finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net, retry: { maxRetries: 0 }, concurrency: limit(2) });
-    await addEndpoint(h);
+      stopResponse,
+    ], { retry: { maxRetries: 0 }, concurrency: limit(2) });
     const active = [collect(h.gateway.complete(userMessage('one'))), collect(h.gateway.complete(userMessage('two')))];
     await flush();
-    expect(net.calls).toHaveLength(2);
+    expect(h.net.calls).toHaveLength(2);
     const next = h.gateway.completeOnce(userMessage('queued'));
     first(new Response('Slow down', { status: 429, headers: { 'retry-after': '3' } }));
     await active[0];
@@ -440,21 +415,20 @@ describe('shared gateway completion admission', () => {
     await active[1];
     h.clock.advance(4_999);
     await flush();
-    expect(net.calls).toHaveLength(2);
+    expect(h.net.calls).toHaveLength(2);
     h.clock.advance(1);
     await next;
-    expect(net.calls).toHaveLength(3);
+    expect(h.net.calls).toHaveLength(3);
     expect(h.clock.pending).toBe(0);
   });
 
   it('refuses a profile removed while queued without another send', async () => {
     const held = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => held.response), concurrency: limit(1) });
-    const profile = await addEndpoint(h);
+    const h = await endpointHarness([() => held.response], { concurrency: limit(1) });
     const active = h.gateway.completeOnce(userMessage('active'));
     await flush();
     const queued = collect(h.gateway.complete(userMessage('queued')));
-    await h.profiles.remove(profile.id);
+    await h.profiles.remove(h.profile.id);
     held.event(finish('stop'));
     held.close();
     await active;
@@ -465,12 +439,11 @@ describe('shared gateway completion admission', () => {
 
   it('rechecks role permission after waiting, before credentials or dispatch', async () => {
     const held = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => held.response), concurrency: limit(1) });
-    const profile = await addEndpoint(h);
+    const h = await endpointHarness([() => held.response], { concurrency: limit(1) });
     let allowed = true;
     const gateway = createGateway({ profiles: h.profiles, keys: h.keys, clock: h.clock, fetch: h.net.fn, roles: {
-      resolve: () => ({ profileId: profile.id }),
-      allowed: () => allowed ? [profile.id] : [],
+      resolve: () => ({ profileId: h.profile.id }),
+      allowed: () => allowed ? [h.profile.id] : [],
     } });
     const reveal = vi.spyOn(h.keys, 'revealPayload');
     const active = gateway.completeOnce(userMessage('active'));
@@ -484,19 +457,18 @@ describe('shared gateway completion admission', () => {
     expect(reveal).toHaveBeenCalledTimes(1);
     expect(h.net.calls).toHaveLength(1);
     allowed = true;
-    h.net.push(() => sseResponse([finish('stop'), '[DONE]']));
+    h.net.push(stopResponse);
     await gateway.completeOnce({ ...userMessage('allowed again'), role: 'chat' });
     expect(h.net.calls).toHaveLength(2);
   });
 
   it('uses the admitted profile metadata rather than an old queued endpoint/model snapshot', async () => {
     const held = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => held.response, () => sseResponse([finish('stop'), '[DONE]'])), concurrency: limit(1) });
-    const profile = await addEndpoint(h);
+    const h = await endpointHarness([() => held.response, stopResponse], { concurrency: limit(1) });
     const active = h.gateway.completeOnce(userMessage('active'));
     await flush();
     const queued = h.gateway.completeOnce(userMessage('queued'));
-    await h.profiles.update(profile.id, { baseUrl: 'https://a.example/v2', defaultModel: 'new-model', apiKey: `${KEY}-new` });
+    await h.profiles.update(h.profile.id, { baseUrl: 'https://a.example/v2', defaultModel: 'new-model', apiKey: `${KEY}-new` });
     held.event(finish('stop'));
     held.close();
     await Promise.all([active, queued]);
@@ -507,8 +479,7 @@ describe('shared gateway completion admission', () => {
 
   it('releases an abandoned streaming slot and retains its partial accounting', async () => {
     const held = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => held.response, () => sseResponse([finish('stop'), '[DONE]'])), concurrency: limit(1) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => held.response, stopResponse], { concurrency: limit(1) });
     const iterator = h.gateway.complete({ ...userMessage('partial'), turnId: 'partial' })[Symbol.asyncIterator]();
     const first = iterator.next();
     await flush();
@@ -526,8 +497,11 @@ describe('shared gateway completion admission', () => {
 
   it.each(['abort', 'timeout'])('releases an active slot after %s so queued work can finish', async (reason) => {
     const held = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => held.response, () => sseResponse([finish('stop'), '[DONE]'])), timeouts: { firstTokenMs: 1_000 }, retry: { maxRetries: 0 }, concurrency: limit(1) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => held.response, stopResponse], {
+      timeouts: { firstTokenMs: 1_000 },
+      retry: { maxRetries: 0 },
+      concurrency: limit(1),
+    });
     const abort = new AbortController();
     const active = collect(h.gateway.complete({ ...userMessage('active'), turnId: 'active' }, abort.signal));
     await flush();

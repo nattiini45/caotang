@@ -3,7 +3,7 @@
  * echo fallback. The app and the SDK's `provider: 'mock'` both build it here, so there is one script list, not a copy per host.
  */
 
-import { DEMO_REFUSAL, demoScripts, plannerScript } from './agent-scripts.js';
+import { DEMO_REFUSAL, demoScripts, plannerScript, said } from './agent-scripts.js';
 import { homePlanner } from './home-planner.js';
 import { createMockProvider, type MockProvider } from './mock-provider.js';
 import { echo } from './scripts.js';
@@ -16,6 +16,6 @@ export const DEMO_FALLBACK_REPLY = DEMO_REFUSAL;
 
 export function appMockProvider(): MockProvider {
   return createMockProvider({
-    scripts: [...demoScripts, homePlanner, plannerScript(() => JSON.stringify({ reply: DEMO_FALLBACK_REPLY })), echo],
+    scripts: [...demoScripts, homePlanner, plannerScript(() => said(DEMO_FALLBACK_REPLY)), echo],
   });
 }

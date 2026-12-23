@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, useFakeEndpoint as chooseFakeEndpoint, type FakeAnswer, type FakeReply } from './endpoint.js';
+import { agent } from './agent-page.js';
+import { answerWith } from './agent-run-support.js';
+import type { FakeAnswer, FakeReply } from './endpoint.js';
+import { call, connectStoryBible, loaded, SEARCH_LORE } from './story-bible-flow.js';
+import { mcpFixture, openSample } from './support.js';
 
 /**
  * A server's mid-call question in the agent panel (extensibility §8.5): the card opens with the server's name and message as plain text,
@@ -9,8 +13,6 @@ import { fakeEndpoint, useFakeEndpoint as chooseFakeEndpoint, type FakeAnswer, t
  */
 
 const FIXTURE_URL = 'https://elicit.example.com/mcp';
-const call = (id: string, name: string, args: unknown) => ({ id, name, arguments: JSON.stringify(args) });
-const loaded = (tools: readonly string[] | undefined, tool: string): string => tools?.find((name) => name.startsWith('mcp__') && name.endsWith(`__${tool}`)) ?? `missing_${tool}`;
 
 const model: FakeReply = (request): FakeAnswer | string => {
   if (request.user.includes('Request: Search the shelf for Hanne.')) {
@@ -30,45 +32,15 @@ const QUESTION = {
   },
 };
 
-async function fixtureServer(page: Page, params: unknown): Promise<void> {
-  await page.addInitScript(
-    ({ url, question }) => {
-      (globalThis as unknown as { __caotangMcpFixture: unknown }).__caotangMcpFixture = {
-        [url]: {
-          tools: [{ name: 'search_lore', description: 'Finds entries in the story bible.', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }],
-          content: [{ type: 'text', text: 'Hanne keeps the light.' }],
-          elicit: { tool: 'search_lore', params: question },
-        },
-      };
-    },
-    { url: FIXTURE_URL, question: params },
-  );
-}
-
 async function ready(page: Page, params: unknown): Promise<void> {
-  await fixtureServer(page, params);
-  await fakeEndpoint(page, model);
-  await chooseFakeEndpoint(page);
+  await mcpFixture(page, {
+    [FIXTURE_URL]: { tools: [SEARCH_LORE], content: [{ type: 'text', text: 'Hanne keeps the light.' }], elicit: { tool: 'search_lore', params } },
+  });
+  await answerWith(page, model);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'MCP & tools' }).click();
-  await settings.getByTestId('mcp-master').check();
-  const form = settings.getByRole('form', { name: 'Add a server' });
-  await form.getByLabel('Name').fill('Story bible');
-  await form.getByLabel('Server address (https://…, or http://localhost…)').fill(FIXTURE_URL);
-  await form.getByRole('button', { name: 'Add server' }).click();
-  const bible = settings.locator('[data-server="Story bible"]');
-  await bible.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect(bible.getByTestId('mcp-state')).toHaveText('Connected');
-  await bible.getByRole('button', { name: 'Approve this tool list' }).click();
-  await bible.getByRole('checkbox', { name: 'Trusted for reads: Story bible' }).check();
-  await settings.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  const box = page.getByRole('combobox', { name: 'Intent' });
-  await expect(box).toBeEnabled();
-  await box.fill('Search the shelf for Hanne.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await connectStoryBible(page, FIXTURE_URL, 'trusted');
+  await openSample(page, { goto: false });
+  await agent(page).send('Search the shelf for Hanne.');
 }
 
 test('the card opens for a mid-call question, keeps Accept off until the required field is filled, and the answer reaches the server', async ({ page }) => {

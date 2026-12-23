@@ -52,13 +52,11 @@
  * the *aggregation* rule, which is where the ambiguity actually lives.
  */
 
+import { isRecord } from '@caotang/ids';
 import type { ArtifactFs } from './artifact-fs.js';
 import { SESSIONS_FILE } from './paths.js';
 
-// ---------------------------------------------------------------------------
 // The record — §9 A5
-// ---------------------------------------------------------------------------
-
 /**
  * A5's four fields, exactly. The key order below is the key order on disk,
  * because A5 lists them in that order and the manifest already makes a point of
@@ -89,14 +87,9 @@ function isNonEmptyString(value: unknown): value is string {
  * the number either un-addable or silently wrong.
  */
 export function isSessionRecord(value: unknown): value is SessionRecord {
-  if (typeof value !== 'object' || value === null) return false;
-  const candidate = value as Record<string, unknown>;
-  if (!isNonEmptyString(candidate.startedAt)) return false;
-  if (!isNonEmptyString(candidate.endedAt)) return false;
-  if (!Number.isInteger(candidate.wordsWritten)) return false;
-  if ((candidate.wordsWritten as number) < 0) return false;
-  if (!Array.isArray(candidate.docIds)) return false;
-  return candidate.docIds.every(isNonEmptyString);
+  return isRecord(value) && isNonEmptyString(value['startedAt']) && isNonEmptyString(value['endedAt'])
+    && Number.isInteger(value['wordsWritten']) && (value['wordsWritten'] as number) >= 0
+    && Array.isArray(value['docIds']) && value['docIds'].every(isNonEmptyString);
 }
 
 /**
@@ -112,11 +105,8 @@ export function assertSessionRecord(record: SessionRecord, what: string): void {
   throw new Error(`${what}: not a sessions.jsonl record (expected {startedAt, endedAt, wordsWritten, docIds[]})`);
 }
 
-// ---------------------------------------------------------------------------
-// The file — one JSON object per line
-// ---------------------------------------------------------------------------
-
 /** One line, no newline of its own: the caller decides the separator. */
+// The file — one JSON object per line
 export function serializeSessionRecord(record: SessionRecord): string {
   assertSessionRecord(record, 'serializeSessionRecord');
   // Written as an explicit object literal rather than by stringifying whatever
@@ -158,6 +148,15 @@ export interface ParsedSessionsLog {
   readonly skipped: number;
 }
 
+/** One line's JSON, or `undefined` when it is not JSON (which `JSON.parse` never returns). */
+function parseLine(line: string): unknown {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Read `sessions.jsonl` back.
  *
@@ -171,26 +170,14 @@ export function parseSessionsLog(text: string): ParsedSessionsLog {
   let skipped = 0;
   for (const line of text.split(/\r?\n/)) {
     if (line.trim() === '') continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(line);
-    } catch {
-      skipped += 1;
-      continue;
-    }
-    if (!isSessionRecord(parsed)) {
-      skipped += 1;
-      continue;
-    }
-    records.push(parsed);
+    const parsed = parseLine(line);
+    if (isSessionRecord(parsed)) records.push(parsed);
+    else skipped += 1;
   }
   return { records, skipped };
 }
 
-// ---------------------------------------------------------------------------
 // Writing the file
-// ---------------------------------------------------------------------------
-
 /**
  * A write that would have made the log shorter.
  *
@@ -272,6 +259,7 @@ export interface WriteSessionsReport {
   readonly path: string;
   /** False when the file already held exactly these bytes. */
   readonly written: boolean;
+  /** Session lines now in the file; unreadable lines carried forward count in `existingSkipped` instead. */
   /** Session lines now in the file. A line no reader accepts is carried forward
    * untouched and counted in `existingSkipped`, not here. */
   readonly lines: number;
@@ -351,68 +339,32 @@ export async function writeSessionsFile(
   options: WriteSessionsOptions = {},
 ): Promise<WriteSessionsReport> {
   const path = options.path ?? SESSIONS_FILE;
-  const newline = options.newline ?? '\n';
-
-  let existingText: string | null = null;
-  if (await fs.exists(path)) {
-    existingText = await fs.read(path);
-  }
-  const existing = parseSessionsLog(existingText ?? '');
+  // Rules 1 and 2 together: the existing bytes, verbatim, then only what is new.
+  const head = (await fs.exists(path)) ? await fs.read(path) : '';
+  const existing = parseSessionsLog(head);
   const kept = existing.records.length;
 
   // Rule 1. The count first, because it is the case the error already described,
   // and then the lines — a shorter offer and a *different* offer are both refused
   // for the same reason and neither is a matter of degree.
-  if (kept > records.length) {
-    throw new SessionsShrinkError(path, kept, records.length);
-  }
-  for (let i = 0; i < kept; i += 1) {
-    if (!sameSessionLine(existing.records[i]!, records[i]!)) {
-      throw new SessionsShrinkError(path, kept, records.length, i);
-    }
-  }
+  if (kept > records.length) throw new SessionsShrinkError(path, kept, records.length);
+  const divergesAt = existing.records.findIndex((line, i) => !sameSessionLine(line, records[i]!));
+  if (divergesAt !== -1) throw new SessionsShrinkError(path, kept, records.length, divergesAt);
 
+  const report = (written: boolean): WriteSessionsReport => ({ path, written, lines: records.length, existingLines: kept, existingSkipped: existing.skipped });
+  // Nothing new: no write, so the file's bytes and mtime stay as they are.
+  // this function would otherwise normalise.
   // Everything the file already holds is already on disk, so there is nothing to
   // do — and saying so without writing is what keeps rule 2 true even for a file
   // this function would otherwise normalise.
-  const appended = serializeSessionsLog(records.slice(kept), { newline });
-  if (appended === '') {
-    return {
-      path,
-      written: false,
-      lines: records.length,
-      existingLines: kept,
-      existingSkipped: existing.skipped,
-    };
-  }
+  const appended = serializeSessionsLog(records.slice(kept), options);
+  if (appended === '') return report(false);
 
-  // Rules 1 and 2 together: the existing bytes, verbatim, then only what is new.
-  const head = existingText ?? '';
-  // **KNOWN GAP: the terminator inserted here is a
-  // literal `\n`, not `newline`.** Every line this function *writes* honours the
-  // option, so on an unterminated head asking for `\r\n` yields one bare LF
-  // among CRLF terminators — measured, and it is the only byte in the file that
-  // ignores the option. Latent rather than live: no v0.1 caller passes
-  // `newline` (the export path takes the default `'\n'`, where a hardcoded
-  // `'\n'` is right), and `parseSessionsLog` splits on `/\r?\n/`, so no record is
-  // lost — but §4's claim is about bytes, and a mixed-terminator file is a
-  // byte-format defect the moment the option is used. Pinned as-is by
-  // sessions.test.ts ("a review").
-  const text = head === '' || head.endsWith('\n') ? `${head}${appended}` : `${head}\n${appended}`;
-
-  await fs.writeAtomic(path, text);
-  return {
-    path,
-    written: true,
-    lines: records.length,
-    existingLines: kept,
-    existingSkipped: existing.skipped,
-  };
+  // KNOWN GAP: the inserted terminator is a literal `\n`, not `newline` (latent: no caller passes `\r\n`, and the parser reads
+  // both). Pinned as-is by sessions.test.ts.
+  await fs.writeAtomic(path, head === '' || head.endsWith('\n') ? `${head}${appended}` : `${head}\n${appended}`);
+  return report(true);
 }
-
-// ---------------------------------------------------------------------------
-// The tracker
-// ---------------------------------------------------------------------------
 
 /**
  * One write's contribution to a session, as counts.
@@ -423,6 +375,9 @@ export async function writeSessionsFile(
  * "grow 500 here, delete 200 there" as anything other than 300 for one
  * document. See the aggregation below and docs/decisions.md.
  */
+// ---------------------------------------------------------------------------
+// The tracker
+// ---------------------------------------------------------------------------
 export interface SessionWrite {
   readonly docId: string;
   readonly wordsBefore: number;
@@ -517,7 +472,6 @@ export function createSessionTracker(options: SessionTrackerOptions): SessionTra
   /** docId → the first count seen and the last count seen in this session. */
   const touched = new Map<string, { before: number; after: number }>();
   let startedAt: string | null = null;
-  let order: string[] = [];
 
   function assertCount(value: number, what: string): void {
     if (Number.isInteger(value) && value >= 0) return;
@@ -537,7 +491,7 @@ export function createSessionTracker(options: SessionTrackerOptions): SessionTra
 
   function progress(): SessionProgress | null {
     if (startedAt === null) return null;
-    return { startedAt, wordsWritten: wordsWritten(), docIds: [...order] };
+    return { startedAt, wordsWritten: wordsWritten(), docIds: [...touched.keys()] };
   }
 
   return {
@@ -549,7 +503,6 @@ export function createSessionTracker(options: SessionTrackerOptions): SessionTra
       }
       startedAt = now().toISOString();
       touched.clear();
-      order = [];
     },
 
     noteWrite(write: SessionWrite): void {
@@ -564,12 +517,8 @@ export function createSessionTracker(options: SessionTrackerOptions): SessionTra
       assertCount(write.wordsBefore, `words before "${write.docId}"`);
       assertCount(write.wordsAfter, `words after "${write.docId}"`);
       const existing = touched.get(write.docId);
-      if (existing) {
-        existing.after = write.wordsAfter;
-        return;
-      }
-      touched.set(write.docId, { before: write.wordsBefore, after: write.wordsAfter });
-      order.push(write.docId);
+      if (existing) existing.after = write.wordsAfter;
+      else touched.set(write.docId, { before: write.wordsBefore, after: write.wordsAfter });
     },
 
     async endSession(): Promise<SessionRecord | null> {
@@ -578,7 +527,7 @@ export function createSessionTracker(options: SessionTrackerOptions): SessionTra
         startedAt,
         endedAt: now().toISOString(),
         wordsWritten: wordsWritten(),
-        docIds: [...order],
+        docIds: [...touched.keys()],
       };
       // The line is built and handed over before the session is forgotten, so a
       // rejected append (a store that is failing, a record the writer refuses)
@@ -588,7 +537,6 @@ export function createSessionTracker(options: SessionTrackerOptions): SessionTra
       await options.append({ projectId: options.projectId, record });
       startedAt = null;
       touched.clear();
-      order = [];
       return record;
     },
 

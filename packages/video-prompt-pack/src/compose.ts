@@ -34,37 +34,37 @@ export function joinWords(parts: readonly (string | undefined)[]): string {
     .join(' ');
 }
 
+/** The prompt's five parts and the four audio cues, each in the normalized schema's order (§2). */
+export const PROMPT_PARTS = ['camera', 'subject', 'action', 'context', 'style'] as const satisfies readonly (keyof VideoPrompt)[];
+export const AUDIO_CUES = ['dialogue', 'sfx', 'ambient', 'music'] as const satisfies readonly (keyof VideoAudio)[];
+
+function cleaned<K extends string>(keys: readonly K[], record: Partial<Record<K, string>> | undefined): Readonly<Record<K, string>> {
+  return Object.fromEntries(keys.map((key) => [key, clean(record?.[key])])) as Record<K, string>;
+}
+
 /** The prompt's five cleaned parts, in the normalized schema's order. */
 export function promptParts(prompt: VideoPrompt): Readonly<Record<keyof VideoPrompt, string>> {
-  return {
-    camera: clean(prompt.camera),
-    subject: clean(prompt.subject),
-    action: clean(prompt.action),
-    context: clean(prompt.context),
-    style: clean(prompt.style),
-  };
+  return cleaned(PROMPT_PARTS, prompt);
 }
 
 /** The four audio cues, cleaned. An absent cue is the empty string. */
 export function audioParts(audio: VideoAudio | undefined): Readonly<Record<keyof VideoAudio, string>> {
-  return {
-    dialogue: clean(audio?.dialogue),
-    sfx: clean(audio?.sfx),
-    ambient: clean(audio?.ambient),
-    music: clean(audio?.music),
-  };
+  return cleaned(AUDIO_CUES, audio);
 }
 
 /** True when at least one audio cue has text. */
 export function hasAudio(audio: VideoAudio | undefined): boolean {
-  const parts = audioParts(audio);
-  return parts.dialogue !== '' || parts.sfx !== '' || parts.ambient !== '' || parts.music !== '';
+  return Object.values(audioParts(audio)).some((part) => part !== '');
 }
 
 /** True when no prompt part has text. The validator reports this as `empty-prompt`. */
 export function isPromptEmpty(prompt: VideoPrompt): boolean {
-  const parts = promptParts(prompt);
-  return parts.camera === '' && parts.subject === '' && parts.action === '' && parts.context === '' && parts.style === '';
+  return Object.values(promptParts(prompt)).every((part) => part === '');
+}
+
+/** The record without its undefined fields, in the same key order, so an unset field is absent rather than undefined. */
+export function compact<T extends object>(record: T): T {
+  return Object.fromEntries(Object.entries(record).filter(([, value]) => value !== undefined)) as T;
 }
 
 /** Whitespace-separated words, the unit the Veo practical ceiling is written in. */

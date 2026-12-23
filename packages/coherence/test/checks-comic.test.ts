@@ -20,14 +20,12 @@ import {
   emptyCoherenceFile,
   markFindingFixed,
   reopenFinding,
-  runChecks,
-  runDeterministic,
-  type CoherenceFile,
+  type DeterministicCheckId,
   type DraftFinding,
 } from '../src/index.js';
 import { addDocument, addNode, type ProjectState } from '@caotang/store';
 
-import { LATER, NOW, buildState, detect } from './fixtures.js';
+import { LATER, NOW, buildState, checkDrafts as run, detect, runScan } from './fixtures.js';
 
 const COMIC_IDS = ['comic.balloon-density', 'comic.em-dash', 'comic.caps-policy'] as const;
 
@@ -68,29 +66,25 @@ function comicState(book: Parameters<typeof addBook>[1]): ProjectState {
   return state;
 }
 
-function run(state: ProjectState, file: CoherenceFile, ids: readonly (typeof COMIC_IDS)[number][]) {
-  const { input } = assembleInput(state, file, { detector: detect });
-  return runChecks(input, ids);
-}
-
-function full(state: ProjectState, file: CoherenceFile, now: Date = NOW) {
-  return runDeterministic(state, file, { scope: { mode: 'full' }, now, detector: detect });
-}
-
 const onePage = (panels: readonly unknown[]) => ({ id: 'n_book', pages: [{ id: 'n_p1', panels }] });
+
+const DENSITY = ['comic.balloon-density'] as const;
+const EM_DASH = ['comic.em-dash'] as const;
+const CAPS = ['comic.caps-policy'] as const;
+
+/** The checks `ids` over a one-page book of these panels. */
+const lint = (ids: readonly DeterministicCheckId[], panels: readonly unknown[]) => run(comicState(onePage(panels)), emptyCoherenceFile(), ids);
 
 describe('comic.balloon-density in the registry (comics.md §4)', () => {
   it('is one of the closed ids and runs with the others', () => {
     for (const id of COMIC_IDS) expect(DETERMINISTIC_CHECK_IDS).toContain(id);
-    const state = comicState(onePage([panel('pn_a', [balloon('bl_a', words(26))])]));
-    const out = run(state, emptyCoherenceFile(), [...COMIC_IDS]);
+    const out = lint(COMIC_IDS, [panel('pn_a', [balloon('bl_a', words(26))])]);
     expect(out.drafts.map((draft) => draft.checkId)).toEqual(['comic.balloon-density']);
   });
 
   it('does not warn at 25 words in a balloon and warns at 26, keyed by the draft key', () => {
-    const at25 = run(comicState(onePage([panel('pn_a', [balloon('bl_a', words(25))])])), emptyCoherenceFile(), ['comic.balloon-density']);
-    expect(at25.drafts).toEqual([]);
-    const at26 = run(comicState(onePage([panel('pn_a', [balloon('bl_a', words(26))])])), emptyCoherenceFile(), ['comic.balloon-density']);
+    expect(lint(DENSITY, [panel('pn_a', [balloon('bl_a', words(25))])]).drafts).toEqual([]);
+    const at26 = lint(DENSITY, [panel('pn_a', [balloon('bl_a', words(26))])]);
     expect(at26.drafts).toHaveLength(1);
     const [draft] = at26.drafts;
     expect(draft).toMatchObject({
@@ -110,27 +104,14 @@ describe('comic.balloon-density in the registry (comics.md §4)', () => {
   });
 
   it('does not warn at 50 words in a panel and warns at 51, beside the balloon warning', () => {
-    const at50 = run(
-      comicState(onePage([panel('pn_a', [balloon('bl_a', words(25)), balloon('bl_b', words(25))])])),
-      emptyCoherenceFile(),
-      ['comic.balloon-density'],
-    );
-    expect(at50.drafts).toEqual([]);
-    const at51 = run(
-      comicState(onePage([panel('pn_a', [balloon('bl_a', words(25)), balloon('bl_b', words(26))])])),
-      emptyCoherenceFile(),
-      ['comic.balloon-density'],
-    );
+    expect(lint(DENSITY, [panel('pn_a', [balloon('bl_a', words(25)), balloon('bl_b', words(25))])]).drafts).toEqual([]);
+    const at51 = lint(DENSITY, [panel('pn_a', [balloon('bl_a', words(25)), balloon('bl_b', words(26))])]);
     expect(at51.drafts.map((draft) => draft.type).sort()).toEqual(['balloon', 'panel']);
     const panelDraft = at51.drafts.find((draft) => draft.type === 'panel');
     expect(panelDraft?.factGroup).toBe('comic.balloon-density:panel:n_p1:pn_a');
     expect(panelDraft?.messageRef?.id).toBe('coherence.comic.densityPanel');
     // Three balloons of 20, 20 and 11 words: over the panel limit, under each balloon's.
-    const spread = run(
-      comicState(onePage([panel('pn_a', [balloon('bl_a', words(20)), balloon('bl_b', words(20)), balloon('bl_c', words(11))])])),
-      emptyCoherenceFile(),
-      ['comic.balloon-density'],
-    );
+    const spread = lint(DENSITY, [panel('pn_a', [balloon('bl_a', words(20)), balloon('bl_b', words(20)), balloon('bl_c', words(11))])]);
     expect(spread.drafts.map((draft) => draft.type)).toEqual(['panel']);
   });
 
@@ -142,33 +123,22 @@ describe('comic.balloon-density in the registry (comics.md §4)', () => {
         { id: 'n_p2', panels: [panel('pn_b', [balloon('bl_b', words(30))])] },
       ],
     });
-    const out = run(state, emptyCoherenceFile(), ['comic.balloon-density']);
+    const out = run(state, emptyCoherenceFile(), DENSITY);
     expect(out.drafts.map((draft) => draft.type)).toEqual(['balloon', 'balloon']);
-    const emphasis = run(
-      comicState(onePage([panel('pn_a', [balloon('bl_a', `**${words(25)}**`)])])),
-      emptyCoherenceFile(),
-      ['comic.balloon-density'],
-    );
-    expect(emphasis.drafts).toEqual([]);
+    expect(lint(DENSITY, [panel('pn_a', [balloon('bl_a', `**${words(25)}**`)])]).drafts).toEqual([]);
   });
 
   it('counts Han text by word and right-to-left text by its spaces', () => {
-    const han = run(comicState(onePage([panel('pn_a', [balloon('bl_a', '你好世界'.repeat(30))])])), emptyCoherenceFile(), ['comic.balloon-density']);
+    const han = lint(DENSITY, [panel('pn_a', [balloon('bl_a', '你好世界'.repeat(30))])]);
     expect(han.drafts.map((draft) => draft.type)).toEqual(['balloon', 'panel']);
     const arabic26 = Array.from({ length: 26 }, () => 'مرحبا').join(' ');
-    const rtl = run(comicState(onePage([panel('pn_a', [balloon('bl_a', arabic26)])])), emptyCoherenceFile(), ['comic.balloon-density']);
+    const rtl = lint(DENSITY, [panel('pn_a', [balloon('bl_a', arabic26)])]);
     expect(rtl.drafts.map((draft) => draft.type)).toEqual(['balloon']);
-    const rtl25 = run(
-      comicState(onePage([panel('pn_a', [balloon('bl_a', arabic26.split(' ').slice(0, 25).join(' '))])])),
-      emptyCoherenceFile(),
-      ['comic.balloon-density'],
-    );
-    expect(rtl25.drafts).toEqual([]);
+    expect(lint(DENSITY, [panel('pn_a', [balloon('bl_a', arabic26.split(' ').slice(0, 25).join(' '))])]).drafts).toEqual([]);
   });
 
   it('warns for an empty panel never, and for an empty balloon never, and says how much it read', () => {
-    const state = comicState({ id: 'n_book', pages: [{ id: 'n_p1', panels: [panel('pn_a', []), panel('pn_b', [balloon('bl_a', '')])] }] });
-    const out = run(state, emptyCoherenceFile(), COMIC_IDS);
+    const out = lint(COMIC_IDS, [panel('pn_a', []), panel('pn_b', [balloon('bl_a', '')])]);
     expect(out.drafts).toEqual([]);
     expect(out.notes).toContain('comic lint read 1 book(s), 1 page(s)');
     const noPages = comicState({ id: 'n_book', pages: [] });
@@ -185,7 +155,7 @@ describe('comic.balloon-density in the registry (comics.md §4)', () => {
 
 describe('comic.em-dash in the registry (comics.md §4)', () => {
   it('flags an em dash in a balloon, with the double-dash remedy as the message ref', () => {
-    const out = run(comicState(onePage([panel('pn_a', [balloon('bl_a', 'Wait — no. Stop.')])])), emptyCoherenceFile(), ['comic.em-dash']);
+    const out = lint(EM_DASH, [panel('pn_a', [balloon('bl_a', 'Wait — no. Stop.')])]);
     expect(out.drafts).toHaveLength(1);
     const [draft] = out.drafts;
     expect(draft).toMatchObject({ checkId: 'comic.em-dash', type: 'emDash', severity: 'warning', evidence: [] });
@@ -196,21 +166,16 @@ describe('comic.em-dash in the registry (comics.md §4)', () => {
       values: { page: 1, panel: 1 },
     });
     // A double dash is the lettering convention and is not flagged.
-    expect(run(comicState(onePage([panel('pn_a', [balloon('bl_a', 'Wait -- no.')])])), emptyCoherenceFile(), ['comic.em-dash']).drafts).toEqual([]);
+    expect(lint(EM_DASH, [panel('pn_a', [balloon('bl_a', 'Wait -- no.')])]).drafts).toEqual([]);
   });
 
   it('leaves Han and kana text alone, flags right-to-left text, and flags once per balloon', () => {
-    const mixed = run(
-      comicState(onePage([panel('pn_a', [balloon('bl_han', '你好——世界'), balloon('bl_a', 'a — b — c'), balloon('bl_rtl', 'مرحبا — بالعالم')])])),
-      emptyCoherenceFile(),
-      ['comic.em-dash'],
-    );
+    const mixed = lint(EM_DASH, [panel('pn_a', [balloon('bl_han', '你好——世界'), balloon('bl_a', 'a — b — c'), balloon('bl_rtl', 'مرحبا — بالعالم')])]);
     expect(mixed.drafts.map((draft) => draft.factGroup)).toEqual([
       'comic.em-dash:n_p1:pn_a:bl_a',
       'comic.em-dash:n_p1:pn_a:bl_rtl',
     ]);
-    const kana = run(comicState(onePage([panel('pn_a', [balloon('bl_a', 'こんにちは—さようなら')])])), emptyCoherenceFile(), ['comic.em-dash']);
-    expect(kana.drafts).toEqual([]);
+    expect(lint(EM_DASH, [panel('pn_a', [balloon('bl_a', 'こんにちは—さようなら')])]).drafts).toEqual([]);
   });
 });
 
@@ -218,7 +183,7 @@ describe('comic.caps-policy in the registry (comics.md §4)', () => {
   const strasse = onePage([panel('pn_a', [balloon('bl_a', 'Die Straße.')])]);
 
   it('tells the writer a ß will be lettered as SS in a caps book', () => {
-    const out = run(comicState(strasse), emptyCoherenceFile(), ['comic.caps-policy']);
+    const out = run(comicState(strasse), emptyCoherenceFile(), CAPS);
     expect(out.drafts).toHaveLength(1);
     const [draft] = out.drafts;
     expect(draft).toMatchObject({ checkId: 'comic.caps-policy', type: 'esszettBecomesSS', severity: 'info' });
@@ -227,13 +192,12 @@ describe('comic.caps-policy in the registry (comics.md §4)', () => {
   });
 
   it('says nothing when the book keeps mixed case or opts into ẞ', () => {
-    expect(run(comicState({ ...strasse, settings: { capsTransform: false } }), emptyCoherenceFile(), ['comic.caps-policy']).drafts).toEqual([]);
-    expect(run(comicState({ ...strasse, settings: { esszett: true } }), emptyCoherenceFile(), ['comic.caps-policy']).drafts).toEqual([]);
+    expect(run(comicState({ ...strasse, settings: { capsTransform: false } }), emptyCoherenceFile(), CAPS).drafts).toEqual([]);
+    expect(run(comicState({ ...strasse, settings: { esszett: true } }), emptyCoherenceFile(), CAPS).drafts).toEqual([]);
   });
 
   it('says nothing about caseless scripts in a caps book', () => {
-    const mixed = onePage([panel('pn_a', [balloon('bl_a', '你好，世界'), balloon('bl_b', 'مرحبا'), balloon('bl_c', 'שלום')])]);
-    expect(run(comicState(mixed), emptyCoherenceFile(), ['comic.caps-policy']).drafts).toEqual([]);
+    expect(lint(CAPS, [panel('pn_a', [balloon('bl_a', '你好，世界'), balloon('bl_b', 'مرحبا'), balloon('bl_c', 'שלום')])]).drafts).toEqual([]);
   });
 });
 
@@ -260,7 +224,7 @@ describe('the comic findings through the normal lifecycle (§6.1)', () => {
 
   it('upserts stable findings keyed by the draft key, and the same ids across scans', () => {
     const state = loud();
-    const first = full(state, emptyCoherenceFile());
+    const first = runScan(state, emptyCoherenceFile());
     const comic = first.file.findings.filter((finding) => finding.checkId.startsWith('comic.'));
     expect(comic).toHaveLength(1);
     expect(comic[0]).toMatchObject({
@@ -272,7 +236,7 @@ describe('the comic findings through the normal lifecycle (§6.1)', () => {
       evidence: [],
       messageRef: { id: 'coherence.comic.densityBalloon' },
     });
-    const second = full(state, first.file, LATER);
+    const second = runScan(state, first.file, { now: LATER });
     expect(second.file.findings.map((finding) => finding.id)).toEqual(first.file.findings.map((finding) => finding.id));
     expect(second.file.findings[0]?.updatedAt).toBe(LATER.toISOString());
     expect(second.run.checkIds).toContain('comic.balloon-density');
@@ -280,33 +244,33 @@ describe('the comic findings through the normal lifecycle (§6.1)', () => {
 
   it('keeps a dismissal across a re-scan, and re-open restores it to open', () => {
     const state = loud();
-    const first = full(state, emptyCoherenceFile());
+    const first = runScan(state, emptyCoherenceFile());
     const target = first.file.findings[0]?.id ?? '';
     const dismissed = dismissFinding(first.file, target, { reason: 'intentional', note: 'a shout' }, LATER);
-    const second = full(state, dismissed, LATER);
+    const second = runScan(state, dismissed, { now: LATER });
     const finding = second.file.findings.find((candidate) => candidate.id === target);
     expect(finding?.status).toBe('dismissed');
     expect(finding?.redetections).toHaveLength(1);
     expect(second.run.notes?.join(' ')).toContain('1 previously dismissed finding(s) still present');
     const reopened = reopenFinding(second.file, target, LATER);
     expect(reopened.findings.find((candidate) => candidate.id === target)?.status).toBe('open');
-    const third = full(state, reopened, LATER);
+    const third = runScan(state, reopened, { now: LATER });
     expect(third.file.findings.find((candidate) => candidate.id === target)).toMatchObject({ status: 'open', runId: third.run.id });
   });
 
   it('keeps a fixed verdict and reports the recurrence without re-opening', () => {
     const state = loud();
-    const first = full(state, emptyCoherenceFile());
+    const first = runScan(state, emptyCoherenceFile());
     const target = first.file.findings[0]?.id ?? '';
     const fixed = markFindingFixed(first.file, target, 'split the balloon', LATER);
-    const second = full(state, fixed, LATER);
+    const second = runScan(state, fixed, { now: LATER });
     expect(second.file.findings.find((candidate) => candidate.id === target)?.status).toBe('fixed');
     expect(second.run.notes?.join(' ')).toContain('recurred after marked fixed');
   });
 
   it('clears an open comic finding when the balloon is shortened, and brings it back when it grows', () => {
     const state = loud();
-    const first = full(state, emptyCoherenceFile());
+    const first = runScan(state, emptyCoherenceFile());
     expect(first.file.findings).toHaveLength(1);
     const setBalloonText = (text: string): void => {
       const pageNode = state.manifest.tree.find((node) => node.id === 'n_p1');
@@ -316,11 +280,11 @@ describe('the comic findings through the normal lifecycle (§6.1)', () => {
       firstBalloon.text = text;
     };
     setBalloonText(words(25));
-    const second = full(state, first.file, LATER);
+    const second = runScan(state, first.file, { now: LATER });
     expect(second.file.findings).toEqual([]);
     expect(second.run.notes?.join(' ')).toContain('1 open finding(s) no longer detected were cleared');
     setBalloonText(words(40));
-    const third = full(state, second.file, LATER);
+    const third = runScan(state, second.file, { now: LATER });
     // The cleared finding was removed, so the re-detection is a new open finding with the same identity key.
     expect(third.file.findings).toHaveLength(1);
     expect(third.file.findings[0]).toMatchObject({
@@ -432,20 +396,20 @@ describe('comic.balloon-coverage in the registry (comics.md §3.2)', () => {
 
   it('runs on any scope and follows the normal lifecycle: upsert, dismissal, and clearing once the script is lettered', () => {
     const state = scriptedState([covered('pn_a', [balloon('bl_a', 'Who is there?')], [cover('1. MARA: Who is there?', 'bl_a')]), panel('pn_b', [])]);
-    const first = full(state, emptyCoherenceFile());
+    const first = runScan(state, emptyCoherenceFile());
     const open = first.file.findings.filter((finding) => finding.checkId === 'comic.balloon-coverage');
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ type: 'unletteredLine', status: 'open', evidence: [], messageRef: { id: 'coherence.comic.coverageUnlettered' } });
     expect(first.run.checkIds).toContain('comic.balloon-coverage');
 
     const dismissed = dismissFinding(first.file, open[0]?.id ?? '', { reason: 'intentional', note: 'a silent beat' }, LATER);
-    const again = full(state, dismissed, LATER);
+    const again = runScan(state, dismissed, { now: LATER });
     expect(again.file.findings.find((finding) => finding.id === open[0]?.id)?.status).toBe('dismissed');
 
     const page = state.manifest.tree.find((node) => node.id === 'n_p1');
     const stored = page?.comicPage as { panels: { balloons: unknown[] }[] } | undefined;
     stored?.panels[1]?.balloons.push(balloon('bl_b', 'Hold the line!'));
-    const cleared = full(state, first.file, LATER);
+    const cleared = runScan(state, first.file, { now: LATER });
     expect(cleared.file.findings.filter((finding) => finding.checkId === 'comic.balloon-coverage')).toEqual([]);
   });
 });

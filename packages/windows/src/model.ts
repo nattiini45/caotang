@@ -4,23 +4,7 @@
  * coordinates: `x` is measured from the inline-start edge, so a right-to-left desktop mirrors them when it paints (see geometry.ts).
  */
 
-export type SurfaceKind =
-  | 'document'
-  | 'board'
-  | 'timeline'
-  | 'codex'
-  | 'pictures'
-  | 'sources'
-  | 'binder'
-  | 'inspector'
-  | 'findings'
-  | 'activity'
-  | 'trace'
-  | 'agent'
-  | 'settings'
-  | 'projects';
-
-export const SURFACE_KINDS: readonly SurfaceKind[] = [
+export const SURFACE_KINDS = [
   'document',
   'board',
   'timeline',
@@ -35,7 +19,9 @@ export const SURFACE_KINDS: readonly SurfaceKind[] = [
   'agent',
   'settings',
   'projects',
-];
+] as const;
+
+export type SurfaceKind = (typeof SURFACE_KINDS)[number];
 
 export type WindowId = string;
 export type NodeId = string;
@@ -55,20 +41,7 @@ export interface Size {
 export type WindowState = 'normal' | 'minimised' | 'maximised' | 'snapped';
 
 /** Logical snap zones: `start` is the inline-start side, which is the right in a right-to-left desktop. */
-export type SnapZone =
-  | 'start-half'
-  | 'end-half'
-  | 'start-third'
-  | 'middle-third'
-  | 'end-third'
-  | 'top-start'
-  | 'top-end'
-  | 'bottom-start'
-  | 'bottom-end'
-  | 'start-main'
-  | 'end-side';
-
-export const SNAP_ZONES: readonly SnapZone[] = [
+export const SNAP_ZONES = [
   'start-half',
   'end-half',
   'start-third',
@@ -80,11 +53,13 @@ export const SNAP_ZONES: readonly SnapZone[] = [
   'bottom-end',
   'start-main',
   'end-side',
-];
+] as const;
 
-export type PresetId = 'side-by-side' | 'three-columns' | 'grid' | 'write-agent' | 'write-reference' | 'cascade' | 'single';
+export type SnapZone = (typeof SNAP_ZONES)[number];
 
-export const PRESETS: readonly PresetId[] = ['side-by-side', 'three-columns', 'grid', 'write-agent', 'write-reference', 'cascade', 'single'];
+export const PRESETS = ['side-by-side', 'three-columns', 'grid', 'write-agent', 'write-reference', 'cascade', 'single'] as const;
+
+export type PresetId = (typeof PRESETS)[number];
 
 /** The tabs of a document window (W3): `tabs` in strip order, `active` is one of them. */
 export interface DocTabs {

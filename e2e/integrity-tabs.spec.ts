@@ -1,10 +1,23 @@
-import { readFileSync } from 'node:fs';
-
 import { expect, test, type Page } from '@playwright/test';
 
 import { MAX_RUNTIME_DB_VERSION, ZIP_ENGINE } from '../packages/store/src/index.js';
 
-import { binderTitle, bodyOf, createProject, FOLDER_ACCESS_ONLY, idOf, projectIdOf, waitForSaved } from './support.js';
+import {
+  binderTitle,
+  bodyOf,
+  createProject,
+  downloadOf,
+  FOLDER_ACCESS_ONLY,
+  idbGet,
+  idOf,
+  leaveProject,
+  openProjectRow,
+  projectIdOf,
+  projectWithScene,
+  secondTab,
+  storeNewerText,
+  waitForSaved,
+} from './support.js';
 
 /**
  * Two tabs on one project (project-lease.ts, persistence.ts). Two pages of one browser context share the browser's storage, as two
@@ -12,83 +25,51 @@ import { binderTitle, bodyOf, createProject, FOLDER_ACCESS_ONLY, idOf, projectId
  * without writing over the newer text. A stopped tab keeps its words in this browser (unsent-copy.ts), and a reload is asked for twice.
  */
 
-/** A page of the same browser context: it shares the browser's storage with the first, as a second tab does. */
-async function secondTab(page: Page): Promise<Page> {
-  const other = await page.context().newPage();
-  await other.goto('/');
-  return other;
+interface DocumentRow {
+  readonly projectId: string;
+  readonly id: string;
+  readonly body: string;
+  readonly revision: number;
 }
 
-/** A scene with text in it, in a new chapter of a new project. */
-async function projectWithScene(page: Page, name: string, text: string): Promise<void> {
-  await createProject(page, name);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill(text);
-  await waitForSaved(page);
+/** The scene's row in the browser's store, as a second writer reads it. */
+async function storedDocument(other: Page, projectId: string | null, sceneId: string): Promise<DocumentRow> {
+  const row = await idbGet<DocumentRow>(other, 'caotang', 'documents', [projectId ?? '', sceneId]);
+  if (row === undefined) throw new Error(`the store holds no document ${sceneId}`);
+  return row;
 }
 
-/**
- * Another writer stores newer text for the scene, at the revision the stale tab holds: the store's own write, as a second writer
- * would make it.
- */
-async function storeNewerText(other: Page, projectId: string | null, sceneId: string): Promise<void> {
-  await other.evaluate(
-    async ([pid, docId]) => {
-      const idb = (globalThis as unknown as { indexedDB: IDBFactory }).indexedDB;
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = idb.open('caotang');
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      const tx = db.transaction('documents', 'readwrite');
-      const documents = tx.objectStore('documents');
-      const row = await new Promise<{ projectId: string; id: string; body: string; revision: number }>((resolve, reject) => {
-        const request = documents.get([pid, docId]);
-        request.onsuccess = () => resolve(request.result as { projectId: string; id: string; body: string; revision: number });
-        request.onerror = () => reject(request.error);
-      });
-      documents.put({ ...row, body: 'Written in another tab.\n', revision: row.revision + 1 });
-      await new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-        tx.onabort = () => reject(tx.error);
-      });
-      db.close();
-    },
-    [projectId ?? '', sceneId] as const,
-  );
+/** Types `text` at the end of the open scene. */
+async function typeOn(page: Page, text: string): Promise<void> {
+  await page.getByRole('textbox', { name: 'Document text' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(text);
 }
 
-test('the stopped-tab notice keeps focus above existing and late dialogs without losing their input', async ({ page }) => {
-  await projectWithScene(page, 'Stopped Dialogs', 'Saved here first.');
-  const other = await secondTab(page);
-  await storeNewerText(other, await projectIdOf(page), await idOf(page, 'The Landing'));
-  await page.getByRole('textbox', { name: 'Document text' }).fill('These words stay in this tab.');
-  await page.evaluate(() => {
+/** A modal dialog of the page's own, holding one input with `value`, opened over whatever is shown. */
+async function showModalWithInput(page: Page, id: string, value: string): Promise<void> {
+  await page.evaluate(([id, value]) => {
     const dialog = document.createElement('dialog');
-    dialog.id = 'underlying-dialog';
+    dialog.id = id;
     const input = document.createElement('input');
-    input.value = 'A draft that must stay';
+    input.value = value;
     dialog.append(input);
     document.body.append(dialog);
     dialog.showModal();
-  });
+  }, [id, value] as const);
+}
+
+test('the stopped-tab notice keeps focus above existing and late dialogs without losing their input', async ({ page }) => {
+  await projectWithScene(page, 'Stopped Dialogs', 'The Landing', 'Saved here first.');
+  const other = await secondTab(page);
+  await storeNewerText(other, await projectIdOf(page), await idOf(page, 'The Landing'));
+  await page.getByRole('textbox', { name: 'Document text' }).fill('These words stay in this tab.');
+  await showModalWithInput(page, 'underlying-dialog', 'A draft that must stay');
   const notice = page.getByTestId('stale-tab-notice');
   await expect(notice).toHaveAttribute('data-state', 'stopped');
   await expect(notice.getByRole('button', { name: 'Export a backup' })).toBeFocused();
   await expect(page.locator('#underlying-dialog input')).toHaveValue('A draft that must stay');
-  await page.evaluate(() => {
-    const dialog = document.createElement('dialog');
-    dialog.id = 'late-dialog';
-    const input = document.createElement('input');
-    input.value = 'A later draft';
-    dialog.append(input);
-    document.body.append(dialog);
-    dialog.showModal();
-  });
+  await showModalWithInput(page, 'late-dialog', 'A later draft');
   await expect(notice.getByRole('button', { name: 'Export a backup' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(notice).toBeVisible();
@@ -120,10 +101,10 @@ test('a tab blocking a storage upgrade is named, and closing it lets a reload op
 test('a project another tab has open is refused, the first tab keeps its words, and the second opens it once the first lets go', async ({
   page,
 }) => {
-  await projectWithScene(page, 'Two Tabs', 'First tab words.');
+  await projectWithScene(page, 'Two Tabs', 'The Landing', 'First tab words.');
 
   const other = await secondTab(page);
-  await other.getByRole('listitem').filter({ hasText: 'Two Tabs' }).getByRole('button', { name: 'Open' }).click();
+  await openProjectRow(other, 'Two Tabs');
   await expect(other.getByRole('alert')).toContainText('This project is open in another tab');
   await expect(other.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
 
@@ -132,9 +113,8 @@ test('a project another tab has open is refused, the first tab keeps its words, 
   await waitForSaved(page);
 
   // Once the first tab leaves the project, the second can open it, with the saved words.
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
-  await other.getByRole('listitem').filter({ hasText: 'Two Tabs' }).getByRole('button', { name: 'Open' }).click();
+  await leaveProject(page);
+  await openProjectRow(other, 'Two Tabs');
   await expect(other.getByRole('heading', { name: 'Two Tabs', level: 1 })).toBeVisible();
   await binderTitle(other, 'The Landing').click();
   await expect(other.getByRole('textbox', { name: 'Document text' })).toHaveText('First tab words.');
@@ -170,7 +150,7 @@ test('a folder whose project another tab has open is refused as the list refuses
 });
 
 test('a tab whose text the store refuses stops, keeps its words, and leaves the newer text in the store', async ({ page }) => {
-  await projectWithScene(page, 'Stale Tab', 'Saved here first.');
+  await projectWithScene(page, 'Stale Tab', 'The Landing', 'Saved here first.');
   const projectId = await projectIdOf(page);
   const sceneId = await idOf(page, 'The Landing');
   expect(projectId).not.toBeNull();
@@ -180,9 +160,7 @@ test('a tab whose text the store refuses stops, keeps its words, and leaves the 
   await storeNewerText(other, projectId, sceneId);
 
   // This tab types on: its save is refused, and the tab stops.
-  await page.getByRole('textbox', { name: 'Document text' }).click();
-  await page.keyboard.press('End');
-  await page.keyboard.type(' More from here.');
+  await typeOn(page, ' More from here.');
 
   const notice = page.getByRole('dialog', { name: 'This project is open in another tab' });
   await expect(notice).toBeVisible();
@@ -193,47 +171,25 @@ test('a tab whose text the store refuses stops, keeps its words, and leaves the 
   await expect.poll(async () => (await bodyOf(page, sceneId)) ?? '').toContain('More from here.');
 
   // The notice's promise: a backup of this tab's words. The bundle carries the text on screen, not the newer text in the store.
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    notice.getByRole('button', { name: 'Export a backup' }).click(),
-  ]);
-  expect(download.suggestedFilename()).toMatch(/\.caotang$/);
+  const download = await downloadOf(page, () => notice.getByRole('button', { name: 'Export a backup' }).click());
+  expect(download.name).toMatch(/\.caotang$/);
   const { unzipSync } = await ZIP_ENGINE.load();
-  const bundle = unzipSync(new Uint8Array(readFileSync((await download.path()) ?? '')));
+  const bundle = unzipSync(new Uint8Array(download.bytes));
   const sceneFile = new TextDecoder().decode(bundle[`docs/${sceneId}.md`]);
   expect(sceneFile).toContain('More from here.');
-  const stored = await other.evaluate(
-    async ([pid, docId]) => {
-      const idb = (globalThis as unknown as { indexedDB: IDBFactory }).indexedDB;
-      const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = idb.open('caotang');
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-      const row = await new Promise<{ body: string }>((resolve, reject) => {
-        const request = db.transaction('documents', 'readonly').objectStore('documents').get([pid, docId]);
-        request.onsuccess = () => resolve(request.result as { body: string });
-        request.onerror = () => reject(request.error);
-      });
-      db.close();
-      return row.body;
-    },
-    [projectId ?? '', sceneId] as const,
-  );
+  const stored = (await storedDocument(other, projectId, sceneId)).body;
   expect(stored).toBe('Written in another tab.\n');
 });
 
 test('a stale tab asks before it reloads, and the question names the words the reload would lose', async ({ page }) => {
-  await projectWithScene(page, 'Asked Reload', 'Saved here first.');
+  await projectWithScene(page, 'Asked Reload', 'The Landing', 'Saved here first.');
   const projectId = await projectIdOf(page);
   const sceneId = await idOf(page, 'The Landing');
   const other = await secondTab(page);
   await storeNewerText(other, projectId, sceneId);
 
   // This tab types on, and its save is refused.
-  await page.getByRole('textbox', { name: 'Document text' }).click();
-  await page.keyboard.press('End');
-  await page.keyboard.type(' More from here.');
+  await typeOn(page, ' More from here.');
   const notice = page.getByRole('dialog', { name: 'This project is open in another tab' });
   await expect(notice).toBeVisible();
 
@@ -251,7 +207,7 @@ test('a stale tab asks before it reloads, and the question names the words the r
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
 
   // The reloaded tab carries on from the text the store holds, which is the other tab's.
-  await page.getByRole('listitem').filter({ hasText: 'Asked Reload' }).getByRole('button', { name: 'Open' }).click();
+  await openProjectRow(page, 'Asked Reload');
   await binderTitle(page, 'The Landing').click();
   await expect(page.getByRole('textbox', { name: 'Document text' })).toContainText('Written in another tab.');
 });
@@ -265,8 +221,7 @@ test('a project open in another tab is not offered for removal, and the list say
   await expect(other.getByRole('dialog')).toHaveCount(0);
 
   // Once the first tab leaves the project, the second can remove it.
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
+  await leaveProject(page);
   await other.getByRole('button', { name: 'Remove Held Here from this browser' }).click();
   await other.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(other.getByRole('listitem').filter({ hasText: 'Held Here' })).toHaveCount(0);
@@ -276,8 +231,7 @@ test('a project this tab has left is removed from the list at once, and is not r
   await createProject(page, 'Just Left');
   // The list is opened straight from the project. The close of this tab's session is not held open here, so this checks the list's own
   // answer (no report of another tab), not the wait for that close.
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
+  await leaveProject(page);
 
   await page.getByRole('button', { name: 'Remove Just Left from this browser' }).click();
   await expect(page.getByText(/is open in another tab/)).toHaveCount(0);
@@ -286,7 +240,7 @@ test('a project this tab has left is removed from the list at once, and is not r
 });
 
 test('a store another tab has upgraded stops this tab, and the words typed after the upgrade stay in this tab', async ({ page }) => {
-  await projectWithScene(page, 'Upgraded Store', 'Saved here first.');
+  await projectWithScene(page, 'Upgraded Store', 'The Landing', 'Saved here first.');
 
   // Another tab opens the browser's store at a newer version. The browser closes this tab's connection, as it does when a newer build runs.
   const other = await secondTab(page);
@@ -303,9 +257,7 @@ test('a store another tab has upgraded stops this tab, and the words typed after
     MAX_RUNTIME_DB_VERSION + 1,
   );
 
-  await page.getByRole('textbox', { name: 'Document text' }).click();
-  await page.keyboard.press('End');
-  await page.keyboard.type(' Typed after the upgrade.');
+  await typeOn(page, ' Typed after the upgrade.');
 
   await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'conflict');
   // The cause is the upgrade, not newer text in another tab: the notice and the save indicator say so, and say what to do.

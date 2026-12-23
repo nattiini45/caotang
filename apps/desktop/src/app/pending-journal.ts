@@ -16,6 +16,7 @@
  */
 
 import { plural, t } from '@lingui/core/macro';
+import { isRecord } from '@caotang/ids';
 import { getRevision, type ProjectState } from '@caotang/store';
 
 import type { ProjectSession } from './session.js';
@@ -82,14 +83,12 @@ export function clearPending(storage: UnsentStorage | undefined, projectId: stri
 }
 
 function isPendingEntry(value: unknown): value is PendingEntry {
-  if (typeof value !== 'object' || value === null) return false;
-  const entry = value as { docId?: unknown; body?: unknown; baseRevision?: unknown; at?: unknown };
   return (
-    typeof entry.docId === 'string' &&
-    typeof entry.body === 'string' &&
-    typeof entry.baseRevision === 'number' &&
-    Number.isInteger(entry.baseRevision) &&
-    typeof entry.at === 'string'
+    isRecord(value) &&
+    typeof value['docId'] === 'string' &&
+    typeof value['body'] === 'string' &&
+    Number.isInteger(value['baseRevision']) &&
+    typeof value['at'] === 'string'
   );
 }
 

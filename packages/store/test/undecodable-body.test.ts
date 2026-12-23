@@ -9,8 +9,6 @@ import { describe, expect, it } from 'vitest';
 import { zipSync } from 'fflate';
 
 import {
-  addDocument,
-  createEmptyManifest,
   createProjectState,
   exportProjectZip,
   importProjectZip,
@@ -18,6 +16,8 @@ import {
   readProject,
   writeProject,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
+import { savedFolder } from './project-folder-fixture.js';
 
 const NOW = new Date('2026-10-02T15:00:00.000Z');
 const ENC = new TextEncoder();
@@ -25,11 +25,8 @@ const BODY = 'The ferry was late.';
 
 /** A project on disk, written by the real writer, with one document holding {@link BODY}. */
 async function writtenProject(): Promise<{ fs: MemoryArtifactFs; docId: string }> {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW), { now: NOW });
-  const node = addDocument(state, { parentId: 'manuscript', title: 'The Landing', body: BODY, now: NOW });
-  const fs = new MemoryArtifactFs();
-  await writeProject(fs, state, { now: NOW });
-  return { fs, docId: node.id };
+  const state = projectWith({ now: NOW, nodes: [{ title: 'The Landing', body: BODY }] });
+  return { fs: await savedFolder(state, NOW), docId: state.manifest.tree.at(-1)!.id };
 }
 
 /**

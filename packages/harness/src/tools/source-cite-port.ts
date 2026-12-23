@@ -12,8 +12,10 @@
 import { ok, type CommandError, type Result } from '@caotang/bus';
 import { dehyphenatedWithMap, joined } from '@caotang/sources';
 
-import { failure, invalidParams, notFound } from '../errors.js';
+import { failure, invalidParams } from '../errors.js';
 import type { AsyncToolPort, CallParams, ToolValue } from '../types.js';
+import { readAnswer } from './result.js';
+import { missingRefusal, pinRefusal, sourceOf } from './source-gate.js';
 import { pinnedSourceIds } from './source-reads.js';
 import { covers, type ObservationTable } from './source-observations.js';
 import type { SourceProjectionHost } from './source-reads-port.js';
@@ -73,20 +75,9 @@ export function createCitationStore(): CitationStore {
 export function createSourceCitePort(host: SourceProjectionHost, observations: ObservationTable, citations: CitationStore): AsyncToolPort {
   return async (params: CallParams, context): Promise<Result<ToolValue, CommandError>> => {
     const sourceId = typeof params['sourceId'] === 'string' ? params['sourceId'] : '';
-    const record = context.state.sources?.sources.find((source) => source.id === sourceId);
-    if (record === undefined) {
-      return failure(notFound(
-        `The source ${sourceId} is not on the shelf.`,
-        'source.list on a pinned source, or the shelf, names the sources this project holds',
-      ));
-    }
-    if (!pinnedSourceIds(context.contextOverrides).has(sourceId)) {
-      return failure(invalidParams(
-        `The source ${record.title} is not pinned to this turn.`,
-        'pin the source in the context choices for this request, then cite it',
-        'sourceId',
-      ));
-    }
+    const record = sourceOf(context.state, sourceId);
+    if (record === undefined) return missingRefusal(sourceId);
+    if (!pinnedSourceIds(context.contextOverrides).has(sourceId)) return pinRefusal(sourceId, record.title, 'cite it');
     const page = typeof params['page'] === 'number' ? params['page'] : 0;
     const start = typeof params['start'] === 'number' ? params['start'] : -1;
     const end = typeof params['end'] === 'number' ? params['end'] : -1;
@@ -170,12 +161,7 @@ export function createSourceCitePort(host: SourceProjectionHost, observations: O
       });
       // De-duplicate candidates that several observed windows of one occurrence would otherwise repeat.
       const unique = candidates.filter((candidate, index) => candidates.findIndex((other) => other.start === candidate.start) === index);
-      const value: ToolValue = {
-        data: { candidates: unique },
-        summary: `the quote occurs ${unique.length} times in the passage; nothing cited`,
-        affected: [],
-      };
-      return ok(value);
+      return ok(readAnswer({ candidates: unique }, `the quote occurs ${unique.length} times in the passage; nothing cited`));
     }
     const hit = located[0]!;
     const key = `${sourceId}:${page}:${hit.at}:${hit.at + hit.storedQuote.length}`;
@@ -193,21 +179,16 @@ export function createSourceCitePort(host: SourceProjectionHost, observations: O
       };
       records.set(key, citation);
     }
-    const value: ToolValue = {
-      data: {
-        citation: {
-          id: citation.id,
-          sourceId: citation.sourceId,
-          page: citation.page,
-          start: citation.start,
-          end: citation.end,
-          quote: citation.quote,
-          status: citation.status,
-        },
+    return ok(readAnswer({
+      citation: {
+        id: citation.id,
+        sourceId: citation.sourceId,
+        page: citation.page,
+        start: citation.start,
+        end: citation.end,
+        quote: citation.quote,
+        status: citation.status,
       },
-      summary: `cited page ${page} of ${record.title} as ${citation.id}`,
-      affected: [],
-    };
-    return ok(value);
+    }, `cited page ${page} of ${record.title} as ${citation.id}`));
   };
 }

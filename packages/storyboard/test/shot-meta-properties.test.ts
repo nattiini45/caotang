@@ -15,4 +15,11 @@ describe('unknown shot metadata properties', () => {
     expect(writeShotMeta(read)).toEqual({ durationSec: 2 });
     expect(Object.hasOwn(Object.prototype, 'fixtureMarker')).toBe(false);
   });
+
+  it('holds several such keys together, in order, on an object with no prototype', () => {
+    const read = readShotMeta(JSON.parse('{"__proto__":1,"durationSec":2,"constructor":3,"toString":4}'));
+
+    expect(Object.getPrototypeOf(read.unknownFields)).toBeNull();
+    expect(Object.entries(read.unknownFields)).toEqual([['__proto__', 1], ['constructor', 3], ['toString', 4]]);
+  });
 });

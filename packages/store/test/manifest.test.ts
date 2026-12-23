@@ -115,17 +115,16 @@ describe('manifest validation', () => {
  * the generator.
  */
 describe('tree[].id format (§2 field table)', () => {
-  it('rejects an id that is not "n_" + 10 Crockford base32 chars', () => {
-    for (const bad of ['garbage', 'chapter-1', 'n_SHORT', 'n_TOOLONG0123456', 'c_3W8RN2TQ6C', 'p_3W8RN2TQ6C']) {
+  it.each(['garbage', 'chapter-1', 'n_SHORT', 'n_TOOLONG0123456', 'c_3W8RN2TQ6C', 'p_3W8RN2TQ6C'])(
+    'rejects the id %s, which is not "n_" + 10 Crockford base32 chars',
+    (bad) => {
       const m = createEmptyManifest('X');
       m.tree.push(doc(bad, 'manuscript', 10));
       const report = validateManifest(m, { docFiles: [`${bad}.md`] });
-      expect(report.ok, `"${bad}" should not validate`).toBe(false);
-      expect(report.errors.some((e) => e.path === 'tree[3].id' && e.message.includes('n_" + 10'))).toBe(
-        true,
-      );
-    }
-  });
+      expect(report.ok).toBe(false);
+      expect(report.errors.some((e) => e.path === 'tree[3].id' && e.message.includes('n_" + 10'))).toBe(true);
+    },
+  );
 
   it('rejects a body with a character outside the Crockford alphabet', () => {
     // I, L, O and U are excluded on purpose so an id can be read aloud (§2/A4).

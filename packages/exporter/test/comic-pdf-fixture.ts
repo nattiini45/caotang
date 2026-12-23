@@ -2,14 +2,17 @@
  * The comic PDF corpus: two books drawn from one set of pictures. The left-to-right book has a six-panel page that carries the seven balloon
  * kinds, a picture, a crop, a JPEG, a missing picture, a borderless panel that runs into the bleed and an off-panel tail, and an A4 page whose
  * balloon cannot hold its text. The right-to-left book holds a manga page with Han, Hebrew and Arabic lettering and a page of mixed
- * Latin and Cyrillic with the capital sharp s.
+ * Latin and Cyrillic with the capital sharp s. It also holds the two-page comic project the compile tests put in a manifest,
+ * each test supplying its own page one.
  */
 
 import type { Balloon, ComicBookSettings, Panel, Rect } from '@caotang/comic';
 import { DEFAULT_BOOK_SETTINGS, templateRects } from '@caotang/comic';
+import type { ProjectState, TreeNode } from '@caotang/store';
 
 import { encodePng } from '../src/png-encode.js';
 import type { ComicPdfBook } from '../src/render-comic-pdf.js';
+import { makeMediaProject } from './media-fixture.js';
 
 export const ART_PORTRAIT = 'a_ARTPORTRAIT';
 export const ART_LANDSCAPE = 'a_ARTLANDSCAPE';
@@ -166,3 +169,23 @@ export const RTL_BOOK: ComicPdfBook = {
   settings: settings({ readingDirection: 'rtl', pageSize: 'manga-b5', esszett: true }),
   pages: [mangaPage(), mixedPage()],
 };
+
+let order = 1000;
+
+/** Pushes a binder node onto the manifest's tree with the next order value the comic projects use. */
+export function addTreeNode(state: ProjectState, node: Partial<TreeNode> & Record<string, unknown> & Pick<TreeNode, 'id' | 'parentId' | 'type' | 'title'>): void {
+  order += 10;
+  state.manifest.tree.push({ order, status: null, label: null, keywords: [], synopsis: '', notes: '', ...node } as TreeNode);
+}
+
+/** The second page of the shared comic project. */
+export const COMIC_PAGE_TWO = { size: 'us-comic', panels: [{ id: 'pn_0000000002', rect: [0, 0, 1, 0.5], balloons: [] }] };
+
+/** A comic project of two pages under one book, with the given page one and reading direction (left to right by default). */
+export function comicProject(options: { readonly pageOne: Record<string, unknown>; readonly direction?: 'ltr' | 'rtl' }): ProjectState {
+  const state = makeMediaProject();
+  addTreeNode(state, { id: 'n_COMICBOOK01', parentId: 'manuscript', type: 'folder', title: 'Night Ferry', kind: 'comic', comic: { readingDirection: options.direction ?? 'ltr', capsTransform: true } });
+  addTreeNode(state, { id: 'n_COMICPAGE01', parentId: 'n_COMICBOOK01', type: 'comic-page', title: 'Page one', comicPage: options.pageOne });
+  addTreeNode(state, { id: 'n_COMICPAGE02', parentId: 'n_COMICBOOK01', type: 'comic-page', title: 'Page two', comicPage: COMIC_PAGE_TWO });
+  return state;
+}

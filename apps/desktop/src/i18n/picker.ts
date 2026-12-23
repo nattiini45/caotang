@@ -1,23 +1,8 @@
 /**
- * The Appearance picker's model ([i18n.md §3.1, §9.2](docs/architecture/i18n.md), decision D5).
- *
- * The model is pure: it takes the committed `locales/stats.json`, the browser's languages and the
- * developer-exposure flag, and returns the choices in order. It reads the catalogue table, never the
- * runtime, so `e2e/unit` can import it without a compiled `.po`.
- *
- * **The gates (D5).** A language at 95 % or more is listed plainly. One at 60–94 % is listed with a
- * "Preview, partly English" label, so a dip does not hide a usable language. Below 60 % it is hidden
- * unless the developer exposure is on. A language that is currently selected is always listed, even
- * below the gate: the writer must be able to switch away from what they chose. A language that was
- * already listed keeps its row down to 55 % (hysteresis), so a release that adds messages does not drop
- * a language a writer already relies on; it keeps the Preview label until it is back at 60 %.
- *
- * **Pseudo entries are dev/test only.** They are complete by construction (they cover every message),
- * so they carry no percentage; they appear only when the developer exposure is on, or when one is the
- * current setting.
- *
- * **Native names.** Each entry is named by `Intl.DisplayNames` in its own language, so a German writer
- * reads "Deutsch" and an Arabic reader reads "العربية", whatever language the interface is in.
+ * The Appearance picker's model ([i18n.md §3.1, §9.2](docs/architecture/i18n.md), decision D5). It is pure: the committed
+ * `locales/stats.json`, the browser's languages and the developer-exposure flag go in, the choices come out in order. It reads the
+ * catalogue table, never the runtime, so `e2e/unit` can import it without a compiled `.po`. A language that is currently selected is
+ * always listed, so the writer can switch away from it; pseudo entries, complete by construction, appear only when exposed or selected.
  */
 import { displayNames, resolveUiLocale } from '@caotang/i18n';
 
@@ -68,7 +53,7 @@ function nativeNameOf(tag: string): string {
 }
 
 /** D5: plain at ≥95 %, Preview at 60–94 %, hidden below 60 % unless exposed; an already-listed language stays listed down to 55 %. */
-export function gateFor(
+function gateFor(
   completion: number,
   exposed: boolean,
   wasListed = false,
@@ -78,33 +63,22 @@ export function gateFor(
   return { listed: exposed || (wasListed && completion >= 55), preview: true };
 }
 
+/** One row, named in its own language. */
+function choice(tag: string, fields: Pick<LanguageChoice, 'completion' | 'preview' | 'pseudo'>, setting: string = tag): LanguageChoice {
+  return { setting, tag, nativeName: nativeNameOf(tag), ...fields };
+}
+
 /** The rows the Appearance picker shows, System first. */
 export function languageChoices(options: LanguageChoiceOptions): readonly LanguageChoice[] {
   const catalogues = options.catalogues ?? INTERFACE_CATALOGUES;
   const shipped = catalogues.filter((entry) => !entry.pseudo).map((entry) => entry.tag);
   const systemTag = resolveUiLocale('system', options.navigatorLanguages, shipped);
-  const choices: LanguageChoice[] = [
-    {
-      setting: 'system',
-      tag: systemTag,
-      nativeName: nativeNameOf(systemTag),
-      completion: null,
-      preview: false,
-      pseudo: false,
-    },
-  ];
+  const choices: LanguageChoice[] = [choice(systemTag, { completion: null, preview: false, pseudo: false }, 'system')];
 
   for (const entry of catalogues) {
     if (entry.pseudo) {
       if (!options.exposeDeveloperLanguages && options.setting !== entry.tag) continue;
-      choices.push({
-        setting: entry.tag,
-        tag: entry.tag,
-        nativeName: nativeNameOf(entry.tag),
-        completion: null,
-        preview: false,
-        pseudo: true,
-      });
+      choices.push(choice(entry.tag, { completion: null, preview: false, pseudo: true }));
       continue;
     }
 
@@ -113,14 +87,7 @@ export function languageChoices(options: LanguageChoiceOptions): readonly Langua
     const completion = source ? 100 : (options.stats.locales[entry.tag]?.completion ?? 0);
     const gate = gateFor(completion, options.exposeDeveloperLanguages, options.previouslyListed?.includes(entry.tag) === true);
     if (!gate.listed && options.setting !== entry.tag) continue;
-    choices.push({
-      setting: entry.tag,
-      tag: entry.tag,
-      nativeName: nativeNameOf(entry.tag),
-      completion: source ? null : completion,
-      preview: gate.preview,
-      pseudo: false,
-    });
+    choices.push(choice(entry.tag, { completion: source ? null : completion, preview: gate.preview, pseudo: false }));
   }
   return choices;
 }

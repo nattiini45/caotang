@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import type * as SessionModule from '../apps/desktop/src/app/session.js';
-import { createProject, waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { chooseInterfaceLanguage, createProject, newScene } from './support.js';
 
 export async function showAutosaveConflict(page: Page, shell: 'classic' | 'modern', locale: 'en' | 'de'): Promise<void> {
   await page.addInitScript((shell) => localStorage.setItem('caotang.interface', shell), shell);
@@ -9,13 +9,7 @@ export async function showAutosaveConflict(page: Page, shell: 'classic' | 'moder
     await page.getByRole('navigation', { name: 'Binder' }).getByRole('button', { name: 'Binder', exact: true }).click();
     await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'open');
   }
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  const editor = page.getByRole('textbox', { name: 'Document text' });
-  await editor.fill('The boat came in with the tide. Nobody was on it.');
-  await waitForSaved(page);
+  await newScene(page, 'The Landing', { text: 'The boat came in with the tide. Nobody was on it.' });
   if (shell === 'modern') {
     await page.mouse.move(700, 450);
     await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'closed');

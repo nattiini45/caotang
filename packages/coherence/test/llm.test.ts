@@ -25,45 +25,10 @@ import {
   type ParsedVerdict,
 } from '../src/index.js';
 
-import { LATER, NOW, buildState, entry } from './fixtures.js';
+import { ELENA, LATER, NOW, buildState, entry } from './fixtures.js';
+import { AGE_REASONING, bodyOf, docIdOf, extraction, fake, isExtraction, pairIdsOf, planFull, reviewing, twoDocs, verdictsFor } from './llm-fixtures.js';
 
-const ELENA = 'c_5H8QK2M9RT';
 const ALL_CATEGORIES = ['timeline-plot', 'characterization', 'world-building', 'factual', 'narrative-style'];
-
-/** A deterministic fake port. The responder sees each request and its index, and returns text, a usage-bearing reply, or an error. */
-function fake(respond: (request: ModelRequest, index: number) => string | Error | ModelReply): CoherenceModel & { calls: ModelRequest[] } {
-  const calls: ModelRequest[] = [];
-  return {
-    model: 'fake-1',
-    calls,
-    async complete(request: ModelRequest): Promise<ModelReply> {
-      calls.push(request);
-      const reply = respond(request, calls.length - 1);
-      if (reply instanceof Error) throw reply;
-      if (typeof reply === 'string') return { content: reply, usage: { promptTokens: 100, completionTokens: 20 } };
-      return reply;
-    },
-  };
-}
-
-function docIdOf(user: string): string {
-  return /docId: ([A-Za-z0-9]+)\)/.exec(user)?.[1] ?? '';
-}
-
-function bodyOf(user: string): string {
-  const start = user.indexOf('--- BEGIN DOCUMENT ---\n') + '--- BEGIN DOCUMENT ---\n'.length;
-  const end = user.indexOf('\n--- END DOCUMENT ---');
-  return user.slice(start, end);
-}
-
-/** A reply that quotes the given phrases from a document, with correct offsets. */
-function extraction(body: string, docId: string, items: readonly { quote: string; category: string }[]): string {
-  const spans = items.map((item) => {
-    const from = body.indexOf(item.quote);
-    return { docId, from, to: from + item.quote.length, quote: item.quote, category: item.category, note: '' };
-  });
-  return JSON.stringify({ spans });
-}
 
 const CHARACTERIZATION = 'characterization';
 
@@ -295,19 +260,14 @@ describe('assembleFindings (Stage 4)', () => {
     ['sA', 1],
     ['sB', 2],
   ]);
+  const assemble = (verdicts: readonly ParsedVerdict[], pairs: readonly PairRef[], maxFindings = 50) =>
+    assembleFindings(verdicts, { pairs: new Map(pairs.map((p) => [p.pairId, p])), entries, model: 'fake-1', docOrder, maxFindings, usageByPair: new Map() });
 
   it('maps each category to the spec severity, and orders the cap by severity first', () => {
     const p1 = pair('p1', span('sA', 0, 'one', 'narrative-style'), span('sB', 0, 'two', 'narrative-style'));
     const p2 = pair('p2', span('sA', 10, 'three', 'timeline-plot'), span('sB', 10, 'four', 'timeline-plot'));
     const p3 = pair('p3', span('sA', 20, 'five', 'characterization'), span('sB', 20, 'six', 'characterization'));
-    const out = assembleFindings([contradiction('p1'), contradiction('p2'), contradiction('p3')], {
-      pairs: new Map([['p1', p1], ['p2', p2], ['p3', p3]]),
-      entries,
-      model: 'fake-1',
-      docOrder,
-      maxFindings: 50,
-      usageByPair: new Map(),
-    });
+    const out = assemble([contradiction('p1'), contradiction('p2'), contradiction('p3')], [p1, p2, p3]);
     expect(out.drafts.map((d) => [d.checkId, d.severity])).toEqual([
       ['llm:timeline-plot', 'error'],
       ['llm:characterization', 'warning'],
@@ -319,26 +279,15 @@ describe('assembleFindings (Stage 4)', () => {
   it('merges repeat verdicts with one identity into one finding, and reports the merge', () => {
     const p1 = pair('p1', span('sA', 0, 'one', 'characterization'), span('sB', 0, 'two', 'characterization'));
     const p2 = pair('p2', span('sA', 10, 'three', 'characterization'), span('sB', 10, 'four', 'characterization'));
-    const out = assembleFindings([contradiction('p1'), contradiction('p2')], {
-      pairs: new Map([['p1', p1], ['p2', p2]]),
-      entries,
-      model: 'fake-1',
-      docOrder,
-      maxFindings: 50,
-      usageByPair: new Map(),
-    });
+    const out = assemble([contradiction('p1'), contradiction('p2')], [p1, p2]);
     expect(out.drafts).toHaveLength(1);
     expect(out.folded).toBe(1);
   });
 
   it('caps the findings, keeps the most severe, and says how many it left out', () => {
-    const pairs = new Map<string, PairRef>();
-    const verdicts: ParsedVerdict[] = [];
-    ['p1', 'p2', 'p3'].forEach((id, i) => {
-      pairs.set(id, pair(id, span('sA', i * 10, `a${i}`, 'characterization'), span('sB', i * 10, `b${i}`, 'characterization')));
-      verdicts.push(contradiction(id, 'Lena', `attr${i}`));
-    });
-    const out = assembleFindings(verdicts, { pairs, entries, model: 'fake-1', docOrder, maxFindings: 2, usageByPair: new Map() });
+    const ids = ['p1', 'p2', 'p3'];
+    const pairs = ids.map((id, i) => pair(id, span('sA', i * 10, `a${i}`, 'characterization'), span('sB', i * 10, `b${i}`, 'characterization')));
+    const out = assemble(ids.map((id, i) => contradiction(id, 'Lena', `attr${i}`)), pairs, 2);
     expect(out.drafts).toHaveLength(2);
     expect(out.overflow).toBe(1);
     expect(out.notes).toContain('1 further contradiction(s) not recorded; raise maxFindings or narrow the scope');
@@ -347,7 +296,7 @@ describe('assembleFindings (Stage 4)', () => {
   it('ignores anything that is not a contradiction', () => {
     const p1 = pair('p1', span('sA', 0, 'one', 'factual'), span('sB', 0, 'two', 'factual'));
     const consistent: ParsedVerdict = { pairId: 'p1', verdict: 'consistent', reasoning: '', entity: '', attribute: '' };
-    const out = assembleFindings([consistent], { pairs: new Map([['p1', p1]]), entries, model: 'fake-1', docOrder, maxFindings: 50, usageByPair: new Map() });
+    const out = assemble([consistent], [p1]);
     expect(out.drafts).toEqual([]);
   });
 });
@@ -373,7 +322,7 @@ describe('planReview (the plan card)', () => {
   }
 
   it('counts one extraction call per document and an upper bound on verification', () => {
-    const plan = planReview(project(2), emptyCoherenceFile(), { scope: { mode: 'full' } });
+    const plan = planFull(project(2));
     expect(plan.estimate.extractCalls).toBe(2);
     expect(plan.estimate.extractTokens).toBe(plan.documents.reduce((sum, doc) => sum + doc.estimatedTokens, 0));
     expect(plan.estimate.verifyCallsAtMost).toBe(78);
@@ -383,7 +332,7 @@ describe('planReview (the plan card)', () => {
   });
 
   it('asks for approval over the twenty-document guard', () => {
-    const plan = planReview(project(21), emptyCoherenceFile(), { scope: { mode: 'full' } });
+    const plan = planFull(project(21));
     expect(plan.overGuard).toBe(true);
     expect(plan.estimate.extractCalls).toBe(21);
   });
@@ -394,52 +343,22 @@ describe('planReview (the plan card)', () => {
   });
 
   it('narrows the categories the prompt names', () => {
-    const plan = planReview(project(1), emptyCoherenceFile(), { scope: { mode: 'full' }, categories: ['factual'] });
+    const plan = planFull(project(1), { categories: ['factual'] });
     expect(plan.categories).toEqual(['factual']);
   });
 });
 
 describe('runReview (the approved run, against a fake port)', () => {
-  const twoDocs = (): ReturnType<typeof buildState> =>
-    buildState({
-      scenes: [
-        { id: 'sA', title: 'First', body: 'Elena is thirty-four.' },
-        { id: 'sB', title: 'Second', body: 'Elena is forty-one.' },
-      ],
-      entries: [entry(ELENA, 'Elena')],
-    });
-
-  /** Extraction finds each document's age claim; verification calls every pair a contradiction about Elena's age. */
-  function reviewing(): CoherenceModel & { calls: ModelRequest[] } {
-    return fake((request) => {
-      if (request.system.includes('continuity extractor')) {
-        const body = bodyOf(request.user);
-        const docId = docIdOf(request.user);
-        const quote = body.includes('thirty-four') ? 'Elena is thirty-four.' : 'Elena is forty-one.';
-        return extraction(body, docId, [{ quote, category: CHARACTERIZATION }]);
-      }
-      const pairIds = [...request.user.matchAll(/\[pair (p\d+)\]/g)].map((m) => m[1]);
-      return JSON.stringify({
-        verdicts: pairIds.map((pairId) => ({
-          pairId,
-          verdict: 'contradictory',
-          reasoning: 'Elena is thirty-four in one and forty-one in the other.',
-          factGroup: { entity: 'Elena', attribute: 'age' },
-        })),
-      });
-    });
-  }
-
   it('refuses to run without an approval, or without a provider', async () => {
     const state = twoDocs();
-    const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
+    const plan = planFull(state);
     await expect(runReview(state, emptyCoherenceFile(), plan, { model: reviewing(), approved: false, now: NOW })).rejects.toBeInstanceOf(ReviewNotApprovedError);
     await expect(runReview(state, emptyCoherenceFile(), plan, { model: undefined, approved: true, now: NOW })).rejects.toBeInstanceOf(NoProviderError);
   });
 
   it('extracts per document, verifies the pairs, and records llm findings with their model and tokens', async () => {
     const state = twoDocs();
-    const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
+    const plan = planFull(state);
     const model = reviewing();
     const result = await runReview(state, emptyCoherenceFile(), plan, { model, approved: true, now: NOW });
 
@@ -471,7 +390,7 @@ describe('runReview (the approved run, against a fake port)', () => {
 
   it('writes the run into the file as it stands once the model has answered, so a run recorded while it waited is kept', async () => {
     const state = twoDocs();
-    const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
+    const plan = planFull(state);
     const meanwhile: CoherenceRun = { id: 'r_MEANWHILE1', at: NOW.toISOString(), kind: 'deterministic', checkIds: [], scope: { docIds: [] }, findingsUpserted: [], status: 'complete' };
     let held: CoherenceFile = emptyCoherenceFile();
     const answering = reviewing();
@@ -489,9 +408,8 @@ describe('runReview (the approved run, against a fake port)', () => {
 
   it('sends the category guide and the output contract with every extraction', async () => {
     const state = twoDocs();
-    const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
     const model = reviewing();
-    await runReview(state, emptyCoherenceFile(), plan, { model, approved: true, now: NOW });
+    await runReview(state, emptyCoherenceFile(), planFull(state), { model, approved: true, now: NOW });
     const first = model.calls[0];
     expect(first?.system).toContain('continuity extractor');
     for (const category of ALL_CATEGORIES) expect(first?.system).toContain(category);
@@ -506,22 +424,14 @@ describe('runReview (the approved run, against a fake port)', () => {
       scenes: [{ id: 'sA', title: 'One', body: quotes.join(' ') }],
       entries: [entry(ELENA, 'Elena')],
     });
-    const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
+    const plan = planFull(state);
     // Six spans of one category make 15 pairs: a first verification call of ten, and a second of five.
     const model = fake((request, index) => {
-      if (request.system.includes('continuity extractor')) {
+      if (isExtraction(request)) {
         return extraction(bodyOf(request.user), docIdOf(request.user), quotes.map((quote) => ({ quote, category: CHARACTERIZATION })));
       }
       if (index > 1) return new Error('provider timed out');
-      const pairIds = [...request.user.matchAll(/\[pair (p\d+)\]/g)].map((m) => m[1]);
-      return JSON.stringify({
-        verdicts: pairIds.map((pairId) => ({
-          pairId,
-          verdict: 'contradictory',
-          reasoning: 'Elena is thirty-four in one and forty-one in the other.',
-          factGroup: { entity: 'Elena', attribute: 'age' },
-        })),
-      });
+      return verdictsFor(pairIdsOf(request), 'contradictory', AGE_REASONING);
     });
     const result = await runReview(state, emptyCoherenceFile(), plan, { model, approved: true, now: NOW });
     expect(model.calls).toHaveLength(3);
@@ -534,7 +444,7 @@ describe('runReview (the approved run, against a fake port)', () => {
 
   it('stops at a failed extraction, marks the run partial, and does not advance review state', async () => {
     const state = twoDocs();
-    const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
+    const plan = planFull(state);
     const model = fake((request, index) => {
       if (index === 1) return new Error('provider timed out');
       const body = bodyOf(request.user);
@@ -549,7 +459,7 @@ describe('runReview (the approved run, against a fake port)', () => {
 
   it('marks the run partial when a reply is not the contract, and records nothing for it', async () => {
     const state = twoDocs();
-    const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
+    const plan = planFull(state);
     const model = fake(() => 'I think Elena is old.');
     const result = await runReview(state, emptyCoherenceFile(), plan, { model, approved: true, now: NOW });
     expect(result.status).toBe('partial');
@@ -558,7 +468,7 @@ describe('runReview (the approved run, against a fake port)', () => {
 
   it('treats an empty result as a result, not an error', async () => {
     const state = twoDocs();
-    const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
+    const plan = planFull(state);
     const result = await runReview(state, emptyCoherenceFile(), plan, { model: fake(() => '{"spans": []}'), approved: true, now: NOW });
     expect(result.status).toBe('complete');
     expect(result.file.findings).toEqual([]);
@@ -574,16 +484,11 @@ describe('runReview (the approved run, against a fake port)', () => {
       ],
       entries: [entry(ELENA, 'Elena')],
     });
-    const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' }, maxFindings: 2 });
+    const plan = planFull(state, { maxFindings: 2 });
     const model = fake((request) => {
-      if (request.system.includes('continuity extractor')) {
-        const body = bodyOf(request.user);
-        return extraction(body, docIdOf(request.user), [{ quote: body.slice(0, body.indexOf('.') + 1), category: CHARACTERIZATION }]);
-      }
-      const pairIds = [...request.user.matchAll(/\[pair (p\d+)\]/g)].map((m) => m[1]);
-      return JSON.stringify({
-        verdicts: pairIds.map((pairId) => ({ pairId, verdict: 'contradictory', reasoning: 'They clash.', factGroup: { entity: 'Elena', attribute: 'age' } })),
-      });
+      if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'contradictory', 'They clash.');
+      const body = bodyOf(request.user);
+      return extraction(body, docIdOf(request.user), [{ quote: body.slice(0, body.indexOf('.') + 1), category: CHARACTERIZATION }]);
     });
     const result = await runReview(state, emptyCoherenceFile(), plan, { model, approved: true, now: NOW });
     expect(result.file.findings).toHaveLength(2);

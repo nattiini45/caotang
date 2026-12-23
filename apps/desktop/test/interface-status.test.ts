@@ -2,29 +2,19 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { checkMachine } from '@caotang/machine/testing';
 
 import type * as InterfaceModule from '../src/app/interface.js';
+import { deferred } from './support/async.js';
+import { memoryStorage } from './support/env.js';
 
 let api: typeof InterfaceModule;
 let dataset: Record<string, string>;
-let values: Map<string, string>;
-
-function deferred() {
-  let resolve!: () => void;
-  let reject!: (error: unknown) => void;
-  const promise = new Promise<void>((done, fail) => { resolve = done; reject = fail; });
-  return { promise, resolve, reject };
-}
+let storage: ReturnType<typeof memoryStorage>;
 
 beforeEach(async () => {
   vi.resetModules();
   dataset = {};
-  values = new Map();
+  storage = memoryStorage();
   vi.stubGlobal('document', { documentElement: { dataset } });
-  vi.stubGlobal('window', { localStorage: {
-    get length() { return values.size; },
-    key: (index: number) => [...values.keys()][index] ?? null,
-    getItem: (key: string) => values.get(key) ?? null,
-    setItem: (key: string, value: string) => values.set(key, value),
-  } });
+  vi.stubGlobal('window', { localStorage: storage });
   api = await import('../src/app/interface.js');
 });
 
@@ -56,7 +46,7 @@ describe('the interface load status', () => {
     expect(api.interfaceStatus()).toEqual({ kind: 'failed', chosen: 'modern', shown: 'classic', error });
     expect(api.currentInterface()).toBe('classic');
     expect(dataset['shell']).toBe('modern');
-    expect([...values]).toEqual([[api.INTERFACE_KEY, 'modern']]);
+    expect([...storage.data]).toEqual([[api.INTERFACE_KEY, 'modern']]);
     expect(listener).toHaveBeenCalledTimes(2);
     unsubscribe();
     api.setModernShellLoader(() => Promise.resolve());

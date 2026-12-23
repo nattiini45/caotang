@@ -45,24 +45,13 @@ describe('the changes an open copy can judge', () => {
       .toEqual(['caotang.json', 'docs/n_A.md']);
   });
 
-  it('reports a project file whose bytes moved on outside Caotang', async () => {
-    const changed = await externalChanges(copy, ['docs/n_A.md'], reader({ 'docs/n_A.md': 'written elsewhere' }));
-    expect(changed).toEqual(['docs/n_A.md']);
-  });
-
-  it('says nothing when the folder holds the bytes the copy already has', async () => {
-    const changed = await externalChanges(copy, ['caotang.json'], reader({ 'caotang.json': '{"project":{"name":"Harbour"}}' }));
-    expect(changed).toEqual([]);
-  });
-
-  it('reports the manifest when another program changed it', async () => {
-    const changed = await externalChanges(copy, ['caotang.json'], reader({ 'caotang.json': '{"project":{"name":"Other"}}' }));
-    expect(changed).toEqual(['caotang.json']);
-  });
-
-  it('reports a project file the folder no longer holds, so a deletion is offered too', async () => {
-    const changed = await externalChanges(copy, ['docs/n_A.md'], reader({}));
-    expect(changed).toEqual(['docs/n_A.md']);
+  it.each([
+    ['reports a project file whose bytes moved on outside Caotang', 'docs/n_A.md', { 'docs/n_A.md': 'written elsewhere' }, ['docs/n_A.md']],
+    ['says nothing when the folder holds the bytes the copy already has', 'caotang.json', { 'caotang.json': '{"project":{"name":"Harbour"}}' }, []],
+    ['reports the manifest when another program changed it', 'caotang.json', { 'caotang.json': '{"project":{"name":"Other"}}' }, ['caotang.json']],
+    ['reports a project file the folder no longer holds, so a deletion is offered too', 'docs/n_A.md', {}, ['docs/n_A.md']],
+  ])('%s', async (_case, path, files: Readonly<Record<string, string>>, expected) => {
+    expect(await externalChanges(copy, [path], reader(files))).toEqual(expected);
   });
 
   it('offers a file the folder adapter reports as missing, which is a deletion', async () => {

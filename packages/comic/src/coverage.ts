@@ -8,11 +8,11 @@
  * balloon with the same text.
  */
 
-import { excerpt, type ComicDraftFinding, type ComicPageInput } from './findings.js';
-import { msg } from './message.js';
+import { excerpt, type ComicDraftFinding, type ComicFindingWhere, type ComicPageInput } from './findings.js';
+import { msg, type MessageRef } from './message.js';
 import { stripEmphasis } from './lettering.js';
 import type { TextAnchor } from './model.js';
-import { parseComicScript, type ScriptLine } from './script.js';
+import { letteringName, parseComicScript, type ScriptLine } from './script.js';
 
 const CHECK = 'comic.balloon-coverage' as const;
 
@@ -72,57 +72,56 @@ export function checkBalloonCoverage(input: CoverageInput): ComicDraftFinding[] 
       for (const [n, cover] of (panel.script ?? []).entries()) {
         const where = { pageId: entry.id, pageNumber: entry.number, panelId: panel.id, docId: cover.docId };
         const keyBase = `${CHECK}:${entry.id}:${panel.id}:${cover.balloonId ?? `cover${n}`}`;
-        if (cover.docId !== input.docId) {
+        const report = (code: string, key: string, message: MessageRef, nextAction: MessageRef, at: ComicFindingWhere): void => {
           findings.push({
             checkId: CHECK,
-            code: 'staleDocument',
+            code,
             severity: 'warning',
-            key: `${keyBase}:document`,
-            message: msg(
-              'comic.coverage.staleDocument',
-              'A line on page {page} was lettered from a script that is not the one this book uses.',
-              { page: entry.number },
-            ),
-            nextAction: msg('comic.coverage.staleDocument.next', 'Letter the page again from the script this book uses.'),
+            key: `${keyBase}:${key}`,
+            message,
+            nextAction,
             evidence: excerpt(cover.anchor.exact),
-            where,
+            where: at,
           });
+        };
+        if (cover.docId !== input.docId) {
+          report(
+            'staleDocument',
+            'document',
+            msg('comic.coverage.staleDocument', 'A line on page {page} was lettered from a script that is not the one this book uses.', { page: entry.number }),
+            msg('comic.coverage.staleDocument.next', 'Letter the page again from the script this book uses.'),
+            where,
+          );
           continue;
         }
         const range = resolve(cover.anchor, input.body);
         if (range === undefined) {
-          findings.push({
-            checkId: CHECK,
-            code: 'staleAnchor',
-            severity: 'warning',
-            key: `${keyBase}:anchor`,
-            message: msg(
+          report(
+            'staleAnchor',
+            'anchor',
+            msg(
               'comic.coverage.staleAnchor',
               'The script text behind a balloon on page {page} has changed or moved, so the balloon may be out of date.',
               { page: entry.number },
             ),
-            nextAction: msg('comic.coverage.staleAnchor.next', 'Compare the balloon with the script and letter it again.'),
-            evidence: excerpt(cover.anchor.exact),
-            where: { ...where, ...(cover.balloonId === undefined ? {} : { balloonId: cover.balloonId }) },
-          });
+            msg('comic.coverage.staleAnchor.next', 'Compare the balloon with the script and letter it again.'),
+            { ...where, ...(cover.balloonId === undefined ? {} : { balloonId: cover.balloonId }) },
+          );
           continue;
         }
         const balloonThere = cover.balloonId !== undefined && panel.balloons.some((b) => b.id === cover.balloonId);
         if (cover.balloonId !== undefined && !balloonThere) {
-          findings.push({
-            checkId: CHECK,
-            code: 'brokenBalloon',
-            severity: 'warning',
-            key: `${keyBase}:balloon`,
-            message: msg(
+          report(
+            'brokenBalloon',
+            'balloon',
+            msg(
               'comic.coverage.brokenBalloon',
               'A script line on page {page}, panel {panel} points at a balloon that is no longer on the panel.',
               { page: entry.number, panel: panelIndex + 1 },
             ),
-            nextAction: msg('comic.coverage.brokenBalloon.next', 'Letter the line again in a balloon on this panel.'),
-            evidence: excerpt(cover.anchor.exact),
-            where: { ...where, balloonId: cover.balloonId, scriptRange: range },
-          });
+            msg('comic.coverage.brokenBalloon.next', 'Letter the line again in a balloon on this panel.'),
+            { ...where, balloonId: cover.balloonId, scriptRange: range },
+          );
         }
         if (balloonThere) {
           for (const f of flat) {
@@ -139,7 +138,6 @@ export function checkBalloonCoverage(input: CoverageInput): ComicDraftFinding[] 
     const panel = page?.page.panels[f.panelIndex - 1];
     const wanted = normalize(f.line.text);
     if (panel !== undefined && panel.balloons.some((b) => normalize(b.text) === wanted)) continue;
-    const who = f.line.speakerName ?? (f.line.kind === 'sfx' ? 'SFX' : 'CAPTION');
     findings.push({
       checkId: CHECK,
       code: 'unletteredLine',
@@ -148,7 +146,7 @@ export function checkBalloonCoverage(input: CoverageInput): ComicDraftFinding[] 
       message: msg(
         'comic.coverage.unletteredLine',
         'The script line for {speaker} on page {page}, panel {panel} has no balloon.',
-        { speaker: who, page: f.pageNumber, panel: f.panelIndex },
+        { speaker: letteringName(f.line), page: f.pageNumber, panel: f.panelIndex },
       ),
       nextAction: msg(
         'comic.coverage.unletteredLine.next',

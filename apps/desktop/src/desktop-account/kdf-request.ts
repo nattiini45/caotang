@@ -1,4 +1,5 @@
 import type { KdfDescriptor } from '@caotang/crypto';
+import { isRecord } from '@caotang/ids';
 
 export interface DeriveRequest {
   readonly id: number;
@@ -9,8 +10,7 @@ export interface DeriveRequest {
 
 /** The request id, when a message carries one the main thread could be waiting on. */
 export function requestId(data: unknown): number | undefined {
-  if (typeof data !== 'object' || data === null) return undefined;
-  const id = (data as { id?: unknown }).id;
+  const id = isRecord(data) ? data['id'] : undefined;
   return Number.isSafeInteger(id) ? (id as number) : undefined;
 }
 

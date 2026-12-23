@@ -1,15 +1,15 @@
 import type { McpReadHook } from '@caotang/harness';
+import { isRecord } from '@caotang/ids';
+import { hooksForProject, readHooksByProject, type HooksByProject } from './project-hooks.js';
 
 export const MCP_HOOK_LIMIT = 20;
-export type McpHooksByProject = Readonly<Record<string, readonly McpReadHook[]>>;
+export type McpHooksByProject = HooksByProject<McpReadHook>;
 
-export function mcpHooksForProject(hooks: McpHooksByProject, projectId: string): readonly McpReadHook[] {
-  return Object.hasOwn(hooks, projectId) ? hooks[projectId] ?? [] : [];
-}
+export const mcpHooksForProject: (hooks: McpHooksByProject, projectId: string) => readonly McpReadHook[] = hooksForProject;
 
 function readHook(value: unknown): McpReadHook | undefined {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  const { id, name, enabled, event, tool, serverKey, toolName, pin, failClosed } = value as Record<string, unknown>;
+  if (!isRecord(value)) return undefined;
+  const { id, name, enabled, event, tool, serverKey, toolName, pin, failClosed } = value;
   if (typeof id !== 'string' || !/^r_[0-9A-Z]{10}$/.test(id) ||
       typeof name !== 'string' || name.trim() === '' || name.length > 60 ||
       typeof enabled !== 'boolean' || typeof failClosed !== 'boolean' ||
@@ -22,16 +22,5 @@ function readHook(value: unknown): McpReadHook | undefined {
 }
 
 export function readMcpHooks(value: unknown): McpHooksByProject {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
-  const projects: [string, McpReadHook[]][] = [];
-  for (const [id, stored] of Object.entries(value)) {
-    if (id === '' || id.length > 128 || !Array.isArray(stored)) continue;
-    const hooks: McpReadHook[] = [];
-    for (const entry of stored.slice(0, MCP_HOOK_LIMIT)) {
-      const hook = readHook(entry);
-      if (hook !== undefined && !hooks.some(item => item.id === hook.id)) hooks.push(hook);
-    }
-    if (hooks.length > 0) projects.push([id, hooks]);
-  }
-  return Object.fromEntries(projects);
+  return readHooksByProject(value, readHook, MCP_HOOK_LIMIT, (id) => id !== '' && id.length <= 128);
 }

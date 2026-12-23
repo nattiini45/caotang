@@ -67,10 +67,20 @@ describe('readShotMeta: a load keeps what it can, and says what it dropped', () 
     expect(writeShotMeta(read)).not.toHaveProperty('mystery');
   });
 
-  it('drops an image that is a path rather than an asset id, and says why', () => {
-    const read = readShotMeta({ image: '../../secret.png' });
-    expect(read.meta.image).toBeUndefined();
-    expect(read.notices.join('\n')).toContain('image is not an asset id');
+  it.each<[string, Record<string, unknown>, string]>([
+    ['an image that is a path rather than an asset id', { image: '../../secret.png' }, 'image is not an asset id'],
+    ['a dialogue value that is not a list', { dialogue: 'ELENA' }, 'dialogue is not a list'],
+    ['a negative duration', { durationSec: -1 }, 'durationSec is not a finite number'],
+    ['a duration that is not finite', { durationSec: Number.NaN }, 'durationSec is not a finite number'],
+    ['a duration that is text', { durationSec: '2' }, 'durationSec is not a finite number'],
+    ['a null duration', { durationSec: null }, 'durationSec is not a finite number'],
+    ['a lens that is not text', { lens: 35 }, 'lens is not text'],
+    ['an imageAlt that is not text', { imageAlt: true }, 'imageAlt is not text'],
+    ['an action that is not text', { action: ['a'] }, 'action is not text'],
+  ])('drops %s, and says why', (_, raw, notice) => {
+    const read = readShotMeta(raw);
+    expect(read.meta).toEqual({});
+    expect(read.notices.join('\n')).toContain(notice);
   });
 
   it('reads an AV script-line coverage entry beside a fountain one', () => {
@@ -101,19 +111,8 @@ describe('readShotMeta: a load keeps what it can, and says what it dropped', () 
     expect(read.notices.filter((notice) => notice.includes('malformed'))).toHaveLength(2);
   });
 
-  it('drops a dialogue value that is not a list, and says so', () => {
-    const read = readShotMeta({ dialogue: 'ELENA' });
-    expect(read.meta.dialogue).toBeUndefined();
-    expect(read.notices.join('\n')).toContain('dialogue is not a list');
-  });
-
-  it('accepts a duration of zero and drops a negative, non-finite or non-numeric one', () => {
+  it('accepts a duration of zero', () => {
     expect(readShotMeta({ durationSec: 0 }).meta.durationSec).toBe(0);
-    for (const bad of [-1, Number.NaN, '2', null]) {
-      const read = readShotMeta({ durationSec: bad });
-      expect(read.meta.durationSec).toBeUndefined();
-      expect(read.notices.join('\n')).toContain('durationSec is not a finite number');
-    }
   });
 
   it('keeps an action over the limit, because it is content, and says it must be shortened', () => {
@@ -135,14 +134,6 @@ describe('readShotMeta: a load keeps what it can, and says what it dropped', () 
     const read = readShotMeta({ vendorRefs: refs });
     expect(read.meta.vendorRefs).toEqual(refs);
     expect(readShotMeta({ vendorRefs: 'nope' }).notices.join('\n')).toContain('vendorRefs is not a list');
-  });
-
-  it('drops text fields of the wrong type, and says which', () => {
-    const read = readShotMeta({ lens: 35, imageAlt: true, action: ['a'] });
-    expect(read.meta).toEqual({});
-    expect(read.notices.join('\n')).toContain('lens is not text');
-    expect(read.notices.join('\n')).toContain('imageAlt is not text');
-    expect(read.notices.join('\n')).toContain('action is not text');
   });
 
   it('keeps a metadata value that is not an object whole, so it is never lost to a read', () => {
@@ -194,26 +185,23 @@ describe('checkShotMeta and checkEnum: the strict side, for a write', () => {
     expect(checkEnum('shotSize', 'WS')).toBeUndefined();
   });
 
-  it('refuses an image that is a path, and accepts an asset id', () => {
-    expect(checkShotMeta({ image: 'shots/one.png' })?.code).toBe('image-id-invalid');
-    expect(checkShotMeta({ image: ASSET })).toBeUndefined();
+  it.each<[string, Record<string, unknown>, string]>([
+    ['an image that is a path', { image: 'shots/one.png' }, 'image-id-invalid'],
+    ['a negative duration', { durationSec: -0.5 }, 'duration-invalid'],
+    ['a duration that is not a number', { durationSec: '3' }, 'duration-invalid'],
+    ['a lens that is not text', { lens: 35 }, 'lens-invalid'],
+  ])('refuses %s', (_, meta, code) => {
+    expect(checkShotMeta(meta)?.code).toBe(code);
+  });
+
+  it.each([{ image: ASSET }, { durationSec: 0 }, { action: 'a'.repeat(1000) }])('accepts %o', (meta) => {
+    expect(checkShotMeta(meta)).toBeUndefined();
   });
 
   it('refuses an action over 1000 code points and names the way out', () => {
     const refusal = checkShotMeta({ action: 'a'.repeat(1001) });
     expect(refusal?.code).toBe('action-too-long');
     expect(refusal?.message).toContain('Shorten it');
-    expect(checkShotMeta({ action: 'a'.repeat(1000) })).toBeUndefined();
-  });
-
-  it('refuses a duration that is negative, and one that is not a number', () => {
-    expect(checkShotMeta({ durationSec: -0.5 })?.code).toBe('duration-invalid');
-    expect(checkShotMeta({ durationSec: '3' })?.code).toBe('duration-invalid');
-    expect(checkShotMeta({ durationSec: 0 })).toBeUndefined();
-  });
-
-  it('refuses a lens that is not text', () => {
-    expect(checkShotMeta({ lens: 35 })?.code).toBe('lens-invalid');
   });
 
   it('accepts a typed ShotMeta that passes every rule', () => {

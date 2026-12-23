@@ -55,13 +55,21 @@ async function devices() {
     const { state } = await readProject(await open());
     return [state.documents.get(A)?.body, state.documents.get(B)?.body];
   };
-  return { server, source, open, session, bodies };
+  const both = async () => [await session(await open(), 'one'), await session(await open(), 'two')] as const;
+  /** Device one, opened again after an earlier tab wrote 'From the earlier tab' into A while the account was out of reach. */
+  const afterEarlierTab = async () => {
+    const one = await session(await open(), 'one');
+    server.goOffline();
+    await one.edit(A, 'From the earlier tab');
+    server.goOnline();
+    return session(await open(), 'one');
+  };
+  return { server, source, open, session, bodies, both, afterEarlierTab };
 }
 
 it('two devices merge disjoint scene edits without queuing the other scene or the manifest', async () => {
-  const { server, open, session, bodies } = await devices();
-  const one = await session(await open(), 'one');
-  const two = await session(await open(), 'two');
+  const { server, bodies, both } = await devices();
+  const [one, two] = await both();
 
   server.goOffline();
   await one.edit(A, 'Written offline');
@@ -73,9 +81,8 @@ it('two devices merge disjoint scene edits without queuing the other scene or th
 });
 
 it('two devices ask about a same-file conflict and require a new answer when it moves again', async () => {
-  const { server, open, session, bodies } = await devices();
-  const one = await session(await open(), 'one');
-  const two = await session(await open(), 'two');
+  const { server, bodies, both } = await devices();
+  const [one, two] = await both();
 
   server.goOffline();
   await one.edit(A, 'Written offline');
@@ -92,9 +99,8 @@ it('two devices ask about a same-file conflict and require a new answer when it 
 });
 
 it('reopening with pending work retains it while staging a new edit against the account baseline', async () => {
-  const { server, open, session, bodies } = await devices();
-  const one = await session(await open(), 'one');
-  const two = await session(await open(), 'two');
+  const { server, open, session, bodies, both } = await devices();
+  const [one, two] = await both();
   server.goOffline();
   await one.edit(A, 'Pending from the earlier tab');
   server.goOnline();
@@ -111,9 +117,8 @@ it('reopening with pending work retains it while staging a new edit against the 
 });
 
 it('retains a path’s exact approved version when another path moves, including across reopen', async () => {
-  const { server, open, session, bodies } = await devices();
-  const one = await session(await open(), 'one');
-  const two = await session(await open(), 'two');
+  const { server, open, session, bodies, both } = await devices();
+  const [one, two] = await both();
   server.goOffline();
   await one.edit(A, 'Offline A');
   await one.edit(B, 'Offline B');
@@ -133,12 +138,8 @@ it('retains a path’s exact approved version when another path moves, including
 });
 
 it('holds newer edits to a file sent from an earlier open until read, while sending unrelated edits', async () => {
-  const { server, open, session, bodies } = await devices();
-  const one = await session(await open(), 'one');
-  server.goOffline();
-  await one.edit(A, 'From the earlier tab');
-  server.goOnline();
-  const reopened = await session(await open(), 'one');
+  const { open, session, bodies, afterEarlierTab } = await devices();
+  const reopened = await afterEarlierTab();
   expect(await reopened.send()).toMatchObject({ kind: 'stale' });
   expect(reopened.state.documents.get(A)?.body).toBe('Original');
 
@@ -158,12 +159,8 @@ it('holds newer edits to a file sent from an earlier open until read, while send
 });
 
 it('holds a manifest change with the unread file it changes', async () => {
-  const { server, open, session, bodies } = await devices();
-  const one = await session(await open(), 'one');
-  server.goOffline();
-  await one.edit(A, 'From the earlier tab');
-  server.goOnline();
-  const reopened = await session(await open(), 'one');
+  const { open, session, bodies, afterEarlierTab } = await devices();
+  const reopened = await afterEarlierTab();
   await reopened.send();
 
   reopened.state.manifest.tree.find((node) => node.id === A)!.title = 'A revised title';
@@ -185,12 +182,8 @@ it('holds a manifest change with the unread file it changes', async () => {
 });
 
 it('does not treat reading a newer account version as permission to overwrite it', async () => {
-  const { server, open, session, bodies } = await devices();
-  const one = await session(await open(), 'one');
-  server.goOffline();
-  await one.edit(A, 'From the earlier tab');
-  server.goOnline();
-  const reopened = await session(await open(), 'one');
+  const { open, session, bodies, afterEarlierTab } = await devices();
+  const reopened = await afterEarlierTab();
   await reopened.send();
   await reopened.edit(A, 'Written before reading');
   const two = await session(await open(), 'two');
@@ -254,12 +247,8 @@ it.each([false, true])('keeps the attempted id when newer edits follow a lost re
 });
 
 it('waits for a read when a newer edit overlaps an unresolved attempt from another tab', async () => {
-  const { server, open, session, bodies } = await devices();
-  const one = await session(await open(), 'one');
-  server.goOffline();
-  await one.edit(A, 'From the earlier tab');
-  server.goOnline();
-  const reopened = await session(await open(), 'one');
+  const { open, session, bodies, afterEarlierTab } = await devices();
+  const reopened = await afterEarlierTab();
   await reopened.edit(A, 'Newer text, before reading');
   await reopened.edit(B, 'Unrelated text');
   expect(await reopened.send()).toMatchObject({ kind: 'stale', waiting: { paths: [path(A)] } });
@@ -272,9 +261,8 @@ it('waits for a read when a newer edit overlaps an unresolved attempt from anoth
 });
 
 it('retains the newer payload if the attempted write is refused', async () => {
-  const { server, open, session, bodies } = await devices();
-  const one = await session(await open(), 'one');
-  const two = await session(await open(), 'two');
+  const { server, bodies, both } = await devices();
+  const [one, two] = await both();
   server.goOffline();
   await one.edit(A, 'The first draft');
   await one.edit(A, 'The newer draft');

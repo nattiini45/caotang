@@ -26,7 +26,7 @@ import { modelResult, spotlight, STATIC_NONCE, UNTRUSTED_RULE, type OutsideOf } 
 import { PLAN_STEPS_MAX, planParams, type AskBack, type Plan, type PlanPreflight } from '../plan.js';
 import type { CallParams } from '../types.js';
 import type { ToolListing } from '../runtime.js';
-import { isRecord } from '../util.js';
+import { defined, describe, isRecord } from '../util.js';
 
 /** The first words of the planner's system message. The demo mock scripts match on it (gateway mock). */
 export const PLANNER_SYSTEM_PREFIX = "You are Caotang's agent.";
@@ -198,7 +198,7 @@ export function plannerToolDefs(
   nonce: string = STATIC_NONCE,
 ): ToolDef[] {
   return [
-    ...plannerTools(tools, { loaded: loadedNative, all, ...(only === undefined ? {} : { only }) }).map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.schema })),
+    ...plannerTools(tools, { loaded: loadedNative, all, ...defined({ only }) }).map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.schema })),
     ...(only === undefined ? externals : []).map((tool) => ({ name: tool.qualifiedName, description: enveloped(tool, nonce), parameters: tool.inputSchema })),
   ];
 }
@@ -217,33 +217,41 @@ export function callArgs(call: WireToolCall): { readonly params?: CallParams; re
     return { error: 'the call\'s arguments were not valid JSON, so it did not run: send the call again with its arguments as one JSON object' };
   }
   if (!isRecord(value)) {
-    return { error: `the call's arguments must be one JSON object, and this call sent ${value === null ? 'null' : Array.isArray(value) ? 'an array' : `a ${typeof value}`}: send the call again with its arguments as one JSON object` };
+    return { error: `the call's arguments must be one JSON object, and this call sent ${describe(value)}: send the call again with its arguments as one JSON object` };
   }
   return { params: value };
 }
 
-const JSON_WIRE_RULES = [
-  '- Put every read and every write for this turn into one "steps" list, in the order they should run.',
+/** The rules both wires state in the same words, between each wire's own first and last rule. */
+const SHARED_WIRE_RULES = [
   '- read tools run at once and their results come back to you in the next message.',
   '- write-confirm tools are shown to the user for approval before they run. Do not ask for approval in text.',
   '- After a result or a tool description from a connected server, every write is shown to the user first, even one that normally runs at once.',
+] as const;
+
+const JSON_WIRE_RULES = [
+  '- Put every read and every write for this turn into one "steps" list, in the order they should run.',
+  ...SHARED_WIRE_RULES,
   '- A step that is refused comes back with the reason. Correct it and reply again.',
 ] as const;
 
 const NATIVE_WIRE_RULES = [
   '- Make every read call and every write call for this turn in one reply, in the order they should run.',
-  '- read tools run at once and their results come back to you in the next message.',
-  '- write-confirm tools are shown to the user for approval before they run. Do not ask for approval in text.',
-  '- After a result or a tool description from a connected server, every write is shown to the user first, even one that normally runs at once.',
+  ...SHARED_WIRE_RULES,
   '- A call that is refused comes back with the reason. Correct it and call again.',
 ] as const;
+
+/** One tool as a prompt lists it: its name, the risk the reader is told, its description and its schema. */
+export function toolLine(tool: ToolListing, risk: string = tool.risk): string {
+  return `- ${tool.name} [${risk}] — ${tool.description}\n  params: ${JSON.stringify(tool.schema)}`;
+}
 
 /** The one L0 line that tells the model deferred tools exist (context-assembly §2). Worded without a count, so it never changes. */
 export const MORE_TOOLS_LINE = 'More tools exist; call tool.search with a word from the task to load them.';
 
 function plannerPrompt(tools: readonly ToolListing[], all: boolean, wire: { readonly hint?: string; readonly rules: readonly string[] }): string {
   const offered = plannerTools(tools, { all });
-  const lines = offered.map((tool) => `- ${tool.name} [${tool.risk}] — ${tool.description}\n  params: ${JSON.stringify(tool.schema)}`);
+  const lines = offered.map((tool) => toolLine(tool));
   return [
     `${PLANNER_SYSTEM_PREFIX} You act on the user's project only through the tools below.`,
     '',
@@ -289,7 +297,7 @@ export function plannerSystemNative(tools: readonly ToolListing[], all = false):
 export function loadedToolsMessage(native: readonly ToolListing[], externals: readonly ExternalToolDescriptor[] = [], nonce: string = STATIC_NONCE): string {
   return [
     'Tools loaded for this turn. Call each by the name shown, with params that match its schema. A write asks the writer to confirm each call before it runs.',
-    ...native.map((tool) => `- ${tool.name} [${tool.risk}] — ${tool.description}\n  params: ${JSON.stringify(tool.schema)}`),
+    ...native.map((tool) => toolLine(tool)),
     // The description and the schema are both the server's text, so both sit in the envelope.
     ...externals.map(
       (tool) =>

@@ -1,7 +1,6 @@
 /** Deep validation for the source import commands — sources-and-evidence.md §2.4. Kept beside the lazy import apply, not in the startup descriptors. */
 
-import type { CommandDescriptor } from './command.js';
-import { invalid, isRecord, limitExceeded, requireDeclaredParams, requireNonBlankString } from './params.js';
+import { defineCommand, invalid, isRecord, limitExceeded, requireNonBlankString } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
 import type { SourceImportBatchParams, SourceImportItemParams, SourceImportParams } from './descriptors-sources.js';
 
@@ -20,25 +19,23 @@ function validImportItem(value: unknown, path: string): Result<SourceImportItemP
   return ok({ stagingId: stagingId.value, fileName: fileName.value, ...(via === undefined ? {} : { via }) });
 }
 
-const sourceImport: CommandDescriptor<SourceImportParams> = {
+const sourceImport = defineCommand<SourceImportParams>('source.import', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params): Result<SourceImportParams, CommandError> => {
-    const p = requireDeclaredParams('source.import', params);
-    if (!p.ok) return p;
-    return validImportItem(p.value, 'params');
+  params: ['stagingId', 'fileName', 'via'],
+  validate: (p) => {
+    return validImportItem(p, 'params');
   },
-};
+});
 
-const sourceImportBatch: CommandDescriptor<SourceImportBatchParams> = {
+const sourceImportBatch = defineCommand<SourceImportBatchParams>('source.importBatch', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params): Result<SourceImportBatchParams, CommandError> => {
-    const p = requireDeclaredParams('source.importBatch', params);
-    if (!p.ok) return p;
-    const raw = p.value['items'];
+  params: ['items'],
+  validate: (p) => {
+    const raw = p['items'];
     if (!Array.isArray(raw) || raw.length === 0) return invalid('params.items must be a non-empty list of staged sources', 'pass at least one staged source', 'items');
     if (raw.length > SOURCE_IMPORT_BATCH_MAX) return limitExceeded(`params.items has ${raw.length} files; one batch is limited to ${SOURCE_IMPORT_BATCH_MAX}`, 'split the batch', 'items');
     const items: SourceImportItemParams[] = [];
@@ -52,7 +49,6 @@ const sourceImportBatch: CommandDescriptor<SourceImportBatchParams> = {
     }
     return ok({ items });
   },
-};
-
+});
 
 export const sourceImportValidationCommands = { sourceImport, sourceImportBatch } as const;

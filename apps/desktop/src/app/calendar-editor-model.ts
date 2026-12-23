@@ -8,6 +8,7 @@
  */
 
 import { CALENDAR_JSON_MAX_CHARS } from '@caotang/bus';
+import { messageOf } from '@caotang/ids';
 import {
   createCalendarLens,
   validateCalendarDefinition,
@@ -32,7 +33,7 @@ export function draftOf(text: string): CalendarDraft {
   try {
     parsed = JSON.parse(text);
   } catch (error) {
-    return { kind: 'syntax', detail: error instanceof Error ? error.message : String(error) };
+    return { kind: 'syntax', detail: messageOf(error) };
   }
   const result = validateCalendarDefinition(parsed);
   return result.ok ? { kind: 'valid', definition: result.definition } : { kind: 'invalid', problems: result.problems };
@@ -56,8 +57,8 @@ export function previewOf(definition: CalendarDefinition, options: DayLensOption
  * always kept, even beside the day lens, so choosing the day numbers for a while never loses what was typed.
  */
 export function savePlan(choice: 'day' | 'calendar', draft: CalendarDraft): { readonly calendar?: Readonly<Record<string, unknown>>; readonly lens: 'day' | 'calendar' } | null {
+  if (draft.kind !== 'valid') return choice === 'calendar' ? null : { lens: 'day' };
   // The bus carries the calendar as the JSON object the store validates; a spread copy is that object, typed by the compiler rather than a cast.
-  const kept = (definition: CalendarDefinition): Readonly<Record<string, unknown>> => ({ ...definition });
-  if (choice === 'calendar') return draft.kind === 'valid' ? { calendar: kept(draft.definition), lens: 'calendar' } : null;
-  return draft.kind === 'valid' ? { calendar: kept(draft.definition), lens: 'day' } : { lens: 'day' };
+  const calendar: Readonly<Record<string, unknown>> = { ...draft.definition };
+  return { calendar, lens: choice };
 }

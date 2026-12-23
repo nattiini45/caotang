@@ -16,9 +16,8 @@
  *   writer has approved it, by the base64 of those bytes. A path is never read and a URL is never fetched on a tool's behalf.
  */
 
+import { decodeBase64, encodeBase64, isRecord } from '@caotang/ids';
 import { PICTURE_MAX_BYTES, sniffPicture, type PictureMime } from '@caotang/pictures';
-
-import { isRecord } from './util.js';
 
 /** The most images one external answer may carry. The same four a `pictures.view` shows at once (pictures.md §8.1). */
 export const EXTERNAL_IMAGE_COUNT_CAP = 4;
@@ -198,16 +197,9 @@ function decodedLength(data: string): number {
   return Math.max(0, Math.floor((data.length * 3) / 4) - padding);
 }
 
-function decodeBase64(data: string): Uint8Array | undefined {
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(data)) return undefined;
-  try {
-    const binary = atob(data);
-    const bytes = new Uint8Array(binary.length);
-    for (let at = 0; at < binary.length; at += 1) bytes[at] = binary.charCodeAt(at);
-    return bytes;
-  } catch {
-    return undefined;
-  }
+/** Strict base64: no white space, and padding only at the end. The shared decoder is as lenient as `atob`. */
+function decodeStrictBase64(data: string): Uint8Array | undefined {
+  return /^[A-Za-z0-9+/]*={0,2}$/.test(data) ? decodeBase64(data) : undefined;
 }
 
 /**
@@ -255,7 +247,7 @@ export function routeImages(
         'call the tool again for a smaller or fewer pictures, or drop this step',
       );
     }
-    const bytes = decodeBase64(data);
+    const bytes = decodeStrictBase64(data);
     if (bytes === undefined) {
       return refuse('postcondition', `${where} with ${label} that is not valid base64.`, 'drop this step; the server returned a picture Caotang cannot read');
     }
@@ -295,7 +287,7 @@ export function routeImages(
 }
 
 /** Why an outbound argument could not be filled. */
-export type OutboundRefusal = { readonly code: 'not-found' | 'limit-exceeded'; readonly message: string; readonly correctiveHint: string };
+type OutboundRefusal = { readonly code: 'not-found' | 'limit-exceeded'; readonly message: string; readonly correctiveHint: string };
 
 const OUTBOUND_DEPTH = 8;
 
@@ -331,7 +323,7 @@ export function resolveStagedArguments(args: Record<string, unknown>, stager: Im
         };
         return value;
       }
-      return toBase64(bytes);
+      return encodeBase64(bytes);
     }
     if (depth >= OUTBOUND_DEPTH) return value;
     if (Array.isArray(value)) return value.map((item) => fill(item, depth + 1));
@@ -341,10 +333,4 @@ export function resolveStagedArguments(args: Record<string, unknown>, stager: Im
 
   const filled = fill(args, 0) as Record<string, unknown>;
   return refusal === undefined ? { ok: true, args: filled } : { ok: false, refusal };
-}
-
-function toBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
-  return btoa(binary);
 }

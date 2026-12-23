@@ -75,6 +75,7 @@ export function parseMarkdownBody(body: string, sourceUnit?: string, tokenNamesp
   let taskCount = 0;
 
   const src = sourceUnit === undefined ? undefined : { sourceUnit };
+  const place = src === undefined ? {} : { src };
   const registerImage = (target: string): string => {
     const held = tokenOf.get(target);
     if (held !== undefined) return held;
@@ -112,7 +113,7 @@ export function parseMarkdownBody(body: string, sourceUnit?: string, tokenNamesp
         if (close && (close[1] as string)[0] === marker && (close[1] as string).length >= fenceLen && (close[2] as string).trim() === '') break;
       }
       const md = collected.join('\n');
-      blocks.push({ kind: 'para', md, text: md, ...(src ? { src } : {}) });
+      blocks.push({ kind: 'para', md, text: md, ...place });
       continue;
     }
 
@@ -136,7 +137,7 @@ export function parseMarkdownBody(body: string, sourceUnit?: string, tokenNamesp
     if (atx) {
       const level = (atx[1] as string).length;
       const text = noteImages((atx[2] ?? '').trim());
-      blocks.push({ kind: 'heading', level, text, md: noteImages(line.trim()), ...(src ? { src } : {}) });
+      blocks.push({ kind: 'heading', level, text, md: noteImages(line.trim()), ...place });
       i += 1;
       continue;
     }
@@ -144,7 +145,7 @@ export function parseMarkdownBody(body: string, sourceUnit?: string, tokenNamesp
     // Thematic break (a run of `*`, `-` or `_`). A `---` under a paragraph line
     // is a setext heading instead, handled below.
     if (THEMATIC.test(line)) {
-      blocks.push({ kind: 'break', marker: line.trim(), ...(src ? { src } : {}) });
+      blocks.push({ kind: 'break', marker: line.trim(), ...place });
       i += 1;
       continue;
     }
@@ -162,7 +163,7 @@ export function parseMarkdownBody(body: string, sourceUnit?: string, tokenNamesp
       }
       tableCount += 1;
       const md = noteImages(rows.join('\n\n'));
-      blocks.push({ kind: 'other', md, loss: 'table', ...(src ? { src } : {}) });
+      blocks.push({ kind: 'other', md, loss: 'table', ...place });
       continue;
     }
 
@@ -172,7 +173,7 @@ export function parseMarkdownBody(body: string, sourceUnit?: string, tokenNamesp
       taskCount += 1;
       const done = (task[2] as string).toLowerCase() === 'x';
       const text = noteImages(`${done ? '[done]' : '[todo]'} ${task[3] as string}`);
-      blocks.push({ kind: 'para', md: text, text, ...(src ? { src } : {}) });
+      blocks.push({ kind: 'para', md: text, text, ...place });
       i += 1;
       continue;
     }
@@ -182,7 +183,7 @@ export function parseMarkdownBody(body: string, sourceUnit?: string, tokenNamesp
     if (image) {
       const alt = image[1] as string;
       const token = registerImage(image[2] as string);
-      blocks.push({ kind: 'image', assetRef: token, alt, ...(src ? { src } : {}) });
+      blocks.push({ kind: 'image', assetRef: token, alt, ...place });
       i += 1;
       continue;
     }
@@ -207,9 +208,9 @@ export function parseMarkdownBody(body: string, sourceUnit?: string, tokenNamesp
     }
     const text = noteImages(para.join(' ').trim());
     if (setextLevel > 0) {
-      blocks.push({ kind: 'heading', level: setextLevel, text, md: `${'#'.repeat(setextLevel)} ${text}`, ...(src ? { src } : {}) });
+      blocks.push({ kind: 'heading', level: setextLevel, text, md: `${'#'.repeat(setextLevel)} ${text}`, ...place });
     } else if (text !== '') {
-      blocks.push({ kind: 'para', md: noteImages(para.join('\n')), text, ...(src ? { src } : {}) });
+      blocks.push({ kind: 'para', md: noteImages(para.join('\n')), text, ...place });
     }
   }
 

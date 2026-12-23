@@ -1,8 +1,11 @@
-import type { RunEventRow, RunRow } from './run-log-store.js';
+import { type RunRow } from './run-log-store.js';
+import { runStatusTable } from './run-status.js';
+import { isRecord } from '@caotang/ids';
 import {
   AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, PROJECT_STORE, ProjectNotFoundError,
-  RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_STORE, guarded, transact, type RuntimeStore,
-} from './store.js';
+  RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_STORE, pastRetention, type LogRetention, type RuntimeStore,
+} from './schema.js';
+import { deleteByIndex, getAllByIndex, guarded, readByIndex, transact } from './transact.js';
 
 /** The reserved key of the no-project home conversation. It has no project row; its rows are history only. */
 export const HOME_AGENT_SESSION_PROJECT_ID = 'p_home';
@@ -40,37 +43,34 @@ export interface AgentSessionRow {
   readonly forkedFrom?: { readonly sessionId: string; readonly turnSeq: number };
 }
 
-export interface AgentSessionRetention {
-  readonly days: number;
-  readonly count: number;
-}
+export type AgentSessionRetention = LogRetention;
 
 export const DEFAULT_AGENT_SESSION_RETENTION: AgentSessionRetention = Object.freeze({ days: 30, count: 50 });
 
-function validSummary(value: unknown): boolean {
-  if (typeof value !== 'object' || value === null) return false;
-  const summary = value as Record<string, unknown>;
-  const covers = summary['covers'];
-  if (typeof covers !== 'object' || covers === null) return false;
-  const span = covers as Record<string, unknown>;
-  return summary['version'] === 1 && typeof summary['text'] === 'string' && summary['text'].trim() !== '' &&
+const SUMMARY_ROLES: readonly string[] = ['chat', 'drafting', 'background'];
+const nonBlank = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
+const absentOr = (value: unknown, check: (present: unknown) => boolean): boolean => value === undefined || check(value);
+
+function validSummary(summary: unknown): boolean {
+  if (!isRecord(summary)) return false;
+  const span = summary['covers'];
+  if (!isRecord(span)) return false;
+  return summary['version'] === 1 && nonBlank(summary['text']) &&
     (summary['origin'] === 'auto' || summary['origin'] === 'manual') && typeof summary['external'] === 'boolean' &&
-    (summary['focus'] === undefined || typeof summary['focus'] === 'string') &&
-    (summary['editedAt'] === undefined || (typeof summary['editedAt'] === 'number' && Number.isFinite(summary['editedAt']) && summary['editedAt'] >= 0)) &&
-    (summary['readPolicy'] === undefined || (typeof summary['readPolicy'] === 'string' && /^[a-f0-9]{64}$/.test(summary['readPolicy']))) &&
-    typeof span['from'] === 'string' && span['from'].trim() !== '' && typeof span['to'] === 'string' && span['to'].trim() !== '' &&
-    typeof span['turns'] === 'number' && Number.isSafeInteger(span['turns']) && span['turns'] > 0;
+    absentOr(summary['focus'], (focus) => typeof focus === 'string') &&
+    absentOr(summary['editedAt'], (at) => typeof at === 'number' && Number.isFinite(at) && at >= 0) &&
+    absentOr(summary['readPolicy'], (policy) => typeof policy === 'string' && /^[a-f0-9]{64}$/.test(policy)) &&
+    nonBlank(span['from']) && nonBlank(span['to']) && Number.isSafeInteger(span['turns']) && (span['turns'] as number) > 0;
 }
+
+const settled = (run: RunRow): boolean => runStatusTable.final.includes(run.status);
 
 function byUpdated(a: AgentSessionRow, b: AgentSessionRow): number {
   return b.updatedAt - a.updatedAt || (a.sessionId < b.sessionId ? -1 : a.sessionId > b.sessionId ? 1 : 0);
 }
 
 export function readAgentSessions(store: RuntimeStore, projectId: string): Promise<AgentSessionRow[]> {
-  return transact<AgentSessionRow[]>(store.db, [AGENT_SESSION_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(AGENT_SESSION_STORE).index(AGENT_SESSION_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => done((request.result as AgentSessionRow[]).sort(byUpdated)));
-  });
+  return readByIndex<AgentSessionRow>(store, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, projectId, byUpdated);
 }
 
 function persistSession(store: RuntimeStore, row: AgentSessionRow, turn?: { runId: string; presentation: unknown }): Promise<void> {
@@ -80,17 +80,15 @@ function persistSession(store: RuntimeStore, row: AgentSessionRow, turn?: { runI
       if (project.result === undefined && row.projectId !== HOME_AGENT_SESSION_PROJECT_ID) throw new ProjectNotFoundError(row.projectId);
       if (row.formatVersion !== 1) throw new Error('unsupported agent session version');
       if (row.nextTurn !== undefined && Object.values(row.nextTurn).some((value) => !Number.isSafeInteger(value) || value <= 0)) throw new Error('agent session counters need positive whole numbers');
-      if (row.summaries !== undefined && (typeof row.summaries !== 'object' || row.summaries === null || Object.entries(row.summaries).some(([role, summary]) => !['chat', 'drafting', 'background'].includes(role) || !validSummary(summary)))) throw new Error('invalid agent session summary');
+      if (row.summaries !== undefined && (typeof row.summaries !== 'object' || row.summaries === null || Object.entries(row.summaries).some(([role, summary]) => !SUMMARY_ROLES.includes(role) || !validSummary(summary)))) throw new Error('invalid agent session summary');
       if (turn !== undefined && !row.turns.some((ref) => ref.runId === turn.runId)) throw new Error('the settled turn must be referenced by its session');
       const runs = tx.objectStore(RUN_STORE);
       const ids = [...new Set(row.turns.map((ref) => ref.runId))];
       let left = ids.length;
       const write = (): void => {
-        const sessions = tx.objectStore(AGENT_SESSION_STORE);
-        const request = sessions.index(AGENT_SESSION_PROJECT_INDEX).getAll(row.projectId);
-        request.onsuccess = guarded(fail, () => {
+        getAllByIndex<AgentSessionRow>(tx, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, row.projectId, fail, (rows, sessions) => {
           if (row.active) {
-            for (const prior of request.result as AgentSessionRow[]) {
+            for (const prior of rows) {
               if (prior.active && prior.sessionId !== row.sessionId) sessions.put({ ...prior, active: false } satisfies AgentSessionRow);
             }
           }
@@ -104,7 +102,7 @@ function persistSession(store: RuntimeStore, row: AgentSessionRow, turn?: { runI
         request.onsuccess = guarded(fail, () => {
           const run = request.result as RunRow | undefined;
           if (run === undefined || run.projectId !== row.projectId) throw new Error(`run "${id}" does not belong to project "${row.projectId}"`);
-          if (run.status !== 'finished' && run.status !== 'failed') throw new Error(`run "${id}" has not settled`);
+          if (!settled(run)) throw new Error(`run "${id}" has not settled`);
           if (turn?.runId === id) runs.put({ ...run, presentation: turn.presentation } satisfies RunRow);
           left -= 1;
           if (left === 0) write();
@@ -122,20 +120,14 @@ export function settleAgentSessionTurn(store: RuntimeStore, row: AgentSessionRow
   return persistSession(store, row, { runId, presentation });
 }
 
-export function agentSessionReferences(store: RuntimeStore, projectId: string, runId: string): Promise<number> {
-  return transact<number>(store.db, [AGENT_SESSION_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(AGENT_SESSION_STORE).index(AGENT_SESSION_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => done((request.result as AgentSessionRow[]).filter((row) => row.turns.some((ref) => ref.runId === runId)).length));
-  });
+export async function agentSessionReferences(store: RuntimeStore, projectId: string, runId: string): Promise<number> {
+  const rows = await readByIndex<AgentSessionRow>(store, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, projectId);
+  return rows.filter((row) => row.turns.some((ref) => ref.runId === runId)).length;
 }
 
 export function deleteRunRecords(tx: IDBTransaction, runId: string, fail: (error: unknown) => void): void {
   tx.objectStore(RUN_STORE).delete(runId);
-  const events = tx.objectStore(RUN_EVENT_STORE);
-  const request = events.index(RUN_EVENT_RUN_INDEX).getAll(runId);
-  request.onsuccess = guarded(fail, () => {
-    for (const event of request.result as RunEventRow[]) events.delete([event.runId, event.seq]);
-  });
+  deleteByIndex(tx, RUN_EVENT_STORE, RUN_EVENT_RUN_INDEX, runId, fail);
 }
 
 function removeSessions(tx: IDBTransaction, projectId: string, rows: readonly AgentSessionRow[], removed: readonly AgentSessionRow[], fail: (error: unknown) => void): void {
@@ -149,16 +141,14 @@ function removeSessions(tx: IDBTransaction, projectId: string, rows: readonly Ag
     const request = tx.objectStore(RUN_STORE).get(runId);
     request.onsuccess = guarded(fail, () => {
       const run = request.result as RunRow | undefined;
-      if (run?.projectId === projectId && (run.status === 'finished' || run.status === 'failed')) deleteRunRecords(tx, runId, fail);
+      if (run?.projectId === projectId && settled(run)) deleteRunRecords(tx, runId, fail);
     });
   }
 }
 
 export function removeAgentSession(store: RuntimeStore, projectId: string, sessionId: string): Promise<void> {
   return transact<void>(store.db, [AGENT_SESSION_STORE, RUN_STORE, RUN_EVENT_STORE], 'readwrite', (tx, done, fail) => {
-    const request = tx.objectStore(AGENT_SESSION_STORE).index(AGENT_SESSION_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => {
-      const rows = request.result as AgentSessionRow[];
+    getAllByIndex<AgentSessionRow>(tx, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, projectId, fail, (rows) => {
       removeSessions(tx, projectId, rows, rows.filter((row) => row.sessionId === sessionId), fail);
       done();
     });
@@ -169,14 +159,12 @@ export function planAgentSessionEviction(rows: readonly AgentSessionRow[], now: 
   if (!Number.isFinite(now)) throw new Error('agent session retention needs a finite clock');
   if (!Number.isSafeInteger(keep.days) || keep.days <= 0 || !Number.isSafeInteger(keep.count) || keep.count <= 0) throw new Error('agent session retention needs positive whole-number days and count');
   const ordered = [...rows].sort((a, b) => Number(b.active) - Number(a.active) || byUpdated(a, b));
-  return ordered.filter((row, index) => !(index === 0 && row.active) && (index >= keep.count || row.updatedAt < now - keep.days * 86_400_000));
+  return pastRetention(ordered, now, keep).filter((row) => !(row === ordered[0] && row.active));
 }
 
 export function pruneAgentSessions(store: RuntimeStore, projectId: string, now: number, keep: AgentSessionRetention = DEFAULT_AGENT_SESSION_RETENTION): Promise<number> {
   return transact<number>(store.db, [AGENT_SESSION_STORE, RUN_STORE, RUN_EVENT_STORE], 'readwrite', (tx, done, fail) => {
-    const request = tx.objectStore(AGENT_SESSION_STORE).index(AGENT_SESSION_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => {
-      const rows = request.result as AgentSessionRow[];
+    getAllByIndex<AgentSessionRow>(tx, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, projectId, fail, (rows) => {
       const removed = planAgentSessionEviction(rows, now, keep);
       removeSessions(tx, projectId, rows, removed, fail);
       done(removed.length);

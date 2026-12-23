@@ -165,6 +165,11 @@ export interface TextAnchor {
 export const COVERAGE_KINDS = ['fountain-element', 'av-script-line'] as const;
 export type KnownCoverageKind = (typeof COVERAGE_KINDS)[number];
 
+/** Whether this build knows a coverage kind. An unknown one is kept on load and reported (av-script.md §6). */
+export function isKnownCoverageKind(kind: string): kind is KnownCoverageKind {
+  return (COVERAGE_KINDS as readonly string[]).includes(kind);
+}
+
 /** A closed string union that still admits a coverage kind a newer build wrote. */
 export type CoverageKind = KnownCoverageKind | (string & Record<never, never>);
 
@@ -240,7 +245,7 @@ export function durationText(seconds: number): string {
  */
 export function enumLabelOf(field: ShotEnumField, value: string): string {
   const labels: Readonly<Record<string, string>> = SHOT_ENUM_LABELS[field];
-  return Object.prototype.hasOwnProperty.call(labels, value) ? (labels[value] ?? value) : value;
+  return Object.hasOwn(labels, value) ? (labels[value] ?? value) : value;
 }
 
 function labelledEnumOf(stored: Readonly<Record<string, unknown>>, field: ShotEnumField): string | undefined {

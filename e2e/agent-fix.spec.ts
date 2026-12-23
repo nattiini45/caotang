@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { binderRow, binderTitle, bodyOf, createProject, firstChapter, idOf, traceNames, waitForSaved, showInkSource } from './support.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
+import { binderRow, binderTitle, bodyByTitle, createProject, demoButton, firstChapter, newScene, showInkSource, traceNames, waitForSaved } from './support.js';
 
 /**
  * The agent's surfaces for a draft and for a fix (agent-harness §8, coherence.md §6.3, context-assembly §6): a demo draft lands with
@@ -11,11 +12,6 @@ import { binderRow, binderTitle, bodyOf, createProject, firstChapter, idOf, trac
  * endpoint, because the demo answers only its three intents.
  */
 
-/** The card's button for one demo, by its label. */
-function demo(page: Page, label: string) {
-  return page.getByRole('button', { name: label, exact: true });
-}
-
 /** The Fix with agent button of the first finding in a group, by the region's name. */
 function fixOf(page: Page, region: string) {
   return page.getByRole('region', { name: region }).locator('article.finding').first().getByRole('button', { name: 'Fix with agent', exact: true });
@@ -24,7 +20,7 @@ function fixOf(page: Page, region: string) {
 test('a demo draft lands with its Apply bar in view above the agent drawer, and the header says the card waits for the writer', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  await demo(page, 'Draft the opening scene').click();
+  await demoButton(page, 'Draft the opening scene').click();
 
   const bar = page.getByTestId('ghost-bar');
   await expect(bar).toBeVisible();
@@ -47,7 +43,7 @@ test('a demo draft lands with its Apply bar in view above the agent drawer, and 
 
 test('an applied draft is named in the writer’s words on the Undo button', async ({ page }) => {
   await page.goto('/');
-  await demo(page, 'Draft the opening scene').click();
+  await demoButton(page, 'Draft the opening scene').click();
   await expect(page.getByTestId('ghost-bar')).toBeVisible();
   await page.getByTestId('ghost-bar').getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.getByTestId('checkpoint')).toBeVisible();
@@ -62,9 +58,7 @@ async function scannedWithAnError(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Create Chapter 1' }).click();
   await expect(binderRow(page, 'Chapter 1')).toBeVisible();
   for (const scene of ['Scene A', 'Scene B']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-    await page.keyboard.press('Enter');
+    await newScene(page, scene);
     await expect(binderRow(page, scene)).toBeVisible();
   }
 
@@ -113,8 +107,8 @@ test('Fix with agent on a passage the demo does not script opens the drawer, say
   await expect(page.getByTestId('ghost-bar')).toHaveCount(0);
 
   // Neither scene takes a project overview or any other text the demo made up. A body is stored with its final newline.
-  expect(((await bodyOf(page, await idOf(page, 'Scene A'))) ?? '').trim()).toBe('The ferry was late, as always.');
-  expect(((await bodyOf(page, await idOf(page, 'Scene B'))) ?? '').trim()).toBe('The lamp went out before the ferry came in.');
+  expect((await bodyByTitle(page, 'Scene A')).trim()).toBe('The ferry was late, as always.');
+  expect((await bodyByTitle(page, 'Scene B')).trim()).toBe('The lamp went out before the ferry came in.');
 });
 
 test('a finding on dialogue offers no Fix with agent, because the agent drafts scenes and not the passages of dialogue', async ({ page }) => {
@@ -136,8 +130,7 @@ test('a finding on dialogue offers no Fix with agent, because the agent drafts s
 });
 
 test('a screenplay scene’s fix card can be approved, because its draft is read in the card', async ({ page }) => {
-  await fakeEndpoint(page, planThenAnswer({ reply: 'Done.' }, 'Done.', 'MARA'));
-  await useFakeEndpoint(page);
+  await answerWith(page, planThenAnswer({ reply: 'Done.' }, 'Done.', 'MARA'));
   await createProject(page, 'Lamp Book');
   // The media entries are on chapters, so the node goes into the manuscript's first chapter.
   await binderTitle(page, await firstChapter(page)).click({ button: 'right' });
@@ -160,5 +153,5 @@ test('a screenplay scene’s fix card can be approved, because its draft is read
   const approve = card.getByRole('button', { name: 'Approve', exact: true });
   await expect(approve).toBeEnabled();
   await approve.click();
-  await expect.poll(async () => (await bodyOf(page, await idOf(page, 'Untitled scene'))) ?? '').toContain('MARA');
+  await expect.poll(() => bodyByTitle(page, 'Untitled scene')).toContain('MARA');
 });

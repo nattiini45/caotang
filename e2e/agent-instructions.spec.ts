@@ -1,8 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { DEMO_INSTRUCTIONS, DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeRequest } from './endpoint.js';
-import { createProject, waitForSaved } from './support.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer, type FakeRequest } from './endpoint.js';
+import { sendIntent } from './agent-page.js';
+import { createProject, openSettings, reopenProject, waitForSaved } from './support.js';
 
 /**
  * Agent instructions (context-assembly.md §2, layer LI): the writer's CAOTANG.md and the notes the agent keeps. The panel edits the file and
@@ -19,38 +21,10 @@ async function openInstructions(page: Page) {
   return panel;
 }
 
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  if (!(await field.isVisible())) await page.getByRole('button', { name: 'Agent', exact: true }).click();
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-}
-
-async function reopenProject(page: Page, name: string): Promise<void> {
-  await page.reload();
-  const row = page.getByRole('listitem').filter({ hasText: name });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
-function recordingEndpoint(): { seen: FakeRequest[]; reply: ReturnType<typeof planThenAnswer> } {
+test('a rule saved in the panel survives a reload and reaches the model in the next request, ahead of the project summary', async ({ page }) => {
   const seen: FakeRequest[] = [];
   const answer = planThenAnswer({ steps: [{ tool: 'project.overview', params: {}, expect: 'The overview is read' }] }, 'Done.');
-  return {
-    seen,
-    reply: (request) => {
-      seen.push(request);
-      return answer(request);
-    },
-  };
-}
-
-test('a rule saved in the panel survives a reload and reaches the model in the next request, ahead of the project summary', async ({ page }) => {
-  const endpoint = recordingEndpoint();
-  await fakeEndpoint(page, endpoint.reply);
-  await useFakeEndpoint(page);
+  await answerWith(page, (request) => { seen.push(request); return answer(request); });
   await createProject(page, 'Rules Book');
 
   let panel = await openInstructions(page);
@@ -62,25 +36,24 @@ test('a rule saved in the panel survives a reload and reaches the model in the n
   await panel.getByRole('button', { name: 'Done' }).click();
   await waitForSaved(page);
 
-  await reopenProject(page, 'Rules Book');
+  await reopenProject(page, 'Rules Book', { shell: 'classic' });
   panel = await openInstructions(page);
   await expect(panel.getByRole('textbox', { name: 'Your instructions to the agent' })).toHaveValue(`British spelling.\n${RULE}\n`);
   await panel.getByRole('button', { name: 'Done' }).click();
 
-  await sendIntent(page, 'What is in my project?');
-  await expect.poll(() => endpoint.seen.length).toBeGreaterThanOrEqual(1);
-  const first = endpoint.seen[0]?.user ?? '';
+  await sendIntent(page, 'What is in my project?', { open: true });
+  await expect.poll(() => seen.length).toBeGreaterThanOrEqual(1);
+  const first = seen[0]?.user ?? '';
   expect(first).toContain('# Instructions');
   expect(first).toContain(RULE);
   expect(first.indexOf('# Instructions')).toBeLessThan(first.indexOf('# Project'));
   // The writer's rules ride the user message: the system message is the harness's own text.
-  expect(endpoint.seen[0]?.system ?? '').not.toContain(RULE);
+  expect(seen[0]?.system ?? '').not.toContain(RULE);
 });
 
 test('a file over the cap is named with how much was sent, in the panel and in Settings', async ({ page }) => {
   await createProject(page, 'Cap Book');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page);
   await settings.getByRole('button', { name: 'Context', exact: true }).click();
   await settings.getByLabel('Instructions (CAOTANG.md and memory)').fill('200');
   await settings.getByRole('button', { name: 'Save budgets' }).click();
@@ -146,7 +119,7 @@ test('a memory note is added, edited and forgotten behind a question, survives a
   await panel.getByRole('button', { name: 'Done' }).click();
   await waitForSaved(page);
 
-  await reopenProject(page, 'Notes Book');
+  await reopenProject(page, 'Notes Book', { shell: 'classic' });
   panel = await openInstructions(page);
   await expect(panel.getByTestId('memory-note-dialogue-tags')).toContainText('Use "said" for tags.');
   await expect(panel.getByTestId('instructions-budget')).toContainText('in your instructions and the memory index');

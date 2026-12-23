@@ -6,14 +6,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { ENTRY, LANDING, STORM, makeHarness, makeState, refusalOf, run, snapshotOf, valueOf } from './fixtures.js';
+import { cardOf, entryOf } from './codex-fixture.js';
 
 const CONFIRMED = { confirmed: true } as const;
-
-function entryOf(state: ReturnType<typeof makeState>, id: string) {
-  const entry = (state.manifest.codex ?? []).find((candidate) => candidate.id === id);
-  if (entry === undefined) throw new Error(`no codex entry ${id}`);
-  return entry;
-}
 
 describe('codex.write', () => {
   it('shows the references an update starts from, not an empty field', () => {
@@ -230,14 +225,6 @@ describe('codex.write', () => {
     expect(state.manifest.codex?.length).toBe(countAfterFirst);
   });
 });
-
-/** The plan-card diffs of a batch, as a preflight shows them: the card the writer approves, before anything runs. */
-function cardOf(entries: unknown[]): { entries: Record<string, unknown>[] } {
-  const preview = makeHarness().previewPlan({ steps: [{ tool: 'codex.write', params: { entries }, expect: 'write the entries' }] });
-  if (!preview.ok) throw new Error('expected a preflight');
-  return preview.value.steps[0]?.preview as { entries: Record<string, unknown>[] };
-}
-
 const ALWAYS = 'always-include affects every generation call';
 
 describe('codex.write plan cards (codex.md §7)', () => {

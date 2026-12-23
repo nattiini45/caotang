@@ -1,31 +1,27 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { addDocument, createEmptyManifest, createProjectState, type ProjectState } from '@caotang/store';
-import { computeReview, emptyCoherenceFile, planReview, publishReview, type CoherenceFile, type CoherenceModel, type ModelReply, type ModelRequest } from '@caotang/coherence';
+import type { ProjectState } from '@caotang/store';
+import { computeReview, emptyCoherenceFile, publishReview, type CoherenceFile, type CoherenceModel, type ModelReply, type ModelRequest } from '@caotang/coherence';
 import type { PlanStep } from '@caotang/harness';
-import type { AppDb } from '../src/app/app-db.js';
 import { TaskQueue, type TaskReviewFactory } from '../src/app/task-queue.js';
 import { TaskStore, type TaskRecord } from '../src/app/task-store.js';
-import type { QueuedReviewApproval } from '../src/app/queued-review.js';
+import { deferred } from './support/async.js';
+import { bodyOf, docIdOf, reviewApproval } from './support/coherence.js';
+import { projectFixture } from './support/project.js';
+import { memoryDb } from './support/session.js';
 
 const PROJECT = 'p_QREVIEW001';
 const NOW = new Date('2026-10-01T09:00:00.000Z');
 
 function twoDocs(): ProjectState {
-  const manifest = createEmptyManifest('Fixture', NOW);
-  const state = createProjectState(manifest, { now: NOW });
-  addDocument(state, { id: 'sA', parentId: 'manuscript', title: 'First', body: 'Elena is thirty-four.', now: NOW });
-  addDocument(state, { id: 'sB', parentId: 'manuscript', title: 'Second', body: 'Elena is forty-one.', now: NOW });
-  return state;
-}
-
-function bodyOf(user: string): string {
-  const start = user.indexOf('--- BEGIN DOCUMENT ---\n') + '--- BEGIN DOCUMENT ---\n'.length;
-  return user.slice(start, user.indexOf('\n--- END DOCUMENT ---'));
-}
-
-function docIdOf(user: string): string {
-  return /docId: ([A-Za-z0-9]+)\)/.exec(user)?.[1] ?? '';
+  return projectFixture({
+    now: NOW,
+    derivedAt: NOW,
+    docs: [
+      { id: 'sA', title: 'First', body: 'Elena is thirty-four.' },
+      { id: 'sB', title: 'Second', body: 'Elena is forty-one.' },
+    ],
+  });
 }
 
 function extraction(body: string, docId: string): string {
@@ -57,23 +53,16 @@ function reviewing(): CoherenceModel & { calls: ModelRequest[] } {
   });
 }
 
-function approvalFor(state: ProjectState): QueuedReviewApproval {
-  const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
-  return {
-    plan,
-    route: { profileId: 'p_MOCK000001', model: 'fake-1', label: 'Mock, fake-1' },
-    callBound: { extractCalls: plan.estimate.extractCalls, verifyCallsAtMost: plan.estimate.verifyCallsAtMost },
-    scopeDocIds: plan.scopeDocIds,
-    categories: plan.categories,
-    maxFindings: plan.maxFindings,
-    fingerprint: 'fp-1',
-  };
-}
+const approvalFor = (state: ProjectState) => reviewApproval(state, { profileId: 'p_MOCK000001', model: 'fake-1', label: 'Mock, fake-1' }, 'fp-1');
 
 const reviewStep: PlanStep = { tool: 'coherence.review', params: { scope: { mode: 'full' } }, expect: 'A coherence review' };
 const draftStep: PlanStep = { tool: 'scene.draft', params: { doc: 'First', instruction: 'Open.', mode: 'draft' }, expect: 'A draft' };
 
-function reviewRunnerFor(state: ProjectState, model: CoherenceModel, held: { file: CoherenceFile }): TaskReviewFactory {
+/**
+ * The queue's review runner over the coherence module: computes the approved review, publishes it into the held file, and reports.
+ * `published` runs once the findings are in the file and before the report returns: the save a cancel can land in.
+ */
+function reviewRunnerFor(state: ProjectState, model: CoherenceModel, held: { file: CoherenceFile }, published?: () => Promise<void>): TaskReviewFactory {
   return (_task) => async (current, host) => {
     const approval = current.review;
     if (approval === undefined) return { status: 'failed', error: 'no approval' };
@@ -89,6 +78,7 @@ function reviewRunnerFor(state: ProjectState, model: CoherenceModel, held: { fil
     const result = publishReview(held.file, computed, { now: NOW, ...(current.reviewRunId === undefined ? {} : { runId: current.reviewRunId }) });
     if (host.signal.aborted) return { status: 'cancelled' };
     held.file = result.file;
+    await published?.();
     return {
       status: result.status,
       report: { runId: result.run.id, outcome: result.status, findingsCount: result.run.findingsUpserted.length, scopeTitles: approval.plan.documents.map((d) => d.title), routeLabel: approval.route.label, usage: { modelCalls: 0, promptTokens: computed.promptTokens, completionTokens: computed.completionTokens, source: 'estimated' } },
@@ -96,35 +86,33 @@ function reviewRunnerFor(state: ProjectState, model: CoherenceModel, held: { fil
   };
 }
 
-function setup(state: ProjectState, model: CoherenceModel, held: { file: CoherenceFile }) {
-  const rows = new Map<string, unknown>();
-  const db: AppDb = {
-    async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
-    async put(key, value) { rows.set(key, structuredClone(value)); },
-    async list<T>(prefix: string) { return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T })); },
-    async delete(key) { rows.delete(key); },
-    close() {},
-  };
+const NO_DRAFTS = { proposals: [], revisions: [], refusals: [], stopped: false, modelCalls: 0, tokens: { promptTokens: 0, completionTokens: 0, requests: 0 } };
+const ONE_DRAFT = { proposals: [{ text: 'draft' }], revisions: [{}], refusals: [], stopped: false, modelCalls: 1, tokens: { promptTokens: 10, completionTokens: 5, requests: 1 } };
+
+/** An open queue over two documents and an empty coherence file, reviewing with `model`. */
+async function setup(model: CoherenceModel = reviewing(), published?: () => Promise<void>) {
+  const state = twoDocs();
+  const held = { file: emptyCoherenceFile() };
+  const db = memoryDb();
   const store = new TaskStore(db);
   const makeQueue = (m: CoherenceModel): TaskQueue => new TaskQueue({
     projectId: PROJECT,
     store,
-    agentFor: () => ({ stageOnly: async () => ({ proposals: [{ text: 'draft' }], revisions: [{}], refusals: [], stopped: false, modelCalls: 1, tokens: { promptTokens: 10, completionTokens: 5, requests: 1 } }) }),
-    reviewFor: reviewRunnerFor(state, m, held),
+    agentFor: () => ({ stageOnly: async () => (published === undefined ? ONE_DRAFT : NO_DRAFTS) }),
+    reviewFor: reviewRunnerFor(state, m, held, published),
     foregroundBusy: () => false,
     locksAvailable: () => true,
     newId: () => 'task_TEST000001',
   });
-  return { queue: makeQueue(model), store, rows, reopen: makeQueue };
+  const queue = makeQueue(model);
+  await queue.open();
+  return { queue, state, held, store, rows: db.rows, reopen: makeQueue };
 }
 
 describe('a queued coherence review', () => {
   it('runs a pure review to completed and publishes its findings into the held file', async () => {
-    const state = twoDocs();
     const model = reviewing();
-    const held = { file: emptyCoherenceFile() };
-    const { queue } = setup(state, model, held);
-    await queue.open();
+    const { queue, state, held } = await setup(model);
     const approval = approvalFor(state);
     const queued = await queue.enqueue('Review.', [reviewStep], undefined, approval);
     expect(queued.ok).toBe(true);
@@ -142,10 +130,7 @@ describe('a queued coherence review', () => {
   });
 
   it('keeps a mixed task ready for its drafts, with the report published and the review filtered from the draft review', async () => {
-    const state = twoDocs();
-    const held = { file: emptyCoherenceFile() };
-    const { queue } = setup(state, reviewing(), held);
-    await queue.open();
+    const { queue, state } = await setup();
     const queued = await queue.enqueue('Mixed.', [reviewStep, draftStep], undefined, approvalFor(state));
     expect(queued.ok).toBe(true);
     await queue.idle();
@@ -158,9 +143,7 @@ describe('a queued coherence review', () => {
   });
 
   it('refuses multiple review steps, and a review with no approval', async () => {
-    const state = twoDocs();
-    const { queue } = setup(state, reviewing(), { file: emptyCoherenceFile() });
-    await queue.open();
+    const { queue, state } = await setup();
     const two = await queue.enqueue('Two.', [reviewStep, reviewStep], undefined, approvalFor(state));
     expect(two.ok).toBe(false);
     const noApproval = await queue.enqueue('No approval.', [reviewStep]);
@@ -168,10 +151,8 @@ describe('a queued coherence review', () => {
   });
 
   it('refuses the enqueue when the approval cannot be persisted, before any model call', async () => {
-    const state = twoDocs();
     const model = reviewing();
-    const { queue, store } = setup(state, model, { file: emptyCoherenceFile() });
-    await queue.open();
+    const { queue, store, state } = await setup(model);
     vi.spyOn(store, 'save').mockRejectedValueOnce(new Error('storage full'));
     const queued = await queue.enqueue('Review.', [reviewStep], undefined, approvalFor(state));
     expect(queued.ok).toBe(false);
@@ -181,10 +162,8 @@ describe('a queued coherence review', () => {
   });
 
   it('never exceeds the approved call bound', async () => {
-    const state = twoDocs();
     const model = reviewing();
-    const { queue } = setup(state, model, { file: emptyCoherenceFile() });
-    await queue.open();
+    const { queue, state } = await setup(model);
     const approval = { ...approvalFor(state), callBound: { extractCalls: 1, verifyCallsAtMost: 0 } };
     const queued = await queue.enqueue('Review.', [reviewStep], undefined, approval);
     expect(queued.ok).toBe(true);
@@ -196,9 +175,7 @@ describe('a queued coherence review', () => {
   });
 
   it('cancellation during extraction publishes nothing and retains the checkpoint', async () => {
-    const state = twoDocs();
     let release = (): void => {};
-    const held = { file: emptyCoherenceFile() };
     const model = fakeModel((request) => {
       if (request.system.includes('continuity extractor')) {
         const body = bodyOf(request.user);
@@ -208,8 +185,7 @@ describe('a queued coherence review', () => {
       }
       return JSON.stringify({ verdicts: [] });
     });
-    const { queue } = setup(state, model, held);
-    await queue.open();
+    const { queue, state, held } = await setup(model);
     await queue.enqueue('Review.', [reviewStep], undefined, approvalFor(state));
     await vi.waitFor(() => { expect(model.calls.length).toBeGreaterThanOrEqual(2); });
     await queue.cancel('task_TEST000001');
@@ -223,45 +199,17 @@ describe('a queued coherence review', () => {
   });
 
   it('completes a review whose findings were published before a cancel during its save settled', async () => {
-    const state = twoDocs();
-    const held = { file: emptyCoherenceFile() };
-    const model = reviewing();
-    let releaseSave!: () => void;
-    const saveHeld = new Promise<void>((resolve) => { releaseSave = resolve; });
-    let saveStarted!: () => void;
-    const started = new Promise<void>((resolve) => { saveStarted = resolve; });
-    const rows = new Map<string, unknown>();
-    const db: AppDb = {
-      async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
-      async put(key, value) { rows.set(key, structuredClone(value)); },
-      async list<T>(prefix: string) { return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T })); },
-      async delete(key) { rows.delete(key); },
-      close() {},
-    };
-    const queue = new TaskQueue({
-      projectId: PROJECT,
-      store: new TaskStore(db),
-      agentFor: () => ({ stageOnly: async () => ({ proposals: [], revisions: [], refusals: [], stopped: false, modelCalls: 0, tokens: { promptTokens: 0, completionTokens: 0, requests: 0 } }) }),
-      reviewFor: () => async (current, host) => {
-        const approval = current.review;
-        if (approval === undefined) return { status: 'failed', error: 'no approval' };
-        const computed = await computeReview(state, held.file, approval.plan, { model, approved: true, signal: host.signal, beforeCall: () => host.reserve(), onCheckpoint: (checkpoint) => host.checkpoint(checkpoint) });
-        const result = publishReview(held.file, computed, { now: NOW, ...(current.reviewRunId === undefined ? {} : { runId: current.reviewRunId }) });
-        held.file = result.file;
-        saveStarted();
-        await saveHeld;
-        return { status: result.status, report: { runId: result.run.id, outcome: result.status, findingsCount: result.run.findingsUpserted.length, scopeTitles: approval.plan.documents.map((d) => d.title), routeLabel: approval.route.label, usage: { modelCalls: 0, promptTokens: computed.promptTokens, completionTokens: computed.completionTokens, source: 'estimated' } } };
-      },
-      foregroundBusy: () => false,
-      locksAvailable: () => true,
-      newId: () => 'task_TEST000001',
+    const saveHeld = deferred();
+    const started = deferred();
+    const { queue, state, held } = await setup(reviewing(), () => {
+      started.resolve();
+      return saveHeld.promise;
     });
-    await queue.open();
     const queued = await queue.enqueue('Review.', [reviewStep], undefined, approvalFor(state));
     expect(queued.ok).toBe(true);
-    await started;
+    await started.promise;
     await queue.cancel('task_TEST000001');
-    releaseSave();
+    saveHeld.resolve();
     await queue.idle();
     const task = queue.snapshot()[0];
     expect(task?.status).toBe('completed');
@@ -272,11 +220,8 @@ describe('a queued coherence review', () => {
   });
 
   it('resume repeats no acknowledged stage and stays inside the remaining bound', async () => {
-    const state = twoDocs();
-    const held = { file: emptyCoherenceFile() };
     const model = reviewing();
-    const { queue, rows, reopen } = setup(state, model, held);
-    await queue.open();
+    const { queue, rows, reopen, state, held } = await setup(model);
     await queue.enqueue('Review.', [reviewStep], undefined, approvalFor(state));
     await queue.idle();
     const key = `task:${PROJECT}:task_TEST000001`;
@@ -295,11 +240,8 @@ describe('a queued coherence review', () => {
   });
 
   it('a mixed plan keeps its drafting tokens beside the review checkpoint totals', async () => {
-    const state = twoDocs();
     const model = reviewing();
-    const held = { file: emptyCoherenceFile() };
-    const { queue, rows } = setup(state, model, held);
-    await queue.open();
+    const { queue, rows, state } = await setup(model);
     const queued = await queue.enqueue('Draft and review.', [draftStep, reviewStep], undefined, approvalFor(state));
     expect(queued.ok).toBe(true);
     await queue.idle();
@@ -315,10 +257,7 @@ describe('a queued coherence review', () => {
   });
 
   it('a mixed plan resume keeps the drafting baseline once', async () => {
-    const state = twoDocs();
-    const held = { file: emptyCoherenceFile() };
-    const { queue, rows, reopen } = setup(state, reviewing(), held);
-    await queue.open();
+    const { queue, rows, reopen, state } = await setup();
     await queue.enqueue('Draft and review.', [draftStep, reviewStep], undefined, approvalFor(state));
     await queue.idle();
     const key = `task:${PROJECT}:task_TEST000001`;
@@ -347,14 +286,11 @@ describe('a queued coherence review', () => {
   });
 
   it('a failed provider call yields an explicit partial report, not a completion', async () => {
-    const state = twoDocs();
     const model = fakeModel((request) => {
       if (request.system.includes('continuity extractor')) return extraction(bodyOf(request.user), docIdOf(request.user));
       return new Error('provider down');
     });
-    const held = { file: emptyCoherenceFile() };
-    const { queue } = setup(state, model, held);
-    await queue.open();
+    const { queue, state, held } = await setup(model);
     await queue.enqueue('Review.', [reviewStep], undefined, approvalFor(state));
     await queue.idle();
     const task = queue.snapshot()[0];

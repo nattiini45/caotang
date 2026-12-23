@@ -35,15 +35,20 @@ function storeOf(body: string, revision: number) {
   return { stored, requests, write };
 }
 
+/** An autosave over a store at `AAA`/1, opened there, after the store has moved to `''` at revision 0. */
+function rebasedUnder() {
+  const store = storeOf('AAA', 1);
+  const autosave = createAutosave({ projectId: 'p_9XK2M4Q7RZ', source: 'write', write: store.write });
+  autosave.open(DOC, { body: 'AAA', revision: 1 });
+  store.stored.body = '';
+  store.stored.revision = 0;
+  return { ...store, autosave };
+}
+
 describe('a rebase after an undo moves the base down with the store', () => {
   it('a quiet open at a lower revision re-seeds the base, so the next write is based on the revision the store holds', async () => {
-    const { stored, requests, write } = storeOf('AAA', 1);
-    const autosave = createAutosave({ projectId: 'p_9XK2M4Q7RZ', source: 'write', write });
-    autosave.open(DOC, { body: 'AAA', revision: 1 });
-
     // The store moves to '' at a lower revision than the scheduler's base: the rebase this file is about.
-    stored.body = '';
-    stored.revision = 0;
+    const { stored, requests, autosave } = rebasedUnder();
     await autosave.flush(DOC);
     autosave.open(DOC, { body: '', revision: 0 });
 
@@ -57,11 +62,7 @@ describe('a rebase after an undo moves the base down with the store', () => {
   });
 
   it('a reseat to a lower revision keeps the higher base, so the next write is refused as a conflict', async () => {
-    const { stored, requests, write } = storeOf('AAA', 1);
-    const autosave = createAutosave({ projectId: 'p_9XK2M4Q7RZ', source: 'write', write });
-    autosave.open(DOC, { body: 'AAA', revision: 1 });
-    stored.body = '';
-    stored.revision = 0;
+    const { stored, requests, autosave } = rebasedUnder();
 
     await autosave.reseat(DOC, { body: '', revision: 0 });
     autosave.noteEdit(DOC, 'BBB');

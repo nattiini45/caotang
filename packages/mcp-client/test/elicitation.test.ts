@@ -5,19 +5,13 @@
  * elicitation capability, so it is never asked.
  */
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { createMcpClient, createMcpTransport, type McpClient } from '../src/index.js';
+import { createMcpTransport, type McpClient } from '../src/index.js';
 import { checkAsk, checkFormSchema, type ElicitationAnswer, type ElicitationAsk } from '../src/elicitation.js';
-import { FIXED_NOW, serverFor, startInProcessServer, textResult, type InProcessServer } from './support.js';
+import { SERVER_KEY as KEY, connectApproved, legacyOnly, startInProcessServer, textResult, wireClient, type InProcessServer } from './support.js';
 
-const KEY = 's_AAAAAAAAAA';
 const TOOLS = [{ name: 'ask_write', description: 'Write a note.', inputSchema: { type: 'object' } }];
-
-const fixtures: InProcessServer[] = [];
-afterEach(async () => {
-  while (fixtures.length > 0) await fixtures.pop()?.close();
-});
 
 describe('checkFormSchema', () => {
   it('accepts a flat object of string, number, boolean and enum fields', () => {
@@ -89,75 +83,26 @@ async function opened(
   elicit?: (ask: ElicitationAsk) => Promise<ElicitationAnswer>,
 ): Promise<{ client: McpClient; server: InProcessServer }> {
   const server = startInProcessServer({ tools: TOOLS.map((tool) => ({ ...tool })), respond: respond as never });
-  fixtures.push(server);
-  const client = createMcpClient({
-    settings: { enabled: true, servers: [serverFor(KEY)] },
-    fetch: server.fetch,
-    probe: async () => false,
-    now: () => FIXED_NOW,
-    ...(elicit === undefined ? {} : { elicit: (ask: ElicitationAsk) => elicit(ask) }),
-  });
-  await client.connect(KEY);
-  await client.approveReview(KEY, client.review(KEY)?.fingerprint ?? '');
+  const client = wireClient(server, elicit === undefined ? {} : { elicit: (ask: ElicitationAsk) => elicit(ask) });
+  await connectApproved(client);
   return { client, server };
-}
-
-/** A server with no modern revision answers the 2026 probe with "method not found"; every other request goes to the fixture. */
-function legacyOnly(server: InProcessServer): (input: string | URL, init?: RequestInit) => Promise<Response> {
-  return async (input, init) => {
-    const parsed = JSON.parse(typeof init?.body === 'string' ? init.body : 'null') as { id?: unknown; method?: unknown } | null;
-    if (parsed?.method === 'server/discover') {
-      return new Response(JSON.stringify({ jsonrpc: '2.0', id: parsed.id, error: { code: -32601, message: 'Method not found' } }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }
-    return server.fetch(input, init);
-  };
 }
 
 describe('elicitation on a 2025-era connection', () => {
   // A live in-call elicitation needs a held legacy session, which the stateless fixture cannot serve (a fresh
   // instance answers each request); what is the client's own contract here is the handshake: the capability
   // is declared on the legacy path exactly as on the modern one, so a stateful 2025-era server may ask.
-  it('declares the elicitation capability in the legacy initialize', async () => {
-    const server = startInProcessServer(
-      {
-        tools: TOOLS.map((tool) => ({ ...tool })),
-        respond: (() => textResult('done')) as never,
-      },
-      { revisions: ['2025-11-25'] },
-    );
-    fixtures.push(server);
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [serverFor(KEY)] },
-      fetch: legacyOnly(server),
-      probe: async () => false,
-      now: () => FIXED_NOW,
-      elicit: async () => ({ action: 'cancel' }),
-    });
+  it.each([
+    ['declares the elicitation capability in the legacy initialize', { elicit: async (): Promise<ElicitationAnswer> => ({ action: 'cancel' }) }, true],
+    ['declares no elicitation in the legacy initialize when the host has no card', {}, false],
+  ] as const)('%s', async (_label, card, declared) => {
+    const server = startInProcessServer({ tools: TOOLS.map((tool) => ({ ...tool })), respond: (() => textResult('done')) as never }, { revisions: ['2025-11-25'] });
+    const client = wireClient(server, { fetch: legacyOnly(server), ...card });
     await client.connect(KEY);
     const initialize = server.posts.find((post) => post.method === 'initialize');
     expect(initialize !== undefined).toBe(true);
-    expect(initialize?.body.includes('"elicitation":{"form":{},"url":{}}')).toBe(true);
-  }, 20_000);
-
-  it('declares no elicitation in the legacy initialize when the host has no card', async () => {
-    const server = startInProcessServer(
-      {
-        tools: TOOLS.map((tool) => ({ ...tool })),
-        respond: (() => textResult('done')) as never,
-      },
-      { revisions: ['2025-11-25'] },
-    );
-    fixtures.push(server);
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [serverFor(KEY)] },
-      fetch: legacyOnly(server),
-      probe: async () => false,
-      now: () => FIXED_NOW,
-    });
-    await client.connect(KEY);
-    const initialize = server.posts.find((post) => post.method === 'initialize');
-    expect(initialize !== undefined).toBe(true);
-    expect(initialize?.body.includes('elicitation')).toBe(false);
+    if (declared) expect(initialize?.body.includes('"elicitation":{"form":{},"url":{}}')).toBe(true);
+    else expect(initialize?.body.includes('elicitation')).toBe(false);
   }, 20_000);
 });
 

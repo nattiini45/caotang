@@ -82,6 +82,19 @@ export const DUPLICATE_ID_INK = [
   '-> END',
 ].join('\n');
 
+/** The media project with one world shot whose action is `action` (and optional alt text), for the fallback-font tests. */
+export function withAction(action: string, imageAlt?: string): ProjectState {
+  const state = makeMediaProject();
+  addShotNode(state, {
+    parentId: MEDIA_IDS.shots,
+    title: 'World',
+    id: 'n_WORLD00001',
+    now: OPENED,
+    stored: { action, ...(imageAlt === undefined ? {} : { imageAlt }) },
+  });
+  return state;
+}
+
 export interface MediaProjectOptions {
   /** The innkeeper container's Ink body. Defaults to {@link INK_BODY}. */
   readonly innkeeper?: string;

@@ -19,11 +19,7 @@ import { fromProseMirror, remarkProseMirror } from '@handlewithcare/remark-prose
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Nodes, Root as MdastRoot } from 'mdast';
 import { caotangSchema } from './schema.js';
-import {
-  CANONICAL_STRINGIFY_OPTIONS,
-  createParseHandlers,
-  createSerializeHandlers,
-} from './handlers.js';
+import { CANONICAL_STRINGIFY_OPTIONS, createParseHandlers, createSerializeHandlers } from './handlers.js';
 
 /** §3.3's loss classes, in the order the spec states them. */
 export type Class = 'exact' | 'degrade' | 'lost';
@@ -62,6 +58,8 @@ export interface ConstructResult {
   threw: string | null;
 }
 
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 /**
  * A minimal mdast walker. Written here rather than taken from `unist-util-visit`
  * because that package is not in §2's pin table, and the install criterion is
@@ -72,9 +70,7 @@ const collectTypes = (node: unknown, into: Set<string>): void => {
   if (!node || typeof node !== 'object') return;
   const typed = node as { type?: unknown; children?: unknown };
   if (typeof typed.type === 'string') into.add(typed.type);
-  if (Array.isArray(typed.children)) {
-    for (const child of typed.children) collectTypes(child, into);
-  }
+  if (Array.isArray(typed.children)) for (const child of typed.children) collectTypes(child, into);
 };
 
 const mdastTypesOf = (tree: MdastRoot): string[] => {
@@ -94,6 +90,13 @@ const pmShapeOf = (pm: PmNode): { nodes: string[]; marks: string[] } => {
 };
 
 /**
+ * The raw mdast tree, from a processor of its own: the round trip's has
+ * `remarkProseMirror` installed, whose compiler returns a PM doc, so asking
+ * it for the raw tree would be asking the wrong question.
+ */
+const readTree = (text: string): MdastRoot => unified().use(remarkParse).use(remarkGfm).parse(text) as MdastRoot;
+
+/**
  * §5 **Save**: PM → mdast (`fromProseMirror`, sync) → body projection through
  * remark-stringify with §5's dialect options.
  *
@@ -107,17 +110,8 @@ const pmShapeOf = (pm: PmNode): { nodes: string[]; marks: string[] } => {
  */
 export const serialize = (pm: PmNode): string => {
   const handlers = createSerializeHandlers();
-  const tree = fromProseMirror(pm, {
-    schema: caotangSchema,
-    nodeHandlers: handlers as never,
-    markHandlers: handlers as never,
-  });
-  return String(
-    unified()
-      .use(remarkGfm)
-      .use(remarkStringify, { ...CANONICAL_STRINGIFY_OPTIONS })
-      .stringify(tree),
-  );
+  const tree = fromProseMirror(pm, { schema: caotangSchema, nodeHandlers: handlers as never, markHandlers: handlers as never });
+  return String(unified().use(remarkGfm).use(remarkStringify, { ...CANONICAL_STRINGIFY_OPTIONS }).stringify(tree));
 };
 
 /** §5 **Load**: remark-parse + remark-gfm + the §3.3 handler table → PM doc. */
@@ -125,10 +119,7 @@ export const parse = async (body: string): Promise<PmNode> => {
   const processor = unified()
     .use(remarkParse)
     .use(remarkGfm)
-    .use(remarkProseMirror, {
-      schema: caotangSchema,
-      handlers: createParseHandlers(caotangSchema) as never,
-    });
+    .use(remarkProseMirror, { schema: caotangSchema, handlers: createParseHandlers(caotangSchema) as never });
   // `remarkProseMirror` installs a **compiler** (`this.compiler = …`), not a
   // transformer. `run()` applies transformers only, so `run(parse(body))`
   // returns the mdast tree unchanged and any code written that way silently
@@ -170,26 +161,14 @@ const newlineTerminated = (s: string): string => (s.endsWith('\n') ? s : `${s}\n
  */
 const shapeEntry = (node: Nodes): string => {
   switch (node.type) {
-    case 'heading':
-      return `heading:${node.depth}`;
-    case 'list':
-      return `list:${node.ordered ? 'ordered' : 'bullet'}:${node.start ?? 1}`;
-    case 'listItem':
-      return `listItem:${node.checked === null || node.checked === undefined ? '' : String(node.checked)}`;
-    case 'link':
-      return `link:${node.url}:${node.title ?? ''}`;
-    case 'image':
-      return `image:${node.url}:${node.alt ?? ''}:${node.title ?? ''}`;
-    case 'code':
-      return `code:${node.lang ?? ''}:${node.meta ?? ''}`;
-    case 'inlineCode':
-      return 'inlineCode';
-    case 'text':
-      return 'text';
-    case 'html':
-      return `html:${node.value}`;
-    default:
-      return node.type;
+    case 'heading': return `heading:${node.depth}`;
+    case 'list': return `list:${node.ordered ? 'ordered' : 'bullet'}:${node.start ?? 1}`;
+    case 'listItem': return `listItem:${node.checked === null || node.checked === undefined ? '' : String(node.checked)}`;
+    case 'link': return `link:${node.url}:${node.title ?? ''}`;
+    case 'image': return `image:${node.url}:${node.alt ?? ''}:${node.title ?? ''}`;
+    case 'code': return `code:${node.lang ?? ''}:${node.meta ?? ''}`;
+    case 'html': return `html:${node.value}`;
+    default: return node.type;
   }
 };
 
@@ -222,26 +201,17 @@ const treeShape = (tree: MdastRoot): TreeShape => {
   const text: string[] = [];
   const walk = (node: Nodes): void => {
     entries.push(shapeEntry(node));
-    if (node.type === 'text') {
-      // **A soft break is a space, not a character.** CommonMark says a line
-      // break inside a paragraph is whitespace, so `> first\ncontinued lazily`
-      // and `> first continued lazily` are the same sentence and the one that
-      // comes back from a round trip is the other spelling of it. A *hard*
-      // break is not a text node's newline — it is a `break` node — so it is
-      // not folded here, and a line break the writer asked for is still a line
-      // break. The fold is for text nodes only: a newline inside a code
-      // block's value is content.
-      text.push(node.value.replace(/\n/g, ' '));
-    } else if (
-      node.type === 'inlineCode' ||
-      node.type === 'code' ||
-      node.type === 'html'
-    ) {
-      text.push(node.value);
-    }
-    if ('children' in node) {
-      for (const child of node.children) walk(child as Nodes);
-    }
+    // **A soft break is a space, not a character.** CommonMark says a line
+    // break inside a paragraph is whitespace, so `> first\ncontinued lazily`
+    // and `> first continued lazily` are the same sentence and the one that
+    // comes back from a round trip is the other spelling of it. A *hard*
+    // break is not a text node's newline — it is a `break` node — so it is
+    // not folded here, and a line break the writer asked for is still a line
+    // break. The fold is for text nodes only: a newline inside a code
+    // block's value is content.
+    if (node.type === 'text') text.push(node.value.replace(/\n/g, ' '));
+    else if (node.type === 'inlineCode' || node.type === 'code' || node.type === 'html') text.push(node.value);
+    if ('children' in node) for (const child of node.children) walk(child as Nodes);
   };
   for (const child of tree.children) walk(child);
   return { entries, text: text.join('') };
@@ -249,18 +219,18 @@ const treeShape = (tree: MdastRoot): TreeShape => {
 
 /** Whether the two trees hold the same nodes, in the same order. */
 const sameStructure = (left: TreeShape, right: TreeShape): boolean =>
-  left.entries.length === right.entries.length &&
-  left.entries.every((entry, at) => entry === right.entries[at]);
+  left.entries.length === right.entries.length && left.entries.every((entry, at) => entry === right.entries[at]);
 
-/** Whether the two trees hold the same text. */
-const sameText = (left: TreeShape, right: TreeShape): boolean => left.text === right.text;
+interface Readings {
+  readonly threw: string | null;
+  readonly unreadable: string | null;
+  readonly input: TreeShape;
+  readonly output: TreeShape | null;
+  readonly byteIdentical: boolean;
+}
 
 /**
- * Round-trip one corpus entry and report what happened.
- *
- * `outcome` is DERIVED from the round trip, never declared by the fixture — so a
- * handler-table bug surfaces as a downgrade in the result table instead of
- * being papered over by a fixture that claims a class it did not achieve.
+ * The class and note a round trip earns.
  *
  * **The classes are measured on the construct's shape, not on its letters.**
  * The comparison this replaces stripped both sides down to `[a-z0-9]`, which
@@ -270,21 +240,41 @@ const sameText = (left: TreeShape, right: TreeShape): boolean => left.text === r
  * stripping made a CJK sentence reduce to the empty string, and an empty
  * string is the "the round-trip produced no content" reading of *lost*.
  */
-export const measure = async (entry: {
-  name: string;
-  group: string;
-  input: string;
-}): Promise<ConstructResult> => {
-  // A separate processor for the mdast tree: the one above has
-  // `remarkProseMirror` installed, whose compiler returns a PM doc, so asking
-  // it for the raw tree would be asking the wrong question.
-  const tree = unified().use(remarkParse).use(remarkGfm).parse(entry.input) as MdastRoot;
-  const inputShape = treeShape(tree);
+const classify = ({ threw, unreadable, input, output, byteIdentical }: Readings): { outcome: Class; note: string } => {
+  if (threw !== null) return { outcome: 'lost', note: 'library threw instead of degrading' };
+  // The bytes a save would write cannot be read back, so there is no shape to
+  // compare and nothing a reader would get. That is a loss, and it is **not**
+  // the library throwing — the round trip itself succeeded, and what failed
+  // is the reading of its own output.
+  if (unreadable !== null) return { outcome: 'lost', note: `the round-trip output could not be read back: ${unreadable}` };
+  // **"No content" means no content**, and the emptiness is measured on the
+  // text itself: a sentence in a script that is not Latin-alphabet is not
+  // the empty string, and calling it a loss would report a round trip that
+  // returned every character as one that returned none.
+  if (output !== null && output.text.trim() === '' && input.text.trim() !== '') return { outcome: 'lost', note: 'round-trip produced no content' };
+  if (output !== null && sameStructure(input, output) && input.text === output.text) {
+    // The spelling may still have been normalized — §5's dialect owns that,
+    // and §3.3 says a re-spelling is not a loss — so the note says so rather
+    // than leaving the reader to wonder why the bytes moved.
+    return { outcome: 'exact', note: byteIdentical ? '' : 'byte-normalized to the canonical dialect spelling' };
+  }
+  const note = output !== null && !sameStructure(input, output) ? 'the round-trip changed the construct’s structure' : 'content changed across the round-trip';
+  return { outcome: 'degrade', note };
+};
 
+/**
+ * Round-trip one corpus entry and report what happened.
+ *
+ * `outcome` is DERIVED from the round trip, never declared by the fixture — so a
+ * handler-table bug surfaces as a downgrade in the result table instead of
+ * being papered over by a fixture that claims a class it did not achieve.
+ */
+export const measure = async (entry: { name: string; group: string; input: string }): Promise<ConstructResult> => {
+  const tree = readTree(entry.input);
   let pm: PmNode | null = null;
   let threw: string | null = null;
   let determinismFailed: string | null = null;
-  let outputUnreadable: string | null = null;
+  let unreadable: string | null = null;
   let output = '';
   // `null` until the determinism re-check measures it: a claim that could not
   // be checked is not a claim that failed, and the row says which it has.
@@ -296,7 +286,7 @@ export const measure = async (entry: {
     pm = await parse(entry.input);
     output = serialize(pm);
   } catch (error) {
-    threw = error instanceof Error ? error.message : String(error);
+    threw = messageOf(error);
   }
   // **The two re-checks get their own tries, because their failures are
   // different facts.** The round trip has already succeeded by the time they
@@ -327,74 +317,25 @@ export const measure = async (entry: {
     try {
       deterministic = output === serialize(await parse(entry.input));
     } catch (error) {
-      determinismFailed = error instanceof Error ? error.message : String(error);
+      determinismFailed = messageOf(error);
     }
     try {
       // The output's shape, read back from the bytes a save would write. This is
       // the comparison that matters: the question is not what the serializer wrote
       // but what a reader — or the next parse — gets back.
-      outputShape = treeShape(
-        unified().use(remarkParse).use(remarkGfm).parse(output) as MdastRoot,
-      );
+      outputShape = treeShape(readTree(output));
     } catch (error) {
-      outputUnreadable = error instanceof Error ? error.message : String(error);
+      unreadable = messageOf(error);
     }
   }
 
   const shape = pm ? pmShapeOf(pm) : { nodes: [], marks: [] };
-  const byteIdenticalRaw = threw === null && output === entry.input;
   const byteIdentical = threw === null && output === newlineTerminated(entry.input);
-
-  let outcome: Class;
-  let note: string;
-  if (threw !== null) {
-    outcome = 'lost';
-    note = 'library threw instead of degrading';
-  } else if (outputUnreadable !== null) {
-    // The bytes a save would write cannot be read back, so there is no shape to
-    // compare and nothing a reader would get. That is a loss, and it is **not**
-    // the library throwing — the round trip itself succeeded, and what failed
-    // is the reading of its own output.
-    outcome = 'lost';
-    note = `the round-trip output could not be read back: ${outputUnreadable}`;
-  } else if (
-    outputShape !== null &&
-    outputShape.text.trim() === '' &&
-    inputShape.text.trim() !== ''
-  ) {
-    // **"No content" means no content**, and the emptiness is measured on the
-    // text itself: a sentence in a script that is not Latin-alphabet is not
-    // the empty string, and calling it a loss would report a round trip that
-    // returned every character as one that returned none.
-    outcome = 'lost';
-    note = 'round-trip produced no content';
-  } else if (
-    outputShape !== null &&
-    sameStructure(inputShape, outputShape) &&
-    sameText(inputShape, outputShape)
-  ) {
-    outcome = 'exact';
-    // The spelling may still have been normalized — §5's dialect owns that,
-    // and §3.3 says a re-spelling is not a loss — so the note says so rather
-    // than leaving the reader to wonder why the bytes moved.
-    note = byteIdentical ? '' : 'byte-normalized to the canonical dialect spelling';
-  } else {
-    outcome = 'degrade';
-    note =
-      outputShape !== null && !sameStructure(inputShape, outputShape)
-        ? 'the round-trip changed the construct’s structure'
-        : 'content changed across the round-trip';
-  }
+  const { outcome, note } = classify({ threw, unreadable, input: treeShape(tree), output: outputShape, byteIdentical });
   // The determinism re-check is the instrument's own second reading, so its
   // failure is a **note** and not a class: the round trip's own result stands,
   // and the row says that the stability claim could not be checked.
-  if (determinismFailed !== null) {
-    note =
-      note === ''
-        ? `the determinism re-check could not be completed: ${determinismFailed}`
-        : `${note}; the determinism re-check could not be completed: ${determinismFailed}`;
-  }
-
+  const recheck = determinismFailed === null ? '' : `the determinism re-check could not be completed: ${determinismFailed}`;
   return {
     name: entry.name,
     group: entry.group,
@@ -403,10 +344,10 @@ export const measure = async (entry: {
     pmMarks: shape.marks,
     output,
     byteIdentical,
-    byteIdenticalRaw,
+    byteIdenticalRaw: threw === null && output === entry.input,
     deterministic,
     outcome,
-    note,
+    note: recheck === '' ? note : note === '' ? recheck : `${note}; ${recheck}`,
     threw,
   };
 };

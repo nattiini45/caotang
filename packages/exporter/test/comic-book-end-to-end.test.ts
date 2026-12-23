@@ -27,6 +27,7 @@ import { createExporter, type ByteArtifacts, type ExporterService } from '../src
 import { COMPILED_AT } from './fixture.js';
 import { ASSET_FILE, ASSET_ID, ASSETS, makeMediaProject } from './media-fixture.js';
 import { PNG_1X1 } from './epub-fixtures.js';
+import { okValue } from './rig.js';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -76,11 +77,6 @@ function rig(): Rig {
     return execute({ id: `cmd_COMICE2E${String(serial).padStart(5, '0')}`, name, params, issuedBy: 'user', createdAt: COMPILED_AT } as Command, bus, registry);
   };
   return { state, exporter, bytes, undo, run };
-}
-
-function okValue(outcome: Dispatch): ExecutionOutcome {
-  if (!outcome.ok) throw new Error(`refused: ${outcome.error.code}: ${outcome.error.message}`);
-  return outcome.value;
 }
 
 /** The trim size of a US comic page, in points (6.625 x 10.25 in). */

@@ -41,12 +41,6 @@ export interface EnsureResult {
 }
 
 const ATTEMPTS = 16;
-/**
- * The body of a line id: one Crockford character per random byte, and the same
- * length every other id body in the system carries (`@caotang/ids`'s
- * `ID_LENGTH`) — so a line id is the same shape as the id beside it.
- */
-const ID_CHARS = ID_LENGTH;
 
 function defaultRandomBytes(n: number): Uint8Array {
   const out = new Uint8Array(n);
@@ -60,14 +54,15 @@ function defaultRandomBytes(n: number): Uint8Array {
 }
 
 /**
- * One line id. The alphabet has 32 symbols and a byte has 256 values, so `byte & 31` is an
- * unbiased draw from it. A choice label's id is the same base with the `_c` suffix.
+ * One line id, as long as every other id body (`ID_LENGTH`), one Crockford character per random byte. The alphabet has
+ * 32 symbols and a byte has 256 values, so `byte & 31` is an unbiased draw from it. A choice label's id is the same
+ * base with the `_c` suffix.
  */
 export function mintLineId(kind: 'line' | 'choice', options: MintOptions = {}): string {
   const randomBytes = options.randomBytes ?? defaultRandomBytes;
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
     let base = 'l_';
-    for (const byte of randomBytes(ID_CHARS)) base += CROCKFORD_ALPHABET.charAt(byte & 31);
+    for (const byte of randomBytes(ID_LENGTH)) base += CROCKFORD_ALPHABET.charAt(byte & 31);
     const candidate = kind === 'choice' ? `${base}_c` : base;
     if (!options.taken?.has(candidate) && !options.retired?.has(candidate)) return candidate;
   }
@@ -124,8 +119,7 @@ export function ensureLineIds(body: string, options: MintOptions = {}): EnsureRe
 
   for (const line of parsed.lines) {
     if (line.lineId !== null || line.malformedId !== null) continue;
-    const kind = line.kind === 'choice' ? 'choice' : 'line';
-    const id = mintLineId(kind, { ...options, taken });
+    const id = mintLineId(line.kind, { ...options, taken });
     taken.add(id);
     const result = editFor(line, id);
     if (isEdit(result)) {

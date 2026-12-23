@@ -1,18 +1,13 @@
-import { expect, test } from '@playwright/test';
-
 import {
   MemoryIndexedDb,
   addDocument,
   addFolder,
-  createEmptyManifest,
-  createProjectState,
   openRuntimeStore,
   writeProject,
   type ProjectState,
-  type RuntimeStore,
 } from '../../packages/store/src/index.js';
 
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
+import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import {
   exportBundle,
   exportStoredBundle,
@@ -25,7 +20,9 @@ import {
 import { folderArtifactFs, folderBytes, type DirectoryHandleLike } from '../../apps/desktop/src/app/fs-access.js';
 
 import { zipEntries, textEntry } from '../zip-entries.js';
+import { emptyProject, expect, sessionOver, test } from './fixtures.js';
 import { memoryFolder } from './memory-folder.js';
+import { standInPageEvents } from './page-events.js';
 
 /** The opened project from an open or import that loaded cleanly. A recovery offer here would be a broken fixture. */
 async function openedOf(outcome: Promise<OpenOutcome>): Promise<Opened> {
@@ -39,22 +36,16 @@ async function openedOf(outcome: Promise<OpenOutcome>): Promise<Opened> {
  * touch it agree. A bundle carries it and an import brings it back; a folder keeps it and a reopen reads it; a folder that
  * would overwrite it is refused. The EPUB is what a writer receives, so each check reads the package document it carries.
  *
- * The session's autosave listens to the page's visibility and page-hide events, which this file stands in for with event
- * targets, the same way session-exports.spec.ts does.
+ * The session's autosave listens to the page's visibility and page-hide events, which this file stands in for (page-events.ts).
  */
 
+standInPageEvents();
+
 const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown; createImageBitmap: unknown; OffscreenCanvas: unknown } | null = null;
+let previous: { createImageBitmap: unknown; OffscreenCanvas: unknown } | null = null;
 
 test.beforeAll(() => {
-  previous = {
-    document: globals['document'],
-    window: globals['window'],
-    createImageBitmap: globals['createImageBitmap'],
-    OffscreenCanvas: globals['OffscreenCanvas'],
-  };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
+  previous = { createImageBitmap: globals['createImageBitmap'], OffscreenCanvas: globals['OffscreenCanvas'] };
   // The EPUB cover goes through the app's canvas port now. This below-browser suite tests the asset store, not pixels, so its
   // stand-in decodes to 1×1, passes the canvas probe and writes the source PNG back unchanged.
   let source: Blob | null = null;
@@ -80,8 +71,6 @@ test.beforeAll(() => {
 
 test.afterAll(() => {
   if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
   globals['createImageBitmap'] = previous.createImageBitmap;
   globals['OffscreenCanvas'] = previous.OffscreenCanvas;
 });
@@ -93,7 +82,7 @@ const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAA
 
 /** A project with one chapter and one scene that has words in it, so the EPUB has a section to carry the cover beside. */
 function manuscript(title: string): ProjectState {
-  const state = createProjectState(createEmptyManifest(title, NOW, { locale: 'en-US' }));
+  const state = emptyProject(title, NOW);
   // These are asset-store tests, not browser-transcoder tests: retain the fixture's bytes so no canvas is needed below the browser.
   const recipe = state.manifest.recipes?.[0];
   if (recipe !== undefined) recipe.options = { ...recipe.options, keepPictureMetadata: true };
@@ -106,10 +95,6 @@ function manuscript(title: string): ProjectState {
     now: NOW,
   });
   return state;
-}
-
-async function sessionFor(store: RuntimeStore, state: ProjectState): Promise<ProjectSession> {
-  return new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
 }
 
 /** The EPUB the session compiles, read back as its archive entries. */
@@ -129,10 +114,9 @@ function pubIdOf(entries: Map<string, Uint8Array>): string | undefined {
   return /<dc:identifier id="pub-id">([^<]+)<\/dc:identifier>/.exec(textEntry(entries, 'OEBPS/content.opf'))?.[1];
 }
 
-test('a cover survives a bundle: the copy imported after its project was removed still carries the cover in its EPUB', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+test('a cover survives a bundle: the copy imported after its project was removed still carries the cover in its EPUB', async ({ store }) => {
   const state = manuscript('Bundle Cover');
-  const session = await sessionFor(store, state);
+  const session = await sessionOver(state, store);
   const imported = await session.importCover(PNG);
   expect(imported.ok).toBe(true);
 
@@ -148,14 +132,14 @@ test('a cover survives a bundle: the copy imported after its project was removed
   expect(Array.from(entries.get('OEBPS/cover.png') ?? [])).toEqual(Array.from(PNG));
 });
 
-test('a cover written into a project folder is read back when the folder is opened again, and the EPUB carries it', async () => {
+test('a cover written into a project folder is read back when the folder is opened again, and the EPUB carries it', async ({ store }) => {
   const state = manuscript('Folder Cover');
   state.manifest.project.coverAssetId = COVER_ID;
   const { handle } = memoryFolder();
   await writeProject(folderArtifactFs(handle), state, { now: NOW });
   await folderBytes(handle).writeBytes(`assets/${COVER_ID}.png`, PNG);
 
-  const opened = await openedOf(openFolder(await openRuntimeStore(new MemoryIndexedDb()), handle));
+  const opened = await openedOf(openFolder(store, handle));
   expect(await opened.session.coverFileHeld()).toBe(true);
   expect(opened.session.assetsInFolder()).toBe(true);
 
@@ -182,10 +166,9 @@ test('a folder project with no identifier keeps the one its first open made, so 
   expect(secondId).toBe(firstId);
 });
 
-test('a bundle made where the page does not hold the cover says so, and still carries the book', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+test('a bundle made where the page does not hold the cover says so, and still carries the book', async ({ store }) => {
   const state = manuscript('Missing Cover');
-  const session = await sessionFor(store, state);
+  const session = await sessionOver(state, store);
   // The cover is named but no image was imported in this page, as after a reload.
   expect(session.dispatch('project.setMetadata', { patch: { coverAssetId: COVER_ID } }).ok).toBe(true);
   expect(await session.coverFileHeld()).toBe(false);
@@ -196,21 +179,20 @@ test('a bundle made where the page does not hold the cover says so, and still ca
   expect(zipEntries(bundle.bytes).has('caotang.json')).toBe(true);
 });
 
-test('a folder that refuses the write of its new identity is said so, and the project still opens on the identity it made', async () => {
+test('a folder that refuses the write of its new identity is said so, and the project still opens on the identity it made', async ({ store }) => {
   const state = manuscript('Read Only Identity');
   delete state.manifest.project.identifier;
   const { handle } = memoryFolder();
   await writeProject(folderArtifactFs(handle), state, { now: NOW });
 
-  const opened = await openedOf(openFolder(await openRuntimeStore(new MemoryIndexedDb()), folderThatRefusesWrites(handle)));
+  const opened = await openedOf(openFolder(store, folderThatRefusesWrites(handle)));
   expect(opened.notices.join(' ')).toContain('could not be saved to the folder, so the next open may make another');
   expect(opened.session.state.manifest.project.identifier?.uuid).toMatch(/^urn:uuid:/);
 });
 
-test('a folder holding a different image under a name the project uses is refused, and its file is left as it was', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+test('a folder holding a different image under a name the project uses is refused, and its file is left as it was', async ({ store }) => {
   const state = manuscript('Clashing Cover');
-  const session = await sessionFor(store, state);
+  const session = await sessionOver(state, store);
   expect((await session.importCover(PNG)).ok).toBe(true);
 
   const { handle } = memoryFolder();
@@ -224,10 +206,9 @@ test('a folder holding a different image under a name the project uses is refuse
   expect(await folderBytes(handle).readBytes(path)).toEqual(theirs);
 });
 
-test('a folder refused for its compile log keeps none of the project\'s images', async () => {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+test('a folder refused for its compile log keeps none of the project\'s images', async ({ store }) => {
   const state = manuscript('Refused Log');
-  const session = await sessionFor(store, state);
+  const session = await sessionOver(state, store);
   expect((await session.importCover(PNG)).ok).toBe(true);
 
   const { handle } = memoryFolder();

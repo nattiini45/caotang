@@ -7,23 +7,11 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { changelogSection, tagProblems } from '../tools/release.mjs';
-
-const root = resolve(__dirname, '..');
-const read = (path: string): string => readFileSync(resolve(root, path), 'utf8').split('\r\n').join('\n');
-const readJson = (path: string): Record<string, unknown> => JSON.parse(read(path)) as Record<string, unknown>;
-
-/** The text of one top-level job of a workflow, from its `  id:` line to the next job (or the end). */
-function jobBlock(workflow: string, id: string): string {
-  const jobs = workflow.slice(workflow.indexOf('\njobs:\n'));
-  const start = new RegExp(`^ {2}${id}:\\s*$`, 'm').exec(jobs);
-  if (!start) throw new Error(`workflow has no top-level ${id} job`);
-  const from = start.index + start[0].length;
-  const next = /^ {2}[A-Za-z0-9_-]+:\s*$/m.exec(jobs.slice(from));
-  return jobs.slice(start.index, next ? from + next.index : jobs.length);
-}
+import { repoFile as read, repoJson as readJson } from './support/repo.js';
+import { jobBlock } from './support/workflow.js';
 
 /** The entries under a `permissions:` key at the given indentation (the workflow's or one job's), in order. */
 function permissionEntries(block: string, indent: string): string[] {

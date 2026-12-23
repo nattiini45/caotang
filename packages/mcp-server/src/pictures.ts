@@ -7,7 +7,7 @@
  * SDK's picture port over the session's state and folder, so the tools, `caotang://assets`, `caotang://asset/{id}` and the app
  * see the same registry. Both are reads in every mode: listed with and without `--allow-writes`, never reaching the bus, never saving
  * the folder, logging no row. The picture metadata writes (`pictures.annotate`, `pictures.attach`, `pictures.place`) are registry rows,
- * mapped in tools.ts and listed only with `--allow-writes`. `asset.sweep` has no tool anywhere.
+ * mapped in tools/registry.ts and listed only with `--allow-writes`. `asset.sweep` has no tool anywhere.
  *
  * **This server cannot resize.** Its only decoder is the contact-sheet WebP path (pictures.md §6.4.1), so it sends the stored bytes
  * as they are or sends nothing. A picture whose stored bytes, or whose long edge, are over what one message and a host's image
@@ -307,7 +307,7 @@ async function viewBody(runtime: ToolRuntime, params: Structured): Promise<CallT
  * the names registered.
  */
 export function registerPictureTools(server: McpServer, runtime: ToolRuntime): readonly string[] {
-  // The advertised outputSchema is the envelope around the registry row's result schema, as for every mapped tool (tools.ts).
+  // The advertised outputSchema is the envelope around the registry row's result schema, as for every mapped tool (tools/registry.ts).
   const listings = runtime.session.harness.tools();
   const outputOf = (name: string) => {
     const result = listings.find((listing) => listing.name === name)?.resultSchema;

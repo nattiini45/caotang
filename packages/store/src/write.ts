@@ -46,32 +46,20 @@ import {
   SNAPSHOT_COUNT,
   bodyFile,
   bodyNamesOf,
-  bodyStemOf,
-  isBodyFileName,
   isBodyType,
+  isCodexFileName,
+  isDocumentFileName,
   legacyBodyNamesOf,
   snapshotFile,
 } from './paths.js';
 import { isIdWithPrefix } from '@caotang/ids';
 import { digestOfFile, type DigestReader } from './folder-digests.js';
+import { holdsText, type FolderWrite } from './folder-files.js';
 import { removeAgentFiles, writeAgentFiles } from './agent-files-fs.js';
 import { removeSkillFiles, writeSkillFiles } from './skills-fs.js';
 import { writeCarriedFiles } from './carried-extensions-fs.js';
 import type { ProjectState } from './state.js';
 import type { CodexEntry, TreeNode } from './manifest.js';
-
-export {
-  CODEX_DIR,
-  DOCS_DIR,
-  EXPORTS_DIR,
-  GITIGNORE_FILE,
-  LEGACY_SNAPSHOT_FILE,
-  MANIFEST_FILE,
-  SESSIONS_FILE,
-  SNAPSHOT_COUNT,
-  docFile,
-  snapshotFile,
-} from './paths.js';
 
 export interface WriteOptions {
   /** Stamped onto `project.modifiedAt`; defaults to now. */
@@ -252,10 +240,7 @@ async function rotateManifest(
   } catch (cause) {
     // `ArtifactNotFoundError` is the port's one "there is no such file" signal,
     // and every backend raises it for an absent path (artifact-fs.ts).
-    if (cause instanceof ArtifactNotFoundError) {
-      // First write into this folder: no previous manifest to rotate.
-      return;
-    }
+    if (cause instanceof ArtifactNotFoundError) return;
     throw cause;
   }
 
@@ -275,13 +260,11 @@ async function rotateManifest(
   report.rotated.push(snapshotFile(1));
 }
 
-/** Whether `path` already holds exactly `text`. A file that cannot be read is not held, so the writer writes it. */
-async function holdsText(fs: ArtifactFs, path: string, text: string): Promise<boolean> {
-  try {
-    return (await fs.read(path)) === text;
-  } catch {
-    return false;
-  }
+/** The refusal of a `user` copy that cannot hold a declined, non-UTF-8 file, in the writer's words. */
+function cannotCarry(what: string, instead: string): Error {
+  return new Error(
+    `${what} is not UTF-8 text, so Caotang cannot write it into this copy, and it will not ${instead}. The file it was opened from still holds its text, and Caotang has not changed it.`,
+  );
 }
 
 /**
@@ -311,6 +294,17 @@ export async function writeProject(
     if (expected === undefined) return;
     if ((await readDigest(path)) !== expected.get(path)) throw new FolderDriftError([path], report);
   };
+  const out: FolderWrite = { guard, written: report.written, pruned: report.pruned };
+  const write = async (path: string, text: string): Promise<void> => {
+    await guard(path);
+    await fs.writeAtomic(path, text);
+    report.written.push(path);
+  };
+  const prune = async (path: string): Promise<void> => {
+    await guard(path);
+    await fs.remove(path);
+    report.pruned.push(path);
+  };
 
   state.manifest.project.modifiedAt = now.toISOString();
 
@@ -331,39 +325,24 @@ export async function writeProject(
       // is refused: an export of such a project fails loudly rather than shipping a
       // blank chapter.
       const declined = bodyNamesOf(node).find((name) => state.declinedDocFiles.has(name));
-      if (declined !== undefined) {
-        if (await fs.exists(`${DOCS_DIR}/${declined}`)) continue;
-        if (copyFor === 'internal') {
-          // An internal copy mirrors what the state holds (write.ts
-          // `WriteOptions.copyFor`): the load held this document, so the copy
-          // writes the empty body the browser's own copy shows. Without a file
-          // at all the copy would name a document it does not hold, and the
-          // next load of it would be a fatal one. The author's file stays where
-          // it is.
-          const target = bodyFile(node);
-          const declinedPath = `${DOCS_DIR}/${declined}`;
-          const text = node.type === 'dialogue' ? '' : serializeDocumentFile(frontMatterFor(node), '', { newline });
-          await guard(target);
-          await fs.writeAtomic(target, text);
-          report.written.push(target);
-          // The file the load declined is the author's own, and it is left where it is. Where that file
-          // is the copy's own file, the copy holds it (empty), so there is nothing left out and the copy
-          // says it holds the file empty; where it is the older name beside it, the copy does not hold
-          // that one at all, and the copy says it leaves that one out.
-          //
-          // The two are told apart by the name the load declined, not by the file the copy writes: the
-          // file the copy writes is the node's own, and in the older-name case that file was never read
-          // and never declined, so it is not a file the copy holds empty in place of the author's text.
-          if (declinedPath === target) (report.emptied ??= []).push(target);
-          else (report.omitted ??= []).push(declinedPath);
-          continue;
-        }
-        // Named by title, in the writer's words: the file is the writer's, and the project folder still holds it.
-        throw new Error(
-          `the document “${node.title}” is not UTF-8 text, so Caotang cannot write it into this copy, and it will not write an empty document in its place. The file it was opened from still holds its text, and Caotang has not changed it.`,
-        );
-      }
-      throw new Error(`document node "${node.id}" has no body record; refusing to write`);
+      if (declined === undefined) throw new Error(`document node "${node.id}" has no body record; refusing to write`);
+      const declinedPath = `${DOCS_DIR}/${declined}`;
+      // A save in place leaves the author's file as it is.
+      if (await fs.exists(declinedPath)) continue;
+      if (copyFor !== 'internal') throw cannotCarry(`the document “${node.title}”`, 'write an empty document in its place');
+      // An internal copy writes the empty body the browser's copy shows, so it never names a document it does not hold.
+      const target = bodyFile(node);
+      await write(target, node.type === 'dialogue' ? '' : serializeDocumentFile(frontMatterFor(node), '', { newline }));
+      // The file the load declined is the author's own, and it is left where it is. Where that file
+      // is the copy's own file, the copy holds it (empty), so there is nothing left out and the copy
+      // says it holds the file empty; where it is the older name beside it, the copy does not hold
+      // that one at all, and the copy says it leaves that one out.
+      // The two are told apart by the name the load declined, not by the file the copy writes: the
+      // file the copy writes is the node's own, and in the older-name case that file was never read
+      // and never declined, so it is not a file the copy holds empty in place of the author's text.
+      if (declinedPath === target) (report.emptied ??= []).push(target);
+      else (report.omitted ??= []).push(declinedPath);
+      continue;
     }
     const target = bodyFile(node);
     // An Ink body is written whole, because Ink has no front matter (dialogue-narrative.md §2.2). Every other body
@@ -376,21 +355,14 @@ export async function writeProject(
         : serializeDocumentFile(frontMatterFor(node), record.body, { newline });
     // A body the file already holds is not written again (project-format §4): a save writes the documents that changed, so it never
     // rewrites a document another program may have edited since this copy read it.
-    if (!(await holdsText(fs, target, text))) {
-      await guard(target);
-      await fs.writeAtomic(target, text);
-      report.written.push(target);
-    }
+    if (!(await holdsText(fs, target, text))) await write(target, text);
     // The `.md` a save wrote before this kind had a file of its own is removed once the kind's file is in place (project-format.md
     // §3). The load reads the kind's file first, so the older copy is never read again while the node exists, and leaving it would
     // keep a second body beside the first. A file the load declined is the author's, and is left where it is (state.ts).
     for (const legacy of legacyBodyNamesOf(node)) {
       const path = `${DOCS_DIR}/${legacy}`;
       if (state.declinedDocFiles.has(legacy)) continue;
-      if (!(await fs.exists(path))) continue;
-      await guard(path);
-      await fs.remove(path);
-      report.pruned.push(path);
+      if (await fs.exists(path)) await prune(path);
     }
   }
 
@@ -405,12 +377,9 @@ export async function writeProject(
     for (const entry of codex) {
       const path = codexFile(entry.id);
       const text = serializeCodexFile(codexFrontMatterFor(entry), entry.description, { newline });
-      if (await holdsText(fs, path, text)) continue;
-      await guard(path);
-      await fs.writeAtomic(path, text);
-      report.written.push(path);
+      if (!(await holdsText(fs, path, text))) await write(path, text);
     }
-    await pruneCodexFiles(fs, codex, state.declinedCodexFiles, guard, report);
+    await pruneCodexFiles(fs, codex, state.declinedCodexFiles, prune);
   }
 
   // 2b. Files the load declined (state.ts `declinedText`). The loader kept each one
@@ -418,14 +387,10 @@ export async function writeProject(
   // the recorded text — which is what keeps an export lossless. A target
   //     that already holds it keeps its own bytes: a save in place never rewrites one.
   for (const [path, text] of state.declinedText) {
-    if (await fs.exists(path)) continue;
-    await guard(path);
-    await fs.writeAtomic(path, text);
-    report.written.push(path);
+    if (!(await fs.exists(path))) await write(path, text);
   }
 
   // 2c. A codex file the load declined *because its bytes are not UTF-8*.
-  //
   //     The case above cannot cover it: there is no text to record for a file
   //     that is not text, so nothing travels with the state and a target that
   //     does not hold the file would simply not get it. The document refusal in
@@ -433,7 +398,6 @@ export async function writeProject(
   //     bit: `exportProjectZip` assembles into a *fresh* folder, so the bundle
   //     left the file out with no error at all — the one loss codex.md §3 calls
   //     "the direct countermeasure to the Manuskript corpus".
-  //
   //     So the codex case refuses the same way the document case does: a save
   //     in place leaves the author's file exactly as it is, and a copy that
   //     cannot hold the file refuses rather than losing it quietly.
@@ -443,31 +407,25 @@ export async function writeProject(
     if (state.declinedText.has(path)) continue;
     // The target already holds the file: a save in place never rewrites one.
     if (await fs.exists(path)) continue;
-    if (copyFor === 'internal') {
-      // An internal copy (write.ts `WriteOptions.copyFor`) is not the writer's
-      // backup, so it mirrors what the state holds: the load could not read
-      // this file, so the copy has no entry for it and no text to write, and
-      // it says so in the report rather than refusing. The author's file stays
-      // where it is.
-      (report.omitted ??= []).push(path);
-      continue;
-    }
-    throw new Error(
-      `the codex file “${path}” is not UTF-8 text, so Caotang cannot write it into this copy, and it will not leave it out of it. The file it was opened from still holds its text, and Caotang has not changed it.`,
-    );
+    if (copyFor !== 'internal') throw cannotCarry(`the codex file “${path}”`, 'leave it out of it');
+    // An internal copy (write.ts `WriteOptions.copyFor`) is not the writer's
+    // backup, so it mirrors what the state holds: the load could not read
+    // this file, so the copy has no entry for it and no text to write, and
+    // it says so in the report rather than refusing. The author's file stays
+    // where it is.
+    (report.omitted ??= []).push(path);
   }
 
+  // 2d. Skills (extensibility.md §10), carried extensions (extensions.md §7) and the agent's files: the files whose bytes
   // 2d. The project's skills (extensibility.md §10): the files whose bytes the folder does not already hold. Nothing here
   //     creates `.agents/` for a project that has no skills, so such a project's folder is the same as before skills existed.
-  await writeSkillFiles(fs, state.skills, { guard, written: report.written, pruned: report.pruned });
-
+  await writeSkillFiles(fs, state.skills, out);
   // 2d2. The carried extensions (extensions.md §7): the files whose bytes the folder does not already hold — the round-trip of an
   //      import or a copy, never a change, since no command alters a carried byte. Nothing here creates `.agents/` for a project
   //      that carries none, and nothing is ever removed: the folder is the project's own data, which only the writer touches.
-  await writeCarriedFiles(fs, state.carriedExtensions, { guard, written: report.written, pruned: report.pruned });
-
+  await writeCarriedFiles(fs, state.carriedExtensions, out);
   // 2e. The agent's files (agent-files-fs.ts): CAOTANG.md and memory/. Changed-only, and nothing is created for a project that has none.
-  await writeAgentFiles(fs, state.agentFiles, { guard, written: report.written, pruned: report.pruned, newline });
+  await writeAgentFiles(fs, state.agentFiles, { ...out, newline });
 
   // 2f. The source shelf's metadata (sources-and-evidence.md §2.2). Originals and projections are immutable artifact files.
   if (state.sources !== undefined) {
@@ -484,14 +442,12 @@ export async function writeProject(
   }
 
   // 4. Serialize, then rotate, then overwrite the manifest (§4 ordering rule 2).
-  //
   // Serialization comes first deliberately, and what it buys is the *rotation*
   // specifically: `serializeManifest` refuses a manifest whose `formatVersion` is
   // not this build's (§6 — see the note in `manifest-json.ts`), and a refusal
   // that arrived after the rotation would have already shifted `caotang.json` into
   // `bak.1` — a write that changed the folder's recovery ladder and then refused
   // to write. Putting the serialization ahead of it buys exactly that.
-  //
   // **It is not the first thing that can fail, and a refusal is not free.**
   // Steps 1–3 have already run by the time the
   // serializer is called — three directories created, every changed document
@@ -505,16 +461,15 @@ export async function writeProject(
   await fs.writeAtomic(MANIFEST_FILE, manifestText);
   report.written.push(MANIFEST_FILE);
 
+  // 5. What the writer deleted, after the manifest that stops naming it (rule 3): documents, then skill and agent files.
   // 5. Documents the save deleted (§3, the folder-save rule). They go after the manifest, not with the body writes: the manifest
   //    that stops naming a document must land first, so a failure between the two leaves an orphan file that the next load imports as
   //    Recovered, and never a manifest naming a file that is gone (§4's "fatal load").
-  await pruneDocFiles(fs, state, options.pruneDocumentIds, guard, report);
-
+  await pruneDocFiles(fs, state, options.pruneDocumentIds, prune);
   // 5b. Skill files the writer removed. Only those: a file in `.agents/skills/` that the writer did not put there is not its to remove.
-  await removeSkillFiles(fs, state.skills, state.removedSkillFiles, { guard, written: report.written, pruned: report.pruned });
-
+  await removeSkillFiles(fs, state.skills, state.removedSkillFiles, out);
   // 5c. Agent files the writer forgot or cleared. Only those.
-  await removeAgentFiles(fs, state.agentFiles, state.removedAgentFiles, { guard, written: report.written, pruned: report.pruned });
+  await removeAgentFiles(fs, state.agentFiles, state.removedAgentFiles, out);
 
   report.written.sort();
   report.rotated.sort();
@@ -586,19 +541,12 @@ async function pruneCodexFiles(
   fs: ArtifactFs,
   codex: readonly CodexEntry[],
   declined: ReadonlySet<string>,
-  guard: (path: string) => Promise<void>,
-  report: WriteReport,
+  prune: (path: string) => Promise<void>,
 ): Promise<void> {
   const owned = new Set(codex.map((entry) => `${entry.id}.md`));
-  const present = await fs.listFiles(CODEX_DIR);
-  for (const name of present) {
-    if (!name.endsWith('.md')) continue;
-    if (!isIdWithPrefix('c', name.slice(0, -3))) continue;
-    if (owned.has(name)) continue;
-    if (declined.has(name)) continue;
-    await guard(`${CODEX_DIR}/${name}`);
-    await fs.remove(`${CODEX_DIR}/${name}`);
-    report.pruned.push(`${CODEX_DIR}/${name}`);
+  for (const name of await fs.listFiles(CODEX_DIR)) {
+    if (!isCodexFileName(name) || owned.has(name) || declined.has(name)) continue;
+    await prune(`${CODEX_DIR}/${name}`);
   }
 }
 
@@ -639,8 +587,7 @@ async function pruneDocFiles(
   fs: ArtifactFs,
   state: ProjectState,
   only: readonly string[] | undefined,
-  guard: (path: string) => Promise<void>,
-  report: WriteReport,
+  prune: (path: string) => Promise<void>,
 ): Promise<void> {
   // Every name a body node may carry: its kind's own file, and the `.md` a save wrote before the kind had one. A body
   // file under `docs/` that none of them names is a deleted node's body, whatever its extension. A `.fountain` or `.ink`
@@ -648,33 +595,15 @@ async function pruneDocFiles(
   const owned = new Set(
     state.manifest.tree.filter((node) => isBodyType(node.type)).flatMap((node) => bodyNamesOf(node)),
   );
-  if (only !== undefined) {
-    // The caller names the documents it deleted, so nothing else in `docs/` is at risk. The same two
-    // refusals as the sweep below still hold: an owned file and a declined file are never removed.
-    for (const id of only) {
-      if (!isIdWithPrefix('n', id)) continue;
-      // A deleted node's body may sit under any body extension: its kind's own, or the `.md` written before it had one.
-      for (const ext of BODY_EXTENSIONS) {
-        const name = `${id}.${ext}`;
-        if (owned.has(name) || state.declinedDocFiles.has(name)) continue;
-        const path = `${DOCS_DIR}/${name}`;
-        if (!(await fs.exists(path))) continue;
-        await guard(path);
-        await fs.remove(path);
-        report.pruned.push(path);
-      }
-    }
-    return;
-  }
-  const present = await fs.listFiles(DOCS_DIR);
-  for (const name of present) {
-    if (!isBodyFileName(name)) continue;
-    if (!isIdWithPrefix('n', bodyStemOf(name))) continue;
-    if (owned.has(name)) continue;
+  const candidates =
+    only === undefined
+      ? (await fs.listFiles(DOCS_DIR)).filter(isDocumentFileName)
+      : only.filter((id) => isIdWithPrefix('n', id)).flatMap((id) => BODY_EXTENSIONS.map((ext) => `${id}.${ext}`));
+  for (const name of candidates) {
     // A file the load declined is not a file the writer owns (state.ts).
-    if (state.declinedDocFiles.has(name)) continue;
-    await guard(`${DOCS_DIR}/${name}`);
-    await fs.remove(`${DOCS_DIR}/${name}`);
-    report.pruned.push(`${DOCS_DIR}/${name}`);
+    if (owned.has(name) || state.declinedDocFiles.has(name)) continue;
+    const path = `${DOCS_DIR}/${name}`;
+    if (only !== undefined && !(await fs.exists(path))) continue;
+    await prune(path);
   }
 }

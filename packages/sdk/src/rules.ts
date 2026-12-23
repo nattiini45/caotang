@@ -13,6 +13,7 @@
  */
 
 import type { RulesProvider } from '@caotang/harness';
+import { isRecord } from '@caotang/ids';
 import { MANIFEST_FILE, parseRules, type ProjectState } from '@caotang/store';
 
 import type { NodeArtifactFs } from './node-fs.js';
@@ -25,11 +26,8 @@ export async function projectRules(fs: NodeArtifactFs, state: ProjectState): Pro
   let unreadable = false;
   try {
     const raw: unknown = JSON.parse(await fs.read(MANIFEST_FILE));
-    const agent = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>)['agent'] : undefined;
-    if (agent !== undefined) {
-      if (typeof agent !== 'object' || agent === null || Array.isArray(agent)) unreadable = true;
-      else unreadable = parseRules((agent as Record<string, unknown>)['rules']).lost > 0;
-    }
+    const agent = isRecord(raw) ? raw['agent'] : undefined;
+    if (agent !== undefined) unreadable = !isRecord(agent) || parseRules(agent['rules']).lost > 0;
   } catch {
     unreadable = true;
   }

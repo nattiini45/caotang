@@ -6,6 +6,7 @@
 
 import { t } from '@lingui/core/macro';
 import { originOf } from '@caotang/gateway';
+import { messageOf, toHex } from '@caotang/ids';
 import type { McpSettings, WireFactory } from '@caotang/mcp-client';
 
 /* lingui-set comment="Interpolated values: error" */
@@ -49,15 +50,17 @@ export class SettingsStore {
     if (options.publishAfterSave) {
       return this.saveChannel.enqueue(async () => {
         const error = await this.write(applyPatch(this.value, patch));
-        if (error !== null) return error;
-        this.value = applyPatch(this.value, patch);
-        for (const listener of this.listeners) listener();
-        return null;
+        if (error === null) this.publish(patch);
+        return error;
       });
     }
+    this.publish(patch);
+    return this.persist();
+  }
+
+  private publish(patch: SettingsPatch): void {
     this.value = applyPatch(this.value, patch);
     for (const listener of this.listeners) listener();
-    return this.persist();
   }
 
   /** Writes the current value. Never throws: a failed write is returned as text for the status line. */
@@ -71,8 +74,7 @@ export class SettingsStore {
       await this.db.put(APP_KEYS.settings, value);
       return null;
     } catch (error) {
-      const errorText = error instanceof Error ? error.message : String(error);
-      return t`The settings could not be saved in this browser: ${{ error: errorText }}`;
+      return t`The settings could not be saved in this browser: ${{ error: messageOf(error) }}`;
     }
   }
 }
@@ -117,8 +119,7 @@ export async function openAppServices(factory: IDBFactory | null, options: OpenS
     try {
       db = await openAppDb(factory);
     } catch (error) {
-      const message = errorText(error);
-      notices.push(t`The app settings could not be opened here, so they will not be kept: ${{ error: message }}`);
+      notices.push(t`The app settings could not be opened here, so they will not be kept: ${{ error: messageOf(error) }}`);
     }
   } else {
     notices.push(t`This browser has no IndexedDB, so provider settings and usage are kept for this visit only.`);
@@ -131,8 +132,7 @@ export async function openAppServices(factory: IDBFactory | null, options: OpenS
       settingsKeptAtStart ??= stored !== undefined;
       initial = normalizeSettings(stored);
     } catch (error) {
-      const message = errorText(error);
-      notices.push(t`The settings could not be read, so the defaults are in use: ${{ error: message }}`);
+      notices.push(t`The settings could not be read, so the defaults are in use: ${{ error: messageOf(error) }}`);
     }
   }
   // An MCP server that did not load is named, and the rest of the settings are kept (extensibility §8).
@@ -268,11 +268,6 @@ export async function sharedTokenCopies(mcp: McpSettings): Promise<TokenCopy[]> 
   }
   return await Promise.all([...further.values()].map(async (entry) => {
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(entry.origin)));
-    const hex = [...digest.slice(0, 8)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-    return { id: `${entry.from}:${hex}`, ...entry };
+    return { id: `${entry.from}:${toHex(digest.slice(0, 8))}`, ...entry };
   }));
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }

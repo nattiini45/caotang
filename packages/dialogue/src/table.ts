@@ -8,11 +8,11 @@
  * The exporter also writes these rows as XLSX (`dialogue-xlsx`), through the spreadsheet writer it shares with the shot list.
  */
 
+import { sha256HexOfText as sha256Hex } from '@caotang/ids';
 import type { CodexEntry } from '@caotang/store';
 
 import type { DialogueContainerMeta } from './kinds.js';
 import { parseInk, ROOT_NODE_ID } from './ink-parse.js';
-import { sha256Hex } from './sha256.js';
 import { resolveSpeakerId, resolveSpeakerName } from './speakers.js';
 
 /** §6's columns, in order. `locale` and `condition` are appended only when a caller asks for them. */
@@ -76,21 +76,12 @@ export function buildRows(sources: readonly DialogueSource[], options: TableOpti
     const defaultEntry = defaultId === '' ? undefined : resolveSpeakerId(entries, defaultId);
     const locale = source.meta?.locBaseline ?? defaultLocale;
     for (const line of parsed.lines) {
-      let speaker = defaultId;
-      let display = defaultEntry?.name ?? '';
-      let speakerName = display;
-      if (line.speaker !== null) {
-        const resolved = resolveSpeakerName(entries, line.speaker);
-        if (resolved.kind === 'resolved') {
-          speaker = resolved.entry.id;
-          display = resolved.entry.name;
-          speakerName = display;
-        } else {
-          speaker = line.speaker;
-          display = '';
-          speakerName = line.speaker;
-        }
-      }
+      // A line with no cue speaks as the container's default; a cue that resolves to no character keeps its typed name.
+      const resolved = line.speaker === null ? undefined : resolveSpeakerName(entries, line.speaker);
+      const entry = resolved === undefined ? defaultEntry : resolved.kind === 'resolved' ? resolved.entry : undefined;
+      const display = entry?.name ?? '';
+      const speaker = line.speaker === null ? defaultId : (entry?.id ?? line.speaker);
+      const speakerName = line.speaker !== null && entry === undefined ? line.speaker : display;
       const path = line.node === ROOT_NODE_ID ? '' : line.node;
       rows.push({
         container: source.id,

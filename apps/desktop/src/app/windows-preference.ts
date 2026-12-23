@@ -4,24 +4,14 @@
  * storage as `caotang.modern.windows` (`'on'` or no key), every access guarded: a store that fails only loses the memory.
  */
 
+import { localStore, readKey, writeKey } from './local-store.js';
+
 export const WINDOWS_KEY = 'caotang.modern.windows';
 
 export type WindowsStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
-function local(): WindowsStore | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-export function readWindows(store: WindowsStore | null = local()): boolean {
-  try {
-    return store?.getItem(WINDOWS_KEY) === 'on';
-  } catch {
-    return false;
-  }
+export function readWindows(store: WindowsStore | null = localStore()): boolean {
+  return readKey(store, WINDOWS_KEY) === 'on';
 }
 
 let current: boolean | null = null;
@@ -38,13 +28,9 @@ export function subscribeWindows(listener: () => void): () => void {
 }
 
 /** Turns the switch on or off for this visit and keeps it when the store allows. */
-export function setWindows(on: boolean, store: WindowsStore | null = local()): void {
-  try {
-    if (on) store?.setItem(WINDOWS_KEY, 'on');
-    else store?.removeItem(WINDOWS_KEY);
-  } catch {
-    // Not kept: the switch applies to this visit only.
-  }
+export function setWindows(on: boolean, store: WindowsStore | null = localStore()): void {
+  // Not kept, the switch applies to this visit only.
+  writeKey(store, WINDOWS_KEY, on ? 'on' : null);
   if (current === on) return;
   current = on;
   for (const listener of listeners) listener();

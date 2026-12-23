@@ -6,6 +6,7 @@
  * boxes the reader's text layer paints. Nothing here renders, fetches or evaluates PDF JavaScript.
  */
 
+import { isRecord } from '@caotang/ids';
 import type { ProjectionPage, ProjectionTextItem, ReadingProjection } from '@caotang/sources';
 
 export const PDFJS_EXTRACTOR = 'pdfjs-6.4.299';
@@ -22,14 +23,6 @@ export class PdfExtractionError extends Error {
   ) {
     super(message);
   }
-}
-
-interface TextItemLike {
-  readonly str?: unknown;
-  readonly width?: unknown;
-  readonly height?: unknown;
-  readonly transform?: unknown;
-  readonly hasEOL?: unknown;
 }
 
 interface PageLike {
@@ -90,15 +83,15 @@ interface PdfTextItem {
 }
 
 function textItems(items: readonly unknown[]): PdfTextItem[] {
-  return items.flatMap((raw) => {
-    if (typeof raw !== 'object' || raw === null) return [];
-    const item = raw as TextItemLike;
-    if (typeof item.str !== 'string' || item.str === '') return [];
-    const width = numberOf(item.width);
-    const height = numberOf(item.height);
-    const transform = Array.isArray(item.transform) ? item.transform.map((entry) => numberOf(entry) ?? 0) : [];
+  return items.flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const str = item['str'];
+    if (typeof str !== 'string' || str === '') return [];
+    const width = numberOf(item['width']);
+    const height = numberOf(item['height']);
+    const transform = Array.isArray(item['transform']) ? item['transform'].map((entry: unknown) => numberOf(entry) ?? 0) : [];
     if (width === undefined || height === undefined || transform.length < 6) return [];
-    return [{ str: item.str, width, height, transform, hasEOL: item.hasEOL === true }];
+    return [{ str, width, height, transform, hasEOL: item['hasEOL'] === true }];
   });
 }
 
@@ -140,8 +133,7 @@ function extractPage(items: readonly unknown[], box: { x0: number; y0: number; w
 }
 
 function metadataText(info: unknown, key: string): string | undefined {
-  if (typeof info !== 'object' || info === null) return undefined;
-  const value = (info as Record<string, unknown>)[key];
+  const value = isRecord(info) ? info[key] : undefined;
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 }
 
@@ -169,9 +161,8 @@ export async function extractPdfProjection(document: PdfDocumentLike, options: E
     const page = await document.getPage(pageNumber);
     const box = viewBox(page.view);
     const extracted = extractPage((await page.getTextContent()).items, box);
-    const { width, height } = box;
     if (extracted.lines.some((line) => /\S/u.test(line))) anyText = true;
-    pages.push({ width, height, lines: extracted.lines, items: extracted.items });
+    pages.push({ width: box.width, height: box.height, ...extracted });
   }
   const projection: ReadingProjection = { version: 1, extractor: PDFJS_EXTRACTOR, pages };
   const byteLength = new TextEncoder().encode(JSON.stringify(projection)).byteLength;

@@ -12,20 +12,10 @@ import {
   DIALOGUE_IMPORT_TEXT_MAX,
   SCREENPLAY_IMPORT_TEXT_MAX,
   SCREENPLAY_IMPORT_SEEDS_MAX,
-  type ValidationNode,
   type ValidationSnapshot,
 } from '../src/index.js';
-
-const NODE = (overrides: Partial<ValidationNode> & { id: string; type: string }): ValidationNode => ({
-  parentId: null,
-  title: overrides.id,
-  status: null,
-  label: null,
-  keywords: [],
-  synopsis: '',
-  notes: '',
-  ...overrides,
-});
+import { testNode } from './fixtures.js';
+import { codeOf } from './outcome.js';
 
 /**
  * A project with the two roots, a prose folder, a storyboard folder, a screenplay document, a dialogue container, and one
@@ -34,13 +24,13 @@ const NODE = (overrides: Partial<ValidationNode> & { id: string; type: string })
 const SNAPSHOT: ValidationSnapshot = {
   manifest: {
     tree: [
-      NODE({ id: 'root', type: 'root' }),
-      NODE({ id: 'manuscript', type: 'folder', parentId: 'root', title: 'Manuscript' }),
-      NODE({ id: 'research', type: 'folder', parentId: 'root', title: 'Research' }),
-      NODE({ id: 'n_CHAPTERONE0', type: 'folder', parentId: 'manuscript', title: 'Chapter 1' }),
-      NODE({ id: 'n_BOARDONE000', type: 'folder', parentId: 'manuscript', title: 'Board', kind: 'storyboard' }),
-      NODE({ id: 'n_SCENEONE000', type: 'document', parentId: 'n_CHAPTERONE0', title: 'The Landing', kind: 'screenplay' }),
-      NODE({ id: 'n_DIALOGUE000', type: 'dialogue', parentId: 'manuscript', title: 'The Cellar', kind: 'branching' }),
+      testNode({ id: 'root', type: 'root' }),
+      testNode({ id: 'manuscript', type: 'folder', parentId: 'root', title: 'Manuscript' }),
+      testNode({ id: 'research', type: 'folder', parentId: 'root', title: 'Research' }),
+      testNode({ id: 'n_CHAPTERONE0', type: 'folder', parentId: 'manuscript', title: 'Chapter 1' }),
+      testNode({ id: 'n_BOARDONE000', type: 'folder', parentId: 'manuscript', title: 'Board', kind: 'storyboard' }),
+      testNode({ id: 'n_SCENEONE000', type: 'document', parentId: 'n_CHAPTERONE0', title: 'The Landing', kind: 'screenplay' }),
+      testNode({ id: 'n_DIALOGUE000', type: 'dialogue', parentId: 'manuscript', title: 'The Cellar', kind: 'branching' }),
     ],
     vocabulary: { statuses: [{ id: 'draft' }], labels: [{ id: 'act-1' }] },
     codex: [{ id: 'c_ALICE00001', name: 'Alice' }],
@@ -60,10 +50,6 @@ function validateInk(params: Record<string, unknown>) {
 
 function validateMeta(params: Record<string, unknown>) {
   return COMMAND_REGISTRY['dialogue.setMeta'].descriptor.validate(params, SNAPSHOT);
-}
-
-function codeOf(result: { ok: boolean; error?: { code: string } }): string | undefined {
-  return result.ok ? undefined : result.error?.code;
 }
 
 describe('screenplay.import', () => {

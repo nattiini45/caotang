@@ -1,32 +1,56 @@
 import { writeFile } from 'node:fs/promises';
-import { expect, test } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { createProject, projectTrace, waitForSaved, chooseInterfaceLanguage} from './support.js';
-import { createGoalScene } from './goal-scene-flow.js';
+import { answerWith, attachShot, countedEndpoint, holdPosts } from './agent-run-support.js';
+import { planThenAnswer, type FakeReply } from './endpoint.js';
+import { createProject, projectTrace, waitForSaved } from './support.js';
+import { contrastOver, createGoalScene, GOAL_WORDS, openAgentIn, reopenByRow, rgbaOf, switchToGerman } from './goal-scene-flow.js';
+import { expect, test } from './test.js';
 
+/** The element's box, which must be laid out. */
+async function boxOf(element: Locator) {
+  const box = await element.boundingBox();
+  expect(box).not.toBeNull();
+  return box!;
+}
 
-for (const shell of ['classic', 'modern'] as const) {
+/** The bottom edge of the element's box. */
+async function bottomOf(element: Locator): Promise<number> {
+  const box = await boxOf(element);
+  return box.y + box.height;
+}
+
+/** A plan that fills Opening's synopsis, answered as the plan until the turn has called a tool. */
+function synopsisPlan(): FakeReply {
+  const reply = planThenAnswer({ steps: [{ tool: 'synopsis.fill', params: { docs: ['Opening'], source: 'text', max_words: 30 }, expect: 'Opening has a synopsis.' }] });
+  return (request) => reply({ ...request, assistantTurns: request.tool === '' ? 0 : 1 });
+}
+
+/** Opens the goal form and fills it to fill every empty synopsis within `limit` model calls. */
+async function fillSynopsisGoal(page: Page, limit: string): Promise<void> {
+  await page.getByRole('button', { name: 'Goal', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Goal intent', exact: true }).fill('Fill every empty synopsis.');
+  await page.getByRole('checkbox', { name: 'Every synopsis is filled', exact: true }).check();
+  await page.getByRole('spinbutton', { name: 'Model-call limit', exact: true }).fill(limit);
+}
+
+/** Waits for the reopened project's binder: Classic's tree, or Modern's bar. */
+async function binderShown(page: Page): Promise<void> {
+  await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible();
+}
+
+for (const shell of ['classic', 'modern'] as const) test.describe(() => {
+  test.use({ shell });
+
   test(`a goal started in the panel waits after reload and resumes only with its own approvals (${shell})`, async ({ page }, testInfo) => {
     test.setTimeout(60_000);
-    await page.addInitScript((shell) => localStorage.setItem('caotang.interface', shell), shell);
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    let requests = 0;
-    const reply = planThenAnswer({ steps: [{ tool: 'synopsis.fill', params: { docs: ['Opening'], source: 'text', max_words: 30 }, expect: 'Opening has a synopsis.' }] });
-    await fakeEndpoint(page, (request) => {
-      requests += 1;
-      return reply({ ...request, assistantTurns: request.tool === '' ? 0 : 1 });
-    });
-    await useFakeEndpoint(page);
+    const requests = await countedEndpoint(page, synopsisPlan());
     await createGoalScene(page, 'Goal Loop Book', shell);
-    if (shell === 'modern') await page.keyboard.press('Control+j');
-    else await page.getByRole('button', { name: 'Agent', exact: true }).click();
-    await page.getByRole('button', { name: 'Goal', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Goal intent' }).fill('Fill every empty synopsis.');
-    await page.getByRole('checkbox', { name: 'Every synopsis is filled', exact: true }).check();
-    await page.getByRole('spinbutton', { name: 'Model-call limit', exact: true }).fill('8');
-    expect(requests).toBe(0);
+    await openAgentIn(page, shell);
+    await fillSynopsisGoal(page, '8');
+    expect(requests()).toBe(0);
     await page.getByRole('button', { name: 'Start the goal', exact: true }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('agent-stop')).toBeFocused();
@@ -47,14 +71,8 @@ for (const shell of ['classic', 'modern'] as const) {
     await expect(page.getByTestId('agent-step')).toHaveAttribute('title', /Fill the synopsis/);
     const progress = page.getByRole('region', { name: /^Goal progress:/ });
     if (shell === 'modern') {
-      const frame = await page.getByTestId('agent-panel').boundingBox();
-      const footer = await page.locator('.agent-foot').boundingBox();
-      const body = await page.locator('.agent-body').boundingBox();
-      expect(frame).not.toBeNull();
-      expect(footer).not.toBeNull();
-      expect(body).not.toBeNull();
-      expect(footer!.y + footer!.height).toBeLessThanOrEqual(frame!.y + frame!.height + 1);
-      expect(body!.height).toBeGreaterThanOrEqual(80);
+      expect(await bottomOf(page.locator('.agent-foot'))).toBeLessThanOrEqual(await bottomOf(page.getByTestId('agent-panel')) + 1);
+      expect((await boxOf(page.locator('.agent-body'))).height).toBeGreaterThanOrEqual(80);
     }
     await expect(page.getByTestId('goal-recovery-card')).toHaveAttribute('data-owned', 'true');
     await progress.getByRole('button', { name: 'Saved checks and spend', exact: true }).click();
@@ -66,11 +84,10 @@ for (const shell of ['classic', 'modern'] as const) {
     await progress.getByText('Completed iterations: 0 of 10', { exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath('goal-running.png') });
     expect(await projectTrace(page)).not.toContain('binder.setSynopsis');
-    const beforeReload = requests;
+    const beforeReload = requests();
 
-    await page.reload();
-    await page.getByRole('listitem').filter({ hasText: 'Goal Loop Book' }).getByRole('button', { name: 'Open', exact: true }).click();
-    await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible();
+    await reopenByRow(page, 'Goal Loop Book');
+    await binderShown(page);
     if (shell === 'modern') await page.keyboard.press('Control+j');
     const recovery = page.getByTestId('goal-recovery-card');
     await expect(recovery).toHaveCount(1);
@@ -79,10 +96,10 @@ for (const shell of ['classic', 'modern'] as const) {
     await page.screenshot({ path: testInfo.outputPath('goal-interrupted.png') });
     await expect(plan).toHaveCount(0);
     await expect(page.locator('[data-testid="interrupted-runs"]:visible')).toHaveCount(0);
-    expect(requests).toBe(beforeReload);
+    expect(requests()).toBe(beforeReload);
     await recovery.getByRole('button', { name: 'Resume the goal', exact: true }).click();
     await expect(plan.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
-    expect(requests).toBeGreaterThan(beforeReload);
+    expect(requests()).toBeGreaterThan(beforeReload);
     expect(await projectTrace(page)).not.toContain('binder.setSynopsis');
     await plan.getByRole('button', { name: 'Approve', exact: true }).click();
     await expect(recovery).toHaveAttribute('data-status', 'settled');
@@ -96,14 +113,9 @@ for (const shell of ['classic', 'modern'] as const) {
 
   test(`goal setup leaves an ordinary turn's pending approval accessible (${shell})`, async ({ page }) => {
     test.setTimeout(60_000);
-    await page.addInitScript((shell) => localStorage.setItem('caotang.interface', shell), shell);
-    let requests = 0;
-    const reply = planThenAnswer({ steps: [{ tool: 'synopsis.fill', params: { docs: ['Opening'], source: 'text', max_words: 30 }, expect: 'Opening has a synopsis.' }] });
-    await fakeEndpoint(page, (request) => { requests += 1; return reply({ ...request, assistantTurns: request.tool === '' ? 0 : 1 }); });
-    await useFakeEndpoint(page);
+    const requests = await countedEndpoint(page, synopsisPlan());
     await createGoalScene(page, 'Pending Approval Book', shell);
-    if (shell === 'modern') await page.keyboard.press('Control+j');
-    else await page.getByRole('button', { name: 'Agent', exact: true }).click();
+    await openAgentIn(page, shell);
     await page.getByRole('combobox', { name: 'Intent', exact: true }).fill('Fill the synopsis of Opening.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     const approval = page.getByTestId('plan-card').getByRole('button', { name: 'Approve', exact: true }).and(page.locator('button:enabled'));
@@ -122,7 +134,7 @@ for (const shell of ['classic', 'modern'] as const) {
     await page.getByRole('combobox', { name: 'Intent', exact: true }).fill('Fill the synopsis of Opening.');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(approval).toBeVisible();
-    const beforePrefill = requests;
+    const beforePrefill = requests();
     if (shell === 'modern') {
       await page.keyboard.press('Control+j');
       await expect(page.getByTestId('agent-panel')).toBeHidden();
@@ -133,58 +145,38 @@ for (const shell of ['classic', 'modern'] as const) {
     await expect(page.getByTestId('goal-draft-deferred')).toHaveText('A goal or turn is active. Wait for it to finish.');
     await expect(approval).toBeVisible();
     await expect(page.getByRole('form', { name: 'Run toward a goal', exact: true })).toHaveCount(0);
-    expect(requests).toBe(beforePrefill);
+    expect(requests()).toBe(beforePrefill);
     await page.getByTestId('agent-stop').click();
     await expect(page.getByRole('textbox', { name: 'Goal intent', exact: true })).toHaveValue('Fix the findings in this scope until the selected coherence checks pass.');
     await expect(page.getByTestId('goal-draft-deferred')).toHaveCount(0);
     await expect(page.getByTestId('goal-recovery-card')).toHaveCount(0);
-    expect(requests).toBe(beforePrefill);
+    expect(requests()).toBe(beforePrefill);
   });
 
   test(`a completed goal returns focus from Stop to Goal (${shell})`, async ({ page }) => {
     test.setTimeout(60_000);
-    await page.addInitScript((shell) => localStorage.setItem('caotang.interface', shell), shell);
-    await fakeEndpoint(page, () => 'No edit was made.');
-    await useFakeEndpoint(page);
+    await answerWith(page, () => 'No edit was made.');
     await createGoalScene(page, 'Goal Focus Book', shell);
-    if (shell === 'modern') await page.keyboard.press('Control+j');
-    else await page.getByRole('button', { name: 'Agent', exact: true }).click();
-    await page.getByRole('button', { name: 'Goal', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Goal intent', exact: true }).fill('Fill every empty synopsis.');
-    await page.getByRole('checkbox', { name: 'Every synopsis is filled', exact: true }).check();
-    await page.getByRole('spinbutton', { name: 'Model-call limit', exact: true }).fill('1');
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    let requested = false;
-    await page.route('https://127.0.0.1:5999/**', async (route) => {
-      if (route.request().method() === 'POST') { requested = true; await held; }
-      await route.fallback();
-    });
+    await openAgentIn(page, shell);
+    await fillSynopsisGoal(page, '1');
+    const post = await holdPosts(page);
     try {
       await page.getByRole('button', { name: 'Start the goal', exact: true }).focus();
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('agent-stop')).toBeFocused();
-      await expect.poll(() => requested).toBe(true);
-    } finally { release(); }
+      await expect.poll(post.requested).toBe(true);
+    } finally { post.release(); }
     await expect(page.getByTestId('goal-recovery-card')).toHaveAttribute('data-status', 'settled');
     await expect(page.getByRole('button', { name: 'Goal', exact: true })).toBeFocused();
     expect(await projectTrace(page)).not.toContain('binder.setSynopsis');
   });
-}
 
-for (const shell of ['classic', 'modern'] as const) {
   test(`Goal Start describes missing Web Locks and preserves the one-turn draft (${shell})`, async ({ page }, testInfo) => {
     test.setTimeout(60_000);
-    let requests = 0;
-    await page.addInitScript((shell) => {
-      localStorage.setItem('caotang.interface', shell);
-      Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
-    }, shell);
-    await fakeEndpoint(page, () => { requests += 1; return 'No request should be sent.'; });
-    await useFakeEndpoint(page);
+    await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined }));
+    const requests = await countedEndpoint(page, () => 'No request should be sent.');
     await createProject(page, 'Goal Capability Book');
-    if (shell === 'modern') await page.keyboard.press('Control+j');
-    else await page.getByRole('button', { name: 'Agent', exact: true }).click();
+    await openAgentIn(page, shell);
     const intent = page.getByRole('combobox', { name: 'Intent', exact: true });
     await intent.fill('Keep this ordinary one-turn draft.');
     await page.getByRole('button', { name: 'Goal', exact: true }).click();
@@ -196,24 +188,20 @@ for (const shell of ['classic', 'modern'] as const) {
     await expect(start).toHaveCSS('cursor', 'not-allowed');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Space');
-    expect(requests).toBe(0);
+    expect(requests()).toBe(0);
     await expect(page.getByTestId('goal-recovery-card')).toHaveCount(0);
-    const image = testInfo.outputPath(`goal-start-unavailable-${shell}.png`);
-    await page.screenshot({ path: image });
-    await testInfo.attach('Unavailable Goal Start', { path: image, contentType: 'image/png' });
+    await attachShot(page, testInfo, `goal-start-unavailable-${shell}.png`, 'Unavailable Goal Start');
     await page.getByRole('button', { name: 'Back to one turn', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Goal', exact: true })).toBeFocused();
     await expect(intent).toHaveValue('Keep this ordinary one-turn draft.');
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
-    expect(requests).toBe(0);
+    expect(requests()).toBe(0);
   });
-}
+});
 
 test('Findings offers its selected scope as a goal without running it', async ({ page }) => {
   test.setTimeout(60_000);
-  let requests = 0;
-  await fakeEndpoint(page, () => { requests += 1; return 'No request should be sent.'; });
-  await useFakeEndpoint(page);
+  const requests = await countedEndpoint(page, () => 'No request should be sent.');
   await createProject(page, 'Findings Goal Book');
   await page.getByRole('tab', { name: 'Findings', exact: true }).click();
   await page.getByRole('combobox', { name: 'Scope of the scan and the review' }).selectOption('changed');
@@ -221,45 +209,35 @@ test('Findings offers its selected scope as a goal without running it', async ({
   await expect(page.getByRole('textbox', { name: 'Goal intent', exact: true })).toHaveValue('Fix the findings in this scope until the selected coherence checks pass.');
   await expect(page.getByRole('button', { name: 'Start the goal', exact: true })).toBeVisible();
   await expect(page.getByTestId('goal-recovery-card')).toHaveCount(0);
-  expect(requests).toBe(0);
+  expect(requests()).toBe(0);
   expect(await projectTrace(page)).not.toContain('binder.setSynopsis');
 });
+
+const FORM_WORDS = {
+  en: { scope: 'Check scope', progress: /^Goal progress:/, iterations: 'Completed iterations: 0 of 10', passed: /Passed/, composer: 'Intent', distances: 'Recent distances' },
+  de: { scope: 'Prüfbereich', progress: /^Zielfortschritt:/, iterations: 'Abgeschlossene Durchläufe: 0 von 10', passed: /Bestanden/, composer: 'Absicht', distances: 'Letzte Abstände' },
+} as const;
 
 for (const shell of ['classic', 'modern'] as const) {
   for (const { locale, theme } of (shell === 'modern' ? [
     { locale: 'en', theme: 'light' }, { locale: 'en', theme: 'dark' },
     { locale: 'de', theme: 'light' }, { locale: 'de', theme: 'dark' },
-  ] as const : [{ locale: 'en', theme: 'light' }, { locale: 'de', theme: 'dark' }] as const)) {
+  ] as const : [{ locale: 'en', theme: 'light' }, { locale: 'de', theme: 'dark' }] as const)) test.describe(() => {
+    test.use({ shell, theme });
+
     test(`the goal form fits and retains a no-turn result after reload (${shell}, ${locale}, ${theme})`, async ({ page }, testInfo) => {
       test.setTimeout(60_000);
-      let requests = 0;
-      await page.addInitScript(({ shell, theme }) => {
-        localStorage.setItem('caotang.interface', shell);
-        localStorage.setItem('caotang.theme', theme);
-      }, { shell, theme });
-      await fakeEndpoint(page, () => { requests += 1; return 'No request should be sent.'; });
-      await useFakeEndpoint(page);
+      const words = { ...GOAL_WORDS[locale], ...FORM_WORDS[locale] };
+      const requests = await countedEndpoint(page, () => 'No request should be sent.');
       const title = `Saved Goal ${shell} ${locale}`;
       await createGoalScene(page, title, shell, true);
-      if (locale === 'de') {
-        if (shell === 'modern') {
-          await page.getByRole('toolbar', { name: 'Scene' }).getByRole('button', { name: 'More', exact: true }).click();
-          await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
-        } else await page.getByTestId('open-settings').click();
-        const settings = page.getByTestId('settings');
-        await settings.locator('[data-section="appearance"]').click();
-        await chooseInterfaceLanguage(page, settings, 'de');
-        await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-        await page.keyboard.press('Escape');
-        await expect(settings).toBeHidden();
-      }
-      if (shell === 'modern') await page.keyboard.press('Control+j');
-      else await page.getByRole('button', { name: 'Agent', exact: true }).click();
-      await page.getByRole('button', { name: locale === 'de' ? 'Ziel' : 'Goal', exact: true }).click();
-      const intent = page.getByRole('textbox', { name: locale === 'de' ? 'Zielauftrag' : 'Goal intent', exact: true });
+      if (locale === 'de') await switchToGerman(page, shell);
+      await openAgentIn(page, shell);
+      await page.getByRole('button', { name: words.goal, exact: true }).click();
+      const intent = page.getByRole('textbox', { name: words.intent, exact: true });
       await expect(intent).toBeFocused();
       await intent.fill('Keep every synopsis filled.');
-      const synopses = page.getByRole('checkbox', { name: locale === 'de' ? 'Jede Synopsis ist ausgefüllt' : 'Every synopsis is filled', exact: true });
+      const synopses = page.getByRole('checkbox', { name: words.synopses, exact: true });
       await synopses.focus();
       await page.keyboard.press('Space');
       await expect(synopses).toBeChecked();
@@ -269,18 +247,13 @@ for (const shell of ['classic', 'modern'] as const) {
         await page.getByRole('option', { name: 'Chapter 1', exact: true }).click();
         await expect(page.getByRole('radio', { name: 'Only the named binder items', exact: true })).toBeChecked();
       }
-      await page.getByRole('spinbutton', { name: locale === 'de' ? 'Limit für Modellaufrufe' : 'Model-call limit', exact: true }).fill('0');
+      await page.getByRole('spinbutton', { name: words.limit, exact: true }).fill('0');
       await intent.focus();
-      const form = page.getByRole('form', { name: locale === 'de' ? 'Auf ein Ziel hinarbeiten' : 'Run toward a goal', exact: true });
-      const bounds = await form.boundingBox();
-      const panel = await page.getByTestId('agent-panel').boundingBox();
-      expect(bounds).not.toBeNull();
-      expect(panel).not.toBeNull();
-      expect(bounds!.y).toBeGreaterThanOrEqual(panel!.y);
-      expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(panel!.y + panel!.height + 1);
-      const formImage = testInfo.outputPath(`goal-form-${shell}-${locale}.png`);
-      await page.screenshot({ path: formImage });
-      await testInfo.attach('Goal form', { path: formImage, contentType: 'image/png' });
+      const form = page.getByRole('form', { name: words.form, exact: true });
+      const panel = page.getByTestId('agent-panel');
+      expect((await boxOf(form)).y).toBeGreaterThanOrEqual((await boxOf(panel)).y);
+      expect(await bottomOf(form)).toBeLessThanOrEqual(await bottomOf(panel) + 1);
+      await attachShot(page, testInfo, `goal-form-${shell}-${locale}.png`, 'Goal form');
       let releaseBinder: () => void = () => undefined;
       let binderHeld = false;
       if (shell === 'modern' && locale === 'de') {
@@ -292,7 +265,7 @@ for (const shell of ['classic', 'modern'] as const) {
         });
       }
       await page.setViewportSize({ width: 390, height: 844 });
-      if (shell === 'modern') await form.getByRole('radiogroup', { name: locale === 'de' ? 'Prüfbereich' : 'Check scope', exact: true }).scrollIntoViewIfNeeded();
+      if (shell === 'modern') await form.getByRole('radiogroup', { name: words.scope, exact: true }).scrollIntoViewIfNeeded();
       if (shell === 'modern' && locale === 'de') {
         try {
           await expect.poll(() => binderHeld).toBe(true);
@@ -302,7 +275,7 @@ for (const shell of ['classic', 'modern'] as const) {
         await expect(page.getByRole('status').filter({ hasText: 'Der Binder wird geladen …' })).toHaveCount(0);
       }
       if (shell === 'modern') {
-        const scopes = form.getByRole('radiogroup', { name: locale === 'de' ? 'Prüfbereich' : 'Check scope', exact: true });
+        const scopes = form.getByRole('radiogroup', { name: words.scope, exact: true });
         await scopes.scrollIntoViewIfNeeded();
         const radios = scopes.getByRole('radio');
         await expect(radios).toHaveCount(3);
@@ -321,11 +294,7 @@ for (const shell of ['classic', 'modern'] as const) {
           expect(geometry.targetHeight).toBeGreaterThanOrEqual(44);
           const [edge, background] = [geometry.border, geometry.background].map((color) => color.match(/[\d.]+/g)!.map(Number));
           expect(background![3] ?? 1).toBe(1);
-          const alpha = edge![3] ?? 1;
-          const luminance = (channels: number[]) => channels.map((channel) => channel / 255).map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index]!, 0);
-          const foreground = luminance(edge!.slice(0, 3).map((channel, index) => channel * alpha + background![index]! * (1 - alpha)));
-          const behind = luminance(background!.slice(0, 3));
-          expect((Math.max(foreground, behind) + 0.05) / (Math.min(foreground, behind) + 0.05)).toBeGreaterThanOrEqual(3);
+          expect(contrastOver(edge!, background!)).toBeGreaterThanOrEqual(3);
         }
         await radios.first().focus();
         await page.keyboard.press('ArrowDown');
@@ -341,70 +310,47 @@ for (const shell of ['classic', 'modern'] as const) {
         await page.screenshot({ path: testInfo.outputPath(`goal-scopes-modern-${locale}-${theme}.png`) });
       }
       if (shell === 'classic') await expect(page.locator('.rail.is-drawer')).toBeHidden();
-      const start = page.getByRole('button', { name: locale === 'de' ? 'Das Ziel starten' : 'Start the goal', exact: true });
+      const start = page.getByRole('button', { name: words.start, exact: true });
       await expect(start).toBeEnabled();
       if (locale === 'de') {
-        const appearance = await start.evaluate((button) => {
+        const [ink, fill] = await rgbaOf(start, ['color', 'background-color']);
+        expect([ink![3], fill![3]], 'an opaque button color').toEqual([255, 255]);
+        const appearance = { ...await start.evaluate((button) => {
           const style = getComputedStyle(button);
-          const canvas = document.createElement('canvas');
-          canvas.width = canvas.height = 1;
-          const context = canvas.getContext('2d')!;
-          const luminance = (color: string) => {
-            context.clearRect(0, 0, 1, 1);
-            context.fillStyle = color;
-            context.fillRect(0, 0, 1, 1);
-            const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
-            if (alpha !== 255) throw new Error(`Expected an opaque button color, got ${color}`);
-            const channels = [red!, green!, blue!].map((part) => part / 255).map((part) => part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4);
-            return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722;
-          };
-          const foreground = luminance(style.color);
-          const background = luminance(style.backgroundColor);
-          return { color: style.color, background: style.backgroundColor, opacity: Number(style.opacity), weight: Number(style.fontWeight), contrast: (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05) };
-        });
+          return { color: style.color, background: style.backgroundColor, opacity: Number(style.opacity), weight: Number(style.fontWeight) };
+        }), contrast: contrastOver(ink!.slice(0, 3), fill!) };
         expect(appearance.opacity).toBe(1);
         expect(appearance.weight).toBeGreaterThanOrEqual(600);
         expect(appearance.contrast).toBeGreaterThanOrEqual(4.5);
         await writeFile(testInfo.outputPath('start-appearance.json'), JSON.stringify(appearance));
         await testInfo.attach('Enabled dark Start contrast', { body: JSON.stringify(appearance), contentType: 'application/json' });
       }
-      const narrowFormImage = testInfo.outputPath(`goal-form-narrow-${shell}-${locale}.png`);
-      await page.screenshot({ path: narrowFormImage });
-      await testInfo.attach('Narrow goal form', { path: narrowFormImage, contentType: 'image/png' });
+      await attachShot(page, testInfo, `goal-form-narrow-${shell}-${locale}.png`, 'Narrow goal form');
       const geometry = testInfo.outputPath('narrow-goal-bounds.json');
       await writeFile(geometry, JSON.stringify(await page.locator('html, body, .workspace, .center, .goal-composer, .goal-composer-slot, .agent-body, .agent-head, .agent').evaluateAll((nodes) => nodes.map((node) => ({ className: node.className, box: node.getBoundingClientRect().toJSON(), scrollHeight: node.scrollHeight, scrollWidth: node.scrollWidth, scrollLeft: node.scrollLeft, minWidth: getComputedStyle(node).minWidth, overflow: getComputedStyle(node).overflow })))));
       await testInfo.attach('Narrow goal bounds', { path: geometry, contentType: 'application/json' });
       await expect(form).toBeInViewport({ ratio: 1 });
-      await expect(page.getByRole('button', { name: locale === 'de' ? 'Das Ziel starten' : 'Start the goal', exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('button', { name: words.start, exact: true })).toBeInViewport({ ratio: 1 });
       await page.setViewportSize({ width: 1280, height: 720 });
-      await page.getByRole('button', { name: locale === 'de' ? 'Das Ziel starten' : 'Start the goal', exact: true }).click();
-      const progress = page.getByRole('region', { name: locale === 'de' ? /^Zielfortschritt:/ : /^Goal progress:/ });
+      await page.getByRole('button', { name: words.start, exact: true }).click();
+      const progress = page.getByRole('region', { name: words.progress });
       await expect(progress).toHaveAttribute('data-status', 'passed');
-      await expect(progress).toContainText(locale === 'de' ? 'Abgeschlossene Durchläufe: 0 von 10' : 'Completed iterations: 0 of 10');
-      expect(requests).toBe(0);
-      await page.reload();
-      await page.getByRole('listitem').filter({ hasText: title }).getByRole('button', { name: locale === 'de' ? 'Öffnen' : 'Open', exact: true }).click();
-      await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible();
-      if (shell === 'modern') await page.keyboard.press('Control+j');
-      else await page.getByRole('button', { name: 'Agent', exact: true }).click();
+      await expect(progress).toContainText(words.iterations);
+      expect(requests()).toBe(0);
+      await reopenByRow(page, title, words.open);
+      await binderShown(page);
+      await openAgentIn(page, shell);
       await expect(progress).toHaveAttribute('data-status', 'passed');
-      const passed = progress.getByRole('cell', { name: locale === 'de' ? /Bestanden/ : /Passed/ });
+      const passed = progress.getByRole('cell', { name: words.passed });
       await passed.scrollIntoViewIfNeeded();
       await expect(passed).toBeInViewport({ ratio: 1 });
-      await expect(progress.getByRole('rowheader', { name: locale === 'de' ? 'Jede Synopsis ist ausgefüllt' : 'Every synopsis is filled', exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(progress.getByRole('rowheader', { name: words.synopses, exact: true })).toBeInViewport({ ratio: 1 });
       if (shell === 'modern') {
-        const host = await page.getByTestId('agent-panel').boundingBox();
-        const body = await page.locator('.agent-body').boundingBox();
-        const composer = await page.getByRole('combobox', { name: locale === 'de' ? 'Absicht' : 'Intent', exact: true }).boundingBox();
-        expect(host).not.toBeNull();
-        expect(body).not.toBeNull();
-        expect(composer).not.toBeNull();
-        expect(body!.y + body!.height).toBeLessThanOrEqual(host!.y + host!.height + 1);
-        expect(composer!.y + composer!.height).toBeLessThanOrEqual(host!.y + host!.height + 1);
+        const bottom = await bottomOf(panel) + 1;
+        expect(await bottomOf(page.locator('.agent-body'))).toBeLessThanOrEqual(bottom);
+        expect(await bottomOf(page.getByRole('combobox', { name: words.composer, exact: true }))).toBeLessThanOrEqual(bottom);
       }
-      const watchImage = testInfo.outputPath(`goal-watch-${shell}-${locale}.png`);
-      await page.screenshot({ path: watchImage });
-      await testInfo.attach('Saved no-turn result', { path: watchImage, contentType: 'image/png' });
+      await attachShot(page, testInfo, `goal-watch-${shell}-${locale}.png`, 'Saved no-turn result');
       await page.setViewportSize({ width: 390, height: 844 });
       await passed.scrollIntoViewIfNeeded();
       await expect(passed).toBeInViewport({ ratio: 1 });
@@ -425,12 +371,10 @@ for (const shell of ['classic', 'modern'] as const) {
       }));
       expect(brokenWords).toEqual([]);
       await progress.getByRole('table').scrollIntoViewIfNeeded();
-      await expect(progress.getByRole('columnheader', { name: locale === 'de' ? 'Letzte Abstände' : 'Recent distances', exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(progress.getByRole('columnheader', { name: words.distances, exact: true })).toBeInViewport({ ratio: 1 });
       await expect(passed).toBeInViewport({ ratio: 1 });
-      const narrowWatchImage = testInfo.outputPath(`goal-watch-narrow-${shell}-${locale}.png`);
-      await page.screenshot({ path: narrowWatchImage });
-      await testInfo.attach('Narrow saved result', { path: narrowWatchImage, contentType: 'image/png' });
-      expect(requests).toBe(0);
+      await attachShot(page, testInfo, `goal-watch-narrow-${shell}-${locale}.png`, 'Narrow saved result');
+      expect(requests()).toBe(0);
     });
-  }
+  });
 }

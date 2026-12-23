@@ -9,15 +9,15 @@
 /* lingui-set comment="Modern interface, the + New menu in the top ornament." */
 
 import { t } from '@lingui/core/macro';
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 
 import { DESKTOP_VIEW_KINDS, newGroups, type NewKind } from '../../../app/new-menu.js';
-import { isImeEnter, keyFacts, resolveKey, shortcutLabel } from '../../../app/keymap.js';
+import { isImeEnter, isTextFieldTarget, keyFacts, resolveKey, shortcutLabel } from '../../../app/keymap.js';
 import type { ShellCreate } from '../regions.js';
-import { GlassPopover } from './glass-popover.js';
+import { GlassPopover, menuItems, onMenuKey } from './glass-popover.js';
 import { Icon } from './icons.js';
 import type { MenuState } from './menu-model.js';
-import { useMenuPhase } from './use-menu-phase.js';
+import { useGlassMenu } from './use-menu-phase.js';
 
 /**
  * **+ New** and its popover, returned apart: the button goes in the top ornament's toolbar, the popover beside the toolbar as **⋯**'s
@@ -26,10 +26,11 @@ import { useMenuPhase } from './use-menu-phase.js';
  */
 export function useNewMenu({ create, narrow }: { create: ShellCreate; narrow: boolean }): { button: ReactNode; popover: ReactNode } {
   const button = useRef<HTMLButtonElement>(null);
-  const { phase: menu, opening, open, close, toggle, onClosed } = useMenuPhase();
+  const menu = useGlassMenu('modern-new-menu');
+  const { open, close } = menu;
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      const inTextField = event.target instanceof HTMLElement && (event.target.isContentEditable || /^(INPUT|TEXTAREA)$/.test(event.target.tagName));
+      const inTextField = isTextFieldTarget(event.target);
       if (resolveKey({ ...keyFacts(event), composing: isImeEnter(event) }, { inTextField, inBinder: false, shell: 'modern' }) !== 'new-menu') return;
       // Every dialog is opened with showModal(), so an open one is modal: leave its focus and its view alone (as the palette does).
       if (Array.from(document.getElementsByTagName('dialog')).some((dialog) => dialog.open)) return;
@@ -42,45 +43,18 @@ export function useNewMenu({ create, narrow }: { create: ShellCreate; narrow: bo
   const chord = shortcutLabel('new-menu');
   return {
     button: (
-      <button
-        ref={button}
-        type="button"
-        className="modern-capsule modern-new"
-        title={t`New (${{ shortcut: chord }})`}
-        aria-haspopup="menu"
-        aria-expanded={menu === 'open'}
-        aria-controls={menu === 'closed' ? undefined : 'modern-new-menu'}
-        data-testid="new-menu"
-        onClick={toggle}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown' && menu !== 'open') {
-            event.preventDefault();
-            event.stopPropagation();
-            open();
-          }
-        }}
-      >
+      <button ref={button} {...menu.buttonProps} type="button" className="modern-capsule modern-new" title={t`New (${{ shortcut: chord }})`} data-testid="new-menu">
         <Icon name="plus" />
         <span className="modern-label">{t`New`}</span>
       </button>
     ),
     popover:
-      menu === 'closed' ? null : (
-        <GlassPopover
-          key={opening}
-          opener={button}
-          prefer="below"
-          align="end"
-          className="modern-menu-popover"
-          closing={menu === 'closing'}
-          onDismiss={close}
-          onClosed={onClosed}
-          testId="modern-new-popover"
-        >
+      menu.phase === 'closed' ? null : (
+        <GlassPopover key={menu.opening} opener={button} {...menu.popoverProps} prefer="below" align="end" testId="modern-new-popover">
           <NewMenu
             create={create}
             narrow={narrow}
-            phase={menu}
+            phase={menu.phase}
             onChoose={(kind) => {
               close();
               create.make(kind);
@@ -108,28 +82,11 @@ function NewMenu({
   const ref = useRef<HTMLDivElement>(null);
   const groups = newGroups(create.order);
   useLayoutEffect(() => {
-    ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    menuItems(ref.current)[0]?.focus();
   }, []);
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    const list = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
-    const at = list.indexOf(event.target as HTMLElement);
-    let next: number | null = null;
-    if (event.key === 'ArrowDown') next = (at + 1) % list.length;
-    else if (event.key === 'ArrowUp') next = (at - 1 + list.length) % list.length;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = list.length - 1;
-    else if (event.key === 'Tab') {
-      event.preventDefault();
-      onClose();
-      return;
-    }
-    if (next === null || list.length === 0) return;
-    event.preventDefault();
-    list[next]?.focus();
-  };
   const first = groups[0]?.entries[0]?.kind;
   return (
-    <div ref={ref} id="modern-new-menu" role="menu" aria-label={t`New`} className="modern-menu modern-new-menu" data-state={phase} onKeyDown={onKeyDown}>
+    <div ref={ref} id="modern-new-menu" role="menu" aria-label={t`New`} className="modern-menu modern-new-menu" data-state={phase} onKeyDown={(event) => onMenuKey(event, onClose)}>
       {groups.map((group, index) => (
         <div key={group.id} role="group" aria-labelledby={`modern-new-head-${group.id}`} className="modern-menu-section">
           {index === 0 ? null : <div role="separator" className="modern-menu-rule" />}

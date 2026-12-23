@@ -3,6 +3,7 @@ import { test } from '../test.js';
 
 import { NO_PIN } from '../classic-pin.js';
 import { waitForSaved } from '../support.js';
+import { layoutSaved, live, reopen, task, win, windowedProject, windowedScene } from './windows-support.js';
 
 /**
  * Tabbed document windows (window-manager.md §3.3 rule 1a, W-3, #988): binder opens go into tabs, a tab drags out into its own window
@@ -12,39 +13,9 @@ import { waitForSaved } from '../support.js';
 
 test.use({ storageState: NO_PIN });
 
-const docs = (page: Page): Locator => page.getByTestId('wm-window-document');
+const docs = (page: Page): Locator => win(page, 'document');
 const docWith = (page: Page, title: string): Locator => docs(page).filter({ has: page.getByRole('tab', { name: title, exact: true }) });
-const live = (page: Page): Locator => page.getByTestId('wm-live');
 const text = (w: Locator): Locator => w.getByRole('textbox', { name: 'Document text' });
-
-async function project(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    localStorage.setItem('caotang.interface', 'modern');
-    localStorage.setItem('caotang.modern.windows', 'on');
-  });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
-  await page.getByLabel('Project name').fill('Harbour Book');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await page.getByTestId('wm-window-binder').getByRole('button', { name: 'Create Chapter 1' }).click();
-}
-
-async function scene(page: Page, title: string): Promise<void> {
-  const binder = page.getByTestId('wm-window-binder');
-  await binder.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await binder.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('tab', { name: title, exact: true })).toHaveAttribute('aria-selected', 'true');
-}
-
-async function drag(page: Page, from: Locator, to: { x: number; y: number }): Promise<void> {
-  const b = await from.boundingBox();
-  if (b === null) throw new Error('no box');
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(to.x, to.y, { steps: 12 });
-  await page.mouse.up();
-}
 
 async function centre(locator: Locator): Promise<{ x: number; y: number }> {
   const b = await locator.boundingBox();
@@ -52,11 +23,19 @@ async function centre(locator: Locator): Promise<{ x: number; y: number }> {
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
 }
 
-test('the open chord guard keeps a repeated Enter out of the editor', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
-  await scene(page, 'One');
+async function drag(page: Page, from: Locator, to: { x: number; y: number }): Promise<void> {
+  const start = await centre(from);
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.mouse.up();
+}
 
-  const row = page.getByTestId('wm-window-binder').locator('.row', { hasText: 'One' }).first();
+test('the open chord guard keeps a repeated Enter out of the editor', { tag: '@modern' }, async ({ page }) => {
+  await windowedProject(page);
+  await windowedScene(page, 'One');
+
+  const row = win(page, 'binder').locator('.row', { hasText: 'One' }).first();
   await row.focus();
   await expect(row).toBeFocused();
   await page.keyboard.down('Control');
@@ -79,10 +58,10 @@ test('the open chord guard keeps a repeated Enter out of the editor', { tag: '@m
 
 
 test('Ctrl+Enter in the binder rename field stays text entry', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
-  await scene(page, 'One');
+  await windowedProject(page);
+  await windowedScene(page, 'One');
 
-  const row = page.getByTestId('wm-window-binder').locator('.row', { hasText: 'One' }).first();
+  const row = win(page, 'binder').locator('.row', { hasText: 'One' }).first();
   await row.focus();
   await page.keyboard.press('F2');
   const rename = page.getByRole('textbox', { name: 'Rename One' });
@@ -95,10 +74,10 @@ test('Ctrl+Enter in the binder rename field stays text entry', { tag: '@modern' 
 });
 
 test('three scenes open as three tabs in one window, and a tab dragged out gets its own window', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
-  await scene(page, 'One');
-  await scene(page, 'Two');
-  await scene(page, 'Three');
+  await windowedProject(page);
+  await windowedScene(page, 'One');
+  await windowedScene(page, 'Two');
+  await windowedScene(page, 'Three');
   await expect(docs(page)).toHaveCount(1);
   await expect(docs(page).getByRole('tab')).toHaveText(['One', 'Two', 'Three']);
   await expect(docs(page).locator('.wm-title')).toHaveText('Three');
@@ -118,9 +97,9 @@ test('three scenes open as three tabs in one window, and a tab dragged out gets 
 });
 
 test('two windows side by side each keep their own editor and save to their own scene', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
-  await scene(page, 'One');
-  await scene(page, 'Two');
+  await windowedProject(page);
+  await windowedScene(page, 'One');
+  await windowedScene(page, 'Two');
   await page.keyboard.press('Control+Alt+n');
   await expect(docs(page)).toHaveCount(2);
   await expect(live(page)).toHaveText('Two moved to a new window');
@@ -136,20 +115,19 @@ test('two windows side by side each keep their own editor and save to their own 
   await page.keyboard.type('Nobody waited on the quay.');
   await expect(text(docWith(page, 'One'))).toHaveText('The tide came in early.');
   await waitForSaved(page);
-  await expect(page.getByTestId('windowed-desktop')).toHaveAttribute('data-layout-save', 'saved');
+  await layoutSaved(page);
 
-  await page.reload();
-  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await reopen(page);
   await expect(docs(page)).toHaveCount(2);
   await expect(text(docWith(page, 'One'))).toHaveText('The tide came in early.');
   await expect(text(docWith(page, 'Two'))).toHaveText('Nobody waited on the quay.');
 });
 
 test('a tab dropped on another window joins it, and Ctrl+Alt+PageUp and PageDown switch tabs', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
-  await scene(page, 'One');
-  await scene(page, 'Two');
-  await scene(page, 'Three');
+  await windowedProject(page);
+  await windowedScene(page, 'One');
+  await windowedScene(page, 'Two');
+  await windowedScene(page, 'Three');
   await page.keyboard.press('Control+Alt+n');
   await expect(docs(page)).toHaveCount(2);
   await page.keyboard.press('Control+Alt+1');
@@ -174,19 +152,19 @@ test('a tab dropped on another window joins it, and Ctrl+Alt+PageUp and PageDown
 });
 
 test('opening a scene that is already open brings its tab forward instead of opening it twice', { tag: '@modern' }, async ({ page }) => {
-  await project(page);
-  await scene(page, 'One');
-  await scene(page, 'Two');
+  await windowedProject(page);
+  await windowedScene(page, 'One');
+  await windowedScene(page, 'Two');
   await page.keyboard.press('Control+Alt+n');
   await expect(docs(page)).toHaveCount(2);
-  await page.getByTestId('wm-window-binder').getByRole('treeitem', { name: /One/ }).click();
+  await win(page, 'binder').getByRole('treeitem', { name: /One/ }).click();
   await expect(docs(page)).toHaveCount(2);
   await expect(page.getByRole('tab', { name: 'One', exact: true })).toHaveCount(1);
   await expect(docWith(page, 'One')).toHaveAttribute('data-focused', '');
 
   await page.getByRole('tab', { name: 'One', exact: true }).click({ button: 'middle' });
   await expect(docs(page)).toHaveCount(1);
-  await page.getByTestId('wm-window-binder').getByRole('treeitem', { name: /One/ }).focus();
+  await win(page, 'binder').getByRole('treeitem', { name: /One/ }).focus();
   await page.keyboard.press('Control+Enter');
   await expect(docs(page)).toHaveCount(2);
   await expect(docWith(page, 'One').getByRole('tab')).toHaveText(['One']);
@@ -195,9 +173,9 @@ test('opening a scene that is already open brings its tab forward instead of ope
 
 test('a seventh editor unloads while minimised and reopens its scene from disk', { tag: '@modern' }, async ({ page }) => {
   test.slow();
-  await project(page);
+  await windowedProject(page);
   const names = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7'];
-  for (const name of names) await scene(page, name);
+  for (const name of names) await windowedScene(page, name);
   for (let i = 0; i < 6; i += 1) {
     await page.keyboard.press('Control+Alt+n');
     await expect(docs(page)).toHaveCount(i + 2);
@@ -206,19 +184,19 @@ test('a seventh editor unloads while minimised and reopens its scene from disk',
   await expect(docs(page)).toHaveCount(7);
   await page.keyboard.press('Control+Alt+m');
   for (const name of names) {
-    await page.getByRole('toolbar', { name: 'Windows' }).getByRole('button', { name, exact: true }).click();
+    await task(page, name).click();
     await text(docWith(page, name)).click();
     await page.keyboard.type(`Words of ${name}.`);
     await waitForSaved(page);
     await page.keyboard.press('Control+Alt+m');
     await expect(docWith(page, name)).toBeHidden();
   }
-  await expect(page.locator('[data-testid="wm-window-document"][data-editor="unloaded"]')).toHaveCount(1);
-  await expect(page.locator('[data-testid="wm-window-document"][data-editor="mounted"]')).toHaveCount(6);
   const unloaded = page.locator('[data-testid="wm-window-document"][data-editor="unloaded"]');
+  await expect(unloaded).toHaveCount(1);
+  await expect(page.locator('[data-testid="wm-window-document"][data-editor="mounted"]')).toHaveCount(6);
   const name = await unloaded.locator('.wm-tab-title').textContent();
   if (name === null) throw new Error('no tab');
-  await page.getByRole('toolbar', { name: 'Windows' }).getByRole('button', { name, exact: true }).click();
+  await task(page, name).click();
   const back = docWith(page, name);
   await expect(back).toHaveAttribute('data-editor', 'mounted');
   await expect(text(back)).toHaveText(`Words of ${name}.`);

@@ -16,9 +16,9 @@ import { refusal, type CommandError } from '@caotang/bus';
 import { entryWithheld } from '@caotang/context';
 import { sha256HexOfText } from '@caotang/skills';
 import type { PermissionRule, ProjectState, RuleScope, TreeNode } from '@caotang/store';
-import { canonicalJson } from './util.js';
+import { canonicalJson, defined } from './util.js';
 
-export type { PermissionRule, RuleAccess, RuleEffect, RuleScope } from '@caotang/store';
+export type { PermissionRule, RuleEffect, RuleScope } from '@caotang/store';
 
 export type RuleSource = 'app' | 'project' | 'session';
 
@@ -244,17 +244,24 @@ export function evaluateRules(set: RuleSet, call: CallFacts, targets: CallTarget
   return NO_VERDICT;
 }
 
+/** The read-denies (a deny with read or any access, and a scope), those that apply to `tool` when one is named. */
+function readDenies(set: RuleSet, tool?: string): readonly (SourcedRule & { readonly scope: RuleScope })[] {
+  return set.rules.filter(
+    (rule): rule is SourcedRule & { readonly scope: RuleScope } =>
+      rule.effect === 'deny' && rule.scope !== undefined && (rule.access ?? 'any') !== 'write' && (tool === undefined || globMatches(rule.tool, tool)),
+  );
+}
+
+function scopesOf(rules: readonly { readonly scope: RuleScope }[], state: Pick<ProjectState, 'manifest'>): ReadonlySet<string> {
+  return new Set(rules.flatMap((rule) => [...(scopeNodes(rule.scope, state.manifest.tree) ?? [])]));
+}
+
 /**
  * The nodes a read-deny keeps out of what `tool` reads: the scope of every deny rule with read (or any) access that applies to the
  * tool. A rule with no scope is tool-level and withholds nothing by itself; it refuses the tool.
  */
 export function withheldNodes(set: RuleSet, state: Pick<ProjectState, 'manifest'>, tool: string): ReadonlySet<string> {
-  const out = new Set<string>();
-  for (const rule of set.rules) {
-    if (rule.effect !== 'deny' || rule.scope === undefined || (rule.access ?? 'any') === 'write' || !globMatches(rule.tool, tool)) continue;
-    for (const id of scopeNodes(rule.scope, state.manifest.tree) ?? []) out.add(id);
-  }
-  return out;
+  return scopesOf(readDenies(set, tool), state);
 }
 
 /**
@@ -262,17 +269,12 @@ export function withheldNodes(set: RuleSet, state: Pick<ProjectState, 'manifest'
  * resume compares it with what it was when the run's last prompt was built.
  */
 export function withheldAnywhere(set: RuleSet, state: Pick<ProjectState, 'manifest'>): ReadonlySet<string> {
-  const out = new Set<string>();
-  for (const rule of set.rules) {
-    if (rule.effect !== 'deny' || rule.scope === undefined || (rule.access ?? 'any') === 'write') continue;
-    for (const id of scopeNodes(rule.scope, state.manifest.tree) ?? []) out.add(id);
-  }
-  return out;
+  return scopesOf(readDenies(set), state);
 }
 
 export function memoryReadPolicy(set: RuleSet, state: Pick<ProjectState, 'manifest'>): string | undefined {
-  const denies = [...new Set(set.rules.filter((rule) => rule.effect === 'deny' && rule.scope !== undefined && (rule.access ?? 'any') !== 'write').map((rule) =>
-    canonicalJson({ tool: rule.tool, scope: rule.scope, nodes: [...(scopeNodes(rule.scope!, state.manifest.tree) ?? [])].sort() }),
+  const denies = [...new Set(readDenies(set).map((rule) =>
+    canonicalJson({ tool: rule.tool, scope: rule.scope, nodes: [...(scopeNodes(rule.scope, state.manifest.tree) ?? [])].sort() }),
   ))].sort();
   const never = [...new Set((state.manifest.codex ?? []).filter((entry) => entry.includePolicy === 'never').map((entry) => entry.id))].sort();
   const hidden = withheldAnywhere(set, state);
@@ -284,6 +286,9 @@ export function memoryReadPolicy(set: RuleSet, state: Pick<ProjectState, 'manife
 const SOURCE_WORDS: Readonly<Record<RuleSource, string>> = { app: 'your app settings', project: 'this project’s file', session: 'this session' };
 
 const noteOf = (rule: SourcedRule): string => (rule.note === undefined ? '' : ` (${rule.note})`);
+
+/** The rule a refusal names, for the card. */
+const ruleDetails = (rule: SourcedRule) => ({ rule: { effect: rule.effect, tool: rule.tool, source: rule.source, ...defined({ note: rule.note }) } });
 
 const WRITER_HINT =
   'do not retry it, and do not look for another tool that would do the same: tell the writer what you wanted to do, and leave the rule to them (Settings › Agent, or the folder’s Agent menu in the binder)';
@@ -309,7 +314,7 @@ export function ruleRefusal(verdict: Extract<RuleVerdict, { effect: 'deny' }>, t
   return refusal('permission-denied', `"${tool}" was refused: ${where}${noteOf(rule)}. Nothing was run.`, {
     target: index === undefined ? tool : `params.ops[${index}]`,
     correctiveHint: WRITER_HINT,
-    details: { rule: { effect: rule.effect, tool: rule.tool, source: rule.source, ...(rule.note === undefined ? {} : { note: rule.note }) } },
+    details: ruleDetails(rule),
   });
 }
 
@@ -320,7 +325,7 @@ export function askRefusal(verdict: Extract<RuleVerdict, { effect: 'ask' }>, too
     target: tool,
     correctiveHint: 'put it in a plan and wait for the writer to approve the card, or send it alone once the writer has confirmed it',
     risk: 'write-confirm',
-    details: { rule: { effect: rule.effect, tool: rule.tool, source: rule.source, ...(rule.note === undefined ? {} : { note: rule.note }) } },
+    details: ruleDetails(rule),
   });
 }
 

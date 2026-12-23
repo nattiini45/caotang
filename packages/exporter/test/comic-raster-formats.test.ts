@@ -19,7 +19,7 @@ import {
   type Result,
   type UndoStore,
 } from '@caotang/bus';
-import { MemoryArtifactFs, createProjectCommandRegistry, type ProjectState, type TreeNode } from '@caotang/store';
+import { MemoryArtifactFs, createProjectCommandRegistry, type ProjectState } from '@caotang/store';
 import { strFromU8, unzipSync } from 'fflate/browser';
 
 import {
@@ -45,33 +45,19 @@ import { splitRendered } from '../src/emit.js';
 import { cbzComicInfo, cbzPageName, renderCbz } from '../src/render-cbz.js';
 import { panelRegionsOf, renderComicEpub } from '../src/render-comic-epub.js';
 import { COMPILED_AT } from './fixture.js';
-import { JPEG, LTR_BOOK, RTL_BOOK, mangaPage, sixPanelPage } from './comic-pdf-fixture.js';
+import { comicProject as comicPages, JPEG, LTR_BOOK, RTL_BOOK, mangaPage, sixPanelPage } from './comic-pdf-fixture.js';
 import { PROJECT_NAME, makeMediaProject } from './media-fixture.js';
 
 const NOW = new Date('2026-10-02T15:00:00.000Z').getTime();
 const IDENTIFIER = '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d';
 const SENTENCE = 'Comic EPUB and CBZ are made in the app. Open the project in Caotang and export there.';
 
-let order = 1000;
-function addNode(state: ProjectState, node: Partial<TreeNode> & Record<string, unknown> & Pick<TreeNode, 'id' | 'parentId' | 'type' | 'title'>): void {
-  order += 10;
-  state.manifest.tree.push({ order, status: null, label: null, keywords: [], synopsis: '', notes: '', ...node } as TreeNode);
-}
-
 const PAGE_ONE = {
   size: 'us-comic',
   layout: 'splash',
   panels: [{ id: 'pn_0000000001', rect: [0, 0, 1, 1], balloons: [{ id: 'bl_0000000001', kind: 'speech', text: 'Where **were** you?', rect: [0.1, 0.1, 0.5, 0.2] }] }],
 };
-const PAGE_TWO = { size: 'us-comic', panels: [{ id: 'pn_0000000002', rect: [0, 0, 1, 0.5], balloons: [] }] };
-
-function comicProject(direction: 'ltr' | 'rtl' = 'ltr'): ProjectState {
-  const state = makeMediaProject();
-  addNode(state, { id: 'n_COMICBOOK01', parentId: 'manuscript', type: 'folder', title: 'Night Ferry', kind: 'comic', comic: { readingDirection: direction, capsTransform: true } });
-  addNode(state, { id: 'n_COMICPAGE01', parentId: 'n_COMICBOOK01', type: 'comic-page', title: 'Page one', comicPage: PAGE_ONE });
-  addNode(state, { id: 'n_COMICPAGE02', parentId: 'n_COMICBOOK01', type: 'comic-page', title: 'Page two', comicPage: PAGE_TWO });
-  return state;
-}
+const comicProject = (direction: 'ltr' | 'rtl' = 'ltr'): ProjectState => comicPages({ direction, pageOne: PAGE_ONE });
 
 /** A rasterizer that draws nothing: it records what it was asked, and answers each page with the one JPEG the tests carry. */
 function recordingRasterizer(): ComicRasterizer & { readonly events: string[]; readonly requests: ComicRasterPageRequest[]; maxInFlight: number } {

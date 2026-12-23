@@ -41,7 +41,7 @@ import {
 } from './paths.js';
 import { createEmptyManifest } from './create.js';
 import { createProjectState, type ProjectState } from './state.js';
-import { ProjectRefusedError, importAgentFiles, importCarried, importOrphanCodex, importOrphanDocuments, importSkills, readProject, type LoadNotice } from './read.js';
+import { ProjectRefusedError, importAgentFiles, importCarried, importOrphanCodex, importOrphanDocuments, importSkills, readProject, type LoadNotice, type LoadResult } from './read.js';
 import type { EncodingIssue } from './encoding.js';
 import { PRODUCTION_FORMAT, type FormatContext } from './migrations.js';
 import { writeProject, type WriteReport } from './write.js';
@@ -122,12 +122,7 @@ const REBUILD_LOSS: readonly string[] = [
 ];
 
 /** Read and fully load one candidate; refusal of the primary is not damage. */
-async function tryLoad(
-  fs: ArtifactFs,
-  path: string,
-  now: Date,
-  format: FormatContext,
-): Promise<{ result: Awaited<ReturnType<typeof readProject>>; text: string } | undefined> {
+async function tryLoad(fs: ArtifactFs, path: string, now: Date, format: FormatContext): Promise<LoadResult | undefined> {
   let text: string;
   try {
     text = await fs.read(path);
@@ -135,13 +130,41 @@ async function tryLoad(
     return undefined;
   }
   try {
-    const result = await readProject(fs, { manifestText: text, manifestPath: path, now, format });
-    return { result, text };
+    return await readProject(fs, { manifestText: text, manifestPath: path, now, format });
   } catch (error) {
     if (path === MANIFEST_FILE && error instanceof ProjectRefusedError) throw error;
     return undefined;
   }
 }
+
+/** What a rung produced: a load's result, or the rebuild's. */
+type Loaded = Pick<LoadResult, 'state' | 'notices' | 'encodingIssues' | 'orphans' | 'orphanCodex'>;
+
+/** An offer from what a rung produced; a recovered one carries the corrupt manifest and a first notice that says which rung won. */
+function offerFrom(loaded: Loaded, source: RecoverySource, recovered?: { corrupt: RecoveryOffer['corruptManifest']; notice: LoadNotice }): RecoveryOffer {
+  const rebuild = source.kind === 'rebuild';
+  return {
+    state: loaded.state,
+    source,
+    recovered: recovered !== undefined,
+    requiresConsent: rebuild,
+    loss: rebuild ? [...REBUILD_LOSS] : [],
+    notices: recovered === undefined ? loaded.notices : [recovered.notice, ...loaded.notices],
+    encodingIssues: loaded.encodingIssues,
+    recoveredDocuments: loaded.orphans,
+    recoveredCodex: loaded.orphanCodex,
+    ...(recovered === undefined ? {} : { corruptManifest: recovered.corrupt }),
+  };
+}
+
+/** Step 1's rungs, newest generation first, legacy name last, each with the words its notice uses. */
+const SNAPSHOT_RUNGS: ReadonlyArray<{ source: Extract<RecoverySource, { path: string }>; from: string }> = [
+  ...Array.from({ length: SNAPSHOT_COUNT }, (_, i) => ({
+    source: { kind: 'snapshot' as const, path: snapshotFile(i + 1), generation: i + 1 },
+    from: `the ${i === 0 ? 'newest' : `${i + 1}th-newest`} snapshot generation`,
+  })),
+  { source: { kind: 'legacy-snapshot', path: LEGACY_SNAPSHOT_FILE }, from: 'the legacy single-generation snapshot' },
+];
 
 /**
  * Walk §5's ladder and report what is possible. Reads only — see the module note
@@ -158,82 +181,19 @@ export async function recoverProject(
   // Step 0: the healthy path. Not a recovery, but it belongs in the same walk —
   // "the manifest was fine" is the answer the ladder must be able to return.
   const primary = await tryLoad(fs, MANIFEST_FILE, now, format);
-  if (primary) {
-    return {
-      status: 'ok',
-      offer: {
-        state: primary.result.state,
-        source: { kind: 'manifest', path: MANIFEST_FILE },
-        recovered: false,
-        requiresConsent: false,
-        loss: [],
-        notices: primary.result.notices,
-        encodingIssues: primary.result.encodingIssues,
-        recoveredDocuments: primary.result.orphans,
-        recoveredCodex: primary.result.orphanCodex,
-      },
-    };
-  }
+  if (primary) return { status: 'ok', offer: offerFrom(primary, { kind: 'manifest', path: MANIFEST_FILE }) };
 
   const corrupt = { path: MANIFEST_FILE, contents: await safeRead(fs, MANIFEST_FILE) };
   attempts.push(`${MANIFEST_FILE}: ${corrupt.contents === '' ? 'unreadable' : 'unusable'}`);
 
-  // Step 1: the ladder, newest generation first, legacy name last.
-  for (let n = 1; n <= SNAPSHOT_COUNT; n += 1) {
-    const path = snapshotFile(n);
-    const candidate = await tryLoad(fs, path, now, format);
-    if (!candidate) {
-      attempts.push(`${path}: ${(await fs.exists(path)) ? 'unusable' : 'absent'}`);
-      continue;
+  for (const { source, from } of SNAPSHOT_RUNGS) {
+    const candidate = await tryLoad(fs, source.path, now, format);
+    if (candidate) {
+      const notice = { path: source.path, message: `${MANIFEST_FILE} was unusable; recovered from ${from} (project-format §5.1)` };
+      return { status: 'ok', offer: offerFrom(candidate, source, { corrupt, notice }) };
     }
-    return {
-      status: 'ok',
-      offer: {
-        state: candidate.result.state,
-        source: { kind: 'snapshot', path, generation: n },
-        recovered: true,
-        requiresConsent: false,
-        loss: [],
-        notices: [
-          {
-            path,
-            message: `${MANIFEST_FILE} was unusable; recovered from the ${n === 1 ? 'newest' : `${n}th-newest`} snapshot generation (project-format §5.1)`,
-          },
-          ...candidate.result.notices,
-        ],
-        encodingIssues: candidate.result.encodingIssues,
-        recoveredDocuments: candidate.result.orphans,
-        recoveredCodex: candidate.result.orphanCodex,
-        corruptManifest: corrupt,
-      },
-    };
+    attempts.push(`${source.path}: ${(await fs.exists(source.path)) ? 'unusable' : 'absent'}`);
   }
-
-  const legacy = await tryLoad(fs, LEGACY_SNAPSHOT_FILE, now, format);
-  if (legacy) {
-    return {
-      status: 'ok',
-      offer: {
-        state: legacy.result.state,
-        source: { kind: 'legacy-snapshot', path: LEGACY_SNAPSHOT_FILE },
-        recovered: true,
-        requiresConsent: false,
-        loss: [],
-        notices: [
-          {
-            path: LEGACY_SNAPSHOT_FILE,
-            message: `${MANIFEST_FILE} was unusable; recovered from the legacy single-generation snapshot (project-format §5.1)`,
-          },
-          ...legacy.result.notices,
-        ],
-        encodingIssues: legacy.result.encodingIssues,
-        recoveredDocuments: legacy.result.orphans,
-        recoveredCodex: legacy.result.orphanCodex,
-        corruptManifest: corrupt,
-      },
-    };
-  }
-  attempts.push(`${LEGACY_SNAPSHOT_FILE}: ${(await fs.exists(LEGACY_SNAPSHOT_FILE)) ? 'unusable' : 'absent'}`);
 
   // Step 2: rebuild from redundancy files.
   const rebuild = await rebuildFromRedundancy(fs, now);
@@ -242,27 +202,11 @@ export async function recoverProject(
     return { status: 'unrecoverable', attempts };
   }
 
-  return {
-    status: 'needs-consent',
-    offer: {
-      state: rebuild.state,
-      source: { kind: 'rebuild' },
-      recovered: true,
-      requiresConsent: true,
-      loss: [...REBUILD_LOSS],
-      notices: [
-        {
-          path: MANIFEST_FILE,
-          message: `${MANIFEST_FILE} and all three snapshot generations are unusable; offering a rebuild from redundancy files (project-format §5.2)`,
-        },
-        ...rebuild.notices,
-      ],
-      encodingIssues: rebuild.encodingIssues,
-      recoveredDocuments: rebuild.documents,
-      recoveredCodex: rebuild.codex,
-      corruptManifest: corrupt,
-    },
+  const notice = {
+    path: MANIFEST_FILE,
+    message: `${MANIFEST_FILE} and all three snapshot generations are unusable; offering a rebuild from redundancy files (project-format §5.2)`,
   };
+  return { status: 'needs-consent', offer: offerFrom(rebuild, { kind: 'rebuild' }, { corrupt, notice }) };
 }
 
 async function safeRead(fs: ArtifactFs, path: string): Promise<string> {
@@ -286,16 +230,7 @@ async function safeRead(fs: ArtifactFs, path: string): Promise<string> {
  * Returns null when there is nothing to rebuild from, which is the difference
  * between "recovered a project" and "this folder was never a project".
  */
-async function rebuildFromRedundancy(
-  fs: ArtifactFs,
-  now: Date,
-): Promise<{
-  state: ProjectState;
-  notices: LoadNotice[];
-  encodingIssues: EncodingIssue[];
-  documents: string[];
-  codex: string[];
-} | null> {
+async function rebuildFromRedundancy(fs: ArtifactFs, now: Date): Promise<Loaded | null> {
   // The body files a folder can hold: prose `.md`, screenplay `.fountain` and dialogue `.ink` (screenplay.md §2.1,
   // dialogue-narrative.md §2.1). Each is imported by the same code the ordinary load runs, so a `.ink` file is a
   // dialogue container here too.
@@ -313,13 +248,13 @@ async function rebuildFromRedundancy(
   const notices: LoadNotice[] = [];
   const encodingIssues: EncodingIssue[] = [];
 
-  const documents = await importOrphanDocuments(fs, state, [...docFiles].sort(), notices, now, encodingIssues);
-  const codex = await importOrphanCodex(fs, state, notices, encodingIssues);
+  const orphans = await importOrphanDocuments(fs, state, [...docFiles].sort(), notices, now, encodingIssues);
+  const orphanCodex = await importOrphanCodex(fs, state, notices, encodingIssues);
   await importSkills(fs, state, notices);
   await importCarried(fs, state, notices);
   await importAgentFiles(fs, state, notices, encodingIssues);
 
-  return { state, notices, encodingIssues, documents, codex };
+  return { state, notices, encodingIssues, orphans, orphanCodex };
 }
 
 export interface RecoveryCommit {

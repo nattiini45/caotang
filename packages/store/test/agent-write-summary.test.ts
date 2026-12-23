@@ -7,29 +7,11 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type CommandName,
-  type PermissionContext,
-  type UndoStore,
-} from '@caotang/bus';
-import { newId } from '@caotang/ids';
+import { type CommandName, type PermissionContext } from '@caotang/bus';
+import { okValue } from '@caotang/bus/testing';
 
-import {
-  addDocument,
-  addFolder,
-  createEmptyManifest,
-  createProjectCommandRegistry,
-  createProjectState,
-  emptyCoherenceState,
-  type ProjectState,
-} from '../src/index.js';
+import { emptyCoherenceState, type ProjectState } from '../src/index.js';
+import { projectWith, storeHarness } from '../src/testing.js';
 
 const OPENED = new Date('2026-10-01T09:00:00.000Z');
 const clock = { now: () => Date.parse('2026-10-08T10:00:00.000Z') };
@@ -40,10 +22,14 @@ const APPROVED: PermissionContext = { approvedPlan: true };
 
 /** A manuscript with one chapter and one document, and a coherence file with one open finding that quotes it, and one label, which the writes below name. */
 function fixture(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: OPENED, id: CHAPTER });
-  addDocument(state, { parentId: CHAPTER, title: 'The Storm', body: 'The gale arrived at dawn.', now: OPENED, id: STORM });
-  state.manifest.vocabulary.labels.push({ id: 'act-one', name: 'Act One', color: '#4a90d9' });
+  const state = projectWith({
+    now: OPENED,
+    labels: [{ id: 'act-one', name: 'Act One', color: '#4a90d9' }],
+    nodes: [
+      { type: 'folder', title: 'Chapter 1', id: CHAPTER },
+      { parentId: CHAPTER, title: 'The Storm', body: 'The gale arrived at dawn.', id: STORM },
+    ],
+  });
   const coherence = emptyCoherenceState();
   coherence.findings.push({ id: FINDING, status: 'open', updatedAt: OPENED.toISOString(), evidence: [{ docId: STORM }] });
   state.coherence = coherence;
@@ -52,24 +38,9 @@ function fixture(): ProjectState {
 
 /** One send, as `issuedBy`, on a fresh project: the activity log's summary for it. A refusal fails the test, since the summary is the point. */
 function summaryOf(name: CommandName, params: Record<string, unknown>, issuedBy: 'user' | 'agent'): string {
-  const state = fixture();
-  const registry = createProjectCommandRegistry({ clock });
-  const log = createActivityLog();
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log,
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  const command: Command = { id: newId('cmd'), name, params, issuedBy, createdAt: clock.now() };
-  const dispatch: BusContext<ProjectState> = issuedBy === 'agent' ? { ...bus, permission: APPROVED } : bus;
-  const result = execute(command, dispatch, registry);
-  if (!result.ok) throw new Error(`refused: ${result.error.code}: ${result.error.message}`);
-  return log.entries().at(-1)?.summary ?? '';
+  const h = storeHarness({ clock, state: fixture() });
+  okValue(h.send(name, params, { issuedBy, createdAt: clock.now(), ...(issuedBy === 'agent' ? { permission: APPROVED } : {}) }));
+  return h.log.entries().at(-1)?.summary ?? '';
 }
 
 describe('an agent’s codex, notes, binder and synopsis writes say what the agent did (L9)', () => {

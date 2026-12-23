@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { NO_PIN } from './classic-pin.js';
+import { dismissStorageNotice, openBinder } from './modern-support.js';
 import { switchToModern } from './modern-walk.js';
-import { binderTitle, createProject, waitForSaved } from './support.js';
+import { binderTitle, createProject, newScene, waitForSaved } from './support.js';
 
 /**
  * The last Modern homes no issue covered (#313; modern-interface.md §7.2, §8.8, §9.5):
@@ -32,25 +33,15 @@ async function modernScene(page: Page, name: string): Promise<Locator> {
   await page.goto('/');
   await createProject(page, name);
   await expect(stage(page)).toBeVisible();
-  await binder(page).getByRole('button', { name: 'Binder', exact: true }).click();
-  await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'open');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  for (const title of ['The ferry', 'The ticket']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
-    await page.keyboard.press('Enter');
-  }
+  await openBinder(page);
+  for (const title of ['The ferry', 'The ticket']) await newScene(page, title);
   const surface = page.getByRole('main', { name }).getByRole('textbox', { name: 'Document text' });
   await surface.click();
   await page.keyboard.type('Lin had the only ticket.');
   await waitForSaved(page);
   await page.mouse.move(700, 450);
   await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'closed');
-  const banner = page.getByTestId('storage-banner');
-  if (await banner.isVisible()) {
-    await banner.getByRole('button', { name: 'Dismiss' }).click();
-    await expect(banner).toBeHidden();
-  }
+  await dismissStorageNotice(page);
   return surface;
 }
 
@@ -186,12 +177,7 @@ test('Scene info lists the scene’s open findings, and Show in Findings opens t
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.addInitScript(() => localStorage.setItem('caotang.interface', 'classic'));
   await createProject(page, 'Findings Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  for (const title of ['Scene A', 'Scene B']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
-    await page.keyboard.press('Enter');
-  }
+  for (const title of ['Scene A', 'Scene B']) await newScene(page, title);
   const surface = page.getByRole('textbox', { name: 'Document text' });
   const declare = async (title: string, day: string): Promise<void> => {
     await binderTitle(page, title).click();
@@ -219,8 +205,7 @@ test('Scene info lists the scene’s open findings, and Show in Findings opens t
   await expect(page.getByTestId('modal-stack')).toHaveAttribute('data-depth', '0');
   await page.mouse.move(700, 450);
   await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'closed');
-  const banner = page.getByTestId('storage-banner');
-  if (await banner.isVisible()) await banner.getByRole('button', { name: 'Dismiss' }).click();
+  await dismissStorageNotice(page);
 
   // Scene info, from the title capsule: the scene's open findings, each with Show in Findings, described by its finding.
   await scene(page).locator('.modern-title').click();

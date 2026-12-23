@@ -1,7 +1,8 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 import { NO_PIN } from '../classic-pin.js';
 import { waitForSaved } from '../support.js';
+import { blur, dismissBanner, lighthouse, shot, still } from './still.js';
 
 /**
  * Modern's narrow layout (M11, #312; modern-interface.md §13, §15.4) at 390 by 844: the bare page between the compact capsule and the
@@ -13,37 +14,13 @@ import { waitForSaved } from '../support.js';
 // A missing step fails in 15 s instead of holding the job until it is cancelled.
 test.use({ storageState: NO_PIN, actionTimeout: 15_000 });
 
-const NOW = new Date(Date.UTC(2026, 5, 1, 9, 0, 0));
 const PHONE = { width: 390, height: 844 };
 
-type Scheme = 'light' | 'dark';
-
-function masks(page: Page): Locator[] {
-  return [page.locator('time'), page.getByTestId('save-state')];
-}
-
-/** Nothing focused, so no ring is in the picture. */
-async function blur(page: Page): Promise<void> {
-  await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur?: () => void } | null } }).document.activeElement?.blur?.());
-}
-
-async function start(page: Page, scheme: Scheme, solid: boolean): Promise<void> {
+async function start(page: Page, scheme: 'light' | 'dark', solid: boolean): Promise<void> {
   await page.setViewportSize(PHONE);
-  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: scheme });
-  await page.clock.install({ time: NOW });
-  await page.addInitScript(
-    ([chosen, reduce]) => {
-      const store = (globalThis as unknown as { localStorage: { setItem(key: string, value: string): void } }).localStorage;
-      store.setItem('caotang.interface', 'modern');
-      store.setItem('caotang.theme', chosen);
-      if (reduce) store.setItem('caotang.modern.transparency', 'reduced');
-    },
-    [scheme, solid] as const,
-  );
+  await still(page, { scheme, shell: 'modern', theme: true, solid });
   await page.goto('/');
-  await page.getByLabel('Project name').fill('The Lighthouse Keeper');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page.getByTestId('modern-stage')).toBeVisible();
+  await lighthouse(page);
   // The binder is in the drawer: its button opens it for the empty manuscript's Create Chapter 1.
   await page.getByTestId('modern-narrow-binder').click();
   await expect(page.getByTestId('modern-drawer')).toHaveAttribute('data-state', 'open');
@@ -56,9 +33,7 @@ async function start(page: Page, scheme: Scheme, solid: boolean): Promise<void> 
   await expect(page.getByTestId('modern-drawer')).toHaveAttribute('data-state', 'closed');
   await page.getByRole('textbox', { name: 'Document text' }).fill('The boat came in with the tide. Nobody was on it.');
   await waitForSaved(page);
-  const banner = page.getByTestId('storage-banner');
-  await banner.getByRole('button', { name: 'Dismiss' }).click();
-  await expect(banner).toBeHidden();
+  await dismissBanner(page);
   // The pointer off every control, so no hover state is in the picture.
   await page.mouse.move(Math.round(PHONE.width / 2), Math.round(PHONE.height / 2));
   await blur(page);
@@ -69,12 +44,7 @@ for (const scheme of ['light', 'dark'] as const) {
     test(`Modern's narrow page at 390 by 844, ${scheme}, ${solid ? 'reduced transparency' : 'glass'}`, async ({ page }) => {
       test.setTimeout(90_000);
       await start(page, scheme, solid);
-      await expect(page).toHaveScreenshot(`modern-${scheme}-${solid ? 'solid' : 'glass'}-narrow.png`, {
-        animations: 'disabled',
-        caret: 'hide',
-        mask: masks(page),
-        maxDiffPixels: 0,
-      });
+      await shot(page, `modern-${scheme}-${solid ? 'solid' : 'glass'}-narrow`);
     });
   }
 }
@@ -109,12 +79,7 @@ for (const scheme of ['light', 'dark'] as const) {
       }
       await page.mouse.move(2, Math.round(PHONE.height / 2));
       await blur(page);
-      await expect(page).toHaveScreenshot(`modern-${scheme}-glass-${surface}.png`, {
-        animations: 'disabled',
-        caret: 'hide',
-        mask: masks(page),
-        maxDiffPixels: 0,
-      });
+      await shot(page, `modern-${scheme}-glass-${surface}`);
     });
   }
 }

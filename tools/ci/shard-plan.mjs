@@ -10,7 +10,7 @@
  * *assignable* imbalance and leaves the rest. A changed workload needs a new measurement, not a new algorithm.
  */
 import { spawnSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -109,4 +109,42 @@ export function runPlannedShard({ plan, index, label, args }) {
   const result = spawnSync('pnpm', ['exec', 'playwright', 'test', ...args, ...shard.filters], { cwd: root, stdio: 'inherit' });
   if (result.error) throw result.error;
   process.exit(result.status ?? 1);
+}
+
+/**
+ * Runs one browser's shard command: `--plan` prints the assignment, a numbered argument runs that shard's plan, and a plan
+ * that cannot be built falls back to Playwright's own `--shard=<n>/<count>` with a line saying so. Each browser script is
+ * only its data — browser name, label, shard count, Playwright arguments and durations file; the behaviour is here once.
+ */
+export function runShardCli({ browser, label, shards, args, durations, fileName }) {
+  const SHARDS = shards;
+  const planned = () => planShards({
+    browser,
+    shardCount: shards,
+    durations: JSON.parse(readFileSync(durations, 'utf8')),
+  });
+  function nativeShard(index, reason) {
+    console.warn(`${label} shard ${index}/${SHARDS}: ${reason}; running Playwright's own --shard=${index}/${SHARDS} instead.`);
+    const result = spawnSync('pnpm', ['exec', 'playwright', 'test', ...args, `--shard=${index}/${SHARDS}`], {
+      cwd: root,
+      stdio: 'inherit',
+    });
+    if (result.error) throw result.error;
+    process.exit(result.status ?? 1);
+  }
+  const selection = process.argv[2];
+  if (selection === '--plan') {
+    console.log(JSON.stringify(planned(), null, 2));
+    return;
+  }
+  const index = Number(selection);
+  const choices = Array.from({ length: shards }, (_, at) => at + 1).join(', ');
+  if (!Number.isInteger(index) || index < 1 || index > shards) throw new Error(`Use ${fileName} ${choices} or --plan.`);
+  let plan;
+  try {
+    plan = planned();
+  } catch (error) {
+    nativeShard(index, `no plan (${error instanceof Error ? error.message : String(error)})`);
+  }
+  runPlannedShard({ plan, index, label, args });
 }

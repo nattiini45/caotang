@@ -2,15 +2,10 @@
  * The two dialogue agent tools — [dialogue-narrative.md §7](../../../docs/architecture/dialogue-narrative.md),
  * registry rows 22 (`dialogue.draft`, write-confirm) and 23 (`dialogue.table`, read) of agent-harness.md §3.
  *
- * Each tool is declared in the shape the harness registry reads (`kind`, `meta`, `params` as the harness's
- * `ObjectSpec`, the `schema` the harness derives from `params` with its own `toJsonSchema`, and a port name).
- * The handlers are harness ports: each returns the bus's `Result<ToolValue, CommandError>`, the shape
- * `ToolPort` names, so registration maps each `port` to its handler. Two things belong to the integration,
- * not this module: the harness's closed `PortToolName`, `TOOL_NAMES` and `TOOL_METADATA` must widen to take
- * these two names, and the drafted body is written through the bus after approval.
- *
- * The model call that writes the Ink is the agent loop's (the same arrangement as `scene.draft`):
- * the loop stages the draft as `proposal`, and `dialogue.draft` checks it and builds the card.
+ * Each tool is declared in the shape the harness registry reads (`kind`, `meta`, `params`, the derived `schema`, and a
+ * port name). The handlers are harness ports returning the bus's `Result<ToolValue, CommandError>`. The model call that
+ * writes the Ink is the agent loop's (as for `scene.draft`): the loop stages the draft as `proposal`, `dialogue.draft`
+ * checks it and builds the card, and the harness writes the body through the bus after approval.
  */
 
 import type { CommandError, CommandErrorCode, JsonSchema, ParamSpec, Result, ToolValue } from '@caotang/bus';
@@ -34,17 +29,10 @@ export type DialogueToolName = (typeof DIALOGUE_TOOL_NAMES)[number];
 /** The harness's object spec, the type of every tool's params. The harness's index does not export the name, so it is read off `ParamSpec`. */
 type ObjectSpec = Extract<ParamSpec, { readonly kind: 'object' }>;
 
-export function isDialogueToolName(value: unknown): value is DialogueToolName {
-  return (DIALOGUE_TOOL_NAMES as readonly unknown[]).includes(value);
-}
-
 /** The harness's risk column, restricted to what these two tools use. */
 export type DialogueToolRisk = 'read' | 'write-confirm';
 
-/**
- * Mirrors the harness's `ToolMetadata` fields. `name` is this module's name type, because the harness's
- * `ToolName` is closed at its own rows until integration widens it. `surface` is `extension`: the track is post-v0.1.
- */
+/** Mirrors the harness's `ToolMetadata` fields, with this module's names. `surface` is `extension`: the track is post-v0.1. */
 export interface DialogueToolMeta {
   readonly name: DialogueToolName;
   readonly risk: DialogueToolRisk;
@@ -59,11 +47,7 @@ export interface DialogueToolMeta {
   readonly keywords: readonly string[];
 }
 
-/**
- * One registry entry, in the harness's `PortEntry` shape: `kind`, `meta`, `params`, the derived `schema`, and
- * the port it runs as. The only difference from the harness's own type is that `meta.name` and `port` take
- * this module's names; see the header.
- */
+/** One registry entry, in the harness's `PortEntry` shape, with this module's names for `meta.name` and `port`. */
 export interface DialogueToolEntry {
   readonly kind: 'port';
   readonly meta: DialogueToolMeta;
@@ -76,11 +60,6 @@ export interface DialogueToolEntry {
   readonly resultSchema: JsonSchema;
   /** False while the spec still lets an unlisted key through. */
   readonly resultClosed: boolean;
-}
-
-/** The Ink block the agent loop drafted for one `dialogue.draft` call. Staged by the loop, never by the model's params. */
-export interface DialogueProposal {
-  readonly ink: string;
 }
 
 /**
@@ -177,7 +156,9 @@ export const DIALOGUE_TABLE_RESULT = param.object(
   ['containerId', 'title', 'format', 'rows', 'missingLineIds', 'engineTarget', 'locale'],
 );
 
-function entryOf(meta: DialogueToolMeta, params: ObjectSpec, result: ObjectSpec): DialogueToolEntry {
+/** One entry; every dialogue row is an `extension` surface, loaded deferred. */
+function entryOf(fields: Omit<DialogueToolMeta, 'surface' | 'load'>, params: ObjectSpec, result: ObjectSpec): DialogueToolEntry {
+  const meta: DialogueToolMeta = { ...fields, surface: 'extension', load: 'deferred' };
   return { kind: 'port', meta, params, schema: toJsonSchema(params), port: meta.name, result, resultSchema: toResultSchema(result, false), resultClosed: false };
 }
 
@@ -191,8 +172,6 @@ export const DIALOGUE_TOOL_ENTRIES: readonly DialogueToolEntry[] = [
       response_token_cap: 2000,
       descriptionVersion: 1,
       description: DRAFT_DESCRIPTION,
-      surface: 'extension',
-      load: 'deferred',
       keywords: ['dialogue', 'cutscene', 'ink', 'interactive', 'narrative', 'branching'],
     },
     DRAFT_PARAMS,
@@ -206,8 +185,6 @@ export const DIALOGUE_TOOL_ENTRIES: readonly DialogueToolEntry[] = [
       response_token_cap: TABLE_TOKEN_CAP,
       descriptionVersion: 2,
       description: TABLE_DESCRIPTION,
-      surface: 'extension',
-      load: 'deferred',
       keywords: ['dialogue', 'cutscene', 'ink', 'interactive', 'narrative', 'table'],
     },
     TABLE_PARAMS,
@@ -228,8 +205,8 @@ function refuse(code: CommandErrorCode, message: string, correctiveHint: string,
   return err(refusal(code, message, { correctiveHint, ...(target === undefined ? {} : { target }) }));
 }
 
-/** The proposal as a port context carries it. Anything but an object with Ink text is no proposal. */
-export function asDialogueProposal(value: unknown): DialogueProposal | undefined {
+/** The Ink block the agent loop staged for one `dialogue.draft` call. Anything but an object with Ink text is no proposal. */
+function asDialogueProposal(value: unknown): { readonly ink: string } | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const ink = (value as { readonly ink?: unknown }).ink;
   return typeof ink === 'string' ? { ink } : undefined;
@@ -294,13 +271,7 @@ export function dialogueTableTool(params: Readonly<Record<string, unknown>>, con
   notes.push('The charLimit column is empty because this tool has no export recipe; an empty column does not mean the export leaves it unconstrained.');
   if (locale === '') notes.push('The container has no locale and the project has no language, so the locale column is empty.');
   if (read.notes.length > 0) notes.push('A container setting could not be used and was ignored.');
-  const value: ToolValue = {
-    data,
-    summary: `${rows.length} row(s) from "${title}"; ${missing} without a line id.`,
-    affected: [],
-    notes,
-  };
-  return ok(value);
+  return ok({ data, summary: `${rows.length} row(s) from "${title}"; ${missing} without a line id.`, affected: [], notes });
 }
 
 /**
@@ -392,7 +363,12 @@ export function dialogueDraftTool(params: Readonly<Record<string, unknown>>, con
   return ok(value);
 }
 
+const HANDLERS: Readonly<Record<DialogueToolName, (params: Readonly<Record<string, unknown>>, context: DialogueToolContext) => DialogueToolResult>> = {
+  'dialogue.draft': dialogueDraftTool,
+  'dialogue.table': dialogueTableTool,
+};
+
 /** Runs one dialogue tool by its port name. The registration path calls this for each `port`. */
 export function runDialogueTool(name: DialogueToolName, params: Readonly<Record<string, unknown>>, context: DialogueToolContext): DialogueToolResult {
-  return name === 'dialogue.draft' ? dialogueDraftTool(params, context) : dialogueTableTool(params, context);
+  return HANDLERS[name](params, context);
 }

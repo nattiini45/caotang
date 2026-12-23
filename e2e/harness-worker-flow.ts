@@ -1,6 +1,7 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 
-import { binderTitle, createProject, firstChapter, waitForSaved } from './support.js';
+import { holdRoute } from './agent-run-support.js';
+import { binderTitle, createProject, firstChapter, newScene } from './support.js';
 import type { HarnessWorkerRequest } from '../apps/desktop/src/workers/harness-protocol.js';
 
 export async function scanProject(page: Page, shell: 'classic' | 'modern', theme: 'light' | 'dark' = 'light'): Promise<void> {
@@ -15,16 +16,8 @@ export async function scanProject(page: Page, shell: 'classic' | 'modern', theme
   await createProject(page, `Worker lifecycle ${shell}`);
   if (shell === 'modern') await page.getByRole('navigation', { name: 'Binder' }).getByRole('button', { name: 'Binder', exact: true }).click();
   await firstChapter(page);
-  const createDocument = async (name: string, text: string): Promise<void> => {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(name);
-    await page.keyboard.press('Enter');
-    await page.getByRole('textbox', { name: 'Document text' }).fill(text);
-    await waitForSaved(page);
-  };
-  await createDocument('The lamp', 'The fictional ferry arrived after dawn.');
-  await binderTitle(page, 'Research').click();
-  await createDocument('Research note', 'IRRELEVANT-RESEARCH-BODY-MUST-STAY-HERE');
+  await newScene(page, 'The lamp', { text: 'The fictional ferry arrived after dawn.' });
+  await newScene(page, 'Research note', { chapter: 'Research', text: 'IRRELEVANT-RESEARCH-BODY-MUST-STAY-HERE' });
   await binderTitle(page, 'The lamp').click();
   if (shell === 'modern') await page.getByRole('navigation', { name: 'Binder' }).getByRole('button', { name: 'Findings', exact: true }).click();
   else await page.getByRole('tab', { name: 'Findings', exact: true }).click();
@@ -32,17 +25,7 @@ export async function scanProject(page: Page, shell: 'classic' | 'modern', theme
 }
 
 export async function holdHarnessWorker(page: Page, context: BrowserContext) {
-  let release = (): void => {};
-  let entered = (): void => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  const started = new Promise<void>((resolve) => { entered = resolve; });
-  let starts = 0;
-  await context.route(/\/harness-worker(?:\.ts|-[A-Za-z0-9_-]{8}\.js)(?:[?#]|$)/, async (route) => {
-    starts++;
-    entered();
-    await held;
-    await route.continue();
-  });
+  const gate = await holdRoute(context, /\/harness-worker(?:\.ts|-[A-Za-z0-9_-]{8}\.js)(?:[?#]|$)/);
   await page.addInitScript(() => {
     const original = Worker.prototype.postMessage;
     const observed = globalThis as unknown as { cpuTransfers: { op: string; input: string; bodyIds: string[] }[] };
@@ -60,7 +43,7 @@ export async function holdHarnessWorker(page: Page, context: BrowserContext) {
       return original.call(this, message, Array.isArray(options) ? { transfer: options } : options);
     };
   });
-  return { started, release, starts: () => starts };
+  return gate;
 }
 
 export async function scanStartupCancellation(page: Page, context: BrowserContext, shell: 'classic' | 'modern', cancelWithAgent?: (page: Page) => Promise<void>, pendingScreenshot?: string): Promise<void> {

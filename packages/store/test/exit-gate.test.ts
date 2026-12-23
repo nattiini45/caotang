@@ -77,110 +77,45 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   COMMAND_REGISTRY,
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type ActivityLog,
-  type BusContext,
   type Command,
   type CommandApply,
   type CommandDescriptor,
   type CommandName,
   type CommandRegistry,
+  execute,
   type ExecutionOutcome,
+  type PermissionContext,
   type UndoOutcome,
-  type UndoStore,
   type ViewState,
 } from '@caotang/bus';
+import { expectRefusal, okValue, type TestBus } from '@caotang/bus/testing';
 
 import {
-  addDocument,
-  addFolder,
-  createEmptyManifest,
   createProjectCommandRegistry,
-  createProjectState,
   runRestoreSignature,
   runRestoreRegistrations,
-  nodeById,
   validateManifest,
   type ProjectState,
 } from '../src/index.js';
+import {
+  CHAPTER_ONE,
+  CHAPTER_TWO,
+  ENTRY,
+  ENTRY_TWO,
+  LANDING,
+  LANDING_BODY,
+  OTHER,
+  STORM,
+  TICK,
+  children,
+  clock,
+  cmd,
+  node,
+  storyHarness,
+} from './command-fixture.js';
 
-// --------------------------------------------------------------- the fixture
-
-const OPENED = new Date('2026-10-03T09:00:00.000Z');
-
-/** A fixed clock, so an inverse's `createdAt` is an assertion and not a number. */
-const TICK = 1_760_000_000_000;
-const clock = { now: () => TICK };
-
-const CHAPTER_ONE = 'n_CHAPTR0001';
-const CHAPTER_TWO = 'n_CHAPTR0002';
-const LANDING = 'n_ANDNG00001';
-const STORM = 'n_STRM000001';
-const FRIEND = 'n_FRND000001';
-const ENTRY = 'c_ENA0000001';
-const ENTRY_TWO = 'c_KSTR000001';
 /** A well-formed id that no fixture node has — the `not-found` target. */
 const MISSING = 'n_MSSNG00001';
-
-const LANDING_BODY = 'The ferry was late, as always.';
-
-function makeState(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
-  // `createEmptyManifest` seeds statuses and **no labels**, and `binder.setMeta` is
-  // vocabulary-validated, so a fixture that sets a label has to have declared it.
-  state.manifest.vocabulary.labels = [
-    { id: 'act-1', name: 'Act 1', color: '#8a8a8a' },
-    { id: 'act-2', name: 'Act 2', color: '#4a90d9' },
-  ];
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: OPENED, id: CHAPTER_ONE });
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 2', now: OPENED, id: CHAPTER_TWO });
-  addDocument(state, {
-    parentId: CHAPTER_ONE,
-    title: 'The Landing',
-    body: LANDING_BODY,
-    now: OPENED,
-    id: LANDING,
-    status: 'draft',
-    label: 'act-1',
-    keywords: ['sea', 'grief'],
-    synopsis: 'Elena returns to the island.',
-  });
-  addDocument(state, { parentId: CHAPTER_ONE, title: 'The Storm', now: OPENED, id: STORM });
-  addDocument(state, { parentId: CHAPTER_TWO, title: 'The Friend', now: OPENED, id: FRIEND });
-  state.manifest.codex?.push({
-    id: ENTRY,
-    name: 'Elena',
-    aliases: [],
-    type: 'character',
-    description: 'The keeper.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  });
-  state.manifest.codex?.push({
-    id: ENTRY_TWO,
-    name: 'Kestrel',
-    aliases: [],
-    type: 'other',
-    description: 'The bird.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  });
-  return state;
-}
 
 // ---------------------------------------------------------- canonical bytes
 
@@ -247,7 +182,7 @@ describe('the byte comparison itself — canonical(), the instrument the §10 un
     expect(canonical({ z: { q: 1, p: [1, { y: 1, x: 2 }] } })).toBe(
       canonical({ z: { p: [1, { x: 2, y: 1 }], q: 1 } }),
     );
-    // The two collection types a `ProjectState` really holds, in the shapes
+    // The two collection types a `ProjectState` really holds, in the shapes `snapshotOf` feeds them: `documents` is a
     // `snapshotOf` feeds them: `documents` is a `Map`, `declinedCodexFiles` a
     // `Set`. Both are reached only through these two branches, so if either
     // branch lost its sort this is the assertion that notices.
@@ -261,14 +196,13 @@ describe('the byte comparison itself — canonical(), the instrument the §10 un
   });
 
   it('tells apart every state that differs, over the vocabulary a ProjectState is made of', () => {
-    // The other direction, and the one that hides the *next* defect: a
+    // The other direction, and the one that hides the *next* defect: a canonicaliser that is too aggressive makes the
     // canonicaliser that is too aggressive makes the byte comparison pass on
     // states that differ. Measured against a verbatim copy of `canonical`, its
     // real collision classes are a `Map` and a plain object of the same content,
     // an array and a `Set` of the same members, a `Date` and `{}` (**two
     // different dates serialise identically**), `NaN`/`Infinity` and `null`,
     // `-0` and `0`, and `[undefined]` and `[null]`.
-    //
     // All of those are **outside what `snapshotOf` is fed** — a schema-validated
     // JSON manifest, `Map<string, DocumentRecord>`, and `Set<string>` — and the
     // first two cannot arise at all, because the shapes never trade places: a
@@ -299,9 +233,9 @@ describe('the byte comparison itself — canonical(), the instrument the §10 un
       { a: [1, { b: 2 }] },
     ];
     const bytes = distinct.map((value) => canonical(value));
-    // The one deliberate exception, and the function's own documented rule: a
+    // The one deliberate exception, and the function's own documented rule: a key present with no value and a key
+    // absent are the same state, so `{ a: 1, b: undefined }` and `{ a: 1 }` are *meant* to be equal.
     // key present with no value and a key absent are the same state, so
-    // `{ a: 1, b: undefined }` and `{ a: 1 }` are *meant* to be equal.
     expect(new Set(bytes).size).toBe(bytes.length - 1);
     expect(canonical({ a: 1, b: undefined })).toBe(canonical({ a: 1 }));
   });
@@ -309,89 +243,30 @@ describe('the byte comparison itself — canonical(), the instrument the §10 un
 
 // ------------------------------------------------------------------ harness
 
-interface Harness {
-  readonly state: ProjectState;
-  readonly bus: BusContext<ProjectState>;
-  readonly registry: CommandRegistry;
-  readonly undo: UndoStore;
-  readonly log: ActivityLog;
-  readonly notified: ExecutionOutcome[];
-  /** Dispatch and return the `Result` — the gate's own refusals are assertions. */
-  dispatch(command: Command): ReturnType<typeof execute<CommandName>>;
-  /** Undo `groupId`, failing loudly if any compensation did not land. */
+interface Harness extends TestBus<ProjectState> {
+  /** Undo `groupId`, failing loudly if the undo is refused. */
   undoGroup(groupId: string): UndoOutcome;
 }
 
-function harness(permission?: BusContext<ProjectState>['permission']): Harness {
-  const state = makeState();
-  const registry = createProjectCommandRegistry({ clock });
-  Object.assign(registry, runRestoreRegistrations({ read: () => ({ state: structuredClone(state), expected: runRestoreSignature(state) }) }, undefined));
-  const notified: ExecutionOutcome[] = [];
-  // The dispatcher needs the bus it dispatches into, and the bus needs the undo
-  // store that calls it. The closure only reads `bus`, and only at undo time.
-  const undo = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const log = createActivityLog();
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    ...(permission === undefined ? {} : { permission }),
-    undo,
-    log,
-    idempotency: createIdempotencyCache(),
-    notify: (outcome) => notified.push(outcome),
-  };
-  return {
-    state,
-    bus,
-    registry,
-    undo,
-    log,
-    notified,
-    dispatch: (command) => execute(command, bus, registry),
-    undoGroup(groupId) {
-      const result = undo.undo(groupId);
-      if (!result.ok) throw new Error(`undoing ${groupId} failed: ${result.error.message}`);
-      return result.value;
-    },
-  };
-}
-
-let ordinal = 0;
-function cmd(partial: Partial<Command> & Pick<Command, 'name' | 'params'>): Command {
-  ordinal += 1;
-  return {
-    id: `cmd_GATE${String(ordinal).padStart(6, '0')}`,
-    issuedBy: 'user',
-    createdAt: TICK - 1_000,
-    ...partial,
-  };
-}
-
-function node(state: ProjectState, id: string) {
-  const found = nodeById(state, id);
-  if (!found) throw new Error(`fixture is missing node ${id}`);
-  return found;
-}
-
-/** Sibling ids under `parentId`, in the order the tree renders them. */
-function children(state: ProjectState, parentId: string): string[] {
-  return state.manifest.tree
-    .filter((n) => n.parentId === parentId)
-    .sort((a, b) => a.order - b.order)
-    .map((n) => n.id);
+function harness(permission?: PermissionContext): Harness {
+  const h = storyHarness(permission);
+  const read = () => ({ state: structuredClone(h.state), expected: runRestoreSignature(h.state) });
+  Object.assign(h.registry, runRestoreRegistrations({ read }, undefined));
+  return { ...h, undoGroup: (groupId) => okValue(h.undo.undo(groupId)) };
 }
 
 function body(state: ProjectState, docId: string): string {
-  const record = state.documents.get(docId);
-  if (!record) throw new Error(`no body record for ${docId}`);
-  return record.body;
+  return recordOf(state, docId).body;
 }
 
 function revision(state: ProjectState, docId: string): number {
+  return recordOf(state, docId).revision;
+}
+
+function recordOf(state: ProjectState, docId: string) {
   const record = state.documents.get(docId);
   if (!record) throw new Error(`no body record for ${docId}`);
-  return record.revision;
+  return record;
 }
 
 /** The id a command minted, found by the title it was created under. */
@@ -401,7 +276,6 @@ function findByTitle(state: ProjectState, title: string): string {
   return found.id;
 }
 
-// ---------------------------------------------------- the scripted sequence
 
 /**
  * §10's "scripted command sequence", and the exit criterion says twenty.
@@ -429,12 +303,7 @@ function runScript(h: Harness): Scripted {
   const outcomes: ExecutionOutcome[] = [];
 
   const run = (command: Command) => {
-    const result = h.dispatch(command);
-    if (!result.ok) {
-      throw new Error(`${command.name} was refused: ${result.error.code} — ${result.error.message}`);
-    }
-    outcomes.push(result.value);
-    return result.value;
+    outcomes.push(okValue(h.execute(command)));
   };
 
   // 1 — a folder, under the manuscript root.
@@ -473,8 +342,8 @@ function runScript(h: Harness): Scripted {
   run(cmd({ name: 'editor.insert', params: { docId: LANDING, offset: body(state, LANDING).length, text: ' Kestrel watched from the tower.', expectedRevision: revision(state, LANDING) } }));
   run(cmd({ name: 'editor.replaceRange', params: { docId: LANDING, range: { from: 0, to: 3 }, text: 'That', expectedRevision: revision(state, LANDING) } }));
 
+  // 12 — a codex batch of two ops of different kinds: the case a per-entry compensation loop would get wrong.
   // 12 — a codex batch of two ops of different kinds, in one call: the case a per-entry
-  // compensation loop would get wrong.
   run(
     cmd({
       name: 'codex.upsert',
@@ -501,7 +370,7 @@ function runScript(h: Harness): Scripted {
   const ledger = findByTitle(state, 'The Ledger');
   run(cmd({ name: 'notes.append', params: { nodeId: ledger, text: 'Owed: three weeks.' }, issuedBy: 'agent', turnId: 'turn-1' }));
 
-  // 18 — a second turn, at `write-confirm`, which is the one class an agent
+  // 18 — a second turn, at `write-confirm`, which is the one class an agent cannot run on its own.
   // cannot run on its own. The harness is given an approved plan for it.
   run(cmd({ name: 'notes.set', params: { nodeId: ledger, notes: 'Drafted by the agent.' }, issuedBy: 'agent', turnId: 'turn-2' }));
   h.undo.endTurn('turn-1');
@@ -549,14 +418,13 @@ describe('§10 — a scripted 20-command sequence leaves the state the script sa
 
     // The rename landed, and only the rename.
     expect(node(state, LANDING).title).toBe('The Ferry');
-    // Command 6 moved The Storm to the front of Chapter 1, ahead of the two
-    // documents that were already there.
+    // Command 6 moved The Storm to the front of Chapter 1, ahead of the two documents that were already there.
     expect(children(state, CHAPTER_ONE)).toEqual([STORM, LANDING, bell]);
     // The new folder is a child of the manuscript root, not of a chapter.
     expect(node(state, chapter3).parentId).toBe('manuscript');
     expect(children(state, 'manuscript')).toEqual([CHAPTER_ONE, CHAPTER_TWO, chapter3]);
     // Chapter 2 is back to one child, because command 19 deleted the other.
-    expect(children(state, CHAPTER_TWO)).toEqual([FRIEND]);
+    expect(children(state, CHAPTER_TWO)).toEqual([OTHER]);
   });
 
   it('leaves the body the three writes composed, at the revision they composed it to', () => {
@@ -646,7 +514,7 @@ describe('§10 — a scripted 20-command sequence leaves the state the script sa
     // 20 commands − 3 view commands = 17 dispatches that register, and the two
     // commands of `turn-1` share one group: 17 − 1 = 16.
     expect(groups).toHaveLength(16);
-    // §5: "one agent turn = one undo group", and the turn's two commands landed
+    // §5: "one agent turn = one undo group", and the turn's two commands landed in the same one.
     // in the same one. Read from the groups rather than from the count.
     const turns = groups.filter((g) => g.kind === 'agent-turn');
     expect(turns).toHaveLength(2);
@@ -717,16 +585,13 @@ describe('§10 — undoing every group returns the project, byte for byte, to be
     const h = scriptedHarness();
     expect('updatedAt' in ((h.state.manifest.codex ?? []).find((e) => e.id === ENTRY) ?? {})).toBe(false);
 
-    const outcome = h.dispatch(
+    const groupId = okValue(h.execute(
       cmd({
         name: 'codex.upsert',
         params: { entries: [{ action: 'update', id: ENTRY, description: 'The keeper, renamed.' }] },
       }),
-    );
-    expect(outcome.ok).toBe(true);
+    )).undoGroupId;
     expect((h.state.manifest.codex ?? []).find((e) => e.id === ENTRY)?.updatedAt).toBeTruthy();
-
-    const groupId = outcome.ok ? outcome.value.undoGroupId : undefined;
     expect(groupId).toBeTruthy();
     expect(h.undoGroup(String(groupId)).failures).toEqual([]);
 
@@ -737,6 +602,7 @@ describe('§10 — undoing every group returns the project, byte for byte, to be
   });
 
   it('restores the stamp an entry already carried, rather than deleting it', () => {
+    // The fixture's entries carry no stamp, so this one is stamped by the shipped create path first.
     // **The case this file's fixture cannot hold, and the reason the fix above
     // reads `if (!('updatedAt' in before))`.** Every codex entry `makeState`
     // pushes is written by hand with no `createdAt` and no `updatedAt`, so in
@@ -744,7 +610,6 @@ describe('§10 — undoing every group returns the project, byte for byte, to be
     // product is the other way round: `codex.upsert` stamps both on every entry
     // it *creates*, so the entry that reaches an update already carrying a stamp
     // is the ordinary one and the unstamped entry is the exotic case.
-    //
     // Which makes the **mirror** of the defect above the likelier one in
     // production: a delete that ignores `before` does not leave a stamp behind,
     // it takes a legitimate one away — and §10's own criterion stops holding for
@@ -752,12 +617,7 @@ describe('§10 — undoing every group returns the project, byte for byte, to be
     // Measured on this file before this test existed, on the shipped fix: a
     // plain `delete entry.updatedAt` passes **all 26**.
     const h = scriptedHarness();
-
-    // Stamped by the shipped create path, not by the fixture.
-    const created = h.dispatch(
-      cmd({ name: 'codex.upsert', params: { entries: [{ action: 'create', name: 'Wren' }] } }),
-    );
-    expect(created.ok).toBe(true);
+    okValue(h.execute(cmd({ name: 'codex.upsert', params: { entries: [{ action: 'create', name: 'Wren' }] } })));
     const entry = (h.state.manifest.codex ?? []).find((e) => e.name === 'Wren');
     expect(entry?.updatedAt).toBe(new Date(TICK).toISOString());
 
@@ -767,21 +627,18 @@ describe('§10 — undoing every group returns the project, byte for byte, to be
     const EARLIER = '2026-01-02T03:04:05.000Z';
     entry!.updatedAt = EARLIER;
 
-    const update = h.dispatch(
+    const groupId = okValue(h.execute(
       cmd({
         name: 'codex.upsert',
         params: { entries: [{ action: 'update', id: entry!.id, description: 'Described.' }] },
       }),
-    );
-    expect(update.ok).toBe(true);
+    )).undoGroupId;
     expect(entry!.updatedAt).toBe(new Date(TICK).toISOString());
-
-    const groupId = update.ok ? update.value.undoGroupId : undefined;
     expect(groupId).toBeTruthy();
     expect(h.undoGroup(String(groupId)).failures).toEqual([]);
 
+    // A restored value, not an absence, and not the undone write's.
     // The stamp it carried before the update is the stamp it carries now — a
-    // restored value, not an absence, and not the undone write's.
     expect('updatedAt' in entry!).toBe(true);
     expect(entry!.updatedAt).toBe(EARLIER);
   });
@@ -790,73 +647,70 @@ describe('§10 — undoing every group returns the project, byte for byte, to be
 // ============================================ family 3 — the permission matrix
 
 describe('§10 — the permission matrix, over the registry that implements the names', () => {
+  const registry = createProjectCommandRegistry({ clock });
   /** §9's `never`-class names, read from the implementing registry. */
-  const NEVER: CommandName[] = (Object.keys(createProjectCommandRegistry({ clock })) as CommandName[])
-    .filter((name) => {
-      const entry = createProjectCommandRegistry({ clock })[name];
-      return entry !== undefined && 'descriptor' in entry && entry.descriptor.agentRisk === 'never';
-    })
-    .sort();
+  const NEVER = (Object.keys(registry) as CommandName[]).filter((name) => registry[name].descriptor.agentRisk === 'never').sort();
+
+  /**
+   * Not wired in this registry, so the bus refuses them before the gate; commands-skills.test.ts, the MCP client's tests
+   * and the import and picture suites refuse them for an agent with their ports injected.
+   */
+  const unwired = (name: CommandName): boolean =>
+    // refuses them for an agent with the host's applies injected.
+    name === 'skill.import' || name === 'mcp.readResource' || name === 'binder.importTree' || name === 'asset.sweep' || name.startsWith('extension.');
+
+  type Macro = NonNullable<ProjectState['manifest']['macros']>[number];
+  type Hook = NonNullable<NonNullable<ProjectState['manifest']['agent']>['hooks']>[number];
+  const MACRO: Omit<Macro, 'id'> = { slug: 'tidy-notes', name: 'Tidy notes', description: '', params: { kind: 'object', description: 'p', properties: {}, required: [] }, steps: [{ tool: 'notes.append', params: { text: 'x' }, expect: 'Adds a note.' }] };
+  const HOOK: Omit<Hook, 'id'> = { name: 'No suddenly', event: 'tool.before', handler: { kind: 'check', check: { kind: 'pattern', patterns: [{ match: 'suddenly', message: 'Show it.' }] } }, enabled: true };
+  const seedSkill = (state: ProjectState) => state.skills.set('close-third', [{ path: 'SKILL.md', bytes: new Uint8Array([45, 45, 45]) }]);
+
+  /** A dispatch that is valid for each wired `never`-class name, as a **user**; a row may seed the record it names. */
+  const USER_PARAMS: Partial<Record<CommandName, (state: ProjectState) => Record<string, unknown>>> = {
+    'editor.insert': (state) => ({ docId: LANDING, offset: body(state, LANDING).length, text: ' Kestrel.' }),
+    'editor.replaceRange': () => ({ docId: LANDING, range: { from: 0, to: 3 }, text: 'That' }),
+    'project.deleteNode': () => ({ nodeId: OTHER }),
+    'project.setCalendar': () => ({ lens: 'day' }),
+    'project.restoreRun': () => ({ runId: 'run_GATE' }),
+    // The skill commands (extensibility.md §10) are `never` for an agent and the writer's own.
+    'skill.write': () => ({ name: 'close-third', path: 'SKILL.md', text: ['---', 'name: close-third', 'description: Close third person.', '---', 'Write close.', ''].join('\n') }),
+    'skill.delete': (state) => (seedSkill(state), { name: 'close-third' }),
+    'skill.setEnabled': (state) => (seedSkill(state), { name: 'close-third', enabled: false }),
+    // The macro and hook commands are the writer's own.
+    'macro.save': () => ({ macro: MACRO }),
+    'macro.delete': (state) => {
+      state.manifest.macros = [{ id: 'm_GATE000001', ...MACRO }];
+      return { macroId: 'm_GATE000001' };
+    },
+    'hook.save': () => ({ hook: HOOK }),
+    'hook.delete': (state) => {
+      state.manifest.agent = { hooks: [{ id: 'h_GATE000001', ...HOOK }] };
+      return { hookId: 'h_GATE000001' };
+    },
+    // The writer's codex batch import (codex.md §7.1): one entry citing a research page the same command makes.
+    'codex.importBatch': () => ({ entries: [{ name: 'Harbourmaster', page: 0, cite: { from: 0, to: 13, quote: 'Harbourmaster' } }], pages: [{ title: 'Harbourmaster', body: 'Harbourmaster of the island.' }] }),
+    // Applying and removing a hall are the writer's own choices (halls.md §5.1, §5.2); the removal needs a hall.
+    'hall.apply': () => ({ hall: { id: 'study', version: 1 }, nodes: [{ type: 'folder', title: 'Introduction' }] }),
+    'hall.clear': (state) => {
+      state.manifest.hall = { id: 'study', version: 1, starter: 'thesis' };
+      return {};
+    },
+    // A memory note is the writer's to forget (hard-denied for an agent, like project.deleteNode).
+    'memory.forget': (state) => {
+      state.agentFiles = { memory: [{ slug: 'style-dialogue', type: 'style', title: 'Dialogue tags', body: 'Use said.', modified: '', origin: 'writer' }], declined: new Map(), unreadable: [] };
+      return { slug: 'style-dialogue' };
+    },
+  };
 
   /** A dispatch that is valid for each `never`-class name, as a **user**. */
   function userParams(name: CommandName, state: ProjectState): Record<string, unknown> {
-    switch (name) {
-      case 'editor.insert':
-        return { docId: LANDING, offset: body(state, LANDING).length, text: ' Kestrel.' };
-      case 'editor.replaceRange':
-        return { docId: LANDING, range: { from: 0, to: 3 }, text: 'That' };
-      case 'project.deleteNode':
-        return { nodeId: FRIEND };
-      case 'project.setCalendar':
-        return { lens: 'day' };
-      case 'project.restoreRun':
-        return { runId: 'run_GATE' };
-      case 'asset.sweep':
-        return {};
-      // The skill commands (extensibility.md §10) are `never` for an agent and the writer's own. `skill.import` has no apply in this
-      // registry (it needs the host's staging), so commands-skills.test.ts runs it, for a user and refused for an agent.
-      case 'skill.import':
-        return { stagingId: 'stg_none' };
-      case 'skill.write':
-        return { name: 'close-third', path: 'SKILL.md', text: ['---', 'name: close-third', 'description: Close third person.', '---', 'Write close.', ''].join('\n') };
-      case 'skill.delete':
-      case 'skill.setEnabled':
-        state.skills.set('close-third', [{ path: 'SKILL.md', bytes: new Uint8Array([45, 45, 45]) }]);
-        return name === 'skill.delete' ? { name: 'close-third' } : { name: 'close-third', enabled: false };
-      // A memory note is the writer's to forget (hard-denied for an agent, like project.deleteNode).
-      // The macro commands are the writer's own, as the skill commands are.
-      case 'macro.save':
-        return { macro: { slug: 'tidy-notes', name: 'Tidy notes', description: '', params: { kind: 'object', description: 'p', properties: {}, required: [] }, steps: [{ tool: 'notes.append', params: { text: 'x' }, expect: 'Adds a note.' }] } };
-      case 'macro.delete':
-        state.manifest.macros = [{ id: 'm_GATE000001', slug: 'tidy-notes', name: 'Tidy notes', description: '', params: { kind: 'object', description: 'p', properties: {}, required: [] }, steps: [{ tool: 'notes.append', params: { text: 'x' }, expect: 'Adds a note.' }] }];
-        return { macroId: 'm_GATE000001' };
-      // The hook commands are the writer's own, as the macro commands are.
-      case 'hook.save':
-        return { hook: { name: 'No suddenly', event: 'tool.before', handler: { kind: 'check', check: { kind: 'pattern', patterns: [{ match: 'suddenly', message: 'Show it.' }] } }, enabled: true } };
-      case 'hook.delete':
-        state.manifest.agent = { hooks: [{ id: 'h_GATE000001', name: 'No suddenly', event: 'tool.before', handler: { kind: 'check', check: { kind: 'pattern', patterns: [{ match: 'suddenly', message: 'Show it.' }] } }, enabled: true }] };
-        return { hookId: 'h_GATE000001' };
-      // The writer's codex batch import (codex.md §7.1): one entry citing a research page the same command makes.
-      case 'codex.importBatch':
-        return { entries: [{ name: 'Harbourmaster', page: 0, cite: { from: 0, to: 13, quote: 'Harbourmaster' } }], pages: [{ title: 'Harbourmaster', body: 'Harbourmaster of the island.' }] };
-      // A hall's starter is the writer's own choice (halls.md §5.1).
-      case 'hall.apply':
-        return { hall: { id: 'study', version: 1 }, nodes: [{ type: 'folder', title: 'Introduction' }] };
-      // Removing a hall is the writer's own choice too (halls.md §5.2), takes no params, and needs a hall to remove.
-      case 'hall.clear':
-        state.manifest.hall = { id: 'study', version: 1, starter: 'thesis' };
-        return {};
-      case 'memory.forget':
-        state.agentFiles = { memory: [{ slug: 'style-dialogue', type: 'style', title: 'Dialogue tags', body: 'Use said.', modified: '', origin: 'writer' }], declined: new Map(), unreadable: [] };
-        return { slug: 'style-dialogue' };
-      default:
-        throw new Error(`no user params for the never-class name ${name}`);
-    }
+    const params = USER_PARAMS[name];
+    if (params === undefined) throw new Error(`no user params for the never-class name ${name}`);
+    return params(state);
   }
 
   it('finds the never-class names in the implementing registry, and finds some', () => {
-    // Read out, not typed out: a name promoted to `never` later must arrive here
-    // without this file being edited.
+    // Read out, not typed out: a name promoted to `never` later must arrive here without this file being edited.
     expect(NEVER).toEqual([
       'asset.sweep',
       'binder.importTree',
@@ -866,11 +720,15 @@ describe('§10 — the permission matrix, over the registry that implements the 
       'extension.install',
       'extension.remove',
       'extension.setEnabled',
+      // A hall's starter is the writer's own choice (halls.md §5.1).
       'hall.apply',
+      // Removing a hall is the writer's own choice too (halls.md §5.2), takes no params, and needs a hall to remove.
       'hall.clear',
       'hook.delete',
+      // The hook commands are the writer's own, as the macro commands are.
       'hook.save',
       'macro.delete',
+      // The macro commands are the writer's own, as the skill commands are.
       'macro.save',
       'mcp.readResource',
       'memory.forget',
@@ -886,24 +744,16 @@ describe('§10 — the permission matrix, over the registry that implements the 
 
   it('refuses every never-class name for an agent, with §7\'s risk and corrective path', () => {
     expect(NEVER.length).toBeGreaterThan(0);
-    for (const name of NEVER) {
-      // Not wired in this registry, so the bus refuses it before the gate; commands-skills.test.ts refuses it for an agent with the staging
-      // injected, and the MCP client's tests refuse `mcp.readResource` for an agent with the client injected. `binder.importTree` registers only
-      // with the asset port; commands-import.test.ts refuses it for an agent with the port injected. The extension commands are never wired
-      // in a project registry at all — their applies are the app host's own (extensions.md §4) — and the desktop's extensions-commands.test.ts
-      // refuses them for an agent with the host's applies injected.
-      if (name === 'skill.import' || name === 'mcp.readResource' || name === 'binder.importTree' || name === 'asset.sweep' || name.startsWith('extension.')) continue;
+    for (const name of NEVER.filter((name) => !unwired(name))) {
       const h = scriptedHarness();
-      const result = h.dispatch(
-        cmd({ name, params: userParams(name, h.state), issuedBy: 'agent', turnId: 'turn-x' }),
-      );
+      const result = h.execute(cmd({ name, params: userParams(name, h.state), issuedBy: 'agent', turnId: 'turn-x' }));
 
       expect(result.ok, `${name} must be refused for an agent`).toBe(false);
       if (result.ok) continue;
+      // `project.deleteNode` is hard-denied; the editor primitives are `never` and inheritable, so the gate refuses them.
       // `project.deleteNode` is hard-denied (§4's class no flow rescues); the two
-      // editor primitives are `never` and inheritable, so the gate refuses them.
       expect(['permission-denied', 'hard-denied']).toContain(result.error.code);
-      // §7 declares `risk` for gate rejections, and §4 requires the corrective
+      // §7 declares `risk` for gate rejections, and §4 requires the corrective path.
       // path — a bare code is the thing §7 forbids.
       expect(result.error.risk).toBe('never');
       expect(result.error.correctiveHint).toBeTruthy();
@@ -916,10 +766,9 @@ describe('§10 — the permission matrix, over the registry that implements the 
 
   it('allows every never-class name for a user, and asks for a confirm where the effect is destructive', () => {
     expect(NEVER.length).toBeGreaterThan(0);
-    for (const name of NEVER) {
-      if (name === 'skill.import' || name === 'mcp.readResource' || name === 'binder.importTree' || name === 'asset.sweep' || name.startsWith('extension.')) continue;
+    for (const name of NEVER.filter((name) => !unwired(name))) {
       const h = scriptedHarness();
-      const result = h.dispatch(cmd({ name, params: userParams(name, h.state) }));
+      const result = h.execute(cmd({ name, params: userParams(name, h.state) }));
 
       // §4: "the gate never refuses a user command" — a UI gesture is its own
       // confirmation, so what comes back is the effect plus, where the effect is
@@ -936,82 +785,62 @@ describe('§10 — the permission matrix, over the registry that implements the 
 describe('§10 — every refusal carries a code and a corrective path, not a bare code', () => {
   it('reports a bad param as invalid-params, naming the key', () => {
     const h = scriptedHarness();
-    const result = h.dispatch(cmd({ name: 'binder.rename', params: { nodeId: LANDING, title: 42 } }));
+    const result = h.execute(cmd({ name: 'binder.rename', params: { nodeId: LANDING, title: 42 } }));
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('invalid-params');
-    expect(result.error.target).toBe('title');
-    expect(result.error.correctiveHint).toBeTruthy();
+    const error = expectRefusal(result, 'invalid-params');
+    expect(error.target).toBe('title');
+    expect(error.correctiveHint).toBeTruthy();
   });
 
   it('reports an unknown id as not-found, and a cycle as cycle, because §9 tells them apart', () => {
     const h = scriptedHarness();
-    const missing = h.dispatch(cmd({ name: 'binder.rename', params: { nodeId: MISSING, title: 'x' } }));
-    expect(missing.ok).toBe(false);
-    if (!missing.ok) {
-      expect(missing.error.code).toBe('not-found');
-      expect(missing.error.correctiveHint).toBeTruthy();
-    }
+    const missing = h.execute(cmd({ name: 'binder.rename', params: { nodeId: MISSING, title: 'x' } }));
+    const missingError = expectRefusal(missing, 'not-found');
+    expect(missingError.correctiveHint).toBeTruthy();
 
-    // A folder under its own descendant, which takes two dispatches to build: the
-    // fixture's only nesting is chapters over documents, and a **document** is not
-    // a legal parent, so moving Chapter 1 under The Landing is refused as
-    // `invalid-params` before the cycle check is ever reached. That ordering is
-    // correct — param shape first — and it is why this case has to construct a real
-    // folder-into-descendant rather than reach for the nearest-looking pair.
-    const created = h.dispatch(
-      cmd({ name: 'binder.create', params: { parentId: CHAPTER_ONE, type: 'folder', title: 'Part 1' } }),
-    );
-    expect(created.ok).toBe(true);
+    // A folder under its own descendant: a document is not a legal parent, so the cycle needs a folder to reach.
+    okValue(h.execute(cmd({ name: 'binder.create', params: { parentId: CHAPTER_ONE, type: 'folder', title: 'Part 1' } })));
     const partId = h.state.manifest.tree.find((n) => n.title === 'Part 1')?.id;
     expect(partId).toBeTruthy();
 
     // §9's `binder.move` row requires the check, and reporting a cycle as a plain
     // validation error is the lossy answer §7's code list exists to avoid.
-    const cycle = h.dispatch(
+    const cycle = h.execute(
       cmd({ name: 'binder.move', params: { nodeId: CHAPTER_ONE, newParentId: String(partId), index: 0 } }),
     );
-    expect(cycle.ok).toBe(false);
-    if (!cycle.ok) {
-      expect(cycle.error.code).toBe('cycle');
-      expect(cycle.error.correctiveHint).toBeTruthy();
-    }
+    const cycleError = expectRefusal(cycle, 'cycle');
+    expect(cycleError.correctiveHint).toBeTruthy();
   });
 
   it('reports a stale expectedRevision as revision-conflict, carrying both numbers', () => {
     const h = scriptedHarness();
-    const result = h.dispatch(
+    const result = h.execute(
       cmd({ name: 'doc.write', params: { docId: LANDING, body: 'x', expectedRevision: 999 } }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('revision-conflict');
+    const error = expectRefusal(result, 'revision-conflict');
     // §6's sentence names both revisions, and a caller that has to parse the
     // message to learn the current one cannot build the retry loop §6 is for.
-    expect(result.error.details?.expectedRevision).toBe(999);
-    expect(result.error.details?.actualRevision).toBe(revision(h.state, LANDING));
-    expect(result.error.correctiveHint).toBeTruthy();
+    expect(error.details?.expectedRevision).toBe(999);
+    expect(error.details?.actualRevision).toBe(revision(h.state, LANDING));
+    expect(error.correctiveHint).toBeTruthy();
   });
 
   it('reports an over-limit synopsis as limit-exceeded, with the limit in the message', () => {
     const h = scriptedHarness();
-    const result = h.dispatch(
+    const result = h.execute(
       cmd({ name: 'binder.setSynopsis', params: { nodeId: LANDING, synopsis: 'x'.repeat(2001) } }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('limit-exceeded');
+    const error = expectRefusal(result, 'limit-exceeded');
     // project-format §2's 2000, quoted by the message rather than restated here.
-    expect(result.error.message).toContain('2000');
-    expect(result.error.correctiveHint).toBeTruthy();
+    expect(error.message).toContain('2000');
+    expect(error.correctiveHint).toBeTruthy();
   });
 
   it('reports a batch with one bad op as invalid-params listing every failure, and writes nothing', () => {
     const h = scriptedHarness();
-    const result = h.dispatch(
+    const result = h.execute(
       cmd({
         name: 'codex.upsert',
         params: {
@@ -1024,11 +853,9 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
       }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('invalid-params');
+    const error = expectRefusal(result, 'invalid-params');
     // §2: "list failures per-op" and "every failure is listed, not just the first".
-    expect(result.error.details?.failures?.length).toBeGreaterThanOrEqual(1);
+    expect(error.details?.failures?.length).toBeGreaterThanOrEqual(1);
     // §3's zero partial effects on a batch refusal: the good op did not land.
     expect((h.state.manifest.codex ?? []).map((e) => e.name)).not.toContain('Gannet');
   });
@@ -1038,14 +865,12 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
     // with real descriptors and no effect without an exporter, and §7's shape for that is
     // the one §1's "the bus does not own project state" produces.
     const h = scriptedHarness();
-    const result = h.dispatch(
+    const result = h.execute(
       cmd({ name: 'export.compile', params: { format: 'docx' } }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.correctiveHint).toBeTruthy();
+    const error = expectRefusal(result, 'internal');
+    expect(error.correctiveHint).toBeTruthy();
     expect(h.log.length).toBe(0);
   });
 
@@ -1060,18 +885,15 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
       registry,
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
+    const error = expectRefusal(result, 'internal');
     // The hint has to say this is a defect and not a refusal, because a model
     // that reads it as a permission problem will retry the same broken call.
-    expect(result.error.correctiveHint).toContain('defect in the apply');
+    expect(error.correctiveHint).toContain('defect in the apply');
   });
 
   it('reports a failed postcondition as postcondition, and keeps the undo group intact', () => {
     // §7: "Postcondition failure is never silently auto-undone" — so the group
     // has to be *in* the error, or the effect is stranded.
-    //
     // The subject is a `compensable` name on purpose. A first attempt used
     // `binder.rename`, whose declared undo kind is `inverse`, and got `internal`
     // back — §5's registration refusal, firing because a fake that captures a
@@ -1085,11 +907,9 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
       registry,
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('postcondition');
-    expect(result.error.details?.undoGroupId).toBeTruthy();
-    expect(h.undo.group(String(result.error.details?.undoGroupId))).toBeTruthy();
+    const error = expectRefusal(result, 'postcondition');
+    expect(error.details?.undoGroupId).toBeTruthy();
+    expect(h.undo.group(String(error.details?.undoGroupId))).toBeTruthy();
   });
 
   it('declares io-error and produces it only for the picture storage I/O failures', () => {
@@ -1161,11 +981,7 @@ function postconditionRegistry(name: CommandName, describe: string): CommandRegi
 
 /** The descriptor the implementing registry holds for `name`. */
 function realDescriptor(name: CommandName): CommandDescriptor {
-  const entry = createProjectCommandRegistry({ clock })[name];
-  if (entry === undefined || !('descriptor' in entry)) {
-    throw new Error(`${name} has no descriptor in the implementing registry`);
-  }
-  return entry.descriptor;
+  return createProjectCommandRegistry({ clock })[name].descriptor;
 }
 
 // ================================================ family 5 — callId replay dedupe
@@ -1189,8 +1005,8 @@ describe('§10 — a replayed callId returns the first outcome instead of runnin
       callId: 'call-1',
     });
 
-    const first = h.dispatch(command);
-    const second = h.dispatch(command);
+    const first = h.execute(command);
+    const second = h.execute(command);
 
     expect(first.ok).toBe(true);
     // §6: a replay returns the earlier result as-is — the same object, carrying
@@ -1206,13 +1022,13 @@ describe('§10 — a replayed callId returns the first outcome instead of runnin
   it('runs the same command again when the callId differs', () => {
     const h = scriptedHarness();
     const turn = { issuedBy: 'agent' as const, turnId: 'turn-7' };
-    h.dispatch(cmd({ name: 'binder.rename', params: { nodeId: LANDING, title: 'The Ferry' }, ...turn, callId: 'call-1' }));
-    h.dispatch(cmd({ name: 'binder.rename', params: { nodeId: LANDING, title: 'The Landing Again' }, ...turn, callId: 'call-2' }));
+    h.execute(cmd({ name: 'binder.rename', params: { nodeId: LANDING, title: 'The Ferry' }, ...turn, callId: 'call-1' }));
+    h.execute(cmd({ name: 'binder.rename', params: { nodeId: LANDING, title: 'The Landing Again' }, ...turn, callId: 'call-2' }));
 
     // Two different ids, so two dispatches and two §8 rows — the effect ran twice.
     expect(node(h.state, LANDING).title).toBe('The Landing Again');
     expect(h.log).toHaveLength(2);
-    // **And still one group**, because they share a turn and §5 says "one agent turn
+    // **And still one group**, because they share a turn and §5 says "one agent turn = one undo group".
     // = one undo group". The first attempt at this assertion expected two groups and
     // was wrong in an instructive way: a fresh `callId` proves the *cache* let the
     // second dispatch through, and the *group* count is governed by a different
@@ -1226,20 +1042,19 @@ describe('§10 — a replayed callId returns the first outcome instead of runnin
     // refused at §4's gate, then allowed once the plan is approved. Caching the
     // refusal would make a confirmed write permanently unconfirmable.
     const withoutPlan = harness();
-    const refused = withoutPlan.dispatch(
+    const refused = withoutPlan.execute(
       cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Written.' }, issuedBy: 'agent', turnId: 'turn-9', callId: 'call-3' }),
     );
-    expect(refused.ok).toBe(false);
-    if (!refused.ok) expect(refused.error.code).toBe('permission-denied');
+    expectRefusal(refused, 'permission-denied');
     // A gate refusal happens before the cache boundary, so nothing was recorded.
     expect(withoutPlan.log.length).toBe(0);
 
     const withPlan = harness({ approvedPlan: true });
     const params = { docId: LANDING, body: 'Written.' };
-    const first = withPlan.dispatch(
+    const first = withPlan.execute(
       cmd({ name: 'doc.write', params, issuedBy: 'agent', turnId: 'turn-9', callId: 'call-3' }),
     );
-    const second = withPlan.dispatch(
+    const second = withPlan.execute(
       cmd({ name: 'doc.write', params, issuedBy: 'agent', turnId: 'turn-9', callId: 'call-3' }),
     );
 

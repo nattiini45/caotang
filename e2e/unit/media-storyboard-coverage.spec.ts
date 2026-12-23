@@ -1,10 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { emptyProject, expect, test } from './fixtures.js';
 
 import { avCoverageByLineOf, captureSelection, coverCommand, coverageRowsOf, scriptChoicesOf, uncoverCommand } from '../../apps/desktop/src/media/coverage-model.js';
 import type { ShotCommand } from '../../apps/desktop/src/media/engines.js';
 import { resolveAnchor } from '../../packages/coherence/src/anchors.js';
 import { addShotNode, addStoryboardFolder } from '../../packages/storyboard/src/index.js';
-import { addDocument, createEmptyManifest, createProjectState, getBody, nodeById, type ProjectState } from '../../packages/store/src/index.js';
+import { addDocument, getBody, nodeById, type ProjectState } from '../../packages/store/src/index.js';
 
 const NOW = new Date('2026-10-09T09:00:00Z');
 const FOLDER = 'n_SBFOLDER01';
@@ -17,7 +17,7 @@ const SCENE_TEXT = 'ELENA: "We leave at dawn."\n\nThe ferry waits.';
 
 /** A project with a screenplay scene, a prose document, a dialogue container, and a storyboard holding one shot. */
 function project(sceneBody = SCENE_TEXT): ProjectState {
-  const state = createProjectState(createEmptyManifest('Film', NOW, { locale: 'en-US' }));
+  const state = emptyProject('Film', NOW);
   addDocument(state, { parentId: 'manuscript', title: 'Scene 1', body: sceneBody, kind: 'screenplay', now: NOW, id: SCENE });
   addDocument(state, { parentId: 'manuscript', title: 'Chapter text', body: 'The ferry was late.', now: NOW, id: PROSE });
   addDocument(state, { parentId: 'manuscript', title: 'Dialogue', body: '=== start ===\n', kind: 'branching', type: 'dialogue', now: NOW, id: DIALOGUE });

@@ -1,7 +1,9 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
 
+import { settle } from './a11y-support.js';
 import { NO_PIN } from './classic-pin.js';
+import { cspViolations, watchCsp } from './modern-walk.js';
 import { waitForSaved } from './support.js';
 
 /**
@@ -14,19 +16,6 @@ import { waitForSaved } from './support.js';
  */
 
 test.use({ storageState: NO_PIN });
-
-async function watchCsp(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    (window as Window & { __cspViolations?: string[] }).__cspViolations = [];
-    document.addEventListener('securitypolicyviolation', (event) => {
-      (window as Window & { __cspViolations?: string[] }).__cspViolations?.push(`${event.violatedDirective} ${event.blockedURI}`);
-    });
-  });
-}
-
-function cspViolations(page: Page): Promise<string[] | undefined> {
-  return page.evaluate(() => (window as Window & { __cspViolations?: string[] }).__cspViolations);
-}
 
 const binder = (page: Page): Locator => page.getByRole('navigation', { name: 'Binder' });
 const sidebar = (page: Page): Locator => page.getByTestId('modern-sidebar');
@@ -137,19 +126,14 @@ test('a click, Enter or Space opens it with focus on the current row; Escape clo
   await modernProject(page);
   const current = sidebar(page).getByRole('treeitem', { name: 'The ticket' });
 
-  await manuscript(page).click();
-  await expectOpen(page);
-  await expect(current).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expectClosed(page);
-  await expect(manuscript(page)).toBeFocused();
-
-  await page.keyboard.press('Enter');
-  await expectOpen(page);
-  await expect(current).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expectClosed(page);
-  await expect(manuscript(page)).toBeFocused();
+  for (const open of [() => manuscript(page).click(), () => page.keyboard.press('Enter')]) {
+    await open();
+    await expectOpen(page);
+    await expect(current).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expectClosed(page);
+    await expect(manuscript(page)).toBeFocused();
+  }
 
   await page.keyboard.press(' ');
   await expectOpen(page);
@@ -316,7 +300,7 @@ test('every control of the tab bar and the sidebar, and every tree row, is at le
   await manuscript(page).click();
   await sidebar(page).getByRole('button', { name: 'Goals and sprint' }).click();
   // Measure the settled sizes, not a frame of the sidebar's opening transform or a tab's colour transition.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))));
+  await settle(page);
   const targets = [
     manuscript(page),
     findingsOpener(page),
@@ -325,19 +309,14 @@ test('every control of the tab bar and the sidebar, and every tree row, is at le
     keepOpen(page),
     sidebar(page).getByRole('button', { name: 'Goals and sprint' }),
   ];
-  for (const target of targets) {
+  const rows = sidebar(page).getByRole('treeitem');
+  expect(await rows.count()).toBeGreaterThan(2);
+  for (const target of [...targets, ...(await rows.all())]) {
     const box = await target.boundingBox();
     const label = (await target.textContent()) ?? '';
     expect(box, label).not.toBeNull();
     expect(px(box?.width), label).toBeGreaterThanOrEqual(44);
     expect(px(box?.height), label).toBeGreaterThanOrEqual(44);
-  }
-  const rows = sidebar(page).getByRole('treeitem');
-  expect(await rows.count()).toBeGreaterThan(2);
-  for (const row of await rows.all()) {
-    const box = await row.boundingBox();
-    expect(px(box?.height)).toBeGreaterThanOrEqual(44);
-    expect(px(box?.width)).toBeGreaterThanOrEqual(44);
   }
 });
 

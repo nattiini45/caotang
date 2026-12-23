@@ -85,7 +85,7 @@ const declared = { ...manifest.dependencies, ...manifest.devDependencies };
 // is the one place that knows how to tell them apart. Both the `packages:` and
 // the `snapshots:` reads below go through it, because each would otherwise
 // happily parse the wrong document.
-const lockText = projectLockfile(readFileSync(lockfile, 'utf8'));
+const lockLines = projectLockfile(readFileSync(lockfile, 'utf8')).split(/\r?\n/);
 
 /**
  * Typed accessors for the two lockfile line shapes.
@@ -134,13 +134,12 @@ const depOn = (line: string): [string, string] | null => {
  * replaced by one named after its own child.
  */
 const resolutions = ((): Array<{ key: string; deps: Array<[string, string]> }> => {
-  const lines = lockText.split(/\r?\n/);
-  const packagesAt = lines.indexOf('packages:');
+  const packagesAt = lockLines.indexOf('packages:');
   if (packagesAt === -1) throw new Error('pnpm-lock.yaml has no packages section');
-  const snapshotsAt = lines.findIndex((line, i) => i > packagesAt && line === 'snapshots:');
+  const snapshotsAt = lockLines.findIndex((line, i) => i > packagesAt && line === 'snapshots:');
   const out: Array<{ key: string; deps: Array<[string, string]> }> = [];
   let current: { key: string; deps: Array<[string, string]> } | null = null;
-  for (const line of lines.slice(packagesAt + 1, snapshotsAt === -1 ? undefined : snapshotsAt)) {
+  for (const line of lockLines.slice(packagesAt + 1, snapshotsAt === -1 ? undefined : snapshotsAt)) {
     const key = keyOn(line);
     if (key !== null) {
       current = { key, deps: [] };
@@ -154,12 +153,13 @@ const resolutions = ((): Array<{ key: string; deps: Array<[string, string]> }> =
   return out;
 })();
 
+/** A `name@version` key without its `(peer@…)` suffix. */
+const bareKey = (key: string): string => key.replace(/\(.*\)$/, '');
 /** `name@version` → `name`, dropping any `(peer@…)` suffix from the key. */
-const nameOf = (key: string): string => key.replace(/\(.*\)$/, '').replace(/@[^@]*$/, '');
-
+const nameOf = (key: string): string => bareKey(key).replace(/@[^@]*$/, '');
 /** `name@version` → `version`, dropping any `(peer@…)` suffix from the key. */
 const versionOf = (key: string): string => {
-  const bare = key.replace(/\(.*\)$/, '');
+  const bare = bareKey(key);
   return bare.slice(bare.lastIndexOf('@') + 1);
 };
 
@@ -190,10 +190,9 @@ const resolved = (name: string): string[] => [...(resolvedVersions.get(name) ?? 
  * is absent, so the caller can say so in the failure message.
  */
 const edgesFor = (name: string, version: string): Array<[string, string]> | null => {
-  const lines = lockText.split(/\r?\n/);
-  const start = lines.indexOf('snapshots:');
+  const start = lockLines.indexOf('snapshots:');
   if (start === -1) throw new Error('pnpm-lock.yaml has no snapshots section');
-  const body = lines.slice(start + 1);
+  const body = lockLines.slice(start + 1);
 
   // Index of the snapshot's key, then read forward until the next key. Scoping
   // by index rather than by a `break` on "some other key" is what makes this

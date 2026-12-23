@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { bodyOf, idOf } from './support.js';
+import { agent } from './agent-page.js';
+import { bodyOf, idOf, openSample } from './support.js';
 
 /**
  * "Fix with agent" on a finding (coherence.md §6.3), end to end on the demo provider. The coherence review that found the contradiction
@@ -19,15 +20,10 @@ const FIXED = 'The Landing';
 const REWRITE = 'The ferry was late, held at the mainland until the storm had passed.';
 
 test('Fix with agent on a finding proposes a rewrite of its passage, and the text changes only when the writer applies it', async ({ page }) => {
-  await page.goto('/');
   // The sample opens with the read-only continuity check; the model review, which finds the contradiction with its passages, is a
   // typed request, and its card is approved here.
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  const intent = page.getByRole('combobox', { name: 'Intent' });
-  await expect(intent).toBeEnabled();
-  await intent.fill('Review the manuscript for contradictions.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await openSample(page);
+  await agent(page).send('Review the manuscript for contradictions.');
   await expect(page.getByTestId('plan-offer').getByTestId('queued-review-details')).toBeVisible();
   await page.getByTestId('plan-offer').getByRole('button', { name: 'Run now', exact: true }).click();
   await page.getByTestId('plan-card').getByRole('button', { name: 'Approve', exact: true }).click();

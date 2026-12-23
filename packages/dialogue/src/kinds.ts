@@ -11,6 +11,8 @@
  * target or a non-boolean flag is dropped with a note, never an error, and the rest still applies.
  */
 
+import { isRecord } from '@caotang/ids';
+
 /** The tree-node types that hold an Ink body. `dialogue` is the named container; `beat` is its beat-class form. */
 export const DIALOGUE_NODE_TYPES = ['dialogue', 'beat'] as const;
 export type DialogueNodeType = (typeof DIALOGUE_NODE_TYPES)[number];
@@ -46,7 +48,7 @@ export function isDialogueNodeType(type: string): type is DialogueNodeType {
  * tree node has no `kind` field yet, so this reads whatever object the caller holds.
  */
 export function isBranchingContainer(node: unknown): boolean {
-  return typeof node === 'object' && node !== null && (node as { readonly kind?: unknown }).kind === DIALOGUE_KIND;
+  return isRecord(node) && node.kind === DIALOGUE_KIND;
 }
 
 /** A copy of a node with §2.1's branching marker set. The copy is the caller's to write: nothing here mutates the node. */
@@ -54,7 +56,7 @@ export function markBranching<T extends object>(node: T): T & { readonly kind: t
   return { ...node, kind: DIALOGUE_KIND };
 }
 
-export function isEngineTarget(value: unknown): value is EngineTarget {
+function isEngineTarget(value: unknown): value is EngineTarget {
   return typeof value === 'string' && (ENGINE_TARGETS as readonly string[]).includes(value);
 }
 
@@ -64,19 +66,18 @@ export function isEngineTarget(value: unknown): value is EngineTarget {
  */
 export function readDialogueMeta(raw: unknown): { readonly meta: DialogueContainerMeta; readonly notes: readonly string[] } {
   if (raw === undefined || raw === null) return { meta: {}, notes: [] };
-  if (typeof raw !== 'object' || Array.isArray(raw)) return { meta: {}, notes: ['dialogue metadata is not an object and was ignored'] };
-  const source = raw as Record<string, unknown>;
+  if (!isRecord(raw)) return { meta: {}, notes: ['dialogue metadata is not an object and was ignored'] };
   const notes: string[] = [];
   const meta: { speaker?: string; locBaseline?: string; engineTarget?: EngineTarget; autoLineIds?: boolean } = {};
-  if (typeof source.speaker === 'string' && source.speaker.trim() !== '') meta.speaker = source.speaker.trim();
-  else if (source.speaker !== undefined) notes.push('speaker must be a codex entry id; it was ignored');
-  if (typeof source.locBaseline === 'string' && source.locBaseline.trim() !== '') meta.locBaseline = source.locBaseline.trim();
-  if (source.engineTarget !== undefined) {
-    if (isEngineTarget(source.engineTarget)) meta.engineTarget = source.engineTarget;
-    else notes.push(`engineTarget "${String(source.engineTarget)}" is not a known target and was ignored`);
+  if (typeof raw.speaker === 'string' && raw.speaker.trim() !== '') meta.speaker = raw.speaker.trim();
+  else if (raw.speaker !== undefined) notes.push('speaker must be a codex entry id; it was ignored');
+  if (typeof raw.locBaseline === 'string' && raw.locBaseline.trim() !== '') meta.locBaseline = raw.locBaseline.trim();
+  if (raw.engineTarget !== undefined) {
+    if (isEngineTarget(raw.engineTarget)) meta.engineTarget = raw.engineTarget;
+    else notes.push(`engineTarget "${String(raw.engineTarget)}" is not a known target and was ignored`);
   }
-  if (source.autoLineIds !== undefined) {
-    if (typeof source.autoLineIds === 'boolean') meta.autoLineIds = source.autoLineIds;
+  if (raw.autoLineIds !== undefined) {
+    if (typeof raw.autoLineIds === 'boolean') meta.autoLineIds = raw.autoLineIds;
     else notes.push('autoLineIds must be true or false; it was ignored and defaults to false');
   }
   return { meta, notes };

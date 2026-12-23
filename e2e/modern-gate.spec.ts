@@ -1,10 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 
 import { expect, type Page } from '@playwright/test';
 
-import type { Pending, Setup, Step } from './modern-homes.js';
+import { settle } from './a11y-support.js';
+import type { Setup, Step } from './modern-routes.js';
+import { wallpaperColours } from './modern-support.js';
 import { cspViolations, PROJECT, runStep, setUp, showBinder, test, watchCsp } from './modern-walk.js';
 
 /**
@@ -22,8 +22,6 @@ import { cspViolations, PROJECT, runStep, setUp, showBinder, test, watchCsp } fr
  * skip link first, the stops in reading order, each one shown with its ring. **Reduced motion** (the system's, and the switch) runs
  * no movement, only fades of 120 ms at most (§5.5, §8.3); **reduced transparency** (the system's) leaves no blur on any surface.
  * Opening every surface raises no **Content-Security-Policy** violation (§11).
- *
- * A surface still being built is `test.fixme` with the issue that builds it, as MODERN_HOMES does.
  */
 
 test.use({ viewport: { width: 1440, height: 900 } });
@@ -35,41 +33,20 @@ interface Surface {
   readonly open: readonly Step[];
   /** The element the checks run in. */
   readonly scope: string;
-  readonly pending?: Pending;
-  readonly why?: string;
 }
 
 const editor = { role: 'textbox', name: 'Document text', within: { css: '#modern-page' } } as const;
+const views = { role: 'navigation', name: 'Views and tools' } as const;
 
-export const SURFACES: readonly Surface[] = [
+const SURFACES: readonly Surface[] = [
   { id: 'the page (Write)', setup: 'scene', open: [], scope: '#modern-page' },
   { id: 'Scene info', setup: 'scene', open: [{ palette: 'Scene info' }, { see: { role: 'dialog', name: 'Scene info' } }], scope: '#modern-scene-info' },
   { id: 'the agent window', setup: 'scene', open: [{ press: 'ControlOrMeta+j', on: editor }, { see: { role: 'complementary', name: 'Agent' } }], scope: '#modern-companion' },
-  {
-    id: 'the palette',
-    setup: 'scene',
-    open: [{ press: 'ControlOrMeta+k', on: editor }, { type: 'the' }, { see: { role: 'dialog', name: 'Search and commands' } }],
-    scope: 'dialog.modern-palette',
-  },
-  {
-    id: 'the ornaments',
-    setup: 'scene',
-    open: [],
-    scope: '[data-testid="modern-top-ornament"], [data-testid="modern-bottom-ornament"]',
-  },
+  { id: 'the palette', setup: 'scene', open: [{ press: 'ControlOrMeta+k', on: editor }, { type: 'the' }, { see: { role: 'dialog', name: 'Search and commands' } }], scope: 'dialog.modern-palette' },
+  { id: 'the ornaments', setup: 'scene', open: [], scope: '[data-testid="modern-top-ornament"], [data-testid="modern-bottom-ornament"]' },
   { id: 'the ⋯ menu', setup: 'scene', open: [{ click: { testId: 'modern-more' } }], scope: '#modern-more-menu' },
-  {
-    id: 'Board',
-    setup: 'scene',
-    open: [{ click: { role: 'radio', name: 'Board', within: { role: 'navigation', name: 'Views and tools' } } }],
-    scope: '#modern-page, [data-testid="modern-top-ornament"]',
-  },
-  {
-    id: 'Codex',
-    setup: 'scene',
-    open: [{ click: { role: 'radio', name: 'Codex', within: { role: 'navigation', name: 'Views and tools' } } }],
-    scope: '#modern-page',
-  },
+  { id: 'Board', setup: 'scene', open: [{ click: { role: 'radio', name: 'Board', within: views } }], scope: '#modern-page, [data-testid="modern-top-ornament"]' },
+  { id: 'Codex', setup: 'scene', open: [{ click: { role: 'radio', name: 'Codex', within: views } }], scope: '#modern-page' },
   {
     id: 'the sidebar',
     setup: 'scene',
@@ -98,17 +75,23 @@ export const SURFACES: readonly Surface[] = [
   },
 ];
 
+/** The surfaces a 'scene' setup opens, which the motion, transparency and CSP tests open one after another. */
+const SCENE_SURFACES = SURFACES.filter((surface) => surface.setup === 'scene');
+
+/** Opens each of SCENE_SURFACES in turn from where the page is, runs `check` on it, and closes it with Escape twice. */
+async function openEach(page: Page, check: (surface: Surface) => Promise<void>): Promise<void> {
+  for (const surface of SCENE_SURFACES) {
+    for (const step of surface.open) await runStep(page, step);
+    await check(surface);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+  }
+}
+
 const SCHEMES = ['light', 'dark'] as const;
 const MATERIALS = ['glass', 'solid'] as const;
 
-const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-/** Every colour each scheme's built-in wallpapers draw (their gradient stops, fills and strokes). */
-const WALLPAPER: Readonly<Record<'light' | 'dark', readonly string[]>> = Object.fromEntries(
-  SCHEMES.map((scheme) => [
-    scheme,
-    [...new Set(['harbour', 'mountains', 'dunes', 'lake', 'meadow', 'tide'].flatMap((id) => [...read(`../apps/desktop/src/components/shell/modern/wallpapers/${id}-${scheme}.svg`).matchAll(/#[0-9a-f]{6}\b/gi)].map((match) => match[0].toLowerCase())))],
-  ]),
-) as Record<'light' | 'dark', string[]>;
+const WALLPAPER: Readonly<Record<'light' | 'dark', readonly string[]>> = { light: wallpaperColours('light'), dark: wallpaperColours('dark') };
 
 const AXE = createRequire(import.meta.url).resolve('axe-core');
 
@@ -117,7 +100,7 @@ async function open(page: Page, surface: Surface, options: { scheme?: 'light' | 
   for (const step of surface.open) await runStep(page, step);
   await expect(page.locator(surface.scope).first()).toBeVisible();
   // Let a morph or a fade run out, so the checks read the surface where it rests.
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))));
+  await settle(page);
 }
 
 /** axe on the surface: WCAG 2.2 A/AA and best practice, without colour contrast (the computed check's) and the page-level rules. */
@@ -316,21 +299,6 @@ async function smallTargets(page: Page, scope: string): Promise<string[]> {
   }, scope);
 }
 
-type Check = 'axe' | 'contrast' | '44 px';
-
-/**
- * The gaps the gate has found on surfaces that are built, each pinned to what it is (a pattern over the problem as the check words
- * it, without its measure), so a new problem anywhere else still fails. #313 closes them before Modern becomes the default; a fix
- * removes its line. A gap that a browser does not show is fine; a problem not listed here is not.
- */
-const GAPS: readonly { readonly surface: string; readonly check: Check; readonly patterns: readonly string[]; readonly why: string }[] = [];
-
-/** The problems no gap explains. */
-function unexplained(surface: string, check: Check, problems: readonly string[]): string[] {
-  const patterns = GAPS.filter((gap) => gap.surface === surface && gap.check === check).flatMap((gap) => gap.patterns.map((pattern) => new RegExp(pattern)));
-  return problems.filter((problem) => !patterns.some((pattern) => pattern.test(problem)));
-}
-
 for (const surface of SURFACES) {
   test.describe(`${surface.id}`, () => {
     // axe is injected as an inline script, which the app's policy refuses; the CSP listener has its own test below, without this.
@@ -338,20 +306,29 @@ for (const surface of SURFACES) {
     for (const scheme of SCHEMES) {
       for (const material of MATERIALS) {
         test(`${scheme}, ${material}: axe, contrast computed on ${material}, every control 44 px`, { tag: '@modern' }, async ({ page, browserName }) => {
-          test.fixme(surface.pending !== undefined, `#${surface.pending ?? ''}: ${surface.why ?? ''}`);
           // Solid is the same CSS in every engine (no backdrop-filter to differ on), so Chromium alone holds it; glass runs everywhere.
           test.skip(material === 'solid' && browserName !== 'chromium', 'the solid material is checked in Chromium');
-          for (const gap of GAPS.filter((each) => each.surface === surface.id)) test.info().annotations.push({ type: `gap #313 (${gap.check})`, description: gap.why });
           await open(page, surface, { scheme, solid: material === 'solid' });
           await expect(page.locator('html')).toHaveAttribute('data-shell', 'modern');
           if (material === 'solid') await expect(page.locator('html')).toHaveAttribute('data-transparency', 'reduced');
-          expect.soft(unexplained(surface.id, 'axe', await axeProblems(page, surface.scope)), 'axe').toEqual([]);
-          expect.soft(unexplained(surface.id, 'contrast', await contrastProblems(page, surface.scope, WALLPAPER[scheme])), `contrast on ${material}`).toEqual([]);
-          expect.soft(unexplained(surface.id, '44 px', await smallTargets(page, surface.scope)), '44 px').toEqual([]);
+          expect.soft(await axeProblems(page, surface.scope), 'axe').toEqual([]);
+          expect.soft(await contrastProblems(page, surface.scope, WALLPAPER[scheme]), `contrast on ${material}`).toEqual([]);
+          expect.soft(await smallTargets(page, surface.scope), '44 px').toEqual([]);
         });
       }
     }
   });
+}
+
+/** A switch its visible label names, off, and turned on and off again with Space. */
+async function expectSpaceSwitch(page: Page, name: string): Promise<void> {
+  const toggle = page.getByRole('switch', { name, exact: true });
+  await expect(page.locator('label').getByText(name, { exact: true })).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+  await toggle.press('Space');
+  await expect(toggle).toBeChecked();
+  await toggle.press('Space');
+  await expect(toggle).not.toBeChecked();
 }
 
 for (const shell of ['classic', 'modern'] as const) {
@@ -366,25 +343,9 @@ for (const shell of ['classic', 'modern'] as const) {
       await page.getByRole('listitem').filter({ hasText: PROJECT }).getByRole('button', { name: 'Open' }).click();
     }
     await expect(page.locator('html')).toHaveAttribute('data-shell', shell);
-
-    const idsName = 'Add line ids to the imported containers (one time)';
-    const ids = page.getByRole('switch', { name: idsName, exact: true });
-    await expect(page.locator('label').getByText(idsName, { exact: true })).toBeVisible();
-    await expect(ids).not.toBeChecked();
-    await ids.press('Space');
-    await expect(ids).toBeChecked();
-    await ids.press('Space');
-    await expect(ids).not.toBeChecked();
-
+    await expectSpaceSwitch(page, 'Add line ids to the imported containers (one time)');
     await page.getByRole('tab', { name: 'Activity', exact: true }).click();
-    const viewsName = 'Show view changes';
-    const views = page.getByRole('switch', { name: viewsName, exact: true });
-    await expect(page.locator('label').getByText(viewsName, { exact: true })).toBeVisible();
-    await expect(views).not.toBeChecked();
-    await views.press('Space');
-    await expect(views).toBeChecked();
-    await views.press('Space');
-    await expect(views).not.toBeChecked();
+    await expectSpaceSwitch(page, 'Show view changes');
   });
 }
 
@@ -427,20 +388,15 @@ test.describe('the default Write screen', () => {
         if (element === null || element === document.body) return null;
         const style = getComputedStyle(element);
         const box = element.getBoundingClientRect();
-        const region =
-          element.closest('.modern-skip') !== null
-            ? 'skip'
-            : element.closest('[data-testid="modern-top-ornament"]') !== null
-              ? 'top'
-              : element.closest('[data-testid="modern-binder"], [data-testid="modern-sidebar"]') !== null
-                ? 'binder'
-                : element.closest('#modern-page') !== null
-                  ? 'page'
-                  : element.closest('[data-testid="modern-bottom-ornament"]') !== null
-                    ? 'bottom'
-                    : element.closest('[data-testid="modern-notices"]') !== null
-                      ? 'notices'
-                      : 'other';
+        const REGIONS: readonly [string, string][] = [
+          ['.modern-skip', 'skip'],
+          ['[data-testid="modern-top-ornament"]', 'top'],
+          ['[data-testid="modern-binder"], [data-testid="modern-sidebar"]', 'binder'],
+          ['#modern-page', 'page'],
+          ['[data-testid="modern-bottom-ornament"]', 'bottom'],
+          ['[data-testid="modern-notices"]', 'notices'],
+        ];
+        const region = REGIONS.find(([selector]) => element.closest(selector) !== null)?.[1] ?? 'other';
         // A text field shows its caret where it has focus, which is its indicator; every other stop draws a ring.
         const typing = element.matches('input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]), textarea, [contenteditable="true"]');
         const ring = typing || (style.outlineStyle !== 'none' && Number.parseFloat(style.outlineWidth) > 0) || style.boxShadow !== 'none';
@@ -489,12 +445,9 @@ test.describe('reduced motion', () => {
       if (source === 'the system') await page.emulateMedia({ reducedMotion: 'reduce' });
       else await page.addInitScript(() => localStorage.setItem('caotang.modern.motion', 'reduced'));
       await setUp(page, 'scene');
-      for (const surface of SURFACES.filter((each) => each.pending === undefined && each.setup === 'scene')) {
-        for (const step of surface.open) await runStep(page, step);
+      await openEach(page, async (surface) => {
         expect.soft(await movement(page), surface.id).toEqual([]);
-        await page.keyboard.press('Escape');
-        await page.keyboard.press('Escape');
-      }
+      });
     });
   }
 });
@@ -506,8 +459,7 @@ test('the system’s reduced transparency: no surface is blurred or see-through'
   await session.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-transparency', value: 'reduce' }] });
   await setUp(page, 'scene');
   test.skip(!(await page.evaluate(() => matchMedia('(prefers-reduced-transparency: reduce)').matches)), 'This Chromium does not know the query.');
-  for (const surface of SURFACES.filter((each) => each.pending === undefined && each.setup === 'scene')) {
-    for (const step of surface.open) await runStep(page, step);
+  await openEach(page, async (surface) => {
     const glassy = await page.evaluate(
       (selector) =>
         [...document.querySelectorAll(`${selector}, ${selector} *, [class*="mat-"]`)].flatMap((element) => {
@@ -518,9 +470,7 @@ test('the system’s reduced transparency: no surface is blurred or see-through'
       surface.scope,
     );
     expect.soft(glassy, surface.id).toEqual([]);
-    await page.keyboard.press('Escape');
-    await page.keyboard.press('Escape');
-  }
+  });
 });
 
 test.describe('the Content-Security-Policy listener', () => {
@@ -529,11 +479,7 @@ test.describe('the Content-Security-Policy listener', () => {
       test.slow();
       await watchCsp(page);
       await setUp(page, 'scene', { scheme });
-      for (const surface of SURFACES.filter((each) => each.pending === undefined && each.setup === 'scene')) {
-        for (const step of surface.open) await runStep(page, step);
-        await page.keyboard.press('Escape');
-        await page.keyboard.press('Escape');
-      }
+      await openEach(page, async () => undefined);
       expect(await cspViolations(page)).toEqual([]);
     });
   }

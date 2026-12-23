@@ -1,18 +1,8 @@
 /**
- * The interface catalogues this build can activate ([i18n.md §3.1, §3.3](docs/architecture/i18n.md)).
- *
- * **This module is pure data.** Settings validation, the Appearance picker and the formatter-locale
- * decision all need the catalogue tags, and none of them may import Lingui or the compiled catalogue:
- * a Node test that reads the settings must not pull in a `.po` module. The runtime (`runtime.ts`)
- * adds each entry's loader; this table is the one place an id and its language tag are written down.
- *
- * **A catalogue id is not a language tag.** Lingui's pseudo modes are named `pseudo-LOCALE` and
- * `pseudo-RTL`; the tags `en-XA` and `ar-XB` are what `Intl` receives. Only the runtime maps one to
- * the other.
- *
- * **Pseudo is dev/test only.** {@link catalogueTags} leaves the pseudo entries out when `dev` is
- * false. A production build still carries the table (its entries are small), but it refuses a pseudo
- * tag and never imports the catalogue.
+ * The interface catalogues this build can activate ([i18n.md §3.1, §3.3](docs/architecture/i18n.md)): the one place an id and its
+ * language tag are written down. It is pure data, so settings validation, the picker and the formatter-locale decision read the tags
+ * without importing Lingui or a `.po`; the runtime (`runtime.ts`) adds each loader. A catalogue id is not a language tag: Lingui's
+ * pseudo modes `pseudo-LOCALE` and `pseudo-RTL` are activated under `en-XA` and `ar-XB`, and only the runtime maps one to the other.
  */
 
 /** One catalogue: its file/id name and the root language tag it is activated under. */
@@ -41,11 +31,8 @@ export function catalogueTags(dev: boolean): readonly string[] {
 }
 
 /**
- * True when two interface-language settings name the same choice. A stored setting is canonicalised
- * by `normalizeInterfaceLanguage`, and `'system'` is compared by the switcher itself, so this only
- * absorbs a mixed-case caller or a hand-edited record; the comparison is case-insensitive so a tag's
- * case can never decide whether the picker shows a row as selected. A setting is a language tag or
- * `'system'`, which is why this is not named for a tag.
+ * True when two interface-language settings (a tag or `'system'`) name the same choice. Stored settings are canonical already
+ * (`normalizeInterfaceLanguage`); ignoring case absorbs a mixed-case caller or a hand-edited record.
  */
 export function sameLanguageSetting(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();

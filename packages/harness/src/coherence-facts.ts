@@ -23,7 +23,7 @@ export const DIALOGUE_CONTAINER_TYPE = 'dialogue';
 const MANUSCRIPT_ROOT = 'manuscript';
 
 /** Whether a node sits under the manuscript root, at any depth. A node that is the root itself counts. */
-function inManuscript(byId: ReadonlyMap<string, TreeNode>, node: TreeNode): boolean {
+export function inManuscript(byId: ReadonlyMap<string, TreeNode>, node: TreeNode): boolean {
   let current: TreeNode | undefined = node;
   for (let hops = 0; current !== undefined && hops < 1000; hops += 1) {
     if (current.id === MANUSCRIPT_ROOT) return true;

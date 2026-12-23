@@ -2,6 +2,11 @@ import { expect, test } from '@playwright/test';
 
 import { folderFileDiff } from '../../apps/desktop/src/app/folder-diff.js';
 
+/** `count` numbered lines, each `prefix`, its index, then `tail`, as one text. */
+function numbered(prefix: string, count = 305, tail = ''): string {
+  return Array.from({ length: count }, (_, index) => `${prefix} ${index}${tail}`).join('\n');
+}
+
 test('a folder overwrite comparison shows removed and added lines with nearby context', () => {
   expect(folderFileDiff('Title\nFolder words.\nEnd', 'Title\nTab words.\nEnd')).toEqual([
     { kind: 'context', text: 'Title' },
@@ -47,9 +52,7 @@ test('an absent tab file is distinct from tab text that could not be read', () =
 });
 
 test('a very large changed block is capped and says the backup keeps the full file', () => {
-  const folder = Array.from({ length: 305 }, (_, index) => `folder ${index}`).join('\n');
-  const tab = Array.from({ length: 305 }, (_, index) => `tab ${index}`).join('\n');
-  const diff = folderFileDiff(folder, tab);
+  const diff = folderFileDiff(numbered('folder'), numbered('tab'));
   expect(diff.filter((line) => line.kind === 'folder')).toHaveLength(300);
   expect(diff.filter((line) => line.kind === 'tab')).toHaveLength(300);
   expect(diff).toContainEqual({
@@ -59,8 +62,7 @@ test('a very large changed block is capped and says the backup keeps the full fi
 });
 
 test('a large new file preview does not promise a folder backup', () => {
-  const tooManyLines = Array.from({ length: 305 }, (_, index) => `tab ${index}`).join('\n');
-  const preview = folderFileDiff(undefined, tooManyLines);
+  const preview = folderFileDiff(undefined, numbered('tab'));
 
   expect(preview[0]).toEqual({ kind: 'note', text: 'No matching file is in the folder.' });
   expect(preview.at(-1)?.text).toContain('this file has no folder version to back up');
@@ -70,14 +72,12 @@ test('a large new file preview does not promise a folder backup', () => {
 test('large input, very long lines, and verbose diffs stay bounded in the preview', () => {
   const tooManyLines = Array.from({ length: 5_000 }, () => 'x').join('\n');
   const longLine = 'y'.repeat(5_000);
-  const verboseFolder = Array.from({ length: 305 }, (_, index) => `folder ${index} ${'f'.repeat(120)}`).join('\n');
-  const verboseTab = Array.from({ length: 305 }, (_, index) => `tab ${index} ${'t'.repeat(120)}`).join('\n');
 
   for (const preview of [
     folderFileDiff(tooManyLines, 'short'),
     folderFileDiff(longLine, 'short'),
     folderFileDiff('x'.repeat(128_001), 'short'),
-    folderFileDiff(verboseFolder, verboseTab),
+    folderFileDiff(numbered('folder', 305, ` ${'f'.repeat(120)}`), numbered('tab', 305, ` ${'t'.repeat(120)}`)),
   ]) {
     expect(preview).toHaveLength(1);
     expect(preview[0]?.kind).toBe('note');

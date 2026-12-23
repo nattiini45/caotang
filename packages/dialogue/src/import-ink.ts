@@ -13,7 +13,7 @@
  * This is a plan, not a write. The integration decides the containers' ids and writes them.
  */
 
-import { parseInk, ROOT_NODE_ID, type DialogueGraph, type GraphNode, type VariableDecl } from './ink-parse.js';
+import { findNode, parseInk, ROOT_NODE_ID, type DialogueGraph, type VariableDecl } from './ink-parse.js';
 import { ensureLineIds, lineIdsOf, type MintOptions } from './line-ids.js';
 
 export interface ImportedContainer {
@@ -70,7 +70,7 @@ class Union {
 
 /** The top-level knot a node belongs to: a knot is its own, a stitch is its knot's. */
 function topLevelOf(graph: DialogueGraph, id: string): string | undefined {
-  const node: GraphNode | undefined = graph.nodes.find((n) => n.id === id);
+  const node = findNode(graph, id);
   if (node === undefined || node.kind === 'root') return undefined;
   return node.knot === '' ? node.id : node.knot;
 }
@@ -171,10 +171,8 @@ export function planInkImport(source: string): InkImportPlan {
     });
 
   const preamble = preambleOf(source, sections, decls.filter((_, d) => copied.has(d)));
-  const entryDiverts = graph.nodes
-    .filter((n) => n.id === ROOT_NODE_ID)
-    .flatMap((n) => n.diverts.map((d) => d.target))
-    .map((target) => topLevelOf(graph, target))
+  const entryDiverts = (findNode(graph, ROOT_NODE_ID)?.diverts ?? [])
+    .map((d) => topLevelOf(graph, d.target))
     .filter((name): name is string => name !== undefined);
   if (entryDiverts.length > 0) {
     notes.push(`The story starts at the top of the body and sends the reader to ${entryDiverts.join(', ')}. That entry is not a container: recreate it in the project.`);

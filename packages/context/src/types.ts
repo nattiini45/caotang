@@ -104,9 +104,12 @@ export interface RecordExcerptAttachment {
 /** What `AgentTask.attachments` holds: an MCP resource, a source passage, a manuscript passage or a record excerpt. */
 export type AgentAttachment = ContextResourceAttachment | SourcePassageAttachment | ManuscriptPassageAttachment | RecordExcerptAttachment;
 
+/** The attachment kinds L5 carries; every other attachment is an MCP resource for L7. */
+const PASSAGE_KINDS: ReadonlySet<string> = new Set(['source-passage', 'manuscript-passage', 'record-excerpt']);
+
 /** Whether an attachment is an MCP resource (L7) rather than a passage or record excerpt (L5): structural, so old v3 turn records read unchanged. */
 export function isResourceAttachment(attachment: AgentAttachment): attachment is ContextResourceAttachment {
-  return !('kind' in attachment) || (attachment.kind !== 'source-passage' && attachment.kind !== 'manuscript-passage' && attachment.kind !== 'record-excerpt');
+  return !('kind' in attachment) || !PASSAGE_KINDS.has(attachment.kind);
 }
 
 /** One model call's task: the tool, its instruction and parameters, and what it is about. */

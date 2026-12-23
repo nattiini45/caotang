@@ -81,6 +81,21 @@ Initial: `idle`. Final: none.
 | `stopping` | `ready` | `stopping` |
 | `stopping` | `turn` | `stopping` |
 
+## agent.goal
+
+Initial: `idle`. Final: none.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `discarding` | `release` | `idle` |
+| `idle` | `discard` | `discarding` |
+| `idle` | `prepare` | `preparing` |
+| `preparing` | `ran` | `settling` |
+| `preparing` | `release` | `idle` |
+| `preparing` | `run` | `running` |
+| `running` | `ran` | `settling` |
+| `settling` | `release` | `idle` |
+
 ## agent.session-selection
 
 Initial: `unloaded`. Final: none.
@@ -394,6 +409,50 @@ Initial: `idle`. Final: none.
 | `saving` | `fail` | `idle` |
 | `saving` | `saved` | `saved` |
 
+## goal.run
+
+Initial: `running`. Final: none.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `interrupted` | `checkpoint` | `running` |
+| `interrupted` | `resume` | `running` |
+| `interrupted` | `settle` | `settled` |
+| `running` | `checkpoint` | `running` |
+| `running` | `interrupt` | `interrupted` |
+| `running` | `iterate` | `running` |
+| `running` | `settle` | `settled` |
+| `settled` | `settle` | `settled` |
+
+## goal.verifier
+
+Initial: `idle`. Final: none.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `complete` | `prepare` | `prepared` |
+| `complete` | `unavailable` | `unavailable` |
+| `idle` | `prepare` | `prepared` |
+| `idle` | `unavailable` | `unavailable` |
+| `prepared` | `released` | `prepared` |
+| `prepared` | `reserved` | `reserved` |
+| `prepared` | `settled` | `settled` |
+| `prepared` | `unavailable` | `unavailable` |
+| `prepared` | `verdict` | `complete` |
+| `reserved` | `recover` | `settled` |
+| `reserved` | `released` | `prepared` |
+| `reserved` | `reserved` | `reserved` |
+| `reserved` | `settled` | `settled` |
+| `reserved` | `unavailable` | `unavailable` |
+| `reserved` | `verdict` | `complete` |
+| `settled` | `released` | `prepared` |
+| `settled` | `reserved` | `reserved` |
+| `settled` | `settled` | `settled` |
+| `settled` | `unavailable` | `unavailable` |
+| `settled` | `verdict` | `complete` |
+| `unavailable` | `prepare` | `prepared` |
+| `unavailable` | `unavailable` | `unavailable` |
+
 ## home.pending-open
 
 Initial: `idle`. Final: none.
@@ -427,6 +486,18 @@ Initial: `loading`. Final: `closed`.
 | `loading` | `progress` | `loading` |
 | `ready` | `cancel` | `closed` |
 | `ready` | `commit` | `committing` |
+
+## import.preview.read
+
+Initial: `current`. Final: none.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `current` | `failed` | `failed` |
+| `current` | `prepared` | `current` |
+| `failed` | `failed` | `failed` |
+| `failed` | `prepared` | `current` |
+| `failed` | `retry` | `current` |
 
 ## interface.load
 
@@ -697,6 +768,34 @@ Initial: `opening`. Final: `blocked`, `closed`, `failed`, `newer`, `stale`.
 | `opening` | `error` | `failed`, `newer` |
 | `opening` | `opened` | `open` |
 | `stale` | — | — |
+
+## sync-server.desktop-grant
+
+Initial: `waiting`. Final: `closed`.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `approved` | `cancel` | `closed` |
+| `approved` | `redeem` | `closed` |
+| `closed` | — | — |
+| `waiting` | `approve` | `approved` |
+| `waiting` | `cancel` | `closed` |
+
+## sync-server.quota
+
+Initial: `reserved`. Final: `committed`, `released`.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `aborted` | `settle` | `released` |
+| `committed` | — | — |
+| `released` | — | — |
+| `reserved` | `abort` | `aborted` |
+| `reserved` | `begin` | `writing` |
+| `reserved` | `cancel` | `released` |
+| `writing` | `abort` | `aborted` |
+| `writing` | `cancel` | `aborted` |
+| `writing` | `commit` | `committed` |
 
 ## tab.stop
 

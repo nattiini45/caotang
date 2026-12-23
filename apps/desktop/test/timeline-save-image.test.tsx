@@ -5,10 +5,7 @@
  * action runs against stand-ins for the two browser-only steps.
  */
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { emptyCoherenceFile, type CoherenceFile } from '@caotang/coherence';
 import { renderTimelineSvg } from '@caotang/exporter';
@@ -17,12 +14,13 @@ import { addDocument, createEmptyManifest, createProjectState, type ProjectState
 import { initialViewState } from '../src/app/timeline-model.js';
 import { saveTimelineImage, timelineImageName, type TimelineImageDeps } from '../src/app/timeline-image.js';
 import { TimelineControls, type TimelineControlsProps } from '../src/components/timeline/TimelineControls.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
+import { renderMarkup } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
 
 const NOW = new Date('2026-10-01T09:00:00.000Z');
 const SCENE = 'n_SCENE00001';
 
-beforeEach(() => activateEnglish());
+setupEnglish();
 
 function project(name = 'Story: Book'): ProjectState {
   const state = createProjectState(createEmptyManifest(name, NOW), { now: NOW });
@@ -77,13 +75,13 @@ function elementsOf(node: ReactNode, out: ReactElement<Record<string, unknown>>[
 
 describe('the Save image control', () => {
   it('is a real button in the timeline toolbar, named "Save image"', () => {
-    const markup = renderToStaticMarkup(<I18nProvider i18n={i18n}><TimelineControls {...controlsProps()} /></I18nProvider>);
+    const markup = renderMarkup(<TimelineControls {...controlsProps()} />);
     expect(markup).toMatch(/<button type="button" class="tl-save" data-testid="timeline-save-image" aria-busy="false">Save image<\/button>/);
     expect(markup.indexOf('role="toolbar"')).toBeLessThan(markup.indexOf('timeline-save-image'));
   });
 
   it('is disabled and busy while a picture is being drawn', () => {
-    const markup = renderToStaticMarkup(<I18nProvider i18n={i18n}><TimelineControls {...controlsProps({ savingImage: true })} /></I18nProvider>);
+    const markup = renderMarkup(<TimelineControls {...controlsProps({ savingImage: true })} />);
     expect(markup).toMatch(/<button[^>]*disabled=""[^>]*aria-busy="true"|<button[^>]*aria-busy="true"[^>]*disabled=""/);
   });
 

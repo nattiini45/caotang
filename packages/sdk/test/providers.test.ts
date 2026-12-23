@@ -39,6 +39,6 @@ describe('the provider set-up', () => {
     const providers = await createNodeProviders({
       provider: { profile: TEST_PROFILE, apiKey: 'k-123456789', model: 'other', thinking: 'low', role: 'drafting' },
     });
-    expect([providers.model, providers.thinking, providers.role]).toEqual(['other', 'low', 'drafting']);
+    expect([providers.choice.model, providers.choice.thinking, providers.role]).toEqual(['other', 'low', 'drafting']);
   });
 });

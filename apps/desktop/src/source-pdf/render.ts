@@ -31,9 +31,7 @@ interface LoadingTask {
 
 /** Open saved bytes for painting. The copy keeps pdf.js's transfer/detach behaviour from touching the shelf's byte array. */
 export async function openSourcePdf(bytes: Uint8Array): Promise<SourcePdfDocument> {
-  const copy = new Uint8Array(bytes.byteLength);
-  copy.set(bytes);
-  const task = getDocument({ data: copy, verbosity: 0, useSystemFonts: true }) as unknown as LoadingTask;
+  const task = getDocument({ data: bytes.slice(), verbosity: 0, useSystemFonts: true }) as unknown as LoadingTask;
   try {
     const document = await task.promise;
     return {

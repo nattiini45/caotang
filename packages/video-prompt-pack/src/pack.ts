@@ -13,10 +13,10 @@
  * also gets an `attach` list, the files the writer uploads by hand in the vendor's own tool (§3).
  */
 
+import { AUDIO_CUES } from './compose.js';
 import { requireTemplate } from './draft.js';
-import { PromptPackError } from './errors.js';
 import { resolveReferences, type ReferenceProvenance, type SuppliedEntry, type WithheldEntry } from './references.js';
-import { shotNumbers, storyboardRank, vendorRefOf } from './shot.js';
+import { inStoryboardOrder, requireShotIds, shotNumbers, vendorRefOf } from './shot.js';
 import type { VendorPayload, VideoVendorTemplate } from './template.js';
 import type { ResolvedReference, StoryboardSnapshot, ValidationIssue, VideoAudio, VideoShotRef } from './model.js';
 
@@ -73,16 +73,9 @@ function mapShot(template: VideoVendorTemplate, ref: VideoShotRef, references: r
  */
 export function preparePack(storyboard: StoryboardSnapshot, templateId: string, shotIds?: readonly string[]): PackRun {
   const template = requireTemplate(templateId);
-  const byId = new Map(storyboard.shots.map((shot) => [shot.id, shot]));
-  const unknown = (shotIds ?? []).filter((id) => !byId.has(id));
-  if (unknown.length > 0) {
-    throw new PromptPackError('unknown-shot', `No storyboard shot has the id ${unknown.join(', ')}. Name shots by the ids in their storyboard folder.`);
-  }
+  requireShotIds(storyboard, shotIds ?? []);
   const numbers = shotNumbers(storyboard);
-  const rank = storyboardRank(storyboard);
-  const selected = (shotIds === undefined ? storyboard.shots : storyboard.shots.filter((shot) => shotIds.includes(shot.id)))
-    .slice()
-    .sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+  const selected = inStoryboardOrder(storyboard, shotIds === undefined ? storyboard.shots : storyboard.shots.filter((shot) => shotIds.includes(shot.id)));
 
   const shots: PackShot[] = [];
   const issues: ValidationIssue[] = [];
@@ -90,25 +83,12 @@ export function preparePack(storyboard: StoryboardSnapshot, templateId: string, 
     const shotNumber = numbers.get(shot.id) ?? 0;
     const ref = vendorRefOf(shot, template.id);
     if (ref === undefined) {
-      issues.push(
+      const lead = `Shot ${shotNumber} has no prompt for ${template.displayName} yet`;
+      const [severity, message] =
         shotIds === undefined
-          ? {
-              code: 'empty-prompt',
-              severity: 'warning',
-              field: 'prompt',
-              message: `Shot ${shotNumber} has no prompt for ${template.displayName} yet, so the pack leaves it out. Draft it to include it.`,
-              shotId: shot.id,
-              vendor: template.id,
-            }
-          : {
-              code: 'empty-prompt',
-              severity: 'error',
-              field: 'prompt',
-              message: `Shot ${shotNumber} has no prompt for ${template.displayName} yet. Run prompt.draft on it, then export again.`,
-              shotId: shot.id,
-              vendor: template.id,
-            },
-      );
+          ? (['warning', `${lead}, so the pack leaves it out. Draft it to include it.`] as const)
+          : (['error', `${lead}. Run prompt.draft on it, then export again.`] as const);
+      issues.push({ code: 'empty-prompt', severity, field: 'prompt', message, shotId: shot.id, vendor: template.id });
       continue;
     }
     const resolution = resolveReferences({ shot, override: ref.references, storyboard });
@@ -136,11 +116,11 @@ export type RenderOutcome =
   | { readonly ok: true; readonly artifact: PackArtifact; readonly fileName: string; readonly text: string; readonly issues: readonly ValidationIssue[] }
   | { readonly ok: false; readonly artifact: PackArtifact; readonly issues: readonly ValidationIssue[] };
 
+const FILE_SUFFIX: Readonly<Record<PackArtifact, string>> = { json: 'prompt-pack.json', markdown: 'prompt-pack.md', csv: 'shot-list.csv' };
+
 /** The file name an artifact is written under, from the template id. */
 export function fileNameFor(templateId: string, artifact: PackArtifact): string {
-  if (artifact === 'json') return `${templateId}-prompt-pack.json`;
-  if (artifact === 'markdown') return `${templateId}-prompt-pack.md`;
-  return `${templateId}-shot-list.csv`;
+  return `${templateId}-${FILE_SUFFIX[artifact]}`;
 }
 
 function referenceRecord(reference: ResolvedReference): Record<string, string | undefined> {
@@ -152,22 +132,21 @@ function referenceRecord(reference: ResolvedReference): Record<string, string | 
  * both say it, so the reason is worded once.
  */
 export function withheldWords(reason: WithheldEntry['reason']): string {
-  switch (reason) {
-    case 'never':
-      return 'its entry is set to never be sent';
-    case 'manual-unattached':
-      return 'it is set to manual and is not attached to this storyboard';
-    case 'empty-description':
-      return 'its description is empty';
-    case 'no-visual-reference':
-      return 'it has no visual reference image';
-  }
+  return WITHHELD_WORDS[reason];
 }
+
+const WITHHELD_WORDS: Readonly<Record<WithheldEntry['reason'], string>> = {
+  never: 'its entry is set to never be sent',
+  'manual-unattached': 'it is set to manual and is not attached to this storyboard',
+  'empty-description': 'its description is empty',
+  'no-visual-reference': 'it has no visual reference image',
+};
+
+const SURFACE_WORDS: Readonly<Record<string, string>> = { action: 'the action', covered: 'the covered script' };
 
 /** Where a mention was found, in the words a writer reads: the action, the covered script, or both. */
 export function mentionWords(where: readonly string[]): string {
-  const parts = where.map((surface) => (surface === 'covered' ? 'the covered script' : surface === 'action' ? 'the action' : surface));
-  return parts.length === 0 ? 'the shot' : parts.join(' and ');
+  return where.length === 0 ? 'the shot' : where.map((surface) => SURFACE_WORDS[surface] ?? surface).join(' and ');
 }
 
 /** A shot's provenance as the JSON pack carries it: which entries supplied each reference, and which were withheld. */
@@ -185,6 +164,7 @@ function provenanceRecord(provenance: ReferenceProvenance): Record<string, unkno
   };
 }
 
+/** One shot as the JSON pack carries it. An unset field is undefined, so `JSON.stringify` leaves it out. */
 function shotRecord(shot: PackShot): Record<string, unknown> {
   const ref = shot.ref;
   return {
@@ -192,18 +172,18 @@ function shotRecord(shot: PackShot): Record<string, unknown> {
     shotId: shot.shotId,
     mode: ref.mode,
     prompt: ref.prompt,
-    ...(ref.audio === undefined ? {} : { audio: ref.audio }),
-    ...(ref.negativePrompt === undefined ? {} : { negativePrompt: ref.negativePrompt }),
-    ...(ref.durationSec === undefined ? {} : { durationSec: ref.durationSec }),
-    ...(ref.aspectRatio === undefined ? {} : { aspectRatio: ref.aspectRatio }),
-    ...(ref.resolution === undefined ? {} : { resolution: ref.resolution }),
-    ...(ref.seed === undefined ? {} : { seed: ref.seed }),
+    audio: ref.audio,
+    negativePrompt: ref.negativePrompt,
+    durationSec: ref.durationSec,
+    aspectRatio: ref.aspectRatio,
+    resolution: ref.resolution,
+    seed: ref.seed,
     promptExtend: ref.promptExtend ?? false,
-    ...(ref.notes === undefined ? {} : { notes: ref.notes }),
+    notes: ref.notes,
     references: shot.references.map(referenceRecord),
     provenance: provenanceRecord(shot.provenance),
     mapped: shot.mapped,
-    ...(ref.bestTake === undefined ? {} : { bestTake: ref.bestTake }),
+    bestTake: ref.bestTake,
   };
 }
 
@@ -224,9 +204,9 @@ function jsonPack(run: PackRun): string {
   const document = {
     vendor: template.displayName,
     templateId: template.id,
-    ...(template.provisional === undefined ? {} : { provisional: template.provisional }),
+    provisional: template.provisional,
     shots: shots.map(shotRecord),
-    ...(attach === undefined ? {} : { attach }),
+    attach,
   };
   return `${JSON.stringify(document, null, 2)}\n`;
 }
@@ -272,7 +252,7 @@ function markdownPack(run: PackRun): string {
     const prompt = template.compose(ref);
     lines.push('**Prompt**', '', quote(prompt === '' ? '(empty)' : prompt), '');
     const audio: VideoAudio = ref.audio ?? {};
-    const cues = (['dialogue', 'sfx', 'ambient', 'music'] as const).filter((cue) => audio[cue] !== undefined && audio[cue] !== '');
+    const cues = AUDIO_CUES.filter((cue) => audio[cue] !== undefined && audio[cue] !== '');
     if (cues.length > 0) {
       lines.push('**Audio**', '');
       for (const cue of cues) lines.push(`- ${cue}: ${cell(audio[cue] ?? '')}`);
@@ -365,6 +345,8 @@ function templateRows(template: VideoVendorTemplate): ValidationIssue[] {
   ];
 }
 
+const RENDERERS: Readonly<Record<PackArtifact, (run: PackRun) => string>> = { json: jsonPack, markdown: markdownPack, csv: csvPack };
+
 /**
  * Renders one artifact. Refuses, with every row, when any row is an error. Nothing is rendered from
  * a run that has an error, so a shot the vendor would refuse never reaches a file.
@@ -374,6 +356,5 @@ export function renderPromptPack(run: PackRun, artifact: PackArtifact): RenderOu
   if (issues.some((issue) => issue.severity === 'error')) {
     return { ok: false, artifact, issues };
   }
-  const text = artifact === 'json' ? jsonPack(run) : artifact === 'markdown' ? markdownPack(run) : csvPack(run);
-  return { ok: true, artifact, fileName: fileNameFor(run.template.id, artifact), text, issues };
+  return { ok: true, artifact, fileName: fileNameFor(run.template.id, artifact), text: RENDERERS[artifact](run), issues };
 }

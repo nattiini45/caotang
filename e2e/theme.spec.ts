@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { createProject } from './support.js';
+import { createProject, newScene } from './support.js';
 
 /**
  * The theme (app/theme.ts): a writer's light or dark choice, kept in this browser, applied before the first
@@ -64,10 +64,7 @@ test('a light choice is kept too, and the editor column keeps its measure', asyn
   expect(await storedChoice(page)).toBe('light');
   expect(await themeAttribute(page)).toBe('light');
 
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Measured');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'Measured');
 
   // About 66 characters: the column is no wider than 66 zeros in the serif the manuscript is set in.
   const widths = await page.evaluate(() => {

@@ -9,7 +9,8 @@
  *
  * Node and mark sets are transcribed from [editor-engine.md] §3.1/§3.2, names
  * included, because §3.3's handler table is keyed on those names. If §3 ever
- * changes, this file is wrong until it is changed with it.
+ * changes, this file is wrong until it is changed with it
+ * (`packages/editor/test/schema-parity.test.ts` checks it).
  */
 import { Schema } from '@tiptap/pm/model';
 

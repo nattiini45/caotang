@@ -24,19 +24,20 @@
 
 import { detect, selectCandidates, sortCodex, type DetectionResult } from '@caotang/codex';
 
-import type { CodexEntryWithRefs, ResolvedReference, ShotNode, StoryboardSnapshot, VideoReference } from './model.js';
+import type { CodexEntryWithRefs, ReferenceType, ResolvedReference, ShotNode, StoryboardSnapshot, VideoReference } from './model.js';
 
-/** The text a shot exposes to mention detection: its action and the script it covers, each as a named surface. */
-export function shotSurfaces(shot: ShotNode): { id: string; text: string }[] {
-  return [
+/** Codex mentions in one shot's action and covered script, each a named surface. Entries the shot does not mention are absent. */
+function detectShotMentions(shot: ShotNode, codex: readonly CodexEntryWithRefs[]): DetectionResult {
+  const surfaces = [
     { id: 'action', text: shot.action ?? '' },
     { id: 'covered', text: shot.covered.map((covered) => covered.text).join('\n\n') },
   ];
+  return detect(surfaces, codex);
 }
 
-/** Codex mentions in one shot's action and covered script. Entries the shot does not mention are absent. */
-export function detectShotMentions(shot: ShotNode, codex: readonly CodexEntryWithRefs[]): DetectionResult {
-  return detect(shotSurfaces(shot), codex);
+/** The references an entry's visual references supply, one per asset, named by the asset store. */
+function visualReferences(entry: CodexEntryWithRefs, type: ReferenceType, source: ResolvedReference['source'], storyboard: StoryboardSnapshot): ResolvedReference[] {
+  return (entry.visualRefs ?? []).map((assetId) => ({ type, source, entryId: entry.id, assetId, fileName: storyboard.assets.get(assetId)?.fileName, label: entry.name }));
 }
 
 export interface SuppliedEntry {
@@ -120,12 +121,8 @@ function resolveOverride(reference: VideoReference, storyboard: StoryboardSnapsh
       withheld: { entryId: entry.id, name: entry.name, reason: 'no-visual-reference' },
     };
   }
-  const resolved = visual.map((assetId): ResolvedReference => {
-    const asset = assets.get(assetId);
-    return { type: reference.type, source: 'shot', entryId: entry.id, assetId, fileName: asset?.fileName, label: entry.name };
-  });
   return {
-    resolved,
+    resolved: visualReferences(entry, reference.type, 'shot', storyboard),
     supplied: { entryId: entry.id, name: entry.name, reason: 'override', where: [], assetIds: visual },
   };
 }
@@ -174,11 +171,7 @@ export function resolveReferences(input: ResolveInput): ReferenceResolution {
       withheld.push({ entryId: entry.id, name: entry.name, reason: 'no-visual-reference' });
       continue;
     }
-    const type = entry.type === 'character' ? 'character' : 'image';
-    for (const assetId of visual) {
-      const asset = storyboard.assets.get(assetId);
-      references.push({ type, source: 'codex', entryId: entry.id, assetId, fileName: asset?.fileName, label: entry.name });
-    }
+    references.push(...visualReferences(entry, entry.type === 'character' ? 'character' : 'image', 'codex', storyboard));
     supplied.push({ entryId: entry.id, name: entry.name, reason: 'mentioned', where: hit.where, assetIds: visual });
   }
 

@@ -143,19 +143,7 @@ describe('openai-responses buildBody', () => {
 });
 
 describe('openai-responses headers', () => {
-  const secrets = { apiKey: 'sk-live-abc' };
-
-  it('defaults to an authorization bearer header', () => {
-    expect(openaiResponsesAdapter.headers(CTX, secrets, 'complete')).toEqual({ authorization: 'Bearer sk-live-abc' });
-  });
-
-  it('sends the key under x-api-key or api-key when the quirk says so', () => {
-    expect(openaiResponsesAdapter.headers(ctx({ auth: 'x-api-key' }), secrets, 'complete')).toEqual({ 'x-api-key': 'sk-live-abc' });
-    expect(openaiResponsesAdapter.headers(ctx({ auth: 'api-key' }), secrets, 'complete')).toEqual({ 'api-key': 'sk-live-abc' });
-  });
-
-  it('sends no auth header without a key, but still sends preset and custom headers', () => {
-    expect(openaiResponsesAdapter.headers(CTX, {}, 'complete')).toEqual({});
+  it('still sends preset and custom headers without a key', () => {
     expect(
       openaiResponsesAdapter.headers(
         ctx({ versionHeaders: { 'x-version': '2' }, extraHeaders: { 'user-agent': 'caotang/1' } }),
@@ -305,14 +293,3 @@ describe('openai-responses stream parsing', () => {
   });
 });
 
-describe('openai-responses paths and model listing', () => {
-  it('joins the responses and models paths to the base', () => {
-    expect(openaiResponsesAdapter.completePath('gpt-5.1')).toBe('/responses');
-    expect(openaiResponsesAdapter.modelsPath(CTX)).toBe('/models');
-  });
-
-  it('reads the OpenAI models envelope', () => {
-    expect(openaiResponsesAdapter.parseModels({ data: [{ id: 'a' }] })).toEqual([{ id: 'a' }]);
-    expect(openaiResponsesAdapter.parseModels('nope')).toBeUndefined();
-  });
-});

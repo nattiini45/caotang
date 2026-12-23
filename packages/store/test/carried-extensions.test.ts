@@ -1,21 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { BUNDLE_BYTES_MAX } from '@caotang/extensions';
 
 import {
-  MemoryArtifactFs,
-  addDocument,
   cloneProjectState,
-  createEmptyManifest,
-  createProjectState,
   readProject,
   exportProjectZip,
   importProjectZip,
   writeProject,
   type ProjectState,
 } from '../src/index.js';
-import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
-import { commitProject, openRuntimeStore, readProjectState, writeProjectState } from '../src/runtime/store.js';
+import { closeOpenedStores, openTestStore, projectWith } from '../src/testing.js';
+import { commitProject, readProjectState, writeProjectState } from '../src/runtime/store.js';
+import { savedFolder } from './project-folder-fixture.js';
 
 const NOW = new Date('2026-10-01T00:00:00.000Z');
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -31,9 +28,7 @@ const MANIFEST = JSON.stringify({
 });
 
 function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW));
-  addDocument(state, { parentId: 'manuscript', title: 'Overture', body: 'Cold open.', now: NOW });
-  return state;
+  return projectWith({ now: NOW, nodes: [{ title: 'Overture', body: 'Cold open.' }] });
 }
 
 function withCarried(): ProjectState {
@@ -47,8 +42,7 @@ function withCarried(): ProjectState {
 
 describe('carried extensions in a project folder', () => {
   it('loads what a save wrote, byte for byte, CRLF included', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, withCarried(), { now: NOW });
+    const fs = await savedFolder(withCarried(), NOW);
     expect(await fs.exists('.agents/extensions/coverage-pack/manifest.json')).toBe(true);
     const read = await readProject(fs);
     const files = read.state.carriedExtensions.get('coverage-pack');
@@ -57,22 +51,19 @@ describe('carried extensions in a project folder', () => {
   });
 
   it('writes nothing of it on an unchanged save', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, withCarried(), { now: NOW });
+    const fs = await savedFolder(withCarried(), NOW);
     const read = await readProject(fs);
     const report = await writeProject(fs, cloneProjectState(read.state), { now: NOW });
     expect(report.written.filter((path) => path.startsWith('.agents/extensions/'))).toEqual([]);
   });
 
   it('never writes the folder for a project that carries none', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, project(), { now: NOW });
+    const fs = await savedFolder(project(), NOW);
     expect(await fs.exists('.agents')).toBe(false);
   });
 
   it('leaves a folder over the byte cap on disk, named in a notice', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, withCarried(), { now: NOW });
+    const fs = await savedFolder(withCarried(), NOW);
     const big = 'x'.repeat(BUNDLE_BYTES_MAX);
     await fs.writeBytesAtomic('.agents/extensions/coverage-pack/big.txt', enc(big));
     const read = await readProject(fs);
@@ -81,8 +72,7 @@ describe('carried extensions in a project folder', () => {
   });
 
   it('ignores a folder whose name is not a valid extension name', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, withCarried(), { now: NOW });
+    const fs = await savedFolder(withCarried(), NOW);
     await fs.writeBytesAtomic('.agents/extensions/BadName/manifest.json', enc(MANIFEST));
     const read = await readProject(fs);
     expect([...read.state.carriedExtensions.keys()]).toEqual(['coverage-pack']);
@@ -101,21 +91,19 @@ describe('carried extensions in a bundle', () => {
 });
 
 describe('carried extensions in the runtime store', () => {
+  afterEach(closeOpenedStores);
+
   it('round-trips byte for byte, and a structural commit carries them across', async () => {
-    const store = await openRuntimeStore(new MemoryIndexedDb(), 'carried-test');
-    try {
-      const state = withCarried();
-      await writeProjectState(store, state, { now: NOW });
-      const id = state.manifest.project.id;
-      const read = await readProjectState(store, id);
-      const files = read.carriedExtensions.get('coverage-pack');
-      expect(files?.map((file) => file.path)).toEqual(['manifest.json', 'skills/coverage/SKILL.md']);
-      expect(dec(files?.[1]?.bytes)).toBe('---\r\nname: coverage\r\ndescription: Covers.\r\n---\r\n# Coverage\r\n');
-      await commitProject(store, { projectId: id, manifest: state.manifest, now: NOW });
-      const after = await readProjectState(store, id);
-      expect(after.carriedExtensions.get('coverage-pack')?.map((file) => file.path)).toEqual(['manifest.json', 'skills/coverage/SKILL.md']);
-    } finally {
-      store.close();
-    }
+    const store = await openTestStore();
+    const state = withCarried();
+    await writeProjectState(store, state, { now: NOW });
+    const id = state.manifest.project.id;
+    const read = await readProjectState(store, id);
+    const files = read.carriedExtensions.get('coverage-pack');
+    expect(files?.map((file) => file.path)).toEqual(['manifest.json', 'skills/coverage/SKILL.md']);
+    expect(dec(files?.[1]?.bytes)).toBe('---\r\nname: coverage\r\ndescription: Covers.\r\n---\r\n# Coverage\r\n');
+    await commitProject(store, { projectId: id, manifest: state.manifest, now: NOW });
+    const after = await readProjectState(store, id);
+    expect(after.carriedExtensions.get('coverage-pack')?.map((file) => file.path)).toEqual(['manifest.json', 'skills/coverage/SKILL.md']);
   });
 });

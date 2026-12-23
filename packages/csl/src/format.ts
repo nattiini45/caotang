@@ -3,64 +3,62 @@
 import type { Attrs } from './style.js';
 import { NO_MARKS, type Marks, type Piece } from './run.js';
 
-export function setMark(marks: Marks, name: keyof Marks, on: boolean): Marks {
-  return { ...marks, [name]: on };
-}
+/** The mark each formatting attribute sets, by value; a value not listed leaves the piece's own mark alone. */
+const MARK_ATTRS: readonly (readonly [keyof Marks, string, ReadonlyMap<string, boolean>])[] = [
+  ['em', 'font-style', new Map([['italic', true], ['oblique', true], ['normal', false]])],
+  ['strong', 'font-weight', new Map([['bold', true], ['normal', false], ['light', false]])],
+  ['smallCaps', 'font-variant', new Map([['small-caps', true], ['normal', false]])],
+  ['underline', 'text-decoration', new Map([['underline', true], ['none', false]])],
+];
 
 /** The marks a node's attributes turn on or off, applied to pieces that already carry their own. */
 export function markPieces(pieces: readonly Piece[], attrs: Attrs): Piece[] {
-  const em = attrs['font-style'] === 'italic' || attrs['font-style'] === 'oblique' ? true : attrs['font-style'] === 'normal' ? false : undefined;
-  const strong = attrs['font-weight'] === 'bold' ? true : attrs['font-weight'] === 'normal' || attrs['font-weight'] === 'light' ? false : undefined;
-  const smallCaps = attrs['font-variant'] === 'small-caps' ? true : attrs['font-variant'] === 'normal' ? false : undefined;
-  const underline = attrs['text-decoration'] === 'underline' ? true : attrs['text-decoration'] === 'none' ? false : undefined;
-  if (em === undefined && strong === undefined && smallCaps === undefined && underline === undefined) return [...pieces];
-  return pieces.map((piece) => {
-    const base = piece.marks ?? NO_MARKS;
-    const marks: Marks = {
-      em: em ?? base.em,
-      strong: strong ?? base.strong,
-      smallCaps: smallCaps ?? base.smallCaps,
-      underline: underline ?? base.underline,
-    };
-    return { text: piece.text, marks };
-  });
+  const changes: Partial<Record<keyof Marks, boolean>> = {};
+  for (const [mark, attr, values] of MARK_ATTRS) {
+    const on = values.get(attrs[attr] ?? '');
+    if (on !== undefined) changes[mark] = on;
+  }
+  if (Object.keys(changes).length === 0) return [...pieces];
+  return pieces.map((piece) => ({ text: piece.text, marks: { ...(piece.marks ?? NO_MARKS), ...changes } }));
 }
 
 const STOP_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'from', 'in', 'into', 'nor', 'of', 'on', 'or', 'the', 'to', 'up', 'via', 'with', 'yet']);
 
-/** `text` in the case `text-case` asks for. `title` capitalises every word but the English stop words, except a first or last word. */
+const capitalizeFirst = (text: string): string => text.charAt(0).toLocaleUpperCase('en') + text.slice(1);
+
+/** Every word capitalised but the English stop words, except a first or last word. */
+function titleCase(text: string): string {
+  const words = text.split(/(\s+)/);
+  const letters = words.filter((w) => /\p{L}/u.test(w));
+  let seen = 0;
+  return words.map((word) => {
+    if (!/\p{L}/u.test(word)) return word;
+    seen += 1;
+    const lower = word.toLocaleLowerCase('en');
+    const first = seen === 1 || seen === letters.length;
+    return !first && STOP_WORDS.has(lower) ? lower : capitalizeFirst(lower);
+  }).join('');
+}
+
+const TEXT_CASES: ReadonlyMap<string, (text: string) => string> = new Map([
+  ['lowercase', (text) => text.toLocaleLowerCase('en')],
+  ['uppercase', (text) => text.toLocaleUpperCase('en')],
+  ['capitalize-first', capitalizeFirst],
+  ['capitalize-all', (text) => text.replace(/(^|[\s-])(\p{L})/gu, (_m, lead: string, letter: string) => lead + letter.toLocaleUpperCase('en'))],
+  ['sentence', (text) => capitalizeFirst(text.toLocaleLowerCase('en'))],
+  ['title', titleCase],
+]);
+
+/** `text` in the case `text-case` asks for; an unknown or absent case leaves it alone. */
 export function applyCase(text: string, textCase: string | undefined): string {
-  switch (textCase) {
-    case 'lowercase': return text.toLocaleLowerCase('en');
-    case 'uppercase': return text.toLocaleUpperCase('en');
-    case 'capitalize-first': return text === '' ? text : text.charAt(0).toLocaleUpperCase('en') + text.slice(1);
-    case 'capitalize-all': return text.replace(/(^|[\s-])(\p{L})/gu, (_m, lead: string, letter: string) => lead + letter.toLocaleUpperCase('en'));
-    case 'sentence': {
-      const lower = text.toLocaleLowerCase('en');
-      return lower === '' ? lower : lower.charAt(0).toLocaleUpperCase('en') + lower.slice(1);
-    }
-    case 'title': {
-      const words = text.split(/(\s+)/);
-      const letters = words.filter((w) => /\p{L}/u.test(w));
-      let seen = 0;
-      return words.map((word) => {
-        if (!/\p{L}/u.test(word)) return word;
-        seen += 1;
-        const lower = word.toLocaleLowerCase('en');
-        const first = seen === 1 || seen === letters.length;
-        if (!first && STOP_WORDS.has(lower)) return lower;
-        return lower.charAt(0).toLocaleUpperCase('en') + lower.slice(1);
-      }).join('');
-    }
-    default: return text;
-  }
+  return TEXT_CASES.get(textCase ?? '')?.(text) ?? text;
 }
 
 const PUNCTUATION = '.,;:!?';
 
-/** Whether `a` ends and `b` starts with the same punctuation mark, which CSL writes once (\`2nd ed.\` + \`. \` is \`2nd ed. \`). */
 const CLOSING_QUOTES = '\u201d\u2019"\'';
 
+/** Whether `a` ends and `b` starts with the same punctuation mark, which CSL writes once (\`2nd ed.\` + \`. \` is \`2nd ed. \`). */
 function repeats(a: string, b: string): boolean {
   let trimmed = a;
   while (trimmed !== '' && CLOSING_QUOTES.includes(trimmed.charAt(trimmed.length - 1))) trimmed = trimmed.slice(0, -1);
@@ -96,49 +94,37 @@ export function casePieces(pieces: readonly Piece[], textCase: string | undefine
 
 /** A style's formatting attributes made real, then its affixes: `prefix + quotes + content + quotes + suffix`, and empty in, empty out. */
 export function decorate(pieces: readonly Piece[], attrs: Attrs, quotes?: QuoteSettings): Piece[] {
-  let out = [...pieces];
-  if (out.length === 0) return out;
-  out = casePieces(out, attrs['text-case']);
+  if (pieces.length === 0) return [];
+  let out = casePieces(pieces, attrs['text-case']);
   if (attrs['strip-periods'] === 'true') out = out.map((piece) => ({ text: piece.text.replace(/\./g, ''), marks: piece.marks }));
   out = markPieces(out, attrs);
-  if (attrs['quotes'] === 'true' && quotes !== undefined) {
-    const first = out[0];
-    if (first !== undefined) out[0] = { text: quotes.open + first.text, marks: first.marks ?? NO_MARKS };
-    const last = out[out.length - 1];
-    if (last !== undefined) out[out.length - 1] = { text: last.text + quotes.close, marks: last.marks ?? NO_MARKS };
+  const last = out.length - 1;
+  const quoted = attrs['quotes'] === 'true' ? quotes : undefined;
+  if (quoted !== undefined) {
+    editPiece(out, 0, (text) => quoted.open + text);
+    editPiece(out, last, (text) => text + quoted.close);
   }
   const prefix = attrs['prefix'] ?? '';
-  const suffix = attrs['suffix'] ?? '';
-  if (prefix !== '') {
-    const first = out[0];
-    if (first !== undefined) out[0] = { text: prefix + first.text, marks: first.marks };
+  if (prefix !== '') editPiece(out, 0, (text) => prefix + text);
+  let rest = attrs['suffix'] ?? '';
+  // The locale's punctuation-in-quote: a comma or a full stop the suffix adds goes inside the closing quote the node wrote.
+  const moved = /^([,.])(.*)$/s.exec(rest);
+  const tail = out[last]?.text ?? '';
+  if (moved !== null && quoted?.punctuationInQuote === true && tail.endsWith(quoted.close)) {
+    const [, mark = '', after = ''] = moved;
+    const content = tail.slice(0, -quoted.close.length);
+    // The content may already end in that punctuation (`A title.` + `.`), and then it is written once.
+    if (!content.endsWith(mark)) editPiece(out, last, () => `${content}${mark}${quoted.close}`);
+    rest = after;
   }
-  if (suffix !== '') {
-    // The locale's punctuation-in-quote: a comma or a full stop the suffix adds goes inside the closing quote the node wrote.
-    let rest = suffix;
-    const last = out[out.length - 1];
-    const moveable = quotes?.punctuationInQuote === true && attrs['quotes'] === 'true' && last !== undefined && last.text.endsWith(quotes.close);
-    if (moveable && last !== undefined && quotes !== undefined) {
-      const match = /^([,.])(.*)$/s.exec(suffix);
-      const quote = quotes.close;
-      const content = last.text.slice(0, -quote.length);
-      // The content may already end in that punctuation (`A title.` + `.`), and then it is written once.
-      if (match !== null && !content.endsWith(match[1] ?? '')) {
-        out[out.length - 1] = { text: `${content}${match[1] ?? ''}${quote}`, marks: last.marks };
-        rest = match[2] ?? '';
-      } else if (match !== null) {
-        rest = match[2] ?? '';
-      }
-    }
-    if (rest !== '') {
-      const tail = out[out.length - 1];
-      if (tail !== undefined) {
-        const joined = repeats(tail.text, rest) ? tail.text + rest.slice(1) : tail.text + rest;
-        out[out.length - 1] = { text: joined, marks: tail.marks };
-      }
-    }
-  }
+  if (rest !== '') editPiece(out, last, (text) => (repeats(text, rest) ? text + rest.slice(1) : text + rest));
   return out;
+}
+
+/** Rewrites the text of `out[index]` in place, keeping its marks. */
+function editPiece(out: Piece[], index: number, edit: (text: string) => string): void {
+  const piece = out[index];
+  if (piece !== undefined) out[index] = { text: edit(piece.text), marks: piece.marks };
 }
 
 /**
@@ -148,17 +134,13 @@ export function decorate(pieces: readonly Piece[], attrs: Attrs, quotes?: QuoteS
 export function appendPieces(out: Piece[], pieces: readonly Piece[]): void {
   for (const piece of pieces) {
     const last = out[out.length - 1];
-    if (last !== undefined && piece.text !== '' && repeats(last.text, piece.text)) {
-      out[out.length - 1] = { text: last.text, marks: last.marks };
-      out.push({ text: piece.text.slice(1), marks: piece.marks });
-      continue;
-    }
-    out.push(piece);
+    const repeated = last !== undefined && piece.text !== '' && repeats(last.text, piece.text);
+    out.push(repeated ? { text: piece.text.slice(1), marks: piece.marks } : piece);
   }
 }
 
 /** Pieces joined by `delimiter`, an empty list staying empty. */
-export function joinPieces(groups: readonly (readonly Piece[])[], delimiter: string, marks: Marks = NO_MARKS): Piece[] {
+export function joinPieces(groups: readonly (readonly Piece[])[], delimiter: string): Piece[] {
   const out: Piece[] = [];
   for (const group of groups) {
     if (group.length === 0) continue;
@@ -167,8 +149,8 @@ export function joinPieces(groups: readonly (readonly Piece[])[], delimiter: str
       // A delimiter never doubles a space or a punctuation mark the text already ends with (DIN's `2. ` + ` `).
       const doubled = repeats(previous.text, delimiter);
       const spaced = /\s$/.test(previous.text) && /^\s/.test(delimiter);
-      if (!spaced) out.push({ text: doubled ? delimiter.slice(1) : delimiter, marks });
-      else if (doubled) out.push({ text: delimiter.slice(1), marks });
+      if (doubled) out.push({ text: delimiter.slice(1), marks: NO_MARKS });
+      else if (!spaced) out.push({ text: delimiter, marks: NO_MARKS });
     }
     out.push(...group);
   }

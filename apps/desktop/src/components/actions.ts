@@ -10,9 +10,11 @@
 import type { CodexUpsertOp, CommandError, CommandParams, ExecutionOutcome, Result, VocabularyKind } from '@caotang/bus';
 import type { ProjectState } from '@caotang/store';
 
-import { nodeById, type DropPlan } from '../app/binder-model.js';
+import { dropRefusalText, newDocumentRefusalText, nodeById, planKeyboardMove, type DropPlan, type KeyboardStep } from '../app/binder-model.js';
 import type { ProjectSession } from '../app/session.js';
+import type { MediaCreateSpec } from '../media/create-menu.js';
 import { defaultTitleOf } from '@caotang/i18n';
+import type { Report } from './report.js';
 
 export type Outcome = Result<ExecutionOutcome, CommandError>;
 
@@ -58,8 +60,39 @@ export function createNode(
   return session.dispatch('binder.create', { parentId, type, title });
 }
 
+/** A media node (media-track.md): a comic book is made with its first page, so the page view has something to show (comics.md §3.2). */
+export function createFromSpec(session: ProjectSession, parentId: string, spec: MediaCreateSpec): Outcome {
+  return spec.kind === 'comic'
+    ? session.dispatch('comic.createBook', { parentId, title: spec.title, pages: 1 })
+    : session.dispatch('binder.create', { parentId, type: spec.type, title: spec.title, ...(spec.kind === undefined ? {} : { kind: spec.kind }) });
+}
+
+/** The new node's id, or `undefined` when the create was refused, which is said in the status line. */
+export function createdId(outcome: Outcome, report: Report): string | undefined {
+  const id = createdNodeId(outcome);
+  return succeeded(outcome, report) ? id : undefined;
+}
+
+/**
+ * A folder or document from a New button or menu. The manuscript takes chapters only, so a document there is refused first, in words
+ * that say what to do instead.
+ */
+export function newNode(session: ProjectSession, report: Report, parentId: string, type: 'folder' | 'document', title?: string): string | undefined {
+  const refused = type === 'document' ? newDocumentRefusalText(parentId) : undefined;
+  if (refused === undefined) return createdId(createNode(session, parentId, type, title), report);
+  report({ text: refused, tone: 'error' });
+  return undefined;
+}
+
 export function renameNode(session: ProjectSession, nodeId: string, title: string): Outcome {
   return session.dispatch('binder.rename', { nodeId, title });
+}
+
+/** A rename from a title field: an empty or unchanged title is not a rename, and the command would refuse the empty one. */
+export function commitTitle(session: ProjectSession, report: Report, nodeId: string, text: string): void {
+  const node = nodeById(session.state, nodeId);
+  if (!node || text.length === 0 || text === node.title) return;
+  succeeded(renameNode(session, nodeId, text), report);
 }
 
 export function deleteNode(session: ProjectSession, nodeId: string): Outcome {
@@ -69,6 +102,24 @@ export function deleteNode(session: ProjectSession, nodeId: string): Outcome {
 /** `binder.move` with the plan the binder model computed — the command still validates it. */
 export function moveNode(session: ProjectSession, nodeId: string, plan: Extract<DropPlan, { ok: true }>): Outcome {
   return session.dispatch('binder.move', { nodeId, newParentId: plan.newParentId, index: plan.index });
+}
+
+/** A drop the plan accepted: one `binder.move`, and the moved node stays selected so the next keystroke acts on it. */
+export function dropMove(session: ProjectSession, report: Report, nodeId: string, plan: Extract<DropPlan, { ok: true }>): void {
+  if (succeeded(moveNode(session, nodeId, plan), report)) session.dispatch('view.setSelection', { nodeIds: [nodeId] });
+}
+
+/**
+ * A keyboard or menu move (ui-modules §2.5, §3.2): the same plan a drop makes. A move with nowhere to go says why in the status
+ * line and changes nothing. True when the node moved, so the caller can keep it in focus.
+ */
+export function keyboardMove(session: ProjectSession, report: Report, nodeId: string, step: KeyboardStep): boolean {
+  const plan = planKeyboardMove(session.state, nodeId, step);
+  if (!plan.ok) {
+    report({ text: dropRefusalText(plan.reason), tone: 'info' });
+    return false;
+  }
+  return succeeded(moveNode(session, nodeId, plan), report);
 }
 
 export function setStatus(session: ProjectSession, nodeId: string, status: string | null): Outcome {
@@ -175,11 +226,6 @@ export function saveRecipe(session: ProjectSession, recipe: CommandParams['recip
   return session.dispatch('recipe.save', recipe);
 }
 
-/** `recipe.delete`: remove a saved recipe by name. */
-export function deleteRecipe(session: ProjectSession, name: string): Outcome {
-  return session.dispatch('recipe.delete', { name });
-}
-
 /**
  * `export.compileSelection` (exporter.md §5): the nodes named, and nothing inferred from them. A recipe, when named, supplies the
  * options the part compiles with (the title page, the contents, the author and the character limit), as it does for a manuscript.
@@ -206,6 +252,13 @@ export function liveSelection(state: ProjectState, selection: readonly string[])
     if (nodeById(state, id)) return id;
   }
   return null;
+}
+
+/** True when the gesture went through; a refusal is said in the status line, in the command's own words. */
+export function succeeded(outcome: Outcome, report: Report): boolean {
+  if (outcome.ok) return true;
+  report({ text: explain(outcome.error), tone: 'error' });
+  return false;
 }
 
 /** A refusal's words, for the status line: what is wrong, then what to do, each as one sentence. */

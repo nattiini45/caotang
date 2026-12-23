@@ -15,12 +15,11 @@
  * does not stop it (decisions.md, agent rules).
  */
 
-import { ok, type CommandError, type Result } from '@caotang/bus';
+import { err, ok, type CommandError, type Result } from '@caotang/bus';
 import { resolveContainer } from '@caotang/dialogue';
 import { searchCandidates, type UnitField } from '@caotang/retrieval';
 import type { ProjectState } from '@caotang/store';
 
-import { failure } from './errors.js';
 import { resolveNode, CONTAINER, DOCUMENT, TARGET, type NodeFilter } from './resolve.js';
 import type { CallTargets } from './rules.js';
 import type { CoreToolName } from './metadata.js';
@@ -31,11 +30,20 @@ export type TargetsFn = (params: CallParams, state: ProjectState, withheld?: Rea
 /** A row's targets: a function, or `'project'` when the call names no node. */
 export type ToolTargets = 'project' | TargetsFn;
 
+type Access = 'reads' | 'writes' | 'both';
+
 const NONE: CallTargets = Object.freeze({ reads: [], writes: [] });
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+
+/** The targets of a call that reads, writes or does both to the nodes `ids` names; a refusal to resolve them passes through. */
+function targetsOf(ids: Result<readonly string[], CommandError>, access: Access): Result<CallTargets, CommandError> {
+  return ids.ok ? ok({ reads: access === 'writes' ? [] : ids.value, writes: access === 'reads' ? [] : ids.value }) : ids;
+}
+
+const idOf = (node: Result<{ readonly id: string }, CommandError>): Result<string[], CommandError> => (node.ok ? ok([node.value.id]) : node);
 
 /** The ids of the nodes a list of references names, or the first reference the tool would refuse. */
 function resolveAll(state: ProjectState, refs: readonly string[], filter: NodeFilter, noun: string, at: string): Result<string[], CommandError> {
@@ -48,40 +56,26 @@ function resolveAll(state: ProjectState, refs: readonly string[], filter: NodeFi
   return ok(ids);
 }
 
-function oneDoc(access: 'reads' | 'writes' | 'both', key = 'doc'): TargetsFn {
-  return (params, state) => {
-    const node = resolveNode(state, text(params[key]), DOCUMENT, 'document', `params.${key}`);
-    if (!node.ok) return node;
-    const ids = [node.value.id];
-    return ok({ reads: access === 'writes' ? [] : ids, writes: access === 'reads' ? [] : ids });
-  };
+function oneDoc(access: Access, key = 'doc'): TargetsFn {
+  return (params, state) => targetsOf(idOf(resolveNode(state, text(params[key]), DOCUMENT, 'document', `params.${key}`)), access);
 }
 
 /** A dialogue container, resolved the way `dialogue.draft` and `dialogue.table` resolve it (its own kinds, not the document filter). */
 function oneContainer(access: 'reads' | 'both'): TargetsFn {
   return (params, state) => {
     const resolved = resolveContainer(state, text(params['doc']));
-    if (!resolved.ok) return failure(resolved.error);
-    const ids = [resolved.node.id];
-    return ok({ reads: ids, writes: access === 'reads' ? [] : ids });
+    return resolved.ok ? targetsOf(ok([resolved.node.id]), access) : err(resolved.error);
   };
 }
 
 /** Documents named in a list param, read and/or written. */
-export function docList(key: string, access: 'reads' | 'writes' | 'both'): TargetsFn {
-  return (params, state) => {
-    const ids = resolveAll(state, strings(params[key]), DOCUMENT, 'document', key);
-    if (!ids.ok) return ids;
-    return ok({ reads: access === 'writes' ? [] : ids.value, writes: access === 'reads' ? [] : ids.value });
-  };
+export function docList(key: string, access: Access): TargetsFn {
+  return (params, state) => targetsOf(resolveAll(state, strings(params[key]), DOCUMENT, 'document', key), access);
 }
 
 /** Node ids a param names directly (shot ids, attachments): used as given, since the tool takes ids only. */
-function idList(key: string, access: 'reads' | 'writes' | 'both'): TargetsFn {
-  return (params) => {
-    const ids = strings(params[key]);
-    return ok({ reads: access === 'writes' ? [] : ids, writes: access === 'reads' ? [] : ids });
-  };
+function idList(key: string, access: Access): TargetsFn {
+  return (params) => targetsOf(ok(strings(params[key])), access);
 }
 
 const restructure: TargetsFn = (params) => {
@@ -103,23 +97,13 @@ const restructure: TargetsFn = (params) => {
   return ok({ reads: [], writes, opOf });
 };
 
-const codexWrite: TargetsFn = (params) => {
-  const writes: string[] = [];
-  for (const entry of Array.isArray(params['entries']) ? (params['entries'] as unknown[]) : []) {
-    if (typeof entry !== 'object' || entry === null) continue;
-    const fields = entry as Record<string, unknown>;
-    writes.push(...strings(fields['attachTo']), ...strings(fields['detachFrom']));
-  }
-  return ok({ reads: [], writes });
-};
+const records = (value: unknown): Record<string, unknown>[] =>
+  Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null) : [];
 
-const codexImport: TargetsFn = (params) => {
-  const writes: string[] = [];
-  for (const entry of Array.isArray(params['entries']) ? (params['entries'] as unknown[]) : []) {
-    if (typeof entry === 'object' && entry !== null) writes.push(...strings((entry as Record<string, unknown>)['attachTo']));
-  }
-  return ok({ reads: [], writes });
-};
+const codexWrite: TargetsFn = (params) =>
+  ok({ reads: [], writes: records(params['entries']).flatMap((entry) => [...strings(entry['attachTo']), ...strings(entry['detachFrom'])]) });
+
+const codexImport: TargetsFn = (params) => ok({ reads: [], writes: records(params['entries']).flatMap((entry) => strings(entry['attachTo'])) });
 
 /** A coherence scope names documents only in `doc` mode; `changed` and `full` read the manuscript, which the engine filters itself. */
 const coherenceScope: TargetsFn = (params) => {
@@ -141,25 +125,13 @@ const textSearch: TargetsFn = (params, state) => {
 /** A goal sits on the manuscript or a folder (the filter `goal.save` resolves with). */
 const GOAL_TARGET: NodeFilter = (node) => node.type === 'folder' || node.id === 'manuscript';
 
-const goalSave: TargetsFn = (params, state) => {
-  const node = resolveNode(state, text(params['node']), GOAL_TARGET, 'folder or the manuscript', 'params.node');
-  return node.ok ? ok({ reads: [], writes: [node.value.id] }) : node;
-};
+const goalSave: TargetsFn = (params, state) => targetsOf(idOf(resolveNode(state, text(params['node']), GOAL_TARGET, 'folder or the manuscript', 'params.node')), 'writes');
 
-const docImport: TargetsFn = (params, state) => {
-  const parent = resolveNode(state, text(params['parent']), CONTAINER, 'folder', 'params.parent');
-  return parent.ok ? ok({ reads: [], writes: [parent.value.id] }) : parent;
-};
+const docImport: TargetsFn = (params, state) => targetsOf(idOf(resolveNode(state, text(params['parent']), CONTAINER, 'folder', 'params.parent')), 'writes');
 
-const metaSet: TargetsFn = (params, state) => {
-  const ids = resolveAll(state, strings(params['targets']), TARGET, 'document or folder', 'targets');
-  return ids.ok ? ok({ reads: [], writes: ids.value }) : ids;
-};
+const metaSet: TargetsFn = (params, state) => targetsOf(resolveAll(state, strings(params['targets']), TARGET, 'document or folder', 'targets'), 'writes');
 
-const synopsisSet: TargetsFn = (params, state) => {
-  const node = resolveNode(state, text(params['doc']), TARGET, 'document or folder', 'params.doc');
-  return node.ok ? ok({ reads: [], writes: [node.value.id] }) : node;
-};
+const synopsisSet: TargetsFn = (params, state) => targetsOf(idOf(resolveNode(state, text(params['doc']), TARGET, 'document or folder', 'params.doc')), 'writes');
 
 /** A title-or-id reference to a document or folder, resolved as the tools resolve it; absent or blank, nothing. */
 function refList(state: ProjectState, refs: readonly string[], at: string): Result<string[], CommandError> {
@@ -176,9 +148,6 @@ function placementRefs(value: unknown): string[] {
   return (fields['kind'] === 'node' || fields['kind'] === 'paragraph') && typeof fields['doc'] === 'string' ? [fields['doc']] : [];
 }
 
-const records = (value: unknown): Record<string, unknown>[] =>
-  Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => typeof item === 'object' && item !== null) : [];
-
 /** The scenes and folders a timeline batch dates or moves (tools/timeline-edit.ts), and the folders a move puts them in. */
 const timelineEdit: TargetsFn = (params, state) => {
   const refs: string[] = [];
@@ -188,41 +157,28 @@ const timelineEdit: TargetsFn = (params, state) => {
     refs.push(...strings(op['nodeIds']));
   }
   const ids = refList(state, refs, 'ops');
-  return ids.ok ? ok({ reads: [], writes: [...new Set(ids.value)] }) : ids;
+  return targetsOf(ids.ok ? ok([...new Set(ids.value)]) : ids, 'writes');
 };
 
 /** A timeline read scoped to a folder or document reads it; unscoped, it reads the story, and leaves the withheld nodes out itself (timeline-read.ts). */
-const timelineRead: TargetsFn = (params, state) => {
-  const ids = refList(state, strings([params['scope']]), 'params.scope');
-  return ids.ok ? ok({ reads: ids.value, writes: [] }) : ids;
-};
+const timelineRead: TargetsFn = (params, state) => targetsOf(refList(state, strings([params['scope']]), 'params.scope'), 'reads');
 
 /** `pictures.list` narrowed to a binder item reads it; `project` or no target reads none. */
 const picturesList: TargetsFn = (params, state) => {
   const target = typeof params['target'] === 'string' && params['target'] !== 'project' ? [params['target']] : [];
-  const ids = refList(state, target, 'params.target');
-  return ids.ok ? ok({ reads: ids.value, writes: [] }) : ids;
+  return targetsOf(refList(state, target, 'params.target'), 'reads');
 };
 
 /** `pictures.attach` writes the items its new placements name (a detach names placement ids only). */
-const picturesAttach: TargetsFn = (params, state) => {
-  const ids = refList(state, records(params['attach']).flatMap((item) => placementRefs(item['to'])), 'attach');
-  return ids.ok ? ok({ reads: [], writes: ids.value }) : ids;
-};
+const picturesAttach: TargetsFn = (params, state) => targetsOf(refList(state, records(params['attach']).flatMap((item) => placementRefs(item['to'])), 'attach'), 'writes');
 
 /** `pictures.import` writes the items its links place the new picture at. */
-const picturesImport: TargetsFn = (params, state) => {
-  const ids = refList(state, (Array.isArray(params['links']) ? params['links'] : []).flatMap((link) => placementRefs(link)), 'links');
-  return ids.ok ? ok({ reads: [], writes: ids.value }) : ids;
-};
+const picturesImport: TargetsFn = (params, state) =>
+  targetsOf(refList(state, (Array.isArray(params['links']) ? params['links'] : []).flatMap((link) => placementRefs(link)), 'links'), 'writes');
 
 /** A comic tool works on one comic book folder (comics.md §3.2); `comic.letter` names a page of it too. */
 function comicBook(access: 'writes' | 'both'): TargetsFn {
-  return (params, state) => {
-    const ids = refList(state, strings([params['book']]), 'params.book');
-    if (!ids.ok) return ids;
-    return ok({ reads: access === 'both' ? ids.value : [], writes: ids.value });
-  };
+  return (params, state) => targetsOf(refList(state, strings([params['book']]), 'params.book'), access);
 }
 
 export const TOOL_TARGETS: Readonly<Record<CoreToolName, ToolTargets>> = {

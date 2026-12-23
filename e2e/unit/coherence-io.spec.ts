@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test';
 import { emptyCoherenceFile, serializeCoherenceFile, type CoherenceFile } from '../../packages/coherence/src/index.js';
 import { MemoryIndexedDb } from '../../packages/store/src/runtime/memory-idb.js';
 import { commitProject, openRuntimeStore, readCoherenceFiles, type RuntimeStore } from '../../packages/store/src/index.js';
@@ -7,7 +6,7 @@ import { setActiveAppDb, type AppDb } from '../../apps/desktop/src/app/app-db.js
 import { attachCoherence, legacyCoherenceKey } from '../../apps/desktop/src/app/coherence-io.js';
 import type { DirectoryHandleLike, FileHandleLike } from '../../apps/desktop/src/app/fs-access.js';
 import { CoherenceFolderError, type CoherencePort, type ProjectSession } from '../../apps/desktop/src/app/session.js';
-import { IDS, project } from './fixtures.js';
+import { expect, IDS, project, test } from './fixtures.js';
 import { filesIn, memoryFolder, textOf, type Directory } from './memory-folder.js';
 
 /**
@@ -48,6 +47,26 @@ async function storeWithProject(): Promise<RuntimeStore> {
   const state = project();
   await commitProject(store, { projectId: PROJECT_ID, manifest: { ...state.manifest, project: { ...state.manifest.project, id: PROJECT_ID } } });
   return store;
+}
+
+/** A stand-in session after `attachCoherence` over `store` (by default one with the project's row) and `folder`: what was attached. */
+async function attachedTo(folder: DirectoryHandleLike | null, store?: RuntimeStore): Promise<Attached> {
+  const { session, attached } = fakeSession();
+  await attachCoherence(session, store ?? (await storeWithProject()), folder);
+  return attached;
+}
+
+/** The findings file as the store holds it now, parsed. */
+async function storedFile(store: RuntimeStore): Promise<unknown> {
+  return JSON.parse((await readCoherenceFiles(store, PROJECT_ID))['coherence.json'] ?? '{}');
+}
+
+/** A findings file that says only that `docId` is set on day `dayOffset`. */
+const dayOf = (docId: string, dayOffset: number): CoherenceFile => ({ ...emptyCoherenceFile(), sceneMeta: { [docId]: { dayOffset } } });
+
+/** Puts `file` into the folder as its coherence.json, as another program writing it would. */
+function writeIntoFolder(folder: ReturnType<typeof memoryFolder>, file: CoherenceFile | string): void {
+  folder.tree.children.set('coherence.json', { kind: 'file', bytes: new TextEncoder().encode(typeof file === 'string' ? file : serializeCoherenceFile(file)) });
 }
 
 /** A store whose database cannot be read: the record is there in principle, and the browser will not give it back. */
@@ -93,11 +112,9 @@ function unreadableFile(base: DirectoryHandleLike, name: string): DirectoryHandl
 test.describe('the findings file beside the project (coherence.md §3)', () => {
   test('a findings file already in the open folder is the one the project opens with', async () => {
     const folder = memoryFolder();
-    const stored: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneA]: { dayOffset: 3 } } };
-    folder.tree.children.set('coherence.json', { kind: 'file', bytes: new TextEncoder().encode(serializeCoherenceFile(stored)) });
+    writeIntoFolder(folder, dayOf(IDS.sceneA, 3));
 
-    const { session, attached } = fakeSession();
-    await attachCoherence(session, await storeWithProject(), folder.handle);
+    const attached = await attachedTo(folder.handle);
     expect(attached.file?.sceneMeta[IDS.sceneA]).toEqual({ dayOffset: 3 });
     expect(attached.writable).toBe(true);
   });
@@ -113,45 +130,38 @@ test.describe('the findings file beside the project (coherence.md §3)', () => {
       findingsUpserted: [],
       status: 'complete' as const,
     };
-    const fromHost: CoherenceFile = { ...emptyCoherenceFile(), runs: [run] };
-    folder.tree.children.set('coherence.json', { kind: 'file', bytes: new TextEncoder().encode(serializeCoherenceFile(fromHost)) });
+    writeIntoFolder(folder, { ...emptyCoherenceFile(), runs: [run] });
 
-    const { session, attached } = fakeSession();
-    await attachCoherence(session, await storeWithProject(), folder.handle);
+    const attached = await attachedTo(folder.handle);
     expect(attached.file?.runs.map((held) => held.id)).toEqual(['r_SERVER0001']);
   });
 
   test('a save writes the file into the project’s row in the store, and reads back from there on reopen', async () => {
     const store = await storeWithProject();
-    const { session, attached } = fakeSession();
-    await attachCoherence(session, store, null);
+    const attached = await attachedTo(null, store);
 
-    const saved: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneB]: { dayOffset: 9 } } };
+    const saved: CoherenceFile = dayOf(IDS.sceneB, 9);
     await attached.port?.save(saved);
-    const stored = await readCoherenceFiles(store, PROJECT_ID);
-    expect(JSON.parse(stored['coherence.json'] ?? '{}')).toEqual(JSON.parse(serializeCoherenceFile(saved)));
+    expect(await storedFile(store)).toEqual(JSON.parse(serializeCoherenceFile(saved)));
 
     // A second session over the same store reads the same file back, which is what a reopen of the project does.
-    const reopened = fakeSession();
-    await attachCoherence(reopened.session, store, null);
-    expect(reopened.attached.file?.sceneMeta[IDS.sceneB]).toEqual({ dayOffset: 9 });
+    const reopened = await attachedTo(null, store);
+    expect(reopened.file?.sceneMeta[IDS.sceneB]).toEqual({ dayOffset: 9 });
   });
 
   test('a save writes the file into the open folder as well, and the folder reads it back', async () => {
     const folder = memoryFolder();
-    const { session, attached } = fakeSession();
-    await attachCoherence(session, await storeWithProject(), folder.handle);
+    const attached = await attachedTo(folder.handle);
 
-    await attached.port?.save({ ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneB]: { dayOffset: 9 } } });
+    await attached.port?.save(dayOf(IDS.sceneB, 9));
     expect(folderFile(folder.tree).sceneMeta[IDS.sceneB]).toEqual({ dayOffset: 9 });
   });
 
   test('a folder attached after the project opened receives the findings file as it stands, at once', async () => {
-    const { session, attached } = fakeSession();
-    await attachCoherence(session, await storeWithProject(), null);
+    const attached = await attachedTo(null);
     expect(attached.file).toEqual(emptyCoherenceFile());
 
-    const standing: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneC]: { dayOffset: 2 } } };
+    const standing: CoherenceFile = dayOf(IDS.sceneC, 2);
     await attached.port?.save(standing);
     const folder = memoryFolder();
     expect(filesIn(folder.tree).has('coherence.json')).toBe(false);
@@ -160,72 +170,65 @@ test.describe('the findings file beside the project (coherence.md §3)', () => {
     await attached.port?.attachFolder(folder.handle, standing);
     expect(folderFile(folder.tree).sceneMeta[IDS.sceneC]).toEqual({ dayOffset: 2 });
 
-    await attached.port?.save({ ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneC]: { dayOffset: 4 } } });
+    await attached.port?.save(dayOf(IDS.sceneC, 4));
     expect(folderFile(folder.tree).sceneMeta[IDS.sceneC]).toEqual({ dayOffset: 4 });
   });
 
   test('a findings file the MCP server changed after this session read the folder is not replaced, and the browser keeps the findings', async () => {
     const folder = memoryFolder();
-    const read: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneA]: { dayOffset: 3 } } };
-    folder.tree.children.set('coherence.json', { kind: 'file', bytes: new TextEncoder().encode(serializeCoherenceFile(read)) });
+    const read: CoherenceFile = dayOf(IDS.sceneA, 3);
+    writeIntoFolder(folder, read);
     const store = await storeWithProject();
-    const { session, attached } = fakeSession();
-    await attachCoherence(session, store, folder.handle);
+    const attached = await attachedTo(folder.handle, store);
 
     // The server saves its own findings run into the folder.
     const fromServer: CoherenceFile = { ...read, sceneMeta: { ...read.sceneMeta, [IDS.sceneB]: { dayOffset: 9 } } };
-    folder.tree.children.set('coherence.json', { kind: 'file', bytes: new TextEncoder().encode(serializeCoherenceFile(fromServer)) });
+    writeIntoFolder(folder, fromServer);
 
     const next: CoherenceFile = { ...read, sceneMeta: { [IDS.sceneC]: { dayOffset: 5 } } };
     await expect(attached.port?.save(next)).rejects.toThrow(CoherenceFolderError);
     await expect(attached.port?.save(next)).rejects.toThrow('changed by another program');
     expect(folderFile(folder.tree)).toEqual(JSON.parse(serializeCoherenceFile(fromServer)));
     // The browser's copy was saved before the folder's was checked.
-    const stored = await readCoherenceFiles(store, PROJECT_ID);
-    expect(JSON.parse(stored['coherence.json'] ?? '{}')).toEqual(JSON.parse(serializeCoherenceFile(next)));
+    expect(await storedFile(store)).toEqual(JSON.parse(serializeCoherenceFile(next)));
   });
 
   test('the app’s own earlier saves are not a change: the file is replaced again, and the previous one rotates to coherence.json.bak.1', async () => {
     const folder = memoryFolder();
-    const { session, attached } = fakeSession();
-    await attachCoherence(session, await storeWithProject(), folder.handle);
+    const attached = await attachedTo(folder.handle);
 
-    await attached.port?.save({ ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneB]: { dayOffset: 1 } } });
-    await attached.port?.save({ ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneB]: { dayOffset: 2 } } });
+    await attached.port?.save(dayOf(IDS.sceneB, 1));
+    await attached.port?.save(dayOf(IDS.sceneB, 2));
     expect(folderFile(folder.tree).sceneMeta[IDS.sceneB]).toEqual({ dayOffset: 2 });
     expect(filesIn(folder.tree).has('coherence.json.bak.1')).toBe(true);
   });
 
   test('a findings file the server wrote into a folder that held none is not replaced either', async () => {
     const folder = memoryFolder();
-    const { session, attached } = fakeSession();
-    await attachCoherence(session, await storeWithProject(), folder.handle);
-    const fromServer: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneB]: { dayOffset: 9 } } };
-    folder.tree.children.set('coherence.json', { kind: 'file', bytes: new TextEncoder().encode(serializeCoherenceFile(fromServer)) });
+    const attached = await attachedTo(folder.handle);
+    writeIntoFolder(folder, dayOf(IDS.sceneB, 9));
 
-    await expect(attached.port?.save({ ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneC]: { dayOffset: 5 } } })).rejects.toThrow(CoherenceFolderError);
+    await expect(attached.port?.save(dayOf(IDS.sceneC, 5))).rejects.toThrow(CoherenceFolderError);
     expect(folderFile(folder.tree).sceneMeta[IDS.sceneB]).toEqual({ dayOffset: 9 });
   });
 
   test('saving the project into the folder again checks the findings file against the digest held, not the file as it is now', async () => {
     const folder = memoryFolder();
-    const { session, attached } = fakeSession();
-    await attachCoherence(session, await storeWithProject(), folder.handle);
-    const standing: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneA]: { dayOffset: 1 } } };
+    const attached = await attachedTo(folder.handle);
+    const standing: CoherenceFile = dayOf(IDS.sceneA, 1);
     await attached.port?.attachFolder(folder.handle, standing);
 
     const fromServer: CoherenceFile = { ...standing, sceneMeta: { [IDS.sceneB]: { dayOffset: 9 } } };
-    folder.tree.children.set('coherence.json', { kind: 'file', bytes: new TextEncoder().encode(serializeCoherenceFile(fromServer)) });
+    writeIntoFolder(folder, fromServer);
     await expect(attached.port?.attachFolder(folder.handle, standing)).rejects.toThrow(CoherenceFolderError);
     expect(folderFile(folder.tree).sceneMeta[IDS.sceneB]).toEqual({ dayOffset: 9 });
   });
 
   test('a file the server writes while the app saves is reported, and the next save refuses too', async () => {
     const folder = memoryFolder();
-    const { session, attached } = fakeSession();
-    await attachCoherence(session, await storeWithProject(), folder.handle);
+    const attached = await attachedTo(folder.handle);
     // The folder answers a write of coherence.json by taking the server's text over it just after.
-    const fromServer = serializeCoherenceFile({ ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneB]: { dayOffset: 9 } } });
+    const fromServer = serializeCoherenceFile(dayOf(IDS.sceneB, 9));
     const racing: DirectoryHandleLike = {
       ...folder.handle,
       async getFileHandle(child, options): Promise<FileHandleLike> {
@@ -239,14 +242,14 @@ test.describe('the findings file beside the project (coherence.md §3)', () => {
               ...writable,
               async close() {
                 await writable.close();
-                folder.tree.children.set('coherence.json', { kind: 'file', bytes: new TextEncoder().encode(fromServer) });
+                writeIntoFolder(folder, fromServer);
               },
             };
           },
         };
       },
     };
-    const standing: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneA]: { dayOffset: 1 } } };
+    const standing: CoherenceFile = dayOf(IDS.sceneA, 1);
     await expect(attached.port?.attachFolder(racing, standing)).rejects.toThrow('while Caotang was saving');
     expect(textOf(filesIn(folder.tree).get('coherence.json'))).toBe(fromServer);
     await expect(attached.port?.save({ ...standing, sceneMeta: { [IDS.sceneC]: { dayOffset: 2 } } })).rejects.toThrow(CoherenceFolderError);
@@ -255,19 +258,17 @@ test.describe('the findings file beside the project (coherence.md §3)', () => {
 
   test('a findings file in the open folder that cannot be read does not stop the project from opening, and is not written over', async () => {
     const folder = memoryFolder();
-    const stored: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneA]: { dayOffset: 3 } } };
-    folder.tree.children.set('coherence.json', { kind: 'file', bytes: new TextEncoder().encode(serializeCoherenceFile(stored)) });
+    writeIntoFolder(folder, dayOf(IDS.sceneA, 3));
     const locked = unreadableFile(folder.handle, 'coherence.json');
 
-    const { session, attached } = fakeSession();
-    await attachCoherence(session, await storeWithProject(), locked);
+    const attached = await attachedTo(locked);
     // The stored copy is what opens, the writer is told which file failed, and the project is writable.
     expect(attached.file).toEqual(emptyCoherenceFile());
     expect(attached.writable).toBe(true);
     expect(attached.notices?.join(' ')).toContain('coherence.json in the project folder could not be read');
 
     // A save goes to the store only: the folder's copy keeps the day it had.
-    await attached.port?.save({ ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneA]: { dayOffset: 7 } } });
+    await attached.port?.save(dayOf(IDS.sceneA, 7));
     expect(folderFile(folder.tree).sceneMeta[IDS.sceneA]).toEqual({ dayOffset: 3 });
 
     // Attaching the same folder again names the file rather than writing over it.
@@ -276,16 +277,15 @@ test.describe('the findings file beside the project (coherence.md §3)', () => {
   });
 
   test('a stored set that cannot be read is never written over: the file is read-only and no save reaches the store', async () => {
-    const { session, attached } = fakeSession();
-    await attachCoherence(session, unreadableStore(), null);
+    const attached = await attachedTo(null, unreadableStore());
     expect(attached.writable).toBe(false);
     expect(attached.notices?.join(' ')).toContain('could not be read from this browser');
 
-    await expect(attached.port?.save({ ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneB]: { dayOffset: 9 } } })).rejects.toThrow('not saved over');
+    await expect(attached.port?.save(dayOf(IDS.sceneB, 9))).rejects.toThrow('not saved over');
   });
 
   test('a findings file the app database held before the store had a home is read once, and the first save moves it into the store', async () => {
-    const legacy: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta: { [IDS.sceneA]: { dayOffset: 5 } } };
+    const legacy: CoherenceFile = dayOf(IDS.sceneA, 5);
     const db: AppDb = {
       get: async <T,>(key: string): Promise<T | undefined> =>
         key === legacyCoherenceKey(PROJECT_ID) ? ({ 'coherence.json': serializeCoherenceFile(legacy) } as unknown as T) : undefined,
@@ -295,14 +295,11 @@ test.describe('the findings file beside the project (coherence.md §3)', () => {
     setActiveAppDb(db);
     try {
       const store = await storeWithProject();
-      const { session, attached } = fakeSession();
-      await attachCoherence(session, store, null);
+      const attached = await attachedTo(null, store);
       expect(attached.file?.sceneMeta[IDS.sceneA]).toEqual({ dayOffset: 5 });
 
       await attached.port?.save(legacy);
-      expect(JSON.parse((await readCoherenceFiles(store, PROJECT_ID))['coherence.json'] ?? '{}')).toMatchObject({
-        sceneMeta: { [IDS.sceneA]: { dayOffset: 5 } },
-      });
+      expect(await storedFile(store)).toMatchObject({ sceneMeta: { [IDS.sceneA]: { dayOffset: 5 } } });
     } finally {
       setActiveAppDb(null);
     }

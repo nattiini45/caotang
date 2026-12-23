@@ -1,7 +1,6 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { expect, test } from '@playwright/test';
+
+import { bodyOf as ruleBody, declared, readSource } from './css-tokens.js';
 
 /**
  * Token parity (modern-interface.md §5.1, §5.4, §15.1): every semantic token is defined for Classic in the light theme and in both dark
@@ -10,34 +9,9 @@ import { expect, test } from '@playwright/test';
  * (e2e/unit/theme-contrast.spec.ts) and the pixels the Classic snapshots' (e2e/visual/).
  */
 
-const CLASSIC = fileURLToPath(new URL('../../apps/desktop/src/tokens/classic.css', import.meta.url));
-const css = readFileSync(CLASSIC, 'utf8');
-
-/** The body of the rule whose selector text is `marker`, from its opening brace to the matching close. */
-function bodyOf(marker: string): string {
-  const start = css.indexOf(marker);
-  if (start < 0) throw new Error(`no rule "${marker}" in tokens/classic.css`);
-  const open = css.indexOf('{', start);
-  let depth = 0;
-  for (let at = open; at < css.length; at += 1) {
-    if (css[at] === '{') depth += 1;
-    if (css[at] === '}') {
-      depth -= 1;
-      if (depth === 0) return css.slice(open + 1, at);
-    }
-  }
-  throw new Error(`rule "${marker}" is not closed`);
-}
-
-/** The custom properties a block declares, by name, comments left out. */
-function declared(block: string): Map<string, string> {
-  const tokens = new Map<string, string>();
-  for (const match of block.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) {
-    const [, name, value] = match;
-    if (name !== undefined && value !== undefined) tokens.set(name, value.trim().replace(/\s+/g, ' '));
-  }
-  return tokens;
-}
+const css = readSource('tokens/classic.css');
+/** The body of the rule in tokens/classic.css whose selector text is `marker`. */
+const bodyOf = (marker: string): string => ruleBody(css, marker);
 
 const light = declared(bodyOf('\n:root {'));
 const systemDark = declared(bodyOf(":root:not([data-theme='light']) {"));

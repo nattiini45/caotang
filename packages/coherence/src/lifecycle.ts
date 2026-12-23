@@ -18,7 +18,7 @@ import { getBody, type ProjectState } from '@caotang/store';
 
 import { validateDismissal } from './dismissal.js';
 import { CoherenceError } from './errors.js';
-import type { CoherenceFile, DeterministicCheckId, Finding } from './model.js';
+import type { CoherenceFile, DeterministicCheckId, Finding, FindingStatus } from './model.js';
 import { runChecks } from './checks/index.js';
 import { assembleInput, type AssembleOptions } from './input.js';
 import { identityOf } from './upsert.js';
@@ -30,6 +30,21 @@ function findingOrThrow(file: CoherenceFile, id: string): Finding {
   return finding;
 }
 
+/** A copy of the file with the finding moved to `status`, by the bus's transition table; `refused` is thrown when the table refuses the move. */
+function moved(file: CoherenceFile, id: string, status: FindingStatus, refused: (finding: Finding) => CoherenceError): { next: CoherenceFile; finding: Finding } {
+  const next = structuredClone(file);
+  const finding = findingOrThrow(next, id);
+  if (!findingTransition(finding.status, status).ok) throw refused(finding);
+  finding.status = status;
+  return { next, finding };
+}
+
+/** Records that the writer or the agent acted on the finding (§7.1's "touched"), which keeps it through a run discard. */
+function touch(finding: Finding, now: Date): void {
+  finding.updatedAt = now.toISOString();
+  finding.touchedAt = now.toISOString();
+}
+
 /** §6.3: dismissal from the picker, with an optional note. Only an open finding can be dismissed. */
 export function dismissFinding(
   file: CoherenceFile,
@@ -39,31 +54,21 @@ export function dismissFinding(
 ): CoherenceFile {
   const verdict = validateDismissal(request.reason, request.note);
   if (!verdict.ok) throw new CoherenceError('dismissal-invalid', verdict.error);
-  const next = structuredClone(file);
-  const finding = findingOrThrow(next, id);
-  if (!findingTransition(finding.status, 'dismissed').ok) {
-    throw new CoherenceError('finding-not-open', `finding ${id} is ${finding.status}; re-open it before dismissing`);
-  }
-  finding.status = 'dismissed';
+  const { next, finding } = moved(file, id, 'dismissed', (current) => new CoherenceError('finding-not-open', `finding ${id} is ${current.status}; re-open it before dismissing`));
   finding.dismissedReason = request.reason as string;
   const note = trimNote(request.note);
   if (note !== undefined) finding.note = note;
   else delete finding.note;
-  finding.updatedAt = now.toISOString();
-  finding.touchedAt = now.toISOString();
+  touch(finding, now);
   return next;
 }
 
 /** §6.3: "re-open is one click". Clears the verdict, so a re-opened finding carries no stale reason. */
 export function reopenFinding(file: CoherenceFile, id: string, now: Date): CoherenceFile {
-  const next = structuredClone(file);
-  const finding = findingOrThrow(next, id);
-  if (!findingTransition(finding.status, 'open').ok) throw new CoherenceError('finding-already-open', `finding ${id} is already open`);
-  finding.status = 'open';
+  const { next, finding } = moved(file, id, 'open', () => new CoherenceError('finding-already-open', `finding ${id} is already open`));
   delete finding.dismissedReason;
   delete finding.note;
-  finding.updatedAt = now.toISOString();
-  finding.touchedAt = now.toISOString();
+  touch(finding, now);
   return next;
 }
 
@@ -72,13 +77,9 @@ export function markFindingFixed(file: CoherenceFile, id: string, note: string |
   const problem = noteLengthProblem(note);
   if (problem !== undefined) throw new CoherenceError('note-too-long', `the note is ${problem}`);
   const trimmed = trimNote(note);
-  const next = structuredClone(file);
-  const finding = findingOrThrow(next, id);
-  if (!findingTransition(finding.status, 'fixed').ok) throw new CoherenceError('finding-not-open', `finding ${id} is ${finding.status}`);
-  finding.status = 'fixed';
+  const { next, finding } = moved(file, id, 'fixed', (current) => new CoherenceError('finding-not-open', `finding ${id} is ${current.status}`));
   if (trimmed !== undefined) finding.note = trimmed;
-  finding.updatedAt = now.toISOString();
-  finding.touchedAt = now.toISOString();
+  touch(finding, now);
   return next;
 }
 
@@ -198,14 +199,12 @@ export function setFindingStatusForAgent(
     return { ok: false, refusal: check.refusal ?? 'evidence-still-present', message: check.message ?? STILL_PRESENT };
   }
 
-  const next = structuredClone(file);
-  const target = findingOrThrow(next, request.findingId);
-  target.status = 'fixed';
+  // The table allowed the move above, so `moved` cannot refuse it here.
+  const { next, finding } = moved(file, request.findingId, 'fixed', () => new CoherenceError('finding-not-open', `finding ${request.findingId} is ${found.status}`));
   const note = trimNote(request.note);
-  if (note !== undefined) target.note = note;
-  target.updatedAt = options.now.toISOString();
-  target.touchedAt = options.now.toISOString();
-  return { ok: true, file: next, finding: target, alreadyFixed: false };
+  if (note !== undefined) finding.note = note;
+  touch(finding, options.now);
+  return { ok: true, file: next, finding, alreadyFixed: false };
 }
 
 /**

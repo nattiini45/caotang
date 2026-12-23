@@ -57,22 +57,16 @@ import {
   CODEX_REFERENCE_MAX,
   CODEX_RELATION_MAX,
   codexReferenceId,
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
+  type Command,
+  type ExecutionOutcome,
   lookupCommand,
+  type PermissionContext,
   readCodexReference,
   readCodexRelation,
   resolveCommand,
-  type BusContext,
-  type Command,
-  type CommandRegistry,
-  type ExecutionOutcome,
   type UndoOutcome,
-  type UndoStore,
 } from '@caotang/bus';
+import { okValue, refusalOf, type TestBus } from '@caotang/bus/testing';
 
 import {
   addDocument,
@@ -88,141 +82,49 @@ import {
   setBody,
   validateManifest,
   writeProject,
+  type CodexEntry,
   type ProjectState,
 } from '../src/index.js';
+import {
+  CHAPTER_ONE,
+  CHAPTER_TWO,
+  ENTRY,
+  ENTRY_TWO,
+  LANDING,
+  OPENED,
+  OTHER,
+  STORM,
+  TICK,
+  children,
+  clock,
+  cmd,
+  node,
+  storyHarness,
+} from './command-fixture.js';
 
-const OPENED = new Date('2026-10-02T15:00:00.000Z');
-
-const CHAPTER_ONE = 'n_CHAPTERONE0';
-const CHAPTER_TWO = 'n_CHAPTERTWO0';
-const LANDING = 'n_LANDING00000';
-const STORM = 'n_STORM000000';
-const OTHER = 'n_OTHER000000';
-const ENTRY = 'c_ELENA000000';
-const ENTRY_TWO = 'c_KESTREL000';
 const UNKNOWN = 'n_NOSUCHNODE';
 const INTERLUDE = 'n_INTERLUDE00';
 const VIGIL = 'n_THEVIGIL00';
 
-/** A fixed clock, so an inverse's `createdAt` is an assertion and not a number. */
-const TICK = 1_760_000_000_000;
-const clock = { now: () => TICK };
-
-interface Harness {
-  readonly state: ProjectState;
-  readonly bus: BusContext<ProjectState>;
-  /** The store's registry — the one 
-un uses, and the one §6's end-to-end test needs. */
-  readonly registry: CommandRegistry;
-  readonly undo: UndoStore;
-  readonly notified: ExecutionOutcome[];
+interface Harness extends TestBus<ProjectState> {
   /** Dispatch `command` and fail loudly rather than return a refusal. */
   run(command: Command): ExecutionOutcome;
   /** Undo `groupId`, failing loudly if any compensation did not land. */
   undoGroup(groupId: string): UndoOutcome;
 }
 
-function makeState(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
-  // `createEmptyManifest` seeds statuses and **no labels**, and §9's
-  // `binder.setMeta` is vocabulary-validated — so a project that has labels has
-  // to have declared them, and a fixture that quietly relied on the node's own
-  // `label` field would be testing a refusal instead of an apply.
-  state.manifest.vocabulary.labels = [
-    { id: 'act-1', name: 'Act 1', color: '#8a8a8a' },
-    { id: 'act-2', name: 'Act 2', color: '#4a90d9' },
-  ];
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: OPENED, id: CHAPTER_ONE });
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 2', now: OPENED, id: CHAPTER_TWO });
-  addDocument(state, {
-    parentId: CHAPTER_ONE,
-    title: 'The Landing',
-    body: 'The ferry was late, as always.',
-    now: OPENED,
-    id: LANDING,
-    status: 'draft',
-    label: 'act-1',
-    keywords: ['sea', 'grief'],
-    synopsis: 'Elena returns to the island.',
-  });
-  addDocument(state, { parentId: CHAPTER_ONE, title: 'The Storm', now: OPENED, id: STORM });
-  addDocument(state, { parentId: CHAPTER_TWO, title: 'The Letter', now: OPENED, id: OTHER });
-  state.manifest.codex?.push({
-    id: ENTRY,
-    name: 'Elena',
-    aliases: [],
-    type: 'character',
-    description: 'The keeper.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  });
-  state.manifest.codex?.push({
-    id: ENTRY_TWO,
-    name: 'Kestrel',
-    aliases: [],
-    type: 'other',
-    description: 'The bird.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  });
-  return state;
-}
-
-/**
- * `harness(permission?)` — `permission` is §4's flow facts, and the only commands
- * that need them are the ones an *agent* issues at `write-confirm` or above. A user
- * gesture is its own confirmation, which is why most tests here pass nothing: a
- * `write-confirm` command issued by the user must not need a plan to run, or §4's
- * "the gate never refuses a user command" would be untested.
- */
-function harness(permission?: BusContext<ProjectState>['permission']): Harness {
-  const state = makeState();
-  const registry = createProjectCommandRegistry({ clock });
-  const notified: ExecutionOutcome[] = [];
-  // The dispatcher needs the bus it dispatches into, and the bus needs the undo
-  // store that calls it. The closure only *reads* `bus`, and only at undo time,
-  // long after the declaration below has initialised — the same shape an app has.
-  const undo = createUndoStore({
-    dispatch: (command) => execute(command, bus, registry),
-  });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    ...(permission === undefined ? {} : { permission }),
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: (outcome) => notified.push(outcome),
-  };
+/** `permission` is §4's flow facts, needed only by commands an *agent* issues at `write-confirm` or above. */
+function harness(permission?: PermissionContext): Harness {
+  const h = storyHarness(permission);
   return {
-    state,
-    bus,
-    registry,
-    undo,
-    notified,
-    run(command) {
-      const result = execute(command, bus, registry);
-      if (!result.ok) throw new Error(`${command.name} was refused: ${result.error.message}`);
-      return result.value;
-    },
+    ...h,
+    run: (command) => okValue(h.execute(command)),
     undoGroup(groupId) {
-      const result = undo.undo(groupId);
-      if (!result.ok) throw new Error(`undoing ${groupId} failed: ${result.error.message}`);
+      const outcome = okValue(h.undo.undo(groupId));
       // An inverse that could not be dispatched comes back as a failure, and the
       // group is kept. Every test below wants the first outcome, not the retry.
-      expect(result.value.failures.map((f) => `${f.target}: ${f.message}`)).toEqual([]);
-      return result.value;
+      expect(outcome.failures.map((f) => `${f.target}: ${f.message}`)).toEqual([]);
+      return outcome;
     },
   };
 }
@@ -230,8 +132,7 @@ function harness(permission?: BusContext<ProjectState>['permission']): Harness {
 describe('codex detail storage', () => {
   it('defines a custom type and preserves known and unknown details through a save and orphan recovery', async () => {
     const h = harness();
-    const entry = h.state.manifest.codex?.find(({ id }) => id === ENTRY);
-    if (entry === undefined) throw new Error('missing fixture entry');
+    const entry = codexOf(h.state, ENTRY);
     entry.details = { futureField: ['retain', { version: 2 }] };
     const definition = h.run(cmd({ name: 'codex.upsert', params: {
       detailField: { type: 'Guest', key: 'role', label: 'Role', kind: 'text' },
@@ -264,8 +165,7 @@ describe('codex detail storage', () => {
 describe('codex references', () => {
   it('keeps unknown records and per-record keys on edit, write, read and recovery', async () => {
     const h = harness();
-    const entry = h.state.manifest.codex?.find(({ id }) => id === ENTRY);
-    if (entry === undefined) throw new Error('missing fixture entry');
+    const entry = codexOf(h.state, ENTRY);
     const ref = { id: 'ref_0000000001', title: 'Tide Tables', publisher: 'Gull Press', future: { edition: 2 } };
     entry.references = [ref, { futureRecord: true }];
     const outcome = h.run(cmd({ name: 'codex.upsert', params: { entries: [{
@@ -294,8 +194,7 @@ describe('codex references', () => {
 
   it('reads the cap as the batch net effect, so a create may precede the remove that makes room', () => {
     const h = harness();
-    const entry = h.state.manifest.codex?.find(({ id }) => id === ENTRY);
-    if (entry === undefined) throw new Error('missing fixture entry');
+    const entry = codexOf(h.state, ENTRY);
     entry.references = Array.from({ length: CODEX_REFERENCE_MAX }, (_, index) => ({
       id: `ref_${String(index).padStart(10, '0')}`,
       title: `Reference ${String(index)}`,
@@ -311,11 +210,10 @@ describe('codex references', () => {
     expect(entry.references).toHaveLength(CODEX_REFERENCE_MAX);
     expect(entry.references?.some((value) => codexReferenceId(value) === oldest)).toBe(false);
 
-    const over = execute(cmd({ name: 'codex.upsert', params: { entries: [{
+    const over = refusalOf(h.execute(cmd({ name: 'codex.upsert', params: { entries: [{
       action: 'update', id: ENTRY, referenceEdits: [{ action: 'create', title: 'One' }, { action: 'create', title: 'Two' }],
-    }] } }), h.bus, h.registry);
-    expect(over.ok).toBe(false);
-    if (!over.ok) expect(JSON.stringify(over.error)).toContain(`at most ${CODEX_REFERENCE_MAX} references`);
+    }] } })));
+    expect(JSON.stringify(over)).toContain(`at most ${CODEX_REFERENCE_MAX} references`);
 
     h.undoGroup(swapped.undoGroupId ?? '');
     expect(entry.references).toHaveLength(CODEX_REFERENCE_MAX);
@@ -323,8 +221,7 @@ describe('codex references', () => {
 
   it('removes a reference whose own field does not read, so none is stuck in the project for good', () => {
     const h = harness();
-    const entry = h.state.manifest.codex?.find(({ id }) => id === ENTRY);
-    if (entry === undefined) throw new Error('missing fixture entry');
+    const entry = codexOf(h.state, ENTRY);
     entry.references = Array.from({ length: CODEX_REFERENCE_MAX }, (_, index) => ({
       id: `ref_${String(index).padStart(10, '0')}`,
       title: `Reference ${String(index)}`,
@@ -354,10 +251,7 @@ describe('codex references', () => {
 describe('codex relations', () => {
   it('links two entries by name, refuses a bad target by name, and an undo takes the list back', () => {
     const h = harness();
-    const entries = h.state.manifest.codex ?? [];
-    const fenn = entries.find(({ id }) => id === ENTRY);
-    const mara = entries.find(({ id }) => id !== ENTRY);
-    if (fenn === undefined || mara === undefined) throw new Error('missing fixture entries');
+    const [fenn, mara] = [codexOf(h.state, ENTRY), codexOf(h.state, ENTRY_TWO)];
     const before = fenn.relations;
 
     const linked = h.run(cmd({ name: 'codex.upsert', params: { entries: [{
@@ -367,17 +261,15 @@ describe('codex relations', () => {
     expect(relations).toHaveLength(1);
     expect(relations[0]).toMatchObject({ targetId: mara.id, label: 'ally' });
 
-    const selfLink = execute(cmd({ name: 'codex.upsert', params: { entries: [{
+    const selfLink = refusalOf(h.execute(cmd({ name: 'codex.upsert', params: { entries: [{
       action: 'update', id: fenn.id, relationEdits: [{ action: 'create', targetId: fenn.id }],
-    }] } }), h.bus, h.registry);
-    expect(selfLink.ok).toBe(false);
-    if (!selfLink.ok) expect(selfLink.error.message).toContain('cannot relate to itself');
+    }] } })));
+    expect(selfLink.message).toContain('cannot relate to itself');
 
-    const missing = execute(cmd({ name: 'codex.upsert', params: { entries: [{
+    const missing = refusalOf(h.execute(cmd({ name: 'codex.upsert', params: { entries: [{
       action: 'update', id: fenn.id, relationEdits: [{ action: 'create', targetId: 'c_NOSUCHENTRY' }],
-    }] } }), h.bus, h.registry);
-    expect(missing.ok).toBe(false);
-    if (!missing.ok) expect(missing.error.message).toContain('must name an existing codex entry');
+    }] } })));
+    expect(missing.message).toContain('must name an existing codex entry');
 
     h.undoGroup(linked.undoGroupId ?? '');
     expect(fenn.relations).toEqual(before);
@@ -385,10 +277,7 @@ describe('codex relations', () => {
 
   it('reads the cap as the batch net effect, so a create may precede the remove that makes room', () => {
     const h = harness();
-    const entries = h.state.manifest.codex ?? [];
-    const fenn = entries.find(({ id }) => id === ENTRY);
-    const mara = entries.find(({ id }) => id !== ENTRY);
-    if (fenn === undefined || mara === undefined) throw new Error('missing fixture entries');
+    const [fenn, mara] = [codexOf(h.state, ENTRY), codexOf(h.state, ENTRY_TWO)];
     fenn.relations = Array.from({ length: CODEX_RELATION_MAX }, (_, index) => ({
       id: `rel_${String(index).padStart(10, '0')}`,
       targetId: mara.id,
@@ -401,11 +290,10 @@ describe('codex relations', () => {
     expect(fenn.relations).toHaveLength(CODEX_RELATION_MAX);
     expect(fenn.relations?.some((value) => readCodexRelation(value)?.id === oldest)).toBe(false);
 
-    const over = execute(cmd({ name: 'codex.upsert', params: { entries: [{
+    const over = refusalOf(h.execute(cmd({ name: 'codex.upsert', params: { entries: [{
       action: 'update', id: fenn.id, relationEdits: [{ action: 'create', targetId: mara.id }, { action: 'create', targetId: mara.id }],
-    }] } }), h.bus, h.registry);
-    expect(over.ok).toBe(false);
-    if (!over.ok) expect(JSON.stringify(over.error)).toContain(`at most ${CODEX_RELATION_MAX} relations`);
+    }] } })));
+    expect(JSON.stringify(over)).toContain(`at most ${CODEX_RELATION_MAX} relations`);
 
     h.undoGroup(swapped.undoGroupId ?? '');
     expect(fenn.relations).toHaveLength(CODEX_RELATION_MAX);
@@ -413,10 +301,7 @@ describe('codex relations', () => {
 
   it('removes a relation whose target does not read, so none is stuck in the project for good', () => {
     const h = harness();
-    const entries = h.state.manifest.codex ?? [];
-    const fenn = entries.find(({ id }) => id === ENTRY);
-    const mara = entries.find(({ id }) => id !== ENTRY);
-    if (fenn === undefined || mara === undefined) throw new Error('missing fixture entries');
+    const [fenn, mara] = [codexOf(h.state, ENTRY), codexOf(h.state, ENTRY_TWO)];
     fenn.relations = Array.from({ length: CODEX_RELATION_MAX }, (_, index) => ({
       id: `rel_${String(index).padStart(10, '0')}`,
       targetId: mara.id,
@@ -443,29 +328,15 @@ describe('codex relations', () => {
   });
 });
 
-let ordinal = 0;
-function cmd(partial: Partial<Command> & Pick<Command, 'name' | 'params'>): Command {
-  ordinal += 1;
-  return {
-    id: `cmd_TEST${String(ordinal).padStart(6, '0')}`,
-    issuedBy: 'user',
-    createdAt: TICK - 1_000,
-    ...partial,
-  };
-}
-
-function node(state: ProjectState, id: string) {
-  const found = nodeById(state, id);
-  if (!found) throw new Error(`fixture is missing node ${id}`);
-  return found;
-}
-
-/** Sibling ids under `parentId`, in the order the tree renders them. */
-function children(state: ProjectState, parentId: string): string[] {
-  return state.manifest.tree
-    .filter((n) => n.parentId === parentId)
-    .sort((a, b) => a.order - b.order)
-    .map((n) => n.id);
+/** A `binder.setMeta` that writes nothing: the field it names, and what that field holds before and after. */
+interface NoWrite {
+  readonly title: string;
+  readonly nodeId: string;
+  readonly patch: Record<string, unknown>;
+  readonly field?: 'status' | 'label' | 'keywords';
+  readonly value?: unknown;
+  /** The node lacks the key altogether, as a hand-edited or old manifest row can. */
+  readonly absent?: boolean;
 }
 
 /**
@@ -478,16 +349,24 @@ function shapeOf(state: ProjectState): string[] {
   return state.manifest.tree.map((n) => `${n.id}|${n.parentId}|${n.order}`).sort();
 }
 
-function attachments(state: ProjectState, entryId: string): string[] {
+function codexOf(state: ProjectState, entryId: string): CodexEntry {
   const entry = (state.manifest.codex ?? []).find((e) => e.id === entryId);
   if (!entry) throw new Error(`fixture is missing codex entry ${entryId}`);
-  return [...entry.attachments];
+  return entry;
 }
 
-function refusalOf(result: { ok: boolean; error?: { code: string; message: string; correctiveHint?: string } }) {
-  if (result.ok) throw new Error('expected a refusal');
-  if (!result.error) throw new Error('a refusal must carry an error');
-  return result.error;
+function attachments(state: ProjectState, entryId: string): string[] {
+  return [...codexOf(state, entryId).attachments];
+}
+
+/** The id of the first entry a `codex.upsert` created. */
+function createdOf(outcome: ExecutionOutcome): string {
+  return (outcome.result as { created: string[] }).created[0]!;
+}
+
+/** The node a `binder.create` made. */
+function nodeIdOf(outcome: ExecutionOutcome): string {
+  return (outcome.result as { nodeId: string }).nodeId;
 }
 
 /** The single inverse entry a dispatch registered, read from the group. */
@@ -539,14 +418,11 @@ describe('doc.write — §6: "Mismatch → conflict"', () => {
     const h = harness();
     const before = { ...h.state.documents.get(LANDING) };
 
-    const error = refusalOf(execute(
-      cmd({ name: 'doc.write', params: { docId: LANDING, body: 'A rewritten opening.', expectedRevision: 999 } }),
-      h.bus,
-      h.registry,
-    ));
+    const error = refusalOf(h.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'A rewritten opening.', expectedRevision: 999 } })));
 
     expect(error.code).toBe('revision-conflict');
     expect(error.message).toContain('doc was modified since plan (rev 999 → ');
+    // The body and the revision both.
     // The body AND the revision: a write that bumped the counter without landing
     // the text would pass the first assertion and leave the document claiming a
     // revision its content never reached.
@@ -573,11 +449,7 @@ describe('doc.write — §6: "Mismatch → conflict"', () => {
     const planned = h.state.documents.get(LANDING)!.revision;
     h.run(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'First.', expectedRevision: planned } }));
 
-    const second = refusalOf(execute(
-      cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Second.', expectedRevision: planned } }),
-      h.bus,
-      h.registry,
-    ));
+    const second = refusalOf(h.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Second.', expectedRevision: planned } })));
 
     expect(second.code).toBe('revision-conflict');
     expect(h.state.documents.get(LANDING)!.body).toBe('First.');
@@ -733,68 +605,56 @@ describe('binder.setMeta — the inverse of a field the request could not expres
     expect(node(h.state, LANDING).keywords).toEqual(['sea', 'grief']);
   });
 
-  it('stamps nothing on a dispatch that wrote no field, so its undo has nothing left unrestored', () => {
-    // project-format §2: "content-touching mutations bump `updatedAt`". Re-adding
-    // a keyword the node already holds writes no value, so the node keeps the
-    // stamp it had. The forward apply used to stamp unconditionally and mint a
-    // restore entry for its empty inverse, and the undo — which rightly treats a
-    // changes-nothing inverse as a no-op — then reported full success while
-    // leaving that stamp unrestored and the entry unreclaimed.
-    const h = harness();
-    const before = node(h.state, LANDING).updatedAt;
-    const outcome = h.run(cmd({ name: 'binder.setMeta', params: { nodeId: LANDING, patch: { keywords_add: ['SEA'] } } }));
-    expect(node(h.state, LANDING).updatedAt).toBe(before);
-    // The inverse itself is asserted, not only the stamp: an inverse that
-    // carried the field it did not write would be a restore entry waiting to
-    // leak, and the stamp assertion above cannot see one.
-    expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
+  // project-format §2: "content-touching mutations bump `updatedAt`", so a dispatch that wrote no field stamps nothing.
+  it.each<NoWrite>([
+    {
+      title: 'stamps nothing on a dispatch that wrote no field, so its undo has nothing left unrestored',
       nodeId: LANDING,
-      patch: {},
-    });
+      patch: { keywords_add: ['SEA'] },
+    },
+    {
+      title: 'stamps nothing on a status the node already holds, and registers a field-less inverse for it',
+      nodeId: LANDING,
+      patch: { status: 'draft' },
+      field: 'status',
+      value: 'draft',
+    },
+    {
+      // 'grief' is on the node, and removing and re-adding it leaves the list it found.
+      title: 'stamps nothing when a keyword is removed and re-added in the same patch',
+      nodeId: LANDING,
+      patch: { keywords_remove: ['grief'], keywords_add: ['grief'] },
+      field: 'keywords',
+      value: ['sea', 'grief'],
+    },
+    {
+      // A hand-edited or old manifest row can leave the key out altogether, and the loader never defaults it.
+      title: 'writes nothing when a patch clears a status the node does not hold at all',
+      nodeId: STORM,
+      patch: { status: null },
+      field: 'status',
+      absent: true,
+    },
+    {
+      title: 'writes nothing when a patch clears a label the node does not hold at all',
+      nodeId: STORM,
+      patch: { label: null },
+      field: 'label',
+      absent: true,
+    },
+  ])('$title', ({ nodeId, patch, field, value, absent }) => {
+    const h = harness();
+    const target = node(h.state, nodeId) as unknown as Record<string, unknown>;
+    if (field !== undefined && absent === true) delete target[field];
+    const before = node(h.state, nodeId).updatedAt;
+    const outcome = h.run(cmd({ name: 'binder.setMeta', params: { nodeId, patch } }));
+    if (field !== undefined) expect(target[field]).toEqual(value);
+    expect(node(h.state, nodeId).updatedAt).toBe(before);
+    expect(inverseOf(h, outcome.undoGroupId).params).toEqual({ nodeId, patch: {} });
     const undone = h.undoGroup(outcome.undoGroupId!);
     expect(undone.failures).toEqual([]);
-    expect(node(h.state, LANDING).updatedAt).toBe(before);
-  });
-
-  it('stamps nothing on a status the node already holds, and registers a field-less inverse for it', () => {
-    // The other no-write dispatch: the patch names a field, and the field holds
-    // the value the patch asks for. Nothing is written, so nothing is stamped
-    // and nothing is restored — and the inverse says so by naming no field,
-    // which is what lets the bus refuse it as a changes-nothing request
-    // instead of dispatching a redundant write that appends a second row.
-    const h = harness();
-    const before = node(h.state, LANDING).updatedAt;
-    const outcome = h.run(cmd({ name: 'binder.setMeta', params: { nodeId: LANDING, patch: { status: 'draft' } } }));
-    expect(node(h.state, LANDING).status).toBe('draft');
-    expect(node(h.state, LANDING).updatedAt).toBe(before);
-    expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
-      nodeId: LANDING,
-      patch: {},
-    });
-    const undone = h.undoGroup(outcome.undoGroupId!);
-    expect(undone.failures).toEqual([]);
-    expect(node(h.state, LANDING).updatedAt).toBe(before);
-  });
-
-  it('stamps nothing when a keyword is removed and re-added in the same patch', () => {
-    // The net-zero patch: 'grief' is on the node, the patch removes it and adds
-    // it back, and the list it leaves is the list it found. Counting the two
-    // halves would stamp the node and report a change that did not happen.
-    const h = harness();
-    const before = node(h.state, LANDING).updatedAt;
-    const outcome = h.run(cmd({
-      name: 'binder.setMeta',
-      params: { nodeId: LANDING, patch: { keywords_remove: ['grief'], keywords_add: ['grief'] } },
-    }));
-    expect(node(h.state, LANDING).keywords).toEqual(['sea', 'grief']);
-    expect(node(h.state, LANDING).updatedAt).toBe(before);
-    expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
-      nodeId: LANDING,
-      patch: {},
-    });
-    const undone = h.undoGroup(outcome.undoGroupId!);
-    expect(undone.failures).toEqual([]);
-    expect(node(h.state, LANDING).keywords).toEqual(['sea', 'grief']);
+    expect(node(h.state, nodeId).updatedAt).toBe(before);
+    if (field !== undefined) expect(target[field]).toEqual(value);
   });
 
   it('restores the stamp when the undo of a keyword reorder leaves the list it found', () => {
@@ -803,7 +663,6 @@ describe('binder.setMeta — the inverse of a field the request could not expres
     // that is not the one it found. The forward therefore stamps and mints an
     // inverse carrying both halves, and the replay produces the list it found
     // again, so the replay changes no field.
-    //
     // The replay still has to put the stamp back: the forward stamped, so the
     // undo restores it. An undo that skipped the restore would leave the
     // forward's stamp on the node, leak the restore entry until the table
@@ -831,51 +690,6 @@ describe('binder.setMeta — the inverse of a field the request could not expres
     // …and the replay leaves the list it found: a keyword the undo dropped
     // would be lost in silence, with every other assertion still green.
     expect(node(h.state, LANDING).keywords).toEqual(['grief', 'sea']);
-  });
-
-  it('writes nothing when a patch clears a status the node does not hold at all', () => {
-    // The legacy shape: a hand-edited or an old manifest row can leave the
-    // `status` key out altogether, and the loader tolerates that and never
-    // defaults it. Such a node holds no status — the same value `null` holds —
-    // so a patch that clears the status writes nothing.
-    //
-    // Counting `undefined → null` as a write would stamp the node and mint a
-    // `{ status: null }` inverse, and the undo of that inverse would find the
-    // status already `null`, write nothing, and leave the forward's stamp
-    // unrestored while reporting success.
-    const h = harness();
-    const legacy = node(h.state, STORM) as { status?: string | null };
-    delete legacy.status;
-    const before = node(h.state, STORM).updatedAt;
-    const outcome = h.run(cmd({ name: 'binder.setMeta', params: { nodeId: STORM, patch: { status: null } } }));
-    expect(node(h.state, STORM).status).toBeUndefined();
-    expect(node(h.state, STORM).updatedAt).toBe(before);
-    expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
-      nodeId: STORM,
-      patch: {},
-    });
-    const undone = h.undoGroup(outcome.undoGroupId!);
-    expect(undone.failures).toEqual([]);
-    expect(node(h.state, STORM).updatedAt).toBe(before);
-  });
-
-  it('writes nothing when a patch clears a label the node does not hold at all', () => {
-    // The same rule for the label, which is the other field a node can hold
-    // "nothing" in.
-    const h = harness();
-    const legacy = node(h.state, STORM) as { label?: string | null };
-    delete legacy.label;
-    const before = node(h.state, STORM).updatedAt;
-    const outcome = h.run(cmd({ name: 'binder.setMeta', params: { nodeId: STORM, patch: { label: null } } }));
-    expect(node(h.state, STORM).label).toBeUndefined();
-    expect(node(h.state, STORM).updatedAt).toBe(before);
-    expect(inverseOf(h, outcome.undoGroupId).params).toEqual({
-      nodeId: STORM,
-      patch: {},
-    });
-    const undone = h.undoGroup(outcome.undoGroupId!);
-    expect(undone.failures).toEqual([]);
-    expect(node(h.state, STORM).updatedAt).toBe(before);
   });
 
   it('adds a new keyword and removes exactly that one on undo', () => {
@@ -907,11 +721,7 @@ describe('binder.setMeta — the inverse of a field the request could not expres
 
   it('refuses a vocabulary id the project does not define, and writes nothing', () => {
     const h = harness();
-    const refused = refusalOf(execute(
-      cmd({ name: 'binder.setMeta', params: { nodeId: LANDING, patch: { status: 'polished' } } }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({ name: 'binder.setMeta', params: { nodeId: LANDING, patch: { status: 'polished' } } })));
     expect(refused.code).toBe('invalid-params');
     expect(node(h.state, LANDING).status).toBe('draft');
     expect(h.undo.groups()).toHaveLength(0);
@@ -1020,11 +830,7 @@ describe('binder.move — §2 gap-encoding, and an inverse that is itself a move
     // specifically ("cannot hold children") — a cycle check that only ever sees
     // documents would pass without ever reaching the cycle branch.
     addFolder(h.state, { parentId: CHAPTER_ONE, title: 'Interlude', now: OPENED, id: INTERLUDE });
-    const refused = refusalOf(execute(
-      cmd({ name: 'binder.move', params: { nodeId: CHAPTER_ONE, newParentId: INTERLUDE, index: 0 } }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({ name: 'binder.move', params: { nodeId: CHAPTER_ONE, newParentId: INTERLUDE, index: 0 } })));
     expect(refused.code).toBe('cycle');
     expect(node(h.state, CHAPTER_ONE).parentId).toBe('manuscript');
     expect(children(h.state, INTERLUDE)).toEqual([]);
@@ -1034,22 +840,14 @@ describe('binder.move — §2 gap-encoding, and an inverse that is itself a move
 
   it('refuses a move of a node into itself', () => {
     const h = harness();
-    const refused = refusalOf(execute(
-      cmd({ name: 'binder.move', params: { nodeId: CHAPTER_ONE, newParentId: CHAPTER_ONE, index: 0 } }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({ name: 'binder.move', params: { nodeId: CHAPTER_ONE, newParentId: CHAPTER_ONE, index: 0 } })));
     expect(refused.code).toBe('cycle');
     expect(h.undo.groups()).toHaveLength(0);
   });
 
   it('refuses to move a fixed root — §9: the manuscript-root invariant', () => {
     const h = harness();
-    const refused = refusalOf(execute(
-      cmd({ name: 'binder.move', params: { nodeId: 'manuscript', newParentId: CHAPTER_ONE, index: 0 } }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({ name: 'binder.move', params: { nodeId: 'manuscript', newParentId: CHAPTER_ONE, index: 0 } })));
     expect(refused.message).toContain('fixed root and cannot be moved');
     expect(node(h.state, 'manuscript').parentId).toBe('root');
     expect(h.undo.groups()).toHaveLength(0);
@@ -1057,11 +855,7 @@ describe('binder.move — §2 gap-encoding, and an inverse that is itself a move
 
   it('refuses a move of a node that is not in the tree, before any effect', () => {
     const h = harness();
-    const refused = refusalOf(execute(
-      cmd({ name: 'binder.move', params: { nodeId: UNKNOWN, newParentId: CHAPTER_ONE, index: 0 } }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({ name: 'binder.move', params: { nodeId: UNKNOWN, newParentId: CHAPTER_ONE, index: 0 } })));
     expect(refused.code).toBe('not-found');
     expect(refused.correctiveHint).toBe('use binder.read_tree to list valid ids');
     expect(h.undo.groups()).toHaveLength(0);
@@ -1135,14 +929,10 @@ describe('codex.attach — codex.md §2 `attachments`, and an inverse of only wh
   it('refuses a node in both lists, in pure and total validate, before any effect', () => {
     const h = harness();
     h.run(cmd({ name: 'codex.attach', params: { entryId: ENTRY, attachTo: [LANDING], detachFrom: [] } }));
-    const refused = refusalOf(execute(
-      cmd({
-        name: 'codex.attach',
-        params: { entryId: ENTRY, attachTo: [STORM, LANDING], detachFrom: [LANDING] },
-      }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({
+      name: 'codex.attach',
+      params: { entryId: ENTRY, attachTo: [STORM, LANDING], detachFrom: [LANDING] },
+    })));
     expect(refused.code).toBe('invalid-params');
     expect(refused.message).toContain('is in both attachTo and detachFrom');
     // The pre-existing attachment survived, and nothing was appended.
@@ -1152,11 +942,7 @@ describe('codex.attach — codex.md §2 `attachments`, and an inverse of only wh
 
   it('refuses an entry that is not in the manifest', () => {
     const h = harness();
-    const refused = refusalOf(execute(
-      cmd({ name: 'codex.attach', params: { entryId: 'c_MISSING0000', attachTo: [LANDING], detachFrom: [] } }),
-      h.bus,
-      createProjectCommandRegistry({ clock }),
-    ));
+    const refused = refusalOf(h.execute(cmd({ name: 'codex.attach', params: { entryId: 'c_MISSING0000', attachTo: [LANDING], detachFrom: [] } })));
     expect(refused.code).toBe('not-found');
     expect(attachments(h.state, ENTRY)).toEqual([]);
   });
@@ -1225,12 +1011,10 @@ describe('what every inverse command is, whatever it inverts', () => {
     // real deletion can produce, not a stand-in for one.
     removeNode(h.state, LANDING);
 
-    const result = h.undo.undo(group[0]!.id);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.failures).toHaveLength(1);
-    expect(result.value.failures[0]!.code).toBe('not-found');
-    // The other compensation still ran, and the group keeps only what is still
+    const result = okValue(h.undo.undo(group[0]!.id));
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]!.code).toBe('not-found');
+    // The other compensation still ran, and the group keeps only what is still undone.
     // undone — so a retry reverses exactly the remaining entry.
     expect(node(h.state, STORM).title).toBe('The Storm');
     const kept = h.undo.group(group[0]!.id);
@@ -1247,7 +1031,7 @@ describe('binder.create and its exact inverse, project.deleteNode', () => {
     const outcome = h.run(
       cmd({ name: 'binder.create', params: { parentId: CHAPTER_ONE, type: 'document', title: 'A New Scene' } }),
     );
-    const created = (outcome.result as { nodeId: string }).nodeId;
+    const created = nodeIdOf(outcome);
 
     expect(isIdWithPrefix('n', created)).toBe(true);
     expect(node(h.state, created).title).toBe('A New Scene');
@@ -1272,7 +1056,7 @@ describe('binder.create and its exact inverse, project.deleteNode', () => {
     const outcome = h.run(
       cmd({ name: 'binder.create', params: { parentId: CHAPTER_TWO, type: 'folder', title: 'Chapter 3' } }),
     );
-    const created = (outcome.result as { nodeId: string }).nodeId;
+    const created = nodeIdOf(outcome);
 
     expect(node(h.state, created).type).toBe('folder');
     // A folder with a record would fail `writeProject`'s counterpart check and is
@@ -1296,12 +1080,12 @@ describe('binder.create and its exact inverse, project.deleteNode', () => {
     const child = h.run(
       cmd({
         name: 'binder.create',
-        params: { parentId: (folder.result as { nodeId: string }).nodeId, type: 'document', title: 'The Reckoning' },
+        params: { parentId: nodeIdOf(folder), type: 'document', title: 'The Reckoning' },
         ...turn,
       }),
     );
-    const parentId = (folder.result as { nodeId: string }).nodeId;
-    const childId = (child.result as { nodeId: string }).nodeId;
+    const parentId = nodeIdOf(folder);
+    const childId = nodeIdOf(child);
     expect(h.undo.groups()).toHaveLength(1);
     expect(h.undo.group(h.undo.groups()[0]!.id)!.entries).toHaveLength(2);
 
@@ -1319,11 +1103,7 @@ describe('binder.create and its exact inverse, project.deleteNode', () => {
   it('refuses a document parent, because only a container holds children', () => {
     const h = harness();
     const refused = refusalOf(
-      execute(
-        cmd({ name: 'binder.create', params: { parentId: LANDING, type: 'document', title: 'Nested' } }),
-        h.bus,
-        createProjectCommandRegistry({ clock }),
-      ),
+      h.execute(cmd({ name: 'binder.create', params: { parentId: LANDING, type: 'document', title: 'Nested' } })),
     );
     expect(refused.message).toContain('cannot hold children');
     expect(h.state.manifest.tree.map((n) => n.id)).not.toContain('n_NESTED0000');
@@ -1350,7 +1130,7 @@ describe('project.deleteNode — a subtree, its bodies, and the one artifact', (
 
     const outcome = h.run(cmd({ name: 'project.deleteNode', params: { nodeId: CHAPTER_ONE } }));
 
-    // The grandchild is the control: a single pass over the tree finds only the
+    // The grandchild is the control: a single pass over the tree finds only the direct children.
     // direct children, and a survivor here is a node whose parent does not resolve.
     expect(nodeById(h.state, CHAPTER_ONE)).toBeUndefined();
     expect(nodeById(h.state, LANDING)).toBeUndefined();
@@ -1480,11 +1260,7 @@ describe('project.deleteNode — a subtree, its bodies, and the one artifact', (
   it('is refused for a fixed root, and removeNode refuses it again on its own', () => {
     const h = harness();
     const refused = refusalOf(
-      execute(
-        cmd({ name: 'project.deleteNode', params: { nodeId: 'manuscript' } }),
-        h.bus,
-        createProjectCommandRegistry({ clock }),
-      ),
+      h.execute(cmd({ name: 'project.deleteNode', params: { nodeId: 'manuscript' } })),
     );
     expect(refused.message).toContain('fixed root');
     expect(nodeById(h.state, CHAPTER_ONE)).toBeDefined();
@@ -1528,7 +1304,7 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
         params: { entries: [{ action: 'create', name: 'The Lighthouse', type: 'location', description: 'Where it all happens.' }] },
       }),
     );
-    const entry = (h.state.manifest.codex ?? []).find((e) => e.id === (outcome.result as { created: string[] }).created[0])!;
+    const entry = codexOf(h.state, createdOf(outcome))!;
 
     expect(entry.name).toBe('The Lighthouse');
     expect(entry.type).toBe('location');
@@ -1556,8 +1332,8 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
         issuedBy: 'agent',
       }),
     );
-    const id = (outcome.result as { created: string[] }).created[0]!;
-    const entry = (h.state.manifest.codex ?? []).find((e) => e.id === id)!;
+    const id = createdOf(outcome);
+    const entry = codexOf(h.state, id);
 
     // codex.md §2: the harness owns provenance, so `origin` comes from who issued the
     // command — the context carries it, not the op.
@@ -1568,18 +1344,12 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
     // The stronger half is the second assertion below: a command that tries is
     // refused outright, so no entry exists carrying a provenance nobody chose.
     const h2 = harness({ approvedPlan: true });
-    const result = execute(
-      cmd({
-        name: 'codex.upsert',
-        params: { entries: [{ action: 'create', name: 'Elena, second', origin: 'agent' }] },
-        issuedBy: 'agent',
-      }),
-      h2.bus,
-      h2.registry,
-    );
-    expect(result.ok, 'an op naming its own origin must be refused').toBe(false);
-    if (result.ok) return;
-    expect(result.error.message).toContain('"origin"');
+    const refused = refusalOf(h2.execute(cmd({
+      name: 'codex.upsert',
+      params: { entries: [{ action: 'create', name: 'Elena, second', origin: 'agent' }] },
+      issuedBy: 'agent',
+    })));
+    expect(refused.message).toContain('"origin"');
     // Zero partial effects: the refusal happened in `validate`, before any
     // apply, so the fixture's two seeded entries are untouched — nothing added,
     // nothing renamed, and no compensation owed.
@@ -1613,21 +1383,20 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
       'undo the 2 created and 1 updated codex entries',
     ]);
     expect(h.state.manifest.codex).toHaveLength(4);
-    expect((h.state.manifest.codex ?? []).find((e) => e.id === ENTRY)?.description).toBe('The keeper, rewritten.');
+    expect(codexOf(h.state, ENTRY).description).toBe('The keeper, rewritten.');
 
     h.undoGroup(outcome.undoGroupId!);
 
     // Not "the first op is back": *nothing* this batch wrote is left.
     expect(h.state.manifest.codex).toHaveLength(2);
     expect(h.state.manifest.codex?.map((e) => e.id)).toEqual([ENTRY, ENTRY_TWO]);
-    expect(h.state.manifest.codex?.find((e) => e.id === ENTRY)?.description).toBe('The keeper.');
-    expect(h.state.manifest.codex?.find((e) => e.id === ENTRY)?.includePolicy).toBe('detected');
+    expect(codexOf(h.state, ENTRY).description).toBe('The keeper.');
+    expect(codexOf(h.state, ENTRY).includePolicy).toBe('detected');
   });
 
   it('unwinds two updates to the same entry to where it started', () => {
     // Reverse order inside the one restore is what makes this work: op 2's copy is
     // the state op 1 left behind, so replaying them backwards lands on the original
-    // rather than on op 1's intermediate.
     const h = harness();
     const outcome = h.run(
       cmd({
@@ -1641,11 +1410,11 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
         },
       }),
     );
-    expect((h.state.manifest.codex ?? []).find((e) => e.id === ENTRY)?.type).toBe('lore');
+    expect(codexOf(h.state, ENTRY).type).toBe('lore');
 
     h.undoGroup(outcome.undoGroupId!);
 
-    const entry = (h.state.manifest.codex ?? []).find((e) => e.id === ENTRY)!;
+    const entry = codexOf(h.state, ENTRY);
     expect(entry.description).toBe('The keeper.');
     expect(entry.type).toBe('character');
     expect(entry.includePolicy).toBe('detected');
@@ -1667,7 +1436,7 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
         issuedBy: 'agent',
       }),
     );
-    const entry = (h.state.manifest.codex ?? []).find((e) => e.id === ENTRY)!;
+    const entry = codexOf(h.state, ENTRY);
 
     expect(entry.description).toBe('The keeper, revised.');
     expect(entry.aliases).toEqual(['Lena']);
@@ -1689,7 +1458,7 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
         },
       }),
     );
-    const id = (outcome.result as { created: string[] }).created[0]!;
+    const id = createdOf(outcome);
     // §2 types `attachments` as a set, so `[x, x]` is one id — and a list of ids
     // nothing is attached to, on a brand-new entry, is inert rather than a fault.
     expect(attachments(h.state, id)).toEqual([LANDING]);
@@ -1699,7 +1468,7 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
   });
 
   it('refuses a bare create before the apply, so no nameless entry is written', () => {
-    // The apply is total: a nameless, typeless create would write `name: ''`,
+    // The apply is total: a nameless, typeless create would write `name: ''`, which the next load would refuse.
     // which the next load would refuse. codex.md §2 makes the name required, so the
     // bus now refuses the op in `validate` (bus validate, "refuses a create with no
     // name"). Nothing reaches the apply, so the apply's `''` default is unreachable
@@ -1707,11 +1476,7 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
     const h = harness();
     const before = (h.state.manifest.codex ?? []).length;
     const refused = refusalOf(
-      execute(
-        cmd({ name: 'codex.upsert', params: { entries: [{ action: 'create' }] } }),
-        h.bus,
-        createProjectCommandRegistry({ clock }),
-      ),
+      h.execute(cmd({ name: 'codex.upsert', params: { entries: [{ action: 'create' }] } })),
     );
     expect(refused.message).toContain('name is required on create');
     expect(h.state.manifest.codex ?? []).toHaveLength(before);
@@ -1723,8 +1488,8 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
     // half — the type default — now asserted on a create that names itself.
     const h = harness();
     const outcome = h.run(cmd({ name: 'codex.upsert', params: { entries: [{ action: 'create', name: 'Unfiled' }] } }));
-    const id = (outcome.result as { created: string[] }).created[0]!;
-    const entry = (h.state.manifest.codex ?? []).find((e) => e.id === id)!;
+    const id = createdOf(outcome);
+    const entry = codexOf(h.state, id);
 
     expect(entry.name).toBe('Unfiled');
     expect(entry.type).toBe('other');
@@ -1742,11 +1507,11 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
     const citation = { docId: LANDING, quote: 'The ferry was late,', from: 0, to: 19, extractedAt: '2026-10-01T00:00:00.000Z' };
     const later = { docId: LANDING, quote: 'as always', from: 20, to: 29, extractedAt: '2026-10-01T00:00:00.000Z' };
     const created = h.run(cmd({ name: 'codex.upsert', params: { entries: [{ action: 'create', name: 'Wren', sources: [citation] }] } }));
-    const id = (created.result as { created: string[] }).created[0]!;
-    expect((h.state.manifest.codex ?? []).find((e) => e.id === id)?.sources).toEqual([citation]);
+    const id = createdOf(created);
+    expect(codexOf(h.state, id).sources).toEqual([citation]);
 
     h.run(cmd({ name: 'codex.upsert', params: { entries: [{ action: 'update', id, sources: [later] }] } }));
-    const entry = (h.state.manifest.codex ?? []).find((e) => e.id === id)!;
+    const entry = codexOf(h.state, id);
     expect(entry.sources).toEqual([citation, later]);
     expect(entry.origin).toBe('manual');
   });
@@ -1754,19 +1519,15 @@ describe('codex.upsert — one group, every entry compensated inside it', () => 
   it('refuses the whole batch when one op is bad, and writes nothing', () => {
     const h = harness();
     const refused = refusalOf(
-      execute(
-        cmd({
-          name: 'codex.upsert',
-          params: {
-            entries: [
-              { action: 'create', name: 'Fine' },
-              { action: 'update', id: 'c_MISSING0000', description: 'nope' },
-            ],
-          },
-        }),
-        h.bus,
-        createProjectCommandRegistry({ clock }),
-      ),
+      h.execute(cmd({
+        name: 'codex.upsert',
+        params: {
+          entries: [
+            { action: 'create', name: 'Fine' },
+            { action: 'update', id: 'c_MISSING0000', description: 'nope' },
+          ],
+        },
+      })),
     );
     expect(refused.message).toContain('batch refused');
     expect(refused.correctiveHint).toContain('nothing was written');
@@ -1812,7 +1573,6 @@ describe('the bus/store split these applies depend on', () => {
     // only when an exporter is injected (export-commands.test.ts), and none is
     // here. The count is the thing that would move if a slice quietly implemented
     // the wrong names.
-    //
     // The coherence module adds two names (coherence.md §7.1): `coherence.setSceneMeta` and
     // `coherence.setFindingStatus`. Their applies live here with the rest of the project's, so they
     // are implemented without an exporter. Twenty-two names in all, twenty of them implemented.
@@ -1954,9 +1714,8 @@ describe('binder.setPublish — a document’s publish metadata (web-publishing.
 
   it('refuses a relative canonical, a bad instant, an unknown field, an empty patch and a non-document', () => {
     const h = harness();
-    const registry = createProjectCommandRegistry({ clock });
     const refused = (patch: Record<string, unknown>, nodeId = LANDING) =>
-      refusalOf(execute(cmd({ name: 'binder.setPublish', params: { nodeId, patch } }), h.bus, registry));
+      refusalOf(h.execute(cmd({ name: 'binder.setPublish', params: { nodeId, patch } })));
 
     expect(refused({ canonical: '/posts/the-landing' }).code).toBe('invalid-params');
     expect(refused({ canonical: 'https://user:pass@example.com/posts/x' }).code).toBe('invalid-params');

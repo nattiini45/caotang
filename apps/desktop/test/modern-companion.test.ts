@@ -18,9 +18,9 @@ import {
   COMPANION_WIDTH,
   companionAreaEnd,
   companionPlacement,
-  durationMs,
   morphFrames,
 } from '../src/components/shell/modern/companion-model.js';
+import { parseDuration as durationMs } from '../src/components/shell/modern/morph.js';
 
 describe('where the companion window sits (§8.4, §13)', () => {
   it('beside the page above 1,280 px, as a sheet from 1,280 px down to 960, and full width below', () => {

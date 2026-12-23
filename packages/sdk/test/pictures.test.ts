@@ -4,7 +4,8 @@
  * are not the record's type.
  */
 
-import { addDocument, addFolder, ArtifactNotFoundError, createEmptyManifest, createProjectState, type ProjectState } from '@caotang/store';
+import { ArtifactNotFoundError, type ProjectState } from '@caotang/store';
+import { projectWith } from '@caotang/store/testing';
 import { describe, expect, it } from 'vitest';
 
 import { ArtifactPathError, PictureReadError, pictureListOf, pictureRegistryOf, readPictureFile, tooLargeMessage } from '../src/folder-api.js';
@@ -28,7 +29,9 @@ function pngBytes(width: number, height: number, length = 64): Uint8Array {
 
 const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]);
 
-function record(id: string, extra: Record<string, unknown> = {}): NonNullable<ProjectState['manifest']['assets']>[number] {
+type AssetRecord = NonNullable<ProjectState['manifest']['assets']>[number];
+
+function record(id: string, extra: Record<string, unknown> = {}): AssetRecord {
   return {
     id,
     file: `${id}.png`,
@@ -39,14 +42,18 @@ function record(id: string, extra: Record<string, unknown> = {}): NonNullable<Pr
     height: 600,
     createdAt: OPENED.toISOString(),
     ...extra,
-  } as NonNullable<ProjectState['manifest']['assets']>[number];
+  } as AssetRecord;
 }
 
 function projectWithPictures(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: OPENED, id: CHAPTER });
-  addDocument(state, { parentId: CHAPTER, title: 'The Landing', body: 'The ferry was late.', now: OPENED, id: LANDING });
-  addDocument(state, { parentId: CHAPTER, title: 'The Storm', body: `Rain.\n\n![the map](../assets/${MAP}.png)\n`, now: OPENED, id: STORM });
+  const state = projectWith({
+    now: OPENED,
+    nodes: [
+      { title: 'Chapter 1', type: 'folder', id: CHAPTER },
+      { parentId: CHAPTER, title: 'The Landing', body: 'The ferry was late.', id: LANDING },
+      { parentId: CHAPTER, title: 'The Storm', body: `Rain.\n\n![the map](../assets/${MAP}.png)\n`, id: STORM },
+    ],
+  });
   state.manifest.assets = [
     record(HARBOUR, { caption: 'The harbour at dusk', tags: ['Harbour', 'dusk'], source: { kind: 'import', label: 'harbour photo' } }),
     record(KESTREL, { tags: ['bird'], transcription: { text: 'kestrel over the pier', at: OPENED.toISOString() } }),
@@ -69,6 +76,13 @@ function projectWithPictures(): ProjectState {
     },
   ] as NonNullable<ProjectState['manifest']['assetLinks']>;
   return state;
+}
+
+/** The harbour's record, which a case damages, enlarges or retypes. */
+function harbourOf(state: ProjectState): AssetRecord {
+  const harbour = state.manifest.assets?.[0];
+  if (harbour === undefined) throw new Error('no record');
+  return harbour;
 }
 
 /** A folder port over a map, which counts its reads so a test can say a refusal came before any file was touched. */
@@ -115,7 +129,7 @@ describe('the registry as a host reads it', () => {
   });
 
   it('is empty for a project with no pictures', () => {
-    expect(pictureRegistryOf(createProjectState(createEmptyManifest('Empty', OPENED)))).toEqual({ pictures: [], links: [] });
+    expect(pictureRegistryOf(projectWith({ title: 'Empty', now: OPENED }))).toEqual({ pictures: [], links: [] });
   });
 });
 
@@ -189,9 +203,7 @@ describe('reading one picture', () => {
     'never reads a record whose stored file is %j',
     async (file) => {
       const state = projectWithPictures();
-      const damaged = state.manifest.assets?.[0];
-      if (damaged === undefined) throw new Error('no record');
-      damaged.file = file;
+      harbourOf(state).file = file;
       const { fs, reads } = folderOf({ [file]: pngBytes(10, 10), [`assets/${HARBOUR}.png`]: pngBytes(10, 10) });
       const error = await refusal(readPictureFile(fs, state, HARBOUR, { maxBytes: 1024 }));
       expect(error.code).toBe('damaged-record');
@@ -210,9 +222,7 @@ describe('reading one picture', () => {
 
   it('refuses a picture whose record is over the bound without reading the file, naming the size and the remedy', async () => {
     const state = projectWithPictures();
-    const big = state.manifest.assets?.[0];
-    if (big === undefined) throw new Error('no record');
-    big.bytes = 5 * 1024 * 1024;
+    harbourOf(state).bytes = 5 * 1024 * 1024;
     const { fs, reads } = folderOf({ [`assets/${HARBOUR}.png`]: pngBytes(10, 10) });
     const error = await refusal(readPictureFile(fs, state, HARBOUR, { maxBytes: 3 * 1024 * 1024 }));
     expect(error.code).toBe('too-large');
@@ -256,10 +266,7 @@ describe('reading one picture', () => {
 
   it('serves a JPEG record from a .jpg file', async () => {
     const state = projectWithPictures();
-    const jpeg = state.manifest.assets?.[0];
-    if (jpeg === undefined) throw new Error('no record');
-    jpeg.file = `${HARBOUR}.jpg`;
-    jpeg.mime = 'image/jpeg';
+    Object.assign(harbourOf(state), { file: `${HARBOUR}.jpg`, mime: 'image/jpeg' });
     const { fs } = folderOf({ [`assets/${HARBOUR}.jpg`]: JPEG_BYTES });
     const read = await readPictureFile(fs, state, HARBOUR, { maxBytes: 1024 });
     expect(read.mime).toBe('image/jpeg');

@@ -11,19 +11,18 @@
  * fits a step's tool, is the harness's `checkMacro`, which the Macros panel runs before it dispatches `macro.save`.
  */
 
-import type { CommandDescriptor, MacroDeleteParams, MacroSaveParams } from './command.js';
+import type { MacroDeleteParams, MacroSaveParams } from './command.js';
 import { MACROS_MAX, isMacroId, readMacro } from './macro-rules.js';
-import { invalid, limitExceeded, notFound, requireDeclaredParams, showValue } from './params.js';
+import { defineCommand, invalid, limitExceeded, notFound, showValue } from './params.js';
 import { ok } from './result.js';
 
-export const macroSave: CommandDescriptor<MacroSaveParams> = {
+export const macroSave = defineCommand<MacroSaveParams>('macro.save', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('macro.save', params);
-    if (!p.ok) return p;
-    const read = readMacro(p.value['macro'], false);
+  params: ['macro'],
+  validate: (p, snapshot) => {
+    const read = readMacro(p['macro'], false);
     if (!read.ok) return read;
     const held = snapshot.manifest.macros ?? [];
     const taken = held.find((macro) => macro.slug === read.value.slug && macro.id !== read.value.id);
@@ -35,16 +34,15 @@ export const macroSave: CommandDescriptor<MacroSaveParams> = {
     }
     return ok({ macro: read.value });
   },
-};
+});
 
-export const macroDelete: CommandDescriptor<MacroDeleteParams> = {
+export const macroDelete = defineCommand<MacroDeleteParams>('macro.delete', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('macro.delete', params);
-    if (!p.ok) return p;
-    const macroId = p.value['macroId'];
+  params: ['macroId'],
+  validate: (p, snapshot) => {
+    const macroId = p['macroId'];
     if (!isMacroId(macroId)) {
       return invalid(`${showValue(macroId)} is not a macro id`, 'a macro id is m_ followed by 10 base32 characters; the macros are listed in Settings', 'macroId');
     }
@@ -53,7 +51,7 @@ export const macroDelete: CommandDescriptor<MacroDeleteParams> = {
     }
     return ok({ macroId });
   },
-};
+});
 
 /** The macro descriptors by name, for the registry and for a test that reads them as a set. */
 export const MACRO_DESCRIPTORS = {

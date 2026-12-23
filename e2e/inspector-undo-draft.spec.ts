@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, countOf, createProject } from './support.js';
+import { openDeclarations } from './scene-declarations.js';
+import { binderTitle, countOf, inspector, projectWithScene } from './support.js';
 
 /**
  * The inspector's number fields follow the project (coherence.md §5.2): a field shows what the
@@ -8,19 +9,10 @@ import { binderTitle, countOf, createProject } from './support.js';
  * field writes nothing.
  */
 
-function inspector(page: Page) {
-  return page.getByRole('complementary', { name: 'Inspector' });
-}
-
 /** A chapter with one scene in it, the scene selected, and its scene declarations open. */
 async function selectedScene(page: Page): Promise<void> {
-  await createProject(page, 'Scene Draft Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await binderTitle(page, 'The Landing').click();
-  await page.getByTestId('scene-meta').locator('summary').click();
+  await projectWithScene(page, 'Scene Draft Book');
+  await openDeclarations(page, 'The Landing');
   await expect(inspector(page).getByRole('spinbutton', { name: 'Day offset' })).toBeVisible();
 }
 

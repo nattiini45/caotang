@@ -1,6 +1,8 @@
 import { useEffect, useReducer } from 'react';
 import type { StoredExtension } from './extensions-commands.js';
+import type * as Extensions from './extensions.js';
 import { RuntimeStoreNewerError } from '@caotang/store';
+import { messageOf } from '@caotang/ids';
 
 import { runtimeStore } from './runtime.js';
 import { fixtureWireFactory } from './mcp.js';
@@ -12,29 +14,25 @@ import { listProjects, setSessionDefaults } from './lifecycle.js';
 import type { SkillState } from '@caotang/skills';
 import type { AppServices } from './services.js';
 
-/**
- * The extension skills accessor, without the entry cost (extensions.md §5): the module with the reader and the command host is
- * lazy, so the first screen never pays for it. The import is kicked off at boot, long before the first agent turn reads the
- * states, and until it has landed the accessor answers as if nothing were installed — an extension skill is never owed to a turn.
- */
-function extensionStatesLazy(services: AppServices): () => readonly SkillState[] {
-  let impl: (() => readonly SkillState[]) | null = null;
-  void import('./extensions.js').then((module) => {
-    impl = () => module.extensionSkillStates(module.extensionCommandsOf(services.db, services.mcp).mirror());
-  });
-  return () => impl?.() ?? [];
-}
-
-/** The installed-extensions accessor of extensions.md §7, as lazy as the skill states': until the module lands, nothing is installed. */
-function installedExtensionsLazy(services: AppServices): () => readonly StoredExtension[] {
-  let impl: (() => readonly StoredExtension[]) | null = null;
-  void import('./extensions.js').then((module) => {
-    impl = () => module.extensionCommandsOf(services.db, services.mcp).mirror();
-  });
-  return () => impl?.() ?? [];
-}
 import { interfacePending, settleInterface } from './interface.js';
 import { bootMachine, type BootPhase } from './boot-phase.js';
+
+/**
+ * The extension accessors a session reads (extensions.md §5, §7), without the entry cost: the module with the reader and the command host
+ * is lazy, so the first screen never pays for it. The import is kicked off at boot, long before the first agent turn reads them, and until
+ * it has landed they answer as if nothing were installed — an extension skill is never owed to a turn.
+ */
+function extensionsLazy(services: AppServices): {
+  readonly extensionStates: () => readonly SkillState[];
+  readonly installedExtensions: () => readonly StoredExtension[];
+} {
+  let loaded: typeof Extensions | null = null;
+  void import('./extensions.js').then((module) => {
+    loaded = module;
+  });
+  const installedExtensions = () => loaded?.extensionCommandsOf(services.db, services.mcp).mirror() ?? [];
+  return { installedExtensions, extensionStates: () => loaded?.extensionSkillStates(installedExtensions()) ?? [] };
+}
 
 export function useBootPhase(): BootPhase {
   const [phase, send] = useReducer(bootMachine.step, { kind: 'opening' });
@@ -57,7 +55,7 @@ export function useBootPhase(): BootPhase {
         const appRules = () => services.settings.current().agent.rules;
         const mcpHooks = (projectId: string) => mcpHooksForProject(services.settings.current().mcpHooks, projectId);
         const modelHooks = (projectId: string) => modelHooksForProject(services.settings.current().modelHooks, projectId);
-        setSessionDefaults({ debounceMs: editor.autosaveDebounceMs, retention, mcp: { client: services.mcp.client }, mcpHooks, modelHooks, coherence, appRules, saveChannels: [services.settings.saveChannel], elicitation: services.elicitation, extensionStates: extensionStatesLazy(services), installedExtensions: installedExtensionsLazy(services) });
+        setSessionDefaults({ debounceMs: editor.autosaveDebounceMs, retention, mcp: { client: services.mcp.client }, mcpHooks, modelHooks, coherence, appRules, saveChannels: [services.settings.saveChannel], elicitation: services.elicitation, ...extensionsLazy(services) });
       };
       apply();
       detach = services.settings.subscribe(apply);
@@ -69,7 +67,7 @@ export function useBootPhase(): BootPhase {
       }
       if (alive) send({ type: 'ready' });
     }).catch((error: unknown) => {
-      if (alive) send({ type: 'failed', error: error instanceof Error ? error.message : String(error), newer: error instanceof RuntimeStoreNewerError });
+      if (alive) send({ type: 'failed', error: messageOf(error), newer: error instanceof RuntimeStoreNewerError });
     });
     return () => { alive = false; detach?.(); };
   }, []);

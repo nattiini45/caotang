@@ -4,7 +4,6 @@
  * whitelist the build enforces, the writer's objects, and the guarantee that a document's text never reaches a glyph.
  */
 
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ColourEmoji, colourEmojiCovers, colourEmojiKey, openColourEmoji } from '../src/colour-emoji.js';
@@ -12,8 +11,8 @@ import { NOTO_COLOUR_EMOJI_BYTES, NOTO_COLOUR_EMOJI_KEYS, NOTO_COLOUR_EMOJI_SHA2
 import { loadColourEmojiInNode } from '../src/node-loader.js';
 import { TYPE3_CODES, type3Objects, type3Place, type Type3Glyph } from '../src/type3.js';
 import { cidFontObjects } from '../src/cid-font.js';
+import { sha256, vendorFile } from './vendor.js';
 
-const VENDOR = new URL('../../../vendor/noto-color-emoji/', import.meta.url);
 const EMOJI_TEST = new URL('./fixtures/emoji-test-17.0.txt', import.meta.url);
 
 /** The file's budget: 8 MB as stored (docs/decisions.md). */
@@ -29,12 +28,12 @@ function listed(): string[] {
     });
 }
 
-const bytes = (): Uint8Array => new Uint8Array(readFileSync(new URL('NotoColorEmoji.bin', VENDOR)));
+const bytes = (): Uint8Array => new Uint8Array(vendorFile('noto-color-emoji/NotoColorEmoji.bin'));
 
 describe('the colour emoji file', () => {
   it('is the file SHA256SUMS pins and the coverage table records', () => {
-    const sums = readFileSync(new URL('SHA256SUMS', VENDOR), 'utf8');
-    const digest = createHash('sha256').update(bytes()).digest('hex');
+    const sums = vendorFile('noto-color-emoji/SHA256SUMS').toString('utf8');
+    const digest = sha256(bytes());
     expect(sums).toContain(`${digest}  NotoColorEmoji.bin`);
     expect(NOTO_COLOUR_EMOJI_SHA256).toBe(digest);
     expect(NOTO_COLOUR_EMOJI_BYTES).toBe(bytes().byteLength);

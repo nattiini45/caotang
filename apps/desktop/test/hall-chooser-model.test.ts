@@ -4,9 +4,10 @@
  * the rest of the session.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type * as chooserModel from '../src/halls/chooser-model.js';
+import { setupNodeDom } from './support/env.js';
 
 const INDEX = {
   hallVersion: 1,
@@ -38,14 +39,8 @@ function calls(): number {
   return (fetch as unknown as { mock?: { calls: unknown[] } }).mock?.calls.length ?? 0;
 }
 
-beforeEach(() => {
-  // The reader resolves its URL beside the app's own page, which the node environment has no `document` for.
-  vi.stubGlobal('document', { baseURI: 'http://127.0.0.1:5173/' });
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+// The reader resolves its URL beside the app's own page, which the node environment has no `document` for.
+setupNodeDom(() => ({ document: { baseURI: 'http://127.0.0.1:5173/' } }));
 
 describe('the chooser’s hall index', () => {
   it('lists the halls and reads the file once', async () => {

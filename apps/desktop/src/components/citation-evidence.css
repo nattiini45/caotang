@@ -31,16 +31,12 @@
   padding: var(--space-2) var(--space-3);
 }
 
-.citation-evidence-page {
+.citation-evidence-page,
+.citation-evidence-context {
   font-size: var(--text-sm);
   color: var(--muted);
 }
 
 .citation-evidence-line {
   font-weight: 600;
-}
-
-.citation-evidence-context {
-  color: var(--muted);
-  font-size: var(--text-sm);
 }

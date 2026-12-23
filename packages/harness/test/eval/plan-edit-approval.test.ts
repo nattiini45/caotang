@@ -4,9 +4,10 @@
  * stale flag behind (the decision loop gives up after a run of unchanged decisions and stops the turn).
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe } from 'vitest';
 
-import { evaluate, type Scenario } from '../../src/agent/eval.js';
+import type { Scenario } from '../../src/agent/eval.js';
+import { scenarioTests } from './scenario-suite.js';
 import { FRIEND, LANDING, STORM, makeState } from '../fixtures.js';
 import { mockGateway } from '../agent/gateway.js';
 import { steps, transcript } from '../agent/scripts.js';
@@ -76,10 +77,5 @@ const scenarios: Scenario[] = [
 ];
 
 describe('an edited plan with no drafted step is approved and runs (agent-harness §2)', () => {
-  for (const scenario of scenarios) {
-    it(scenario.name, async () => {
-      const result = await evaluate(scenario);
-      expect(result.failures).toEqual([]);
-    });
-  }
+  scenarioTests(scenarios);
 });

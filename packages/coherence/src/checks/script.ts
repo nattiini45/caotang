@@ -16,7 +16,7 @@ import { cueFactsOf, entryForCue, isScreenplayDocument, type CueFacts } from '..
 import { headEvidence, type ScannedScene, type ShotFact } from '../scope.js';
 import { codePointPrefix } from '../text.js';
 
-import { groupKey, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
+import { groupKey, stated, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
 
 /** The parse elements a shot can cover: a character cue and the dialogue under it (storyboard.md §2.2). */
 const COVERABLE_TYPES: ReadonlySet<string> = new Set(['character', 'dialogue']);
@@ -68,12 +68,11 @@ export function checkCueCollision(input: CheckInput): CheckOutput {
         severity: 'info',
         factGroup: groupKey(cueKey(name), 'cue-unmatched'),
         evidence: [passageAt(scene, element.range.from, element.range.to)],
-        message: `The cue "${name}" in "${scene.title}" matches no codex entry`,
-        messageRef: {
+        ...stated({
           id: 'coherence.script.cueUnmatched',
           message: 'The cue "{cue}" in "{sceneTitle}" matches no codex entry',
           values: { cue: name, sceneTitle: scene.title },
-        },
+        }),
         expected: 'a codex entry for this character, or an alias that names the cue',
       });
     }
@@ -117,12 +116,11 @@ export function checkCueConsistency(input: CheckInput): CheckOutput {
         severity: 'warning',
         factGroup: groupKey(key, 'cue-spelling'),
         evidence: [headEvidence(scene)],
-        message: `${listed} are cued as one character; "${scene.title}" cues ${quoteList(own)}`,
-        messageRef: {
+        ...stated({
           id: 'coherence.script.cueSpelling',
           message: '{spellings} are cued as one character; "{sceneTitle}" cues {ownSpellings}',
           values: { spellings: listed, sceneTitle: scene.title, ownSpellings: quoteList(own) },
-        },
+        }),
         expected: 'one spelling for each character, with the others kept as aliases',
       });
     }
@@ -167,12 +165,11 @@ export function checkShotCoverage(input: CheckInput): CheckOutput {
       severity: 'info',
       factGroup: groupKey(shot.id, 'duration-missing'),
       evidence: [],
-      message: `"${shot.title}" has no duration, so it is left out of the animatic totals`,
-      messageRef: {
+      ...stated({
         id: 'coherence.script.durationMissing',
         message: '"{shotTitle}" has no duration, so it is left out of the animatic totals',
         values: { shotTitle: shot.title },
-      },
+      }),
       expected: 'a duration in seconds for the shot',
     });
   }
@@ -214,12 +211,11 @@ export function checkShotCoverage(input: CheckInput): CheckOutput {
           severity: 'info',
           factGroup: groupKey(scene.docId, `uncovered|${slot}#${ordinal}`),
           evidence: [passageAt(scene, element.range.from, element.range.to)],
-          message: `The ${kind} at this point in "${scene.title}" is covered by no shot`,
-          messageRef: {
+          ...stated({
             id: 'coherence.script.uncovered',
             message: 'The {kind} at this point in "{sceneTitle}" is covered by no shot',
             values: { kind, sceneTitle: scene.title },
-          },
+          }),
           expected: 'a shot whose dialogue coverage includes this line',
         });
       }
@@ -233,12 +229,11 @@ export function checkShotCoverage(input: CheckInput): CheckOutput {
       severity: 'info',
       factGroup: groupKey(shot.id, `anchor-drift|${exact}`),
       evidence: [headEvidence(scene)],
-      message: `A dialogue anchor of "${shot.title}" no longer matches the text of "${scene.title}"`,
-      messageRef: {
+      ...stated({
         id: 'coherence.script.anchorDrift',
         message: 'A dialogue anchor of "{shotTitle}" no longer matches the text of "{sceneTitle}"',
         values: { shotTitle: shot.title, sceneTitle: scene.title },
-      },
+      }),
       expected: 're-anchor the coverage to the passage it names',
     });
   }

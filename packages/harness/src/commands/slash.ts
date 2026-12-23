@@ -94,7 +94,22 @@ interface Token {
   readonly quoted: boolean;
 }
 
-/** Splits like a shell: a word that opens with a quote runs to the matching one, so `"Chapter 3 / Arrival"` is one word. A quote inside a word is text. */
+/** The text of a quote whose opener is just before `at`, and the index past its closer. */
+function readQuoted(raw: string, at: number, closer: string): { readonly text: string; readonly at: number } {
+  let text = '';
+  while (at < raw.length && raw[at] !== closer) {
+    // Inside straight double quotes a backslash escapes the quote and itself.
+    if (raw[at] === '\\' && closer === '"' && (raw[at + 1] === '"' || raw[at + 1] === '\\')) at += 1;
+    text += raw[at];
+    at += 1;
+  }
+  return { text, at: at + 1 };
+}
+
+/**
+ * Splits like a shell: a word that opens with a quote runs to the matching one, so `"Chapter 3 / Arrival"` is one word, and so does the
+ * value of a `key="…"` word. Any other quote inside a word is text.
+ */
 function tokenize(raw: string): Token[] {
   const tokens: Token[] = [];
   let at = 0;
@@ -105,35 +120,15 @@ function tokenize(raw: string): Token[] {
     }
     const start = at;
     let value = '';
-    let quoted = false;
     const closer = CLOSERS[raw[at] as string];
-    if (closer !== undefined) {
-      quoted = true;
-      at += 1;
-      while (at < raw.length && raw[at] !== closer) {
-        // Inside straight double quotes a backslash escapes the quote and itself.
-        if (raw[at] === '\\' && closer === '"' && (raw[at + 1] === '"' || raw[at + 1] === '\\')) at += 1;
-        value += raw[at];
-        at += 1;
-      }
-      at += 1;
-    }
+    if (closer !== undefined) ({ text: value, at } = readQuoted(raw, at + 1, closer));
     while (at < raw.length && !isSpace(raw[at] as string)) {
       const valueCloser = value.endsWith('=') ? CLOSERS[raw[at] as string] : undefined;
-      if (valueCloser !== undefined) {
-        at += 1;
-        while (at < raw.length && raw[at] !== valueCloser) {
-          if (raw[at] === '\\' && valueCloser === '"' && (raw[at + 1] === '"' || raw[at + 1] === '\\')) at += 1;
-          value += raw[at];
-          at += 1;
-        }
-        at += 1;
-        continue;
-      }
-      value += raw[at];
-      at += 1;
+      const read = valueCloser === undefined ? { text: raw[at] as string, at: at + 1 } : readQuoted(raw, at + 1, valueCloser);
+      value += read.text;
+      at = read.at;
     }
-    tokens.push({ value, start, end: Math.min(at, raw.length), quoted });
+    tokens.push({ value, start, end: Math.min(at, raw.length), quoted: closer !== undefined });
   }
   return tokens;
 }

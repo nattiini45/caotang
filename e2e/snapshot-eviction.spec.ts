@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
 import type * as Store from '../packages/store/src/index.js';
-import { createProject } from './support.js';
+import { createProject, openSettings, projectIdOf } from './support.js';
 
 /** Where the dev server serves the store's source from: Vite's `/@fs/` prefix over the absolute path, same origin as the app. */
 const STORE_URL = `/@fs/${fileURLToPath(new URL('../packages/store/src/index.ts', import.meta.url)).replaceAll('\\', '/').replace(/^\/+/, '')}`;
@@ -194,28 +194,22 @@ test('a transaction that aborts part-way through the sweep leaves every row in p
 
 test('Settings › Data › Trim to the limits now reduces the open project’s stored checkpoints to the retained set', async ({ page }) => {
   await createProject(page);
-  const projectId = await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId());
+  const projectId = (await projectIdOf(page))!;
   expect(projectId).not.toBeNull();
   // The default limits apply (100 checkpoints, 30 days), so these rows are cut by age alone: a@1 is pinned, a@2 and c@1 are past 30 days.
-  await seed(page, [
-    { projectId: projectId!, docId: 'e2e-a', revision: 1, ageDays: 60 },
-    { projectId: projectId!, docId: 'e2e-a', revision: 2, ageDays: 50 },
-    { projectId: projectId!, docId: 'e2e-a', revision: 3, ageDays: 1 },
-    { projectId: projectId!, docId: 'e2e-c', revision: 1, ageDays: 70 },
-  ]);
-  const before = await stored(page, projectId!);
+  const rows: [docId: string, revision: number, ageDays: number][] = [['e2e-a', 1, 60], ['e2e-a', 2, 50], ['e2e-a', 3, 1], ['e2e-c', 1, 70]];
+  await seed(page, rows.map(([docId, revision, ageDays]) => ({ projectId, docId, revision, ageDays })));
+  const before = await stored(page, projectId);
   expect(before).toEqual(expect.arrayContaining(['e2e-a@1', 'e2e-a@2', 'e2e-a@3', 'e2e-c@1']));
 
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Data' }).click();
+  const settings = await openSettings(page, { tab: 'data' });
   const budget = settings.getByTestId('snapshot-budget');
   await expect(budget).toContainText(`${before.length} checkpoints`);
 
   await settings.getByRole('button', { name: 'Trim to the limits now' }).click();
   await expect(settings.getByText('Trimmed to the limits.')).toBeVisible();
 
-  const after = await stored(page, projectId!);
+  const after = await stored(page, projectId);
   expect(after).toEqual(before.filter((key) => key !== 'e2e-a@2' && key !== 'e2e-c@1'));
   expect(after).toEqual(expect.arrayContaining(['e2e-a@1', 'e2e-a@3']));
   await expect(budget).toContainText(`${after.length} ${after.length === 1 ? 'checkpoint' : 'checkpoints'}`);

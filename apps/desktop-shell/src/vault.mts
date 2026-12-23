@@ -25,12 +25,11 @@ import { KeyBoundElsewhere, openOsVault, VAULT_ID, type OsKeyVault } from '@caot
 import { parseVaultHeaders, parseVaultPayload } from '@caotang/gateway/keys/vault-payload';
 import { ipcMain, safeStorage } from 'electron';
 
-import { fromStudioFrame } from './ipc-guard.mjs';
-import type { VaultKeyState, VaultPayload, VaultReply } from './vault-contract.cjs';
+import { settledChannels, type IpcHost } from './ipc-guard.mjs';
+import { nothing } from './util.mjs';
+import type { VaultError } from './vault-contract.cjs';
 
 export type KeyVault = OsKeyVault;
-
-const FILE = 'native-key-vault.json';
 
 /** Chromium's own key, the same on every machine: sealed is the wrong word for what it does. */
 function realKeychain(): boolean {
@@ -46,19 +45,17 @@ function realKeychain(): boolean {
  * vault's put, read-back and read are exercised on a machine with no keyring, which is every CI runner.
  */
 export interface Sealer {
-  available(): boolean;
   seal(plain: string): Promise<string>;
   open(sealed: string): Promise<string>;
 }
 
 export const electronSealer = (): Sealer => ({
-  available: () => safeStorage.isEncryptionAvailable(),
   seal: async (plain) => (await safeStorage.encryptStringAsync(plain)).toString('base64'),
   open: async (sealed) => (await safeStorage.decryptStringAsync(Buffer.from(sealed, 'base64'))).result,
 });
 
 export async function openKeyVault(profile: string, sealer: Sealer = electronSealer()): Promise<KeyVault> {
-  return openVaultFile(profile, FILE, sealer);
+  return openVaultFile(profile, 'native-key-vault.json', sealer);
 }
 
 export async function openAccountVault(profile: string): Promise<KeyVault> {
@@ -81,114 +78,54 @@ async function openVaultFile(profile: string, file: string, sealer: Sealer): Pro
 class InvalidCall extends Error {}
 
 /** What these channels are registered on: the running app's `ipcMain`, or a spec's own, so the parser is testable without Electron. */
-export type VaultIpcHost = Pick<typeof ipcMain, 'handle'>;
+export type VaultIpcHost = IpcHost;
+
+/** The value the page's argument parsed to, or a refusal of the call that carried it. */
+function must<T>(value: T | undefined): T {
+  if (value === undefined) throw new InvalidCall('invalid');
+  return value;
+}
+
+/**
+ * The refusal the page can show: an argument the page got wrong says so, and a machine without a keychain is the one reason a
+ * well-formed call fails on purpose. An id the keychain already holds for another address says so too, so the page can tell the
+ * writer which key to enter again rather than send them looking for a broken keychain (#879).
+ */
+function vaultError(error: unknown): VaultError {
+  if (error instanceof InvalidCall) return 'invalid';
+  if (error instanceof KeyBoundElsewhere) return 'bound';
+  if (error instanceof Error) return 'unavailable';
+  throw error;
+}
+
+const idOf = (value: unknown): string => must(typeof value === 'string' && VAULT_ID.test(value) ? value : undefined);
+
+/**
+ * The origin a key is stored for: what the binding records, and the only address the id may ever be sent to. https anywhere,
+ * and plain http only on this computer, which is the one non-https address the native port reaches and a local MCP server's
+ * own (key-origin.ts, native-egress.ts).
+ */
+const originOf = (raw: unknown): string => must(typeof raw === 'string' ? keyOrigin(raw) : undefined);
 
 /** The channels the page may call, and the answers it gets. Nothing here reads a secret back to the page. */
 export function registerVaultIpc(entryUrl: string, vault: KeyVault, ipc: VaultIpcHost = ipcMain): void {
-  const reply = <T,>(run: () => T | Promise<T>): Promise<VaultReply<T>> => Promise.resolve()
-    .then(run)
-    .then((value): VaultReply<T> => ({ ok: true, value }), (error: unknown): VaultReply<T> => {
-      // A refusal is the shape the page can show: an argument the page got wrong says so, and a machine without a keychain is
-      // the one reason a well-formed call fails on purpose.
-      if (error instanceof InvalidCall) return { ok: false, error: 'invalid' };
-      // An id the keychain already holds for another address says so: the page can tell the writer which key to enter again,
-      // where a keychain that would not answer would send them looking for a broken keychain instead (#879).
-      if (error instanceof KeyBoundElsewhere) return { ok: false, error: 'bound' };
-      if (!(error instanceof Error)) throw error;
-      return { ok: false, error: 'unavailable' };
-    });
+  const handle = settledChannels<VaultError>('vault', entryUrl, vaultError, ipc);
 
-  const idOf = (value: unknown): string => {
-    if (typeof value !== 'string' || !VAULT_ID.test(value)) throw new InvalidCall('invalid');
-    return value;
-  };
-
-  /** A payload the page may store, as the vault's own rules read it: a key, and a generic endpoint's extra headers. */
-  const payloadOf = (value: unknown): VaultPayload => {
-    const payload = parseVaultPayload(value);
-    if (payload === undefined) throw new InvalidCall('invalid');
-    return payload;
-  };
-
-  /**
-   * The origin a key is stored for: what the binding records, and the only address the id may ever be sent to. https anywhere,
-   * and plain http only on this computer, which is the one non-https address the native port reaches and a local MCP server's
-   * own (key-origin.ts, native-egress.ts).
-   */
-  const originOf = (raw: unknown): string => {
-    const origin = typeof raw === 'string' ? keyOrigin(raw) : undefined;
-    if (origin === undefined) throw new InvalidCall('invalid');
-    return origin;
-  };
-
-  /** The extra headers a page may hand back: text under a name, both bounded. Nothing here is a secret. */
-  const headersOf = (raw: unknown): Readonly<Record<string, string>> => {
-    const headers = parseVaultHeaders(raw);
-    if (headers === undefined) throw new InvalidCall('invalid');
-    return headers;
-  };
-
-  ipc.handle('vault:available', (event): Promise<VaultReply<boolean>> => reply(async () => {
-    if (!fromStudioFrame(event, entryUrl)) throw new InvalidCall('invalid');
-    return vault.available();
-  }));
-
-  ipc.handle('vault:put', (event, rawId: unknown, rawPayload: unknown, rawOrigin: unknown): Promise<VaultReply<null>> => reply(async () => {
-    if (!fromStudioFrame(event, entryUrl)) throw new InvalidCall('invalid');
-    const id = idOf(rawId);
-    const payload = payloadOf(rawPayload);
-    // The address the key was typed for is part of storing it: the vault writes the sealed secret and the address in the same
-    // turn, so a key is never stored without one and never has one without its key (#864). An id already stored for another
-    // address is refused here; the writer's own replacement key for an endpoint they moved goes through its own call below.
-    await vault.put(id, payload, originOf(rawOrigin));
-    return null;
-  }));
-
+  handle('available', () => vault.available());
+  // The address the key was typed for is part of storing it: the vault writes the sealed secret and the address in the same turn, so
+  // a key is never stored without one and never has one without its key (#864). An id already stored for another address is refused
+  // here; the writer's own replacement key for an endpoint they moved goes through its own call below.
+  handle('put', (_event, id, payload, origin) => nothing(vault.put(idOf(id), must(parseVaultPayload(payload)), originOf(origin))));
   // The key a writer typed again for an endpoint they moved: the one write that may take a new address, and only because it
   // carries a secret they entered for it rather than the handle of the key already stored.
-  ipc.handle('vault:putReplacement', (event, rawId: unknown, rawPayload: unknown, rawOrigin: unknown): Promise<VaultReply<null>> => reply(async () => {
-    if (!fromStudioFrame(event, entryUrl)) throw new InvalidCall('invalid');
-    await vault.putReplacement(idOf(rawId), payloadOf(rawPayload), originOf(rawOrigin));
-    return null;
-  }));
-
+  handle('putReplacement', (_event, id, payload, origin) => nothing(vault.putReplacement(idOf(id), must(parseVaultPayload(payload)), originOf(origin))));
   // A headers-only edit: the page read a key (and was given a handle) and changed only the extra headers. The secret stays where it
   // is, because sealing the handle over it would destroy the key the writer saved (#863).
-  ipc.handle('vault:putHeaders', (event, rawId: unknown, rawHeaders: unknown): Promise<VaultReply<null>> => reply(async () => {
-    if (!fromStudioFrame(event, entryUrl)) throw new InvalidCall('invalid');
-    await vault.putHeaders(idOf(rawId), headersOf(rawHeaders));
-    return null;
-  }));
-
-  ipc.handle('vault:remove', (event, rawId: unknown): Promise<VaultReply<null>> => reply(async () => {
-    if (!fromStudioFrame(event, entryUrl)) throw new InvalidCall('invalid');
-    await vault.remove(idOf(rawId));
-    return null;
-  }));
-
-  ipc.handle('vault:has', (event, rawId: unknown): Promise<VaultReply<boolean>> => reply(async () => {
-    if (!fromStudioFrame(event, entryUrl)) throw new InvalidCall('invalid');
-    return vault.has(idOf(rawId));
-  }));
-
-  ipc.handle('vault:revision', (event, rawId: unknown): Promise<VaultReply<string>> => reply(async () => {
-    if (!fromStudioFrame(event, entryUrl)) throw new InvalidCall('invalid');
-    return vault.revision(idOf(rawId));
-  }));
-
-  ipc.handle('vault:restore', (event, rawId: unknown): Promise<VaultReply<null>> => reply(async () => {
-    if (!fromStudioFrame(event, entryUrl)) throw new InvalidCall('invalid');
-    await vault.restore(idOf(rawId));
-    return null;
-  }));
-
-  ipc.handle('vault:keyState', (event, rawId: unknown): Promise<VaultReply<VaultKeyState>> => reply(async () => {
-    if (!fromStudioFrame(event, entryUrl)) throw new InvalidCall('invalid');
-    return vault.keyState(idOf(rawId));
-  }));
-
-  ipc.handle('vault:headers', (event, rawId: unknown): Promise<VaultReply<Readonly<Record<string, string>> | null>> => reply(async () => {
-    if (!fromStudioFrame(event, entryUrl)) throw new InvalidCall('invalid');
-    return (await vault.headers(idOf(rawId))) ?? null;
-  }));
+  handle('putHeaders', (_event, id, headers) => nothing(vault.putHeaders(idOf(id), must(parseVaultHeaders(headers)))));
+  handle('remove', (_event, id) => nothing(vault.remove(idOf(id))));
+  handle('has', (_event, id) => vault.has(idOf(id)));
+  handle('revision', (_event, id) => vault.revision(idOf(id)));
+  handle('restore', (_event, id) => nothing(vault.restore(idOf(id))));
+  handle('keyState', (_event, id) => vault.keyState(idOf(id)));
+  handle('headers', async (_event, id) => (await vault.headers(idOf(id))) ?? null);
 }

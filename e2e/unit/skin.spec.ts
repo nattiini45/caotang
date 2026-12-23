@@ -9,16 +9,16 @@ import { DEFAULT_SKIN, SKIN_KEY, applySkin, builtSkins, resolveSkin } from '../.
  * interface.spec.ts.
  */
 
+const host = globalThis as unknown as Record<string, unknown>;
+
 function page(stored: Record<string, string>): Record<string, string> {
   const dataset: Record<string, string> = {};
-  const host = globalThis as unknown as Record<string, unknown>;
   host['document'] = { documentElement: { dataset } };
   host['window'] = { localStorage: { getItem: (key: string) => stored[key] ?? null, setItem: () => undefined, length: 0, key: () => null } };
   return dataset;
 }
 
 test.afterEach(() => {
-  const host = globalThis as unknown as Record<string, unknown>;
   delete host['document'];
   delete host['window'];
 });
@@ -55,7 +55,6 @@ test('a chosen skin in the build is put on the page and its stylesheet loaded; M
 
 test('a store that throws means the default skin', async () => {
   const dataset: Record<string, string> = { skin: 'calm' };
-  const host = globalThis as unknown as Record<string, unknown>;
   host['document'] = { documentElement: { dataset } };
   host['window'] = Object.defineProperty({}, 'localStorage', {
     get() {

@@ -12,63 +12,67 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  addDocument,
   createAutosave,
-  createEmptyManifest,
-  createProjectState,
   createSessionTracker,
   MemoryArtifactFs,
   parseSessionsLog,
   writeSessionsFile,
   type SessionRecord,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const NOW = new Date('2026-10-02T15:00:00.000Z');
 
+/** One scene holding `body`, a tracker that appends to a plain array, and an autosave that writes into the state. */
+function writingSession(body: string) {
+  const state = projectWith({ title: 'The Lighthouse Keeper', now: NOW, nodes: [{ title: 'The Landing', body }] });
+  const docId = state.manifest.tree.find((node) => node.title === 'The Landing')!.id;
+  const projectId = state.manifest.project.id;
+
+  // The artifact's log is built from what the tracker appends, as the runtime store would hand it over.
+  // would hand it over. Here the append is a plain array.
+  const appended: SessionRecord[] = [];
+  const tracker = createSessionTracker({
+    projectId,
+    append: ({ record }) => {
+      appended.push(record);
+      return Promise.resolve();
+    },
+    now: () => NOW,
+  });
+
+  // The document write path: store the body, bump the revision, and report whether anything changed, which the tracker counts.
+  // anything changed, which is what the tracker counts.
+  const autosave = createAutosave({
+    projectId,
+    source: 'write',
+    debounceMs: 0,
+    sessions: tracker,
+    write: ({ docId: id, body: next }) => {
+      const record = state.documents.get(id)!;
+      const changed = record.body !== next;
+      if (changed) {
+        record.body = next;
+        record.revision += 1;
+      }
+      return Promise.resolve({ revision: record.revision, changed });
+    },
+  });
+  autosave.open(docId, { body, revision: 0 });
+  return { docId, appended, tracker, autosave };
+}
+
 describe('a writing session reaches sessions.jsonl (end to end)', () => {
   it('counts a saved write into the session, ends it, and reads back as one line', async () => {
-    const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW), { now: NOW });
-    const node = addDocument(state, { parentId: 'manuscript', title: 'The Landing', body: 'one two three', now: NOW });
-    const projectId = state.manifest.project.id;
+    const { docId, appended, tracker, autosave } = writingSession('one two three');
 
-    // The artifact's log is built from what the tracker appends, as the runtime store
-    // would hand it over. Here the append is a plain array.
-    const appended: SessionRecord[] = [];
-    const tracker = createSessionTracker({
-      projectId,
-      append: ({ record }) => {
-        appended.push(record);
-        return Promise.resolve();
-      },
-      now: () => NOW,
-    });
-
-    // The document write path: store the body, bump the revision, and report whether
-    // anything changed, which is what the tracker counts.
-    const autosave = createAutosave({
-      projectId,
-      source: 'write',
-      debounceMs: 0,
-      sessions: tracker,
-      write: ({ docId, body }) => {
-        const record = state.documents.get(docId)!;
-        const changed = record.body !== body;
-        if (changed) {
-          record.body = body;
-          record.revision += 1;
-        }
-        return Promise.resolve({ revision: record.revision, changed });
-      },
-    });
-
-    autosave.open(node.id, { body: 'one two three', revision: 0 });
     tracker.beginSession();
-    autosave.noteEdit(node.id, 'one two three four five');
-    await autosave.flush(node.id);
+    autosave.noteEdit(docId, 'one two three four five');
+    await autosave.flush(docId);
 
     const ended = await tracker.endSession();
     expect(ended?.wordsWritten).toBe(2);
-    expect(ended?.docIds).toEqual([node.id]);
+    expect(ended?.docIds).toEqual([docId]);
     expect(appended).toHaveLength(1);
 
     const fs = new MemoryArtifactFs();
@@ -79,37 +83,10 @@ describe('a writing session reaches sessions.jsonl (end to end)', () => {
   });
 
   it('counts nothing for a flush outside a session, so the log holds only sessions', async () => {
-    const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW), { now: NOW });
-    const node = addDocument(state, { parentId: 'manuscript', title: 'The Landing', body: 'steady', now: NOW });
-    const projectId = state.manifest.project.id;
-    const appended: SessionRecord[] = [];
-    const tracker = createSessionTracker({
-      projectId,
-      append: ({ record }) => {
-        appended.push(record);
-        return Promise.resolve();
-      },
-      now: () => NOW,
-    });
-    const autosave = createAutosave({
-      projectId,
-      source: 'write',
-      debounceMs: 0,
-      sessions: tracker,
-      write: ({ docId, body }) => {
-        const record = state.documents.get(docId)!;
-        const changed = record.body !== body;
-        if (changed) {
-          record.body = body;
-          record.revision += 1;
-        }
-        return Promise.resolve({ revision: record.revision, changed });
-      },
-    });
+    const { docId, appended, tracker, autosave } = writingSession('steady');
 
-    autosave.open(node.id, { body: 'steady', revision: 0 });
-    autosave.noteEdit(node.id, 'steady and then some');
-    await autosave.flush(node.id);
+    autosave.noteEdit(docId, 'steady and then some');
+    await autosave.flush(docId);
 
     expect(await tracker.endSession()).toBeNull();
     expect(appended).toHaveLength(0);

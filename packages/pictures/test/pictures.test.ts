@@ -20,7 +20,7 @@ import {
   validateAssetRecord,
   type PictureDecoder,
 } from '../src/index.js';
-import { preparePicture, stripPrivateMetadata } from '../src/prepare.js';
+import { MalformedMetadata, preparePicture, stripPrivateMetadata } from '../src/prepare.js';
 import { contains, exifTiff, jpeg, png, pngCrcsValid, webp } from './fixtures.js';
 
 describe('the metadata strip keeps Orientation and takes the location (pictures.md §6.4, D2)', () => {
@@ -85,6 +85,19 @@ describe('the metadata strip keeps Orientation and takes the location (pictures.
     expect(riff).toBe(bytes.length - 8);
     expect(bytes[20]! & 0x04).toBe(0);
     expect(pixelSize(bytes)).toEqual({ width: 100, height: 50 });
+  });
+
+  it('refuses a WebP whose chunk length has its high bit set instead of letting an XMP location survive', async () => {
+    const input = webp({ xmpGps: true });
+    const marker = Array.from('XMP ', (c) => c.charCodeAt(0));
+    const at = input.findIndex((_, index) => marker.every((byte, offset) => input[index + offset] === byte));
+    expect(at).toBeGreaterThan(12);
+    const bad = input.slice();
+    bad[at + 7] = (bad[at + 7] ?? 0) | 0x80;
+    expect(() => stripPrivateMetadata(bad, 'webp')).toThrow(MalformedMetadata);
+    const refused = await preparePicture(bad);
+    expect(refused.ok ? 'ok' : refused.refusal.code).toBe('malformed-metadata');
+    if (!refused.ok) expect(refused.refusal.hint).toMatch(/export/i);
   });
 });
 

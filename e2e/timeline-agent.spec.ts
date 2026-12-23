@@ -1,75 +1,26 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
-
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
-import { emptyCoherenceFile, serializeCoherenceFile, type CoherenceFile, type SceneMeta } from '../packages/coherence/src/index.js';
-import { addDocument, createEmptyManifest, createProjectState, exportProjectZip } from '../packages/store/src/index.js';
-
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
+import { agent } from './agent-page.js';
+import { fakeEndpoint, planThenAnswer, useFakeEndpoint as configureFakeEndpoint } from './endpoint.js';
 import { binderTitle, projectTrace, trace, waitForSaved } from './support.js';
+import { books, openTimeline, setDayOffset, type BookScene } from './timeline-book.js';
 
 /**
  * The agent's `timeline.edit` through the page (timeline.md §5.1): the model proposes a batch, the plan card lists each row as before
  * and after and waits for Approve, nothing is written until then, the applied batch is one change that one Undo takes back, and a scene
  * changed under the card refuses the whole batch with nothing written. The model is the fake endpoint, and the project is made in Node
- * with the store's own primitives and opened as a bundle, as `timeline-edit.spec.ts` does.
+ * with the store's own primitives and opened as a bundle (timeline-book.ts).
  */
 
-const NOW = new Date('2026-10-01T09:00:00.000Z');
+const { nodeId, open, cell } = books('A');
 
-const ids = new Map<string, string>();
-
-function nodeId(key: string): string {
-  let id = ids.get(key);
-  if (id === undefined) {
-    id = `n_A${String(ids.size + 1).padStart(9, '0')}`;
-    ids.set(key, id);
-  }
-  return id;
-}
-
-interface Scene {
-  readonly id: string;
-  readonly title: string;
-  readonly meta?: SceneMeta;
-}
-
-const SCENES: readonly Scene[] = [
+const SCENES: readonly BookScene[] = [
   { id: 'pro', title: 'Before the storm', meta: { dayOffset: -400, storyPart: 'prologue' } },
   { id: 'm1', title: 'Arrival', meta: { dayOffset: 0 } },
   { id: 'm2', title: 'The letter', meta: { dayOffset: 1, after: [nodeId('m1')] } },
   { id: 'm3', title: 'The quarrel', meta: { dayOffset: 2 } },
   { id: 'm4', title: 'Departure', meta: { dayOffset: 6 } },
 ];
-
-async function openBook(page: Page, testInfo: TestInfo, name: string): Promise<void> {
-  const state = createProjectState(createEmptyManifest(name, NOW, { locale: 'en-US' }), { now: NOW });
-  const sceneMeta: Record<string, SceneMeta> = {};
-  for (const scene of SCENES) {
-    addDocument(state, { id: nodeId(scene.id), parentId: 'manuscript', title: scene.title, body: `${scene.title} is written here.`, now: NOW });
-    if (scene.meta !== undefined) sceneMeta[nodeId(scene.id)] = scene.meta;
-  }
-  const file: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta, findings: [] };
-  const bundle = await exportProjectZip(state, { now: NOW, coherence: serializeCoherenceFile(file) });
-  const path = testInfo.outputPath(`${name.replace(/\W+/g, '-')}.caotang`);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, bundle.bytes);
-  await page.goto('/');
-  await page.getByTestId('bundle-input').setInputFiles(path);
-  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
-}
-
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const toggle = page.locator('.agent-toggle');
-  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-}
-
-const cell = (page: Page, key: string): Locator => page.locator(`[role="gridcell"][data-node="${nodeId(key)}"]`).first();
 
 const PLAN = {
   steps: [
@@ -90,20 +41,25 @@ const PLAN = {
 /** The Undo button's name, which says what the next Undo takes back. */
 const undoButton = (page: Page): Locator => page.getByRole('button', { name: /^Undo/ });
 
+/** The slip plan, answered by the fake endpoint and proposed on a new book. */
+async function slipPlanned(page: Page, testInfo: TestInfo, name: string): Promise<Locator> {
+  await fakeEndpoint(page, planThenAnswer(PLAN, 'The ending is moved.'));
+  await configureFakeEndpoint(page);
+  return slipProposed(page, testInfo, name);
+}
+
 async function slipProposed(page: Page, testInfo: TestInfo, name: string, intent = 'Slip the departure to day 9 and make the quarrel an epilogue scene.'): Promise<Locator> {
-  await openBook(page, testInfo, name);
-  await page.locator('#center-timeline').click();
-  await expect(page.getByTestId('timeline-view')).toBeVisible();
-  await sendIntent(page, intent);
+  await open(page, testInfo, { name, scenes: SCENES });
+  await openTimeline(page);
+  await agent(page).open();
+  await agent(page).send(intent);
   const card = page.getByTestId('plan-card');
   await expect(card.locator('.plan-step[data-tool="timeline.edit"]')).toBeVisible();
   return card;
 }
 
 test('the agent proposes a timeline batch, it asks before writing, and one Undo takes the whole batch back', async ({ page }, testInfo) => {
-  await fakeEndpoint(page, planThenAnswer(PLAN, 'The ending is moved.'));
-  await useFakeEndpoint(page);
-  const card = await slipProposed(page, testInfo, 'Agent Timeline');
+  const card = await slipPlanned(page, testInfo, 'Agent Timeline');
 
   // The step is a write that asks, with the model's own params open to edit, and nothing has reached the project.
   const step = card.locator('.plan-step[data-tool="timeline.edit"]');
@@ -115,7 +71,7 @@ test('the agent proposes a timeline batch, it asks before writing, and one Undo 
   await expect(cell(page, 'm3')).not.toHaveAttribute('aria-label', /Epilogue/);
   expect(await projectTrace(page)).toEqual([]);
 
-  await card.getByRole('button', { name: 'Approve', exact: true }).click();
+  await agent(page).approve();
 
   // One timeline.apply, issued by the agent, names the batch and the two scenes it touched; the outcome is read back in words.
   await expect.poll(() => projectTrace(page)).toEqual(['timeline.apply']);
@@ -139,17 +95,12 @@ test('the agent proposes a timeline batch, it asks before writing, and one Undo 
 });
 
 test('a change made after the agent applied the batch is undone first, then the batch, in order', async ({ page }, testInfo) => {
-  await fakeEndpoint(page, planThenAnswer(PLAN, 'The ending is moved.'));
-  await useFakeEndpoint(page);
-  const card = await slipProposed(page, testInfo, 'Agent Undo Order');
-  await card.getByRole('button', { name: 'Approve', exact: true }).click();
+  await slipPlanned(page, testInfo, 'Agent Undo Order');
+  await agent(page).approve();
   await expect.poll(() => projectTrace(page)).toEqual(['timeline.apply']);
 
   await binderTitle(page, 'Departure').click();
-  await page.getByTestId('scene-meta').locator('summary').click();
-  const day = page.getByRole('spinbutton', { name: 'Day offset' });
-  await day.fill('12');
-  await day.press('Enter');
+  await setDayOffset(page, '12');
   await expect.poll(() => projectTrace(page)).toEqual(['timeline.apply', 'coherence.setSceneMeta']);
 
   await expect(undoButton(page)).toHaveAttribute('title', /^Undo: set day on the scene declarations of/);
@@ -164,9 +115,7 @@ test('a change made after the agent applied the batch is undone first, then the 
 });
 
 test('the plan card lists each changed field before and after, and the findings the batch would resolve or raise, before Approve', async ({ page }, testInfo) => {
-  await fakeEndpoint(page, planThenAnswer(PLAN, 'The ending is moved.'));
-  await useFakeEndpoint(page);
-  const card = await slipProposed(page, testInfo, 'Agent Rows');
+  const card = await slipPlanned(page, testInfo, 'Agent Rows');
 
   const changes = card.getByRole('figure', { name: 'Timeline changes this step makes' });
   await expect(changes).toContainText('2 timeline changes, shown before approval');
@@ -190,7 +139,7 @@ test('the plan card lists each changed field before and after, and the findings 
 test('the plan card names the findings a batch would raise, with their severity, before Approve', async ({ page }, testInfo) => {
   const plan = { steps: [{ tool: 'timeline.edit', params: { ops: [{ op: 'meta', nodeId: 'Arrival', patch: { dayOffset: 5 } }] }, expect: 'Arrival moves after the letter' }] };
   await fakeEndpoint(page, planThenAnswer(plan, 'Arrival is moved.'));
-  await useFakeEndpoint(page);
+  await configureFakeEndpoint(page);
   const card = await slipProposed(page, testInfo, 'Agent Findings', 'Move the arrival to day 5.');
   const changes = card.getByRole('figure', { name: 'Timeline changes this step makes' });
   await expect(changes.locator('tbody tr').first().getByRole('cell')).toHaveText(['Main story', 'Day', 'day 0', 'day 5']);
@@ -204,22 +153,17 @@ test('the plan card names the findings a batch would raise, with their severity,
 });
 
 test('a scene changed under the card refuses the whole batch, writes nothing, and the card is read again before it can be applied', async ({ page }, testInfo) => {
-  await fakeEndpoint(page, planThenAnswer(PLAN, 'The ending is moved.'));
-  await useFakeEndpoint(page);
-  const card = await slipProposed(page, testInfo, 'Agent Conflict');
+  await slipPlanned(page, testInfo, 'Agent Conflict');
   const panel = page.getByTestId('agent-panel');
 
   // The writer dates the Departure by hand while the card is open.
   await binderTitle(page, 'Departure').click();
-  await page.getByTestId('scene-meta').locator('summary').click();
-  const day = page.getByRole('spinbutton', { name: 'Day offset' });
-  await day.fill('7');
-  await day.press('Enter');
+  await setDayOffset(page, '7');
   await expect.poll(() => projectTrace(page)).toEqual(['coherence.setSceneMeta']);
   await waitForSaved(page);
 
   // Approving the card as it was shown refuses it whole: the quarrel's part is not applied either, and the timeline.apply never ran.
-  await card.getByRole('button', { name: 'Approve', exact: true }).click();
+  await agent(page).approve();
   const failed = panel.locator('.status-card[data-tool="timeline.edit"][data-status="failed"]');
   await expect(failed).toBeVisible();
   await expect(failed).toContainText('‘Departure’ changed since this was proposed: its day was 6 and is now 7');

@@ -1,6 +1,6 @@
 /**
  * The pictures on the timeline ([timeline.md §9.1](docs/architecture/timeline.md)): the thumbnails on a scene's bar, the pictures of
- * the focused scene, a character lane's portrait, and the lightbox they open. Pin markers are drawn by the view with the same
+ * the focused scene, a character lane's portrait, and the lightbox they open. Pin markers are drawn by `TimelineChips.tsx` with the same
  * {@link PictureButton}.
  *
  * Nothing here writes to the project. A picture whose file is missing shows what the Picture board shows: a thumbnail that could not
@@ -30,9 +30,13 @@ export interface OpenedPicture {
 
 type ButtonExtras = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick' | 'className' | 'aria-label'> & { readonly [attribute: `data-${string}`]: string | undefined };
 
-export interface PictureButtonProps {
+/** Where a picture's file is read from, and the version of the project's pictures it was read at. */
+interface PictureSource {
   readonly session: ProjectSession;
   readonly version: number;
+}
+
+export interface PictureButtonProps extends PictureSource {
   readonly record: ReadAssetRecord;
   readonly title: string;
   readonly alt: string;
@@ -91,19 +95,7 @@ export function PictureButton({ session, version, record, title, alt, className,
  * The thumbnails on a scene's bar: at most three and "+N" for the rest. A press on one never starts a drag of the bar or selects it;
  * the bar's own keys are how a keyboard reaches the scene, and the pictures of the focused scene are listed below the grid.
  */
-export function BarThumbs({
-  session,
-  version,
-  bar,
-  canOpen,
-  onOpen,
-}: {
-  readonly session: ProjectSession;
-  readonly version: number;
-  readonly bar: BarPictures;
-  readonly canOpen: () => boolean;
-  readonly onOpen: (opened: OpenedPicture) => void;
-}): ReactNode {
+export function BarThumbs({ session, version, bar, canOpen, onOpen }: PictureSource & { readonly bar: BarPictures; readonly canOpen: () => boolean; readonly onOpen: (opened: OpenedPicture) => void }): ReactNode {
   if (bar.shown.length === 0) return null;
   return (
     <span className="tl-thumbs" data-testid="timeline-bar-thumbs" onPointerDown={(event) => event.stopPropagation()} onDoubleClick={(event) => event.stopPropagation()}>
@@ -131,17 +123,7 @@ export function BarThumbs({
 }
 
 /** The pictures of the focused scene as a list of buttons: the keyboard's way to the same lightbox the bar's thumbnails open. */
-export function ScenePictures({
-  session,
-  version,
-  pictures,
-  onOpen,
-}: {
-  readonly session: ProjectSession;
-  readonly version: number;
-  readonly pictures: readonly ScenePicture[];
-  readonly onOpen: (opened: OpenedPicture) => void;
-}): ReactNode {
+export function ScenePictures({ session, version, pictures, onOpen }: PictureSource & { readonly pictures: readonly ScenePicture[]; readonly onOpen: (opened: OpenedPicture) => void }): ReactNode {
   if (pictures.length === 0) return null;
   return (
     <ul className="tl-pictures" aria-label={plural({ count: pictures.length }, { one: '# picture on this scene', other: '# pictures on this scene' })} data-testid="timeline-scene-pictures">
@@ -155,7 +137,7 @@ export function ScenePictures({
 }
 
 /** A character lane's portrait: the codex entry's first visual reference as a small image, else the first letter of its name. */
-export function LanePortrait({ session, version, record, name }: { readonly session: ProjectSession; readonly version: number; readonly record: ReadAssetRecord | undefined; readonly name: string }): ReactNode {
+export function LanePortrait({ session, version, record, name }: PictureSource & { readonly record: ReadAssetRecord | undefined; readonly name: string }): ReactNode {
   const thumb = usePictureThumb(session, record, record !== undefined, version);
   const initial = Array.from(name.trim())[0] ?? '';
   if (record !== undefined && thumb.url !== null) {
@@ -170,7 +152,7 @@ export function LanePortrait({ session, version, record, name }: { readonly sess
 }
 
 /** The picture at full size over the timeline, in the lightbox the storyboard and the Picture board use. */
-export function PictureLightbox({ session, version, opened, onClose }: { readonly session: ProjectSession; readonly version: number; readonly opened: OpenedPicture; readonly onClose: () => void }): ReactNode {
+export function PictureLightbox({ session, version, opened, onClose }: PictureSource & { readonly opened: OpenedPicture; readonly onClose: () => void }): ReactNode {
   const image = usePictureImage(session, opened.record, true, version);
   const gone = image.state === 'missing' || image.state === 'error';
   useEffect(() => {

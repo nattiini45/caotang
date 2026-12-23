@@ -152,14 +152,13 @@ describe('the operating system\'s zone', () => {
 });
 
 describe('saving a file', () => {
-  it('writes where the writer chose, and loses nothing when they cancel', async () => {
-    withBridge({ saveFile: async () => ({ ok: true, value: { saved: true } }) });
-    await expect(saveExportFile(new Uint8Array([1]), 'Harbor.md', 'text/markdown')).resolves.toBe('saved');
-    withBridge({ saveFile: async () => ({ ok: true, value: { saved: false } }) });
-    await expect(saveExportFile(new Uint8Array([1]), 'Harbor.md', 'text/markdown')).resolves.toBe('cancelled');
-    withBridge({ saveFile: async () => ({ ok: false, error: 'unavailable' }) });
-    await expect(saveExportFile(new Uint8Array([1]), 'Harbor.docx', 'application/octet-stream')).resolves.toBe('unavailable');
-    withBridge({ saveFile: async () => { throw new Error('the dialog went away'); } });
-    await expect(saveExportFile(new Uint8Array([1]), 'Harbor.docx', 'application/octet-stream')).resolves.toBe('unavailable');
+  it.each<[string, NativeOsBridge['saveFile'], string, string]>([
+    ['saved', async () => ({ ok: true, value: { saved: true } }), 'Harbor.md', 'text/markdown'],
+    ['cancelled', async () => ({ ok: true, value: { saved: false } }), 'Harbor.md', 'text/markdown'],
+    ['unavailable', async () => ({ ok: false, error: 'unavailable' }), 'Harbor.docx', 'application/octet-stream'],
+    ['unavailable', async () => { throw new Error('the dialog went away'); }, 'Harbor.docx', 'application/octet-stream'],
+  ])('writes where the writer chose, and loses nothing when they cancel (%s)', async (expected, saveFile, name, type) => {
+    withBridge({ saveFile });
+    await expect(saveExportFile(new Uint8Array([1]), name, type)).resolves.toBe(expected);
   });
 });

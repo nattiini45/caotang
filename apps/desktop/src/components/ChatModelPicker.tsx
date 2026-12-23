@@ -11,6 +11,8 @@ import { Trans } from '@lingui/react/macro';
 import { Select, SelectContent, SelectGroup, SelectGroupLabel, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select';
 import { isolate } from '@caotang/i18n';
 
+import { SelectCaret } from './form-parts.js';
+
 import './chat-model-picker.css';
 
 import type { ChatModelGroup } from '../app/chat-model.js';
@@ -25,10 +27,6 @@ export function readModelValue(value: string): { readonly profileId: string; rea
 
 /** The value of the level menu's "follow the provider" row: not a level, so the model's own mapping applies. */
 const DEFAULT_LEVEL = '';
-
-function SelectCaret(): ReactNode {
-  return <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>;
-}
 
 export function ChatModelPicker({
   groups,

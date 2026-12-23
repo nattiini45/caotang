@@ -238,20 +238,17 @@ test.describe('the element menu lists the elements and marks the line’s own', 
   });
 });
 
+/** The modifiers of the element and route chords: Ctrl+Shift on Windows and Linux, Cmd+Alt on a Mac. */
+const WINDOWS = { ctrlKey: true, shiftKey: true };
+const MAC = { metaKey: true, altKey: true };
+
+/** A press of `key` on the physical `code` with no modifier held, with `over` over it. */
+const pressOf =
+  (key: string, code: string) =>
+  (over: Partial<RouteChordEvent> = {}): RouteChordEvent => ({ key, code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, repeat: false, isComposing: false, ...over });
+
 test.describe('the element chords', () => {
-  const press = (over: Partial<ChordEvent> = {}): ChordEvent => ({
-    key: '3',
-    code: 'Digit3',
-    ctrlKey: false,
-    metaKey: false,
-    altKey: false,
-    shiftKey: false,
-    repeat: false,
-    isComposing: false,
-    ...over,
-  });
-  const WINDOWS = { ctrlKey: true, shiftKey: true };
-  const MAC = { metaKey: true, altKey: true };
+  const press = pressOf('3', 'Digit3');
 
   test('Ctrl+Shift+digit on Windows and Linux, and Cmd+Alt+digit on a Mac, choose the element of that menu digit', () => {
     const types = ['scene_heading', 'action', 'character', 'parenthetical', 'dialogue', 'transition', 'centered', 'note', 'page_break'];
@@ -315,19 +312,7 @@ test.describe('the element chords', () => {
 });
 
 test.describe('the route chords to the scene\'s section and synopsis', () => {
-  const press = (over: Partial<RouteChordEvent> = {}): RouteChordEvent => ({
-    key: 'S',
-    code: 'KeyS',
-    ctrlKey: false,
-    metaKey: false,
-    altKey: false,
-    shiftKey: false,
-    repeat: false,
-    isComposing: false,
-    ...over,
-  });
-  const WINDOWS = { ctrlKey: true, shiftKey: true };
-  const MAC = { metaKey: true, altKey: true };
+  const press = pressOf('S', 'KeyS');
 
   test('S is the section and Y the synopsis, with the element chords\' family on each platform', () => {
     expect(routeChord(press({ ...WINDOWS }), 'other')).toBe('section');

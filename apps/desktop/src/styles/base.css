@@ -1,0 +1,238 @@
+/* The elements every surface shares, and the buttons, fields and chips. */
+
+* {
+  box-sizing: border-box;
+}
+
+:root {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-soft) transparent;
+}
+
+:root:has(dialog:modal) {
+  overflow: hidden;
+}
+
+:where(*) {
+  scrollbar-width: thin;
+}
+
+@media (forced-colors: active), (prefers-contrast: more) {
+  :root {
+    scrollbar-color: auto;
+  }
+
+  :root, :where(*) {
+    scrollbar-width: auto;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: var(--text-xl);
+  line-height: var(--leading-ui);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: var(--focus-offset);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ *
+ * Buttons, fields, chips
+ * ------------------------------------------------------------------ */
+
+.button {
+  font: inherit;
+  font-size: var(--text-lg);
+  /* The line box holds the font's full height; the padding gives the pixel back. */
+  line-height: 1.35;
+  padding: 5px var(--control-pad-x);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line-strong);
+  background: var(--raised);
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.button:hover:not(:disabled, [aria-disabled="true"]) {
+  background: var(--panel);
+}
+
+.button:disabled,
+.button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.button.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.button.is-primary:hover:not(:disabled, [aria-disabled="true"]) {
+  filter: brightness(1.06);
+  background: var(--accent);
+}
+
+.button.is-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-soft);
+}
+
+.button.is-quiet:hover:not(:disabled) {
+  background: var(--panel);
+}
+
+.button.is-danger,
+.button.is-quiet.is-danger {
+  color: var(--danger);
+}
+
+input[type='text'],
+.keyword-input {
+  font: inherit;
+  font-size: var(--text-lg);
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--ink);
+  width: 100%;
+}
+
+input[type='text']:focus,
+.keyword-input:focus,
+.notes:focus,
+.synopsis:focus {
+  outline: var(--focus-width) solid var(--focus);
+  outline-offset: 0;
+}
+
+label {
+  display: block;
+}
+
+label > span {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  margin-bottom: var(--space-2);
+}
+
+.muted {
+  color: var(--muted);
+  font-size: var(--text-lg);
+  margin: 0;
+}
+
+.counter {
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.counter.is-near {
+  color: var(--warn);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: inherit;
+  font-size: var(--text-xs);
+  padding: var(--space-1) var(--space-4);
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--ink-soft);
+  white-space: nowrap;
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+button.chip {
+  cursor: pointer;
+}
+
+.chip-label {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--ink);
+}
+
+/* A status that is not set is a bare dot: the row keeps its room for the title. */
+.chip.is-bare {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+/* A bare status is a button of 24 by 24 (WCAG 2.2 2.5.8), and its negative margins take back the room it adds, so the dot keeps its
+   place in the row. A minimum, not a fixed size: a bare chip that carries words ("Unknown status", for a status the
+   project no longer holds) grows to fit them instead of spilling into the title. */
+.chip.is-bare.chip-status {
+  min-width: var(--target-min);
+  min-height: var(--target-min);
+  justify-content: center;
+  margin: -8px;
+}
+
+.chip-keyword {
+  border-style: dashed;
+}
+
+.chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot-empty);
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.chip-remove {
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: var(--text-xl);
+  line-height: 1;
+  padding: 0 0 0 var(--space-1);
+}
+
+.field-note {
+  font-size: var(--text-sm);
+  color: var(--warn);
+  margin: 0;
+}
+
+.drop-note {
+  min-height: 1.2em;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--danger);
+}

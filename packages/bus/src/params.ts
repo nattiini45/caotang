@@ -11,164 +11,11 @@
  */
 
 import { err, ok, type CommandError, type PerOpFailure, type Result } from './result.js';
-import { isFixedRootId, type CommandName, type ValidationNode, type ValidationSnapshot } from './command.js';
+import { refusal } from './refusal.js';
+import { isFixedRootId, type CommandDescriptor, type CommandName, type ValidationNode, type ValidationSnapshot } from './command.js';
 
 /** §7's own example hint, verbatim: "use binder.read_tree to list valid ids". */
 export const HINT_READ_TREE = 'use binder.read_tree to list valid ids';
-
-/* ------------------------------------------------------------------ *
- * The closed params surface
- * ------------------------------------------------------------------ */
-
-/**
- * Every top-level key §9 declares for each name, in §9's order — **the accepted
- * surface, stated once**.
- *
- * ## What this is for
- *
- * `test/registry.test.ts` reads §9's Params column out of the spec and compares
- * it against the key set of a *successful* `validate` payload. That measures
- * what **survived**, so a key a descriptor *accepted and dropped* is invisible
- * to it; this table closes that seam. Measured on `binder.rename`:
- * `{nodeId, title, order: 99}` came back `{nodeId, title}`, green.
- *
- * A silent drop is the worst outcome available here, and `codex.upsert`'s
- * `origin` is why it is worse than a typo. codex.md §2 makes provenance load-bearing —
- * hand-authored outranks agent-inferred, so a wrong `origin` changes which entry
- * is canon — and the harness owns it from `context.issuedBy`. An agent that
- * passes `origin: 'agent'` and is silently ignored has been *told* it set
- * something it did not set. A refusal says so.
- *
- * ## Why §2's word "schema-validated" is the authority
- *
- * §2's envelope block types `params: object;` and annotates it
- * *"flat, enum-constrained, **schema-validated**"*. A schema validation is what
- * refuses an unknown key; a hand-written reader that picks the fields it knows is
- * the thing that annotation rules out. §9's Params column is that schema. The
- * alternative reading — "essential**s**" as *"the keys you must send, others
- * ignored"* — is.md with the ambiguity quoted, because it is
- * genuinely available and it is what the code did.
- *
- * ## One table, and it is typed so it cannot fall behind
- *
- * `Record<CommandName, readonly string[]>` over the closed set, so **a name
- * added to `COMMAND_NAMES` without a row here is a compile error** — the same
- * enforcement `CommandRegistry` already uses, for the same reason. A key list
- * typed into seventeen `validate` functions instead would be the fifth
- * hand-written copy of §9's column that review exists to prevent.
- *
- * ## The three "various" rows are declared here, and only here
- *
- * §9 gives the `view.*` family the word `various` rather than a literal, so for
- * those three **this table is the only declaration of their shape** — the
- * decision itself is docs/decisions.md, and `descriptors.ts`'s header
- * states why the shapes are the minimum that makes each name mean what it says.
- * They are held to the same rule as the rest of the set: a `view.*` command
- * refuses a key it does not declare. `registry.test.ts` asserts the count is
- * exactly three, so a fourth "various" row fails instead of joining a hole.
- */
-export const DECLARED_PARAMS: Readonly<Record<CommandName, readonly string[]>> = {
-  'binder.create': ['parentId', 'type', 'title', 'kind'],
-  'binder.move': ['nodeId', 'newParentId', 'index'],
-  'binder.rename': ['nodeId', 'title'],
-  'binder.setMeta': ['nodeId', 'patch'],
-  'binder.setSynopsis': ['nodeId', 'synopsis'],
-  'binder.setPublish': ['nodeId', 'patch'],
-  'notes.set': ['nodeId', 'notes'],
-  'notes.append': ['nodeId', 'text', 'divider'],
-  'doc.write': ['docId', 'body', 'expectedRevision'],
-  'editor.insert': ['docId', 'offset', 'text', 'expectedRevision'],
-  'editor.replaceRange': ['docId', 'range', 'text', 'expectedRevision'],
-  'codex.upsert': ['entries', 'detailField'],
-  'codex.attach': ['entryId', 'attachTo', 'detachFrom'],
-  'export.compile': ['format', 'recipeName', 'templateId'],
-  'export.compileSelection': ['includeRootIds', 'format', 'templateId', 'recipeName'],
-  'project.deleteNode': ['nodeId'],
-  'view.setSelection': ['nodeIds'],
-  'view.setActiveDoc': ['docId'],
-  'view.setScroll': ['nodeId', 'offset'],
-  'view.setExpanded': ['nodeId', 'expanded'],
-  'view.setCorkboardScope': ['nodeId'],
-  'coherence.setSceneMeta': ['docId', 'patch'],
-  'coherence.setFindingStatus': ['findingId', 'status', 'reason', 'note'],
-  'coherence.discardRun': ['runId'],
-  'coherence.addKnowledgeFact': ['text', 'ruleId', 'entryId'],
-  'coherence.editKnowledgeFact': ['factId', 'text', 'ruleId', 'entryId'],
-  'coherence.removeKnowledgeFact': ['factId'],
-  'mcp.invoke': ['serverKey', 'toolName', 'args', 'expectedPins'],
-  'mcp.readResource': ['serverKey', 'uri', 'pickedBy', 'viaTemplate'],
-  'extension.install': ['stagingId'],
-  'extension.setEnabled': ['name', 'enabled'],
-  'extension.remove': ['name'],
-  'storyboard.create': ['id', 'parentId', 'title', 'scene'],
-  'shot.create': ['id', 'parentId', 'title', 'stored'],
-  'shot.setMeta': ['nodeId', 'stored', 'expect'],
-  'project.rename': ['title'],
-  'project.restoreRun': ['runId'],
-  'project.setMetadata': ['patch'],
-  'project.importAsset': ['stagingId', 'target'],
-  'vocabulary.upsert': ['kind', 'id', 'name', 'color'],
-  'vocabulary.remove': ['kind', 'id'],
-  'recipe.save': ['name', 'includeRootIds', 'format', 'templateId', 'options'],
-  'recipe.delete': ['name'],
-  'binder.saveFilter': ['filter'],
-  'binder.deleteFilter': ['filterId'],
-  'project.saveGoal': ['goal'],
-  'project.deleteGoal': ['goalId'],
-  'shot.importImage': ['nodeId', 'stagingId'],
-  'shot.importImages': ['items'],
-  'screenplay.import': ['format', 'text', 'parentId', 'codex'],
-  'dialogue.importInk': ['containers', 'parentId'],
-  'dialogue.setMeta': ['nodeId', 'patch'],
-  'script.setShowMeta': ['nodeId', 'patch'],
-  'script.setEpisodeMeta': ['nodeId', 'patch'],
-  'skill.import': ['stagingId'],
-  'skill.write': ['name', 'path', 'text'],
-  'skill.delete': ['name'],
-  'skill.setEnabled': ['name', 'enabled'],
-  'timeline.apply': ['ops', 'label'],
-  'project.setCalendar': ['calendar', 'lens'],
-  'asset.import': ['stagingId', 'links', 'caption', 'alt', 'source', 'largePhotos'],
-  'asset.importBatch': ['items', 'largePhotos'],
-  'asset.setMeta': ['assetId', 'patch', 'expect'],
-  'asset.transcribe': ['into', 'pages', 'title'],
-  'asset.setLinkMeta': ['linkId', 'patch', 'expect'],
-  'asset.link': ['assetId', 'target', 'role', 'note'],
-  'asset.unlink': ['linkId'],
-  'asset.makeDocumentLevel': ['linkId'],
-  'asset.repin': ['linkId', 'selection'],
-  'asset.reorderLinks': ['target', 'orderedIds'],
-  'asset.delete': ['assetId'],
-  'asset.sweep': [],
-  'asset.relink': ['pairs'],
-  'asset.storeWorkingCopies': ['assetIds'],
-  'source.import': ['stagingId', 'fileName', 'via'],
-  'source.importBatch': ['items'],
-  'source.annotate': ['ops'],
-  'source.rename': ['sourceId', 'title'],
-  'source.setMeta': ['sourceId', 'patch'],
-  'source.delete': ['sourceId', 'deleteCitations'],
-  'source.retext': ['sourceId', 'stagingId'],
-  'source.reanchor': ['annotationId', 'anchor'],
-  'comic.createBook': ['parentId', 'title', 'settings', 'pages'],
-  'comic.setBook': ['nodeId', 'stored', 'expect'],
-  'comic.setPage': ['nodeId', 'stored', 'expect'],
-  'comic.setScript': ['nodeId', 'scriptDocId', 'expect'],
-  'comic.scriptFromPages': ['nodeId', 'expectedRevision'],
-  'comic.derive': ['nodeId', 'doc', 'expectedRevision', 'expect'],
-  'comic.letter': ['nodeId', 'doc', 'expectedRevision', 'expect', 'panel', 'line'],
-  'project.setInstructions': ['text', 'expectedDigest'],
-  'memory.write': ['slug', 'type', 'title', 'body', 'expectedDigest'],
-  'memory.forget': ['slug'],
-  'macro.save': ['macro'],
-  'macro.delete': ['macroId'],
-  'hook.save': ['hook'],
-  'hook.delete': ['hookId'],
-  'codex.importBatch': ['entries', 'pages', 'parentId'],
-  'binder.importTree': ['parentId', 'nodes', 'vocabulary', 'termColors', 'codex', 'pictures', 'goals'],
-  'hall.apply': ['hall', 'codexTypeLabels', 'nodes', 'vocabulary', 'recipes', 'instructions', 'hooks', 'filters', 'goal', 'codex', 'skills'],
-  'hall.clear': [],
-};
 
 /** §9's three "various" rows, spelled out — asserted, not inferred. */
 export const VARIOUS_PARAM_NAMES: readonly CommandName[] = [
@@ -181,17 +28,22 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A string's length in code points rather than UTF-16 units: the measure every text cap counts, so one emoji is one character. */
+export function codePoints(text: string): number {
+  return [...text].length;
+}
+
 /** Shape refusals: `invalid-params` per the shipped nine-code enum. */
 export function invalidError(message: string, correctiveHint?: string, target?: string): CommandError {
-  return { code: 'invalid-params', message, ...(target === undefined ? {} : { target }), ...(correctiveHint === undefined ? {} : { correctiveHint }) };
+  return refusal('invalid-params', message, { correctiveHint, target });
 }
 
 export function notFoundError(message: string, correctiveHint?: string, target?: string): CommandError {
-  return { code: 'not-found', message, ...(target === undefined ? {} : { target }), ...(correctiveHint === undefined ? {} : { correctiveHint }) };
+  return refusal('not-found', message, { correctiveHint, target });
 }
 
 export function limitExceededError(message: string, correctiveHint?: string, target?: string): CommandError {
-  return { code: 'limit-exceeded', message, ...(target === undefined ? {} : { target }), ...(correctiveHint === undefined ? {} : { correctiveHint }) };
+  return refusal('limit-exceeded', message, { correctiveHint, target });
 }
 
 /** The same four, as refusals a validator can return directly. */
@@ -241,11 +93,36 @@ export function changesNothing(message: string, correctiveHint: string, target: 
 }
 
 export function cycleError(message: string, correctiveHint?: string, target?: string): Result<never, CommandError> {
-  return err({ code: 'cycle', message, ...(target === undefined ? {} : { target }), ...(correctiveHint === undefined ? {} : { correctiveHint }) });
+  return err(refusal('cycle', message, { correctiveHint, target }));
+}
+
+/** A refusal on its way from `need` to the `refusing` that returns it. */
+class Refused {
+  constructor(readonly result: Result<never, CommandError>) {}
+}
+
+/** The value of an accepted step, or the step's refusal carried out of the validator; only valid inside `refusing`. */
+export function need<T>(result: Result<T, CommandError>): T {
+  if (!result.ok) throw new Refused(result);
+  return result.value;
+}
+
+/** A validator written with `need`: the first refusal is the result, and anything else thrown stays a throw. */
+export function refusing<P>(
+  body: (params: unknown, snapshot: ValidationSnapshot) => Result<P, CommandError>,
+): (params: unknown, snapshot: ValidationSnapshot) => Result<P, CommandError> {
+  return (params, snapshot) => {
+    try {
+      return body(params, snapshot);
+    } catch (error) {
+      if (error instanceof Refused) return error.result;
+      throw error;
+    }
+  };
 }
 
 /** The params root, or a refusal naming what a caller actually passed. */
-export function requireParams(params: unknown): Result<Record<string, unknown>, CommandError> {
+function requireParams(params: unknown): Result<Record<string, unknown>, CommandError> {
   if (isRecord(params)) return ok(params);
   return invalid(
     `params must be an object, got ${describe(params)}`,
@@ -282,13 +159,13 @@ export function requireParams(params: unknown): Result<Record<string, unknown>, 
  * that is told `order` is not a key of `binder.rename` can fix the call in one
  * round trip; a model told only "invalid params" retries blind.
  */
-export function requireDeclaredParams(
+export function requireClosedParams(
   name: CommandName,
+  accepted: readonly string[],
   params: unknown,
 ): Result<Record<string, unknown>, CommandError> {
   const p = requireParams(params);
   if (!p.ok) return p;
-  const accepted = DECLARED_PARAMS[name];
   const unexpected = Object.keys(p.value).filter((key) => !accepted.includes(key));
   if (unexpected.length > 0) {
     const named = unexpected.map((key) => `"${key}"`).join(', ');
@@ -300,6 +177,21 @@ export function requireDeclaredParams(
     return invalid(`${name} takes no ${unexpected.length === 1 ? 'param' : 'params'} ${named}`, hint, unexpected[0]);
   }
   return p;
+}
+
+/** A descriptor as written: its `params` key set, and a `validate` that reads the declared params root and may refuse with `need`. */
+export interface CommandDefinition<P> extends Omit<CommandDescriptor<P>, 'params' | 'validate'> {
+  readonly params: readonly string[];
+  readonly validate: (params: Record<string, unknown>, snapshot: ValidationSnapshot) => Result<P, CommandError>;
+}
+
+/** The descriptor for `name`: its `validate` refuses an undeclared key first, then runs the definition's under `refusing`. */
+export function defineCommand<P>(name: CommandName, definition: CommandDefinition<P>): CommandDescriptor<P> {
+  const { params: accepted, validate } = definition;
+  return {
+    ...definition,
+    validate: refusing((params, snapshot) => validate(need(requireClosedParams(name, accepted, params)), snapshot)),
+  };
 }
 
 export function describe(value: unknown): string {
@@ -483,7 +375,7 @@ export function optionalBoolean(
  *
  * **Whitespace counts as blank.** `['', 'n1']` is refused at index 0, not
  * silently cleaned, so the caller's payload and the emitted payload never
- * differ in length — the same reasoning `requireDeclaredParams` records for
+ * differ in length — the same reasoning `requireClosedParams` records for
  * presence.
  */
 export function requireStringArray(

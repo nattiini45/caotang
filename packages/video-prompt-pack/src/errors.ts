@@ -21,11 +21,3 @@ export class MalformedReplyError extends PromptPackError {
     this.name = 'MalformedReplyError';
   }
 }
-
-/** The draft and variant tools call a model, and the app has not configured one. */
-export class NoModelError extends PromptPackError {
-  constructor(tool: string) {
-    super('no-model', `No provider is configured, so ${tool} cannot run. Name a provider profile in settings, then run ${tool} again.`);
-    this.name = 'NoModelError';
-  }
-}

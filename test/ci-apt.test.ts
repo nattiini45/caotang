@@ -3,12 +3,11 @@
  * a job's time: the retry setting and a fallback mirror are written before apt runs, the download is limited and started again, the
  * downloaded packages are kept between runs, and no workflow runs apt any other way.
  */
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { repoFile as read, repoRoot as root } from './support/repo.js';
 
-const root = resolve(__dirname, '..');
-const read = (path: string): string => readFileSync(resolve(root, path), 'utf8').split('\r\n').join('\n');
 const script = read('tools/ci/apt-install.sh');
 const workflows = readdirSync(resolve(root, '.github/workflows'))
   .filter((name) => name.endsWith('.yml'))

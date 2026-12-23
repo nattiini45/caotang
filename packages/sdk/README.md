@@ -163,9 +163,10 @@ Look at `diff()` before you set `write: true` on a project you care about.
 | `src/approval.ts` | The approval policies, and what a cancelled card reports. |
 | `src/rules.ts` | The folder's agent rules as a headless host reads them, shared with the MCP server: a rule the load dropped, or a manifest that cannot be read, fails closed. |
 | `src/providers.ts` | One profile over an in-memory key store and a gateway that sends every role through it. |
-| `src/run.ts` | The event queue behind `AgentRun`. |
+| `src/run.ts`, `src/serial.ts` | The event queue behind `AgentRun`, and the serial queue the turns and the folder's writes run on. |
 | `src/diff.ts` | What a save would change, compared with the folder. |
 | `src/folder.ts` | The Node folder session the MCP server shares: lock, folder-drift checks, write queue, exporter with its font loaders. |
+| `src/folder-files.ts`, `src/folder-timeline.ts` | The session's refusals and the files it reads and digests; one approved timeline batch written as its two files. |
 | `src/node-fs.ts`, `src/lock.ts`, `src/coherence-file.ts` | The store's `ArtifactFs` on `node:fs`, the single-writer lock, and the Node host's copy of `coherence.json`. |
 | `src/folder-api.ts` | The `@caotang/sdk/folder` entry, which `@caotang/mcp-server` imports. It is a seam between two hosts, not the public surface. |
 

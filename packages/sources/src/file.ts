@@ -1,5 +1,6 @@
 /** Unknown-tolerant `sources.json` reading — sources-and-evidence.md §2.2. */
 
+import { isFiniteNumber, isRecord, isString, listOf, matching, oneOf, optional, shape, stringList, wholeFrom } from './checks.js';
 import { ANNOTATION_ID_PATTERN, SOURCE_ID_PATTERN, type Source, type SourceAnnotation, type SourceAddress, type SourceAnchor } from './model.js';
 
 export interface UnreadableEntry {
@@ -23,119 +24,85 @@ export type ParseSourcesResult =
 
 const SOURCE_KINDS = new Set(['pdf', 'html', 'epub', 'rtf', 'text', 'docx', 'odt', 'reference']);
 const ORIGIN_VIAS = new Set(['file', 'drop', 'import', 'manual']);
+const ANNOTATION_KINDS = new Set(['highlight', 'citation']);
 const ANNOTATION_ORIGINS = new Set(['writer', 'agent']);
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function optionalString(value: unknown): boolean {
-  return value === undefined || typeof value === 'string';
-}
+const optionalString = optional(isString);
+const optionalCount = optional(wholeFrom(0));
 
 function validAddress(value: unknown): value is SourceAddress {
   if (!isRecord(value)) return false;
-  if ('page' in value) return typeof value['page'] === 'number' && Number.isInteger(value['page']) && value['page'] >= 0;
+  if ('page' in value) return wholeFrom(0)(value['page']);
   return typeof value['block'] === 'string' && value['block'] !== '';
 }
 
-function finiteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value);
-}
+const validTextInfo = shape({
+  extractor: isString,
+  sha256: isString,
+  extractedAt: isString,
+  pages: optionalCount,
+  blocks: optionalCount,
+  artifact: optionalString,
+});
 
-function optionalCount(value: unknown): boolean {
-  return value === undefined || (finiteNumber(value) && Number.isInteger(value) && value >= 0);
-}
+const validRect = shape({ x: isFiniteNumber, y: isFiniteNumber, w: isFiniteNumber, h: isFiniteNumber });
 
-function validTextInfo(value: unknown): boolean {
-  if (!isRecord(value)) return false;
-  return typeof value['extractor'] === 'string'
-    && typeof value['sha256'] === 'string'
-    && typeof value['extractedAt'] === 'string'
-    && optionalCount(value['pages'])
-    && optionalCount(value['blocks'])
-    && optionalString(value['artifact']);
-}
+const anchorFields = shape<SourceAnchor>({
+  address: validAddress,
+  from: wholeFrom(0),
+  to: wholeFrom(0),
+  exact: isString,
+  prefix: isString,
+  suffix: isString,
+  sourceSha: isString,
+  textSha: isString,
+  rects: optional(listOf(validRect)),
+});
 
-function validRects(value: unknown): boolean {
-  return value === undefined || (Array.isArray(value) && value.every((rect) => isRecord(rect)
-    && finiteNumber(rect['x'])
-    && finiteNumber(rect['y'])
-    && finiteNumber(rect['w'])
-    && finiteNumber(rect['h'])));
-}
-
+/** An anchor's range runs forwards: `to` is never before `from`. */
 function validAnchor(value: unknown): value is SourceAnchor {
-  if (!isRecord(value)) return false;
-  return validAddress(value['address'])
-    && typeof value['from'] === 'number'
-    && Number.isInteger(value['from'])
-    && value['from'] >= 0
-    && typeof value['to'] === 'number'
-    && Number.isInteger(value['to'])
-    && value['to'] >= value['from']
-    && typeof value['exact'] === 'string'
-    && typeof value['prefix'] === 'string'
-    && typeof value['suffix'] === 'string'
-    && typeof value['sourceSha'] === 'string'
-    && typeof value['textSha'] === 'string'
-    && validRects(value['rects']);
+  return anchorFields(value) && value.to >= value.from;
 }
 
-function validSource(value: unknown): value is Source {
-  if (!isRecord(value)) return false;
-  const origin = value['origin'];
-  return typeof value['id'] === 'string'
-    && SOURCE_ID_PATTERN.test(value['id'])
-    && typeof value['kind'] === 'string'
-    && SOURCE_KINDS.has(value['kind'])
-    && typeof value['title'] === 'string'
-    && isRecord(origin)
-    && typeof origin['importedAt'] === 'string'
-    && typeof origin['via'] === 'string'
-    && ORIGIN_VIAS.has(origin['via'])
-    && optionalString(origin['url'])
-    && optionalString(origin['fileName'])
-    && typeof value['addedAt'] === 'string'
-    && typeof value['updatedAt'] === 'string'
-    && optionalString(value['file'])
-    && optionalString(value['sha256'])
-    && optionalString(value['limitation'])
-    && optionalString(value['bibliographyKey'])
-    && (value['text'] === undefined || validTextInfo(value['text']))
-    && (value['bytes'] === undefined || (finiteNumber(value['bytes']) && value['bytes'] >= 0))
-    && (value['year'] === undefined || (finiteNumber(value['year']) && Number.isInteger(value['year'])))
-    && (value['authors'] === undefined || (Array.isArray(value['authors']) && value['authors'].every((author) => typeof author === 'string')))
-    && (value['tags'] === undefined || (Array.isArray(value['tags']) && value['tags'].every((tag) => typeof tag === 'string')));
-}
+const validSource = shape<Source>({
+  id: matching(SOURCE_ID_PATTERN),
+  kind: oneOf(SOURCE_KINDS),
+  title: isString,
+  origin: shape({ importedAt: isString, via: oneOf(ORIGIN_VIAS), url: optionalString, fileName: optionalString }),
+  addedAt: isString,
+  updatedAt: isString,
+  file: optionalString,
+  sha256: optionalString,
+  limitation: optionalString,
+  bibliographyKey: optionalString,
+  text: optional(validTextInfo),
+  bytes: optional((value) => isFiniteNumber(value) && value >= 0),
+  year: optional(wholeFrom(Number.NEGATIVE_INFINITY)),
+  authors: optional(stringList),
+  tags: optional(stringList),
+});
 
-function validAnnotation(value: unknown): value is SourceAnnotation {
-  if (!isRecord(value)) return false;
-  return typeof value['id'] === 'string'
-    && ANNOTATION_ID_PATTERN.test(value['id'])
-    && typeof value['sourceId'] === 'string'
-    && SOURCE_ID_PATTERN.test(value['sourceId'])
-    && (value['kind'] === 'highlight' || value['kind'] === 'citation')
-    && validAnchor(value['anchor'])
-    && typeof value['origin'] === 'string'
-    && ANNOTATION_ORIGINS.has(value['origin'])
-    && optionalString(value['note'])
-    && (value['tags'] === undefined || (Array.isArray(value['tags']) && value['tags'].every((tag) => typeof tag === 'string')))
-    && typeof value['createdAt'] === 'string'
-    && typeof value['updatedAt'] === 'string';
-}
+const validAnnotation = shape<SourceAnnotation>({
+  id: matching(ANNOTATION_ID_PATTERN),
+  sourceId: matching(SOURCE_ID_PATTERN),
+  kind: oneOf(ANNOTATION_KINDS),
+  anchor: validAnchor,
+  origin: oneOf(ANNOTATION_ORIGINS),
+  note: optionalString,
+  tags: optional(stringList),
+  createdAt: isString,
+  updatedAt: isString,
+});
 
-function readEntries<T>(value: unknown, valid: (entry: unknown) => entry is T): { entries: T[]; unreadable: UnreadableEntry[]; list: unknown[] } {
-  const list = Array.isArray(value) ? value : [];
-  const nonArray = value !== undefined && !Array.isArray(value);
+function readEntries<T>(value: unknown, valid: (entry: unknown) => entry is T): { entries: T[]; unreadable: UnreadableEntry[] } {
   const entries: T[] = [];
   const unreadable: UnreadableEntry[] = [];
-  if (nonArray) unreadable.push({ index: -1, value, reason: 'the entries are not a list' });
-  list.forEach((entry, index) => {
+  if (value !== undefined && !Array.isArray(value)) unreadable.push({ index: -1, value, reason: 'the entries are not a list' });
+  (Array.isArray(value) ? value : []).forEach((entry, index) => {
     if (valid(entry)) entries.push(entry);
     else unreadable.push({ index, value: entry, reason: 'the entry is not one this build can read' });
   });
-  return { entries, unreadable, list };
+  return { entries, unreadable };
 }
 
 /** Parse the shelf without dropping anything: unknown fields and unreadable entries stay in the root object. */

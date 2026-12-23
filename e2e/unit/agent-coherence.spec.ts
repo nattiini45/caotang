@@ -4,8 +4,6 @@
  * reads, a streamed draft is not the panel's text, and a saved price can be cleared.
  */
 
-import { expect, test } from '@playwright/test';
-
 import {
   emptyCoherenceFile,
   runDeterministic,
@@ -24,7 +22,7 @@ import { priceClearedBy, priceFromInputs } from '../../apps/desktop/src/app/prov
 import { formatUsd, stepPreviewOf } from '../../apps/desktop/src/app/plan-preview.js';
 import { reviewCostAt } from '../../packages/harness/src/index.js';
 import type { ModelLimits } from '../../packages/gateway/src/index.js';
-import { IDS, project } from './fixtures.js';
+import { expect, IDS, project, test } from './fixtures.js';
 
 const QUOTE = 'Four little words';
 

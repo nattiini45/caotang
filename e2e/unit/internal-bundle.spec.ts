@@ -1,9 +1,9 @@
-import { expect, test } from '@playwright/test';
-
-import { MemoryIndexedDb, openRuntimeStore, writeProjectState, ZIP_ENGINE } from '../../packages/store/src/index.js';
+import { writeProjectState, ZIP_ENGINE } from '../../packages/store/src/index.js';
 
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 import { exportStoredBundle } from '../../apps/desktop/src/app/lifecycle.js';
+
+import { expect, test } from './fixtures.js';
 
 /**
  * The app's own copy of a project (lifecycle.ts `exportStoredBundle`).
@@ -18,13 +18,12 @@ import { exportStoredBundle } from '../../apps/desktop/src/app/lifecycle.js';
  * file. Saying "leaves it out" of a file the copy holds would be a lie.
  */
 
-test('the app’s own copy leaves a file it cannot hold out of it, where the writer’s copy refuses', async () => {
+test('the app’s own copy leaves a file it cannot hold out of it, where the writer’s copy refuses', async ({ store }) => {
   const state = sampleProjectState();
   // A codex file the load could not read: its bytes are not UTF-8 text, so the state holds no text for it. A real load
   // declines only entry files, and codex.md §3 names those `<entry-id>.md` (read.ts), so the fixture is shaped like one —
   // which also says the behavior below does not depend on the id's shape.
   state.declinedCodexFiles.add('c_7K2QX9M4A1.md');
-  const store = await openRuntimeStore(new MemoryIndexedDb());
   await writeProjectState(store, state);
   const projectId = state.manifest.project.id;
 
@@ -42,7 +41,7 @@ test('the app’s own copy leaves a file it cannot hold out of it, where the wri
   expect(bundle.omissions.join(' ')).toContain('codex/c_7K2QX9M4A1.md');
 });
 
-test('the app’s own copy holds a document the load declined as an empty file, and says that', async () => {
+test('the app’s own copy holds a document the load declined as an empty file, and says that', async ({ store }) => {
   const state = sampleProjectState();
   // A document the load could not read: its bytes are not UTF-8 text, so the state holds no body for it and
   // only the name of the file it could not read.
@@ -52,7 +51,6 @@ test('the app’s own copy holds a document the load declined as an empty file, 
   state.declinedDocFiles.add(`${node!.id}.md`);
   // A cover this browser does not hold either, so the notices hold a notice that is not about a file.
   state.manifest.project.coverAssetId = 'a_NOHELD0001';
-  const store = await openRuntimeStore(new MemoryIndexedDb());
   await writeProjectState(store, state);
   const projectId = state.manifest.project.id;
 

@@ -1,10 +1,9 @@
-import { readFileSync } from 'node:fs';
-
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
 
-import { chooseInterfaceLanguage } from './support.js';
+import { sendIntent } from './agent-page.js';
+import { bodyByTitle as bodyOf, chooseInterfaceLanguage, downloadOf, openSample } from './support.js';
 
 /**
  * The agent's rules (agent-harness §4, Rules) in the binder and in Settings, on the demo provider so no key is needed. A folder is marked
@@ -13,18 +12,26 @@ import { chooseInterfaceLanguage } from './support.js';
  * the card's list of what the prompt left out. The sample project is opened by the first-run card's read-only demo.
  */
 
-async function openSample(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await expect(page.locator('.agent-report-text').first()).toBeVisible();
+/** Opens Settings › Agent, by the section's name. */
+async function agentSettings(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settings = page.getByTestId('settings');
+  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
+  return settings;
 }
 
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+/** Adds a rule of the writer's own for `tool` in the open Settings › Agent. */
+async function addRule(settings: Locator, tool: string, effect: 'ask' | 'allow'): Promise<void> {
+  await settings.getByRole('combobox', { name: 'Tool', exact: true }).fill(tool);
+  await settings.getByRole('combobox', { name: 'Rule', exact: true }).selectOption(effect);
+  await settings.getByRole('button', { name: 'Add rule' }).click();
+}
+
+/** Adds the allow for scene.draft inside Chapter 2 in the open Settings › Agent. */
+async function allowDraftsInChapterTwo(settings: Locator): Promise<void> {
+  await settings.getByRole('combobox', { name: 'Folder the rule covers' }).selectOption({ label: 'Chapter 2' });
+  await settings.getByRole('combobox', { name: 'Tool the folder rule covers' }).fill('scene.draft');
+  await settings.getByRole('button', { name: 'Allow inside the folder' }).click();
 }
 
 async function setAccess(page: Page, folder: string, choice: string): Promise<void> {
@@ -32,16 +39,8 @@ async function setAccess(page: Page, folder: string, choice: string): Promise<vo
   await page.getByRole('menu', { name: `Actions for ${folder}` }).getByRole('menuitemradio', { name: choice }).click();
 }
 
-async function bodyOf(page: Page, title: string): Promise<string> {
-  return page.evaluate((wanted) => {
-    const caotang = (globalThis as unknown as { __caotang?: { tree(): { id: string; title: string }[]; body(id: string): string | null } }).__caotang;
-    const id = caotang?.tree().find((row) => row.title === wanted)?.id;
-    return (id === undefined ? null : caotang?.body(id)) ?? '';
-  }, title);
-}
-
 test('a folder marked read only refuses the demo agent’s draft into it as a failed card, and writes nothing', async ({ page }) => {
-  await openSample(page);
+  await openSample(page, { report: true });
   await setAccess(page, 'Chapter 2', 'Agent: may read only');
 
   // The mark is an icon and words, not colour alone.
@@ -62,12 +61,10 @@ test('a folder marked read only refuses the demo agent’s draft into it as a fa
 });
 
 test('Settings › Agent lists the rule with its folder, removing it lifts the lock, and the draft reaches a card', async ({ page }) => {
-  await openSample(page);
+  await openSample(page, { report: true });
   await setAccess(page, 'Chapter 2', 'Agent: may read only');
 
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
+  const settings = await agentSettings(page);
   const rules = settings.getByRole('list', { name: 'Rules in this project' });
   await expect(rules).toContainText('“Chapter 2” is read only for the agent');
   await rules.getByRole('button', { name: /^Remove rule/ }).click();
@@ -80,7 +77,7 @@ test('Settings › Agent lists the rule with its folder, removing it lifts the l
 });
 
 test('a folder marked hidden is named in the card’s list of what the prompt left out', async ({ page }) => {
-  await openSample(page);
+  await openSample(page, { report: true });
   await setAccess(page, 'Chapter 1', 'Agent: may not read');
   await expect(page.locator('.binder-tree .row', { hasText: 'Chapter 1' }).first().locator('.row-agent')).toHaveText(/Agent: hidden/);
 
@@ -93,15 +90,11 @@ test('a folder marked hidden is named in the card’s list of what the prompt le
 });
 
 test('a rule of your own that asks before a tool keeps Auto mode from approving its card', async ({ page }) => {
-  await openSample(page);
+  await openSample(page, { report: true });
   await page.getByRole('group', { name: 'Mode' }).getByRole('radio', { name: 'Auto' }).check();
 
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
-  await settings.getByRole('combobox', { name: 'Tool', exact: true }).fill('scene.draft');
-  await settings.getByRole('combobox', { name: 'Rule', exact: true }).selectOption('ask');
-  await settings.getByRole('button', { name: 'Add rule' }).click();
+  const settings = await agentSettings(page);
+  await addRule(settings, 'scene.draft', 'ask');
   await expect(settings.getByRole('list', { name: 'Rules in every project' })).toContainText('Asks you before the agent uses scene.draft');
   await settings.getByRole('button', { name: 'Close' }).click();
 
@@ -113,14 +106,10 @@ test('a rule of your own that asks before a tool keeps Auto mode from approving 
 });
 
 test('a writer creates an allow rule in Settings, its Ask-mode draft runs without waiting for approval, and Trace names the rule', async ({ page }) => {
-  await openSample(page);
+  await openSample(page, { report: true });
   await page.getByRole('group', { name: 'Mode' }).getByRole('radio', { name: 'Ask', exact: true }).check();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
-  await settings.getByRole('combobox', { name: 'Tool', exact: true }).fill('scene.draft');
-  await settings.getByRole('combobox', { name: 'Rule', exact: true }).selectOption('allow');
-  await settings.getByRole('button', { name: 'Add rule' }).click();
+  const settings = await agentSettings(page);
+  await addRule(settings, 'scene.draft', 'allow');
   await expect(settings.getByRole('list', { name: 'Rules in every project' })).toContainText('May skip approval in Ask mode for scene.draft');
   await expect(settings.getByRole('status')).toContainText('Saved.');
   await settings.getByRole('button', { name: 'Close' }).click();
@@ -138,8 +127,8 @@ test('a writer creates an allow rule in Settings, its Ask-mode draft runs withou
 
   await page.getByRole('button', { name: 'Export trace…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Export trace' });
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Export', exact: true }).click()]);
-  const records = readFileSync(await download.path(), 'utf8').trim().split('\n').map((line: string) => JSON.parse(line) as { kind: string });
+  const download = await downloadOf(page, () => dialog.getByRole('button', { name: 'Export', exact: true }).click());
+  const records = download.text().trim().split('\n').map((line: string) => JSON.parse(line) as { kind: string });
   expect(records).toContainEqual(expect.objectContaining({
     kind: 'rule.approved',
     tool: 'scene.draft',
@@ -148,34 +137,25 @@ test('a writer creates an allow rule in Settings, its Ask-mode draft runs withou
   }));
 
   await page.reload();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
+  await agentSettings(page);
   await expect(settings.getByRole('list', { name: 'Rules in every project' })).toContainText('May skip approval in Ask mode for scene.draft');
 });
 
 test('Settings warns that a writer’s external-write allow has no effect, even without a project', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
-  await settings.getByRole('combobox', { name: 'Tool', exact: true }).fill('mcp__server__write');
-  await settings.getByRole('combobox', { name: 'Rule', exact: true }).selectOption('allow');
-  await settings.getByRole('button', { name: 'Add rule' }).click();
+  const settings = await agentSettings(page);
+  await addRule(settings, 'mcp__server__write', 'allow');
   await expect(settings.getByRole('list', { name: 'Rules in every project' })).toContainText('This allow rule for mcp__server__write cannot approve external writes. (no effect)');
   await expect(settings.getByRole('list', { name: 'Settings rules that need a look' })).toContainText(/mcp__server__write cannot approve calls/);
 });
 
 test('a folder-scoped allow approves the draft inside its folder without a card, and never one outside it (#520)', async ({ page }) => {
-  await openSample(page);
+  await openSample(page, { report: true });
   await page.getByRole('group', { name: 'Mode' }).getByRole('radio', { name: 'Ask', exact: true }).check();
 
   // The writer creates the scoped allow in Settings › Agent: folder Chapter 2, tool scene.draft.
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
-  await settings.getByRole('combobox', { name: 'Folder the rule covers' }).selectOption({ label: 'Chapter 2' });
-  await settings.getByRole('combobox', { name: 'Tool the folder rule covers' }).fill('scene.draft');
-  await settings.getByRole('button', { name: 'Allow inside the folder' }).click();
+  const settings = await agentSettings(page);
+  await allowDraftsInChapterTwo(settings);
   const scopedList = settings.getByRole('list', { name: 'Folder rules of this project' });
   await expect(scopedList).toContainText('May skip approval in Ask mode for scene.draft inside “Chapter 2”');
   await expect(settings.getByRole('status')).toContainText('Saved.');
@@ -204,8 +184,7 @@ test('a folder-scoped allow approves the draft inside its folder without a card,
   await expect(row).toBeVisible({ timeout: 20_000 });
   await row.getByRole('button', { name: 'Open' }).click();
   await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
+  await agentSettings(page);
   await expect(settings.getByRole('list', { name: 'Folder rules of this project' })).toContainText('inside “Chapter 2”');
   await expect(page.locator('.binder-tree .row', { hasText: 'Chapter 2' }).first().locator('.row-agent')).toHaveCount(0);
 
@@ -216,13 +195,9 @@ test('a folder-scoped allow approves the draft inside its folder without a card,
 });
 
 test('the folder rules section reads at phone width and in German (#520)', async ({ page }) => {
-  await openSample(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
-  await settings.getByRole('combobox', { name: 'Folder the rule covers' }).selectOption({ label: 'Chapter 2' });
-  await settings.getByRole('combobox', { name: 'Tool the folder rule covers' }).fill('scene.draft');
-  await settings.getByRole('button', { name: 'Allow inside the folder' }).click();
+  await openSample(page, { report: true });
+  const settings = await agentSettings(page);
+  await allowDraftsInChapterTwo(settings);
   await expect(settings.getByRole('list', { name: 'Folder rules of this project' })).toContainText('inside “Chapter 2”');
 
   // Nothing of the section falls out of the dialog at 380 px.

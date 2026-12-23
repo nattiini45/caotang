@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { transact } from '../src/runtime/store.js';
+import { closeOpenedStores, openTestStore, projectWith } from '../src/testing.js';
 import {
   AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, DEFAULT_AGENT_SESSION_RETENTION,
   DOCUMENT_STORE, GOAL_RUN_STORE, PROJECT_STORE, RUNTIME_DB_VERSION, RUN_EVENT_STORE, RUN_STORE,
   SESSION_STORE, SNAPSHOT_STORE, MemoryIndexedDb, ProjectNotFoundError, HOME_AGENT_SESSION_PROJECT_ID,
-  agentSessionReferences, appendRunEvents, createEmptyManifest, createProjectState,
-  createRun, deleteProject, deleteRun, openRuntimeStore, planAgentSessionEviction,
+  agentSessionReferences, appendRunEvents, createEmptyManifest,
+  createRun, deleteProject, deleteRun, planAgentSessionEviction,
   pruneAgentSessions, pruneRuns, readAgentSessions, readRun, readRunBaseline,
   readRunEvents, readRuns, removeAgentSession, saveAgentSession, settleAgentSessionTurn,
   updateRun, writeBodySnapshot, writeProjectState, writeRunBaseline,
@@ -16,8 +17,7 @@ const DB = 'agent-sessions-test';
 const P = 'p_A';
 const Q = 'p_B';
 const DAY = 86_400_000;
-const opened: RuntimeStore[] = [];
-afterEach(() => { for (const store of opened.splice(0)) store.close(); });
+afterEach(closeOpenedStores);
 
 const session = (sessionId: string, runIds: readonly string[] = [], over: Partial<AgentSessionRow> = {}): AgentSessionRow => ({
   projectId: P, sessionId, formatVersion: 1, title: 'Opening', createdAt: 1, updatedAt: 2,
@@ -30,13 +30,8 @@ const run = (runId: string, over: Partial<RunRow> = {}): RunRow => ({
 
 async function fixture() {
   const factory = new MemoryIndexedDb();
-  const store = await openRuntimeStore(factory, DB);
-  opened.push(store);
-  for (const id of [P, Q]) {
-    const manifest = createEmptyManifest('Project', new Date(0));
-    manifest.project.id = id;
-    await writeProjectState(store, createProjectState(manifest));
-  }
+  const store = await openTestStore(factory, DB);
+  for (const projectId of [P, Q]) await writeProjectState(store, projectWith({ title: 'Project', now: new Date(0), projectId }));
   return { factory, store };
 }
 
@@ -78,8 +73,7 @@ describe('additive v5 upgrade', () => {
         tx.onabort = () => reject(tx.error);
       };
     });
-    const store = await openRuntimeStore(factory, DB);
-    opened.push(store);
+    const store = await openTestStore(factory, DB);
     expect(changed).toBe(true);
     expect(RUNTIME_DB_VERSION).toBe(6);
     expect(store.db.version).toBe(6);
@@ -97,8 +91,7 @@ describe('additive v5 upgrade', () => {
 describe('the reserved home session key', () => {
   it('keeps home conversation rows without a project row, so no project appears', async () => {
     const factory = new MemoryIndexedDb();
-    const store = await openRuntimeStore(factory, DB);
-    opened.push(store);
+    const store = await openTestStore(factory, DB);
     const runId = 'r_home';
     await createRun(store, run(runId, { projectId: HOME_AGENT_SESSION_PROJECT_ID }));
     const row = session('home', [runId], { projectId: HOME_AGENT_SESSION_PROJECT_ID });
@@ -126,8 +119,7 @@ describe('session metadata and settled presentation', () => {
     expect(await readRun(store, 'r')).toMatchObject({ presentation: { saved: true } });
     expect((await readAgentSessions(store, P)).filter((value) => value.active)).toEqual([row]);
     store.close();
-    const reopened = await openRuntimeStore(factory, DB);
-    opened.push(reopened);
+    const reopened = await openTestStore(factory, DB);
     expect(await readAgentSessions(reopened, P)).toContainEqual(row);
     expect((await readAgentSessions(reopened, P)).find((value) => value.sessionId === 'old')).not.toHaveProperty('summaries');
     expect(reopened.db.version).toBe(6);
@@ -179,8 +171,7 @@ describe('session metadata and settled presentation', () => {
     expect((await readAgentSessions(store, Q))[0]?.active).toBe(true);
     expect(factory.rawRecords(DB, AGENT_SESSION_STORE)).not.toContainEqual(expect.objectContaining({ presentation }));
     store.close();
-    const reopened = await openRuntimeStore(factory, DB);
-    opened.push(reopened);
+    const reopened = await openTestStore(factory, DB);
     expect(await readRun(reopened, 'r')).toEqual({ ...run('r'), presentation });
     expect(await readAgentSessions(reopened, P)).toContainEqual(row);
   });

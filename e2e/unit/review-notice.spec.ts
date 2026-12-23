@@ -1,25 +1,8 @@
-import { expect, test } from '@playwright/test';
-
 import type { AppDb } from '../../apps/desktop/src/app/app-db.js';
 import { recordPending, reviewKey, takePending } from '../../apps/desktop/src/app/review-notice.js';
 import { landingNotice, pendingLabel, pendingNotice, unresolvedNotice } from '../../apps/desktop/src/app/review-text.js';
 
-/** An in-memory app database: the calls the notice makes, over a map. */
-function memoryDb(): AppDb & { rows: Map<string, unknown> } {
-  const rows = new Map<string, unknown>();
-  return {
-    rows,
-    get: async <T>(key: string): Promise<T | undefined> => rows.get(key) as T | undefined,
-    put: async (key: string, value: unknown): Promise<void> => {
-      rows.set(key, structuredClone(value));
-    },
-    list: async () => [],
-    delete: async (key: string): Promise<void> => {
-      rows.delete(key);
-    },
-    close: (): void => {},
-  };
-}
+import { expect, memoryDb, test } from './fixtures.js';
 
 test.describe('the notice a reload owes for suggestions still marked (editor-engine §15)', () => {
   test('a count is kept per document, replaced as it changes, and removed when it reaches zero', async () => {
@@ -107,7 +90,7 @@ test.describe('the notice a reload owes for suggestions still marked (editor-eng
 
   test('every restore label the notices name is the button the agent panel shows', async () => {
     const { readFile } = await import('node:fs/promises');
-    const panel = await readFile('apps/desktop/src/components/AgentPanel.tsx', 'utf8');
+    const panel = await readFile('apps/desktop/src/components/agent/restore-dialog.tsx', 'utf8');
     expect(panel).toContain('Restore to before this turn');
   });
 });

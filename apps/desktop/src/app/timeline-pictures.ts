@@ -14,8 +14,8 @@ import type { StoryPart, TimelineModel } from '@caotang/timeline';
 
 import { altOf, pictureLabelOf } from '../media/picture-board-model.js';
 
-import { dayAtX, mirroredX, xOfDay, type DayFrame } from './timeline-edit-model.js';
-import { moveOfKey, type Rect } from './timeline-model.js';
+import { dayAtX, daysOfMove, daysOutside, mirroredX, xOfDay, type DayFrame } from './timeline-edit-model.js';
+import { PART_RANK, moveOfKey, type Rect } from './timeline-model.js';
 
 /** The most thumbnails one bar carries; the rest are counted as "+N" (timeline.md §9.1). */
 export const BAR_PICTURES_MAX = 3;
@@ -37,8 +37,6 @@ export const PIN_ROWS_MAX = 2;
 /** The space above the first pin row, and below the last. */
 const PIN_TOP_PX = 3;
 
-type AnyLink = ReadAssetLink;
-
 /** One picture placed on a scene, with the words it is shown with. */
 export interface ScenePicture {
   readonly linkId: string;
@@ -52,7 +50,7 @@ export interface ScenePicture {
 }
 
 /** A placement and the record of its picture, or `undefined` when the registry has no record for it. */
-function pictureOfLink(link: AnyLink, records: ReadonlyMap<string, ReadAssetRecord>): ScenePicture | undefined {
+function pictureOfLink(link: ReadAssetLink, records: ReadonlyMap<string, ReadAssetRecord>): ScenePicture | undefined {
   const record = records.get(link.assetId);
   if (record === undefined) return undefined;
   return { linkId: link.id, assetId: link.assetId, role: String(link.role), label: pictureLabelOf(record), alt: altOf(record), record };
@@ -70,7 +68,7 @@ export interface PictureIndex {
  */
 export function pictureIndex(state: Pick<ProjectState, 'manifest'>): PictureIndex {
   const records = new Map<string, ReadAssetRecord>((state.manifest.assets ?? []).map((record) => [record.id, record]));
-  const links = (state.manifest.assetLinks ?? []) as readonly AnyLink[];
+  const links = (state.manifest.assetLinks ?? []) as readonly ReadAssetLink[];
   const cache = new Map<string, readonly ScenePicture[]>();
   return {
     record: (assetId) => records.get(assetId),
@@ -128,8 +126,6 @@ export interface PicturePin {
   readonly record: ReadAssetRecord;
 }
 
-const PART_RANK: Readonly<Record<StoryPart, number>> = { prologue: 0, main: 1, epilogue: 2 };
-
 /**
  * The part whose zone a pin at `day` stands in: the part of the scene whose days are nearest (a day inside a scene's window is at
  * distance zero), the scene the picture is placed on winning a tie, then the earlier part. The main story when no scene has a day, so
@@ -139,7 +135,7 @@ export function partForDay(model: Pick<TimelineModel, 'items'>, day: number, pre
   let best: { part: StoryPart; distance: number; preferred: boolean } | undefined;
   for (const item of model.items) {
     if (item.start === undefined || item.end === undefined) continue;
-    const distance = day < item.start ? item.start - day : day >= item.end ? day - item.end + 1 : 0;
+    const distance = daysOutside(item.start, item.end, day);
     const preferred = item.nodeId === preferNodeId;
     const better =
       best === undefined ||
@@ -154,7 +150,7 @@ export function partForDay(model: Pick<TimelineModel, 'items'>, day: number, pre
 export function picturePins(state: Pick<ProjectState, 'manifest'>, model: Pick<TimelineModel, 'items'>): PicturePin[] {
   const index = pictureIndex(state);
   const pins: PicturePin[] = [];
-  for (const link of (state.manifest.assetLinks ?? []) as readonly AnyLink[]) {
+  for (const link of (state.manifest.assetLinks ?? []) as readonly ReadAssetLink[]) {
     const day = link.when?.dayOffset;
     if (day === undefined || !Number.isSafeInteger(day)) continue;
     const record = index.record(link.assetId);
@@ -246,10 +242,7 @@ export interface PinKeyFacts {
  */
 export function pinKeyDelta(facts: PinKeyFacts, rtlUi: boolean): number | null {
   if (facts.ctrl || facts.meta || (!facts.selected && !facts.alt)) return null;
-  const move = moveOfKey(facts.key, false, rtlUi);
-  if (move !== 'earlier' && move !== 'later') return null;
-  const size = facts.shift ? 7 : 1;
-  return move === 'earlier' ? -size : size;
+  return daysOfMove(moveOfKey(facts.key, false, rtlUi), facts.shift);
 }
 
 /**

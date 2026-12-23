@@ -18,12 +18,12 @@
  * the allowlist until I9 re-checks them.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import ts from 'typescript';
 
-import { isMain, posixPath, walkFiles } from './i18n-lib.mjs';
+import { isMain, posixPath, sourceFilesUnder, walkFiles } from './i18n-lib.mjs';
 
 /** The app source the guard covers. */
 export const APP_ROOT = 'apps/desktop/src';
@@ -178,22 +178,18 @@ export function scanInlineStyles(path, source, file = path) {
 export function scanTree(root) {
   const occurrences = [];
   const files = new Set();
+  const collect = (file, found) => {
+    if (found.length > 0) files.add(file);
+    occurrences.push(...found);
+  };
   for (const path of walkFiles(root)) {
-    const entry = basename(path);
+    if (!path.endsWith('.css')) continue;
     const file = posixPath(relative(root, path));
-    if (/\.css$/.test(entry)) {
-      const found = scanCss(readFileSync(path, 'utf8'), file);
-      if (found.length > 0) files.add(file);
-      occurrences.push(...found);
-      continue;
-    }
-    if (/\.(ts|tsx)$/.test(entry)) {
-      if (/\.d\.ts$/.test(entry) || /\.(test|spec)\.(ts|tsx)$/.test(entry)) continue;
-      const source = readFileSync(path, 'utf8');
-      const found = scanInlineStyles(path, source, file);
-      if (found.length > 0) files.add(file);
-      occurrences.push(...found);
-    }
+    collect(file, scanCss(readFileSync(path, 'utf8'), file));
+  }
+  for (const path of sourceFilesUnder(root)) {
+    const file = posixPath(relative(root, path));
+    collect(file, scanInlineStyles(path, readFileSync(path, 'utf8'), file));
   }
   occurrences.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.property.localeCompare(b.property));
   return { occurrences, files: [...files].sort() };

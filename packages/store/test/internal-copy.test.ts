@@ -34,14 +34,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   MemoryArtifactFs,
-  addDocument,
-  createEmptyManifest,
-  createProjectState,
   exportProjectZip,
   readProject,
   writeProject,
   type ProjectState,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
+import { savedFolder } from './project-folder-fixture.js';
 
 const T0 = new Date('2026-10-20T09:00:00.000Z');
 const T1 = new Date('2026-10-20T09:30:00.000Z');
@@ -55,10 +54,14 @@ const STRAY_CODEX = 'codex/c_VANSHED002.md';
 const SCREENPLAY = 'n_SCRPT00001';
 
 function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Keeper', T0));
-  addDocument(state, { parentId: 'manuscript', title: 'Chapter 1', now: T0, id: CHAPTER });
-  addDocument(state, { parentId: CHAPTER, title: 'Held', body: 'The ferry was late.', now: T0, id: HELD });
-  return state;
+  return projectWith({
+    title: 'Keeper',
+    now: T0,
+    nodes: [
+      { title: 'Chapter 1', id: CHAPTER },
+      { parentId: CHAPTER, title: 'Held', body: 'The ferry was late.', id: HELD },
+    ],
+  });
 }
 
 /**
@@ -66,35 +69,28 @@ function project(): ProjectState {
  * save wrote before the kind had one of its own is the older name beside it (paths.ts `bodyNamesOf`).
  */
 function screenplayProject(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Keeper', T0));
-  addDocument(state, { parentId: 'manuscript', title: 'Chapter 1', now: T0, id: CHAPTER });
-  addDocument(state, {
-    parentId: CHAPTER,
-    title: 'Script',
-    body: 'INT. FERRY - DAY',
-    type: 'document',
-    kind: 'screenplay',
+  return projectWith({
+    title: 'Keeper',
     now: T0,
-    id: SCREENPLAY,
+    nodes: [
+      { title: 'Chapter 1', id: CHAPTER },
+      { parentId: CHAPTER, title: 'Script', body: 'INT. FERRY - DAY', type: 'document', kind: 'screenplay', id: SCREENPLAY },
+    ],
   });
-  return state;
 }
 
-/** A folder whose codex file the load cannot read. The documents are all readable, so a refusal this state provokes is the codex one. */
-async function folderWithUnreadableCodex(): Promise<MemoryArtifactFs> {
-  const fs = new MemoryArtifactFs();
-  await writeProject(fs, project(), { now: T0 });
-  await fs.writeBytesAtomic(STRAY_CODEX, NOT_TEXT);
+/**
+ * {@link project} saved, then `unreadable` overwritten with bytes that are not text. A refusal test breaks one file only,
+ * or the document refusal (step 1) would mask the codex one (step 2c): both say "not UTF-8".
+ */
+async function folderWith(...unreadable: string[]): Promise<MemoryArtifactFs> {
+  const fs = await savedFolder(project(), T0);
+  for (const path of unreadable) await fs.writeBytesAtomic(path, NOT_TEXT);
   return fs;
 }
 
-/** A folder whose document body the load cannot read. The codex is clean, so a refusal this state provokes is the document one. */
-async function folderWithHeldDocument(): Promise<MemoryArtifactFs> {
-  const fs = new MemoryArtifactFs();
-  await writeProject(fs, project(), { now: T0 });
-  await fs.writeBytesAtomic(`docs/${HELD}.md`, NOT_TEXT);
-  return fs;
-}
+const folderWithUnreadableCodex = (): Promise<MemoryArtifactFs> => folderWith(STRAY_CODEX);
+const folderWithUnreadableFiles = (): Promise<MemoryArtifactFs> => folderWith(STRAY_CODEX, `docs/${HELD}.md`);
 
 /**
  * A folder whose screenplay's own file is gone and whose older `.md` the load cannot read. The load
@@ -102,24 +98,9 @@ async function folderWithHeldDocument(): Promise<MemoryArtifactFs> {
  * own file: it is not in the folder.
  */
 async function folderWithHeldScreenplay(): Promise<MemoryArtifactFs> {
-  const fs = new MemoryArtifactFs();
-  await writeProject(fs, screenplayProject(), { now: T0 });
+  const fs = await savedFolder(screenplayProject(), T0);
   await fs.remove(`docs/${SCREENPLAY}.fountain`);
   await fs.writeBytesAtomic(`docs/${SCREENPLAY}.md`, NOT_TEXT);
-  return fs;
-}
-
-/**
- * A folder with both an unreadable codex file and an unreadable document. The
- * internal-copy tests below assert what one copy omits of *each*, so they need
- * the combined state; the refusal tests above it do not, because a fixture
- * that breaks both files lets the document refusal (step 1, which runs first)
- * mask the codex refusal (step 2c) — both messages say "not UTF-8", and the
- * codex tests would pass with the codex loop deleted.
- */
-async function folderWithUnreadableFiles(): Promise<MemoryArtifactFs> {
-  const fs = await folderWithUnreadableCodex();
-  await fs.writeBytesAtomic(`docs/${HELD}.md`, NOT_TEXT);
   return fs;
 }
 
@@ -137,7 +118,7 @@ describe('a copy the writer takes home refuses a file it cannot hold', () => {
   });
 
   it('refuses a document the load held, because it will not write an empty one in its place', async () => {
-    const fs = await folderWithHeldDocument();
+    const fs = await folderWith(`docs/${HELD}.md`);
     const loaded = await readProject(fs, { now: T1 });
     expect(loaded.state.declinedDocFiles.has(`${HELD}.md`)).toBe(true);
 
@@ -206,6 +187,7 @@ describe('an internal copy mirrors what the state holds', () => {
     const copied = await readProject(target, { now: T1 });
     expect(copied.report.ok).toBe(true);
 
+    // That file is not the declined one, so nothing is emptied; the declined `.md` is left out, and named once.
     // But that file is not a file the load declined, so the copy does not hold it empty in place of
     // the author's text, and it does not say it does: a save of the copy writes the empty text to
     // that new name, not over the file the author wrote.
@@ -239,9 +221,7 @@ describe('an internal copy mirrors what the state holds', () => {
   });
 
   it('is the writer’s choice, not the default: a user copy of the same project still refuses', async () => {
-    const fs = await folderWithUnreadableCodex();
-    const loaded = await readProject(fs, { now: T1 });
-
+    const loaded = await readProject(await folderWithUnreadableCodex(), { now: T1 });
     // The codex-only folder, so the refusal is provably the codex one (step 2c)
     // and not the document refusal of step 1 firing first.
     await expect(exportProjectZip(loaded.state, { now: T1 })).rejects.toThrow(/codex file .* is not UTF-8/);

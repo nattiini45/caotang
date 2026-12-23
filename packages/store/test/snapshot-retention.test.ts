@@ -25,14 +25,8 @@ import {
   snapshotBudget,
   snapshotKey,
 } from '../src/runtime/retention.js';
-import {
-  SNAPSHOT_STORE,
-  openRuntimeStore,
-  readBodySnapshots,
-  writeBodySnapshot,
-  type RuntimeStore,
-  type SnapshotRow,
-} from '../src/runtime/store.js';
+import { SNAPSHOT_STORE, readBodySnapshots, writeBodySnapshot, type SnapshotRow } from '../src/runtime/store.js';
+import { closeOpenedStores, openTestStore } from '../src/testing.js';
 
 const DB = 'caotang-retention-test';
 const DAY = 86_400_000;
@@ -41,40 +35,17 @@ const TODAY = Date.parse('2026-10-03T00:00:00.000Z');
 /** A window long enough that the age limit never fires, so a cap test is a cap test. */
 const NEVER = 3650;
 
-let store: RuntimeStore | undefined;
+afterEach(closeOpenedStores);
 
-afterEach(() => {
-  store?.close();
-  store = undefined;
-});
-
-async function openStore(): Promise<RuntimeStore> {
-  const db = new MemoryIndexedDb();
-  store = await openRuntimeStore(db, DB);
-  return store;
-}
+const openStore = () => openTestStore(new MemoryIndexedDb(), DB);
 
 /** A row with a stable key; `days` is how long ago it was captured. */
-function row(
-  docId: string,
-  revision: number,
-  days: number,
-  body = `body of ${docId} at ${revision}`,
-): SnapshotRow {
-  return {
-    projectId: 'p_1',
-    docId,
-    revision,
-    body,
-    capturedAt: TODAY - days * DAY,
-    command: 'editor.replaceRange',
-  };
+function row(docId: string, revision: number, days: number, body = `body of ${docId} at ${revision}`): SnapshotRow {
+  return { projectId: 'p_1', docId, revision, body, capturedAt: TODAY - days * DAY, command: 'editor.replaceRange' };
 }
 
 const key = (r: SnapshotRow) => snapshotKey(r);
 const keys = (rows: readonly SnapshotRow[]) => rows.map(key).sort();
-
-// ---------------------------------------------------------------------------
 
 describe('rule 2 - cap: 100 checkpoints per project, oldest evicted first', () => {
   it('is a no-op at exactly the cap and evicts one row at one over it', () => {
@@ -90,7 +61,7 @@ describe('rule 2 - cap: 100 checkpoints per project, oldest evicted first', () =
     const plan = planSnapshotEviction(rows, TODAY, { checkpointCap: 100, checkpointDays: NEVER });
 
     expect(plan.retain).toHaveLength(100);
-    // Revisions 0 and 1 are each their document's first snapshot, so rule 5 holds
+    // Revisions 0 and 1 are each their document's first snapshot, so rule 5 holds them and the cap reaches the next one.
     // them and the cap reaches the next one instead.
     expect(plan.overCap.map((r) => r.revision)).toEqual([2]);
     expect(keys(plan.pinned)).toEqual([key(rows[0]!), key(rows[1]!)].sort());
@@ -168,7 +139,6 @@ describe('rule 5 - first-snapshot-per-doc preserved while any later snapshot exi
 
   it('reads the conditional rather than assuming it: alone, the same row ages out', () => {
     // The pin holds *while a later snapshot exists*. Strip the later one and the
-    // row is an ordinary 40-day-old checkpoint.
     const baseline = row('a', 1, 40);
     const together = planSnapshotEviction([baseline, row('a', 2, 2)], TODAY);
     expect(together.expired).toHaveLength(0);
@@ -192,13 +162,7 @@ describe('the cap against the pins - the one case where the cap is not met', () 
   it('reports capMet false when baselines hold rows the cap would have evicted', () => {
     // a@1 and b@1 are both pinned and both 45+ days old. Rule 3 cannot take them,
     // rule 2 cannot take them, and the cap of 1 is left with 2 rows.
-    const rows = [
-      row('a', 1, 50),
-      row('a', 2, 40),
-      row('a', 3, 30),
-      row('b', 1, 45),
-      row('b', 2, 35),
-    ];
+    const rows = [row('a', 1, 50), row('a', 2, 40), row('a', 3, 30), row('b', 1, 45), row('b', 2, 35)];
     const plan = planSnapshotEviction(rows, TODAY, { checkpointCap: 1, checkpointDays: 30 });
 
     expect(plan.capMet).toBe(false);
@@ -213,15 +177,10 @@ describe('the cap against the pins - the one case where the cap is not met', () 
     for (const cap of [1, 2, 3, 5]) {
       for (const docs of [1, 2, 5]) {
         for (const perDoc of [1, 2, 3]) {
-          const rows: SnapshotRow[] = [];
-          for (let d = 0; d < docs; d += 1) {
-            for (let n = 0; n < perDoc; n += 1) {
-              rows.push(row(`doc${d}`, n, perDoc - n));
-            }
-          }
+          const rows = Array.from({ length: docs * perDoc }, (_, i) => row(`doc${Math.floor(i / perDoc)}`, i % perDoc, perDoc - (i % perDoc)));
           const plan = planSnapshotEviction(rows, TODAY, { checkpointCap: cap, checkpointDays: NEVER });
 
-          // Whatever the pins do, every retained row is either inside the cap or
+          // Whatever the pins do, every retained row is either inside the cap or a baseline: the whole of rule 2's reach.
           // is a baseline. That is the whole of rule 2's reach.
           const allPinned = plan.retain.every((r) => plan.pinned.some((p) => key(p) === key(r)));
           expect(plan.capMet).toBe(allPinned ? plan.retain.length <= cap : true);
@@ -274,8 +233,8 @@ describe('the plan is a pure function - 5.1s "headless-testable"', () => {
   it('is order-independent - capturedAt ties break on the key, not on sort stability', () => {
     const rows = [row('b', 1, 5), row('a', 2, 5), row('a', 1, 5), row('b', 2, 5)];
     const forward = planSnapshotEviction(rows, TODAY, { checkpointCap: 1, checkpointDays: NEVER });
-    const reversed = planSnapshotEvocationSafe(rows, TODAY);
-    expect(keys(forward.evict)).toEqual(keys(reversed));
+    const reversed = planSnapshotEviction([...rows].reverse(), TODAY, { checkpointCap: 1, checkpointDays: NEVER });
+    expect(keys(forward.evict)).toEqual(keys(reversed.evict));
   });
 
   it('converges to the cap over repeated sweeps - rule 8s "the cap is real"', () => {
@@ -284,8 +243,7 @@ describe('the plan is a pure function - 5.1s "headless-testable"', () => {
     // document is down to its baseline there is no *later* snapshot, so the
     // conditional in rule 5 no longer holds it, and the next sweep reaches the cap.
     // The cap is therefore real over time and only one sweep late.
-    const rows: SnapshotRow[] = [];
-    for (let i = 0; i < 12; i += 1) rows.push(row(`doc${i % 4}`, i, 40 - i));
+    const rows = Array.from({ length: 12 }, (_, i) => row(`doc${i % 4}`, i, 40 - i));
     const config = { checkpointCap: 3, checkpointDays: NEVER };
 
     const first = planSnapshotEviction(rows, TODAY, config);
@@ -301,11 +259,6 @@ describe('the plan is a pure function - 5.1s "headless-testable"', () => {
     expect(keys(third.retain)).toEqual(keys(second.retain));
   });
 });
-
-/** Same plan, fed the rows in the opposite order. */
-function planSnapshotEvocationSafe(rows: readonly SnapshotRow[], today: number): readonly SnapshotRow[] {
-  return planSnapshotEviction([...rows].reverse(), today, { checkpointCap: 1, checkpointDays: NEVER }).evict;
-}
 
 describe('the config exposure - rules 2 and 3 are "config-exposed"', () => {
   it('defaults to the numbers 5.1 states', () => {
@@ -376,7 +329,7 @@ describe('the sweep - one transaction over the real store', () => {
     // identical claim. Two rows must be in the plan, or the abort lands after
     // the only delete and proves nothing about the ones before it.
     const db = new MemoryIndexedDb();
-    store = await openRuntimeStore(db, DB);
+    const store = await openTestStore(db, DB);
     const rows = [row('a', 1, 40), row('a', 2, 2), row('a', 3, 1), row('b', 1, 1), row('b', 2, 99)];
     for (const r of rows) await writeBodySnapshot(store, r);
     const config = { checkpointCap: 2, checkpointDays: 30 } as const;
@@ -386,8 +339,8 @@ describe('the sweep - one transaction over the real store', () => {
 
     await expect(evictSnapshots(store, 'p_1', TODAY, config)).rejects.toThrow();
 
+    // Raw storage, so a read-path bug cannot hide a write that did or did not land.
     // Read storage rather than the store's own read path, so a bug in that path
-    // cannot hide a write that did or did not land.
     expect(db.rawRecords(DB, SNAPSHOT_STORE)).toHaveLength(rows.length);
   });
 

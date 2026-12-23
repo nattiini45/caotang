@@ -3,14 +3,16 @@
  * to the read tools, on the real bus and the real project fixture. The agent loop's side (cards, modes) is rules-loop.test.ts.
  */
 
+import { okValue } from '@caotang/bus/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { loadInkCompiler } from '@caotang/dialogue';
-import { createMcpClient, createMockWireFactory, qualifiedNameOf, type McpServerConfig, type MockMcpScript, type WireTool } from '@caotang/mcp-client';
+import { qualifiedNameOf } from '@caotang/mcp-client';
 import { addDocument, createProjectCommandRegistry } from '@caotang/store';
 
 import { TOOL_NAMES, TOOL_TARGETS, createAgentPorts, dialogueFactsOf, type RuleSet, type SourcedRule } from '../src/index.js';
 import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
+import { SEARCH_LORE, connectedClient } from './mcp-fixture.js';
 import { CHAPTER_ONE, CHAPTER_TWO, ENTRY, ENTRY_TWO, FRIEND, LANDING, STORM, callId, makeHarness, makeState, refusalOf, registryWithFakeExports, run, snapshotOf, valueOf } from './fixtures.js';
 
 const TAVERN = 'n_TAVERN0001';
@@ -99,16 +101,15 @@ describe('a deny', () => {
 
   it('shows a denied step as refused in a plan’s preflight, so the card cannot approve it', () => {
     const { harness } = harnessWith([rule('deny', { scope: { subtree: CHAPTER_ONE }, access: 'write' })]);
-    const preflight = harness.previewPlan({
+    const preflight = okValue(harness.previewPlan({
       steps: [
         { tool: 'notes.append', params: { doc: 'The Friend', text: 'ok' }, expect: 'noted' },
         { tool: 'notes.append', params: { doc: 'The Landing', text: 'no' }, expect: 'noted' },
       ],
-    });
-    if (!preflight.ok) throw new Error('expected a preflight');
-    expect(preflight.value.ok).toBe(false);
-    expect(preflight.value.steps.map((step) => step.status)).toEqual(['ready', 'refused']);
-    expect(preflight.value.steps[1]?.error?.code).toBe('permission-denied');
+    }));
+    expect(preflight.ok).toBe(false);
+    expect(preflight.steps.map((step) => step.status)).toEqual(['ready', 'refused']);
+    expect(preflight.steps[1]?.error?.code).toBe('permission-denied');
   });
 
   it('refuses an executed plan at the denied step, before it is applied', () => {
@@ -213,9 +214,8 @@ describe('a read-deny', () => {
       expect(shown).toContain('The Friend');
       for (const word of ['The Landing', 'The Storm', LANDING, STORM]) expect(shown).not.toContain(word);
     }
-    const preview = harness.previewPlan({ steps: [{ tool: 'doc.read', params: { doc: 'The' }, expect: 'read' }] });
-    if (!preview.ok) throw new Error('plan');
-    const shown = JSON.stringify(preview.value);
+    const preview = okValue(harness.previewPlan({ steps: [{ tool: 'doc.read', params: { doc: 'The' }, expect: 'read' }] }));
+    const shown = JSON.stringify(preview);
     expect(shown).not.toContain('The Landing');
     expect(shown).not.toContain(STORM);
   });
@@ -337,47 +337,7 @@ describe('a read-deny', () => {
 describe('an external tool', () => {
   const KEY = 's_STORYB0001';
   const SEARCH = qualifiedNameOf(KEY, 'search_lore');
-  const config: McpServerConfig = {
-    key: KEY,
-    name: 'Story Bible',
-    transport: 'http',
-    url: 'https://s-storyb0001.fixture.test/mcp',
-    auth: { kind: 'none' },
-    enabled: true,
-    trustReads: true,
-    pinnedTools: {},
-    addedAt: '2026-10-08T09:00:00.000Z',
-  };
-  const tools: WireTool[] = [
-    {
-      name: 'search_lore',
-      description: 'Search the story bible for an entry.',
-      inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false },
-      annotations: { readOnlyHint: true },
-    },
-  ];
-
-  async function connected(calls: string[]) {
-    const script: MockMcpScript = {
-      listTools: tools,
-      respond: (tool) => {
-        calls.push(tool);
-        return { content: [{ type: 'text', text: 'answer' }], isError: false };
-      },
-    };
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [config] },
-      wire: createMockWireFactory({ [KEY]: script }),
-      probe: async () => false,
-      now: () => config.addedAt,
-      listTimeoutMs: 2_000,
-      callTimeoutMs: 2_000,
-    });
-    await client.connect(KEY);
-    const card = client.review(KEY);
-    if (card !== undefined) await client.approveReview(KEY, card.fingerprint);
-    return client;
-  }
+  const connected = (calls: string[]) => connectedClient(calls, { key: KEY, tools: [SEARCH_LORE], answer: () => 'answer', trustReads: true });
 
   it('is refused by a deny that names it, before the server is called', async () => {
     const calls: string[] = [];

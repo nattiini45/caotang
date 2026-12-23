@@ -16,24 +16,33 @@ import type { PictureTranscoder } from '@caotang/exporter';
 import { PictureRefusal, checkHeic, checkOutput, finishPassthrough, planPicture, sniffPicture } from '@caotang/pictures';
 import type { PictureBytes, PictureMime, PicturePlan, PictureProfile, ProcessPicture } from '@caotang/pictures';
 
-/** The canvas as a PNG: an off-screen canvas where the browser has one, a canvas element where it does not. */
-async function pngOf(width: number, height: number, draw: (context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D) => void): Promise<Blob> {
+type Context2d = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
+type BlobType = 'image/png' | 'image/jpeg';
+
+/** A canvas of this size and the way to write it out: an off-screen canvas where the browser has one, a canvas element where it does not. */
+function blankCanvas(width: number, height: number, settings?: CanvasRenderingContext2DSettings): { context: Context2d | null; finish: (type: BlobType, quality?: number) => Promise<Blob> } {
   if (typeof OffscreenCanvas === 'function') {
     const canvas = new OffscreenCanvas(width, height);
-    const context = canvas.getContext('2d');
-    if (context === null) throw new Error('the browser gave no 2D canvas');
-    draw(context);
-    return canvas.convertToBlob({ type: 'image/png' });
+    return { context: canvas.getContext('2d', settings), finish: (type, quality) => canvas.convertToBlob({ type, quality }) };
   }
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
-  const context = canvas.getContext('2d');
+  return {
+    context: canvas.getContext('2d', settings),
+    finish: (type, quality) =>
+      new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => (blob === null ? reject(new Error('the browser could not write the picture as a PNG')) : resolve(blob)), type, quality);
+      }),
+  };
+}
+
+/** The canvas as a PNG. */
+async function pngOf(width: number, height: number, draw: (context: Context2d) => void): Promise<Blob> {
+  const { context, finish } = blankCanvas(width, height);
   if (context === null) throw new Error('the browser gave no 2D canvas');
   draw(context);
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => (blob === null ? reject(new Error('the browser could not write the picture as a PNG')) : resolve(blob)), 'image/png');
-  });
+  return finish('image/png');
 }
 
 export const transcodePictureInBrowser: PictureTranscoder = async (bytes, _format, maxPixels) => {
@@ -54,8 +63,6 @@ export const transcodePictureInBrowser: PictureTranscoder = async (bytes, _forma
   }
 };
 
-type Context2d = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
-
 /** What the canvas probe draws and expects back, give or take the noise a privacy-minded browser adds to a read-back. */
 const PROBE = [254, 1, 127] as const;
 const PROBE_TOLERANCE = 12;
@@ -69,28 +76,14 @@ function canvasFailed(reason: string): PictureRefusal {
  * canvas is allocated and then silently blank, so a known pixel is drawn and read back before the picture is: a canvas that
  * cannot hold it is a failure, and a picture that really is white is not.
  */
-function makeCanvas(width: number, height: number): { context: Context2d; finish: (type: 'image/png' | 'image/jpeg', quality: number) => Promise<Blob> } {
-  const settings: CanvasRenderingContext2DSettings = { colorSpace: 'srgb', alpha: true };
-  let context: Context2d | null;
-  let finish: (type: 'image/png' | 'image/jpeg', quality: number) => Promise<Blob>;
+function makeCanvas(width: number, height: number): { context: Context2d; finish: (type: BlobType, quality: number) => Promise<Blob> } {
+  let canvas: ReturnType<typeof blankCanvas>;
   try {
-    if (typeof OffscreenCanvas === 'function') {
-      const canvas = new OffscreenCanvas(width, height);
-      context = canvas.getContext('2d', settings);
-      finish = (type, quality) => canvas.convertToBlob({ type, quality });
-    } else {
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      context = canvas.getContext('2d', settings);
-      finish = (type, quality) =>
-        new Promise((resolve, reject) => {
-          canvas.toBlob((blob) => (blob === null ? reject(new Error('no blob')) : resolve(blob)), type, quality);
-        });
-    }
+    canvas = blankCanvas(width, height, { colorSpace: 'srgb', alpha: true });
   } catch {
     throw canvasFailed(t`The browser could not make a canvas big enough for this picture.`);
   }
+  const { context, finish } = canvas;
   if (context === null) throw canvasFailed(t`The browser gave no 2D canvas.`);
   context.fillStyle = `rgb(${PROBE.join(',')})`;
   context.fillRect(0, 0, 1, 1);

@@ -19,8 +19,7 @@ export { contentTokens, type ContentRoute } from './parts.js';
 
 /**
  * Usage for a request whose prompt is `messages` and whose completion is `completion`.
- * Text-only contents count exactly as before — all text characters gathered, then one
- * `ceil(chars/4)` — and image parts add their per-route formula (`route` is the adapter the
+ * Text characters are gathered and counted with one `ceil(chars/4)`, and image parts add their per-route formula (`route` is the adapter the
  * request goes out on, undefined for a route-agnostic estimate, i.e. the conservative
  * fallback); the base64 form is never counted as text tokens.
  */

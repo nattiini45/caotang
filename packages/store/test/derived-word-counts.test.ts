@@ -43,14 +43,11 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { createActivityLog, createIdempotencyCache, createUndoStore, createViewState, execute } from '@caotang/bus';
+import { expectOk, fixedClock } from '@caotang/bus/testing';
 import {
   MemoryArtifactFs,
   MemoryIndexedDb,
-  addDocument,
   countBody,
-  createEmptyManifest,
-  createProjectState,
   WORD_RULE_VERSION,
   openRuntimeStore,
   readProject,
@@ -63,8 +60,7 @@ import {
   writeProjectState,
   type ProjectState,
 } from '../src/index.js';
-import { createProjectCommandRegistry } from '../src/commands.js';
-import type { BusContext, Command, CommandRegistry } from '@caotang/bus';
+import { projectWith, storeHarness } from '../src/testing.js';
 
 const OPENED = new Date('2026-10-07T08:00:00.000Z');
 const LATER = new Date('2026-10-07T09:00:00.000Z');
@@ -78,22 +74,23 @@ const expectedWords = (body: string): number => {
 };
 
 function project(now = OPENED): ProjectState {
-  const state = createProjectState(createEmptyManifest('Keeper', now));
-  addDocument(state, {
-    parentId: 'manuscript',
-    title: 'The Landing',
-    body: 'The ferry was late, as always',
+  return projectWith({
+    title: 'Keeper',
     now,
-    id: LANDING,
+    nodes: [
+      { title: 'The Landing', body: 'The ferry was late, as always', id: LANDING },
+      { title: 'The Storm', id: STORM },
+    ],
   });
-  addDocument(state, { parentId: 'manuscript', title: 'The Storm', now, id: STORM });
-  return state;
 }
 
-// ---------------------------------------------------------------------------
-// 1. §9's rule, and the reading docs/decisions.md pinned
-// ---------------------------------------------------------------------------
+/** The shipped registry over `state`, with every command and the clock at LATER. */
+/** The shipped pipeline, so the two tests above exercise the real applies. */
+function harness(state: ProjectState) {
+  return storeHarness({ state, clock: fixedClock(LATER.getTime()), createdAt: LATER.getTime() });
+}
 
+// 1. §9's rule, and the reading docs/decisions.md pinned
 describe('§9 — the counting rule, in one place', () => {
   it('words is block text split on whitespace; chars is the body-projection length', () => {
     // 14 chars of text, a double newline, four more, a trailing newline. The
@@ -130,10 +127,7 @@ describe('§9 — the counting rule, in one place', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 2. §9's live producer — "per revision"
-// ---------------------------------------------------------------------------
-
 describe('§9 — a body write records the count', () => {
   it('setBody puts §9’s number in the map and moves computedAt', () => {
     const state = project();
@@ -146,7 +140,6 @@ describe('§9 — a body write records the count', () => {
     // The stamp is the half a count-only assertion cannot see, and it is the
     // half §2's `computedAt` exists for: a count recomputed now beside a stamp
     // naming the load is a field reporting a different number from the one it
-    // counted.
     expect(state.manifest.derived.computedAt).toBe(LATER.toISOString());
   });
 
@@ -192,10 +185,7 @@ describe('§9 — a body write records the count', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 3. §2's loader end — "recomputes on open if absent"
-// ---------------------------------------------------------------------------
-
 describe('§2 — the loader rebuilds when the field is absent', () => {
   it('an artifact written with real counts round-trips with them intact', async () => {
     const fs = new MemoryArtifactFs();
@@ -328,12 +318,10 @@ describe('§2 — the loader rebuilds when the field is absent', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 4. Undo — the manifest is part of what a body write must be undoable to
-// ---------------------------------------------------------------------------
-
 describe('§5.1 — an undo restores the count, not only the body', () => {
   it('the byte family holds the whole manifest, so a count-only restore is measured red', () => {
+    // exit-gate.test.ts's byte-equality check is the instrument; this is the property it stands on.
     // The evidence for this slice's second defect is `exit-gate.test.ts`'s
     // "snapshotOf(state) === before", which was red while this file was being
     // written and whose sole differing field was `computedAt`. That test is the
@@ -345,10 +333,7 @@ describe('§5.1 — an undo restores the count, not only the body', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
 // 5. The two branches the mutation harness measured as load-bearing
-// ---------------------------------------------------------------------------
-
 describe('the runtime-store loader is the second loader', () => {
   it('rehydrating a project whose row predates the producer rebuilds its counts', async () => {
     // **Found by the mutation harness, not by reading.** `readProjectState` is
@@ -371,60 +356,18 @@ describe('the runtime-store loader is the second loader', () => {
   });
 
   it('a write to a document with no entry, undone, leaves it with no entry', async () => {
-    // The `had` branch in `compensateBody`, asserted directly because no test in
-    // the package reaches it otherwise: every loader rebuilds and every
-    // `addDocument` records, so this state is reachable only by construction.
-    // Without the branch the undo would *add* an entry — the defect class,
-    // where a restore cannot remove a field the state never had.
-    const { state, run, undoGroup } = harness(project());
-    delete state.manifest.derived.wordCounts[LANDING];
-    const outcome = run({
-      id: 'cmd_b80_had',
-      name: 'doc.write',
-      params: { docId: LANDING, body: 'one two three four five' },
-      issuedBy: 'user',
-      createdAt: LATER.getTime(),
-    });
-    expect(state.manifest.derived.wordCounts[LANDING]).toBe(5);
+    // The `had` branch in `compensateBody`: without it the undo would add an entry the state never had.
+    const bus = harness(project());
+    delete bus.state.manifest.derived.wordCounts[LANDING];
+    expectOk(bus.send('doc.write', { docId: LANDING, body: 'one two three four five' }));
+    expect(bus.state.manifest.derived.wordCounts[LANDING]).toBe(5);
 
-    undoGroup(outcome.undoGroupId!);
-    expect(Object.hasOwn(state.manifest.derived.wordCounts, LANDING)).toBe(false);
+    expect(bus.undoLast().failures).toEqual([]);
+    expect(Object.hasOwn(bus.state.manifest.derived.wordCounts, LANDING)).toBe(false);
   });
 });
 
-/** The shipped pipeline, so the two tests above exercise the real applies. */
-function harness(state: ProjectState) {
-  const registry: CommandRegistry = createProjectCommandRegistry({ clock: { now: () => LATER.getTime() } });
-  const undo = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  return {
-    state,
-    run(command: Command) {
-      const result = execute(command, bus, registry);
-      if (!result.ok) throw new Error(`${command.name} was refused: ${result.error.message}`);
-      return result.value;
-    },
-    undoGroup(groupId: string) {
-      const result = undo.undo(groupId);
-      if (!result.ok) throw new Error(`undoing ${groupId} failed: ${result.error.message}`);
-      expect(result.value.failures.map((f) => `${f.target}: ${f.message}`)).toEqual([]);
-      return result.value;
-    },
-  };
-}
-
-// ---------------------------------------------------------------------------
 // 6. The words rule version — an older cache is rebuilt once, a newer one never
-// ---------------------------------------------------------------------------
-
 describe('derived.ruleVersion', () => {
   const CJK = '我喜欢在海边的灯塔里写作';
 
@@ -512,15 +455,15 @@ describe('derived.ruleVersion', () => {
   });
 
   it('is restored by an undo of a body write', () => {
-    const { state, run, undoGroup } = harness(project());
-    state.manifest.derived.ruleVersion = 3;
-    const outcome = run({ id: 'cmd_rv_1', name: 'doc.write', params: { docId: LANDING, body: 'one two' }, issuedBy: 'user', createdAt: LATER.getTime() });
-    undoGroup(outcome.undoGroupId!);
-    expect(state.manifest.derived.ruleVersion).toBe(3);
+    const bus = harness(project());
+    bus.state.manifest.derived.ruleVersion = 3;
+    expectOk(bus.send('doc.write', { docId: LANDING, body: 'one two' }));
+    expect(bus.undoLast().failures).toEqual([]);
+    expect(bus.state.manifest.derived.ruleVersion).toBe(3);
 
-    delete state.manifest.derived.ruleVersion;
-    const second = run({ id: 'cmd_rv_2', name: 'doc.write', params: { docId: LANDING, body: 'one two three' }, issuedBy: 'user', createdAt: LATER.getTime() });
-    undoGroup(second.undoGroupId!);
-    expect(state.manifest.derived.ruleVersion).toBeUndefined();
+    delete bus.state.manifest.derived.ruleVersion;
+    expectOk(bus.send('doc.write', { docId: LANDING, body: 'one two three' }));
+    expect(bus.undoLast().failures).toEqual([]);
+    expect(bus.state.manifest.derived.ruleVersion).toBeUndefined();
   });
 });

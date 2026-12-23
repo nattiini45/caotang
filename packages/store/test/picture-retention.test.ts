@@ -11,26 +11,20 @@
 import { crc32, deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
   execute,
   executeAsync,
-  type BusContext,
   type Command,
   type CommandError,
   type CommandName,
   type ExecutionOutcome,
   type Result,
-  type UndoStore,
 } from '@caotang/bus';
+import { okValue as value, refusalOf as refusal } from '@caotang/bus/testing';
 import {
   addDocument,
   collectRetention,
   createAssetStaging,
   createEmptyManifest,
-  createProjectCommandRegistry,
   createProjectState,
   deleteAssetBytes,
   executeSweep,
@@ -57,12 +51,14 @@ import {
 } from '../src/index.js';
 import { captureParagraphAnchor } from '@caotang/pictures';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
+import { storeHarness } from '../src/testing.js';
 
 const NOW = new Date('2026-10-09T09:00:00.000Z');
 const clock = { now: () => 1_000 };
 const LANDING = 'n_7K2QX9M4A1';
 const LETTER = 'n_3W8RN2TQ6C';
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
+type PictureRecord = NonNullable<ProjectState['manifest']['assets']>[number];
 
 /** An asset id from a word of the base32 alphabet (no I, L, O, U). */
 const id = (word: string): string => `a_${word.padEnd(10, '0').slice(0, 10)}`;
@@ -115,9 +111,9 @@ function project(): ProjectState {
 
 interface Host {
   readonly state: ProjectState;
-  readonly undo: UndoStore;
-  readonly bus: BusContext<ProjectState>;
-  readonly registry: ReturnType<typeof createProjectCommandRegistry>;
+  readonly undo: ReturnType<typeof storeHarness>['undo'];
+  readonly bus: ReturnType<typeof storeHarness>['bus'];
+  readonly registry: ReturnType<typeof storeHarness>['registry'];
   readonly staging: ReturnType<typeof createAssetStaging>;
   readonly ledger: UndoRetentionLedger;
   /** The files the host holds, by project path. */
@@ -165,18 +161,7 @@ function host(state: ProjectState = project(), options: { readonly decoder?: Pro
       },
     },
   };
-  const registry = createProjectCommandRegistry({ clock, assets, undoRetention: ledger });
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, handle.bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => undefined,
-  };
-  return Object.assign(handle, { undo, bus, registry });
+  return Object.assign(handle, storeHarness({ clock, state, assets, undoRetention: ledger }));
 }
 
 let ordinal = 0;
@@ -187,16 +172,6 @@ function command(name: CommandName, params: Record<string, unknown>): Command {
 
 function run(h: Host, name: CommandName, params: Record<string, unknown>): Promise<Result<ExecutionOutcome, CommandError>> {
   return executeAsync(command(name, params), h.bus, h.registry);
-}
-
-function value(result: Result<ExecutionOutcome, CommandError>): ExecutionOutcome {
-  if (!result.ok) throw new Error(`refused: ${result.error.code}: ${result.error.message}`);
-  return result.value;
-}
-
-function refusal(result: Result<ExecutionOutcome, CommandError>): CommandError {
-  if (result.ok) throw new Error('expected a refusal');
-  return result.error;
 }
 
 function undoLast(h: Host): void {
@@ -218,18 +193,58 @@ interface Imported {
 }
 
 /** Imports one picture and returns its record and path. */
-async function importPicture(h: Host, bytes: Uint8Array = png()): Promise<{ record: NonNullable<ProjectState['manifest']['assets']>[number]; path: string }> {
+async function importPicture(h: Host, bytes: Uint8Array = png()): Promise<{ record: PictureRecord; path: string }> {
   const imported = value(await importOne(h, bytes)).result as Imported;
   const record = (h.state.manifest.assets ?? []).find((candidate) => candidate.id === imported.assetId);
   if (record === undefined) throw new Error('no record after import');
   return { record, path: imported.path };
 }
 
+type SweepPort = Parameters<typeof executeSweep>[1];
+
+/** The host's own sweep port, with any one half overridden for the recheck and race cases. */
+function sweepPort(h: Host, overrides: Partial<SweepPort> = {}): SweepPort {
+  return {
+    list: overrides.list ?? (async () => ({ authoritative: true, files: [...h.files.keys()].map((path) => path.slice('assets/'.length)) })),
+    listRetention: overrides.listRetention ?? (async () => collectRetention([...stateRetentionRoots(h.state), ...h.extraRoots])),
+    remove: overrides.remove ?? (async (paths) => paths.filter((path) => h.files.delete(path))),
+  };
+}
+
 /** The sweep preview against the host's own ports, for the root-category pins. */
 async function preview(h: Host): Promise<ReturnType<typeof previewSweep>> {
-  const listing = { authoritative: true, files: [...h.files.keys()].map((path) => path.slice('assets/'.length)) };
-  const retention = await collectRetention([...stateRetentionRoots(h.state), ...h.extraRoots]);
-  return previewSweep({ listing, state: h.state, retention });
+  const port = sweepPort(h);
+  return previewSweep({ listing: await port.list(), state: h.state, retention: await port.listRetention() });
+}
+
+/**
+ * Names one picture from every typed use and one inline use: the cover, a shot image and vendor reference, a comic panel,
+ * a codex visual reference, a link and the body image. Returns the two tree nodes so a caller can drop the uses again.
+ */
+function nameEveryUse(
+  h: Host,
+  used: string,
+  options: { readonly file?: string; readonly linkRole?: 'reference' | 'card'; readonly linkNote?: string } = {},
+) {
+  const assetFile = options.file ?? `${used}.png`;
+  h.state.manifest.project.coverAssetId = used;
+  const landing = h.state.manifest.tree.find((node) => node.id === LANDING)!;
+  landing.shot = { image: used, vendorRefs: { veo: { references: [{ type: 'image', assetId: used }] } } };
+  const letter = h.state.manifest.tree.find((node) => node.id === LETTER)!;
+  letter.comicPage = { panels: [{ id: 'p1', assetId: used }] };
+  h.state.manifest.codex = [{ id: 'c_ELENA00001', name: 'Elena', visualRefs: [used] } as never];
+  h.state.manifest.assetLinks = [{ id: 'l_LINK000001', assetId: used, target: { kind: 'node', nodeId: LANDING }, role: options.linkRole ?? 'reference', order: 10, ...(options.linkNote === undefined ? {} : { note: options.linkNote }) }];
+  h.state.documents.get(LANDING)!.body = `Text.\n\n![alt](../assets/${assetFile} "cap")`;
+  return { landing, letter };
+}
+
+/** A host holding two sweepable picture files, named SWEEP and CRATE, in the order the sweep offers them. */
+function hostWithTwoCandidates(): { h: Host; first: string; second: string } {
+  const h = host();
+  const first = id('SWEEP');
+  const second = id('CRATE');
+  for (const [name, sample] of [[first, 0x1], [second, 0x2]] as const) h.files.set(`assets/${name}.png`, png({ sample }));
+  return { h, first, second };
 }
 
 describe('the retention inventory (pictures.md §6.6.1)', () => {
@@ -251,14 +266,7 @@ describe('the retention inventory (pictures.md §6.6.1)', () => {
     const used = id('VENDR');
     const assetFile = `${used}.png`;
     h.files.set(`assets/${assetFile}`, png());
-    h.state.manifest.project.coverAssetId = used;
-    const landing = h.state.manifest.tree.find((node) => node.id === LANDING)!;
-    landing.shot = { image: used, vendorRefs: { veo: { references: [{ type: 'image', assetId: used }] } } };
-    const letter = h.state.manifest.tree.find((node) => node.id === LETTER)!;
-    letter.comicPage = { panels: [{ id: 'p1', assetId: used }] };
-    h.state.manifest.codex = [{ id: 'c_ELENA00001', name: 'Elena', visualRefs: [used] } as never];
-    h.state.documents.get(LANDING)!.body = `Text.\n\n![alt](../assets/${assetFile} "cap")`;
-    h.state.manifest.assetLinks = [{ id: 'l_LINK000001', assetId: used, target: { kind: 'node', nodeId: LANDING }, role: 'reference', order: 10 }];
+    const { landing, letter } = nameEveryUse(h, used, { file: assetFile });
 
     const seen = await preview(h);
     expect(seen.ok).toBe(true);
@@ -351,12 +359,7 @@ describe('the retention inventory (pictures.md §6.6.1)', () => {
   it('refuses the sweep against a non-authoritative listing', async () => {
     const h = host();
     h.files.set(`assets/${id('SWEEP')}.png`, png());
-    const port = {
-      list: async () => ({ authoritative: false, files: [] as string[] }),
-      listRetention: async () => collectRetention(stateRetentionRoots(h.state)),
-      remove: async (paths: readonly string[]) => paths.filter((path) => h.files.delete(path)),
-    };
-    const report = await executeSweep(h.state, port);
+    const report = await executeSweep(h.state, sweepPort(h, { list: async () => ({ authoritative: false, files: [] as string[] }) }));
     expect(report.refused).toBeDefined();
     expect(report.removed).toEqual([]);
     expect(h.files.size).toBe(1);
@@ -406,19 +409,14 @@ describe('asset.sweep', () => {
   });
 
   it('keeps a file a record named after the recheck, because every file is checked against the live project just before it is removed', async () => {
-    const h = host();
-    const first = id('SWEEP');
-    const second = id('CRATE');
-    for (const [name, sample] of [[first, 0x1], [second, 0x2]] as const) h.files.set(`assets/${name}.png`, png({ sample }));
-    const port = {
-      list: async () => ({ authoritative: true, files: [...h.files.keys()].map((path) => path.slice('assets/'.length)) }),
-      listRetention: async () => collectRetention(stateRetentionRoots(h.state)),
-      remove: async (paths: readonly string[]) => {
+    const { h, first, second } = hostWithTwoCandidates();
+    const port = sweepPort(h, {
+      remove: async (paths) => {
         // A command outside the sweep's gate publishes a record for the other file while the first is being removed.
         h.state.manifest.assets = [{ id: second, file: `${second}.png` } as never];
         return paths.filter((path) => h.files.delete(path));
       },
-    };
+    });
     const report = await executeSweep(h.state, port);
     expect(report.removed).toEqual([`assets/${first}.png`]);
     expect(report.remaining).toEqual([`assets/${second}.png`]);
@@ -447,10 +445,8 @@ describe('asset.sweep', () => {
     const naming = `The ferry was late.\n\n![](../assets/${doomed}.png)`;
     let during: Result<ExecutionOutcome, CommandError> | undefined;
     let other: Result<ExecutionOutcome, CommandError> | undefined;
-    const port = {
-      list: async () => ({ authoritative: true, files: [...h.files.keys()].map((path) => path.slice('assets/'.length)) }),
-      listRetention: async () => collectRetention(stateRetentionRoots(h.state)),
-      remove: async (paths: readonly string[]) => {
+    const port = sweepPort(h, {
+      remove: async (paths) => {
         // The removal is in flight: the last use check has passed and the file is not gone yet. A write naming it lands now.
         during = execute(command('doc.write', { docId: LANDING, body: naming }), h.bus, h.registry);
         // A write that names no file under removal is not held up.
@@ -458,7 +454,7 @@ describe('asset.sweep', () => {
         await new Promise((resolve) => setTimeout(resolve, 5));
         return paths.filter((path) => h.files.delete(path));
       },
-    };
+    });
     const report = await executeSweep(h.state, port);
     expect(report.removed).toEqual([`assets/${doomed}.png`]);
     const error = refusal(during!);
@@ -473,14 +469,9 @@ describe('asset.sweep', () => {
   });
 
   it('keeps a file a document began naming before the last check, and releases the hold when a removal fails', async () => {
-    const h = host();
-    const first = id('SWEEP');
-    const second = id('CRATE');
-    for (const [name, sample] of [[first, 0x1], [second, 0x2]] as const) h.files.set(`assets/${name}.png`, png({ sample }));
-    const port = {
-      list: async () => ({ authoritative: true, files: [...h.files.keys()].map((path) => path.slice('assets/'.length)) }),
-      listRetention: async () => collectRetention(stateRetentionRoots(h.state)),
-      remove: async (paths: readonly string[]) => {
+    const { h, first, second } = hostWithTwoCandidates();
+    const port = sweepPort(h, {
+      remove: async (paths) => {
         if (paths[0] === `assets/${first}.png`) {
           // While the first file is being removed, a document begins naming the second: its own last check sees the use.
           value(execute(command('doc.write', { docId: LETTER, body: `![](../assets/${second}.png)` }), h.bus, h.registry));
@@ -488,7 +479,7 @@ describe('asset.sweep', () => {
         }
         return paths.filter((path) => h.files.delete(path));
       },
-    };
+    });
     const report = await executeSweep(h.state, port);
     expect(report.interrupted).toContain('the disk is busy');
     expect(h.files.has(`assets/${second}.png`)).toBe(true);
@@ -499,24 +490,20 @@ describe('asset.sweep', () => {
   // PawCommit (#322, 638c78eb): the sweep is not undoable, so a root that begins naming a later candidate while an earlier file is
   // being removed (an unsaved body reaching the pending journal) must keep that file: each file's roots are read under its hold.
   it('keeps a later candidate a retention root began naming while an earlier file was being removed', async () => {
-    const h = host();
-    const first = id('SWEEP');
-    const second = id('CRATE');
-    for (const [name, sample] of [[first, 0x1], [second, 0x2]] as const) h.files.set(`assets/${name}.png`, png({ sample }));
+    const { h, first, second } = hostWithTwoCandidates();
     let journalNames: string[] = [];
     const journal: RetentionRoot = {
       name: 'the pending journal',
       list: async () => ({ authoritative: true, ids: new Map(journalNames.map((assetId) => [assetId, ['an unsaved body']] as const)) }),
     };
-    const port = {
-      list: async () => ({ authoritative: true, files: [...h.files.keys()].map((path) => path.slice('assets/'.length)) }),
+    const port = sweepPort(h, {
       listRetention: async () => collectRetention([...stateRetentionRoots(h.state), journal]),
-      remove: async (paths: readonly string[]) => {
+      remove: async (paths) => {
         // While the first file is being removed, the writer's unsaved text starts naming the second and reaches the journal.
         if (paths[0] === `assets/${first}.png`) journalNames = [second];
         return paths.filter((path) => h.files.delete(path));
       },
-    };
+    });
     const report = await executeSweep(h.state, port);
     expect(report.removed).toEqual([`assets/${first}.png`]);
     expect(report.remaining).toEqual([`assets/${second}.png`]);
@@ -533,15 +520,13 @@ describe('asset.sweep', () => {
       name: 'undo groups',
       list: async () => (gained ? { authoritative: true, ids: new Map([[raced, ['appeared during the sweep']]]) } : { authoritative: true, ids: new Map() }),
     };
-    const port = {
-      list: async () => ({ authoritative: true, files: [...h.files.keys()].map((path) => path.slice('assets/'.length)) }),
+    const port = sweepPort(h, {
       listRetention: async () => {
         calls += 1;
         if (calls === 2) gained = true; // the recheck, immediately before removal, sees the new root
         return collectRetention([...stateRetentionRoots(h.state), racingRoot]);
       },
-      remove: async (paths: readonly string[]) => paths.filter((path) => h.files.delete(path)),
-    };
+    });
     const report = await executeSweep(h.state, port);
     expect(calls).toBeGreaterThanOrEqual(2);
     expect(report.removed).toEqual([]);
@@ -611,12 +596,12 @@ describe('asset.relink (rename by hash, §6.3)', () => {
     const h = host();
     const first = await importPicture(h);
     const second = await importPicture(h, png({ sample: 0x55 }));
-    const bad1 = await run(h, 'asset.relink', { pairs: [{ assetId: first.record.id, file: second.record.file }] });
-    expect(refusal(bad1).code).toBe('invalid-params');
-    const bad2 = await run(h, 'asset.relink', { pairs: [{ assetId: first.record.id, file: 'not-a-picture.png' }] });
-    expect(refusal(bad2).code).toBe('invalid-params');
-    const bad3 = await run(h, 'asset.relink', { pairs: [{ assetId: id('RENAMED'), file: `${id('RENAMED')}.png` }] });
-    expect(refusal(bad3).code).toBe('not-found');
+    const rows: readonly (readonly [{ readonly assetId: string; readonly file: string }, string])[] = [
+      [{ assetId: first.record.id, file: second.record.file }, 'invalid-params'],
+      [{ assetId: first.record.id, file: 'not-a-picture.png' }, 'invalid-params'],
+      [{ assetId: id('RENAMED'), file: `${id('RENAMED')}.png` }, 'not-found'],
+    ];
+    for (const [pair, code] of rows) expect(refusal(await run(h, 'asset.relink', { pairs: [pair] })).code).toBe(code);
   });
 });
 
@@ -636,14 +621,7 @@ describe('asset.storeWorkingCopies (the bulk working-copy batch)', () => {
     const used = record.id;
     const file = record.file;
     // Every supported reference shape names the picture.
-    h.state.manifest.project.coverAssetId = used;
-    const landing = h.state.manifest.tree.find((node) => node.id === LANDING)!;
-    landing.shot = { image: used, vendorRefs: { veo: { references: [{ type: 'image', assetId: used }] } } };
-    const letter = h.state.manifest.tree.find((node) => node.id === LETTER)!;
-    letter.comicPage = { panels: [{ id: 'p1', assetId: used }] };
-    h.state.manifest.codex = [{ id: 'c_ELENA00001', name: 'Elena', visualRefs: [used] } as never];
-    h.state.manifest.assetLinks = [{ id: 'l_LINK000001', assetId: used, target: { kind: 'node', nodeId: LANDING }, role: 'card', order: 10, note: 'the card' }];
-    h.state.documents.get(LANDING)!.body = `Text.\n\n![alt](../assets/${file} "cap")`;
+    const { landing, letter } = nameEveryUse(h, used, { file, linkRole: 'card', linkNote: 'the card' });
 
     const outcome = value(await run(h, 'asset.storeWorkingCopies', { assetIds: [used] }));
     const result = outcome.result as { assetIds: string[] };
@@ -741,29 +719,44 @@ describe('asset.storeWorkingCopies (the bulk working-copy batch)', () => {
     expect(h.state.manifest.assets ?? []).toEqual([]);
   });
 
-  it('refuses the whole batch on an unknown reference shape and writes nothing', async () => {
-    const h = processingHost();
+  it.each([
+    {
+      title: 'refuses the whole batch on an unknown reference shape and writes nothing',
+      makeHost: processingHost,
+      mentions: 'does not know',
+      setup: (h: Host, record: PictureRecord) => {
+        // A manifest field outside the known reference fields names the picture.
+        h.state.manifest.tree.find((node) => node.id === LANDING)!.synopsis = record.id;
+      },
+      unchangedManifest: true,
+    },
+    {
+      title: 'refuses an inline reference with a different extension than the record’s file',
+      makeHost: processingHost,
+      mentions: undefined,
+      setup: (h: Host, record: PictureRecord) => {
+        h.state.documents.get(LANDING)!.body = `![x](../assets/${record.id}.jpg)`;
+      },
+      unchangedManifest: false,
+    },
+    {
+      title: 'refuses on a host without a process port, before anything is written',
+      makeHost: () => host(),
+      mentions: 'cannot make',
+      setup: () => undefined,
+      unchangedManifest: false,
+    },
+  ])('$title', async ({ makeHost, mentions, setup, unchangedManifest }) => {
+    const h = makeHost();
     const { record } = await importPicture(h);
-    // A manifest field outside the known reference fields names the picture.
-    const landing = h.state.manifest.tree.find((node) => node.id === LANDING)!;
-    landing.synopsis = record.id;
-
-    const before = JSON.stringify(h.state.manifest);
+    setup(h, record);
+    const before = unchangedManifest ? JSON.stringify(h.state.manifest) : undefined;
     const result = await run(h, 'asset.storeWorkingCopies', { assetIds: [record.id] });
     const error = refusal(result);
     expect(error.code).toBe('invalid-params');
-    expect(error.message).toContain('does not know');
-    expect(JSON.stringify(h.state.manifest)).toBe(before);
+    if (mentions !== undefined) expect(error.message).toContain(mentions);
+    if (before !== undefined) expect(JSON.stringify(h.state.manifest)).toBe(before);
     expect(h.files.size).toBe(1); // only the imported file; no working copy was written
-  });
-
-  it('refuses an inline reference with a different extension than the record’s file', async () => {
-    const h = processingHost();
-    const { record } = await importPicture(h);
-    h.state.documents.get(LANDING)!.body = `![x](../assets/${record.id}.jpg)`;
-    const result = await run(h, 'asset.storeWorkingCopies', { assetIds: [record.id] });
-    expect(refusal(result).code).toBe('invalid-params');
-    expect(h.files.size).toBe(1);
   });
 
   it('maps a paragraph link of a body whose inline reference it rewrote, and one undo puts the anchor back', async () => {
@@ -790,16 +783,6 @@ describe('asset.storeWorkingCopies (the bulk working-copy batch)', () => {
     const back = h.state.manifest.assetLinks?.find((candidate) => candidate.id === 'l_9WORKINGCP');
     expect((back?.target as { anchor: { capturedRevision: number } }).anchor.capturedRevision).toBe(anchor.capturedRevision);
     expect(back?.assetId).toBe(record.id);
-  });
-
-  it('refuses on a host without a process port, before anything is written', async () => {
-    const h = host();
-    const { record } = await importPicture(h);
-    const result = await run(h, 'asset.storeWorkingCopies', { assetIds: [record.id] });
-    const error = refusal(result);
-    expect(error.code).toBe('invalid-params');
-    expect(error.message).toContain('cannot make');
-    expect(h.files.size).toBe(1);
   });
 });
 

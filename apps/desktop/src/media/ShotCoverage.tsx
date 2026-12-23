@@ -20,6 +20,7 @@ import { getBody } from '@caotang/store';
 import type { ProjectSession } from '../app/session.js';
 import { useSession } from '../components/shared.js';
 import { commitShotCommand } from './commit.js';
+import { StatusNote } from './MediaChrome.js';
 import { captureSelection, coverCommand, coverageRowsOf, scriptChoicesOf, uncoverCommand, type SelectedText } from './coverage-model.js';
 import type { MediaPorts } from './ports.js';
 
@@ -148,11 +149,7 @@ export function ShotCoverage({ session, shotId, ports }: ShotCoverageProps): Rea
           </button>
         </div>
       ) : null}
-      {message === null ? null : (
-        <p className="drop-note" role="status" aria-live="polite">
-          {message}
-        </p>
-      )}
+      <StatusNote message={message} />
     </section>
   );
 }

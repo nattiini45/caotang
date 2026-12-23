@@ -17,6 +17,13 @@ class HeldWorker {
     const request = this.messages[index]!;
     this.onmessage?.(new MessageEvent('message', { data: { id: request.id, result: textSearchPort(request.params, request) } }));
   }
+  /** The source search posted at `index`: its id and the index feeds it carried. */
+  source(index: number): { id: number; index: readonly unknown[] } {
+    return this.messages[index]! as unknown as { id: number; index: readonly unknown[] };
+  }
+  answerSource(index: number, hits: readonly unknown[] | null): void {
+    this.onmessage?.(new MessageEvent('message', { data: { id: this.source(index).id, hits } }));
+  }
 }
 
 beforeEach(() => { HeldWorker.instances = []; vi.stubGlobal('Worker', HeldWorker); });
@@ -160,21 +167,18 @@ it('resends a source index feed whose answer failed, instead of caching it as sh
   await vi.waitFor(() => expect(HeldWorker.instances).toHaveLength(1));
   const worker = HeldWorker.instances[0]!;
   await vi.waitFor(() => expect(worker.messages).toHaveLength(1));
-  const firstMessage = worker.messages[0]! as unknown as { id: number; index: readonly unknown[] };
-  expect(firstMessage.index).toHaveLength(1);
-  worker.onmessage?.(new MessageEvent('message', { data: { id: firstMessage.id, hits: null } }));
+  expect(worker.source(0).index).toHaveLength(1);
+  worker.answerSource(0, null);
   expect(await first).toBeNull();
   const second = search.searchSources(['s1'], 'ferry', resolve);
   await vi.waitFor(() => expect(worker.messages.length).toBeGreaterThan(1));
-  const secondMessage = worker.messages[1]! as unknown as { id: number; index: readonly unknown[] };
-  expect(secondMessage.index).toHaveLength(1);
-  worker.onmessage?.(new MessageEvent('message', { data: { id: secondMessage.id, hits: [] } }));
+  expect(worker.source(1).index).toHaveLength(1);
+  worker.answerSource(1, []);
   expect(await second).toEqual([]);
   const third = search.searchSources(['s1'], 'ferry', resolve);
   await vi.waitFor(() => expect(worker.messages.length).toBeGreaterThan(2));
-  const thirdMessage = worker.messages[2]! as unknown as { id: number; index: readonly unknown[] };
-  expect(thirdMessage.index).toHaveLength(0);
-  worker.onmessage?.(new MessageEvent('message', { data: { id: thirdMessage.id, hits: [] } }));
+  expect(worker.source(2).index).toHaveLength(0);
+  worker.answerSource(2, []);
   await third;
   search.dispose();
 });
@@ -187,8 +191,7 @@ it('resends the source index after an abort terminates the worker, because the i
   await vi.waitFor(() => expect(HeldWorker.instances).toHaveLength(1));
   const worker = HeldWorker.instances[0]!;
   await vi.waitFor(() => expect(worker.messages).toHaveLength(1));
-  const firstMessage = worker.messages[0]! as unknown as { id: number; index: readonly unknown[] };
-  worker.onmessage?.(new MessageEvent('message', { data: { id: firstMessage.id, hits: [] } }));
+  worker.answerSource(0, []);
   expect(await first).toEqual([]);
   // A successful answer ships the revision; then an aborted cold search takes the worker down with it.
   const controller = new AbortController();
@@ -202,10 +205,9 @@ it('resends the source index after an abort terminates the worker, because the i
   await vi.waitFor(() => expect(HeldWorker.instances.length).toBeGreaterThan(1));
   const replacement = HeldWorker.instances[1]!;
   await vi.waitFor(() => expect(replacement.messages).toHaveLength(1));
-  const thirdMessage = replacement.messages[0]! as unknown as { id: number; index: readonly unknown[] };
-  expect(thirdMessage.index).toHaveLength(1);
+  expect(replacement.source(0).index).toHaveLength(1);
   worker.onmessage = null;
-  replacement.onmessage?.(new MessageEvent('message', { data: { id: thirdMessage.id, hits: [] } }));
+  replacement.answerSource(0, []);
   await third;
   search.dispose();
 });

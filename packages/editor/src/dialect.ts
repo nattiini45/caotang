@@ -113,7 +113,7 @@
  *
  * **The boundary: what is compared is what a save writes.** Every block is
  * rendered through the *save* path — the ProseMirror document, sliced at that
- * block's boundary, converted back to mdast by `fromProseMirror` and stringified
+ * block's boundary, converted back to mdast by `toSaveTree` and stringified
  * with the save's own chain — and that is compared with the block's source slice.
  * This is a change from the earlier version of this file, which stringified the
  * **parse** tree instead. The parse tree is not a proxy for the save, and the
@@ -203,7 +203,6 @@ import remarkGfm from 'remark-gfm';
 import remarkStringify from 'remark-stringify';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Nodes, Root, RootContent } from 'mdast';
-import type { Root as MdastRoot } from 'mdast';
 import { caotangSchema } from './schema.js';
 import {
   DEGRADE_MDAST_TYPES,
@@ -289,83 +288,26 @@ export interface DialectNotice {
 }
 
 /**
- * The stringify chain a save uses, built once.
+ * The save's own chain, built once — the one this module renders *with*, and the same
+ * `SAVE_STRINGIFY_OPTIONS` object `pipeline.ts` saves with.
  *
- * `SAVE_STRINGIFY_OPTIONS` and not the five bare dialect values, and that is the
- * whole point: a dialect notice is a statement about *this* product's canonical
- * dialect, so it has to be rendered by the same chain a save uses — including
- * §3.3's `break` override. Rendering with a second chain produced a measured
- * false positive (a canonical two-space line break reported as foreign, on a
- * document whose bytes never changed), and no amount of care in the comparison
- * fixes a comparison against the wrong target. A processor is immutable once
- * built, so one module-level instance is safe to reuse.
- */
-const CANONICAL = unified()
-  .use(remarkGfm)
-  .use(remarkStringify, SAVE_STRINGIFY_OPTIONS)
-  .freeze();
-
-/**
- * The canonical spelling of the first `count` top-level blocks, concatenated.
- *
- * The `count` is what makes this a *prefix* render rather than a per-block one:
- * a list's marker depends on whether a list came before it, so the same node
- * rendered alone and rendered in position are two different strings, and only the
- * second one is what a save writes. `0` renders as the empty string, which is what
- * subtracts cleanly for the first block.
- *
- * **This is the parse-tree chain**, so it answers "did remark forget the writer's
- * spelling" — the half `renderSave` below is not for. `ownTexts` is called with a
- * renderer built on each of them, and the two answers must not be swapped.
- */
-const canonicalPrefix = (children: readonly RootContent[], count: number): string =>
-  count === 0
-    ? ''
-    : CANONICAL.stringify({ type: 'root', children: children.slice(0, count) } as never);
-
-/**
- * The whole parse tree through the **recording** chain — the parse side's one
- * full render, the counterpart of `renderSaveRecorded`.
- *
- * `RECORDING_CHAIN` is the save's chain and this renders the *parse* tree with
- * it, which is the same thing `CANONICAL` does with the save's chain swapped out:
- * the two module-level chains differ only in which tree they are handed, and the
- * recorder adds no options of its own. Rendering the parse tree with a chain that
- * has no recorder would leave the capture empty, the guard would decline, and the
- * parse side would silently run at the old quadratic cost forever.
- */
-const canonicalWhole = (children: readonly RootContent[]): string =>
-  children.length === 0
-    ? ''
-    : String(RECORDING_CHAIN.stringify({ type: 'root', children } as never));
-
-/**
- * The parse side's one recorded render, exported for the same reason as
- * `renderSaveRecorded`: `test/dialect.test.ts` has to drive the real chain, and a
- * chain the test builds has no `join` hook on it.
- */
-export { canonicalWhole as renderParseRecorded };
-
-/**
- * The save's own chain, built once — the one this module renders *with*, and the
- * same `SAVE_STRINGIFY_OPTIONS` object `pipeline.ts` saves with.
- *
- * Two module-level instances, and the reason they are not interchangeable is the
- * whole: `CANONICAL` renders the **parse** tree and answers "did remark
- * forget the writer's spelling", while this one renders the **save** and answers
- * "what will the file say". Using the parse renderer as a proxy for the save is
- * what made `list-loose` invisible. `test/dialect.test.ts` pins that *every*
- * `remarkStringify` call in this file names the shared options object, so a third
- * chain cannot appear here either.
+ * `SAVE_STRINGIFY_OPTIONS` and not the five bare dialect values, and that is the whole
+ * point: a dialect notice is a statement about *this* product's canonical dialect, so
+ * it has to be rendered by the same chain a save uses — including §3.3's `break`
+ * override. Rendering with a second chain produced a measured false positive (a
+ * canonical two-space line break reported as foreign, on a document whose bytes never
+ * changed), and no amount of care in the comparison fixes a comparison against the
+ * wrong target. A processor is immutable once built, so one module-level instance is
+ * safe to reuse. `test/dialect.test.ts` pins that *every* `remarkStringify` call in
+ * this file names the shared options object, so a second chain cannot appear here
+ * either.
  */
 const SAVE_CHAIN = unified()
   .use(remarkGfm)
   .use(remarkStringify, SAVE_STRINGIFY_OPTIONS)
   .freeze();
 
-/**
- * One top-level block's own rendering, captured from the serializer as it emits it.
- */
+/** One top-level block's own rendering, captured from the serializer as it emits it. */
 interface CapturedBlock {
   node: unknown;
   text: string;
@@ -392,7 +334,7 @@ let captured: CapturedBlock[] | null = null;
 const RECORDER_INSTALLED = Symbol('caotang.dialect.blockRecorder');
 
 /**
- * The three members of `mdast-util-to-markdown`'s `State` this file touches,
+ * The members of `mdast-util-to-markdown`'s `State` this file touches,
  * declared rather than imported: `mdast-util-to-markdown` is `remark-stringify`'s
  * dependency and is not a declared dependency of this package, so an import of it
  * would not resolve. `test/dialect.test.ts` reads the two library files this
@@ -465,20 +407,19 @@ const recordRootBlocks = (
  * and a new test asserts this object's entries are `SAVE_STRINGIFY_OPTIONS`'
  * *plus* exactly the `join` key. A second dialect definition would have to be
  * written somewhere other than this one line to get past it.
- */
-const RECORDED_STRINGIFY_OPTIONS = {
-  ...SAVE_STRINGIFY_OPTIONS,
-  join: [recordRootBlocks],
-};
 
-/**
+ *
+
  * Exported for the two guards in `test/dialect.test.ts` and for nothing else —
  * the package's public contract (`index.ts`) is unchanged, because a dialect
  * option object is not part of what a caller of `@caotang/editor` needs. A guard
  * that reads an internal is a guard on that internal; widening the public surface
  * to host it would be a second decision about the contract, taken for a test.
- */
-export { RECORDED_STRINGIFY_OPTIONS };
+  */
+export const RECORDED_STRINGIFY_OPTIONS = {
+  ...SAVE_STRINGIFY_OPTIONS,
+  join: [recordRootBlocks],
+};
 
 /**
  * The same save chain with the recorder attached, built once.
@@ -494,10 +435,10 @@ const RECORDING_CHAIN = unified()
   .use(remarkStringify, RECORDED_STRINGIFY_OPTIONS)
   .freeze();
 
-/** The bytes a save writes for one ProseMirror node, and the mdast it came from. */
-const renderSave = (pm: PmNode): { text: string; tree: MdastRoot } => {
-  const tree = toSaveTree(pm, { definitions: false }) as MdastRoot;
-  return { text: String(SAVE_CHAIN.stringify(tree as never)), tree };
+/** The bytes a save writes for one PM node through `chain`, and the mdast it came from. */
+const renderWith = (chain: typeof SAVE_CHAIN, pm: PmNode): { text: string; tree: Root } => {
+  const tree = toSaveTree(pm, { definitions: false }) as Root;
+  return { text: String(chain.stringify(tree as never)), tree };
 };
 
 /**
@@ -511,10 +452,7 @@ const renderSave = (pm: PmNode): { text: string; tree: MdastRoot } => {
  * and would report the fast path as "declined" for a reason that has nothing to
  * do with the fast path.
  */
-export const renderSaveRecorded = (pm: PmNode): { text: string; tree: MdastRoot } => {
-  const tree = toSaveTree(pm, { definitions: false }) as MdastRoot;
-  return { text: String(RECORDING_CHAIN.stringify(tree as never)), tree };
-};
+export const renderSaveRecorded = (pm: PmNode): { text: string; tree: Root } => renderWith(RECORDING_CHAIN, pm);
 
 /**
  * The ProseMirror offset at which each top-level block ends, so the save can be
@@ -638,20 +576,13 @@ const saveSideCause = (parseNode: Nodes, savedNode: unknown): DialectCause => {
   return 'save-side';
 };
 
-/** The sentence a banner shows, which is the only place `cause` becomes prose. */
-const detailFor = (type: string, cause: DialectCause): string => {
-  switch (cause) {
-    case 'parse-side':
-      return `Saves will re-spell this ${type} in Caotang's canonical dialect.`;
-    case 'list-spread':
-      return 'Caotang writes every list tight, so this loose list saves without its blank lines.';
-    case 'list-item-spread':
-      return 'Caotang writes a blank line before a nested list, so this one saves with one.';
-    case 'save-side':
-      return `Saves will re-spell this ${type}, and the change is not attributed to a named mechanism.`;
-    case 'footnote-layout':
-      return 'Saves will number the footnotes in reading order and put every note at the end of the document.';
-  }
+/** The sentence a banner shows for each cause: the only place `cause` becomes prose. */
+const DETAIL: Readonly<Record<DialectCause, (type: string) => string>> = {
+  'parse-side': (type) => `Saves will re-spell this ${type} in Caotang's canonical dialect.`,
+  'list-spread': () => 'Caotang writes every list tight, so this loose list saves without its blank lines.',
+  'list-item-spread': () => 'Caotang writes a blank line before a nested list, so this one saves with one.',
+  'save-side': (type) => `Saves will re-spell this ${type}, and the change is not attributed to a named mechanism.`,
+  'footnote-layout': () => 'Saves will number the footnotes in reading order and put every note at the end of the document.',
 };
 
 /**
@@ -690,6 +621,22 @@ const blockOwnText = (throughThisBlock: string): string =>
 export interface Rendered {
   text: string;
   children: readonly unknown[];
+}
+
+/**
+ * What one derivation produced, **and which derivation produced it.**
+ *
+ * `via` is not a diagnostic — it is the only thing that makes the equivalence
+ * guard mean anything. Both derivations return the same numbers by construction
+ * when the recorder declines, so a test comparing them is green whether the fast
+ * path ran or not; a guard that cannot tell those apart measures the fallback and
+ * calls it the mechanism. Every test below asserts `via` as well as the values.
+ */
+export interface OwnTexts {
+  own: string[];
+  saved: unknown[];
+  /** `'recorded'` — one render. `'prefix'` — the recorder declined. */
+  via: 'recorded' | 'prefix';
 }
 
 /**
@@ -739,22 +686,6 @@ export interface Rendered {
  * `test/dialect.test.ts` asserts the two agree block for block over the whole §13
  * corpus and over this row's 400-block document.
  */
-/**
- * What one derivation produced, **and which derivation produced it.**
- *
- * `via` is not a diagnostic — it is the only thing that makes the equivalence
- * guard mean anything. Both derivations return the same numbers by construction
- * when the recorder declines, so a test comparing them is green whether the fast
- * path ran or not; a guard that cannot tell those apart measures the fallback and
- * calls it the mechanism. Every test below asserts `via` as well as the values.
- */
-export interface OwnTexts {
-  own: string[];
-  saved: unknown[];
-  /** `'recorded'` — one render. `'prefix'` — the recorder declined. */
-  via: 'recorded' | 'prefix';
-}
-
 export const ownTextsRecorded = (
   count: number,
   renderFirst: () => Rendered,
@@ -852,8 +783,86 @@ const footnoteNotice = (
     source: sources.map((entry) => entry.text).join('\n\n'),
     canonical: canonical.join('\n\n'),
     cause: 'footnote-layout',
-    detail: detailFor('footnoteDefinition', 'footnote-layout'),
+    detail: DETAIL['footnote-layout']('footnoteDefinition'),
   };
+};
+
+/**
+ * **The pairing, and why it cannot be an index.**
+ *
+ * The two sides of the comparison are two different lists: `blocks` are the
+ * *parse tree*'s top-level blocks and `boundaries` are the *compiled
+ * document*'s. A degrade can turn one parse block into several compiled
+ * blocks — a table becomes a paragraph per row — or into none at all, and a
+ * pairing by index then compares every later block with the wrong bytes.
+ * The failure is invisible rather than loud: the notice it produced was about
+ * a block that had not changed, with a canonical form belonging to a
+ * different block entirely.
+ *
+ * So the two sides are walked together, and the compiled index advances by the
+ * number of blocks each parse block actually produced. The spans come from
+ * the handler table (`compiledBlockSpan`), because that is where the rule
+ * lives — a table's row-per-paragraph degrade is a fact about the handler,
+ * not about this file.
+ *   const spans: number[] = [];
+ *   let spanTotal = 0;
+ *   let untaughtZeroSpan: string | null = null;
+ *   for (const node of blocks) {
+ *     const span = compiledBlockSpan(node);
+ * The per-block half of the rule: a zero span is only safe for a type the
+ * comparison below skips as a degrade. A zero-span block of any other type
+ * would leave the compiled index standing still while the walk moved on,
+ * and every later pairing would compare a block with a neighbour's bytes.
+ *     if (span === 0 && !(DEGRADE_MDAST_TYPES as readonly string[]).includes(node.type)) {
+ *       untaughtZeroSpan ??= node.type;
+ *     }
+ *     spans.push(span);
+ *     spanTotal += span;
+ *   }
+ * The totals have to add up, **and** no per-block span of a type the
+ * comparison does not skip as a degrade may stall the walk at zero. The zero
+ * half is the one that closes a hole the sum cannot see: such a block
+ * compiles to zero blocks and the comparison pairs it anyway, so it would
+ * leave the compiled index standing still while the walk moves on, and every
+ * later pairing would compare a block with a neighbour's bytes.
+ *
+ * **A degrade type's zero is not that case.** A `definition` compiles to no
+ * compiled block at all, and the comparison skips it as a degrade, so a
+ * compiled index that stands still over it is the *right* count for it —
+ * which is why the rule above refuses only the zeros it does not skip.
+ *
+ * **What the rule does not catch is stated rather than claimed.** Two
+ * *offsetting non-zero* span errors satisfy the sum and neither lands on
+ * zero, so the pairing still drifts — this rule refuses the zero-stall case,
+ * not every possible drift. If either half fails, this document contains a
+ * construct the handler table has not been taught about, and every pairing
+ * after it would be a guess — so the channel answers "nothing to report"
+ * rather than reporting a comparison it cannot make. A wrong zero is the
+ * failure this channel cannot have (see the header), so the refusal is
+ * deliberate: a false *notice* is worse than a missing one, because a notice
+ * is a claim about a specific block and a reader acts on it. And the refusal
+ * is **warned**, because a refusal nobody sees is a channel that has stopped
+ * working.
+ */
+const pairedSpans = (blocks: readonly RootContent[], compiledBlocks: number): number[] | null => {
+  const spans: number[] = [];
+  let spanTotal = 0;
+  let untaughtZeroSpan: string | null = null;
+  for (const node of blocks) {
+    const span = compiledBlockSpan(node);
+    if (span === 0 && !(DEGRADE_MDAST_TYPES as readonly string[]).includes(node.type)) {
+      untaughtZeroSpan ??= node.type;
+    }
+    spans.push(span);
+    spanTotal += span;
+  }
+  if (spanTotal === compiledBlocks && untaughtZeroSpan === null) return spans;
+  console.warn(
+    untaughtZeroSpan !== null
+      ? `dialect sniffer refused the document: ${untaughtZeroSpan} compiles to zero blocks but is not a degrade type the comparison skips`
+      : `dialect sniffer refused the document: the parse blocks claim ${spanTotal} compiled blocks and the document has ${compiledBlocks}, so the handler table has not been taught a construct this document contains`,
+  );
+  return null;
 };
 
 /**
@@ -890,69 +899,8 @@ export const sniffDialect = (
   const notices: DialectNotice[] = [];
   const blocks = tree.children;
   const boundaries = blockBoundaries(doc);
-  // **The pairing, and why it cannot be an index.**
-  //
-  // The two sides of the comparison are two different lists: `blocks` are the
-  // *parse tree*'s top-level blocks and `boundaries` are the *compiled
-  // document*'s. A degrade can turn one parse block into several compiled
-  // blocks — a table becomes a paragraph per row — or into none at all, and a
-  // pairing by index then compares every later block with the wrong bytes.
-  // The failure is invisible rather than loud: the notice it produced was about
-  // a block that had not changed, with a canonical form belonging to a
-  // different block entirely.
-  //
-  // So the two sides are walked together, and the compiled index advances by the
-  // number of blocks each parse block actually produced. The spans come from
-  // the handler table (`compiledBlockSpan`), because that is where the rule
-  // lives — a table's row-per-paragraph degrade is a fact about the handler,
-  // not about this file.
-  const spans: number[] = [];
-  let spanTotal = 0;
-  let untaughtZeroSpan: string | null = null;
-  for (const node of blocks) {
-    const span = compiledBlockSpan(node);
-    // The per-block half of the rule: a zero span is only safe for a type the
-    // comparison below skips as a degrade. A zero-span block of any other type
-    // would leave the compiled index standing still while the walk moved on,
-    // and every later pairing would compare a block with a neighbour's bytes.
-    if (span === 0 && !(DEGRADE_MDAST_TYPES as readonly string[]).includes(node.type)) {
-      untaughtZeroSpan ??= node.type;
-    }
-    spans.push(span);
-    spanTotal += span;
-  }
-  // The totals have to add up, **and** no per-block span of a type the
-  // comparison does not skip as a degrade may stall the walk at zero. The zero
-  // half is the one that closes a hole the sum cannot see: such a block
-  // compiles to zero blocks and the comparison pairs it anyway, so it would
-  // leave the compiled index standing still while the walk moves on, and every
-  // later pairing would compare a block with a neighbour's bytes.
-  //
-  // **A degrade type's zero is not that case.** A `definition` compiles to no
-  // compiled block at all, and the comparison skips it as a degrade, so a
-  // compiled index that stands still over it is the *right* count for it —
-  // which is why the rule above refuses only the zeros it does not skip.
-  //
-  // **What the rule does not catch is stated rather than claimed.** Two
-  // *offsetting non-zero* span errors satisfy the sum and neither lands on
-  // zero, so the pairing still drifts — this rule refuses the zero-stall case,
-  // not every possible drift. If either half fails, this document contains a
-  // construct the handler table has not been taught about, and every pairing
-  // after it would be a guess — so the channel answers "nothing to report"
-  // rather than reporting a comparison it cannot make. A wrong zero is the
-  // failure this channel cannot have (see the header), so the refusal is
-  // deliberate: a false *notice* is worse than a missing one, because a notice
-  // is a claim about a specific block and a reader acts on it. And the refusal
-  // is **warned**, because a refusal nobody sees is a channel that has stopped
-  // working.
-  if (spanTotal !== boundaries.length || untaughtZeroSpan !== null) {
-    console.warn(
-      untaughtZeroSpan !== null
-        ? `dialect sniffer refused the document: ${untaughtZeroSpan} compiles to zero blocks but is not a degrade type the comparison skips`
-        : `dialect sniffer refused the document: the parse blocks claim ${spanTotal} compiled blocks and the document has ${boundaries.length}, so the handler table has not been taught a construct this document contains`,
-    );
-    return notices;
-  }
+  const spans = pairedSpans(blocks, boundaries.length);
+  if (spans === null) return notices;
   // Two renders, and the first one is a single block. The prefix algorithm is
   // reached only if the recorder declines to prove it saw every block.
   const { own, saved } = saveSideOwnTexts(doc, boundaries, boundaries.length);
@@ -964,41 +912,29 @@ export const sniffDialect = (
     node: Nodes;
     start: { line: number | undefined; column: number | undefined };
     source: string;
+    canonical: string;
   }> = [];
   let compiled = 0;
   for (let index = 0; index < blocks.length; index++) {
     const node = blocks[index] as Nodes;
     const span = spans[index]!;
+    const at = compiled;
+    compiled += span;
     const start = node.position?.start;
     const end = node.position?.end;
-    if (start?.offset === undefined || end?.offset === undefined) {
-      compiled += span;
-      continue;
-    }
-    if (carriesLoss(node, warnings, start.line, end.line)) {
-      compiled += span;
-      continue;
-    }
+    if (start?.offset === undefined || end?.offset === undefined) continue;
+    if (carriesLoss(node, warnings, start.line, end.line)) continue;
     const source = body.slice(start.offset, end.offset);
     // A block that compiled into several blocks has several canonical texts,
     // and its canonical form is all of them — the separator is the blank line
     // the save writes between two blocks. Every construct that expands this
     // way is a degrade and is skipped above, so this join is the shape rather
     // than a path anything reaches today.
-    const canonical =
-      span === 1 ? own[compiled]! : own.slice(compiled, compiled + span).join('\n\n');
+    const canonical = own.slice(at, at + span).join('\n\n');
     // A block whose only change is a footnote label the load re-numbered is the
     // footnote notice's, which says so once for the document (#270).
-    if (source === canonical || (footnotes.changed && source === unrelabel(canonical, footnotes.relabelled))) {
-      compiled += span;
-      continue;
-    }
-    reported.push({ index, compiled, node, start, source });
-    compiled += span;
-  }
-  if (reported.length === 0) {
-    if (footnotes.changed) notices.push(footnoteNotice(body, blocks, spans, own));
-    return notices;
+    if (source === canonical || (footnotes.changed && source === unrelabel(canonical, footnotes.relabelled))) continue;
+    reported.push({ index, compiled: at, node, start, source, canonical });
   }
 
   // Pass two: attribution, for the blocks pass one kept. Parse-side or not — if
@@ -1006,23 +942,22 @@ export const sniffDialect = (
   // is what normalised it. If the parse tree re-serialises back to the source
   // verbatim, the parse tree kept the writer's spelling and Caotang's own round
   // trip is what lost it.
-  const parseOwn = parseSideOwnTexts(blocks.length, blocks).own;
-  for (const { index, compiled: compiledIndex, node, start, source } of reported) {
-    const cause: DialectCause =
-      source === parseOwn[index] ? saveSideCause(node, saved[compiledIndex]) : 'parse-side';
-    notices.push({
-      mdastType: node.type,
-      ...(start.line !== undefined
-        ? { position: { line: start.line, column: start.column as number } }
-        : {}),
-      source,
-      canonical:
-        spans[index] === 1
-          ? own[compiledIndex]!
-          : own.slice(compiledIndex, compiledIndex + spans[index]!).join('\n\n'),
-      cause,
-      detail: detailFor(node.type, cause),
-    });
+  if (reported.length > 0) {
+    const parseOwn = parseSideOwnTexts(blocks.length, blocks).own;
+    for (const { index, compiled: compiledIndex, node, start, source, canonical } of reported) {
+      const cause: DialectCause =
+        source === parseOwn[index] ? saveSideCause(node, saved[compiledIndex]) : 'parse-side';
+      notices.push({
+        mdastType: node.type,
+        ...(start.line !== undefined
+          ? { position: { line: start.line, column: start.column as number } }
+          : {}),
+        source,
+        canonical,
+        cause,
+        detail: DETAIL[cause](node.type),
+      });
+    }
   }
   if (footnotes.changed) notices.push(footnoteNotice(body, blocks, spans, own));
   return notices;
@@ -1046,17 +981,14 @@ export const saveSideOwnTexts = (
   boundaries: readonly number[],
   count: number,
 ): OwnTexts => {
+  const rendered = ({ text, tree }: { text: string; tree: Root }): Rendered => ({ text, children: tree.children });
   const saveTree = (upTo: number): Rendered => {
-    const { text, tree: savedTree } = renderSave(
-      caotangSchema.topNodeType.create(doc.attrs, doc.content.cut(0, boundaries[upTo - 1]!)) as PmNode,
-    );
-    return { text, children: savedTree.children };
+    const prefix = caotangSchema.topNodeType.create(doc.attrs, doc.content.cut(0, boundaries[upTo - 1]!)) as PmNode;
+    return rendered(renderWith(SAVE_CHAIN, prefix));
   };
   return (
-    ownTextsRecorded(count, () => saveTree(1), () => {
-      const { text, tree: savedTree } = renderSaveRecorded(doc);
-      return { text, children: savedTree.children };
-    }) ?? ownTextsByPrefix(count, saveTree)
+    ownTextsRecorded(count, () => saveTree(1), () => rendered(renderSaveRecorded(doc))) ??
+    ownTextsByPrefix(count, saveTree)
   );
 };
 
@@ -1065,21 +997,20 @@ export const saveSideOwnTexts = (
  * it is built only once there is at least one block to label.
  *
  * `children` is the **parse** tree's, and the recorded render stringifies exactly
- * those objects, which is what the identity half of the guard checks. Pointing
- * this at `canonicalPrefix` instead — the chain with no recorder on it — produces
- * the *same numbers* by falling back to the prefix algorithm, which is why the
- * mutation is a timing failure and not a value failure, and why the guard has to
+ * those objects, which is what the identity half of the guard checks. Rendering
+ * with `SAVE_CHAIN` instead of `RECORDING_CHAIN` — the chain with no recorder on it —
+ * produces the *same numbers* by falling back to the prefix algorithm, which is why
+ * the mutation is a timing failure and not a value failure, and why the guard has to
  * call this function rather than re-derive it.
  */
 export const parseSideOwnTexts = (count: number, children: readonly RootContent[]): OwnTexts => {
-  const parseTree = (upTo: number): Rendered => ({
-    text: canonicalPrefix(children, upTo),
-    children: children.slice(0, upTo),
+  const render = (chain: typeof SAVE_CHAIN, blocks: readonly RootContent[]): Rendered => ({
+    text: blocks.length === 0 ? '' : String(chain.stringify({ type: 'root', children: blocks } as never)),
+    children: blocks,
   });
+  const parseTree = (upTo: number): Rendered => render(SAVE_CHAIN, children.slice(0, upTo));
   return (
-    ownTextsRecorded(count, () => parseTree(1), () => ({
-      text: canonicalWhole(children),
-      children,
-    })) ?? ownTextsByPrefix(count, parseTree)
+    ownTextsRecorded(count, () => parseTree(1), () => render(RECORDING_CHAIN, children)) ??
+    ownTextsByPrefix(count, parseTree)
   );
 };

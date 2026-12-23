@@ -1,24 +1,28 @@
 import { describe, expect, it } from 'vitest';
 import { NO_MARKS, applyCase, formatNumberValue, formatRange, isNumeric, roman, toRuns } from '../src/index.js';
 
-describe('roman', () => {
-  it('writes the numerals CSL uses for a volume', () => {
-    expect(roman(4)).toBe('iv');
-    expect(roman(1999)).toBe('mcmxcix');
-    expect(roman(0)).toBe('0');
-    expect(roman(4000)).toBe('4000');
+describe('roman: writes the numerals CSL uses for a volume', () => {
+  it.each([
+    [4, 'iv'],
+    [1999, 'mcmxcix'],
+    [0, '0'],
+    [4000, '4000'],
+  ])('%i → %s', (value, numeral) => {
+    expect(roman(value)).toBe(numeral);
   });
 });
 
-describe('isNumeric', () => {
-  it('accepts digits, ranges and a two-letter suffix, and nothing else', () => {
-    expect(isNumeric('12')).toBe(true);
-    expect(isNumeric('12-14')).toBe(true);
-    expect(isNumeric('12–14')).toBe(true);
-    expect(isNumeric('12a')).toBe(true);
-    expect(isNumeric('12th')).toBe(false);
-    expect(isNumeric('twelve')).toBe(false);
-    expect(isNumeric(undefined)).toBe(false);
+describe('isNumeric: accepts digits, ranges and a two-letter suffix, and nothing else', () => {
+  it.each([
+    ['12', true],
+    ['12-14', true],
+    ['12–14', true],
+    ['12a', true],
+    ['12th', false],
+    ['twelve', false],
+    [undefined, false],
+  ])('%j → %s', (value, numeric) => {
+    expect(isNumeric(value)).toBe(numeric);
   });
 });
 
@@ -42,27 +46,31 @@ describe('formatNumberValue', () => {
   });
 });
 
-describe('formatRange', () => {
-  it('writes a range in each page-range-format', () => {
-    expect(formatRange('112-130', 'expanded')).toBe('112–130');
-    expect(formatRange('112-130', 'minimal')).toBe('112–30');
-    expect(formatRange('112-130', 'minimal-two')).toBe('112–30');
-    expect(formatRange('1103-1104', 'minimal-two')).toBe('1103–04');
-    expect(formatRange('112-130', 'chicago')).toBe('112–30');
-    expect(formatRange('112-130', undefined)).toBe('112-130');
-    expect(formatRange('n.d.', 'expanded')).toBe('n.d.');
+describe('formatRange: writes a range in each page-range-format', () => {
+  it.each([
+    ['112-130', 'expanded', '112–130'],
+    ['112-130', 'minimal', '112–30'],
+    ['112-130', 'minimal-two', '112–30'],
+    ['1103-1104', 'minimal-two', '1103–04'],
+    ['112-130', 'chicago', '112–30'],
+    ['112-130', undefined, '112-130'],
+    ['n.d.', 'expanded', 'n.d.'],
+  ])('%s as %s → %s', (value, format, written) => {
+    expect(formatRange(value, format)).toBe(written);
   });
 });
 
-describe('applyCase', () => {
-  it('writes the six text-case values', () => {
-    expect(applyCase('a TITLE of note', 'lowercase')).toBe('a title of note');
-    expect(applyCase('a title', 'uppercase')).toBe('A TITLE');
-    expect(applyCase('a title', 'capitalize-first')).toBe('A title');
-    expect(applyCase('a title of note', 'capitalize-all')).toBe('A Title Of Note');
-    expect(applyCase('A TITLE of NOTE', 'sentence')).toBe('A title of note');
-    expect(applyCase('a title of note', 'title')).toBe('A Title of Note');
-    expect(applyCase('the end of the line', 'title')).toBe('The End of the Line');
+describe('applyCase: writes the six text-case values', () => {
+  it.each([
+    ['a TITLE of note', 'lowercase', 'a title of note'],
+    ['a title', 'uppercase', 'A TITLE'],
+    ['a title', 'capitalize-first', 'A title'],
+    ['a title of note', 'capitalize-all', 'A Title Of Note'],
+    ['A TITLE of NOTE', 'sentence', 'A title of note'],
+    ['a title of note', 'title', 'A Title of Note'],
+    ['the end of the line', 'title', 'The End of the Line'],
+  ])('%s as %s → %s', (text, textCase, written) => {
+    expect(applyCase(text, textCase)).toBe(written);
   });
 });
 

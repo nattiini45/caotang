@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
+import { agent } from './agent-page.js';
+import { openSample, openSettings, treeOf } from './support.js';
 
 /**
  * Run limits (agent-harness §7.1) in Settings › Agent and the agent panel, on the demo provider so no key is needed: the limits
@@ -8,18 +10,22 @@ import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
  * nothing written. The sample project is opened by the first-run card's read-only demo, which writes nothing.
  */
 
-async function openSample(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await expect(page.locator('.agent-report-text').first()).toBeVisible();
-}
-
 async function openAgentSettings(page: Page) {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page);
   await settings.getByRole('button', { name: 'Agent', exact: true }).click();
   return settings;
+}
+
+/** Saves one run limit from the projects screen, then sends the demo's synopsis intent in the sample. */
+async function limitedTurn(page: Page, label: string, value: string): Promise<void> {
+  await page.goto('/');
+  const settings = await openAgentSettings(page);
+  await settings.getByLabel(label).fill(value);
+  await settings.getByRole('button', { name: 'Save limits' }).click();
+  await expect(settings.getByText('Saved. It applies from the next card.')).toBeVisible();
+  await settings.getByRole('button', { name: 'Close' }).click();
+  await openSample(page, { report: true });
+  await agent(page).send(DEMO_INTENTS.fillSynopses);
 }
 
 test('the run limits are saved in the app database and are there after a reload', async ({ page }) => {
@@ -48,47 +54,21 @@ test('a value outside its range is refused in words, and nothing is saved', asyn
   await expect(settings.getByRole('alert')).toContainText('Model calls per turn is a whole number from 1 to 100');
 });
 
-test('a turn that reaches the model-call limit stops on a card that says so, and writes nothing', async ({ page }) => {
-  await page.goto('/');
-  const settings = await openAgentSettings(page);
-  await settings.getByLabel('Model calls per turn').fill('1');
-  await settings.getByRole('button', { name: 'Save limits' }).click();
-  await expect(settings.getByText('Saved. It applies from the next card.')).toBeVisible();
-  await settings.getByRole('button', { name: 'Close' }).click();
+const LIMIT_CASES = [
+  { title: 'a turn that reaches the model-call limit stops on a card that says so, and writes nothing', label: 'Model calls per turn', name: 'Needs your input', texts: ['made 1 model calls'], writesNothing: true },
+  { title: 'a cost limit on a profile with no prices stops the turn before any request, in the words of the limit', label: 'Cost per turn, in dollars', name: 'The run reached a limit', texts: ['This run has a cost limit, and the profile', 'has no prices, so its cost cannot be counted'], writesNothing: false },
+] as const;
 
-  await openSample(page);
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(DEMO_INTENTS.fillSynopses);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+for (const row of LIMIT_CASES) {
+  test(row.title, async ({ page }) => {
+    await limitedTurn(page, row.label, '1');
 
-  const limit = page.getByRole('complementary', { name: 'Needs your input' }).last();
-  await expect(limit).toBeVisible();
-  await expect(limit).toContainText('made 1 model calls');
-  await expect(page.getByTestId('plan-card')).toHaveCount(0);
-  const synopsis = await page.evaluate(() => {
-    const caotang = (globalThis as unknown as { __caotang?: { tree(): { title: string; synopsis: string }[] } }).__caotang;
-    return caotang?.tree().find((row) => row.title === 'The Storm')?.synopsis ?? '';
+    const limit = page.getByRole('complementary', { name: row.name }).last();
+    await expect(limit).toBeVisible();
+    for (const text of row.texts) await expect(limit).toContainText(text);
+    if (row.writesNothing) {
+      await expect(page.getByTestId('plan-card')).toHaveCount(0);
+      expect((await treeOf(page)).find((node) => node.title === 'The Storm')?.synopsis ?? '').toBe('');
+    }
   });
-  expect(synopsis).toBe('');
-});
-
-test('a cost limit on a profile with no prices stops the turn before any request, in the words of the limit', async ({ page }) => {
-  await page.goto('/');
-  const settings = await openAgentSettings(page);
-  await settings.getByLabel('Cost per turn, in dollars').fill('1');
-  await settings.getByRole('button', { name: 'Save limits' }).click();
-  await expect(settings.getByText('Saved. It applies from the next card.')).toBeVisible();
-  await settings.getByRole('button', { name: 'Close' }).click();
-
-  await openSample(page);
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(DEMO_INTENTS.fillSynopses);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-
-  const limit = page.getByRole('complementary', { name: 'The run reached a limit' }).last();
-  await expect(limit).toBeVisible();
-  await expect(limit).toContainText('This run has a cost limit, and the profile');
-  await expect(limit).toContainText('has no prices, so its cost cannot be counted');
-});
+}

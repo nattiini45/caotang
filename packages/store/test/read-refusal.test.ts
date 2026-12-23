@@ -15,15 +15,13 @@ import {
   OPTIONAL_NODE_FIELDS,
   ProjectRefusedError,
   ProjectValidationError,
-  addDocument,
-  addFolder,
   createEmptyManifest,
-  createProjectState,
   readProject,
   serializeManifest,
   writeProject,
   type Manifest,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const STAMP = new Date('2026-10-14T09:00:00.000Z');
 const CHAPTER = 'n_CHAPTR0001';
@@ -32,9 +30,14 @@ const KEPT = 'n_KEEP000001';
 /** A folder holding one chapter and one document, written by the store's own writer, so the load reads what a save leaves. */
 async function folderWithDocument(): Promise<MemoryArtifactFs> {
   const fs = new MemoryArtifactFs();
-  const state = createProjectState(createEmptyManifest('Refusal Book', STAMP));
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: STAMP, id: CHAPTER });
-  addDocument(state, { parentId: CHAPTER, title: 'Kept', body: 'The ferry was late.', now: STAMP, id: KEPT });
+  const state = projectWith({
+    title: 'Refusal Book',
+    now: STAMP,
+    nodes: [
+      { title: 'Chapter 1', type: 'folder', id: CHAPTER },
+      { parentId: CHAPTER, title: 'Kept', body: 'The ferry was late.', id: KEPT },
+    ],
+  });
   await writeProject(fs, state, { now: STAMP });
   return fs;
 }
@@ -176,6 +179,7 @@ describe('the node fields the writer persists are the ones the load knows', () =
   }
 
   it('raises no unknown-node-field notice for any key the serializer writes', async () => {
+    // Both directions: a written key the load does not know, and a key the load knows that the writer never writes.
     // The keys, taken from the writer itself, diffed against the reader's own
     // exported list — not against a copy of it. A key the serializer can write
     // that the load does not know is the drift this gate exists for, and a key

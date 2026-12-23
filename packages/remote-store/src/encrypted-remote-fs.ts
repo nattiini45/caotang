@@ -29,7 +29,8 @@ import {
   type ProjectKeySource,
   type RandomBytes,
 } from '@caotang/crypto';
-import { ArtifactNotFoundError, assertContained, joinPath, type ArtifactFs } from '@caotang/store';
+import { ArtifactNotFoundError, assertContained, type ArtifactFs } from '@caotang/store';
+import { dirsOf, parentOf } from './paths.js';
 import { BlobPreconditionFailedError, type Precondition, type RemoteBlobStore } from './blob-store.js';
 import { RemoteConflictError, RemoteIntegrityError } from './errors.js';
 import { Manifest, isBatchId, type FileEntry } from './manifest.js';
@@ -72,9 +73,7 @@ const markOfManifest = 'manifest';
 const markOfFile = (hash: string): string => `file:${hash}`;
 
 function hex(bytes: Uint8Array): string {
-  let out = '';
-  for (const byte of bytes) out += byte.toString(16).padStart(2, '0');
-  return out;
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export class EncryptedRemoteArtifactFs implements ArtifactFs {
@@ -140,11 +139,12 @@ export class EncryptedRemoteArtifactFs implements ArtifactFs {
     return { manifest, etag: blob.etag };
   }
 
-  #adopt(state: { readonly manifest: Manifest; readonly etag: string }): void {
-    this.#manifest = state.manifest;
-    this.#manifestEtag = state.etag;
-    this.highWater.advance(markOfManifest, state.manifest.counter);
-    for (const entry of state.manifest.files.values()) this.highWater.advance(markOfFile(entry.hash), entry.version);
+  /** Takes `manifest` as this device's state, under `etag`, and raises every mark to what it holds. */
+  #adopt({ manifest, etag }: { readonly manifest: Manifest; readonly etag: string }): void {
+    this.#manifest = manifest;
+    this.#manifestEtag = etag;
+    this.highWater.advance(markOfManifest, manifest.counter);
+    for (const entry of manifest.files.values()) this.highWater.advance(markOfFile(entry.hash), entry.version);
   }
 
   async read(path: string): Promise<string> {
@@ -237,11 +237,7 @@ export class EncryptedRemoteArtifactFs implements ArtifactFs {
     const dirs = new Set<string>();
     for (const dir of wanted) {
       assertContained(dir);
-      let cursor = '';
-      for (const segment of dir.split('/').filter(Boolean)) {
-        cursor = joinPath(cursor, segment);
-        dirs.add(cursor);
-      }
+      for (const known of dirsOf(dir)) dirs.add(known);
     }
     const base = this.#manifest;
     const prepared: PreparedChange[] = [];
@@ -269,29 +265,40 @@ export class EncryptedRemoteArtifactFs implements ArtifactFs {
   }
 
   /** The index swap, merged onto an unrelated concurrent commit rather than refused by it. */
-  async #commitBatch(prepared: readonly PreparedChange[], base: Manifest, dirs: readonly string[], touched: readonly string[], batchId?: string): Promise<boolean> {
+  #commitBatch(prepared: readonly PreparedChange[], base: Manifest, dirs: readonly string[], touched: readonly string[], batchId?: string): Promise<boolean> {
+    const build = (): [Map<string, FileEntry>, Set<string>] => [
+      new Map([...this.#manifest.files, ...prepared.map((change): [string, FileEntry] => [change.path, change.next])]),
+      new Set([...this.#manifest.dirs, ...dirs]),
+    ];
+    return this.#swap(build, touched[0] ?? dirs[0] ?? '', batchId, (remote) => {
+      if (batchId !== undefined && remote.receipts.includes(batchId)) return 'accepted';
+      const moved = touched.filter((path) => !sameEntry(base.files.get(path), remote.files.get(path)));
+      if (moved.length > 0) {
+        throw new RemoteConflictError(moved[0]!, moved, new Map(moved.map((path) => [path, remote.files.get(path)?.version ?? 0])));
+      }
+      return 'merge';
+    });
+  }
+
+  /**
+   * Swaps in the index `build` makes from this device's state. After a 412 the server's index is read again and `settle` says
+   * what it means: the batch already `accepted` there (adopted, and `false` answered), a `merge` to swap again on top of it,
+   * or a conflict it throws. After {@link COMMIT_ATTEMPTS} swaps the 412 stands.
+   */
+  async #swap(build: () => [Map<string, FileEntry>, Set<string>], path: string, batchId: string | undefined, settle: (remote: Manifest) => 'accepted' | 'merge'): Promise<boolean> {
     for (let attempt = 1; ; attempt += 1) {
-      const files = new Map(this.#manifest.files);
-      for (const change of prepared) files.set(change.path, change.next);
-      const listing = new Set(this.#manifest.dirs);
-      for (const dir of dirs) listing.add(dir);
       try {
-        await this.#commit(files, listing, touched[0] ?? dirs[0] ?? '', batchId);
+        await this.#commit(...build(), path, batchId);
         return true;
       } catch (cause) {
         if (!(cause instanceof RemoteConflictError)) throw cause;
         const remote = await this.#read();
         if (remote === null) throw cause;
-        if (batchId !== undefined && remote.manifest.receipts.includes(batchId)) {
+        if (settle(remote.manifest) === 'accepted') {
           this.#adopt(remote);
           return false;
         }
-        const moved = touched.filter((path) => !sameEntry(base.files.get(path), remote.manifest.files.get(path)));
-        if (moved.length > 0) {
-          throw new RemoteConflictError(moved[0]!, moved, new Map(moved.map((path) => [path, remote.manifest.files.get(path)?.version ?? 0])));
-        }
         if (attempt >= COMMIT_ATTEMPTS) throw cause;
-        // Another device committed a file this batch does not touch: keep its work and swap again on top of it.
         this.#adopt(remote);
       }
     }
@@ -340,40 +347,16 @@ export class EncryptedRemoteArtifactFs implements ArtifactFs {
     if (path === '' || this.#manifest.dirs.has(path)) return true;
     const entry = this.#manifest.files.get(path);
     if (entry !== undefined && !entry.deleted) return true;
-    const prefix = `${path}/`;
-    for (const [other, e] of this.#manifest.files) if (!e.deleted && other.startsWith(prefix)) return true;
-    return false;
+    return [...this.#manifest.files].some(([other, { deleted }]) => !deleted && other.startsWith(`${path}/`));
   }
 
   async ensureDir(dir: string): Promise<void> {
     assertContained(dir);
     return this.#exclusive(async () => {
-      let listed = true;
-      let known = '';
-      for (const segment of dir.split('/').filter(Boolean)) {
-        known = joinPath(known, segment);
-        if (!this.#manifest.dirs.has(known)) listed = false;
-      }
-      if (listed) return;
+      if (dirsOf(dir).every((known) => this.#manifest.dirs.has(known))) return;
       // The index lists directories and nothing ever removes one, so another device's commit can never clash with
       // this one: a 412 here is a concurrent move to merge, not a conflict to report.
-      for (let attempt = 1; ; attempt += 1) {
-        const dirs = new Set(this.#manifest.dirs);
-        let cursor = '';
-        for (const segment of dir.split('/').filter(Boolean)) {
-          cursor = joinPath(cursor, segment);
-          dirs.add(cursor);
-        }
-        try {
-          await this.#commit(new Map(this.#manifest.files), dirs, dir);
-          return;
-        } catch (cause) {
-          if (!(cause instanceof RemoteConflictError)) throw cause;
-          const remote = await this.#read();
-          if (remote === null || attempt >= COMMIT_ATTEMPTS) throw cause;
-          this.#adopt(remote);
-        }
-      }
+      await this.#swap(() => [new Map(this.#manifest.files), new Set([...this.#manifest.dirs, ...dirsOf(dir)])], dir, undefined, () => 'merge');
     });
   }
 
@@ -405,10 +388,7 @@ export class EncryptedRemoteArtifactFs implements ArtifactFs {
     new DataView(wire.buffer).setBigUint64(0, BigInt(next.counter));
     wire.set(sealed, COUNTER_BYTES);
     const etag = await this.#put(MANIFEST_BLOB, wire, this.#manifestEtag === null ? { ifNoneMatch: '*' } : { ifMatch: this.#manifestEtag }, path);
-    this.#manifest = next;
-    this.#manifestEtag = etag;
-    this.highWater.advance(markOfManifest, next.counter);
-    for (const entry of next.files.values()) this.highWater.advance(markOfFile(entry.hash), entry.version);
+    this.#adopt({ manifest: next, etag });
   }
 
   /** Soft-deletes a blob nothing refers to. A failure leaves an unreferenced blob, which is harmless and for the server's retention to clear. */
@@ -419,9 +399,4 @@ export class EncryptedRemoteArtifactFs implements ArtifactFs {
       /* unreferenced either way */
     }
   }
-}
-
-function parentOf(path: string): string {
-  const slash = path.lastIndexOf('/');
-  return slash < 0 ? '' : path.slice(0, slash);
 }

@@ -4,22 +4,21 @@
  */
 import { describe, expect, it } from 'vitest';
 import { generateProjectKey, importProjectKey } from '@caotang/crypto';
-import { EncryptedRemoteArtifactFs, RemoteConflictError } from '../src/index.js';
+import { RemoteConflictError } from '../src/index.js';
 import { FakeBlobServer } from './fake-blob-server.js';
-
-const PROJECT_ID = 'p_LIGHTHOUSE';
+import { device } from './devices.js';
 
 describe('a project opened with an imported key', () => {
   it('reads and writes the same project another device holds the bytes for', async () => {
     const server = new FakeBlobServer();
     const key = generateProjectKey();
-    const writer = await EncryptedRemoteArtifactFs.open({ store: server.client(), projectId: PROJECT_ID, projectKey: key });
+    const writer = await device(server, key);
     await writer.commitChanges([
       { path: 'caotang.json', bytes: new TextEncoder().encode('{"format":1}') },
       { path: 'docs/a.md', bytes: new TextEncoder().encode('from the shell') },
     ]);
 
-    const studio = await EncryptedRemoteArtifactFs.open({ store: server.client(), projectId: PROJECT_ID, projectKey: await importProjectKey(key) });
+    const studio = await device(server, await importProjectKey(key));
     expect(await studio.read('docs/a.md')).toBe('from the shell');
     await studio.writeAtomic('docs/b.md', 'from the studio');
     await studio.ensureDir('assets');
@@ -35,9 +34,9 @@ describe('a project opened with an imported key', () => {
 
   it('refuses a project this key does not belong to', async () => {
     const server = new FakeBlobServer();
-    await (await EncryptedRemoteArtifactFs.open({ store: server.client(), projectId: PROJECT_ID, projectKey: generateProjectKey() })).writeAtomic('a.md', 'x');
+    await (await device(server, generateProjectKey())).writeAtomic('a.md', 'x');
     await expect(
-      EncryptedRemoteArtifactFs.open({ store: server.client(), projectId: PROJECT_ID, projectKey: await importProjectKey(generateProjectKey()) }),
+      device(server, await importProjectKey(generateProjectKey())),
     ).rejects.toMatchObject({ name: 'RemoteIntegrityError' });
   });
 });

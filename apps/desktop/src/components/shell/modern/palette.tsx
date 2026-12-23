@@ -22,7 +22,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type Keyboa
 import './palette.css';
 
 import { applyInterface, rememberInterface } from '../../../app/interface.js';
-import { isImeEnter, keyFacts, keyboardLayoutStore, resolveKey, shortcutLabel } from '../../../app/keymap.js';
+import { isImeEnter, isTextFieldTarget, keyFacts, keyboardLayoutStore, resolveKey, shortcutLabel } from '../../../app/keymap.js';
 import {
   paletteResults,
   stepActive,
@@ -34,7 +34,7 @@ import type { SettingsSection } from '../../Settings.js';
 import type { ShellRegions } from '../regions.js';
 import { Icon, type IconName } from './icons.js';
 import { paletteChannel } from './requests.js';
-import { chooseView, showSidebarTab } from './views.js';
+import { chooseView, showSidebarTab, viewOfCenter } from './views.js';
 import type { ModernSlotProps } from './slots.js';
 
 // Every Settings section is in the palette: a section added to the dialog and not to the model fails to compile here.
@@ -64,11 +64,7 @@ export function Palette({ regions }: ModernSlotProps): ReactNode {
   // still lets it through; it opens while typing, and never while an input method composes or another modal dialog is up.
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      const target = event.target;
-      const inTextField =
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLInputElement ||
-        (target instanceof HTMLElement && target.isContentEditable);
+      const inTextField = isTextFieldTarget(event.target);
       const action = resolveKey({ ...keyFacts(event), composing: isImeEnter(event) }, { inTextField, inBinder: false, shell: 'modern' });
       if (action !== 'palette') return;
       // Every dialog in the app is opened with showModal(), so an open one is modal.
@@ -152,7 +148,7 @@ function PaletteDialog({ regions, onClose }: { regions: ShellRegions; onClose: (
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
     if (isImeEnter(event)) return;
     if (event.key === 'Enter') {
-      if (isImeEnter(event) || composing.current) return;
+      if (composing.current) return;
       event.preventDefault();
       run(current);
       return;
@@ -276,48 +272,26 @@ function PaletteGlyph({ icon }: { icon: PaletteItem['icon'] }): ReactNode {
   return name === undefined ? null : <Icon name={name} />;
 }
 
-/** Runs what an option names, through the handler `Workspace` has for it, or the slot that owns the place. */
+/** What each kind of option does, through the handler `Workspace` has for it, or the slot that owns the place. */
+const RUNNERS: { readonly [K in PaletteTarget['kind']]: (target: Extract<PaletteTarget, { kind: K }>, regions: ShellRegions) => void } = {
+  node: (target, { search }) => search.openNode(target.nodeId),
+  codex: (target, { search }) => search.openCodexEntry(target.entryId),
+  action: (target, { actions }) => actions.find((action) => action.id === target.actionId)?.run(),
+  view: (target, { view }) => chooseView(view, viewOfCenter(target.view)),
+  tab: (target, { view }) => showSidebarTab(view, target.tab),
+  'agent-logs': (_target, { view }) => showSidebarTab(view, 'agent'),
+  'scene-info': (_target, { search }) => search.openSceneInfo(),
+  agent: (_target, { search }) => search.openAgent(null),
+  ask: (target, { search }) => search.openAgent(target.text),
+  settings: (target, { search }) => search.openSettings(target.section),
+  new: (target, { create }) => create.make(target.newKind),
+  window: (target, { windows }) => windows?.run(target.id),
+  classic: () => {
+    void applyInterface('classic').catch(() => undefined);
+    rememberInterface('classic');
+  },
+};
+
 function runTarget(target: PaletteTarget, regions: ShellRegions): void {
-  const { search, view, actions } = regions;
-  switch (target.kind) {
-    case 'node':
-      search.openNode(target.nodeId);
-      return;
-    case 'codex':
-      search.openCodexEntry(target.entryId);
-      return;
-    case 'action':
-      actions.find((action) => action.id === target.actionId)?.run();
-      return;
-    case 'view':
-      chooseView(view, target.view === 'editor' ? 'write' : target.view === 'corkboard' ? 'board' : target.view);
-      return;
-    case 'tab':
-    case 'agent-logs': {
-      showSidebarTab(view, target.kind === 'tab' ? target.tab : 'agent');
-      return;
-    }
-    case 'scene-info':
-      search.openSceneInfo();
-      return;
-    case 'agent':
-      search.openAgent(null);
-      return;
-    case 'ask':
-      search.openAgent(target.text);
-      return;
-    case 'settings':
-      search.openSettings(target.section);
-      return;
-    case 'new':
-      regions.create.make(target.newKind);
-      return;
-    case 'window':
-      regions.windows?.run(target.id);
-      return;
-    case 'classic':
-      void applyInterface('classic').catch(() => undefined);
-      rememberInterface('classic');
-      return;
-  }
+  (RUNNERS[target.kind] as (target: PaletteTarget, regions: ShellRegions) => void)(target, regions);
 }

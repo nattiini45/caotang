@@ -2,10 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   addDocument,
-  addFolder,
   cloneProjectState,
-  createEmptyManifest,
-  createProjectState,
   getRevision,
   getRevisionFloor,
   removeDocument,
@@ -16,38 +13,35 @@ import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
 import {
   PROJECT_STORE,
   commitProject,
-  openRuntimeStore,
   readProjectState,
   writeDocumentBody,
   writeProjectState,
   type ProjectRow,
   type RuntimeStore,
 } from '../src/runtime/store.js';
+import { closeOpenedStores, openTestStore, projectWith } from '../src/testing.js';
 
 const NOW = new Date('2026-11-11T09:00:00.000Z');
 const DB = 'revision-floors';
 const PROJECT = 'p_FLOORS0001';
 const FOLDER = 'n_FOLDER0001';
 const DOC = 'n_SCENE0001';
-const opened: RuntimeStore[] = [];
+afterEach(closeOpenedStores);
 
-afterEach(() => {
-  for (const store of opened.splice(0)) store.close();
-});
-
-function fixture() {
-  const state = createProjectState(createEmptyManifest('Revision floors', NOW));
-  state.manifest.project.id = PROJECT;
-  addFolder(state, { parentId: 'manuscript', id: FOLDER, title: 'Chapter', now: NOW });
-  addDocument(state, { parentId: FOLDER, id: DOC, title: 'Scene', body: 'Baseline.', now: NOW });
-  state.documents.get(DOC)!.revision = 5;
+/** A chapter folder holding one scene at revision `revision`. */
+function fixture(revision = 5) {
+  const state = projectWith({
+    title: 'Revision floors',
+    now: NOW,
+    projectId: PROJECT,
+    nodes: [{ type: 'folder', id: FOLDER, title: 'Chapter' }, { parentId: FOLDER, id: DOC, title: 'Scene', body: 'Baseline.' }],
+  });
+  state.documents.get(DOC)!.revision = revision;
   return state;
 }
 
 async function open(factory = new MemoryIndexedDb()) {
-  const store = await openRuntimeStore(factory, DB);
-  opened.push(store);
-  return { factory, store };
+  return { factory, store: await openTestStore(factory, DB) };
 }
 
 async function forgetFloors(store: RuntimeStore): Promise<void> {
@@ -127,8 +121,7 @@ describe('persistent document revision floors', () => {
 
   it('captures stored revisions before a wholesale deletion even if incoming state forgot its floors', async () => {
     const { store } = await open();
-    const state = fixture();
-    state.documents.get(DOC)!.revision = 20;
+    const state = fixture(20);
     await writeProjectState(store, state);
     await forgetFloors(store);
     const deleted = fixture();
@@ -142,8 +135,7 @@ describe('persistent document revision floors', () => {
 
   it('retains legacy live revisions during a structural deletion and starts recreation above them', async () => {
     const { store } = await open();
-    const state = fixture();
-    state.documents.get(DOC)!.revision = 20;
+    const state = fixture(20);
     await writeProjectState(store, state);
     await forgetFloors(store);
     const rehydrated = await readProjectState(store, PROJECT);
@@ -159,9 +151,7 @@ describe('persistent document revision floors', () => {
 
   it('merges high-water marks across lower-revision ingest and advances the next body write above them', async () => {
     const { factory, store } = await open();
-    const state = fixture();
-    state.documents.get(DOC)!.revision = 20;
-    await writeProjectState(store, state);
+    await writeProjectState(store, fixture(20));
     await writeProjectState(store, fixture());
     const ingested = await readProjectState(store, PROJECT);
     expect(getRevision(ingested, DOC)).toBe(5);

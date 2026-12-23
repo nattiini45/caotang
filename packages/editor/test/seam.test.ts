@@ -7,11 +7,12 @@
  * The claim is §4's own sentence — `bodyOffsetFromPmPos(pmFromBodyOffset(o)) === o`
  * over whole docs, **quoted rather than restated**. A hand-written copy of that
  * identity would only prove the copy still matches itself — the same failure the
- * suites refuse for §3.1 and for §9's registry. So the sentence is read out of the spec file, the two
- * function **names** are parsed out of it, and the identity is then run through
- * whatever the package exports under those names. Deleting the sentence fails the
- * first test; renaming an export fails the second; and the round trip itself is
- * measured over the whole §13 corpus rather than over a fixture.
+ * suites refuse for §3.1 and for §9's registry. So the sentence is read out of
+ * the spec file, the two function **names** are parsed out of it, and the
+ * identity is then run through whatever the package exports under those names.
+ * Deleting the sentence fails the first test; renaming an export fails the
+ * second; and the round trip itself is measured over the whole §13 corpus rather
+ * than over a fixture.
  *
  * ## What the map turned out to need, and why it is three levels
  *
@@ -19,8 +20,8 @@
  * cannot deliver — a selection is an offset *inside* a block. So the map also
  * records a run per text leaf, equally long on both sides, and the conversions
  * bisect to a run and fall back to a block. What this file pins is that the
- * *measurements* behind it hold: every text leaf of the whole corpus is located, no block degrades, and
- * every run is the same length on both sides.
+ * *measurements* behind it hold: every text leaf of the whole corpus is located,
+ * no block degrades, and every run is the same length on both sides.
  *
  * ## The three controls, in the direction each can fail
  *
@@ -30,9 +31,9 @@
  *    list, `- a\n\n* b` is *two*. A map built from per-block concatenation would
  *    measure offsets against a body this product never writes.
  * 2. **The carrier carries, and `groupLossWarnings` groups.** Both halves are
- *    settled; the controls are in both directions — a matched `<span>` pair becomes
- *    one entry reporting 2 nodes, and two *different* codes on one line stay two
- *    entries.
+ *    settled; the controls are in both directions — a matched `<span>` pair
+ *    becomes one entry reporting 2 nodes, and two *different* codes on one line
+ *    stay two entries.
  * 3. **The interface is checked in both directions.** A conforming
  *    implementation is compiled by the real `tsc`; a **narrowed** one (a member
  *    removed) and a **widened** interface (a member added) are compiled from the
@@ -51,6 +52,7 @@ import type { Node as PmNode } from '@tiptap/pm/model';
 
 import * as seam from '../src/index.js';
 import type {
+  EditorMountOptions,
   LossWarning,
   LoadDiagnostics,
   ProjectionMap,
@@ -84,47 +86,75 @@ const roundTripNames = (): { outer: string; inner: string } => {
   return { outer: hit[1] as string, inner: hit[2] as string };
 };
 
-const parseable = async (input: string): Promise<PmNode> => {  try {
+const parseable = async (input: string): Promise<PmNode> => {
+  try {
     return await seam.parse(input);
   } catch {
     return null as unknown as PmNode; // a corpus entry the library cannot load is not this file's subject
   }
 };
 
-// ---------------------------------------------------------------------------
-// 1. The projection map
-// ---------------------------------------------------------------------------
+/** Every corpus entry that loads, with its projection map. */
+const corpusMaps = async (): Promise<Array<{ name: string; doc: PmNode; map: ProjectionMap }>> => {
+  const out: Array<{ name: string; doc: PmNode; map: ProjectionMap }> = [];
+  for (const entry of CORPUS) {
+    const doc = await parseable(entry.input);
+    if (doc) out.push({ name: entry.name, doc, map: seam.buildProjectionMap(doc) });
+  }
+  return out;
+};
+
+/** `input`'s document and its projection map. */
+const mapOf = async (input: string): Promise<{ doc: PmNode; map: ProjectionMap }> => {
+  const doc = (await seam.parse(input)) as PmNode;
+  return { doc, map: seam.buildProjectionMap(doc) };
+};
+
+/** Every body offset inside a located run, with its run. */
+function* interiorOffsets(map: ProjectionMap): Generator<[ProjectionRun, number]> {
+  for (const run of map.runs) {
+    for (let o = run.bodyStart; o < run.bodyEnd; o += 1) yield [run, o];
+  }
+}
+
+/** `map`'s round trip is a retraction: composing it twice equals composing it once, both ways. */
+const expectRetraction = (map: ProjectionMap): void => {
+  const f = seam.pmFromBodyOffset;
+  const g = seam.bodyOffsetFromPmPos;
+  for (let o = 0; o <= map.body.length; o += 1) {
+    const once = g(map, f(map, o));
+    expect(g(map, f(map, once)), `offset ${o} is not a fixed point`).toBe(once);
+  }
+  for (let p = 0; p <= map.docSize; p += 1) {
+    const once = f(map, g(map, p));
+    expect(f(map, g(map, once)), `pm ${p} is not a fixed point`).toBe(once);
+  }
+};
 
 describe('the projection map, measured over the whole §13 corpus', () => {
   it('locates every text leaf of every corpus entry, and degrades no block', async () => {
     // The control assertion, and it is the one that makes the numbers below
     // mean anything: "0 degraded" is satisfied by a map with no blocks at all,
     // and "76 of 76" by a corpus that failed to load. So both are counted first.
+    const maps = await corpusMaps();
     let blocks = 0;
     let runs = 0;
-    let loaded = 0;
     const degraded: string[] = [];
-    for (const entry of CORPUS) {
-      const doc = await parseable(entry.input);
-      if (!doc) continue;
-      loaded += 1;
-      const map = seam.buildProjectionMap(doc);
+    for (const { name, map } of maps) {
       blocks += map.blocks.length;
       runs += map.runs.length;
-      for (const index of map.unlocated) degraded.push(`${entry.name}[${index}]`);
+      for (const index of map.unlocated) degraded.push(`${name}[${index}]`);
     }
-    expect(loaded, 'corpus entries that failed to load').toBe(CORPUS.length);
+    expect(maps.length, 'corpus entries that failed to load').toBe(CORPUS.length);
     expect(blocks, 'top-level blocks walked').toBeGreaterThan(50);
     expect(runs, 'text leaves located').toBeGreaterThan(70);
     expect(degraded, 'blocks whose runs could not be located').toEqual([]);
   });
 
   it('every run is the same length on both sides — the property the identity rests on', async () => {
-    for (const entry of CORPUS) {
-      const doc = await parseable(entry.input);
-      if (!doc) continue;
-      for (const run of seam.buildProjectionMap(doc).runs) {
-        expect(run.bodyEnd - run.bodyStart, `${entry.name} run body length`).toBe(
+    for (const { name, map } of await corpusMaps()) {
+      for (const run of map.runs) {
+        expect(run.bodyEnd - run.bodyStart, `${name} run body length`).toBe(
           run.pmTo - run.pmFrom,
         );
       }
@@ -132,16 +162,16 @@ describe('the projection map, measured over the whole §13 corpus', () => {
   });
 
   it('records WHICH locator located each run — asserted per leaf, because a total cannot see a rescue', async () => {
-    // Instrumenting `locate` gives the split — most runs on the first search,
-    // a few on the second, none on the third. Without the per-run field the
-    // suite could only count totals. A total is exactly the
-    // shape a silent rescue preserves: a leaf neither of the first two searches
-    // finds gets picked up by the fallback and `runs.length` reads the same.
-    // `ProjectionRun.matched` carries it per run, and this asserts it per leaf.
+    // Instrumenting `locate` gives the split — most runs on the first search, a
+    // few on the second, none on the third. Without the per-run field the suite
+    // could only count totals. A total is exactly the shape a silent rescue
+    // preserves: a leaf neither of the first two searches finds gets picked up
+    // by the fallback and `runs.length` reads the same. `ProjectionRun.matched`
+    // carries it per run, and this asserts it per leaf.
     //
     // The expectations are written as **leaves**, with their text, not as totals.
     // A total assertion would be satisfied by a `matched` hardcoded to
-    // `'standalone'`, so the control is the existence of the four `raw` leaves.
+    // `'standalone'`, so the control is the existence of the `raw` leaves.
     const expected: Record<string, { matched: RunMatch; text: string }[]> = {
       // remark escapes a space at a delimiter boundary, so a leaf ending in a
       // space is not the leaf's own serialization anywhere in the block.
@@ -156,15 +186,10 @@ describe('the projection map, measured over the whole §13 corpus', () => {
       'link-reference': [{ matched: 'raw', text: 'text' }],
     };
 
-    let loaded = 0;
-    let standalone = 0;
-    let raw = 0;
-    let escaped = 0;
-    for (const entry of CORPUS) {
-      const doc = await parseable(entry.input);
-      if (!doc) continue;
-      loaded += 1;
-      const map = seam.buildProjectionMap(doc);
+    const maps = await corpusMaps();
+    const counts: Record<RunMatch, number> = { standalone: 0, raw: 0, escaped: 0 };
+    for (const entry of maps) {
+      const map = entry.map;
       const leaves = map.runs.map((run) => ({
         matched: run.matched,
         text: map.body.slice(run.bodyStart, run.bodyEnd),
@@ -176,39 +201,34 @@ describe('the projection map, measured over the whole §13 corpus', () => {
         expect(['standalone', 'raw', 'escaped'], `${entry.name} declared locator`).toContain(
           leaf.matched,
         );
-        if (leaf.matched === 'standalone') standalone += 1;
-        if (leaf.matched === 'raw') raw += 1;
-        if (leaf.matched === 'escaped') escaped += 1;
+        counts[leaf.matched] += 1;
       }
       expect(nonDefault, `${entry.name} leaves not located by the first search`).toEqual(
         expected[entry.name] ?? [],
       );
     }
 
-    expect(loaded, 'corpus entries that failed to load').toBe(CORPUS.length);
+    expect(maps.length, 'corpus entries that failed to load').toBe(CORPUS.length);
     // The measured split, kept as a cross-check on the per-leaf assertions above
-    // rather than as the assertion. The figures are 76 / 4 / 0 over 80 runs: four §13
-    // leaves carry an escape in their body spelling and are cut at it, so they contribute
-    // more than one run each. Three of the four are `escape-bracket`, `html-raw-block`
-    // and `html-raw-inline`. (`footnote-reference` was a fifth until #270: its `[^1]`
-    // was escaped text, and it is now a marker, which is no text leaf and has no run,
-    // so its `Text` and `The note.` are one run each.) The fourth,
-    // `obsidian-heading-spacing`, has no escape left after the cut and is
-    // byte-identical uncut. Cutting does not change **which** locator finds a leaf
-    // — `raw` is 4 and `escaped` is 0 either way — so the per-leaf assertions
-    // above are unaffected, which is the point of keeping them primary.
-    // With the source provenance (§3.5) one more leaf is found by the `raw` locator, so the merged figures are 75 / 5 / 0.
-    expect({ standalone, raw, escaped }).toEqual({ standalone: 75, raw: 5, escaped: 0 });
+    // rather than as the assertion. The figures are 75 / 5 / 0 over the runs: four
+    // §13 leaves carry an escape in their body spelling and are cut at it, so they
+    // contribute more than one run each. Three of the four are `escape-bracket`,
+    // `html-raw-block` and `html-raw-inline`. (`footnote-reference` was a fifth
+    // until #270: its `[^1]` was escaped text, and it is now a marker, which is no
+    // text leaf and has no run, so its `Text` and `The note.` are one run each.)
+    // Cutting does not change **which** locator finds a leaf — `raw` is 5 and
+    // `escaped` is 0 either way — so the per-leaf assertions above are unaffected,
+    // which is the point of keeping them primary. With the source provenance
+    // (§3.5) one more leaf is found by the `raw` locator.
+    expect(counts).toEqual({ standalone: 75, raw: 5, escaped: 0 });
     // And the control in the direction the field can lie: a `matched` that was
     // always `'standalone'` passes every total above and fails these two.
-    expect(raw, 'leaves the first search could not find').toBeGreaterThan(0);
+    expect(counts.raw, 'leaves the first search could not find').toBeGreaterThan(0);
     expect(Object.keys(expected), 'leaves named per leaf in the test').toHaveLength(3);
   });
 
   it("the map's body is serialize(doc), and the block spans partition it", async () => {
-    const body = '> quoted\n\n- item';
-    const doc = (await seam.parse(body)) as PmNode;
-    const map = seam.buildProjectionMap(doc);
+    const { doc, map } = await mapOf('> quoted\n\n- item');
     expect(map.body).toBe(seam.serialize(doc));
     // A partition: contiguous, non-overlapping, and covering the body exactly.
     expect(map.blocks[0]!.bodyStart).toBe(0);
@@ -225,8 +245,7 @@ describe('the projection map, measured over the whole §13 corpus', () => {
     // §4's sentence as written produces, and it is a body this product never
     // writes — the second list's own serialization is `- b`, which re-parses as
     // one loose list rather than two.
-    const doc = (await seam.parse('- a\n\n* b')) as PmNode;
-    const map = seam.buildProjectionMap(doc);
+    const { map } = await mapOf('- a\n\n* b');
     expect(map.blocks).toHaveLength(2);
     // The two blocks' text, as the body actually spells them.
     expect(map.body.slice(map.blocks[0]!.bodyStart, map.blocks[0]!.bodyEnd)).toBe('- a\n');
@@ -236,10 +255,6 @@ describe('the projection map, measured over the whole §13 corpus', () => {
     expect(map.body.slice(map.runs[1]!.bodyStart, map.runs[1]!.bodyEnd)).toBe('b');
   });
 });
-
-// ---------------------------------------------------------------------------
-// 2. The third locator — measured at zero over the corpus, and it was the broken one
-// ---------------------------------------------------------------------------
 
 describe('the escape-tolerant locator, which measured zero and had never run', () => {
   // §5 escapes on the way out and the first two locators look for unescaped text,
@@ -256,21 +271,16 @@ describe('the escape-tolerant locator, which measured zero and had never run', (
   // These shapes are the measured family that reaches it, and they are ordinary
   // Markdown: an escaped asterisk, bracket, tilde or backtick in a marked run.
 
-  /** `locate`'s three arms over one document, and what it produced. */
+  /** `locate`'s three arms over one document, and how many runs the escape-tolerant one resolved. */
   const located = async (input: string) => {
-    const doc = (await seam.parse(input)) as PmNode;
-    const map = seam.buildProjectionMap(doc);
-    return {
-      doc,
-      map,
-      escaped: map.runs.filter((run) => run.matched === 'escaped').length,
-    };
+    const { doc, map } = await mapOf(input);
+    return { doc, map, escaped: map.runs.filter((run) => run.matched === 'escaped').length };
   };
 
-  // **Each of these is 2, not 1**, and the number is a
-  // consequence rather than a choice: a leaf carrying one escape is **two**
-  // runs with the backslash between them, so the count follows the leaf. The
-  // `matched` value is per run, so it counts runs, not locators.
+  // **Each of these is 2, not 1**, and the number is a consequence rather than a
+  // choice: a leaf carrying one escape is **two** runs with the backslash between
+  // them, so the count follows the leaf. The `matched` value is per run, so it
+  // counts runs, not locators.
   it.each([
     ['**a\\*b** and 2. c\\*d', 2],
     ['a\\*b *2. c*', 2],
@@ -287,49 +297,6 @@ describe('the escape-tolerant locator, which measured zero and had never run', (
     // And the run it returned is a run like any other: equal length on both sides.
     for (const run of map.runs.filter((r) => r.matched === 'escaped')) {
       expect(run.bodyEnd - run.bodyStart).toBe(run.pmTo - run.pmFrom);
-    }
-  });
-
-  it('no leaf text produces an invalid pattern — the construction cannot throw', async () => {
-    // Every character §5 may escape, in the shape that reaches the third arm —
-    // **and measured 2026-10-06: 6 of these 16 reach it, and 10 do
-    // not.** The six are the escaped `*` (in two documents), `[`, `~`, the
-    // backtick and the `{b}c` case; the other ten — `-`, `.`, `_`, `?`, `(`,
-    // `|`, `{`, `}`, `!` and `+` — resolve on the first or second search, so no
-    // pattern is ever constructed for them and they cannot fail for this test's
-    // reason. **Not all sixteen are "in the shape
-    // that reaches the third arm"**: only these six reach arm 3.
-    //
-    // The claim is not "does not throw" (an unexercised branch satisfies that
-    // too): it is that each of these documents yields a **complete** map, and
-    // the first of them threw out of `buildProjectionMap` before the
-    // construction was rebuilt character by character. The six are enough to
-    // hold the construction, because it is uniform over characters rather than
-    // per-character — arm 3 made to throw fails 13 tests, and the older
-    // string-replace chain fails 13.
-    const family = [
-      '**a\\*b** and 2. c\\*d',
-      'a\\*b *2. c*',
-      '**a\\-b** and 2. c\\-d',
-      '**a\\.b** and 2. c\\.d',
-      '**a\\_b** and 2. c\\_d',
-      '**a\\?b** and 2. c\\?d',
-      '**a\\(b** and 2. c\\(d',
-      '**a\\[b** and 2. c\\[d',
-      '**a\\|b** and 2. c\\|d',
-      '**a\\{b** and 2. c\\{d',
-      '**a\\}b** and 2. c\\}d',
-      '**a\\!b** and 2. c\\!d',
-      '**a\\~b** and 2. c\\~d',
-      '**a\\+b** and 2. c\\+d',
-      '**a\\`b** and 2. c\\`d',
-      '**a\\{b\\}c** and 2. d\\*e',
-    ];
-    for (const input of family) {
-      const { map } = await located(input);
-      expect(map.unlocated, `blocks degraded in ${input}`).toEqual([]);
-      // Non-vacuous: "not empty" is satisfied by a document with no text at all.
-      expect(map.runs.length, `runs located in ${input}`).toBeGreaterThan(0);
     }
   });
 
@@ -374,41 +341,28 @@ describe('the escape-tolerant locator, which measured zero and had never run', (
     // And the map on that document is still a retraction, in both directions —
     // which is the property §4 actually states, and the reason a misaligned tail
     // was a fidelity cost rather than a broken map.
-    const f = seam.pmFromBodyOffset;
-    const g = seam.bodyOffsetFromPmPos;
-    for (let o = 0; o <= map.body.length; o += 1) {
-      const once = g(map, f(map, o));
-      expect(g(map, f(map, once)), `offset ${o} is not a fixed point`).toBe(once);
-    }
-    for (let p = 0; p <= map.docSize; p += 1) {
-      const once = f(map, g(map, p));
-      expect(f(map, g(map, once)), `pm ${p} is not a fixed point`).toBe(once);
-    }
+    expectRetraction(map);
   });
 });
-
-// ---------------------------------------------------------------------------
-// 2b. The run a leaf's body spelling actually occupies
-// ---------------------------------------------------------------------------
 
 /**
  * **Every character inside a run is the same character on both sides.**
  *
- * This is the assertion the escape-aware runs make possible. §4's retraction is satisfied by a map that is wrong:
- * `pmFromBodyOffset` and `bodyOffsetFromPmPos` compose into a retraction even when
- * a run's body text is `not \[a link` and its PM text is `not [a link]`, because
- * both conversions are consistently wrong about the same characters. §4's own words
- * for the guarantee it wants are *"the identity therefore holds over every offset
- * inside a located run"* — and the identity is a **character** identity, not an
- * offset identity. So this is checked as one.
+ * This is the assertion the escape-aware runs make possible. §4's retraction is
+ * satisfied by a map that is wrong: `pmFromBodyOffset` and `bodyOffsetFromPmPos`
+ * compose into a retraction even when a run's body text is `not \[a link` and
+ * its PM text is `not [a link]`, because both conversions are consistently wrong
+ * about the same characters. §4's own words for the guarantee it wants are *"the
+ * identity therefore holds over every offset inside a located run"* — and the
+ * identity is a **character** identity, not an offset identity. So this is
+ * checked as one.
  *
  * It asks the **run** what it claims, not the map: a run claims `pmFrom +
  * (o - bodyStart)` at body offset `o`, and §4's equal lengths are what make that
  * the mapping. Asking the map instead would make the control below unfalsifiable:
  * `pmFromBodyOffset(map, o)` computed for a run moved one character cannot fail.
- * The tie between
- * the two is asserted in the next test, so the predicate cannot silently drift away
- * from the conversion it is supposed to be checking.
+ * The tie between the two is asserted in the next test, so the predicate cannot
+ * silently drift away from the conversion it is supposed to be checking.
  */
 const disagreements = (doc: PmNode, map: ProjectionMap, run: ProjectionRun): string[] => {
   const out: string[] = [];
@@ -422,7 +376,22 @@ const disagreements = (doc: PmNode, map: ProjectionMap, run: ProjectionRun): str
 };
 
 describe('a leaf carrying an escape is cut at it, and every run reads the same on both sides', () => {
-  /** The row's two families: the four that escape inside strong, then the rest of ESCAPABLE_SET. */
+  /**
+   * Every character §5 may escape, in the shape that reaches the third arm — **and
+   * measured 2026-10-06: 6 of these 16 reach it, and 10 do not.** The six are the
+   * escaped `*` (in two documents), `[`, `~`, the backtick and the `{b}c` case;
+   * the other ten — `-`, `.`, `_`, `?`, `(`, `|`, `{`, `}`, `!` and `+` —
+   * resolve on the first or second search, so no pattern is ever constructed for
+   * them and they cannot fail for this test's reason. **Not all sixteen are "in
+   * the shape that reaches the third arm"**: only these six reach arm 3.
+   *
+   * The claim is not "does not throw" (an unexercised branch satisfies that too):
+   * it is that each of these documents yields a **complete** map, and the first of
+   * them threw out of `buildProjectionMap` before the construction was rebuilt
+   * character by character. The six are enough to hold the construction, because
+   * it is uniform over characters rather than per-character — arm 3 made to throw
+   * fails 13 tests, and the older string-replace chain fails 13.
+   */
   const FAMILY = [
     '**a\\*b** and 2. c\\*d',
     '**a\\[b** and 2. c\\[d',
@@ -439,22 +408,21 @@ describe('a leaf carrying an escape is cut at it, and every run reads the same o
     '**a\\!b** and 2. c\\!d',
     '**a\\-b** and 2. c\\-d',
     '**a\\.b** and 2. c\\.d',
+    'a\\*b *2. c*',
+    '**a\\{b\\}c** and 2. d\\*e',
   ];
 
   it.each(FAMILY)('every offset inside every run holds the same character on both sides: %s', async (input) => {
-    const doc = (await seam.parse(input)) as PmNode;
-    const map = seam.buildProjectionMap(doc);
+    const { doc, map } = await mapOf(input);
     expect(map.unlocated, `blocks degraded in ${input}`).toEqual([]);
-    // Non-vacuous: a map with no runs satisfies the loop above, and this is the
-    // family that does degrade to nothing when the construction is wrong.
+    // Non-vacuous: this family degrades to nothing when the construction is wrong.
     expect(map.runs.length, `runs located in ${input}`).toBeGreaterThan(1);
     const bad = map.runs.flatMap((run) => disagreements(doc, map, run));
     expect(bad, `offsets inside a run that disagree in ${input}`).toEqual([]);
   });
 
   it('the check can fail: a run moved one character disagrees with itself', async () => {
-    const doc = (await seam.parse('**a\\*b** and 2. c\\*d')) as PmNode;
-    const map = seam.buildProjectionMap(doc);
+    const { doc, map } = await mapOf('**a\\*b** and 2. c\\*d');
     const first = map.runs[0]!;
     expect(disagreements(doc, map, first), 'the unshifted run agrees').toEqual([]);
     // The control, in the exact shape of the source mutation the acceptance
@@ -479,46 +447,31 @@ describe('a leaf carrying an escape is cut at it, and every run reads the same o
     // offset of every run. If a future change moved the conversion away from the
     // run's linearity, this goes red before the character check can go quietly
     // meaningless.
-    for (const entry of CORPUS) {
-      const doc = await parseable(entry.input);
-      if (!doc) continue;
-      const map = seam.buildProjectionMap(doc);
-      for (const run of map.runs) {
-        for (let o = run.bodyStart; o < run.bodyEnd; o += 1) {
-          expect(
-            seam.pmFromBodyOffset(map, o),
-            `${entry.name} body ${o} inside a run`,
-          ).toBe(run.pmFrom + (o - run.bodyStart));
-        }
+    for (const { name, map } of await corpusMaps()) {
+      for (const [run, o] of interiorOffsets(map)) {
+        expect(seam.pmFromBodyOffset(map, o), `${name} body ${o} inside a run`).toBe(run.pmFrom + (o - run.bodyStart));
       }
     }
   });
 
   it('and it holds over the whole §13 corpus, whose five escaped leaves were all mis-placed before', async () => {
     let escapedLeaves = 0;
-    for (const entry of CORPUS) {
-      const doc = await parseable(entry.input);
-      if (!doc) continue;
-      const map = seam.buildProjectionMap(doc);
+    for (const { name, doc, map } of await corpusMaps()) {
       for (const run of map.runs) {
         const bad = disagreements(doc, map, run);
-        expect(bad, `offsets inside a run that disagree in ${entry.name}`).toEqual([]);
+        expect(bad, `offsets inside a run that disagree in ${name}`).toEqual([]);
       }
-      // Non-vacuity over the corpus, named: these five carry a `\` in a run's body
-      // and every one of them read a **different** string on the two sides before.
       if (map.runs.some((run) => map.body.slice(run.bodyStart, run.bodyEnd).includes('\\'))) {
         escapedLeaves += 1;
       }
     }
+    // Non-vacuity over the corpus, named: these five carry a `\` in a run's body
+    // and every one of them read a **different** string on the two sides before.
     // After the cut no run's *body* holds a backslash — that is the whole point of
     // the change — so this counts runs, not leaves, and must be zero.
     expect(escapedLeaves, 'corpus runs whose body still holds a backslash').toBe(0);
   });
 });
-
-// ---------------------------------------------------------------------------
-// 3. §4's own sentence, quoted rather than restated
-// ---------------------------------------------------------------------------
 
 describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
   it('§4 states the round trip this file asserts — deleting that sentence fails here', () => {
@@ -549,15 +502,10 @@ describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
     const inner = table[named.inner]!;
 
     let checked = 0;
-    for (const entry of CORPUS) {
-      const doc = await parseable(entry.input);
-      if (!doc) continue;
-      const map = seam.buildProjectionMap(doc);
-      for (const run of map.runs) {
-        for (let o = run.bodyStart; o < run.bodyEnd; o += 1) {
-          expect(outer(map, inner(map, o)), `${entry.name} offset ${o}`).toBe(o);
-          checked += 1;
-        }
+    for (const { name, map } of await corpusMaps()) {
+      for (const [, o] of interiorOffsets(map)) {
+        expect(outer(map, inner(map, o)), `${name} offset ${o}`).toBe(o);
+        checked += 1;
       }
     }
     // Non-vacuous: the loop above is satisfied by a map with no runs.
@@ -565,20 +513,20 @@ describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
   });
 
   it('pins the retraction over the WHOLE corpus, in both directions — the property §4 A1 states', async () => {
-    // The retraction is what §4 A1
-    // claims (`bodyOffsetFromPmPos(pmFromBodyOffset(b)) === bodyOffsetFromPmPos(
+    // The retraction is what §4 A1 claims
+    // (`bodyOffsetFromPmPos(pmFromBodyOffset(b)) === bodyOffsetFromPmPos(
     // pmFromBodyOffset(b))` at **every** offset); one hand-built fixture is not
     // enough to pin it, so it is asserted over the whole corpus.
     //
     // Three claims, kept separate because they are separate:
     //   (a) the **retraction** holds at every body offset and every PM position of
-    //       every corpus entry — measured: 0 failures in 1164 body offsets and 0 in
-    // **1073** PM positions (`0…docSize` inclusive; the spec figure of 1014
-    //       is the same measurement over `0…docSize-1`, so this is the stronger
-    //       claim rather than a different one);
+    //       every corpus entry — measured: 0 failures in 1 164 body offsets and 0
+    //       in **1 073** PM positions (`0…docSize` inclusive; the spec figure of
+    //       1 014 is the same measurement over `0…docSize-1`, so this is the
+    //       stronger claim rather than a different one);
     //   (b) the **identity** holds at every offset inside a located run — measured:
     //       641 of those offsets, all of them holding;
-    //   (c) and the map is **not** an identity over the corpus: 443 of the 1164
+    //   (c) and the map is **not** an identity over the corpus: 443 of the 1 164
     //       offsets fail it, because a body character and a PM position stop being
     //       in bijection once the body holds a hard break, an image, a list marker
     //       or a fence. Without (c) a test of (a) alone would also pass on a map
@@ -586,39 +534,33 @@ describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
     let bodyOffsets = 0;
     let pmPositions = 0;
     let identityFailures = 0;
-    let interiorOffsets = 0;
+    let interior = 0;
     const f = seam.pmFromBodyOffset;
     const g = seam.bodyOffsetFromPmPos;
-    for (const entry of CORPUS) {
-      const doc = await parseable(entry.input);
-      if (!doc) continue;
-      const map = seam.buildProjectionMap(doc);
+    for (const { name, map } of await corpusMaps()) {
       for (let o = 0; o <= map.body.length; o += 1) {
         bodyOffsets += 1;
         const once = g(map, f(map, o));
-        expect(g(map, f(map, once)), `${entry.name} offset ${o} is not a fixed point`).toBe(once);
+        expect(g(map, f(map, once)), `${name} offset ${o} is not a fixed point`).toBe(once);
         if (once === o) continue;
         identityFailures += 1;
         const inside = map.runs.some((r) => o >= r.bodyStart && o < r.bodyEnd);
-        expect(inside, `${entry.name} offset ${o} fails the identity outside every run`).toBe(false);
+        expect(inside, `${name} offset ${o} fails the identity outside every run`).toBe(false);
       }
-      for (const run of map.runs) {
-        for (let o = run.bodyStart; o < run.bodyEnd; o += 1) {
-          interiorOffsets += 1;
-          expect(g(map, f(map, o)), `${entry.name} offset ${o} inside a located run`).toBe(o);
-        }
+      for (const [, o] of interiorOffsets(map)) {
+        interior += 1;
+        expect(g(map, f(map, o)), `${name} offset ${o} inside a located run`).toBe(o);
       }
       for (let p = 0; p <= map.docSize; p += 1) {
         pmPositions += 1;
         const once = f(map, g(map, p));
-        expect(f(map, g(map, once)), `${entry.name} pm ${p} is not a fixed point`).toBe(once);
+        expect(f(map, g(map, once)), `${name} pm ${p} is not a fixed point`).toBe(once);
       }
     }
-    // Non-vacuity in both directions, and the counts are ranges rather than the
-    // measured figures so a corpus that grows does not fail a true property.
+    // Ranges, not the measured figures, so a growing corpus does not fail a true property.
     expect(bodyOffsets, 'body offsets measured').toBeGreaterThan(1000);
     expect(pmPositions, 'PM positions measured').toBeGreaterThan(900);
-    expect(interiorOffsets, 'offsets inside a located run').toBeGreaterThan(500);
+    expect(interior, 'offsets inside a located run').toBeGreaterThan(500);
     expect(identityFailures, 'offsets where the composition is not the identity').toBeGreaterThan(0);
   });
 
@@ -634,33 +576,17 @@ describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
     // previous block. Measured on `line one  \nline two\n\n> quoted`, asserting
     // identity over all positions is asserting that a position ProseMirror can
     // hold and this map cannot represent round-trips to itself.
-    const doc = (await seam.parse('line one  \nline two\n\n> quoted')) as PmNode;
-    const map = seam.buildProjectionMap(doc);
+    const { map } = await mapOf('line one  \nline two\n\n> quoted');
     expect(seam.pmFromBodyOffset(map, -50)).toBeGreaterThanOrEqual(0);
     expect(seam.bodyOffsetFromPmPos(map, 10_000)).toBeLessThanOrEqual(map.body.length);
 
-    const f = seam.pmFromBodyOffset;
-    const g = seam.bodyOffsetFromPmPos;
-    for (let p = 0; p <= map.docSize; p += 1) {
-      const once = f(map, g(map, p));
-      expect(f(map, g(map, once)), `pm ${p} is not a fixed point`).toBe(once);
-    }
-    for (let o = 0; o <= map.body.length; o += 1) {
-      const once = g(map, f(map, o));
-      expect(g(map, f(map, once)), `offset ${o} is not a fixed point`).toBe(once);
-    }
+    expectRetraction(map);
     // And the identity, on the domain where it is claimed: inside a run.
-    for (const run of map.runs) {
-      for (let o = run.bodyStart; o < run.bodyEnd; o += 1) {
-        expect(g(map, f(map, o)), `offset ${o} in a located run`).toBe(o);
-      }
+    for (const [, o] of interiorOffsets(map)) {
+      expect(seam.bodyOffsetFromPmPos(map, seam.pmFromBodyOffset(map, o)), `offset ${o} in a located run`).toBe(o);
     }
   });
 });
-
-// ---------------------------------------------------------------------------
-// 4. The carrier
-// ---------------------------------------------------------------------------
 
 describe('§4\'s carrier carries the diagnostics half of the load, unchanged', () => {
   const load = async (initialBody: string) => {
@@ -720,10 +646,6 @@ describe('§4\'s carrier carries the diagnostics half of the load, unchanged', (
   });
 });
 
-// ---------------------------------------------------------------------------
-// 5. The banner
-// ---------------------------------------------------------------------------
-
 describe('the banner groups for display and says how many nodes it merged', () => {
   const warn = (code: LossWarning['code'], mdastType: string, line?: number): LossWarning => ({
     code,
@@ -768,16 +690,16 @@ describe('the banner groups for display and says how many nodes it merged', () =
   });
 
   it('order is the order it is handed, whatever that is, and a singleton stays a singleton', () => {
-    // **Retitled (2026-10-06 02:0x).** This read *"order is the
-    // order the constructs were met"*, and that is a claim about the **parse**,
-    // which this test cannot make: it hand-builds the array, so it proves only
-    // that grouping preserves what it is given — true, and much weaker than the
-    // title. appends the merged-run warnings after the compile, what it
-    // is given is *not* document order (measured: `html@5` before `emphasis@1`),
-    // and a banner reading top to bottom is a product question. The
-    // parse's actual order is pinned where the parse is: `merged-runs.test.ts`,
-    // "the array is handlers-then-structural, and the banner shows it". The
-    // `[9, 1]` below is kept as the control that grouping does not sort.
+    // **Retitled.** This read *"order is the order the constructs were met"*, and
+    // that is a claim about the **parse**, which this test cannot make: it
+    // hand-builds the array, so it proves only that grouping preserves what it is
+    // given — true, and much weaker than the title. The parse appends the
+    // merged-run warnings after the compile, so what it is given is *not* document
+    // order (measured: `html@5` before `emphasis@1`), and a banner reading top to
+    // bottom is a product question. The parse's actual order is pinned where the
+    // parse is: `merged-runs.test.ts`, "the array is handlers-then-structural, and
+    // the banner shows it". The `[9, 1]` below is kept as the control that
+    // grouping does not sort.
     const groups = seam.groupLossWarnings([
       warn('lossy-structure', 'table', 9),
       warn('unsupported-node', 'html', 1),
@@ -797,21 +719,17 @@ describe('the banner groups for display and says how many nodes it merged', () =
   });
 });
 
-// ---------------------------------------------------------------------------
-// 6. §4 through an implementation that exists
-// ---------------------------------------------------------------------------
-
 describe('§4 through the in-memory implementation', () => {
-  const mount = async (initialBody: string, extra: Record<string, unknown> = {}) => {
-    const api = createMemoryEditorApi();
+  const mount = async (initialBody: string, extra: Partial<EditorMountOptions> = {}, readRevision?: () => number) => {
+    const api = createMemoryEditorApi(readRevision ? { readRevision } : undefined);
     return api.mount({} as HTMLElement, { docId: 'doc-1', initialBody, ...extra });
   };
 
   it('a new empty document mounts, because §5 says a parse cannot fail', async () => {
-    // Measured 2026-10-04 21:0x: `parse('')` threw `Invalid content for node
-    // doc: <>`, because §3.1's `doc` is `block+` and an empty mdast root compiles
-    // to an empty doc. §5's load is stated to be total, and this is the most
-    // common document the product will ever open.
+    // Measured: `parse('')` threw `Invalid content for node doc: <>`, because
+    // §3.1's `doc` is `block+` and an empty mdast root compiles to an empty doc.
+    // §5's load is stated to be total, and this is the most common document the
+    // product will ever open.
     const instance = await mount('');
     expect(instance.getContent()).toBe('');
     instance.insertAtSelection('The first line.');
@@ -867,11 +785,7 @@ describe('§4 through the in-memory implementation', () => {
     withoutStore.revealRange({ from: 0, to: 5 });
     expect(withoutStore.captureAnchor()).toBeNull();
 
-    const withStore = createMemoryEditorApi({ readRevision: () => 7 });
-    const instance = await withStore.mount({} as HTMLElement, {
-      docId: 'doc-1',
-      initialBody: 'hello world',
-    });
+    const instance = await mount('hello world', {}, () => 7);
     instance.revealRange({ from: 0, to: 5 });
     expect(instance.captureAnchor()).toEqual({
       from: 0,
@@ -894,10 +808,10 @@ describe('§4 through the in-memory implementation', () => {
     expect(words).toBe(4);
     expect(chars).toBe(instance.getContent().length);
     // §9's rule is "words = **block text** split on whitespace", and the body
-    // projection's block text carries the blockquote marker. Measured, and
-    // pinned rather than quietly fixed: a count that excluded it is a different
-    // rule, and §9 does not state one. The reading this slice implements is the
-    // sentence as written.
+    // projection's block text carries the blockquote marker. Measured, and pinned
+    // rather than quietly fixed: a count that excluded it is a different rule, and
+    // §9 does not state one. The reading this slice implements is the sentence as
+    // written.
     const quoted = await mount('> quoted\n');
     expect(quoted.wordCount().words).toBe(2);
   });
@@ -905,12 +819,9 @@ describe('§4 through the in-memory implementation', () => {
   it('onChange fires once per change, and onSelectionChange reports the collapse', async () => {
     let changes = 0;
     const selections: Array<unknown> = [];
-    const api = createMemoryEditorApi();
-    const instance = await api.mount({} as HTMLElement, {
-      docId: 'doc-1',
-      initialBody: 'hello world',
+    const instance = await mount('hello world', {
       onChange: () => (changes += 1),
-      onSelectionChange: (sel) => selections.push(sel),
+      onSelectionChange: (sel: unknown) => selections.push(sel),
     });
     instance.revealRange({ from: 0, to: 5 });
     instance.insertAtSelection('!');
@@ -934,13 +845,9 @@ describe('§4 through the in-memory implementation', () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// 7. Non-vacuity: the interface is checked in both directions
-// ---------------------------------------------------------------------------
-
 /**
- * Compile three variants of the **same** implementation text with the real
- * `tsc`, and return the diagnostics per variant.
+ * Compile three variants of the **same** implementation text with the real `tsc`,
+ * and return the diagnostics per variant.
  *
  * The variants are string mutations of `test/memory-api.ts` rather than three
  * hand-written fixtures, so the control cannot pass by being about a different

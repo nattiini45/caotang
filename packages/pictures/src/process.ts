@@ -10,7 +10,7 @@
 
 import { startsWith, u32 } from './bytes.js';
 import { decideImportSize, readPictureHeader, sniffPicture } from './asset-files.js';
-import { stripPrivateMetadata } from './exif.js';
+import { MalformedMetadata, stripPrivateMetadata } from './exif.js';
 import { formatOfMime } from './files.js';
 import type { Orientation } from './metadata.js';
 import type { PictureBytes, PictureMime, PictureProfile } from './model.js';
@@ -139,7 +139,13 @@ export function planPicture(bytes: Uint8Array, profile: PictureProfile): Picture
  */
 export function finishPassthrough(bytes: Uint8Array, plan: Extract<PicturePlan, { kind: 'passthrough' }>, profile: PictureProfile): PictureBytes {
   if (!profile.stripMetadata) return { bytes, mime: plan.mime, width: plan.width, height: plan.height };
-  const stripped = stripPrivateMetadata(bytes, formatOfMime(plan.mime) ?? 'png');
+  let stripped: ReturnType<typeof stripPrivateMetadata>;
+  try {
+    stripped = stripPrivateMetadata(bytes, formatOfMime(plan.mime) ?? 'png');
+  } catch (error) {
+    if (!(error instanceof MalformedMetadata)) throw error;
+    throw new PictureRefusal('malformed-metadata', `The WebP's ${error.message}.`, 'Export the picture again from the program that made it.');
+  }
   return { bytes: stripped.bytes, mime: plan.mime, width: plan.width, height: plan.height };
 }
 

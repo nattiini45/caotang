@@ -6,88 +6,27 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type CommandError,
-  type ExecutionOutcome,
-  type Result,
-  type UndoStore,
-} from '@caotang/bus';
-import { createProjectCommandRegistry, MemoryArtifactFs, type ExportRecipe, type ProjectState } from '@caotang/store';
+import type { ProjectState } from '@caotang/store';
 import { loadArabicFontInNode, loadCjkFontInNode, loadEmojiFontInNode, loadHebrewFontInNode } from '@caotang/pdf-fonts/node-loader';
-import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
-import { createExporter, EXPORT_MIME, isBinaryFormat, isMediaFormat, MediaRefusedError, type ByteArtifacts, type ExporterService } from '../src/index.js';
-import { COMPILED_AT } from './fixture.js';
+import { PDFDocument } from 'pdf-lib';
+import { EXPORT_MIME, isBinaryFormat, isMediaFormat, MediaRefusedError } from '../src/index.js';
+import { holdRecipe, mediaRig, okValue, type ExporterRig } from './rig.js';
 import { drawnWords } from './rtl-text.js';
-import { ASSETS, MEDIA_IDS, PROJECT_NAME, makeMediaProject } from './media-fixture.js';
+import { MEDIA_IDS, PROJECT_NAME, makeMediaProject } from './media-fixture.js';
+import { actualTextsOf, pageContent } from './pdf-read.js';
 
-type Dispatch = Result<ExecutionOutcome, CommandError>;
-
-interface Rig {
-  readonly state: ProjectState;
-  readonly fs: MemoryArtifactFs;
-  readonly exporter: ExporterService;
-  readonly undo: UndoStore;
-  readonly bytes: Map<string, Uint8Array>;
-  readonly run: (name: Command['name'], params: Record<string, unknown>) => Dispatch;
-}
-
-let serial = 0;
-
-function rig(options: { bytes?: boolean; state?: ProjectState; fonts?: boolean; language?: string; rtlFonts?: boolean } = {}): Rig {
-  const state = options.state ?? makeMediaProject();
-  const fs = new MemoryArtifactFs();
-  const clock = { now: () => COMPILED_AT };
-  const bytes = new Map<string, Uint8Array>();
-  const binding: ByteArtifacts | undefined =
-    options.bytes === false
-      ? undefined
-      : { writeBytes: async (path, data) => void bytes.set(path, data), removeBytes: async (path) => void bytes.delete(path) };
-  const exporter = createExporter({
-    readState: () => state,
-    artifacts: fs,
-    ...(binding === undefined ? {} : { bytes: binding }),
-    clock,
+/** The media rig (`rig.ts`) with a byte store and the CJK, emoji, Arabic and Hebrew fonts. */
+function rig(options: { bytes?: boolean; state?: ProjectState; fonts?: boolean; language?: string; rtlFonts?: boolean } = {}): ExporterRig {
+  return mediaRig({
+    state: options.state,
+    bytes: options.bytes !== false,
     metadata: () => ({ author: 'Ada Lovelace', ...(options.language === undefined ? {} : { language: options.language }) }),
-    assets: () => ASSETS,
     ...(options.fonts === false ? {} : { loadFallbackFont: loadCjkFontInNode, loadEmojiFont: loadEmojiFontInNode }),
     ...(options.fonts === false || options.rtlFonts === false ? {} : { loadArabicFont: loadArabicFontInNode, loadHebrewFont: loadHebrewFontInNode }),
   });
-  const registry = createProjectCommandRegistry({ clock, exporter: exporter.commandPort() });
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  const run = (name: Command['name'], params: Record<string, unknown>): Dispatch => {
-    serial += 1;
-    const command = { id: `cmd_PDF${String(serial).padStart(7, '0')}`, name, params, issuedBy: 'user', createdAt: COMPILED_AT } as Command;
-    return execute(command, bus, registry);
-  };
-  return { state, fs, exporter, undo, bytes, run };
-}
-
-function okValue(outcome: Dispatch): ExecutionOutcome {
-  if (!outcome.ok) throw new Error(`refused: ${outcome.error.code}: ${outcome.error.message}`);
-  return outcome.value;
 }
 
 const ascii = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
-
-function holdRecipe(state: ProjectState, recipe: ExportRecipe): void {
-  state.manifest.recipes = [...(state.manifest.recipes ?? []).filter((held) => held.name !== recipe.name), recipe];
-}
 
 describe('pdf — the format', () => {
   it('is a media format with a binary artifact, served as application/pdf', () => {
@@ -173,11 +112,7 @@ describe('pdf — through the §4 API', () => {
 /** Every page's content stream of a file, read back with pdf-lib, which also proves the file parses. */
 async function contentOf(bytes: Uint8Array): Promise<string> {
   const doc = await PDFDocument.load(bytes);
-  const streams = doc.getPages().flatMap((page) => {
-    const contents = page.node.Contents();
-    return contents instanceof PDFRawStream ? [contents] : [];
-  });
-  return streams.map((stream) => new TextDecoder().decode(decodePDFRawStream(stream).decode())).join('\n');
+  return doc.getPages().map((_, index) => pageContent(doc, index)).join('\n');
 }
 
 /** The Arabic and Hebrew words of a file's pages as a reader copies them (rtl-text.ts). */
@@ -185,12 +120,6 @@ async function copiedWords(bytes: Uint8Array): Promise<string[]> {
   const pdf = await PDFDocument.load(bytes);
   return pdf.getPages().flatMap((_, index) => drawnWords(pdf, undefined, index));
 }
-
-/** The `/ActualText` strings of a content stream, in the order they are written. */
-const actualTexts = (content: string): string[] =>
-  [...content.matchAll(/\/ActualText <FEFF([0-9A-F]*)>/g)].map((match) =>
-    String.fromCharCode(...(match[1]?.match(/.{4}/g) ?? []).map((hex) => parseInt(hex, 16))),
-  );
 
 describe('pdf — Arabic and Hebrew', () => {
   const body = 'INT. غرفة - NIGHT\n\n@سارة\n(بهدوء)\nمرحبا Bob، هل رأيت الفيلم؟\n\n@דוד\n(בשקט)\nשלום עולם, מה שלומך?';
@@ -212,7 +141,7 @@ describe('pdf — Arabic and Hebrew', () => {
     // Read back with pdf-lib: the file parses, and each word is glyphs in visual order whose ToUnicode texts, last drawn first,
     // are its logical text. The brackets of the parentheticals are the one thing marked content still carries: a mirrored "(".
     const content = await contentOf(bytes);
-    expect(actualTexts(content).filter((text) => /[\u0590-\u06ff]/.test(text))).toEqual([]);
+    expect(actualTextsOf(content).filter((text) => /[\u0590-\u06ff]/.test(text))).toEqual([]);
     const copied = await copiedWords(bytes);
     for (const word of ['غرفة', 'سارة', 'بهدوء', 'مرحبا', 'رأيت', 'דוד', 'בשקט', 'שלום', 'עולם', 'שלומך']) expect(copied, word).toContain(word);
   });
@@ -325,10 +254,10 @@ describe('pdf — through the bus', () => {
       options: { titlePage: false, sceneNumbers: 'both', continued: false },
     });
     await r.exporter.ready();
-    const digest = okValue(r.run('export.compile', { format: 'pdf', recipeName: 'Shooting script' })).result as { output: string };
+    const output = r.compileTo('export.compile', { format: 'pdf', recipeName: 'Shooting script' });
     await r.exporter.idle();
-    expect(digest.output).toBe('exports/Shooting script.pdf');
-    const pdf = ascii(r.bytes.get(digest.output) ?? new Uint8Array());
+    expect(output).toBe('exports/Shooting script.pdf');
+    const pdf = ascii(r.bytes.get(output) ?? new Uint8Array());
     // The scene number in both margins, and no title page.
     expect(pdf.match(/\(1\) Tj/g)).toHaveLength(2);
     expect(pdf).not.toContain('(Ada Lovelace) Tj');
@@ -341,10 +270,10 @@ describe('pdf — through the bus', () => {
     holdRecipe(r.state, { name: 'Plain', includeRootIds: ['manuscript'], format: 'pdf', options: { titlePage: true } });
     await r.exporter.ready();
     const compiled = async (recipeName: string): Promise<{ pdf: string; notes: readonly string[] }> => {
-      const digest = okValue(r.run('export.compile', { format: 'pdf', recipeName })).result as { output: string };
+      const output = r.compileTo('export.compile', { format: 'pdf', recipeName });
       await r.exporter.idle();
       const rows = JSON.parse(r.fs.snapshot()['exports/compile-log.json'] ?? '[]') as Array<{ output: string; notes: string[] }>;
-      return { pdf: ascii(r.bytes.get(digest.output) ?? new Uint8Array()), notes: rows.find((row) => row.output === digest.output)?.notes ?? [] };
+      return { pdf: ascii(r.bytes.get(output) ?? new Uint8Array()), notes: rows.find((row) => row.output === output)?.notes ?? [] };
     };
     const boxes = (pdf: string): Set<string | undefined> => new Set([...pdf.matchAll(/\/MediaBox \[([^\]]+)\]/g)].map((match) => match[1]));
     const a4 = await compiled('A4 Cousine');
@@ -375,9 +304,9 @@ describe('pdf — through the bus', () => {
     holdRecipe(r.state, { name: 'On', includeRootIds: ['manuscript'], format: 'pdf', options: { titlePage: false } });
     await r.exporter.ready();
     const compiled = async (recipeName: string): Promise<string> => {
-      const digest = okValue(r.run('export.compile', { format: 'pdf', recipeName })).result as { output: string };
+      const output = r.compileTo('export.compile', { format: 'pdf', recipeName });
       await r.exporter.idle();
-      return ascii(r.bytes.get(digest.output) ?? new Uint8Array());
+      return ascii(r.bytes.get(output) ?? new Uint8Array());
     };
     const on = await compiled('On');
     const off = await compiled('Off');

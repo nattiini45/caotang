@@ -1,0 +1,450 @@
+/* The agent drawer: its header, the Intent box, the run while it works, and the queue behind it. */
+
+/* The agent drawer: under the editor, never over its ghost region (ui-modules §1). */
+.agent {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  min-height: 0;
+}
+
+/* Open, the drawer takes at most 30% of the column, so at 1280 by 720 the corkboard's second row of cards is in view without a scroll. */
+.agent.is-open {
+  max-height: 30%;
+}
+
+.agent.is-open.is-goal-setup,
+.agent.is-open.is-goal-running {
+  flex-shrink: 1;
+  max-height: 70%;
+}
+
+.agent.is-open:has(.goal-recovery) {
+  flex-shrink: 1;
+}
+
+:root[data-shell] .agent.is-goal-setup .agent-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: hidden;
+}
+
+:root[data-shell] .agent.is-goal-setup .agent-body > :not(.goal-composer-slot) {
+  display: none;
+}
+
+/* Runs a reload left unfinished: shown above the drawer's body, open or closed, and scrolled inside themselves when there are several. */
+.agent-interrupted {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 0 var(--space-6) var(--space-4);
+}
+
+:root[data-shell] .goal-recovery .button.is-primary[aria-disabled="true"],
+:root[data-shell] .goal-recovery .button.is-primary[aria-disabled="true"]:hover {
+  background: var(--k-fill, var(--panel));
+  border-color: var(--line-strong);
+  color: var(--muted);
+  cursor: not-allowed;
+  filter: none;
+  opacity: 1;
+  transform: none;
+}
+
+.activity-runs .agent-interrupted {
+  max-height: none;
+  overflow: visible;
+  padding-inline: 0;
+}
+
+.agent-body > .goal-recovery {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+}
+
+.interrupted-run {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.interrupted-run .button {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.interrupted-run-lost {
+  margin: var(--space-2) 0;
+  font-size: var(--text-md);
+}
+
+.agent-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--space-6);
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+.agent-provider {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The run's spend under the step line while a turn works: tokens, cost and time worked against the limits the writer set. */
+.agent-spend {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-body {
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-6) var(--space-6);
+}
+
+.agent-body .button {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.agent-one-turn-composer:not([hidden]) {
+  display: contents;
+}
+
+.agent-intent .goal-entry {
+  align-self: flex-start;
+}
+
+.agent-intent {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin: var(--space-3) 0 10px;
+}
+
+.agent-intent input {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The Intent box is a combobox (agent-harness §2, "Slash commands"): the list of commands opens under it while a `/name` is typed. */
+.command-composer {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+
+.command-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  inset-inline: 0;
+  z-index: 20;
+  margin: 0;
+  padding: var(--space-2);
+  list-style: none;
+  max-height: 260px;
+  overflow-y: auto;
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--elev-2);
+}
+
+.command-menu li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) 10px;
+  padding: 5px var(--space-4);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+
+.command-menu li.is-active {
+  background: var(--accent-soft, var(--line));
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: -2px;
+}
+
+.command-name {
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.command-hint {
+  font-family: var(--mono, ui-monospace, monospace);
+  color: var(--ink-soft);
+}
+
+.command-description {
+  flex-basis: 100%;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* What the last slash command said under the box. */
+.agent-command-note {
+  margin: 0 0 10px;
+  padding: var(--space-4) 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-size: var(--text-md);
+}
+
+.agent-command-note p {
+  margin: 0 0 var(--space-2);
+}
+
+.agent-command-title {
+  font-weight: 600;
+}
+
+.agent-command-note ul {
+  margin: 0 0 var(--space-3);
+  padding-inline-start: 18px;
+  display: grid;
+  gap: var(--space-1);
+  color: var(--ink-soft);
+}
+
+.agent-turn-command {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--text-sm);
+}
+
+/* Stop sits in the header while a turn runs, at the end of the line. */
+.agent-stop {
+  margin-inline-start: auto;
+}
+
+/* Notes sent to a running turn, and the queue of messages typed behind it (agent-harness §8, "Stop and steer"). */
+.agent-notes {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-md);
+  color: var(--ink-soft);
+}
+
+.agent-held {
+  margin: 0 0 10px;
+  padding: var(--space-4) 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-size: var(--text-md);
+}
+
+.agent-held p {
+  margin: 0 0 var(--space-3);
+}
+
+.agent-held-actions,
+.agent-chip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.agent-queue {
+  margin: 0 0 var(--space-5);
+}
+
+.agent-queue h4,
+.agent-tasks h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.agent-queue-paused {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+}
+
+.agent-queue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.agent-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-size: var(--text-md);
+  cursor: grab;
+}
+
+.agent-chip.is-dragging {
+  opacity: 0.5;
+}
+
+.agent-chip-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-chip-edit {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: var(--text-md);
+}
+
+/* Background tasks and the offer before a big plan is staged (agent-harness §8). */
+.agent-tasks-note {
+  margin: 0 0 var(--space-3);
+  font-size: var(--text-md);
+}
+
+.agent-tasks .agent-inbox-group-title {
+  margin-block: var(--space-4) var(--space-2);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.agent-task-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.agent-task {
+  padding: var(--space-3) 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  font-size: var(--text-md);
+}
+
+.agent-task[data-status='ready'] {
+  border-color: var(--accent);
+}
+
+.agent-task-intent {
+  font-family: var(--manuscript);
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+.agent-task p {
+  margin: var(--space-1) 0;
+}
+
+.agent-task-status {
+  font-weight: 600;
+}
+
+.agent-task-errors {
+  margin: var(--space-1) 0;
+  padding-inline-start: 18px;
+}
+
+.agent-task-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.plan-offer-steps {
+  margin: var(--space-3) 0;
+  padding-inline-start: 20px;
+  font-size: var(--text-md);
+}
+
+.plan-offer-calls {
+  margin: var(--space-2) 0;
+  font-size: var(--text-md);
+}
+
+.agent-turns {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+}
+
+.agent-turn {
+  padding: 10px var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.agent-turn-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-5);
+  font-size: var(--text-lg);
+}
+
+.agent-intent-text {
+  font-family: var(--manuscript);
+  font-style: italic;
+}
+
+.agent-phase {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.agent-stream {
+  margin: var(--space-3) 0;
+  font-size: var(--text-md);
+  color: var(--muted);
+  white-space: pre-wrap;
+  max-height: 4.5em;
+  overflow: hidden;
+}
+
+/* The model's thinking channel on a turn: collapsed and muted, never inline (provider-gateway §6, D12). */
+.agent-reasoning {
+  margin: var(--space-3) 0;
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+.agent-reasoning-text {
+  margin: var(--space-2) 0 0;
+  white-space: pre-wrap;
+  max-height: 10em;
+  overflow-y: auto;
+}
+
+.agent-context {
+  font-size: var(--text-md);
+  color: var(--muted);
+}

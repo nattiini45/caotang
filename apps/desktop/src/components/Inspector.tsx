@@ -23,11 +23,11 @@ import { DEMO_CHOICES } from '../app/demo.js';
 import { hasDivider, splitNotes } from '../app/notes-model.js';
 import { InspectorGoals } from './InspectorGoals.js';
 import { SynopsisField } from './SynopsisField.js';
-import { openDialog } from './dialog-requests.js';
+import { vocabularyItems } from './vocabulary-menu.js';
 import { CodexSection, FolderPartSection, PublishSection, SceneMetaSection, SceneStyleSection } from './InspectorSections.js';
 import { DialogueMetaSection } from './InspectorDialogue.js';
 import { InspectorPictures } from './InspectorPictures.js';
-import { addKeyword, explain, removeKeyword, setLabel, setNotes, setStatus } from './actions.js';
+import { addKeyword, removeKeyword, setLabel, setNotes, setStatus, succeeded } from './actions.js';
 import {
   EmptyState,
   Menu,
@@ -37,14 +37,13 @@ import {
   useSession,
   wordsLabel,
   type MenuAnchor,
-  type MenuItem,
 } from './shared.js';
 import { namesCollator } from '../i18n/locale.js';
 
 
 /* lingui-set comment="The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count." */
 /** ui-modules §4.1 and project-format §2: the limits the inspector enforces before the command does. */
-export const NOTES_MAX_CHARS = 50_000;
+const NOTES_MAX_CHARS = 50_000;
 export const KEYWORDS_MAX = 32;
 export const KEYWORD_CHARS_MAX = 64;
 
@@ -113,53 +112,23 @@ export function Inspector({
   );
 }
 
-function InspectorContent({
-  session,
-  node,
-  onOpenCodex,
-  onOpenPicture,
-}: {
+interface SectionsProps {
   session: ProjectSession;
   node: TreeNode;
   onOpenCodex: ((entryId: string) => void) | undefined;
   onOpenPicture: ((assetId: string) => void) | undefined;
-}): ReactNode {
-  useLingui();
+}
+
+function InspectorContent(props: SectionsProps): ReactNode {
+  const { session, node } = props;
   return (
     <>
-      <header className="inspector-head">
-        <p className="eyebrow">{node.type === 'document' ? t`Document` : isContainer(node) ? t`Folder` : t`Item`}</p>
-        <h2 className="inspector-title">{node.title}</h2>
-        <p className="inspector-meta">{metaLine(session.state, node)}</p>
-      </header>
-
-      <section className="inspector-section" aria-labelledby="inspector-synopsis-label">
-        <h3 id="inspector-synopsis-label" className="field-label">
-          <Trans>Synopsis</Trans>
-        </h3>
-        <SynopsisField session={session} nodeId={node.id} variant="inspector" fieldId="inspector-synopsis" />
-      </section>
-
+      <InspectorHead session={session} node={node} />
       {node.type === 'document' ? <NotesField session={session} node={node} /> : null}
-
       <KeywordsField key={node.id} session={session} node={node} />
       {node.type === 'document' ? null : <InspectorGoals session={session} node={node} />}
-
-      <section className="inspector-section" aria-label={t`Status and label`}>
-        <div className="picker-row">
-          <MetaPicker session={session} node={node} kind="status" />
-          <MetaPicker session={session} node={node} kind="label" />
-        </div>
-      </section>
-
-      {node.type === 'document' ? <SceneStyleSection session={session} node={node} /> : null}
-
-      <CodexSection session={session} node={node} onOpenCodex={onOpenCodex} />
-      {node.type === 'document' ? <SceneMetaSection session={session} node={node} /> : null}
-      {node.type === 'document' ? <PublishSection session={session} node={node} /> : null}
-      {node.type === 'folder' ? <FolderPartSection session={session} node={node} /> : null}
-      {node.type === 'dialogue' ? <DialogueMetaSection session={session} node={node} /> : null}
-      <InspectorPictures session={session} node={node} onOpenPicture={onOpenPicture} />
+      <StatusAndLabel session={session} node={node} />
+      <StoryDetails {...props} />
     </>
   );
 }
@@ -169,40 +138,12 @@ function InspectorContent({
  * a **Notes** disclosure and a **Story details** disclosure (export style, codex, scene declarations, story part, goals, dialogue,
  * pictures). Every field is the same component with the same id, so a route to `#inspector-synopsis` and every command are unchanged.
  */
-function InspectorDisclosures({
-  session,
-  node,
-  onOpenCodex,
-  onOpenPicture,
-}: {
-  session: ProjectSession;
-  node: TreeNode;
-  onOpenCodex: ((entryId: string) => void) | undefined;
-  onOpenPicture: ((assetId: string) => void) | undefined;
-}): ReactNode {
-  useLingui();
+function InspectorDisclosures(props: SectionsProps): ReactNode {
+  const { session, node } = props;
   return (
     <>
-      <header className="inspector-head">
-        <p className="eyebrow">{node.type === 'document' ? t`Document` : isContainer(node) ? t`Folder` : t`Item`}</p>
-        <h2 className="inspector-title">{node.title}</h2>
-        <p className="inspector-meta">{metaLine(session.state, node)}</p>
-      </header>
-
-      <section className="inspector-section" aria-labelledby="inspector-synopsis-label">
-        <h3 id="inspector-synopsis-label" className="field-label">
-          <Trans>Synopsis</Trans>
-        </h3>
-        <SynopsisField session={session} nodeId={node.id} variant="inspector" fieldId="inspector-synopsis" />
-      </section>
-
-      <section className="inspector-section" aria-label={t`Status and label`}>
-        <div className="picker-row">
-          <MetaPicker session={session} node={node} kind="status" />
-          <MetaPicker session={session} node={node} kind="label" />
-        </div>
-      </section>
-
+      <InspectorHead session={session} node={node} />
+      <StatusAndLabel session={session} node={node} />
       <KeywordsField key={node.id} session={session} node={node} />
 
       {node.type === 'document' ? (
@@ -219,14 +160,57 @@ function InspectorDisclosures({
           <Trans>Story details</Trans>
         </summary>
         {node.type === 'document' ? null : <InspectorGoals session={session} node={node} />}
-        {node.type === 'document' ? <SceneStyleSection session={session} node={node} /> : null}
-        <CodexSection session={session} node={node} onOpenCodex={onOpenCodex} />
-        {node.type === 'document' ? <SceneMetaSection session={session} node={node} /> : null}
-        {node.type === 'document' ? <PublishSection session={session} node={node} /> : null}
-        {node.type === 'folder' ? <FolderPartSection session={session} node={node} /> : null}
-        {node.type === 'dialogue' ? <DialogueMetaSection session={session} node={node} /> : null}
-        <InspectorPictures session={session} node={node} onOpenPicture={onOpenPicture} />
+        <StoryDetails {...props} />
       </details>
+    </>
+  );
+}
+
+/** The node's name, what it is, its size, and its synopsis: the top of either arrangement. */
+function InspectorHead({ session, node }: { session: ProjectSession; node: TreeNode }): ReactNode {
+  useLingui();
+  return (
+    <>
+      <header className="inspector-head">
+        <p className="eyebrow">{node.type === 'document' ? t`Document` : isContainer(node) ? t`Folder` : t`Item`}</p>
+        <h2 className="inspector-title">{node.title}</h2>
+        <p className="inspector-meta">{metaLine(session.state, node)}</p>
+      </header>
+
+      <section className="inspector-section" aria-labelledby="inspector-synopsis-label">
+        <h3 id="inspector-synopsis-label" className="field-label">
+          <Trans>Synopsis</Trans>
+        </h3>
+        <SynopsisField session={session} nodeId={node.id} variant="inspector" fieldId="inspector-synopsis" />
+      </section>
+    </>
+  );
+}
+
+function StatusAndLabel({ session, node }: { session: ProjectSession; node: TreeNode }): ReactNode {
+  useLingui();
+  return (
+    <section className="inspector-section" aria-label={t`Status and label`}>
+      <div className="picker-row">
+        <MetaPicker session={session} node={node} kind="status" />
+        <MetaPicker session={session} node={node} kind="label" />
+      </div>
+    </section>
+  );
+}
+
+/** Export style, codex, scene declarations, publishing, story part, dialogue and pictures, each where the node's type has it. */
+function StoryDetails({ session, node, onOpenCodex, onOpenPicture }: SectionsProps): ReactNode {
+  const isDocument = node.type === 'document';
+  return (
+    <>
+      {isDocument ? <SceneStyleSection session={session} node={node} /> : null}
+      <CodexSection session={session} node={node} onOpenCodex={onOpenCodex} />
+      {isDocument ? <SceneMetaSection session={session} node={node} /> : null}
+      {isDocument ? <PublishSection session={session} node={node} /> : null}
+      {node.type === 'folder' ? <FolderPartSection session={session} node={node} /> : null}
+      {node.type === 'dialogue' ? <DialogueMetaSection session={session} node={node} /> : null}
+      <InspectorPictures session={session} node={node} onOpenPicture={onOpenPicture} />
     </>
   );
 }
@@ -241,14 +225,7 @@ function metaLine(state: ProjectState, node: TreeNode): string {
 function NotesField({ session, node }: { session: ProjectSession; node: TreeNode }): ReactNode {
   useLingui();
   const report = useReport();
-  const field = useDebouncedText(node.notes, (text) => {
-    const outcome = setNotes(session, node.id, text);
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return false;
-    }
-    return true;
-  });
+  const field = useDebouncedText(node.notes, (text) => succeeded(setNotes(session, node.id, text), report));
   const [editing, setEditing] = useState(false);
   const count = [...field.value].length;
   // ui-modules §4.1: the agent's divider is a separator. Notes that carry one open as a read view with the separators drawn,
@@ -315,11 +292,7 @@ function KeywordsField({ session, node }: { session: ProjectSession; node: TreeN
       setComplaint(t`“${{ keyword: isolate(keyword) }}” is already a keyword here.`);
       return;
     }
-    const outcome = addKeyword(session, node.id, keyword);
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return;
-    }
+    if (!succeeded(addKeyword(session, node.id, keyword), report)) return;
     setDraft('');
     setComplaint(null);
   };
@@ -347,8 +320,7 @@ function KeywordsField({ session, node }: { session: ProjectSession; node: TreeN
               onClick={() => {
                 // A complaint about the keyword list is about the list as it was; removing a keyword changes it, so it goes.
                 setComplaint(null);
-                const outcome = removeKeyword(session, node.id, keyword);
-                if (!outcome.ok) report({ text: explain(outcome.error), tone: 'error' });
+                succeeded(removeKeyword(session, node.id, keyword), report);
               }}
             >
               ×
@@ -421,37 +393,9 @@ function MetaPicker({
   const shown = term?.name ?? (current === null ? (kind === 'status' ? t`No status` : t`No label`) : kind === 'status' ? t`Unknown status` : t`Unknown label`);
   const color = term && kind === 'status' ? term.color : undefined;
 
-  const apply = (value: string | null): void => {
-    const outcome = kind === 'status' ? setStatus(session, node.id, value) : setLabel(session, node.id, value);
-    if (!outcome.ok) report({ text: explain(outcome.error), tone: 'error' });
-  };
-
-  // "+ Add" opens the vocabulary editor (ui-modules §2.2). With no label yet, it is the only entry.
-  const addTerm: MenuItem = {
-    key: `${kind}-add`,
-    label: kind === 'status' ? t`+ Add status…` : t`+ Add label…`,
-    separatorBefore: vocab.length > 0,
-    onSelect: () => openDialog({ kind: 'vocabulary', term: kind }),
-  };
-  const items: MenuItem[] =
-    kind === 'label' && vocab.length === 0
-      ? [addTerm]
-      : [
-          ...vocab.map((entry) => ({
-            key: `${kind}-${entry.id}`,
-            label: entry.name,
-            checked: current === entry.id,
-            onSelect: () => apply(entry.id),
-          })),
-          {
-            key: `${kind}-none`,
-            label: kind === 'status' ? t`No status` : t`No label`,
-            checked: current === null,
-            separatorBefore: true,
-            onSelect: () => apply(null),
-          },
-          addTerm,
-        ];
+  const items = vocabularyItems(kind, vocab, current, (value) =>
+    succeeded(kind === 'status' ? setStatus(session, node.id, value) : setLabel(session, node.id, value), report),
+  );
 
   return (
     <div className="picker">

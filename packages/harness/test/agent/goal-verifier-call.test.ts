@@ -19,6 +19,13 @@ async function fixture(respond: MockScript['respond']) {
   return { gateway, meter };
 }
 
+/** A fixture whose provider answers `{}` and counts how often a request reached it. */
+async function counted() {
+  const sent = { count: 0 };
+  const f = await fixture(async function* (): AsyncGenerator<ChatChunk> { sent.count += 1; yield { delta: '{}' }; });
+  return { f, sent };
+}
+
 it('durably reserves the shared call before dispatch and settles its reported usage', async () => {
   const saved: GoalVerifierAdmission[] = [];
   let release!: () => void;
@@ -45,16 +52,14 @@ it('durably reserves the shared call before dispatch and settles its reported us
 });
 
 it('sends nothing when the durable reservation cannot be saved', async () => {
-  let sends = 0;
-  const f = await fixture(async function* (): AsyncGenerator<ChatChunk> { sends += 1; yield { delta: '{}' }; });
+  const { f, sent } = await counted();
   await expect(runGoalVerifierCall({ ...f, request, fence: () => undefined, save: async () => { throw new Error('unavailable'); } })).rejects.toThrow('reservation could not be saved');
-  expect(sends).toBe(0);
+  expect(sent.count).toBe(0);
   expect(f.meter.spend().modelCalls).toBe(0);
 });
 
 it('uses the existing shared budget rather than resetting a verifier allowance', async () => {
-  let sends = 0;
-  const f = await fixture(async function* (): AsyncGenerator<ChatChunk> { sends += 1; yield { delta: '{}' }; });
+  const { f, sent } = await counted();
   const meter = createBudgetMeter({ maxModelCalls: 1 }, { clock: createManualClock(0) });
   const actor = meter.reserve({ promptTokens: 1, maxOutputTokens: 1 });
   if (!actor.ok) throw new Error('actor fixture reservation failed');
@@ -62,7 +67,7 @@ it('uses the existing shared budget rather than resetting a verifier allowance',
   const saved: GoalVerifierAdmission[] = [];
   const result = await runGoalVerifierCall({ gateway: f.gateway, meter, request, fence: () => undefined, save: async admission => { saved.push(admission); } });
   expect(result).toEqual({ kind: 'budget', stop: { dimension: 'model-calls', limit: 1, spent: 1 } });
-  expect(sends).toBe(0);
+  expect(sent.count).toBe(0);
   expect(saved).toEqual([]);
 });
 
@@ -78,12 +83,11 @@ it('returns a completed verdict on the last permitted call without exceeding its
 });
 
 it('rechecks the live boundary at dispatch and releases a call that was not sent', async () => {
-  let sends = 0;
-  const f = await fixture(async function* (): AsyncGenerator<ChatChunk> { sends += 1; yield { delta: '{}' }; });
+  const { f, sent } = await counted();
   const saved: GoalVerifierAdmission[] = [];
   const result = await runGoalVerifierCall({ ...f, request, fence: () => { throw new Error('read policy changed'); }, save: async admission => { saved.push(admission); } });
   expect(result.kind).toBe('failed');
-  expect(sends).toBe(0);
+  expect(sent.count).toBe(0);
   expect(f.meter.spend().modelCalls).toBe(0);
   expect(saved.map(entry => entry.phase)).toEqual(['reserved', 'released']);
 });
@@ -138,15 +142,14 @@ it('counts terminal-only reasoning in estimated usage but never returns it', asy
 
 it('honours Stop after admission without sending or retaining a reserved call', async () => {
   const controller = new AbortController();
-  let sends = 0;
-  const f = await fixture(async function* (): AsyncGenerator<ChatChunk> { sends += 1; yield { delta: '{}' }; });
+  const { f, sent } = await counted();
   const saved: GoalVerifierAdmission[] = [];
   const result = await runGoalVerifierCall({ ...f, request, signal: controller.signal, fence: () => undefined, save: async admission => {
     saved.push(admission);
     if (admission.phase === 'reserved') controller.abort();
   } });
   expect(result).toEqual({ kind: 'cancelled' });
-  expect(sends).toBe(0);
+  expect(sent.count).toBe(0);
   expect(f.meter.spend().modelCalls).toBe(0);
   expect(saved.map(entry => entry.phase)).toEqual(['reserved', 'released']);
 });
@@ -170,15 +173,14 @@ it('conservatively settles a sent call interrupted before provider usage arrives
 });
 
 it('rejects actor messages and tool declarations before reserving or dispatching', async () => {
-  let sends = 0;
-  const f = await fixture(async function* (): AsyncGenerator<ChatChunk> { sends += 1; yield { delta: '{}' }; });
+  const { f, sent } = await counted();
   for (const asked of [
     { ...request, messages: [...request.messages, { role: 'assistant' as const, content: 'actor conversation' }] },
     { ...request, tools: [] },
   ]) {
     await expect(runGoalVerifierCall({ ...f, request: asked, fence: () => undefined, save: async () => undefined })).rejects.toThrow('isolated system and user request');
   }
-  expect(sends).toBe(0);
+  expect(sent.count).toBe(0);
   expect(f.meter.spend().modelCalls).toBe(0);
 });
 
@@ -195,8 +197,7 @@ it('keeps meter values finite when a provider returns invalid usage', async () =
 });
 
 it('ends on the shared active-time limit while durable admission is awaited', async () => {
-  let sends = 0;
-  const f = await fixture(async function* (): AsyncGenerator<ChatChunk> { sends += 1; yield { delta: '{}' }; });
+  const { f, sent } = await counted();
   const clock = createManualClock(0);
   const meter = createBudgetMeter({ maxModelCalls: 3, maxActiveMs: 10 }, { clock });
   const saved: GoalVerifierAdmission[] = [];
@@ -205,7 +206,7 @@ it('ends on the shared active-time limit while durable admission is awaited', as
     if (admission.phase === 'reserved') clock.advance(10);
   } });
   expect(result).toMatchObject({ kind: 'budget', stop: { dimension: 'active-time', limit: 10 } });
-  expect(sends).toBe(0);
+  expect(sent.count).toBe(0);
   expect(meter.spend().modelCalls).toBe(0);
   expect(saved.map(entry => entry.phase)).toEqual(['reserved', 'released']);
   meter.dispose();
@@ -213,35 +214,32 @@ it('ends on the shared active-time limit while durable admission is awaited', as
 });
 
 it('rechecks the boundary inside the gateway before any provider request', async () => {
-  let sends = 0;
   let fences = 0;
   const saved: GoalVerifierAdmission[] = [];
-  const f = await fixture(async function* (): AsyncGenerator<ChatChunk> { sends += 1; yield { delta: '{}' }; });
+  const { f, sent } = await counted();
   const result = await runGoalVerifierCall({ ...f, request, fence: () => {
     fences += 1;
     if (fences === 2) throw new Error('read boundary changed');
   }, save: async admission => { saved.push(admission); } });
   expect(result.kind).toBe('failed');
   expect(fences).toBe(2);
-  expect(sends).toBe(0);
+  expect(sent.count).toBe(0);
   expect(f.meter.spend().modelCalls).toBe(0);
   expect(saved.map(entry => entry.phase)).toEqual(['reserved', 'released']);
 });
 
 it.each([1, 2])('does not downgrade a required-log fence failure to advisory feedback (%s)', async throwsOn => {
-  let sends = 0;
   let fences = 0;
-  const f = await fixture(async function* (): AsyncGenerator<ChatChunk> { sends += 1; yield { delta: '{}' }; });
+  const { f, sent } = await counted();
   const saved: GoalVerifierAdmission[] = [];
   await expect(runGoalVerifierCall({ ...f, request, fence: () => { if (++fences === throwsOn) throw new GoalVerifierPersistenceError('iteration'); }, save: async admission => { saved.push(admission); } })).rejects.toBeInstanceOf(GoalVerifierPersistenceError);
-  expect(sends).toBe(0);
+  expect(sent.count).toBe(0);
   expect(f.meter.spend().modelCalls).toBe(0);
   expect(saved.map(entry => entry.phase)).toEqual(['reserved', 'released']);
 });
 
 it('refuses changed route pricing after admission instead of sending an unaccounted call', async () => {
-  let sends = 0;
-  const f = await fixture(async function* (): AsyncGenerator<ChatChunk> { sends += 1; yield { delta: '{}' }; });
+  const { f, sent } = await counted();
   const profile = f.gateway.profiles.active();
   if (profile === undefined) throw new Error('missing fixture profile');
   const saved: GoalVerifierAdmission[] = [];
@@ -250,7 +248,7 @@ it('refuses changed route pricing after admission instead of sending an unaccoun
     if (admission.phase === 'reserved') await f.gateway.profiles.update(profile.id, { pricePer1k: { prompt: 1, completion: 1 } });
   } });
   expect(result.kind).toBe('failed');
-  expect(sends).toBe(0);
+  expect(sent.count).toBe(0);
   expect(f.meter.spend().modelCalls).toBe(0);
   expect(saved.map(entry => entry.phase)).toEqual(['reserved', 'released']);
 });

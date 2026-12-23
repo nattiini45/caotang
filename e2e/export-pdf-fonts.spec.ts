@@ -6,49 +6,23 @@
  * fetches only that, and any other character fetches the full font.
  */
 
-import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
 
-import { expect, test, type Page } from '@playwright/test';
-
-import { binderTitle, createProject, firstChapter, waitForSaved } from './support.js';
+import { compileText, openScriptDialog, screenplayScene, watchFonts } from './export-support.js';
+import { createProject } from './support.js';
+import { expect, test } from './test.js';
 
 const PROJECT = 'Lamp Room';
 
-async function makeScene(page: Page, source: string): Promise<void> {
-  const parent = await firstChapter(page);
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: 'New screenplay scene here' }).click();
-  await page.keyboard.press('Escape');
-  await page.getByRole('radio', { name: 'Source', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Fountain source' }).fill(source);
-  await waitForSaved(page);
-}
-
 /** Compiles the scene as a screenplay PDF and gives the file as text, every byte of it ASCII. */
 async function compilePdf(page: Page): Promise<string> {
-  await binderTitle(page, 'Untitled scene').click();
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
-  await dialog.getByRole('radio', { name: /^Only “Untitled scene”/ }).check();
-  await dialog.getByRole('radio', { name: /^Screenplay PDF \(\.pdf\)/ }).check();
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Compile', exact: true }).click()]);
-  return readFileSync(await download.path(), 'latin1');
-}
-
-/** The font files the page asked its own origin for. */
-function watchFonts(page: Page): string[] {
-  const seen: string[] = [];
-  page.on('request', (request) => {
-    const name = new URL(request.url()).pathname.split('/').pop() ?? '';
-    if (/\.(otf|ttf|woff2?)$/i.test(name)) seen.push(name.replace(/-[\w-]{8}(?=\.(woff|ttf))/, ''));
-  });
-  return seen;
+  return compileText(page, await openScriptDialog(page));
 }
 
 test('a script with Chinese text and an emoji loads the common CJK file and the common emoji file, and the PDF embeds both as TrueType', async ({ page }) => {
   const fonts = watchFonts(page);
   await createProject(page, PROJECT);
-  await makeScene(page, 'INT. 草堂 - NIGHT\n\nThe lamp turns 👍, tired 🫩.\n');
+  await screenplayScene(page, 'INT. 草堂 - NIGHT\n\nThe lamp turns 👍, tired 🫩.\n');
   const pdf = await compilePdf(page);
 
   expect(pdf.startsWith('%PDF-')).toBe(true);
@@ -68,7 +42,7 @@ test('a script with a rare Han character and a flag loads the full CJK font and 
   const fonts = watchFonts(page);
   await createProject(page, PROJECT);
   // 龘 (U+9F98) is outside the common CJK file, and a flag outside the common emoji file.
-  await makeScene(page, 'INT. 草堂 - NIGHT\n\nThe lamp turns 龘, flag \u{1F1E9}\u{1F1EA}.\n');
+  await screenplayScene(page, 'INT. 草堂 - NIGHT\n\nThe lamp turns 龘, flag \u{1F1E9}\u{1F1EA}.\n');
   const pdf = await compilePdf(page);
 
   expect(pdf).toMatch(/\/BaseFont \/[A-Z]{6}\+NotoSansMonoCJKsc-Regular/);
@@ -95,7 +69,7 @@ async function setLanguage(page: Page, project: string, language: string): Promi
 test('a Han character prints in the forms of the project language, and a reader still copies it back as typed', async ({ page }) => {
   const fonts = watchFonts(page);
   await createProject(page, PROJECT);
-  await makeScene(page, 'INT. 部屋 - NIGHT\n\n直骨今說次。\n');
+  await screenplayScene(page, 'INT. 部屋 - NIGHT\n\n直骨今說次。\n');
   const simplified = await compilePdf(page);
   await setLanguage(page, PROJECT, 'ja');
   const japanese = await compilePdf(page);
@@ -119,7 +93,7 @@ test('a Han character prints in the forms of the project language, and a reader 
 test('a script with a woman walking facing right prints her as one emoji that a reader copies back as typed', async ({ page }) => {
   const fonts = watchFonts(page);
   await createProject(page, PROJECT);
-  await makeScene(page, 'INT. HALL - DAY\n\nShe walks off \u{1F6B6}‍♀️‍➡️.\n');
+  await screenplayScene(page, 'INT. HALL - DAY\n\nShe walks off \u{1F6B6}‍♀️‍➡️.\n');
   const pdf = await compilePdf(page);
 
   expect(pdf).toMatch(/\/BaseFont \/[A-Z]{6}\+NotoEmoji-Regular/);
@@ -134,7 +108,7 @@ test('a script with a woman walking facing right prints her as one emoji that a 
 test('a Latin-only script loads no font', async ({ page }) => {
   const fonts = watchFonts(page);
   await createProject(page, PROJECT);
-  await makeScene(page, 'INT. LIGHTHOUSE - NIGHT\n\nThe lamp turns.\n');
+  await screenplayScene(page, 'INT. LIGHTHOUSE - NIGHT\n\nThe lamp turns.\n');
   const pdf = await compilePdf(page);
 
   expect(pdf).toContain('/BaseFont /CourierPrime');
@@ -145,7 +119,7 @@ test('a Latin-only script loads no font', async ({ page }) => {
 test('a script with Arabic and Hebrew loads the one Arabic file and the one Hebrew file under the unchanged CSP, and the PDF embeds both with the words as text', async ({ page }) => {
   const fonts = watchFonts(page);
   await createProject(page, PROJECT);
-  await makeScene(page, 'INT. LIGHTHOUSE - NIGHT\n\nمرحبا بالعالم، هل رأيت الفيلم؟\n\n@דוד\n(בשקט)\nשלום עולם, מה שלומך?\n');
+  await screenplayScene(page, 'INT. LIGHTHOUSE - NIGHT\n\nمرحبا بالعالم، هل رأيت الفيلم؟\n\n@דוד\n(בשקט)\nשלום עולם, מה שלומך?\n');
   const pdf = await compilePdf(page);
 
   expect(pdf.startsWith('%PDF-')).toBe(true);
@@ -162,7 +136,7 @@ test('a script with Arabic and Hebrew loads the one Arabic file and the one Hebr
 test('a script with Hindi loads the one Devanagari file, and the PDF embeds it with the words as text and no question marks', async ({ page }) => {
   const fonts = watchFonts(page);
   await createProject(page, PROJECT);
-  await makeScene(page, 'INT. घर - NIGHT\n\nराम हिन्दी में क्षत्रिय श्रीमान् की बात करता है।\n\n@राम\nमैं हिन्दी बोलता हूँ। क्या आप भी बोलते हैं\n');
+  await screenplayScene(page, 'INT. घर - NIGHT\n\nराम हिन्दी में क्षत्रिय श्रीमान् की बात करता है।\n\n@राम\nमैं हिन्दी बोलता हूँ। क्या आप भी बोलते हैं\n');
   const pdf = await compilePdf(page);
 
   expect(pdf.startsWith('%PDF-')).toBe(true);

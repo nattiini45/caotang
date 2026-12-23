@@ -1,12 +1,10 @@
 /**
- * The app's interface and formatter locales, and the formatters bound to them (i18n.md §3.1, §4.1). The interface language is
- * `'system'` until the setting exists (#194), so today it is English on every system and the formatter locale is English with
- * the system's region (D3): `en-GB` on a British system, `en-US` on an American one.
+ * The app's interface and formatter locales, and the formatters bound to them (i18n.md §3.1, §4.1). The formatter locale is the
+ * interface language with the system's region (D3): `en-GB` on a British system, `en-US` on an American one.
  *
- * Model files are plain functions with no React, so the locale is module state rather than a hook. The setting (#194) calls
- * {@link setInterfaceLanguage}; unit specs call {@link pinFormatLocale} so their expectations do not follow the machine. The
- * browser's `languagechange` event re-resolves both, so a system language changed mid-session shows on the next render, as the
- * `toLocaleString(undefined)` calls this replaced did.
+ * Model files are plain functions with no React, so the locale is module state rather than a hook. Unit specs call
+ * {@link pinFormatLocale} so their expectations do not follow the machine. The browser's `languagechange` event re-resolves both,
+ * so a system language changed mid-session shows on the next render.
  */
 
 import { t } from '@lingui/core/macro';
@@ -31,7 +29,7 @@ let activated: string | undefined;
 let resolved: { readonly ui: string; readonly format: string } | undefined;
 
 /** The browser's languages, most preferred first. Empty where there is no `navigator` (a bare Node host). */
-function systemLanguages(): readonly string[] {
+export function systemLanguages(): readonly string[] {
   const nav = (globalThis as { navigator?: { languages?: readonly string[]; language?: string } }).navigator;
   if (nav === undefined) return [];
   if (nav.languages !== undefined && nav.languages.length > 0) return nav.languages;
@@ -54,7 +52,7 @@ function current(): { readonly ui: string; readonly format: string } {
   return resolved;
 }
 
-/** The interface language (i18n.md §3.1): a shipped tag, `en` today. */
+/** The interface language (i18n.md §3.1): a shipped tag. */
 export function interfaceLocale(): string {
   return current().ui;
 }
@@ -64,32 +62,19 @@ export function appFormatLocale(): string {
   return current().format;
 }
 
-/** Changes the interface-language setting and re-resolves both locales. The setting itself arrives with #194. */
+/** Changes the interface-language setting and re-resolves both locales. */
 export function setInterfaceLanguage(next: UiLocaleSetting): void {
   setting = next;
   resolved = undefined;
 }
 
 /**
- * Records the catalogue tag the runtime activated (I4). Called only after a successful load and `i18n.activate`, so the
- * interface and formatter locales follow the catalogue that is on screen; `undefined` returns the decision to the setting.
+ * Records the catalogue tag the runtime activated, after a successful load and `i18n.activate`, so the interface and formatter
+ * locales follow the catalogue that is on screen; `undefined` returns the decision to the setting.
  */
 export function setActivatedInterfaceLocale(tag: string | undefined): void {
   activated = tag;
   resolved = undefined;
-}
-
-/** The browser's languages, most preferred first, for callers that resolve a setting themselves (the language switcher). */
-export function systemLanguageList(): readonly string[] {
-  return systemLanguages();
-}
-
-/**
- * The formatter locale for an explicit list of system languages, under the interface language that is active now. Tests and
- * the switcher pass their own list; every other caller wants {@link appFormatLocale}, which also honours a pinned locale.
- */
-export function formatLocaleFor(languages: readonly string[]): string {
-  return formatLocale(interfaceLocale(), languages);
 }
 
 /** Pins the formatter locale (unit specs, so a count or a date reads the same on every machine); `undefined` unpins it. */
@@ -109,12 +94,15 @@ export function formatCount(value: number, localeOrOptions?: string | Intl.Numbe
   return numberFormat(locale, typeof localeOrOptions === 'string' ? options : localeOrOptions).format(value);
 }
 
+/** A provider price's number format: US dollars, up to six decimals and no padding. */
+export const USD_PRICE: Readonly<Intl.NumberFormatOptions> = { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 6 };
+
 /**
  * A provider's price per 1,000 tokens in US dollars, up to six decimals and no padding ("$3", "$0.0025" in en-US; "US$3" in
  * en-GB), for Settings. Not the cost lines of a plan (`plan-preview.ts` `formatUsd`), which stay fixed-decimal.
  */
 export function formatUsdPrice(value: number): string {
-  return numberFormat(appFormatLocale(), { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 6 }).format(value);
+  return numberFormat(appFormatLocale(), USD_PRICE).format(value);
 }
 
 /**
@@ -142,11 +130,12 @@ export const TIME_OF_DAY: Readonly<Intl.DateTimeFormatOptions> = { hour: 'numeri
 
 /**
  * The collator for the writer's own names (D9, i18n.md §4.3): codex names, characters, keywords. They are content, so they
- * sort by the project language whatever the interface language is; a project with no language sorts by the interface's.
+ * sort by the project language whatever the interface language is; a project with no language sorts by `fallback`, the
+ * interface's locale unless a model test pins another.
  */
-export function namesCollator(projectLanguage: string | undefined): Intl.Collator {
+export function namesCollator(projectLanguage: string | undefined, fallback?: string): Intl.Collator {
   const tag = projectLanguage?.trim() ?? '';
-  return collatorFor(tag === '' ? interfaceLocale() : tag);
+  return collatorFor(tag === '' ? (fallback ?? interfaceLocale()) : tag);
 }
 
 /** The collator for lists the interface itself orders, such as the projects on Home: the formatter locale. */

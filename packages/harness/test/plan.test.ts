@@ -5,6 +5,7 @@
  */
 
 import { err } from '@caotang/bus';
+import { okValue } from '@caotang/bus/testing';
 import { describe, expect, it } from 'vitest';
 
 import { askBackFor, type ToolPort } from '../src/index.js';
@@ -36,50 +37,45 @@ describe('previewPlan', () => {
 
   it('refuses a step naming a tool that does not exist, even when an earlier step could create something', () => {
     const harness = makeHarness();
-    const result = harness.previewPlan({
+    const result = okValue(harness.previewPlan({
       steps: [step('doc.import', { parent: CHAPTER_ONE, title: 'Lantern', body: 'x' }), step('book.delete', {}, 'nothing')],
-    });
-    if (!result.ok) throw new Error('expected a preflight');
-    expect(result.value.steps[1]?.status).toBe('refused');
-    expect(result.value.steps[1]?.error?.message).toContain('"book.delete" is not a tool in this build');
+    }));
+    expect(result.steps[1]?.status).toBe('refused');
+    expect(result.steps[1]?.error?.message).toContain('"book.delete" is not a tool in this build');
   });
 
   it('defers a step that names something an earlier create step makes, so the plan can be approved', () => {
     const harness = makeHarness();
-    const result = harness.previewPlan({
+    const result = okValue(harness.previewPlan({
       steps: [
         step('doc.import', { parent: CHAPTER_ONE, title: 'Lantern', body: 'x' }),
         step('meta.set', { targets: ['Lantern'], status: 'draft' }),
       ],
-    });
-    if (!result.ok) throw new Error('expected a preflight');
-    expect(result.value.steps.map((entry) => entry.status)).toEqual(['ready', 'deferred']);
-    expect(result.value.ok).toBe(true);
-    expect(result.value.steps[1]?.reason).toContain('step 1 may create');
+    }));
+    expect(result.steps.map((entry) => entry.status)).toEqual(['ready', 'deferred']);
+    expect(result.ok).toBe(true);
+    expect(result.steps[1]?.reason).toContain('step 1 may create');
   });
 
   it('does not defer a missing name when no earlier step creates anything', () => {
-    const result = makeHarness().previewPlan({ steps: [step('meta.set', { targets: ['Lantern'], status: 'draft' })] });
-    if (!result.ok) throw new Error('expected a preflight');
-    expect(result.value.steps[0]?.status).toBe('refused');
-    expect(result.value.ok).toBe(false);
+    const result = okValue(makeHarness().previewPlan({ steps: [step('meta.set', { targets: ['Lantern'], status: 'draft' })] }));
+    expect(result.steps[0]?.status).toBe('refused');
+    expect(result.ok).toBe(false);
   });
 
   it('gives a restructure step its preview lines, from the same validation the step will run', () => {
-    const result = makeHarness().previewPlan({
+    const result = okValue(makeHarness().previewPlan({
       steps: [step('binder.restructure', { ops: [{ action: 'rename', node: CHAPTER_ONE, title: 'Prologue' }] })],
-    });
-    if (!result.ok) throw new Error('expected a preflight');
-    const preview = result.value.steps[0]?.preview as { lines: string[] } | undefined;
+    }));
+    const preview = result.steps[0]?.preview as { lines: string[] } | undefined;
     expect(preview?.lines).toEqual(['rename "Chapter 1" to "Prologue"']);
   });
 
   it('shows a move in the preview tree with the parent the node leaves and the parent it joins', () => {
-    const result = makeHarness().previewPlan({
+    const result = okValue(makeHarness().previewPlan({
       steps: [step('binder.restructure', { ops: [{ action: 'move', node: LANDING, newParent: CHAPTER_TWO, index: 0 }] })],
-    });
-    if (!result.ok) throw new Error('expected a preflight');
-    const preview = result.value.steps[0]?.preview as { tree: unknown[] } | undefined;
+    }));
+    const preview = result.steps[0]?.preview as { tree: unknown[] } | undefined;
     expect(preview?.tree).toEqual([
       {
         id: LANDING,
@@ -91,7 +87,7 @@ describe('previewPlan', () => {
   });
 
   it('shows a created node under its parent, and a rename with the title the node had', () => {
-    const result = makeHarness().previewPlan({
+    const result = okValue(makeHarness().previewPlan({
       steps: [
         step('binder.restructure', {
           ops: [
@@ -100,9 +96,8 @@ describe('previewPlan', () => {
           ],
         }),
       ],
-    });
-    if (!result.ok) throw new Error('expected a preflight');
-    const preview = result.value.steps[0]?.preview as { tree: unknown[] } | undefined;
+    }));
+    const preview = result.steps[0]?.preview as { tree: unknown[] } | undefined;
     expect(preview?.tree).toEqual([
       {
         id: CHAPTER_TWO,
@@ -120,7 +115,7 @@ describe('previewPlan', () => {
   });
 
   it('leaves a node out of the preview tree when the batch ends where it began', () => {
-    const result = makeHarness().previewPlan({
+    const result = okValue(makeHarness().previewPlan({
       steps: [
         step('binder.restructure', {
           ops: [
@@ -129,9 +124,8 @@ describe('previewPlan', () => {
           ],
         }),
       ],
-    });
-    if (!result.ok) throw new Error('expected a preflight');
-    const preview = result.value.steps[0]?.preview as { tree: unknown[] } | undefined;
+    }));
+    const preview = result.steps[0]?.preview as { tree: unknown[] } | undefined;
     expect(preview?.tree).toEqual([]);
   });
 
@@ -150,9 +144,8 @@ describe('previewPlan', () => {
   });
 
   it('refuses a plan that names agent.plan as a step, because a plan does not nest', () => {
-    const result = makeHarness().previewPlan({ steps: [step('agent.plan', { steps: [] })] });
-    if (!result.ok) throw new Error('expected a preflight');
-    expect(result.value.steps[0]?.error?.message).toContain('agent.plan is a plan, not a tool call');
+    const result = okValue(makeHarness().previewPlan({ steps: [step('agent.plan', { steps: [] })] }));
+    expect(result.steps[0]?.error?.message).toContain('agent.plan is a plan, not a tool call');
   });
 
   it('refuses a plan with more steps than the batch surfaces allow, and says how many are allowed', () => {
@@ -169,12 +162,11 @@ describe('executePlan', () => {
     const state = makeState();
     const harness = makeHarness({}, state);
     const before = snapshotOf(state);
-    const outcome = harness.executePlan(
+    const outcome = okValue(harness.executePlan(
       { steps: [step('meta.set', { targets: [LANDING], status: 'final' }), step('meta.set', { targets: [LANDING], status: 'bogus' })] },
       { turnId: 'turn-refused', callId: 'plan-refused' },
-    );
-    if (!outcome.ok) throw new Error('expected an outcome');
-    expect(outcome.value.status).toBe('refused');
+    ));
+    expect(outcome.status).toBe('refused');
     expect(snapshotOf(state)).toBe(before);
     expect(harness.log.length).toBe(0);
   });

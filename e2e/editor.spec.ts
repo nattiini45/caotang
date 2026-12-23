@@ -1,27 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { bodyOf, binderTitle, createProject, idOf, waitForSaved } from './support.js';
+import { binderTitle, bodyOf, createProject, idOf, newScene, waitForSaved } from './support.js';
 
 /**
  * The live editor (editor-engine §4 and §9): what the writer types is the scene's text, it is saved
  * in this browser, it is there after a reload, and each scene opens with its own words.
  */
 
-function binderToolbar(page: Page) {
-  return page.getByRole('toolbar', { name: 'Binder actions' });
-}
-
-/** A chapter, and one scene in it, named. The scene is open in the editor. */
-async function chapterWithScene(page: Page, scene: string): Promise<void> {
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await binderToolbar(page).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-  await page.keyboard.press('Enter');
-}
-
 test('document-boundary keys keep the caret and Shift range after focusing the scene (#569)', async ({ page }) => {
   await createProject(page, 'Boundary Keys Book');
-  await chapterWithScene(page, 'Boundary Keys');
+  await newScene(page, 'Boundary Keys');
   const surface = page.getByRole('textbox', { name: 'Document text' });
   await expect(page.locator('.caotang-editor')).toHaveAttribute('data-state', 'ready');
   await surface.fill('The ferry was late.');
@@ -57,7 +45,7 @@ test('typing persists across a reload: the text is saved, and it opens with the 
   });
 
   await createProject(page, 'Typing Book');
-  await chapterWithScene(page, 'Typed');
+  await newScene(page, 'Typed');
   const docId = await idOf(page, 'Typed');
 
   // Real key presses, the way a writer types: a paragraph, Enter, another paragraph.
@@ -83,13 +71,9 @@ test('each scene opens with its own words, and moving between scenes never carri
   page,
 }) => {
   await createProject(page, 'Two Scenes');
-  await chapterWithScene(page, 'Alpha');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('Alpha is the first scene.');
-  await waitForSaved(page);
+  await newScene(page, 'Alpha', { text: 'Alpha is the first scene.' });
 
-  await binderToolbar(page).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Beta');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'Beta');
   const surface = page.getByRole('textbox', { name: 'Document text' });
   await expect(surface).toHaveText('');
   await surface.fill('Beta is the second.');
@@ -103,7 +87,7 @@ test('each scene opens with its own words, and moving between scenes never carri
 
 test('Ctrl+Z inside the editor takes back the writer’s own typing, and the saved text follows it', async ({ page }) => {
   await createProject(page, 'Keys Book');
-  await chapterWithScene(page, 'Typed Twice');
+  await newScene(page, 'Typed Twice');
   const docId = await idOf(page, 'Typed Twice');
   const surface = page.getByRole('textbox', { name: 'Document text' });
 
@@ -121,9 +105,7 @@ test('Ctrl+Z inside the editor takes back the writer’s own typing, and the sav
 
 test('the status bar counts the words the store counts, and says when they are saved', async ({ page }) => {
   await createProject(page, 'Counting Book');
-  await chapterWithScene(page, 'Counted');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('Two words here.');
-  await waitForSaved(page);
+  await newScene(page, 'Counted', { text: 'Two words here.' });
 
   const status = page.getByLabel('Document status');
   await expect(status).toContainText('3 words');

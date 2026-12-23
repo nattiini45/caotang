@@ -1,5 +1,6 @@
 /**
- * The contact-sheet PDF emitter — [storyboard.md](../../../docs/architecture/storyboard.md) §6, `ContactSheetPdfRenderer`.
+ * The contact-sheet PDF emitter — [storyboard.md](../../../docs/architecture/storyboard.md) §6, `drawContactSheet` over
+ * `ContactSheetPdfInput`. The fallback-font chain and text routing described below are shared with the timeline PDF in `pdf-text.ts`.
  *
  * `@caotang/storyboard` lays the sheet out (`planContactSheet`, `paginate`): the page size, the card grid, the number chips,
  * the spec rows, the action lines and the header, in points from the top left. This file draws that plan and nothing else.
@@ -77,47 +78,26 @@ import {
   COLOUR_EMOJI_NAME,
   EMOJI_FONT_NAME,
   HEBREW_FONT_NAME,
-  clustersOf,
-  countMarks,
-  emboldenedExtra,
-  emojiStyleOf,
-  fallbackCovers,
-  indicFontPrints,
   INDIC_SCRIPT_NAMES,
-  isBidiControl,
-  isRtlMark,
+  clustersOf,
   loadFont,
-  rtlFontPrints,
-  rtlScriptOf,
-  scriptRuns,
   type FontLoader,
-  type IndicScript,
-  type RtlScript,
 } from '@caotang/pdf-fonts';
-import type * as Bidi from '@caotang/pdf-fonts/bidi';
-import type * as ColourModule from '@caotang/pdf-fonts/colour';
-import type { Shape } from '@caotang/pdf-fonts/shaper';
 import type * as PdfLib from 'pdf-lib';
-import { sniffImage, type PlacedCard, type PlacedText, type SheetPlan } from '@caotang/storyboard';
+import { type PlacedCard, type PlacedText, type SheetPlan } from '@caotang/storyboard';
 
 import type { FontkitFont } from './cid-embedding.js';
 import { CjkEmbedding, CjkFace } from './cjk-font.js';
-import { IndicEmbedding, IndicFace, INDIC_FONT_INFO, type IndicFontLoaders } from './indic-font.js';
-import { ColourEmbedding } from './colour-emoji-font.js';
-import { EmojiEmbedding, EmojiFace, type EmojiGlyph } from './emoji-font.js';
-import { isAnimatedWebp } from './image-size.js';
-import { RtlEmbedding, RtlFace, type PlacedGlyph } from './rtl-font.js';
+import { INDIC_FONT_INFO, type IndicFontLoaders } from './indic-font.js';
+import { PAPER, writePdfMetadata, type Shade } from './pdf-meta.js';
+import { pdfPictures, type PictureTranscoder } from './pdf-picture.js';
+import { PdfText, fallbackNeeds, type Piece } from './pdf-text.js';
+
+export { fallbackNeeds };
 
 export const PDF_MIME = 'application/pdf';
 
-/** The resolution a picture is kept to on the sheet: its card's box at this many dots per inch. */
-const PICTURE_DPI = 300;
-
-/**
- * Decodes a picture the PDF cannot embed (a WebP) into PNG bytes, scaled down, never up, to `maxPixels` on its longer side when
- * one is given. A rejection is a picture that cannot be drawn: the card shows its caption and the log gives the reason.
- */
-export type PictureTranscoder = (bytes: Uint8Array, format: 'webp', maxPixels?: number) => Promise<Uint8Array>;
+export type { PictureTranscoder } from './pdf-picture.js';
 
 export interface ContactSheetPdfInput {
   readonly plan: SheetPlan;
@@ -182,13 +162,6 @@ export interface ContactSheetPdf {
   readonly notes: readonly string[];
 }
 
-/** A colour as red, green and blue from 0 to 1. */
-interface Shade {
-  readonly r: number;
-  readonly g: number;
-  readonly b: number;
-}
-
 const INK: Shade = { r: 0.1, g: 0.1, b: 0.1 };
 const MUTED: Shade = { r: 0.4, g: 0.4, b: 0.4 };
 const FRAME_FILL: Shade = { r: 0.93, g: 0.93, b: 0.93 };
@@ -196,34 +169,6 @@ const FRAME_LINE: Shade = { r: 0.7, g: 0.7, b: 0.7 };
 /** The ruled line of a paper sheet's frame: darker than the picture sheet's, since a pencil drawing is to sit inside it. */
 const FRAME_RULE: Shade = { r: 0.3, g: 0.3, b: 0.3 };
 const CHIP_FILL: Shade = { r: 0.15, g: 0.15, b: 0.15 };
-const PAPER: Shade = { r: 1, g: 1, b: 1 };
-
-/** The fonts a piece of text can be set in: Helvetica (or Helvetica-Bold), Noto Sans Mono CJK (or its Bold), Noto Emoji, Noto Color Emoji, Noto Sans Arabic, Noto Sans Hebrew, and the Indic fonts. */
-type Face = 'base' | 'cjk' | 'cjk-bold' | 'emoji' | 'colour' | IndicScript | RtlScript;
-
-/**
- * One grapheme cluster of a line, resolved to the font that draws it. An emoji carries the glyphs its layout gave. A letter of
- * Arabic or Hebrew is a cluster until the line is put in visual order; then each run of them is one piece that holds the glyphs
- * the shaper placed (`placed`), its width at the size drawn, and the run's logical text.
- */
-interface Piece {
-  readonly text: string;
-  readonly face: Face;
-  readonly glyphs?: readonly EmojiGlyph[];
-  readonly placed?: readonly PlacedGlyph[];
-  readonly width?: number;
-}
-
-const VS15 = 0xfe0e;
-
-/** Variation selectors and the zero-width joiner: dropped from a cluster when the fallback font has no glyph for them. */
-function isJoinerOrSelector(code: number): boolean {
-  return code === 0x200d || (code >= 0xfe00 && code <= 0xfe0f) || (code >= 0xe0100 && code <= 0xe01ef);
-}
-
-function isControl(code: number): boolean {
-  return code < 0x20 || (code >= 0x7f && code < 0xa0);
-}
 
 /** Every run the plan places, in order. The one walk of the plan's text: `planTexts` and `boldTexts` read it, so they
  * cannot list different places. */
@@ -256,35 +201,6 @@ function boldTexts(plan: SheetPlan): string[] {
 /** The text a plan draws. It takes every string the emitter may set, the caption of a card whose picture is drawn included. */
 function planTexts(plan: SheetPlan): string[] {
   return [...placedTexts(plan)].map((placed) => placed.text);
-}
-
-/**
- * What a sheet sets in the CJK font and in the emoji font, as `piecesOf` routes it: the characters of every cluster that is
- * neither WinAnsi, nor a right-to-left or Devanagari letter, nor an emoji in emoji presentation, and the emoji clusters. It
- * decides which file of each font is read (`@caotang/pdf-fonts/common`), so it errs toward more: a text pictograph is counted
- * for the emoji font when the CJK font lacks any of it.
- */
-export function fallbackNeeds(texts: Iterable<string>, builtIn: ReadonlySet<number>): { readonly cjk: Set<string>; readonly emoji: Set<string> } {
-  const cjk = new Set<string>();
-  const emoji = new Set<string>();
-  for (const text of texts) {
-    for (const cluster of clustersOf(text.normalize('NFC'))) {
-      const codes = [...cluster].map((char) => char.codePointAt(0) ?? 0);
-      if ((codes.length === 1 && isControl(codes[0] ?? 0)) || isBidiControl(cluster)) continue;
-      const style = emojiStyleOf(cluster);
-      if (style === 'emoji') {
-        emoji.add(cluster);
-        continue;
-      }
-      const textCodes = codes.filter((code) => code !== VS15);
-      if (textCodes.length > 0 && textCodes.every((code) => builtIn.has(code))) continue;
-      const first = String.fromCodePoint(codes[0] ?? 0);
-      if (rtlFontPrints(first) !== undefined || indicFontPrints(first) !== undefined) continue;
-      for (const code of textCodes) cjk.add(String.fromCodePoint(code));
-      if (style === 'text' && !textCodes.every((code) => fallbackCovers(String.fromCodePoint(code)))) emoji.add(String.fromCodePoint(...textCodes));
-    }
-  }
-  return { cjk, emoji };
 }
 
 /** The text cut, with an ellipsis, to the width the font measures. Text that fits is returned as it is. */
@@ -336,26 +252,6 @@ export async function drawContactSheet(input: ContactSheetPdfInput): Promise<Con
   let boldNeeds: Set<string> | undefined;
   const boldFontNeeds = (): Set<string> => (boldNeeds ??= fallbackNeeds(boldTexts(input.plan), builtIn).cjk);
 
-  // The fallback font, embedded the first time a run needs it. `null` once it is known to be unavailable, with the reason.
-  let fallback: CjkEmbedding | null | undefined;
-  let fallbackError = '';
-  const fallbackFont = async (): Promise<CjkEmbedding | null> => {
-    if (fallback !== undefined) return fallback;
-    fallback = null;
-    if (input.loadFallbackFont === undefined) {
-      fallbackError = 'this compile has no fallback font';
-      return fallback;
-    }
-    try {
-      const { cjkLoaderFor } = await import('@caotang/pdf-fonts/common');
-      const load = cjkLoaderFor(input.loadFallbackFont, fontNeeds().cjk);
-      fallback = new CjkEmbedding(lib, pdf, new CjkFace((await loadFont(load, 'the fallback font')) as unknown as FontkitFont, input.language));
-    } catch (error) {
-      fallbackError = `the fallback font could not be read (${error instanceof Error ? error.message : String(error)})`;
-    }
-    return fallback;
-  };
-
   // The Bold of the fallback font, embedded the first time a bold run of CJK needs it. `null` once it is known to be unavailable,
   // with the reason: the bold run is then the Regular with the synthetic stroke, as before the Bold existed.
   let boldFallback: CjkEmbedding | null | undefined;
@@ -380,340 +276,23 @@ export async function drawContactSheet(input: ContactSheetPdfInput): Promise<Con
     return boldFallback;
   };
 
-  // The emoji font, read and laid out the first time a cluster needs it, and embedded by hand (./emoji-font.ts). `null` once it
-  // is known to be unavailable, with the reason.
-  let emoji: EmojiEmbedding | null | undefined;
-  let emojiError = '';
-  const emojiFont = async (): Promise<EmojiEmbedding | null> => {
-    if (emoji !== undefined) return emoji;
-    emoji = null;
-    if (input.loadEmojiFont === undefined) {
-      emojiError = 'this compile has no emoji font';
-      return emoji;
-    }
-    try {
-      const { emojiLoaderFor } = await import('@caotang/pdf-fonts/common');
-      const load = emojiLoaderFor(input.loadEmojiFont, fontNeeds().emoji);
-      const face = new EmojiFace((await loadFont(load, 'the emoji font')) as unknown as FontkitFont);
-      emoji = new EmojiEmbedding(lib, pdf, face);
-    } catch (error) {
-      emojiError = `the emoji font could not be read (${error instanceof Error ? error.message : String(error)})`;
-    }
-    return emoji;
-  };
-  // The colour emoji, opened the first time an emoji the colour set has is met (./colour-emoji-font.ts). `null` once they are known to be
-  // unavailable, with the reason; the sheet is then set in the emoji font. The emoji the set lacks are named once.
-  let colourModule: typeof ColourModule | undefined;
-  let colour: ColourEmbedding | null | undefined;
-  let colourError = '';
-  const colourLeftOut = new Set<string>();
-  const colourFont = async (cluster: string): Promise<ColourEmbedding | null> => {
-    if (input.colourEmoji !== true || colour === null) return null;
-    colourModule ??= await import('@caotang/pdf-fonts/colour');
-    if (!colourModule.colourEmojiCovers(cluster)) {
-      colourLeftOut.add(cluster);
-      return null;
-    }
-    if (colour !== undefined) return colour;
-    colour = null;
-    if (input.loadColourEmoji === undefined) {
-      colourError = 'this compile has no colour emoji file';
-      return colour;
-    }
-    try {
-      colour = new ColourEmbedding(lib, pdf, await colourModule.openColourEmoji(input.loadColourEmoji));
-    } catch (error) {
-      colourError = `the colour emoji could not be read (${error instanceof Error ? error.message : String(error)})`;
-    }
-    return colour;
-  };
-  /** The glyphs that draw a cluster in the emoji font, or `null` when it cannot. */
-  const emojiGlyphs = async (cluster: string): Promise<readonly EmojiGlyph[] | null> => {
-    const loaded = await emojiFont();
-    return loaded === null ? null : loaded.face.glyphsOf(cluster);
-  };
-
-  // The Arabic and Hebrew fonts, read and embedded the first time a cluster of their script needs them, with the bidi module and
-  // the shaper they share. `null` once a font is known to be unavailable, with the reason.
-  const rtl = new Map<RtlScript, RtlEmbedding | null>();
-  const rtlErrors = new Map<RtlScript, string>();
-  let tools: { readonly bidi: typeof Bidi; readonly shape: Shape } | undefined;
-  const rtlFont = async (script: RtlScript): Promise<RtlEmbedding | null> => {
-    const known = rtl.get(script);
-    if (known !== undefined) return known;
-    rtl.set(script, null);
-    const load = script === 'arabic' ? input.loadArabicFont : input.loadHebrewFont;
-    const name = script === 'arabic' ? 'Arabic' : 'Hebrew';
-    if (load === undefined) {
-      rtlErrors.set(script, `this compile has no ${name} font`);
-      return null;
-    }
-    try {
-      if (tools === undefined) {
-        const shaper = await import('@caotang/pdf-fonts/shaper');
-        tools = { bidi: await import('@caotang/pdf-fonts/bidi'), shape: shaper.shapeKeepingMarks(shaper.fontkitShape) };
-      }
-      const face = new RtlFace(script, (await loadFont(load, `the ${name} font`)) as unknown as FontkitFont, tools.shape);
-      const embedding = new RtlEmbedding(lib, pdf, face);
-      rtl.set(script, embedding);
-      return embedding;
-    } catch (error) {
-      rtlErrors.set(script, `the ${name} font could not be read (${error instanceof Error ? error.message : String(error)})`);
-      return null;
-    }
-  };
-  // The Indic fonts, each read and embedded the first time a cluster of its script needs it. `null` once a font is known to be
-  // unavailable, with the reason beside it.
-  const indic = new Map<IndicScript, IndicEmbedding | null>();
-  const indicErrors = new Map<IndicScript, string>();
-  const indicFont = async (script: IndicScript): Promise<IndicEmbedding | null> => {
-    const known = indic.get(script);
-    if (known !== undefined) return known;
-    indic.set(script, null);
-    const name = INDIC_FONT_INFO[script].name;
-    const load = input.loadIndicFonts?.[script];
-    if (load === undefined) {
-      indicErrors.set(script, `this compile has no ${name} font`);
-      return null;
-    }
-    try {
-      const embedding = new IndicEmbedding(lib, pdf, await IndicFace.load(load, script, input.language));
-      indic.set(script, embedding);
-      return embedding;
-    } catch (error) {
-      indicErrors.set(script, `the ${name} font could not be read (${error instanceof Error ? error.message : String(error)})`);
-      return null;
-    }
-  };
-  // The marks of each script that were left out of what is drawn.
-  const marksLeftOut: Record<RtlScript, number> = { arabic: 0, hebrew: 0 };
-
-  // Every character drawn as "?", once each, in the order first met, with how many times it was replaced.
-  const missing = new Map<string, number>();
-  // Which fallback fonts a "?" would have needed: the log names the ones that could not be read.
-  const neededUnavailable = new Set<'cjk' | 'emoji' | IndicScript | RtlScript>();
-
   /**
-   * The text as pieces, one per grapheme cluster, each resolved to its font (see the header). A cluster in emoji presentation
-   * is set in the emoji font. Any other cluster WinAnsi encodes is set in Helvetica; then in the CJK font when it has every
-   * character of the cluster; then, for a pictograph, in the emoji font; and is `?` otherwise, counted in {@link missing}.
-   * Control characters become spaces. Each fallback font is loaded here, the first time a cluster needs it. In a bold place
-   * (`base` is Helvetica-Bold), a cluster the CJK font has is set in its Bold when the Bold is there and has every character of it.
+   * The PDF's text engine (pdf-text.ts): the fallback-font chain, the per-cluster font routing, the widths and the drawing.
+   * Colour emoji is on only when the format's default or the recipe asked for it; the Bold CJK font is the closure above.
    */
-  const piecesOf = async (text: string, base: PdfLib.PDFFont): Promise<Piece[]> => {
-    const strong = base === bold;
-    const pieces: Piece[] = [];
-    for (const cluster of clustersOf(text.normalize('NFC'))) {
-      const codes = [...cluster].map((char) => char.codePointAt(0) ?? 0);
-      if (codes.length === 1 && isControl(codes[0] ?? 0)) {
-        pieces.push({ text: ' ', face: 'base' });
-        continue;
-      }
-      // A bidirectional control character (a mark, an embedding, an isolate) prints nothing and is not drawn.
-      if (isBidiControl(cluster)) continue;
-      const style = emojiStyleOf(cluster);
-      if (style === 'emoji') {
-        if ((await colourFont(cluster))?.has(cluster) === true) {
-          pieces.push({ text: cluster, face: 'colour' });
-          continue;
-        }
-        const glyphs = await emojiGlyphs(cluster);
-        if (glyphs !== null) pieces.push({ text: cluster, face: 'emoji', glyphs });
-        else {
-          if (emoji === null) neededUnavailable.add('emoji');
-          missing.set(cluster, (missing.get(cluster) ?? 0) + 1);
-          pieces.push({ text: '?', face: 'base' });
-        }
-        continue;
-      }
-      // A text presentation selector (VS15) is never drawn: a pictograph asked for in text presentation is drawn in a text font
-      // when one has it, and a letter or digit followed by VS15 (`e\uFE0E`, which is no emoji) stays the letter, in Helvetica.
-      const textCodes = codes.filter((code) => code !== VS15);
-      if (textCodes.length > 0 && textCodes.every((code) => builtIn.has(code))) {
-        pieces.push({ text: String.fromCodePoint(...textCodes), face: 'base' });
-        continue;
-      }
-      // Arabic and Hebrew: Noto Sans Arabic and Noto Sans Hebrew, before the CJK font.
-      const script = rtlFontPrints(String.fromCodePoint(codes[0] ?? 0));
-      if (script !== undefined) {
-        if ((await rtlFont(script)) !== null) {
-          pieces.push({ text: cluster, face: script });
-          continue;
-        }
-        neededUnavailable.add(script);
-        missing.set(cluster, (missing.get(cluster) ?? 0) + 1);
-        pieces.push({ text: '?', face: 'base' });
-        continue;
-      }
-      // The Indic scripts: each in its own Noto font, after the two right-to-left fonts and before the CJK font.
-      const indicScript = indicFontPrints(String.fromCodePoint(codes[0] ?? 0));
-      if (indicScript !== undefined) {
-        if ((await indicFont(indicScript)) !== null) {
-          pieces.push({ text: cluster, face: indicScript });
-          continue;
-        }
-        neededUnavailable.add(indicScript);
-        missing.set(cluster, (missing.get(cluster) ?? 0) + 1);
-        pieces.push({ text: '?', face: 'base' });
-        continue;
-      }
-      // The Bold is tried only for a cluster the CJK font has (the Bold maps the same characters), so a bold title in a script no
-      // font has never fetches it.
-      if (strong && textCodes.every((code) => fallbackCovers(String.fromCodePoint(code)) || isJoinerOrSelector(code))) {
-        const boldLoaded = await boldFallbackFont();
-        const piece = boldLoaded === null ? null : cjkPiece(boldLoaded, textCodes, 'cjk-bold');
-        if (piece !== null) {
-          pieces.push(piece);
-          continue;
-        }
-      }
-      const loaded = await fallbackFont();
-      if (loaded !== null) {
-        const piece = cjkPiece(loaded, textCodes, 'cjk');
-        if (piece !== null) {
-          pieces.push(piece);
-          continue;
-        }
-      } else {
-        neededUnavailable.add('cjk');
-      }
-      if (style === 'text') {
-        const glyphs = await emojiGlyphs(String.fromCodePoint(...textCodes));
-        if (glyphs !== null) {
-          pieces.push({ text: cluster, face: 'emoji', glyphs });
-          continue;
-        }
-        if (emoji === null) neededUnavailable.add('emoji');
-      }
-      missing.set(cluster, (missing.get(cluster) ?? 0) + 1);
-      pieces.push({ text: '?', face: 'base' });
-    }
-    return pieces;
-  };
-
-  /**
-   * A cluster as one piece of a CJK font (the Regular or the Bold), when the font has every character of it: a joiner or a variation
-   * selector the font lacks is dropped first. `null` when it lacks any other character.
-   */
-  function cjkPiece(loaded: CjkEmbedding, textCodes: readonly number[], face: 'cjk' | 'cjk-bold'): Piece | null {
-    const kept = textCodes.filter((code) => loaded.face.covers(code) || !isJoinerOrSelector(code));
-    const glyphs = kept.length > 0 && kept.every((code) => loaded.face.covers(code)) ? loaded.face.glyphsOf(String.fromCodePoint(...kept)) : null;
-    return glyphs === null ? null : { text: String.fromCodePoint(...kept), face, glyphs };
-  }
-
-  /** Pieces grouped into runs of one font each, in order: what one `Tj` draws. */
-  const runsOf = (pieces: readonly Piece[]): Piece[][] => {
-    const runs: Piece[][] = [];
-    for (const piece of pieces) {
-      const last = runs[runs.length - 1];
-      if (last !== undefined && last[0]?.face === piece.face) last.push(piece);
-      else runs.push([piece]);
-    }
-    return runs;
-  };
-
-  /**
-   * The width of a run of Arabic or Hebrew at a size: the width of each piece that is shaped already, and, for the clusters of a
-   * line not put in visual order yet, of each word and each single character the text is cut into (rtl-script.ts), shaped.
-   */
-  const rtlWidth = (script: RtlScript, run: readonly Piece[], size: number): number => {
-    const embedding = rtl.get(script);
-    if (embedding === null || embedding === undefined) return 0;
-    let width = 0;
-    let loose: string[] = [];
-    const settle = (): void => {
-      for (const part of scriptRuns(loose)) {
-        const word = embedding.face.shapeRun(part.text, 'rtl');
-        if (word !== null) width += embedding.face.widthOf(word, size);
-      }
-      loose = [];
-    };
-    for (const piece of run) {
-      if (piece.width === undefined) loose.push(piece.text);
-      else {
-        settle();
-        width += piece.width;
-      }
-    }
-    settle();
-    return width;
-  };
-
-  /**
-   * The width of a run of an Indic script at a size: the run is one shaped word, however many clusters it holds, so a prefix of it
-   * (the clusters kept before an ellipsis) is measured as the word it is. A word the engine cannot shape is drawn as "?", a
-   * Helvetica one for each cluster.
-   */
-  const indicWidth = (run: readonly Piece[], base: PdfLib.PDFFont, size: number, script: IndicScript): number => {
-    const embedding = indic.get(script);
-    if (embedding === null || embedding === undefined) return 0;
-    const word = embedding.face.shapeRun(run.map((piece) => piece.text).join(''));
-    return word === null ? base.widthOfTextAtSize('?'.repeat(run.length), size) : embedding.face.widthOf(word, size);
-  };
-
-  /**
-   * A line's pieces in the order they are drawn (UAX #9), when it holds Arabic or Hebrew: the clusters of the line, cut to its box
-   * already and still in logical order, are resolved at the paragraph's direction, and each run of letters of a script becomes
-   * one shaped piece. The marks of a run are left out of its glyphs and counted. A run the engine cannot shape is drawn as "?".
-   * A line with neither script is returned as it is.
-   */
-  const visualPieces = (pieces: readonly Piece[], size: number, direction: 'ltr' | 'rtl'): Piece[] => {
-    if (tools === undefined || !pieces.some((piece) => piece.face === 'arabic' || piece.face === 'hebrew')) return [...pieces];
-    const known = new Map<string, Piece>();
-    for (const piece of pieces) if (!known.has(piece.text)) known.set(piece.text, piece);
-    const unknown: Piece = { text: '?', face: 'base' };
-    const out: Piece[] = [];
-    for (const run of tools.bidi.visualRuns(pieces.map((piece) => piece.text).join(''), direction)) {
-      const embedding = run.script === undefined ? undefined : rtl.get(run.script);
-      if (run.kind === 'other' || run.script === undefined || embedding === null || embedding === undefined) {
-        // The pieces keep their font: a bracket the algorithm turned is the mirror image in Helvetica, if WinAnsi has it.
-        // Dropping a control character can join a character to a mark: the mark is left out and counted, as in a shaped run.
-        for (const cluster of clustersOf(run.text)) {
-          const kept = known.has(cluster) ? undefined : [...cluster].filter((ch) => !isRtlMark(ch));
-          if (kept === undefined) out.push(known.get(cluster) as Piece);
-          else if (kept.length > 0 && kept.every((ch) => builtIn.has(ch.codePointAt(0) ?? 0))) {
-            for (const ch of cluster) if (isRtlMark(ch)) marksLeftOut[rtlScriptOf(ch.codePointAt(0) ?? 0) ?? 'arabic'] += 1;
-            out.push({ text: kept.join(''), face: 'base' });
-          } else out.push(unknown);
-        }
-        continue;
-      }
-      const word = embedding.face.shapeRun(run.source, run.level % 2 === 1 ? 'rtl' : 'ltr');
-      if (word === null) {
-        for (const cluster of clustersOf(run.source)) {
-          missing.set(cluster, (missing.get(cluster) ?? 0) + 1);
-          out.push(unknown);
-        }
-        continue;
-      }
-      marksLeftOut[run.script] += countMarks(run.source);
-      out.push({ text: run.source, face: run.script, placed: word.glyphs, width: embedding.face.widthOf(word, size) });
-    }
-    return out;
-  };
-
-  /** The width of one run at a size, in its own font. */
-  const runWidth = (run: readonly Piece[], base: PdfLib.PDFFont, size: number): number => {
-    const face = run[0]?.face ?? 'base';
-    const glyphs = run.flatMap((piece) => piece.glyphs ?? []);
-    // A bold run (Helvetica-Bold is the base) of the Regular CJK font or monochrome emoji is stroked and spaced (embolden.ts): the
-    // spacing is in its width. A run in the Bold CJK font is drawn as it is.
-    const extra = base === bold ? emboldenedExtra(glyphs.length, size) : 0;
-    if (face === 'cjk-bold') return boldFallback ? boldFallback.face.widthOf(glyphs, size) : 0;
-    if (face === 'emoji') return emoji ? emoji.face.widthOf(glyphs, size) + extra : 0;
-    if (face === 'colour') {
-      const drawn = colour;
-      return drawn ? run.reduce((sum, piece) => sum + drawn.widthOf(piece.text, size), 0) : 0;
-    }
-    if (face === 'cjk') return fallback ? fallback.face.widthOf(glyphs, size) + extra : 0;
-    if (face === 'arabic' || face === 'hebrew') return rtlWidth(face, run, size);
-    if (face !== 'base') return indicWidth(run, base, size, face);
-    return base.widthOfTextAtSize(run.map((piece) => piece.text).join(''), size);
-  };
-
-  /** The width of pieces at a size, each run measured in its own font. */
-  const widthOf = (pieces: readonly Piece[], base: PdfLib.PDFFont, size: number): number =>
-    runsOf(pieces).reduce((sum, run) => sum + runWidth(run, base, size), 0);
+  const fonts = new PdfText({
+    lib,
+    pdf,
+    regular,
+    bold,
+    builtIn,
+    loaders: input,
+    needs: fontNeeds,
+    colourEmoji: input.colourEmoji === true,
+    boldCjk: boldFallbackFont,
+    syntheticBold: true,
+    countUnshapedIndic: true,
+  });
 
   /**
    * Pieces cut, with an ellipsis, to the width the fonts measure: `fitToWidth` over the clusters, each keeping the font it was
@@ -721,111 +300,30 @@ export async function drawContactSheet(input: ContactSheetPdfInput): Promise<Con
    * not one cluster fits.
    */
   const fitPieces = (pieces: readonly Piece[], base: PdfLib.PDFFont, size: number, maxWidth: number): Piece[] => {
-    if (widthOf(pieces, base, size) <= maxWidth) return [...pieces];
+    if (fonts.widthOf(pieces, base, size) <= maxWidth) return [...pieces];
     const cut = (count: number): Piece[] => {
       let end = count;
       while (end > 0 && /^\s+$/.test(pieces[end - 1]?.text ?? '')) end -= 1;
       return [...pieces.slice(0, end), { text: '…', face: 'base' }];
     };
     let keep = pieces.length;
-    while (keep > 0 && widthOf(cut(keep), base, size) > maxWidth) keep -= 1;
+    while (keep > 0 && fonts.widthOf(cut(keep), base, size) > maxWidth) keep -= 1;
     return keep === 0 ? [] : cut(keep);
   };
 
-  /** Draws pieces from a baseline start, each run in its own font, one after the other. */
-  const drawPieces = (page: PdfLib.PDFPage, pieces: readonly Piece[], x: number, y: number, size: number, base: PdfLib.PDFFont, ink: Shade): void => {
-    let at = x;
-    for (const run of runsOf(pieces)) {
-      const face = run[0]?.face ?? 'base';
-      if (face === 'arabic' || face === 'hebrew') {
-        // Each shaped run is drawn glyph by glyph at the positions the shaper gave, in visual order, with each glyph's text in ToUnicode.
-        const embedding = rtl.get(face);
-        let pen = at;
-        for (const piece of run) {
-          if (embedding && piece.placed !== undefined) embedding.drawPlaced(page, piece.placed, pen, y, size, ink);
-          pen += piece.width ?? 0;
-        }
-        at = pen;
-        continue;
-      }
-      if (face !== 'base' && face !== 'cjk' && face !== 'cjk-bold' && face !== 'emoji' && face !== 'colour') {
-        // One shaped word, glyph by glyph at the positions the shaper gave, with the typed text for copying.
-        const embedding = indic.get(face);
-        const typed = run.map((piece) => piece.text).join('');
-        const word = embedding?.face.shapeRun(typed) ?? null;
-        if (embedding && word !== null) embedding.drawPlaced(page, word.glyphs, at, y, size, ink, typed);
-        else {
-          for (const piece of run) missing.set(piece.text, (missing.get(piece.text) ?? 0) + 1);
-          page.drawText('?'.repeat(run.length), { x: at, y, size, font: base, color: color(ink) });
-        }
-        at += indicWidth(run, base, size, face);
-        continue;
-      }
-      const glyphs = run.flatMap((piece) => piece.glyphs ?? []);
-      if (face === 'colour' && colour) {
-        // A colour emoji draws its own colours. On the dark number chip it gets a light backing, so it stays legible.
-        let pen = at;
-        for (const piece of run) {
-          const width = colour.widthOf(piece.text, size);
-          if (ink === PAPER) page.drawRectangle({ x: pen - 0.5, y: y - 0.25 * size, width: width + 1, height: 1.2 * size, color: color(PAPER) });
-          colour.draw(page, piece.text, pen, y, size);
-          pen += width;
-        }
-      } else if (face === 'emoji' && emoji) emoji.draw(page, glyphs, at, y, size, ink, base === bold);
-      else if (face === 'cjk' && fallback) fallback.draw(page, glyphs, at, y, size, ink, base === bold);
-      else if (face === 'cjk-bold' && boldFallback) boldFallback.draw(page, glyphs, at, y, size, ink);
-      else page.drawText(run.map((piece) => piece.text).join(''), { x: at, y, size, font: base, color: color(ink) });
-      at += runWidth(run, base, size);
-    }
-  };
+  writePdfMetadata(pdf, { title: input.title, author: input.author, at: input.at });
 
-  pdf.setTitle(input.title);
-  if (input.author !== undefined && input.author.trim() !== '') pdf.setAuthor(input.author.trim());
-  pdf.setCreator('Caotang');
-  pdf.setProducer('Caotang (pdf-lib)');
-  pdf.setCreationDate(input.at);
-  pdf.setModificationDate(input.at);
-
-  // Each picture is embedded once, however many cards point at it, and a picture that cannot be drawn is named once.
-  const embedded = new Map<string, PdfLib.PDFImage | null>();
-  const pictureOf = async (assetId: string, box: { readonly width: number; readonly height: number }): Promise<PdfLib.PDFImage | null> => {
-    const known = embedded.get(assetId);
-    if (known !== undefined) return known;
-    let image: PdfLib.PDFImage | null = null;
-    // A read that fails is a picture that cannot be drawn, like one whose bytes are gone: the card shows its caption.
-    let bytes: Uint8Array | null = null;
-    let readError = '';
-    try {
-      bytes = await input.readPicture(assetId);
-    } catch (error) {
-      readError = ` (${error instanceof Error ? error.message : String(error)})`;
-    }
-    if (bytes === null) {
-      notes.push(`contact sheet: image ${assetId} could not be read${readError}, so its cards show the caption`);
-    } else {
-      const format = sniffImage(bytes);
-      try {
-        if (format === 'png') image = await pdf.embedPng(bytes);
-        else if (format === 'jpeg') image = await pdf.embedJpg(bytes);
-        else if (format === 'webp') {
-          if (input.transcodePicture === undefined) {
-            notes.push(`contact sheet: image ${assetId} is a WebP file, which the PDF cannot embed, so its cards show the caption`);
-          } else {
-            const maxPixels = Math.ceil((Math.max(box.width, box.height) / 72) * PICTURE_DPI);
-            image = await pdf.embedPng(await input.transcodePicture(bytes, 'webp', maxPixels));
-            if (isAnimatedWebp(bytes)) notes.push(`contact sheet: image ${assetId} is an animated WebP; its first frame is drawn`);
-          }
-        } else notes.push(`contact sheet: image ${assetId} is not a PNG or JPEG, so its cards show the caption`);
-      } catch (error) {
-        image = null;
-        notes.push(
-          `contact sheet: image ${assetId} could not be embedded (${error instanceof Error ? error.message : String(error)}), so its cards show the caption`,
-        );
-      }
-    }
-    embedded.set(assetId, image);
-    return image;
-  };
+  // Each picture is embedded once, however many cards point at it, through the shared embedder (pdf-picture.ts).
+  const pictureOf = pdfPictures({
+    lib,
+    pdf,
+    readPicture: input.readPicture,
+    ...(input.transcodePicture === undefined ? {} : { transcodePicture: input.transcodePicture }),
+    note: 'contact sheet',
+    consequence: 'so its cards show the caption',
+    unsupported: 'is not a PNG or JPEG',
+    notes,
+  });
 
   const { width: pageWidth, height: pageHeight, margin, headerHeight } = input.plan.geometry;
   const contentWidth = pageWidth - 2 * margin;
@@ -833,14 +331,15 @@ export async function drawContactSheet(input: ContactSheetPdfInput): Promise<Con
   const flip = (y: number): number => pageHeight - y;
 
   const drawText = async (page: PdfLib.PDFPage, placed: PlacedText, font: PdfLib.PDFFont, maxWidth: number, ink: Shade = INK): Promise<void> => {
-    const fitted = fitPieces(await piecesOf(placed.text, font), font, placed.fontSize, maxWidth);
+    const fitted = fitPieces(await fonts.piecesOf(placed.text, font), font, placed.fontSize, maxWidth);
     if (fitted.length === 0) return;
     // A line with Arabic or Hebrew is put in visual order after it is cut. A paragraph that runs right to left ends at the right
     // edge of its box (its direction is that of its first strong character).
+    const tools = fonts.tools;
     const direction = tools !== undefined && fitted.some((piece) => piece.face === 'arabic' || piece.face === 'hebrew') ? tools.bidi.paragraphDirection(placed.text) : 'ltr';
-    const pieces = visualPieces(fitted, placed.fontSize, direction);
-    const x = direction === 'rtl' ? placed.x + Math.max(0, maxWidth - widthOf(pieces, font, placed.fontSize)) : placed.x;
-    drawPieces(page, pieces, x, flip(placed.y), placed.fontSize, font, ink);
+    const pieces = fonts.visualPieces(fitted, placed.fontSize, direction);
+    const x = direction === 'rtl' ? placed.x + Math.max(0, maxWidth - fonts.widthOf(pieces, font, placed.fontSize)) : placed.x;
+    fonts.drawPieces(page, pieces, x, flip(placed.y), placed.fontSize, font, ink);
   };
 
   const drawCard = async (page: PdfLib.PDFPage, card: PlacedCard): Promise<void> => {
@@ -857,7 +356,7 @@ export async function drawContactSheet(input: ContactSheetPdfInput): Promise<Con
     });
     if (!card.paper) {
       const assetId = input.pictures.get(card.shotId);
-      const image = card.hasImage && assetId !== undefined ? await pictureOf(assetId, box) : null;
+      const image = card.hasImage && assetId !== undefined ? await pictureOf(assetId, Math.max(box.width, box.height)) : null;
       if (image !== null) {
         const fit = containIn(box, image.width, image.height);
         page.drawImage(image, { x: fit.x, y: flip(fit.y + fit.height), width: fit.width, height: fit.height });
@@ -884,10 +383,10 @@ export async function drawContactSheet(input: ContactSheetPdfInput): Promise<Con
   for (const sheet of input.plan.pages) {
     const page = pdf.addPage([pageWidth, pageHeight]);
     const labelFont = fontOf(sheet.pageLabel);
-    const label = await piecesOf(sheet.pageLabel.text, labelFont);
-    const labelWidth = widthOf(label, labelFont, sheet.pageLabel.fontSize);
+    const label = await fonts.piecesOf(sheet.pageLabel.text, labelFont);
+    const labelWidth = fonts.widthOf(label, labelFont, sheet.pageLabel.fontSize);
     await drawText(page, sheet.title, fontOf(sheet.title), Math.max(0, contentWidth - labelWidth - 12));
-    drawPieces(page, label, pageWidth - margin - labelWidth, flip(sheet.pageLabel.y), sheet.pageLabel.fontSize, labelFont, MUTED);
+    fonts.drawPieces(page, label, pageWidth - margin - labelWidth, flip(sheet.pageLabel.y), sheet.pageLabel.fontSize, labelFont, MUTED);
     if (sheet.summary !== undefined) await drawText(page, sheet.summary, fontOf(sheet.summary), contentWidth, MUTED);
     // A rule under the header, above the first row of cards.
     const ruleY = flip(margin + headerHeight - 6);
@@ -898,59 +397,54 @@ export async function drawContactSheet(input: ContactSheetPdfInput): Promise<Con
   }
 
   // A sheet whose only emoji the font lacks loaded the font and drew nothing in it: no font is written then.
-  if (emoji?.used === true) await emoji.finish();
-  if (colour?.used === true) await colour.finish();
-  if (fallback?.used === true) await fallback.finish();
-  if (boldFallback?.used === true) await boldFallback.finish();
-  for (const embedding of rtl.values()) if (embedding?.used === true) await embedding.finish();
-  for (const embedding of indic.values()) if (embedding?.used === true) await embedding.finish();
+  await fonts.finish();
 
-  if (fallback) notes.push(`contact sheet: text outside Latin script is set in ${CJK_FONT_NAME}, embedded with only the glyphs it uses`);
+  if (fonts.fallback) notes.push(`contact sheet: text outside Latin script is set in ${CJK_FONT_NAME}, embedded with only the glyphs it uses`);
   if (boldFallback?.used === true) notes.push(`contact sheet: bold text outside Latin script is set in ${CJK_BOLD_FONT_NAME}, embedded with only the glyphs it uses`);
   if (boldFallbackError !== '') notes.push(`contact sheet: ${boldFallbackError}, so bold text outside Latin script is the regular weight thickened by a stroke`);
-  if (emoji?.used === true) notes.push(`contact sheet: emoji are set in ${EMOJI_FONT_NAME}, in monochrome, embedded with only the glyphs they use`);
-  if (colour?.used === true) notes.push(`contact sheet: emoji are set in ${COLOUR_EMOJI_NAME}, in colour, as vector pictures with only the emoji they use`);
-  if (colourLeftOut.size > 0) {
-    const left = [...colourLeftOut];
+  if (fonts.emoji?.used === true) notes.push(`contact sheet: emoji are set in ${EMOJI_FONT_NAME}, in monochrome, embedded with only the glyphs they use`);
+  if (fonts.colour?.used === true) notes.push(`contact sheet: emoji are set in ${COLOUR_EMOJI_NAME}, in colour, as vector pictures with only the emoji they use`);
+  if (fonts.colourLeftOut.size > 0) {
+    const left = [...fonts.colourLeftOut];
     notes.push(`contact sheet: ${COLOUR_EMOJI_NAME} has no picture for ${left.length === 1 ? 'this emoji' : `these ${left.length} emoji`}, so ${left.length === 1 ? 'it is' : 'they are'} set in black and white: ${left.slice(0, 10).join(' ')}${left.length > 10 ? ' …' : ''}`);
   }
-  if (colourError !== '') notes.push(`contact sheet: ${colourError}, so the emoji are set in black and white`);
-  if (rtl.get('arabic')?.used === true) notes.push(`contact sheet: Arabic, Persian and Urdu text is set in ${ARABIC_FONT_NAME}, embedded with only the glyphs it uses`);
-  if (rtl.get('hebrew')?.used === true) notes.push(`contact sheet: Hebrew text is set in ${HEBREW_FONT_NAME}, embedded with only the glyphs it uses`);
-  for (const [script, embedding] of indic) {
+  if (fonts.colourError !== '') notes.push(`contact sheet: ${fonts.colourError}, so the emoji are set in black and white`);
+  if (fonts.rtl.get('arabic')?.used === true) notes.push(`contact sheet: Arabic, Persian and Urdu text is set in ${ARABIC_FONT_NAME}, embedded with only the glyphs it uses`);
+  if (fonts.rtl.get('hebrew')?.used === true) notes.push(`contact sheet: Hebrew text is set in ${HEBREW_FONT_NAME}, embedded with only the glyphs it uses`);
+  for (const [script, embedding] of fonts.indic) {
     if (embedding?.used === true) notes.push(`contact sheet: ${INDIC_FONT_INFO[script].name.split(' ').slice(2).join(' ')} text is set in ${INDIC_FONT_INFO[script].name}, embedded with only the glyphs it uses`);
   }
-  if (marksLeftOut.hebrew > 0) {
-    const n = marksLeftOut.hebrew;
+  if (fonts.marksLeftOut.hebrew > 0) {
+    const n = fonts.marksLeftOut.hebrew;
     notes.push(`contact sheet: ${n} Hebrew ${n === 1 ? 'point or cantillation mark is' : 'points and cantillation marks are'} left out of the print, because the font's placement of marks cannot be checked; the text of the file still holds ${n === 1 ? 'it' : 'them'}`);
   }
-  if (marksLeftOut.arabic > 0) {
-    const n = marksLeftOut.arabic;
+  if (fonts.marksLeftOut.arabic > 0) {
+    const n = fonts.marksLeftOut.arabic;
     notes.push(`contact sheet: ${n} Arabic ${n === 1 ? 'mark (a haraka, shadda or the like) is' : 'marks (harakat, shadda and the like) are'} left out of the print, because the font's placement of marks cannot be checked; the text of the file still holds ${n === 1 ? 'it' : 'them'}`);
   }
-  if (missing.size > 0) {
-    const count = [...missing.values()].reduce((sum, n) => sum + n, 0);
-    const named = [...missing.keys()]
+  if (fonts.missing.size > 0) {
+    const count = [...fonts.missing.values()].reduce((sum, n) => sum + n, 0);
+    const named = [...fonts.missing.keys()]
       .map((cluster) => `${cluster} (${[...cluster].map((char) => `U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`).join(' ')})`)
       .join(', ');
     // The fonts that were read and still had no glyph, and why each font a "?" needed could not be read.
     const read = [
-      ...(rtl.get('arabic') ? [ARABIC_FONT_NAME] : []),
-      ...(rtl.get('hebrew') ? [HEBREW_FONT_NAME] : []),
-      ...[...indic.entries()].filter(([, embedding]) => embedding !== null).map(([script]) => INDIC_FONT_INFO[script].name),
-      ...(fallback ? [CJK_FONT_NAME] : []),
-      ...(emoji ? [EMOJI_FONT_NAME] : []),
+      ...(fonts.rtl.get('arabic') ? [ARABIC_FONT_NAME] : []),
+      ...(fonts.rtl.get('hebrew') ? [HEBREW_FONT_NAME] : []),
+      ...[...fonts.indic.entries()].filter(([, embedding]) => embedding !== null).map(([script]) => INDIC_FONT_INFO[script].name),
+      ...(fonts.fallback ? [CJK_FONT_NAME] : []),
+      ...(fonts.emoji ? [EMOJI_FONT_NAME] : []),
     ];
     const reasons = [
-      ...(neededUnavailable.has('arabic') ? [rtlErrors.get('arabic') ?? ''] : []),
-      ...(neededUnavailable.has('hebrew') ? [rtlErrors.get('hebrew') ?? ''] : []),
-      ...INDIC_SCRIPT_NAMES.filter((script) => neededUnavailable.has(script)).map((script) => indicErrors.get(script) ?? ''),
-      ...(neededUnavailable.has('cjk') ? [fallbackError] : []),
-      ...(neededUnavailable.has('emoji') ? [emojiError] : []),
+      ...(fonts.neededUnavailable.has('arabic') ? [fonts.rtlErrors.get('arabic') ?? ''] : []),
+      ...(fonts.neededUnavailable.has('hebrew') ? [fonts.rtlErrors.get('hebrew') ?? ''] : []),
+      ...INDIC_SCRIPT_NAMES.filter((script) => fonts.neededUnavailable.has(script)).map((script) => fonts.indicErrors.get(script) ?? ''),
+      ...(fonts.neededUnavailable.has('cjk') ? [fonts.fallbackError] : []),
+      ...(fonts.neededUnavailable.has('emoji') ? [fonts.emojiError] : []),
     ];
-    const fonts = read.length === 0 ? `the PDF's built-in font cannot show` : `neither the PDF's built-in font nor ${read.join(' nor ')} can show`;
+    const readable = read.length === 0 ? `the PDF's built-in font cannot show` : `neither the PDF's built-in font nor ${read.join(' nor ')} can show`;
     const why = reasons.length === 0 ? '' : `, and ${reasons.join(', and ')},`;
-    notes.push(`contact sheet: ${count} ${count === 1 ? 'character' : 'characters'} ${fonts}${why} ${count === 1 ? 'was' : 'were'} drawn as "?": ${named}`);
+    notes.push(`contact sheet: ${count} ${count === 1 ? 'character' : 'characters'} ${readable}${why} ${count === 1 ? 'was' : 'were'} drawn as "?": ${named}`);
   }
   return { contents: await pdf.save({ useObjectStreams: false }), notes };
 }

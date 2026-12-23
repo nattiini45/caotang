@@ -21,7 +21,7 @@
 
 import { textOf } from '../parts.js';
 import type { ChatChunk, ChatMessage, ChatRequest } from '../types.js';
-import type { MockResponse, MockScript } from './scripts.js';
+import { lastMessageOf, wordChunks, type MockResponse, type MockScript } from './scripts.js';
 
 /** The first words of the planner's system message. The harness's protocol.ts holds the same string. */
 export const PLANNER_PREFIX = "You are Caotang's agent.";
@@ -53,7 +53,7 @@ export const DEMO_INTENTS = {
 
 function systemOf(req: ChatRequest): string {
   const first = req.messages[0];
-  return first?.role === 'system' && typeof first.content === 'string' ? first.content : first?.role === 'system' ? textOf(first.content) : '';
+  return first?.role === 'system' ? textOf(first.content) : '';
 }
 
 /** Every user message of a request, in order, joined. A script reads the request's wording through it. */
@@ -84,18 +84,23 @@ function repliesSoFar(req: ChatRequest): number {
   return req.messages.filter((message) => message.role === 'assistant').length;
 }
 
-/** The text of the last message, whichever role sent it. */
-function lastMessageOf(req: ChatRequest): string {
-  const last = req.messages.at(-1)?.content ?? '';
-  return typeof last === 'string' ? last : textOf(last);
+/** A script that answers the calls `isCall` selects with `reply(req)`, and passes every other request, and every unanswered one, on. */
+function scriptFor<R>(
+  isCall: (req: ChatRequest) => boolean,
+  reply: (req: ChatRequest) => R | undefined,
+  respond: (answer: R | undefined) => MockResponse | AsyncIterable<ChatChunk>,
+): MockScript {
+  return {
+    match: (req) => isCall(req) && reply(req) !== undefined,
+    respond: (req) => respond(reply(req)),
+  };
 }
+
+const asContent = (answer: string | undefined): MockResponse => ({ content: answer ?? '' });
 
 /** A script that answers planner calls with `reply(req)`, and passes every other request on. */
 export function plannerScript(reply: (req: ChatRequest) => string | undefined): MockScript {
-  return {
-    match: (req) => isPlannerCall(req) && reply(req) !== undefined,
-    respond: (req): MockResponse => ({ content: reply(req) ?? '' }),
-  };
+  return scriptFor(isPlannerCall, reply, asContent);
 }
 
 /**
@@ -103,21 +108,12 @@ export function plannerScript(reply: (req: ChatRequest) => string | undefined): 
  * reply with `toolCalls` is a native-wire reply (`MockResponse`), and a string is the JSON-in-text reply.
  */
 export function subagentScript(reply: (req: ChatRequest) => string | MockResponse | undefined): MockScript {
-  return {
-    match: (req) => isSubagentCall(req) && reply(req) !== undefined,
-    respond: (req): MockResponse => {
-      const answer = reply(req);
-      return typeof answer === 'string' ? { content: answer } : (answer ?? { content: '' });
-    },
-  };
+  return scriptFor(isSubagentCall, reply, (answer) => (typeof answer === 'string' ? { content: answer } : (answer ?? { content: '' })));
 }
 
 /** A script that answers drafting calls with `reply(req)`. The drafting prefix is what selects it. */
 export function draftScript(reply: (req: ChatRequest) => string | undefined): MockScript {
-  return {
-    match: (req) => isDraftCall(req) && reply(req) !== undefined,
-    respond: (req): MockResponse => ({ content: reply(req) ?? '' }),
-  };
+  return scriptFor(isDraftCall, reply, asContent);
 }
 
 /* ------------------------------------------------------------------ *
@@ -125,8 +121,18 @@ export function draftScript(reply: (req: ChatRequest) => string | undefined): Mo
  * ------------------------------------------------------------------ */
 
 /** A planner reply with one step: the tool, its params and the effect it should have. */
-function oneStep(tool: string, params: Record<string, unknown>, expect: string): string {
+export function oneStep(tool: string, params: Record<string, unknown>, expect: string): string {
   return JSON.stringify({ steps: [{ tool, params, expect }] });
+}
+
+/** A planner reply in words. */
+export function said(reply: string): string {
+  return JSON.stringify({ reply });
+}
+
+/** Whether the request is the typed demo intent `request`. */
+function asks(req: ChatRequest, request: string): boolean {
+  return userTextOf(req).includes(`Request: ${request}`);
 }
 
 /**
@@ -137,66 +143,8 @@ function findingsCountIn(req: ChatRequest): number {
   return [...lastMessageOf(req).matchAll(/"count":(\d+)/g)].reduce((sum, match) => sum + Number(match[1]), 0);
 }
 
-/**
- * What the demo says when the loop calls the planner a second time for its draft. The loop settles a step that applied without another
- * model call (runWrites: `executed.ok` settles), so a second call means the step did not run: it was refused before any card, or the
- * draft did not apply, and the loop's last message says so. The demo never claims a draft it did not make.
- */
-const DRAFT_NOT_MADE =
-  'No draft was made, so nothing changed. The demo drafts into a scene called The Friend, and it could not write there. Check that a scene with that name is in the binder, then ask again.';
-
 /** The loop refused the demo's write because the writer is in Plan only (agent-harness §4): the demo says what it would have done instead. */
 const heldByPlanOnly = (req: ChatRequest): boolean => lastMessageOf(req).includes('Plan-only mode is on');
-
-/** Intent 1 — draft a scene: one write-confirm call, so one confirm card, then an applied draft. */
-const draftSceneReply = (req: ChatRequest): string | undefined => {
-  if (!userTextOf(req).includes(`Request: ${DEMO_INTENTS.draftScene}`)) return undefined;
-  if (repliesSoFar(req) > 0 && heldByPlanOnly(req)) return JSON.stringify({ reply: 'Plan: draft the opening scene in The Friend, from the brief about the friend arriving by boat. Nothing was written.' });
-  if (repliesSoFar(req) > 0) return JSON.stringify({ reply: DRAFT_NOT_MADE });
-  return oneStep('scene.draft', { doc: 'The Friend', instruction: 'The friend arrives by boat, soaked, with news of Elena.', mode: 'draft' }, 'The Friend holds a drafted opening scene');
-};
-
-/**
- * What the demo says when the loop calls the planner a second time for its synopses: as with the draft, a fill that applied settles
- * without another model call, so a second call means the step was refused or did not apply. The demo never claims synopses it did not
- * write.
- */
-const SYNOPSES_NOT_FILLED =
-  'No synopses were written, so nothing changed. The demo fills the synopses of two scenes called The Landing and The Storm, and it could not write there. Check that both are in the binder, then ask again.';
-
-/** Intent 2 — fill synopses: one batched write-confirm call, previewed as a card of rows. */
-const fillSynopsesReply = (req: ChatRequest): string | undefined => {
-  if (!userTextOf(req).includes(`Request: ${DEMO_INTENTS.fillSynopses}`)) return undefined;
-  if (repliesSoFar(req) > 0 && heldByPlanOnly(req)) return JSON.stringify({ reply: 'Plan: fill in the synopses of The Landing and The Storm. Nothing was written.' });
-  if (repliesSoFar(req) > 0) return JSON.stringify({ reply: SYNOPSES_NOT_FILLED });
-  return oneStep('synopsis.fill', { docs: ['The Landing', 'The Storm'], source: 'text', max_words: 30 }, 'Both chapters have a synopsis');
-};
-
-/**
- * Intent 3 — continuity: the deterministic scan (coherence.md §5.1), a read, so no card. Its findings go to the Findings inbox, and the
- * reply reports how many there are.
- */
-const continuityReply = (req: ChatRequest): string | undefined => {
-  if (!userTextOf(req).includes(`Request: ${DEMO_INTENTS.continuity}`)) return undefined;
-  if (repliesSoFar(req) === 0) return oneStep('coherence.scan', { scope: { mode: 'full' } }, 'The scan lists the continuity problems in the Findings inbox');
-  return reportOfFindings(req);
-};
-
-/**
- * The typed review request: the model review (coherence.md §5.3), which the planner stages as a card. Its findings go to the Findings
- * inbox once the writer approves the card, and the reply reports how many there are.
- */
-const reviewReply = (req: ChatRequest): string | undefined => {
-  if (!userTextOf(req).includes(`Request: ${DEMO_INTENTS.review}`)) return undefined;
-  if (repliesSoFar(req) === 0) return oneStep('coherence.review', { scope: { mode: 'full' } }, 'The review finds the contradictions the manuscript holds');
-  return reportOfFindings(req);
-};
-
-/** The reply after a findings tool: the count from its result, and where the findings are. */
-function reportOfFindings(req: ChatRequest): string {
-  const count = findingsCountIn(req);
-  return JSON.stringify({ reply: count === 0 ? 'No continuity problems found.' : `Found ${count} continuity ${count === 1 ? 'finding' : 'findings'}, listed in the Findings inbox.` });
-}
 
 /** The CAOTANG.md the demo proposes: rules any manuscript can start from, since the demo reads none of it. */
 export const DEMO_INSTRUCTIONS = [
@@ -207,33 +155,70 @@ export const DEMO_INSTRUCTIONS = [
 ].join('\n');
 
 /**
- * Intent 4 — a first CAOTANG.md: one write-confirm call, so one confirm card that shows the file as a difference. The demo cannot read the
- * manuscript, so its draft is fixed.
+ * One demo intent: the typed request it answers and the one step its first planner call runs. A write intent has one write-confirm
+ * call, so one confirm card, and a later call says what Plan only held back (`planned`) or that the write was not made (`notMade`).
+ * The loop settles a step that applied without another model call (runWrites: `executed.ok` settles), so a second call means the
+ * step was refused before any card or did not apply, and the demo never claims a write it did not make. A findings intent has
+ * neither: a later call reports the count from its result, and its findings are in the Findings inbox.
  */
-const instructionsReply = (req: ChatRequest): string | undefined => {
-  if (!userTextOf(req).includes(`Request: ${DEMO_INTENTS.instructions}`)) return undefined;
-  if (repliesSoFar(req) > 0 && heldByPlanOnly(req)) return JSON.stringify({ reply: 'Plan: propose a first CAOTANG.md for the project. Nothing was written.' });
-  if (repliesSoFar(req) > 0) return JSON.stringify({ reply: 'CAOTANG.md was not changed. The proposal was refused or not approved, so the file is as it was.' });
-  return oneStep('instructions.propose', { text: DEMO_INSTRUCTIONS }, 'CAOTANG.md holds the first rules');
-};
+interface DemoIntent {
+  readonly request: string;
+  readonly step: readonly [tool: string, params: Record<string, unknown>, expect: string];
+  readonly planned?: string;
+  readonly notMade?: string;
+}
 
-/**
- * The words of a text, one chunk each, with a turn of the event loop between them: how a provider streams a draft, so the text shows in
- * the ghost as it grows. `setTimeout` rather than `setImmediate`, because the demo provider runs in the browser too.
- */
-async function* wordsOf(text: string): AsyncIterable<ChatChunk> {
-  for (const word of text.split(/(?<=\s)/)) {
-    await new Promise<void>((resolve) => setTimeout(resolve, 0));
-    if (word.length > 0) yield { delta: word };
-  }
+/** The demo intents, in match order. */
+const INTENTS: readonly DemoIntent[] = [
+  // Intent 1 — draft a scene: one confirm card, then an applied draft.
+  {
+    request: DEMO_INTENTS.draftScene,
+    step: ['scene.draft', { doc: 'The Friend', instruction: 'The friend arrives by boat, soaked, with news of Elena.', mode: 'draft' }, 'The Friend holds a drafted opening scene'],
+    planned: 'Plan: draft the opening scene in The Friend, from the brief about the friend arriving by boat. Nothing was written.',
+    notMade:
+      'No draft was made, so nothing changed. The demo drafts into a scene called The Friend, and it could not write there. Check that a scene with that name is in the binder, then ask again.',
+  },
+  // Intent 2 — fill synopses: one batched call, previewed as a card of rows.
+  {
+    request: DEMO_INTENTS.fillSynopses,
+    step: ['synopsis.fill', { docs: ['The Landing', 'The Storm'], source: 'text', max_words: 30 }, 'Both chapters have a synopsis'],
+    planned: 'Plan: fill in the synopses of The Landing and The Storm. Nothing was written.',
+    notMade:
+      'No synopses were written, so nothing changed. The demo fills the synopses of two scenes called The Landing and The Storm, and it could not write there. Check that both are in the binder, then ask again.',
+  },
+  // Intent 3 — continuity: the deterministic scan (coherence.md §5.1), a read, so no card.
+  { request: DEMO_INTENTS.continuity, step: ['coherence.scan', { scope: { mode: 'full' } }, 'The scan lists the continuity problems in the Findings inbox'] },
+  // The typed review request: the model review (coherence.md §5.3), which the planner stages as a card the writer approves.
+  { request: DEMO_INTENTS.review, step: ['coherence.review', { scope: { mode: 'full' } }, 'The review finds the contradictions the manuscript holds'] },
+  // Intent 4 — a first CAOTANG.md, shown on its card as a difference. The demo cannot read the manuscript, so its draft is fixed.
+  {
+    request: DEMO_INTENTS.instructions,
+    step: ['instructions.propose', { text: DEMO_INSTRUCTIONS }, 'CAOTANG.md holds the first rules'],
+    planned: 'Plan: propose a first CAOTANG.md for the project. Nothing was written.',
+    notMade: 'CAOTANG.md was not changed. The proposal was refused or not approved, so the file is as it was.',
+  },
+];
+
+/** The reply after a findings tool: the count from its result, and where the findings are. */
+function reportOfFindings(req: ChatRequest): string {
+  const count = findingsCountIn(req);
+  return said(count === 0 ? 'No continuity problems found.' : `Found ${count} continuity ${count === 1 ? 'finding' : 'findings'}, listed in the Findings inbox.`);
+}
+
+/** The planner's answer for one intent: its step first, then what a later call says. */
+function intentReply(intent: DemoIntent): (req: ChatRequest) => string | undefined {
+  return (req) => {
+    if (!asks(req, intent.request)) return undefined;
+    if (repliesSoFar(req) === 0) return oneStep(...intent.step);
+    if (intent.notMade === undefined) return reportOfFindings(req);
+    return said(heldByPlanOnly(req) && intent.planned !== undefined ? intent.planned : intent.notMade);
+  };
 }
 
 /** A drafting script whose prose streams in word-sized chunks, as a provider sends it. */
 function streamedDraftScript(reply: (req: ChatRequest) => string | undefined): MockScript {
-  return {
-    match: (req) => isDraftCall(req) && reply(req) !== undefined,
-    respond: (req) => wordsOf(reply(req) ?? ''),
-  };
+  // `setTimeout` rather than `setImmediate` between words, because the demo provider runs in the browser too.
+  return scriptFor(isDraftCall, reply, (answer) => wordChunks(answer ?? '', () => new Promise<void>((resolve) => setTimeout(resolve, 0))));
 }
 
 /** The prose a demo draft returns. Fixed, so the demo's end state is the same on every run. */
@@ -413,11 +398,7 @@ const compactionDemo: MockScript = {
  */
 export const demoScripts: readonly MockScript[] = [
   compactionDemo,
-  plannerScript(draftSceneReply),
-  plannerScript(fillSynopsesReply),
-  plannerScript(continuityReply),
-  plannerScript(reviewReply),
-  plannerScript(instructionsReply),
+  ...INTENTS.map((intent) => plannerScript(intentReply(intent))),
   draftSceneDraft,
   rewriteDraft,
   fillSynopsesDraft,

@@ -7,7 +7,6 @@
 import { describe, expect, it } from 'vitest';
 import { FORMAT_TAG } from '../src/aead.js';
 import {
-  CryptoError,
   SecretKey,
   importVaultKey,
   openVault,
@@ -25,18 +24,10 @@ import {
 } from '../src/index.js';
 import { aeadSeal, associatedData } from '../src/aead.js';
 import { deriveVaultKey } from '../src/keys.js';
+import { flipped, rejected } from './helpers.js';
 
 const master = (): SecretKey => new SecretKey('master', new Uint8Array(32).fill(5));
 const project = (): SecretKey => new SecretKey('project', new Uint8Array(32).fill(6));
-
-async function rejected(action: Promise<unknown>): Promise<string> {
-  try {
-    await action;
-    return 'opened';
-  } catch (error) {
-    return error instanceof CryptoError ? error.code : `other: ${String(error)}`;
-  }
-}
 
 const entry = (fill = 1): Uint8Array => new TextEncoder().encode(JSON.stringify({ v: 2, apiKey: `key-${fill}`, headers: { 'x-note': fill } }));
 const vaultContext = { accountId: '00000000-0000-4000-8000-000000000001', version: 3 };
@@ -58,9 +49,7 @@ describe('a profile entry in the vault', () => {
     expect(await rejected(openVaultEntry(master(), { ...entryContext, origin: 'https://api.elsewhere.test' }, sealed))).toBe('unauthentic');
     expect(await rejected(openVaultEntry(master(), { ...entryContext, accountId: '00000000-0000-4000-8000-000000000002' }, sealed))).toBe('unauthentic');
     expect(await rejected(openVaultEntry(new SecretKey('master', new Uint8Array(32).fill(7)), entryContext, sealed))).toBe('unauthentic');
-    const altered = sealed.slice();
-    altered[altered.length - 1] = (altered[altered.length - 1] ?? 0) ^ 1;
-    expect(await rejected(openVaultEntry(master(), entryContext, altered))).toBe('unauthentic');
+    expect(await rejected(openVaultEntry(master(), entryContext, flipped(sealed)))).toBe('unauthentic');
   });
 
   it('refuses the project key and a file sealed under it, so a vault key is never a project subkey', async () => {
@@ -89,9 +78,7 @@ describe('the vault as the server holds it', () => {
     expect(new TextDecoder().decode(await openVault(master(), vaultContext, sealed))).toBe(new TextDecoder().decode(plain));
     expect(await rejected(openVault(master(), { ...vaultContext, version: 4 }, sealed))).toBe('unauthentic');
     expect(await rejected(openVault(master(), { ...vaultContext, accountId: '00000000-0000-4000-8000-000000000009' }, sealed))).toBe('unauthentic');
-    const altered = sealed.slice();
-    altered[1] = (altered[1] ?? 0) ^ 1;
-    expect(await rejected(openVault(master(), vaultContext, altered))).toBe('unauthentic');
+    expect(await rejected(openVault(master(), vaultContext, flipped(sealed, 1)))).toBe('unauthentic');
   });
 
   it('refuses a version that is not a positive integer, and a context field holding a NUL', async () => {

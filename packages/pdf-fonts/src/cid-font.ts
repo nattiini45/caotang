@@ -228,15 +228,15 @@ function widthRuns(entries: readonly CidEntry[]): PdfValue[] {
   const out: PdfValue[] = [];
   let run: number[] = [];
   let first = 0;
-  byCid.forEach(({ cid, width }, i) => {
+  for (const { cid, width } of byCid) {
     if (run.length > 0 && cid === first + run.length) run.push(width);
     else {
       if (run.length > 0) out.push(first, run);
       first = cid;
       run = [width];
     }
-    if (i === byCid.length - 1) out.push(first, run);
-  });
+  }
+  if (run.length > 0) out.push(first, run);
   return out;
 }
 

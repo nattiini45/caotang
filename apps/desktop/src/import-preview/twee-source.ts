@@ -13,32 +13,16 @@ import { describeTweeReport, type TwineImport, type TwineStoryImport } from '@ca
 
 import type { ProjectSession } from '../app/session.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewMarker, PreviewPlan, PreviewSettings } from './model.js';
-import { ReaderHost } from './reader-host.js';
+import { EMPTY_COUNTS, emptyPlan, inkBlocks, readerCache, replyValue } from './source-factory.js';
 
-/** The Ink knot heading the Twee planner writes for each passage. */
-const KNOT = /^={2,}\s*(.+?)\s*={2,}\s*$/;
 const STORY_CHIP = 'story';
-
-function wordsIn(text: string): number {
-  return text.split(/\s+/).filter((word) => word !== '').length;
-}
 
 function containerPreview(story: TwineStoryImport): PreviewPlan {
   const container = story.plan.container;
   const title = container?.title ?? story.title;
   const blocks: PreviewBlock[] = [];
   const markers: PreviewMarker[] = [];
-  for (const line of (container?.body ?? '').split('\n')) {
-    if (line.trim() === '') continue;
-    const knot = KNOT.exec(line);
-    if (knot !== null) {
-      markers.push({ blockIndex: blocks.length, kind: 'scene', reason: t`passage “${{ knot: knot[1] ?? '' }}” becomes a knot` });
-      blocks.push({ kind: 'heading', text: knot[1] ?? line });
-    } else {
-      blocks.push({ kind: 'para', text: line });
-    }
-  }
-  const words = blocks.reduce((sum, block) => sum + (block.kind === 'para' ? wordsIn(block.text) : 0), 0);
+  const words = inkBlocks(container?.body ?? '', (knot) => t`passage “${{ knot }}” becomes a knot`, blocks, markers);
   return {
     blocks,
     markers,
@@ -54,7 +38,7 @@ function containerPreview(story: TwineStoryImport): PreviewPlan {
         ...(story.tags.length > 0 ? { keywords: story.tags } : {}),
       },
     ],
-    counts: { words, parts: 0, chapters: 0, scenes: story.plan.report.passages, images: 0, comments: 0, footnotes: 0 },
+    counts: { ...EMPTY_COUNTS, words, scenes: story.plan.report.passages },
     losses: [],
     flags: [],
   };
@@ -67,11 +51,20 @@ export function tweePreviewSource(options: {
   readonly write: (story: TwineStoryImport, session: ProjectSession) => Promise<{ readonly ok: true; readonly message?: string } | { readonly ok: false; readonly message: string }>;
 }): ImportPreviewSource {
   const { fileName, bytes } = options;
-  const host = new ReaderHost();
-  let twine: TwineImport | null = null;
   let selectedKey = '';
+  const cache = readerCache({
+    fileName,
+    open: { kind: 'open', reader: 'twine', bytes, fileName },
+    read: async (host, _settings, signal): Promise<TwineImport> => {
+      const twine = replyValue(await host.read({ kind: 'read', reader: 'twine' }, signal), 'twine', t`The file could not be read as a Twine story.`, (error) => error.message);
+      const first = twine.stories.find((story) => story.plan.container !== null);
+      if (first === undefined) throw new Error(t`${{ file: fileName }} has no passage to import. A Twine story makes one knot for each passage.`);
+      selectedKey = first.key;
+      return twine;
+    },
+  });
 
-  const stories = () => twine?.stories ?? [];
+  const stories = () => cache.current()?.stories ?? [];
   const selectedStory = (settings?: PreviewSettings): TwineStoryImport | undefined => {
     const all = stories();
     const asked = settings?.chips[STORY_CHIP];
@@ -85,21 +78,11 @@ export function tweePreviewSource(options: {
     title: t`Import “${{ file: fileName }}”`,
     intro: t`This Twine story becomes one dialogue container. Read what the import changes first.`,
     readOnly: true,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open({ kind: 'open', reader: 'twine', bytes, fileName }, signal);
-      const reply = await host.read({ kind: 'read', reader: 'twine' }, signal);
-      if (reply.kind !== 'twine') throw new Error(t`The file could not be read as a Twine story.`);
-      if (!reply.result.ok) throw new Error(reply.result.error.message);
-      twine = reply.result.value;
-      const first = twine.stories.find((story) => story.plan.container !== null);
-      if (first === undefined) throw new Error(t`${{ file: fileName }} has no passage to import. A Twine story makes one knot for each passage.`);
-      selectedKey = first.key;
-    },
-    dispose: () => host.dispose(),
+    load: cache.lifecycle.load,
+    dispose: cache.lifecycle.dispose,
     chips: () => {
       const all = stories();
-      if (!twine?.archive) return [];
+      if (cache.current()?.archive !== true) return [];
       return [
         {
           id: STORY_CHIP,
@@ -112,8 +95,8 @@ export function tweePreviewSource(options: {
     options: () => [],
     plan: (settings) => {
       const story = selectedStory(settings);
-      if (story === undefined) return { blocks: [], markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [], flags: [], refusal: t`The file holds no story.` };
-      if (story.plan.container === null) return { blocks: [], markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [], flags: [], refusal: t`The selected story has no passage to import.` };
+      if (story === undefined) return emptyPlan({ refusal: t`The file holds no story.` });
+      if (story.plan.container === null) return emptyPlan({ refusal: t`The selected story has no passage to import.` });
       return containerPreview(story);
     },
     metadata: () => ({ title: selectedStory()?.title ?? '' }),

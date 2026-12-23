@@ -15,11 +15,10 @@ import { entryForCue, isScreenplayDocument } from '../cues.js';
 import type { Evidence } from '../model.js';
 import { headEvidence, type ScannedScene } from '../scope.js';
 
-import { groupKey, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
+import { groupKey, stated, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
 import { factsOf, passageAt } from './script.js';
 
 const CHECK_ID = 'medium.speaker-parity';
-const SCOPE_SENTENCE = 'Only speakers are compared, not lines or meaning.';
 
 /** One character of one medium: the spelling used, the codex character it resolves to, and a stable key for both. */
 interface Speaker {
@@ -104,14 +103,6 @@ function compare(screenplay: readonly Speaker[], dialogue: readonly Speaker[]): 
   return { differing, screenplayOnly: left, dialogueOnly: right };
 }
 
-/** What the codex makes of a differing pair, in words. */
-function codexVerdict(screenplay: Speaker, dialogue: Speaker, entryName: (id: string) => string): string {
-  if (screenplay.entryId !== undefined && dialogue.entryId !== undefined) {
-    return `the codex has them as two characters, "${entryName(screenplay.entryId)}" and "${entryName(dialogue.entryId)}"`;
-  }
-  return screenplay.entryId !== undefined ? "the codex knows only the screenplay's spelling" : "the codex knows only the dialogue's spelling";
-}
-
 /**
  * `medium.speaker-parity`: for each screenplay scene the writer paired with a dialogue container, the characters its cues name
  * against the characters the container's lines name. Three kinds of finding, all information:
@@ -161,8 +152,7 @@ export function checkSpeakerParity(input: CheckInput): CheckOutput {
         severity: 'info',
         factGroup: group(`differs:${s.key}~${d.key}`),
         evidence: [cue(s)],
-        message: `The screenplay scene "${scene.title}" cues "${s.name}", but its linked dialogue says "${d.name}"; ${codexVerdict(s, d, entryName)}. ${SCOPE_SENTENCE}`,
-        messageRef:
+        ...stated(
           s.entryId !== undefined && d.entryId !== undefined
             ? {
                 id: 'coherence.medium.speakerDiffersTwoEntries',
@@ -184,6 +174,7 @@ export function checkSpeakerParity(input: CheckInput): CheckOutput {
                     : 'The screenplay scene "{sceneTitle}" cues "{screenplayName}", but its linked dialogue says "{dialogueName}"; the codex knows only the dialogue\'s spelling. Only speakers are compared, not lines or meaning.',
                 values: { sceneTitle: scene.title, screenplayName: s.name, dialogueName: d.name },
               },
+        ),
         expected: 'one spelling for the character in both media, or an alias in the codex that names both',
       });
     }
@@ -194,13 +185,12 @@ export function checkSpeakerParity(input: CheckInput): CheckOutput {
         severity: 'info',
         factGroup: group(`screenplay-only:${s.key}`),
         evidence: [cue(s)],
-        message: `The screenplay scene "${scene.title}" cues "${s.name}", but its linked dialogue has no speaker by that name. ${SCOPE_SENTENCE}`,
-        messageRef: {
+        ...stated({
           id: 'coherence.medium.speakerScreenplayOnly',
           message:
             'The screenplay scene "{sceneTitle}" cues "{screenplayName}", but its linked dialogue has no speaker by that name. Only speakers are compared, not lines or meaning.',
           values: { sceneTitle: scene.title, screenplayName: s.name },
-        },
+        }),
         expected: 'the same cast in both media, or a dismissal saying the branch changes it on purpose',
       });
     }
@@ -211,13 +201,12 @@ export function checkSpeakerParity(input: CheckInput): CheckOutput {
         severity: 'info',
         factGroup: group(`dialogue-only:${d.key}`),
         evidence: [headEvidence(scene)],
-        message: `The dialogue linked to the screenplay scene "${scene.title}" has a speaker "${d.name}" that the scene does not cue. ${SCOPE_SENTENCE}`,
-        messageRef: {
+        ...stated({
           id: 'coherence.medium.speakerDialogueOnly',
           message:
             'The dialogue linked to the screenplay scene "{sceneTitle}" has a speaker "{dialogueName}" that the scene does not cue. Only speakers are compared, not lines or meaning.',
           values: { sceneTitle: scene.title, dialogueName: d.name },
-        },
+        }),
         expected: 'the same cast in both media, or a dismissal saying the branch changes it on purpose',
       });
     }

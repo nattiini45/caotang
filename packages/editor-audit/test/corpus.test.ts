@@ -23,6 +23,9 @@ import {
 import type * as AuditHandlers from '../src/handlers.js';
 import { caotangSchema } from '../src/schema.js';
 
+/** The four constructs the library throws on instead of degrading (§2 findings F3 and F4). */
+const THROWERS = ['footnote-reference', 'html-raw-block', 'image-reference', 'table-gfm'];
+
 /** One measurement per entry, shared by the tests that need it. */
 const results = new Map<string, Awaited<ReturnType<typeof measure>>>();
 const measured = CORPUS.map((entry) => ({ entry, result: measure(entry) }));
@@ -38,17 +41,22 @@ const get = (name: string) => {
   return found;
 };
 
-describe('preflight · the §3 handler table is what §3.1/§3.2/§3.3 say', () => {
-  // The `prosemirror-changeset` pin assertion that used to live here has moved
-  // to `pins.test.ts`, which reads the manifest and the lockfile.
-  //
-  // It stood here as `expect(CANONICAL_STRINGIFY_OPTIONS.bullet).toBe('-')` —
-  // a **remark-stringify dialect option** (which character a bullet list uses),
-  // under a test named "§2 pins prosemirror-changeset 2.4.4". Reverting the real
-  // pin from 2.4.4 to the deferred 2.4.2 left all 335 tests green; touching
-  // `bullet` failed five. A pin assertion that reads a bullet character could
-  // not have caught a pin moving. See a review, 2026-10-01.
+type MockFactory = (importOriginal: <T>() => Promise<T>) => Promise<object>;
 
+/** `measure` from a fresh module graph with `path` mocked, so only this one call sees the mock. */
+async function measureWithMock(path: string, factory: MockFactory, entry: Parameters<typeof measure>[0]) {
+  vi.resetModules();
+  vi.doMock(path, factory);
+  try {
+    const { measure: measuredAlone } = await import('../src/trace.js');
+    return await measuredAlone(entry);
+  } finally {
+    vi.doUnmock(path);
+    vi.resetModules();
+  }
+}
+
+describe('preflight · the §3 handler table is what §3.1/§3.2/§3.3 say', () => {
   it('every §3.3 exact-class mdast type is either handled by us or by the library', () => {
     const handlers = createParseHandlers(caotangSchema) as unknown as Record<string, unknown>;
     // `text` is the one exact-class type we deliberately do NOT register: the
@@ -142,9 +150,7 @@ describe('preflight · the corpus runs, and deterministically', () => {
     const unchecked = [...results.entries()]
       .filter(([, result]) => result.deterministic === null)
       .map(([name]) => name);
-    expect(unchecked.sort()).toEqual(
-      ['footnote-reference', 'html-raw-block', 'image-reference', 'table-gfm'].sort(),
-    );
+    expect(unchecked.sort()).toEqual([...THROWERS].sort());
   });
 
   it('no exact-class construct is lost — content survives the round-trip', () => {
@@ -246,29 +252,27 @@ describe('preflight · the outcome classifier measures the construct, not a stri
     expect(result.outcome).not.toBe('exact');
   });
 
-  it('a construct whose text is not Latin-alphabet is not called lost', async () => {
-    // The other direction, and the same stripped comparison: `[a-z0-9]` keeps
-    // only the Latin letters and the digits, so a CJK sentence reduces to the
-    // empty string — and an empty string is the classifier's "the round-trip
-    // produced no content", which is a *loss*. The round trip lost nothing
-    // here; it returned the same characters.
-    const cjk = await measure({ name: 'cjk', group: 'caotang', input: '你好，世界。' });
-    expect(cjk.threw).toBeNull();
-    expect(cjk.output).toContain('你好，世界。');
-    expect(cjk.outcome).not.toBe('lost');
-    expect(cjk.outcome).toBe('exact');
-
-    // And the case the stripping actually breaks on: the body is CJK, and the
-    // only Latin-alphabet characters in it are the ones inside an entity —
-    // which remark decodes while parsing. So the **source** strips to
-    // `amp` and the **output** strips to the empty string, and a classifier
-    // that asks "is the output empty?" answers *lost* about a round trip that
-    // changed nothing but an entity's spelling.
-    const entity = await measure({ name: 'cjk-entity', group: 'caotang', input: '你好 &amp;' });
-    expect(entity.threw).toBeNull();
-    expect(entity.output).toContain('你好 &');
-    expect(entity.outcome).not.toBe('lost');
-    expect(entity.outcome).toBe('exact');
+  // The other direction, and the same stripped comparison: `[a-z0-9]` keeps
+  // only the Latin letters and the digits, so a CJK sentence reduces to the
+  // empty string — and an empty string is the classifier's "the round-trip
+  // produced no content", which is a *loss*. The round trip lost nothing
+  // here; it returned the same characters.
+  //
+  // And the case the stripping actually breaks on: the body is CJK, and the
+  // only Latin-alphabet characters in it are the ones inside an entity —
+  // which remark decodes while parsing. So the **source** strips to
+  // `amp` and the **output** strips to the empty string, and a classifier
+  // that asks "is the output empty?" answers *lost* about a round trip that
+  // changed nothing but an entity's spelling.
+  it.each([
+    ['cjk', '你好，世界。', '你好，世界。'],
+    ['cjk-entity', '你好 &amp;', '你好 &'],
+  ])('a construct whose text is not Latin-alphabet is not called lost (%s)', async (name, input, kept) => {
+    const result = await measure({ name, group: 'caotang', input });
+    expect(result.threw).toBeNull();
+    expect(result.output).toContain(kept);
+    expect(result.outcome).not.toBe('lost');
+    expect(result.outcome).toBe('exact');
   });
 
   it('a round trip that deletes fence info-string characters is not exact', async () => {
@@ -318,9 +322,8 @@ describe('preflight · the outcome classifier measures the construct, not a stri
     // The mock makes the **second** parse throw, so the first pass succeeds and
     // the determinism re-check's parse does not — which is the narrowest way to
     // reach the branch without breaking the first pass as well.
-    vi.resetModules();
     let parses = 0;
-    vi.doMock('../src/handlers.js', async (importOriginal) => {
+    const result = await measureWithMock('../src/handlers.js', async (importOriginal) => {
       const actual = await importOriginal<typeof AuditHandlers>();
       return {
         ...actual,
@@ -330,29 +333,18 @@ describe('preflight · the outcome classifier measures the construct, not a stri
           return actual.createParseHandlers(schema);
         },
       };
-    });
-    try {
-      const { measure: measuredAlone } = await import('../src/trace.js');
-      const result = await measuredAlone({
-        name: 'recheck',
-        group: 'caotang',
-        input: 'One paragraph\n',
-      });
-      // The library did not throw, so the row must not say it did.
-      expect(result.threw).toBeNull();
-      // And the row does not contradict itself: the stability claim could not
-      // be checked, which is not the same as the library throwing — and not
-      // the same as a measured instability either, which is what the
-      // tri-state is for.
-      expect(result.deterministic).toBeNull();
-      expect(result.note).toMatch(/determinism re-check could not be completed/);
-      // The round trip's own result stands, and the bytes are what they were.
-      expect(result.outcome).toBe('exact');
-      expect(result.byteIdentical).toBe(true);
-    } finally {
-      vi.doUnmock('../src/handlers.js');
-      vi.resetModules();
-    }
+    }, { name: 'recheck', group: 'caotang', input: 'One paragraph\n' });
+    // The library did not throw, so the row must not say it did.
+    expect(result.threw).toBeNull();
+    // And the row does not contradict itself: the stability claim could not
+    // be checked, which is not the same as the library throwing — and not
+    // the same as a measured instability either, which is what the
+    // tri-state is for.
+    expect(result.deterministic).toBeNull();
+    expect(result.note).toMatch(/determinism re-check could not be completed/);
+    // The round trip's own result stands, and the bytes are what they were.
+    expect(result.outcome).toBe('exact');
+    expect(result.byteIdentical).toBe(true);
   });
 
   it('an output that cannot be read back is a loss, and not the library throwing', async () => {
@@ -366,9 +358,8 @@ describe('preflight · the outcome classifier measures the construct, not a stri
     // read-back is the one place in the measurement that parses the *output*
     // rather than the input. The input is the fence-with-meta one, so the
     // output differs from it and the read-back is reached at all.
-    vi.resetModules();
     const input = '```js title=x\nconst a = 1;\n```\n';
-    vi.doMock('unified', async (importOriginal) => {
+    const result = await measureWithMock('unified', async (importOriginal) => {
       const actual = await importOriginal<{ unified: typeof unified }>();
       return {
         ...actual,
@@ -382,26 +373,15 @@ describe('preflight · the outcome classifier measures the construct, not a stri
           return processor;
         },
       };
-    });
-    try {
-      const { measure: measuredAlone } = await import('../src/trace.js');
-      const result = await measuredAlone({
-        name: 'unreadable',
-        group: 'caotang',
-        input,
-      });
-      // The round trip worked, so the row does not say the library threw.
-      expect(result.threw).toBeNull();
-      // The bytes a save would write cannot be read back: that is the class.
-      expect(result.outcome).toBe('lost');
-      expect(result.note).toMatch(/could not be read back/);
-      // And the stability claim was measured on the first reading, so it
-      // stands: the unreadable output is a loss, not an instability.
-      expect(result.deterministic).toBe(true);
-    } finally {
-      vi.doUnmock('unified');
-      vi.resetModules();
-    }
+    }, { name: 'unreadable', group: 'caotang', input });
+    // The round trip worked, so the row does not say the library threw.
+    expect(result.threw).toBeNull();
+    // The bytes a save would write cannot be read back: that is the class.
+    expect(result.outcome).toBe('lost');
+    expect(result.note).toMatch(/could not be read back/);
+    // And the stability claim was measured on the first reading, so it
+    // stands: the unreadable output is a loss, not an instability.
+    expect(result.deterministic).toBe(true);
   });
 
   it('every corpus entry measures the class §3.3 declares for it', () => {
@@ -429,9 +409,7 @@ describe('preflight · the outcome classifier measures the construct, not a stri
         mismatched.push(`${entry.name}: measured ${result.outcome}, declared ${entry.expect}`);
       }
     }
-    expect(gaps.sort()).toEqual(
-      ['footnote-reference', 'html-raw-block', 'image-reference', 'table-gfm'].sort(),
-    );
+    expect(gaps.sort()).toEqual([...THROWERS].sort());
     expect(mismatched).toEqual([]);
   });
 });
@@ -483,14 +461,13 @@ describe('preflight · the findings, each pinned by an assertion', () => {
     // §3.3 says "anything unknown → degrade, literal text fallback". It does
     // not. This is the finding that most directly shapes the editor: the handler table
     // is not a convenience layer, it is the only thing preventing a load crash.
-    const inputFor = (mdastType: string) =>
-      mdastType === 'table'
-        ? '| a |\n| --- |\n| 1 |'
-        : mdastType === 'footnoteReference'
-          ? 'text[^1]\n\n[^1]: note'
-          : '![alt][ref]\n\n[ref]: img.png';
+    const inputs = {
+      table: '| a |\n| --- |\n| 1 |',
+      footnoteReference: 'text[^1]\n\n[^1]: note',
+      imageReference: '![alt][ref]\n\n[ref]: img.png',
+    };
     for (const mdastType of FINDINGS.unknownTypesThrowNotDegrade.observed) {
-      await expect(parse(inputFor(mdastType))).rejects.toThrow(
+      await expect(parse(inputs[mdastType])).rejects.toThrow(
         new RegExp(`unknown markdown node: ${mdastType}`),
       );
     }
@@ -552,8 +529,6 @@ describe('preflight · the result table is a real table', () => {
 
   it('the four throws are exactly the four the library cannot degrade', () => {
     const threw = [...results.entries()].filter(([, r]) => r.threw !== null).map(([n]) => n);
-    expect(threw.sort()).toEqual(
-      ['footnote-reference', 'html-raw-block', 'image-reference', 'table-gfm'].sort(),
-    );
+    expect(threw.sort()).toEqual([...THROWERS].sort());
   });
 });

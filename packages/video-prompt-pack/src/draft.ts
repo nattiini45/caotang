@@ -17,21 +17,19 @@
 import { estimateTokens } from '@caotang/codex';
 
 import { PromptPackError, MalformedReplyError } from './errors.js';
-import { clean } from './compose.js';
+import { AUDIO_CUES, PROMPT_PARTS, clean, compact } from './compose.js';
 import { assembleShotContext, type LayerPreview } from './context.js';
 import { parseDraftReply, type DraftField, type DraftReply } from './parse.js';
 import type { PromptModel, PromptModelRequest } from './port.js';
 import { resolveReferences, type ReferenceProvenance } from './references.js';
-import { shotById, shotNumbers, storyboardRank, vendorRefOf, withVendorRef } from './shot.js';
+import { inStoryboardOrder, requireShotIds, shotById, shotNumbers, storyboardRank, vendorRefOf, withVendorRef } from './shot.js';
 import type { VideoVendorTemplate } from './template.js';
 import type {
   ResolvedReference,
   ShotNode,
   StoryboardSnapshot,
   ValidationIssue,
-  VideoAudio,
   VideoDurationSec,
-  VideoPrompt,
   VideoShotRef,
 } from './model.js';
 import { templateById, VIDEO_TEMPLATE_IDS } from './templates/index.js';
@@ -166,48 +164,29 @@ interface BuildRefInput {
  * carry over unchanged. A new record is text-to-video, since choosing a first frame is the writer's call.
  */
 function buildRef(input: BuildRefInput): VideoShotRef {
-  const { shot, template, existing, fields, camera } = input;
-  const cameraText = nonEmpty(camera);
-  const subject = nonEmpty(fields.subject);
-  const action = nonEmpty(fields.action);
-  const context = nonEmpty(fields.context);
-  const style = nonEmpty(fields.style);
-  const prompt: VideoPrompt = {
-    ...(cameraText === undefined ? {} : { camera: cameraText }),
-    ...(subject === undefined ? {} : { subject }),
-    ...(action === undefined ? {} : { action }),
-    ...(context === undefined ? {} : { context }),
-    ...(style === undefined ? {} : { style }),
-  };
-  const dialogue = nonEmpty(fields.dialogue);
-  const sfx = nonEmpty(fields.sfx);
-  const ambient = nonEmpty(fields.ambient);
-  const music = nonEmpty(fields.music);
-  const audio: VideoAudio = {
-    ...(dialogue === undefined ? {} : { dialogue }),
-    ...(sfx === undefined ? {} : { sfx }),
-    ...(ambient === undefined ? {} : { ambient }),
-    ...(music === undefined ? {} : { music }),
-  };
-  const hasAudio = dialogue !== undefined || sfx !== undefined || ambient !== undefined || music !== undefined;
-  const negative = nonEmpty(fields.negativePrompt);
-  const duration = existing?.durationSec ?? durationFrom(shot.durationSec, template.limits.durations);
-  return {
+  const { shot, template, existing, fields } = input;
+  const text = (field: DraftField): string | undefined => (field === 'camera' ? nonEmpty(input.camera) : nonEmpty(fields[field]));
+  const drafted = <K extends DraftField>(keys: readonly K[]): Partial<Record<K, string>> =>
+    compact(Object.fromEntries(keys.map((key) => [key, text(key)])) as Partial<Record<K, string>>);
+  const prompt = drafted(PROMPT_PARTS);
+  const audio = drafted(AUDIO_CUES);
+  const hasAudio = Object.keys(audio).length > 0;
+  return compact({
     vendor: template.id,
     mode: existing?.mode ?? 't2v',
     prompt,
-    ...(template.limits.audio && hasAudio ? { audio } : {}),
-    ...(template.limits.negativeChars !== undefined && negative !== undefined ? { negativePrompt: negative } : {}),
-    ...(duration === undefined ? {} : { durationSec: duration }),
-    ...(existing?.aspectRatio === undefined ? {} : { aspectRatio: existing.aspectRatio }),
-    ...(existing?.resolution === undefined ? {} : { resolution: existing.resolution }),
-    ...(existing?.model === undefined ? {} : { model: existing.model }),
-    ...(existing?.seed === undefined ? {} : { seed: existing.seed }),
-    ...(existing?.promptExtend === undefined ? {} : { promptExtend: existing.promptExtend }),
-    ...(existing?.notes === undefined ? {} : { notes: existing.notes }),
-    ...(existing?.bestTake === undefined ? {} : { bestTake: existing.bestTake }),
+    audio: template.limits.audio && hasAudio ? audio : undefined,
+    negativePrompt: template.limits.negativeChars === undefined ? undefined : text('negativePrompt'),
+    durationSec: existing?.durationSec ?? durationFrom(shot.durationSec, template.limits.durations),
+    aspectRatio: existing?.aspectRatio,
+    resolution: existing?.resolution,
+    model: existing?.model,
+    seed: existing?.seed,
+    promptExtend: existing?.promptExtend,
+    notes: existing?.notes,
+    bestTake: existing?.bestTake,
     references: existing?.references ?? [],
-  };
+  });
 }
 
 function systemPrompt(template: VideoVendorTemplate, fields: readonly DraftField[], cameraFromParameters: boolean): string {
@@ -237,9 +216,8 @@ function userMessage(shot: ShotNode, number: number, instruction: string | undef
 
 /** The reply fields the template reads, as the JSON schema the provider is asked to follow. */
 function fieldsFor(template: VideoVendorTemplate, cameraFromParameters: boolean): DraftField[] {
-  const fields: DraftField[] = ['subject', 'action', 'context', 'style'];
-  if (!cameraFromParameters) fields.unshift('camera');
-  if (template.limits.audio) fields.push('dialogue', 'sfx', 'ambient', 'music');
+  const fields: DraftField[] = cameraFromParameters ? PROMPT_PARTS.slice(1) : [...PROMPT_PARTS];
+  if (template.limits.audio) fields.push(...AUDIO_CUES);
   if (template.limits.negativeChars !== undefined) fields.push('negativePrompt');
   return fields;
 }
@@ -385,18 +363,13 @@ export async function stagePromptDraft(
   if (ids.length > DRAFT_SHOT_LIMIT) {
     throw new PromptPackError('too-many-shots', `prompt.draft takes at most ${DRAFT_SHOT_LIMIT} shots per call; this call names ${ids.length}. Split the list and call it again.`);
   }
+  requireShotIds(storyboard, ids);
   const byId = new Map(storyboard.shots.map((shot) => [shot.id, shot]));
-  const unknown = ids.filter((id) => !byId.has(id));
-  if (unknown.length > 0) {
-    throw new PromptPackError('unknown-shot', `No storyboard shot has the id ${unknown.join(', ')}. Name shots by the ids in their storyboard folder.`);
-  }
-
   const numbers = shotNumbers(storyboard);
-  const rank = storyboardRank(storyboard);
-  const targets = ids
-    .map((id) => shotById(storyboard, id))
-    .filter((shot): shot is ShotNode => shot !== undefined)
-    .sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
+  const targets = inStoryboardOrder(
+    storyboard,
+    ids.map((id) => shotById(storyboard, id)).filter((shot): shot is ShotNode => shot !== undefined),
+  );
 
   const pending = new Map<string, VideoShotRef>();
   const promptOf = (shotId: string): VideoShotRef | undefined => {

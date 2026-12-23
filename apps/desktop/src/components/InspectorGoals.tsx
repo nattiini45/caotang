@@ -35,6 +35,30 @@ type Comparator = 'at-least' | 'at-most' | 'about';
 type Measure = 'words' | 'chars';
 type Kind = 'project' | 'weekly' | 'monthly';
 
+/** The form's fields for one goal, as its controls hold them. `reset` is '' for the default, a weekday or day number, or 'last' (§9.3). */
+interface GoalDraft {
+  readonly comparator: Comparator;
+  readonly metric: Measure;
+  readonly kind: Kind;
+  readonly reset: string;
+  readonly target: string;
+  readonly deadline: string;
+}
+
+const EMPTY_DRAFT: GoalDraft = { comparator: 'at-least', metric: 'words', kind: 'project', reset: '', target: '', deadline: '' };
+
+/** A goal loaded into the form. A monthly reset on the 1st is the default, which the select offers once, as the default. */
+function draftOf(goal: ProjectGoal): GoalDraft {
+  return {
+    comparator: goal.comparator,
+    metric: goal.metric === 'chars' ? 'chars' : 'words',
+    kind: goal.kind ?? 'project',
+    reset: goal.resetDay === undefined || (goal.kind === 'monthly' && goal.resetDay === 1) ? '' : String(goal.resetDay),
+    target: String(goal.target),
+    deadline: goal.deadline ?? '',
+  };
+}
+
 function paceSentence(goal: ProjectGoal, pace: string): string {
   if (goal.kind === 'weekly') return t`≈ ${{ pace }}/day to finish this week`;
   if (goal.kind === 'monthly') return t`≈ ${{ pace }}/day to finish this month`;
@@ -51,13 +75,9 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
   const report = useReport();
   // The form holds one goal's fields: a new goal, or the goal being changed (`editing` names its id).
   const [editing, setEditing] = useState<string | null>(null);
-  const [comparator, setComparator] = useState<Comparator>('at-least');
-  const [metric, setMetric] = useState<Measure>('words');
-  const [kind, setKind] = useState<Kind>('project');
-  // A weekly or monthly goal's reset day, as the select holds it: '' for the default, a weekday or day number, or 'last' (§9.3).
-  const [reset, setReset] = useState('');
-  const [target, setTarget] = useState('');
-  const [deadline, setDeadline] = useState('');
+  const [draft, setDraft] = useState<GoalDraft>(EMPTY_DRAFT);
+  const { comparator, metric, kind, reset, target, deadline } = draft;
+  const change = (patch: Partial<GoalDraft>): void => setDraft((now) => ({ ...now, ...patch }));
   const figure = useRef<HTMLInputElement>(null);
   /** The Edit button that opened the form: Cancel hands the focus back to it, since the Cancel button leaves the page with the form. */
   const opener = useRef<HTMLButtonElement | null>(null);
@@ -85,12 +105,7 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
   const clear = (): void => {
     opener.current = null;
     setEditing(null);
-    setComparator('at-least');
-    setMetric('words');
-    setKind('project');
-    setReset('');
-    setTarget('');
-    setDeadline('');
+    setDraft(EMPTY_DRAFT);
   };
 
   /** Cancel leaves the form, and the focus returns to the Edit button that opened it, rather than to the body. */
@@ -104,13 +119,7 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
   const edit = (goal: ProjectGoal, button: HTMLButtonElement): void => {
     opener.current = button;
     setEditing(goal.id);
-    setComparator(goal.comparator);
-    setMetric(goal.metric === 'chars' ? 'chars' : 'words');
-    setKind(goal.kind ?? 'project');
-    // A monthly reset on the 1st is the default, which the select offers once, as the default.
-    setReset(goal.resetDay === undefined || (goal.kind === 'monthly' && goal.resetDay === 1) ? '' : String(goal.resetDay));
-    setTarget(String(goal.target));
-    setDeadline(goal.deadline ?? '');
+    setDraft(draftOf(goal));
   };
 
   /**
@@ -209,7 +218,7 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
             aria-label={t`Inspector goal comparison`}
             value={windowed ? 'at-least' : comparator}
             disabled={windowed}
-            onChange={(event) => setComparator(event.target.value as Comparator)}
+            onChange={(event) => change({ comparator: event.target.value as Comparator })}
           >
             <option value="at-least"><Trans>At least</Trans></option>
             <option value="at-most"><Trans>At most</Trans></option>
@@ -222,7 +231,7 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
             aria-label={t`Inspector goal measure`}
             value={windowed ? 'words' : metric}
             disabled={windowed}
-            onChange={(event) => setMetric(event.target.value as Measure)}
+            onChange={(event) => change({ metric: event.target.value as Measure })}
           >
             <option value="words"><Trans>Words</Trans></option>
             <option value="chars"><Trans>Characters</Trans></option>
@@ -233,11 +242,8 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
           <select
             aria-label={t`Inspector goal kind`}
             value={kind}
-            onChange={(event) => {
-              // A weekly reset day is not a monthly one, so a change of kind starts again from the default.
-              setKind(event.target.value as Kind);
-              setReset('');
-            }}
+            // A weekly reset day is not a monthly one, so a change of kind starts again from the default.
+            onChange={(event) => change({ kind: event.target.value as Kind, reset: '' })}
           >
             <option value="project"><Trans>Project</Trans></option>
             {onManuscript ? <option value="weekly"><Trans>Weekly</Trans></option> : null}
@@ -248,7 +254,7 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
           <label>
             {/* No aria-label: the wrapping label's visible words name the select (WCAG 2.5.3). */}
             <span>{kind === 'weekly' ? t`Week starts on` : t`Month starts on`}</span>
-            <select value={reset} onChange={(event) => setReset(event.target.value)}>
+            <select value={reset} onChange={(event) => change({ reset: event.target.value })}>
               {kind === 'weekly' ? (
                 <>
                   <option value="">{t`${{ weekday: weekdayName(firstWeekday) }}, your locale’s first day`}</option>
@@ -280,7 +286,7 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
             min={1}
             aria-label={windowed || metric === 'words' ? t`Inspector goal words` : t`Inspector goal characters`}
             value={target}
-            onChange={(event) => setTarget(event.target.value)}
+            onChange={(event) => change({ target: event.target.value })}
           />
         </label>
         <label>
@@ -290,7 +296,7 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
             type="date"
             value={deadline}
             disabled={windowed}
-            onChange={(event) => setDeadline(event.target.value)}
+            onChange={(event) => change({ deadline: event.target.value })}
           />
         </label>
         <div className="goal-form-actions">

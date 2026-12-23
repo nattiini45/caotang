@@ -26,8 +26,7 @@ export default defineConfig({
       // Keep the lazy dependency in its own chunk so "lazy-loaded" is a
       // property of the emitted artifact, checkable by the test.
       output: {
-        manualChunks: (id) =>
-          id.includes('diff-match-patch') ? 'diff-match-patch' : undefined,
+        manualChunks: (id) => (id.includes('diff-match-patch') ? 'diff-match-patch' : undefined),
       },
     },
   },

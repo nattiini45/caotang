@@ -19,38 +19,35 @@ import { isAbsolute } from 'node:path';
  * before it calls a folder an existing project. The path is never read from a link.
  */
 
-export const LINK_SCHEME = 'caotang';
-export const LINK_HOST = 'project';
 
-/** What a `caotang://` address asks for. */
-export type LinkDecision =
+/**
+ * What a delivered argument asks for: a `caotang://` link's project, a link this build will not act on, or the folder an argument
+ * names.
+ */
+export type Delivery =
   /** Open the project folder this profile remembers under `id`. */
   | { readonly kind: 'project'; readonly id: string }
-  /** A `caotang:` address this build will not act on. */
-  | { readonly kind: 'refused' };
+  /** A `caotang:` address this build will not act on: the page says so in its own words. */
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'folder'; readonly path: string };
 
 /** The grant ids `randomUUID` makes, which is the only shape a link's id can have. */
 const GRANT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
-/** Whether an argument is a `caotang:` link at all, whatever it says. Compared case-insensitively: a system may upper-case it. */
-export function isLink(argument: string): boolean {
-  return argument.slice(0, LINK_SCHEME.length + 1).toLowerCase() === `${LINK_SCHEME}:`;
-}
-
 /**
- * What a `caotang://` address asks for, or `null` when the argument is not a link. A link that names no project, or names
- * something this build cannot open, is `refused`: the page says so in its own words.
+ * What a `caotang://` address asks for, or `null` when the argument is not a `caotang:` link at all. The scheme is compared
+ * case-insensitively, because a system may upper-case it.
  */
-export function parseLink(argument: string): LinkDecision | null {
-  if (!isLink(argument)) return null;
+function parseLink(argument: string): Delivery | null {
+  if (argument.slice(0, 'caotang:'.length).toLowerCase() !== 'caotang:') return null;
   let url: URL;
   try {
     url = new URL(argument);
   } catch {
     return { kind: 'refused' };
   }
-  if (url.protocol !== `${LINK_SCHEME}:` || url.username !== '' || url.password !== '' || url.port !== '') return { kind: 'refused' };
-  if (url.host !== LINK_HOST || url.search !== '' || url.hash !== '') return { kind: 'refused' };
+  if (url.protocol !== 'caotang:' || url.username !== '' || url.password !== '' || url.port !== '') return { kind: 'refused' };
+  if (url.host !== 'project' || url.search !== '' || url.hash !== '') return { kind: 'refused' };
   const id = url.pathname.startsWith('/') ? url.pathname.slice(1) : '';
   return GRANT_ID.test(id) ? { kind: 'project', id } : { kind: 'refused' };
 }
@@ -60,25 +57,17 @@ export function parseLink(argument: string): LinkDecision | null {
  * development launcher's `.`), or one of the app's own paths (its executable, and the directory a development launcher is given)
  * is not a folder anyone opened — and the caller then reads it, which is what decides whether it is a folder and a project.
  */
-export function folderArgument(argument: string, own: readonly string[]): string | null {
+function folderArgument(argument: string, own: readonly string[]): Delivery | null {
   if (argument === '' || argument.startsWith('-') || !isAbsolute(argument)) return null;
   const same = (path: string): string => {
     const trimmed = path.length > 1 ? path.replace(/[\\/]+$/u, '') : path;
     return process.platform === 'win32' ? trimmed.toLowerCase() : trimmed;
   };
   const target = same(argument);
-  return own.some((path) => same(path) === target) ? null : argument;
+  return own.some((path) => same(path) === target) ? null : { kind: 'folder', path: argument };
 }
 
-/**
- * What a delivered argument asks for: a link's decision, or the folder's path. `null` when the argument is neither, so a
- * launcher's own switches (`--user-data-dir`, `--inspect`) pass through without an answer.
- */
-export type Delivery = { readonly kind: 'link'; readonly decision: LinkDecision } | { readonly kind: 'folder'; readonly path: string };
-
+/** What a delivered argument asks for, or `null` when it is neither: a launcher's own switches (`--user-data-dir`, `--inspect`) pass through without an answer. */
 export function describeDelivery(argument: string, own: readonly string[]): Delivery | null {
-  const decision = parseLink(argument);
-  if (decision !== null) return { kind: 'link', decision };
-  const path = folderArgument(argument, own);
-  return path === null ? null : { kind: 'folder', path };
+  return parseLink(argument) ?? folderArgument(argument, own);
 }

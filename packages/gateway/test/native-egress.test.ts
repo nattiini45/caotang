@@ -43,15 +43,17 @@ describe('the origins a host may reach', () => {
     expect([...ORIGINS.keys()].sort()).toEqual(['https://api.example.com', 'https://models.example.org:8443']);
   });
 
-  it('drops a base URL, a credential, another scheme and this computer', () => {
-    expect(normalizeOrigin('https://api.example.com/v1')).toBeUndefined();
-    expect(normalizeOrigin('https://user:secret@api.example.com')).toBeUndefined();
-    expect(normalizeOrigin('http://api.example.com')).toBeUndefined();
-    expect(normalizeOrigin('file:///etc/passwd')).toBeUndefined();
-    expect(normalizeOrigin('not a url')).toBeUndefined();
-    expect(normalizeOrigin('https://127.0.0.1:1234')).toBeUndefined();
-    expect(normalizeOrigin('https://localhost')).toBeUndefined();
-    expect(normalizeOrigin('https://model.localhost')).toBeUndefined();
+  it.each([
+    'https://api.example.com/v1',
+    'https://user:secret@api.example.com',
+    'http://api.example.com',
+    'file:///etc/passwd',
+    'not a url',
+    'https://127.0.0.1:1234',
+    'https://localhost',
+    'https://model.localhost',
+  ])('drops %s: a base URL, a credential, another scheme or this computer', (raw) => {
+    expect(normalizeOrigin(raw)).toBeUndefined();
   });
 
   it('ignores entries that are not a bare origin', () => {
@@ -154,39 +156,33 @@ describe('a request the host refuses', () => {
     expect(refusal(request({ url: 'https://[::ffff:8.8.8.8]/v1' }))).toBe('denied');
   });
 
-  it('calls a non-https address invalid rather than merely unconfigured', () => {
-    expect(refusal(request({ url: 'http://api.example.com/v1/models', method: 'GET' }))).toBe('invalid');
-    expect(refusal(request({ url: 'file:///etc/passwd', method: 'GET' }))).toBe('invalid');
-    expect(refusal(request({ url: 'https://user:secret@api.example.com/v1' }))).toBe('invalid');
+  it.each<[string, unknown]>([
+    // a non-https address is invalid rather than merely unconfigured
+    ['plain http', request({ url: 'http://api.example.com/v1/models', method: 'GET' })],
+    ['a file address', request({ url: 'file:///etc/passwd', method: 'GET' })],
+    ['a credential in the address', request({ url: 'https://user:secret@api.example.com/v1' })],
+    // a method it never sends
+    ['CONNECT', request({ method: 'CONNECT' })],
+    ['a lower-case method', request({ method: 'get' })],
+    ['no method', request({ method: undefined })],
+    // a header that names the connection rather than the request
+    ...['host', 'content-length', 'connection', 'transfer-encoding', 'upgrade', 'Proxy-Authorization'].map(
+      (name): [string, unknown] => [`the ${name} header`, request({ headers: { [name]: 'x' } })],
+    ),
+    // a header name that is not a token and a value that carries a line break
+    ['a header name that is not a token', request({ headers: { 'bad name': 'x' } })],
+    ['a smuggled header', request({ headers: { 'x-note': 'a\r\nhost: evil.example' } })],
+    ['a line break in a header value', request({ headers: { 'x-note': 'a\nb' } })],
+    // parts of the wrong shape
+    ['null', null],
+    ['a bare address', 'https://api.example.com'],
+    ['no address', request({ url: undefined })],
+    ['headers as a list', request({ headers: ['content-type: application/json'] })],
+    ['a header value that is not text', request({ headers: { 'x-note': 42 } })],
+    ['a body that is not text', request({ body: { json: true } })],
+  ])('calls %s invalid', (_name, candidate) => {
+    expect(refusal(candidate)).toBe('invalid');
   });
-
-  it('refuses a method it never sends', () => {
-    expect(refusal(request({ method: 'CONNECT' }))).toBe('invalid');
-    expect(refusal(request({ method: 'get' }))).toBe('invalid');
-    expect(refusal(request({ method: undefined }))).toBe('invalid');
-  });
-
-  it('refuses a header that names the connection rather than the request', () => {
-    for (const name of ['host', 'content-length', 'connection', 'transfer-encoding', 'upgrade', 'Proxy-Authorization']) {
-      expect(refusal(request({ headers: { [name]: 'x' } }))).toBe('invalid');
-    }
-  });
-
-  it('refuses a header name that is not a token and a value that carries a line break', () => {
-    expect(refusal(request({ headers: { 'bad name': 'x' } }))).toBe('invalid');
-    expect(refusal(request({ headers: { 'x-note': 'a\r\nhost: evil.example' } }))).toBe('invalid');
-    expect(refusal(request({ headers: { 'x-note': 'a\nb' } }))).toBe('invalid');
-  });
-
-  it('refuses a request whose parts are the wrong shape', () => {
-    expect(refusal(null)).toBe('invalid');
-    expect(refusal('https://api.example.com')).toBe('invalid');
-    expect(refusal(request({ url: undefined }))).toBe('invalid');
-    expect(refusal(request({ headers: ['content-type: application/json'] }))).toBe('invalid');
-    expect(refusal(request({ headers: { 'x-note': 42 } }))).toBe('invalid');
-    expect(refusal(request({ body: { json: true } }))).toBe('invalid');
-  });
-
   it('refuses a request past the port limits', () => {
     const many = Object.fromEntries(Array.from({ length: NATIVE_EGRESS_LIMITS.maxHeaders + 1 }, (_, index) => [`x-${index}`, 'v']));
     expect(refusal(request({ headers: many }))).toBe('too-large');

@@ -13,12 +13,9 @@
 
 import { foldName, normalizeCalendarDefinition, type CalendarDefinition, type CalendarProblem, type CalendarValidation } from './calendar-definition.js';
 import { createCalendarCycle, type CalendarCycle, type CalendarDate } from './calendar-cycle.js';
-import { MAX_TICKS, type CalendarLens, type Tick } from './calendar.js';
-import { createDayLens, ENGLISH_DAY_LENS_MESSAGES, type DayLensOptions } from './day-lens.js';
+import { MAX_TICKS, MIN_TICK_PX, type CalendarLens, type Tick } from './calendar.js';
+import { createDayLens, ENGLISH_DAY_LENS_MESSAGES, spanWords, type DayLensOptions } from './day-lens.js';
 import { createIntegerCodec } from './integer-text.js';
-
-/** Labels closer than this many pixels are thinned to the next level, as the day lens does. */
-const MIN_TICK_PX = 40;
 
 /** Tick levels of a calendar lens: 0 a day, 1 a month or a day outside the months, 2 a year, 3 an era. */
 const LEVEL_DAY = 0;
@@ -166,22 +163,11 @@ function lensOf(definition: CalendarDefinition, cycle: CalendarCycle, options: D
     const days = Math.abs(toDay - fromDay);
     if (!Number.isSafeInteger(days)) return fallback.span(fromDay, toDay);
     const { cycleYears, cycleDays } = cycle;
-    const perCycleMonths = cycleYears * months.length;
     // Whole counts of an average month or year, as exact fractions of the cycle: no float decides "about".
-    const inMonths = days * perCycleMonths;
+    const inMonths = days * cycleYears * months.length;
     const inYears = days * cycleYears;
     if (Number.isSafeInteger(inMonths) && Number.isSafeInteger(inYears)) {
-      if (inMonths < cycleDays) return messages.days(numbers.format(days), days);
-      if (inYears < cycleDays) {
-        const count = Math.max(1, Math.round(inMonths / cycleDays));
-        if (count < months.length) {
-          const text = messages.months(numbers.format(count), count);
-          return inMonths % cycleDays === 0 ? text : messages.about(text);
-        }
-      }
-      const count = Math.max(1, Math.round(inYears / cycleDays));
-      const text = messages.years(numbers.format(count), count);
-      return inYears % cycleDays === 0 ? text : messages.about(text);
+      return spanWords(messages, numbers, days, [inMonths, cycleDays], [inYears, cycleDays], months.length);
     }
     const count = Math.max(1, Math.round((days / cycleDays) * cycleYears));
     return messages.about(messages.years(numbers.format(count), count));
@@ -315,12 +301,9 @@ function roundTripProblem(definition: CalendarDefinition, cycle: CalendarCycle, 
     }
     return undefined;
   };
-  for (const year of full) {
-    const problem = visit(year, true);
-    if (problem !== undefined) return problem;
-  }
-  for (const year of edges) {
-    const problem = visit(year, false);
+  const years: [number, boolean][] = [...full.map((year): [number, boolean] => [year, true]), ...edges.map((year): [number, boolean] => [year, false])];
+  for (const [year, everySlot] of years) {
+    const problem = visit(year, everySlot);
     if (problem !== undefined) return problem;
   }
   return undefined;

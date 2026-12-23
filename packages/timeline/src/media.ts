@@ -14,6 +14,7 @@ import { estimatePageCount, isScreenplayKind, parseFountain } from '@caotang/scr
 import { getBody, type ProjectState, type TreeNode } from '@caotang/store';
 
 import type { BranchFacts, MeasureUnit, Medium, MediaLink, StripCell } from './model.js';
+import { isRecord } from './util.js';
 
 /** The glyphs the media add beside the mode glyph. Each is also named in text by the view (§6: never a glyph alone). */
 export const DIALOGUE_GLYPH = '\u22d4';
@@ -91,8 +92,28 @@ function wordsOf(node: TreeNode, state: ProjectState): number {
   return body === '' ? 0 : body.split(/\s+/u).length;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+/** How many children of `type` sit directly under `parent`. */
+function childCount(parent: TreeNode, type: TreeNode['type'], state: ProjectState): number {
+  return state.manifest.tree.filter((child) => child.parentId === parent.id && child.type === type).length;
+}
+
+const PARSE_CACHE_LIMIT = 256;
+
+/**
+ * A node's parse, kept while its body is unchanged, since parsing is the costly step. Each cache holds at most
+ * {@link PARSE_CACHE_LIMIT} documents and starts over when full.
+ */
+function parsedByBody<T>(parse: (body: string) => T): (node: TreeNode, state: ProjectState) => T {
+  const cache = new Map<string, { body: string; facts: T }>();
+  return (node, state) => {
+    const body = getBody(state, node.id);
+    const known = cache.get(node.id);
+    if (known !== undefined && known.body === body) return known.facts;
+    const facts = parse(body);
+    if (cache.size >= PARSE_CACHE_LIMIT) cache.clear();
+    cache.set(node.id, { body, facts });
+    return facts;
+  };
 }
 
 export const PROSE_ADAPTER: MediumAdapter = {
@@ -102,30 +123,10 @@ export const PROSE_ADAPTER: MediumAdapter = {
   measure: wordsOf,
 };
 
-interface ScreenplayFacts {
-  body: string;
-  heading: string | undefined;
-  pages: number;
-}
-
-const SCREENPLAY_CACHE_LIMIT = 256;
-const screenplayCache = new Map<string, ScreenplayFacts>();
-
-/** Parsing is the costly step, so a document's facts are kept while its body is unchanged. */
-function screenplayFacts(node: TreeNode, state: ProjectState): ScreenplayFacts {
-  const body = getBody(state, node.id);
-  const known = screenplayCache.get(node.id);
-  if (known !== undefined && known.body === body) return known;
+const screenplayFacts = parsedByBody((body) => {
   const parsed = parseFountain(body);
-  const facts: ScreenplayFacts = {
-    body,
-    heading: parsed.scenes[0]?.heading,
-    pages: body.trim() === '' ? 0 : estimatePageCount(parsed.elements),
-  };
-  if (screenplayCache.size >= SCREENPLAY_CACHE_LIMIT) screenplayCache.clear();
-  screenplayCache.set(node.id, facts);
-  return facts;
-}
+  return { heading: parsed.scenes[0]?.heading, pages: body.trim() === '' ? 0 : estimatePageCount(parsed.elements) };
+});
 
 export const SCREENPLAY_ADAPTER: MediumAdapter = {
   medium: 'screenplay',
@@ -135,23 +136,8 @@ export const SCREENPLAY_ADAPTER: MediumAdapter = {
   unit: () => 'pages',
 };
 
-/* ------------------------------------------------------------------ *
- * Dialogue (Ink)
- * ------------------------------------------------------------------ */
-
-interface InkFacts {
-  body: string;
-  lines: number;
-  branches: BranchFacts;
-}
-
-const inkCache = new Map<string, InkFacts>();
-
-/** The parse is kept while the body is unchanged, like a screenplay's. A target a divert cannot resolve is not a link. */
-function inkFacts(node: TreeNode, state: ProjectState): InkFacts {
-  const body = getBody(state, node.id);
-  const known = inkCache.get(node.id);
-  if (known !== undefined && known.body === body) return known;
+/** A target a divert cannot resolve is not a link. */
+const inkFacts = parsedByBody((body): { lines: number; branches: BranchFacts } => {
   const parsed = parseInk(body);
   const ids = new Set(parsed.graph.nodes.map((beat) => beat.id));
   const edges = new Set<string>();
@@ -162,15 +148,11 @@ function inkFacts(node: TreeNode, state: ProjectState): InkFacts {
     for (const divert of beat.diverts) reach(divert.from, divert.target);
     for (const choice of beat.choices) reach(choice.from, choice.target);
   }
-  const facts: InkFacts = {
-    body,
+  return {
     lines: parsed.lines.length,
     branches: { beats: parsed.graph.nodes.filter((beat) => beat.kind !== 'root').length, choices: parsed.graph.choices.length, links: edges.size },
   };
-  if (inkCache.size >= SCREENPLAY_CACHE_LIMIT) inkCache.clear();
-  inkCache.set(node.id, facts);
-  return facts;
-}
+});
 
 /**
  * A dialogue container is not a scene of its own: nothing declares when it happens, and `coherence.setSceneMeta` refuses
@@ -196,10 +178,6 @@ export const DIALOGUE_ADAPTER: MediumAdapter = {
     };
   },
 };
-
-/* ------------------------------------------------------------------ *
- * Storyboard
- * ------------------------------------------------------------------ */
 
 function isStoryboardFolder(node: TreeNode): boolean {
   return node.type === 'folder' && node.kind === 'storyboard';
@@ -249,7 +227,7 @@ export const STORYBOARD_ADAPTER: MediumAdapter = {
   medium: 'storyboard',
   matches: (node) => isStoryboardFolder(node) || node.type === 'shot',
   label: titleOf,
-  measure: (node, state) => (isStoryboardFolder(node) ? state.manifest.tree.filter((child) => child.parentId === node.id && child.type === 'shot').length : 1),
+  measure: (node, state) => (isStoryboardFolder(node) ? childCount(node, 'shot', state) : 1),
   unit: () => 'shots',
   glyph: STORYBOARD_GLYPH,
   attach(scene, _state, context) {
@@ -258,10 +236,6 @@ export const STORYBOARD_ADAPTER: MediumAdapter = {
     return folder === undefined ? undefined : { strips: [shotStrip(folder, context)] };
   },
 };
-
-/* ------------------------------------------------------------------ *
- * Comics
- * ------------------------------------------------------------------ */
 
 function isComicBook(node: TreeNode): boolean {
   return node.type === 'folder' && node.kind === 'comic';
@@ -277,27 +251,19 @@ function scriptRefOf(book: TreeNode): string | undefined {
   return typeof id === 'string' && id !== '' ? id : undefined;
 }
 
-function pagesOf(book: TreeNode, children: (id: string) => readonly TreeNode[]): TreeNode[] {
-  return children(book.id).filter((node) => node.type === 'comic-page');
-}
-
 function panelsOf(page: TreeNode): unknown[] {
   const panels = isRecord(page.comicPage) ? page.comicPage['panels'] : undefined;
   return Array.isArray(panels) ? panels : [];
 }
 
-function pageCount(book: TreeNode, state: ProjectState): number {
-  return state.manifest.tree.filter((child) => child.parentId === book.id && child.type === 'comic-page').length;
-}
-
 /** Pages of the book that declares this script, or 0 when no book does. */
 function scriptPages(script: TreeNode, state: ProjectState): number {
   const book = state.manifest.tree.find((candidate) => isComicBook(candidate) && scriptRefOf(candidate) === script.id);
-  return book === undefined ? 0 : pageCount(book, state);
+  return book === undefined ? 0 : childCount(book, 'comic-page', state);
 }
 
 function pageStrip(book: TreeNode, context: MediaContext, links?: MediaLink[]): StripDraft | undefined {
-  const pages = pagesOf(book, context.children);
+  const pages = context.children(book.id).filter((node) => node.type === 'comic-page');
   if (pages.length === 0) return undefined;
   const cells: StripCell[] = pages.map((page, at) => {
     const panels = panelsOf(page);
@@ -347,7 +313,7 @@ export const COMIC_ADAPTER: MediumAdapter = {
   label: titleOf,
   measure(node, state) {
     if (node.type === 'comic-page') return panelsOf(node).length;
-    const pages = isComicBook(node) ? pageCount(node, state) : scriptPages(node, state);
+    const pages = isComicBook(node) ? childCount(node, 'comic-page', state) : scriptPages(node, state);
     return pages > 0 || isComicBook(node) ? pages : wordsOf(node, state);
   },
   unit(node, state) {

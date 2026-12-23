@@ -121,32 +121,29 @@ function section(heading: string, until: string): string {
   return spec.slice(from, to);
 }
 
-function readNodes(): SpecNodeRow[] {
-  const rows: SpecNodeRow[] = [];
-  for (const line of section('### 3.1 Nodes', '### 3.2 Marks').split('\n')) {
+/** The table's body rows between two headings, as cells; the header row is skipped by its first cell. */
+function tableRows(heading: string, until: string, header: string): string[][] {
+  const rows: string[][] = [];
+  for (const line of section(heading, until).split('\n')) {
     if (!line.startsWith('|') || isDelimiter(line)) continue;
     const c = splitRow(line);
-    const node = cell(c[0] ?? '');
-    if (node === '' || node === 'Node') continue;
-    rows.push({ node, group: cell(c[1] ?? ''), content: cell(c[2] ?? ''), attrs: parseAttrs(c[3] ?? '') });
+    const first = cell(c[0] ?? '');
+    if (first === '' || first === header) continue;
+    rows.push(c);
   }
   return rows;
 }
 
-function readMarks(): SpecMarkRow[] {
-  const rows: SpecMarkRow[] = [];
-  for (const line of section('### 3.2 Marks', '### 3.3 mdast handler table').split('\n')) {
-    if (!line.startsWith('|') || isDelimiter(line)) continue;
-    const c = splitRow(line);
-    const mark = cell(c[0] ?? '');
-    if (mark === '' || mark === 'Mark') continue;
-    rows.push({ mark, attrs: parseAttrs(c[1] ?? '') });
-  }
-  return rows;
-}
-
-const specNodes = readNodes();
-const specMarks = readMarks();
+const specNodes: SpecNodeRow[] = tableRows('### 3.1 Nodes', '### 3.2 Marks', 'Node').map((c) => ({
+  node: cell(c[0] ?? ''),
+  group: cell(c[1] ?? ''),
+  content: cell(c[2] ?? ''),
+  attrs: parseAttrs(c[3] ?? ''),
+}));
+const specMarks: SpecMarkRow[] = tableRows('### 3.2 Marks', '### 3.3 mdast handler table', 'Mark').map((c) => ({
+  mark: cell(c[0] ?? ''),
+  attrs: parseAttrs(c[1] ?? ''),
+}));
 
 /**
  * The declared expression, read off the `NodeType`.
@@ -163,11 +160,24 @@ const declaredContent = (name: string): string => (caotangSchema.nodes[name]!.sp
  * declared string is both the typed and the sufficient answer.
  */
 const declaredGroup = (name: string): string => caotangSchema.nodes[name]!.spec.group ?? '';
-const declaredAttrs = (name: string): Array<[string, boolean]> =>
-  Object.entries(caotangSchema.nodes[name]!.spec.attrs ?? {}).map(([k, v]) => [
-    k,
-    Object.prototype.hasOwnProperty.call(v, 'default'),
-  ]);
+/** Each declared attr, with whether it has a default. */
+const attrsWithDefault = (spec: NodeSpec | MarkSpec): Array<[string, boolean]> =>
+  Object.entries(spec.attrs ?? {}).map(([k, v]) => [k, Object.prototype.hasOwnProperty.call(v, 'default')]);
+const declaredAttrs = (name: string): Array<[string, boolean]> => attrsWithDefault(caotangSchema.nodes[name]!.spec);
+
+/**
+ * A ProseMirror attr with a default is optional at runtime whatever the table
+ * says, so this compares the runtime meaning, not the spelling.
+ */
+const expectRequiredness = (declared: Array<[string, boolean]>, owner: string, attrs: SpecAttr[], where: string): void => {
+  for (const attr of attrs) {
+    if (attr.requiredness === 'unstated') continue; // the spec does not say; do not guess
+    const hasDefault = declared.find(([n]) => n === attr.name)?.[1] ?? false;
+    expect(hasDefault, `${owner}.${attr.name} is ${attr.requiredness} in ${where}`).toBe(
+      attr.requiredness === 'optional',
+    );
+  }
+};
 
 /**
  * Rebuild this schema with some node specs changed, for the counterexamples
@@ -178,14 +188,10 @@ const declaredAttrs = (name: string): Array<[string, boolean]> =>
  * `code_block`.
  */
 const rebuild = (mutate: (nodes: Record<string, NodeSpec>) => void): Schema => {
-  const nodes: Record<string, NodeSpec> = {};
-  for (const name of Object.keys(caotangSchema.nodes)) {
-    nodes[name] = { ...caotangSchema.nodes[name]!.spec };
-  }
-  const marks: Record<string, MarkSpec> = {};
-  for (const name of Object.keys(caotangSchema.marks)) {
-    marks[name] = { ...caotangSchema.marks[name]!.spec };
-  }
+  const specsOf = <S>(types: Record<string, { spec: S }>): Record<string, S> =>
+    Object.fromEntries(Object.entries(types).map(([name, type]) => [name, { ...type.spec }]));
+  const nodes = specsOf<NodeSpec>(caotangSchema.nodes);
+  const marks = specsOf<MarkSpec>(caotangSchema.marks);
   mutate(nodes);
   return new Schema({ nodes, marks, topNode: 'doc' });
 };
@@ -220,24 +226,14 @@ describe('§3.1 Nodes — the schema, read column by column out of the spec', ()
     expect(code).toEqual(spec);
   });
 
-  for (const row of specNodes) {
-    it(`${row.node}: group, content expression and attrs are §3.1's`, () => {
-      expect(declaredGroup(row.node), 'group').toBe(row.group);
-      expect(declaredContent(row.node), 'content').toBe(row.content);
-      expect(declaredAttrs(row.node).map(([n]) => n), 'attr names').toEqual(
-        row.attrs.map((a) => a.name),
-      );
-      for (const attr of row.attrs) {
-        if (attr.requiredness === 'unstated') continue; // §3.1 does not say; do not guess
-        const hasDefault = declaredAttrs(row.node).find(([n]) => n === attr.name)?.[1] ?? false;
-        // A ProseMirror attr with a default is optional at runtime whatever the
-        // table says, so this compares the runtime meaning, not the spelling.
-        expect(hasDefault, `${row.node}.${attr.name} is ${attr.requiredness} in §3.1`).toBe(
-          attr.requiredness === 'optional',
-        );
-      }
-    });
-  }
+  it.each(specNodes)("$node: group, content expression and attrs are §3.1's", (row) => {
+    expect(declaredGroup(row.node), 'group').toBe(row.group);
+    expect(declaredContent(row.node), 'content').toBe(row.content);
+    expect(declaredAttrs(row.node).map(([n]) => n), 'attr names').toEqual(
+      row.attrs.map((a) => a.name),
+    );
+    expectRequiredness(declaredAttrs(row.node), row.node, row.attrs, '§3.1');
+  });
 
   it('the content expressions are load-bearing, not decoration', () => {
     // The table is a summary; these are the states it summarises. Each probe is
@@ -266,21 +262,11 @@ describe('§3.2 Marks', () => {
     expect(Object.keys(caotangSchema.marks).sort()).toEqual(specMarks.map((r) => r.mark).sort());
   });
 
-  for (const row of specMarks) {
-    it(`${row.mark}: attrs are §3.2's, with requiredness as the table states it`, () => {
-      const declared = Object.entries(caotangSchema.marks[row.mark]!.spec.attrs ?? {}).map(
-        ([k, v]) => [k, Object.prototype.hasOwnProperty.call(v, 'default')] as [string, boolean],
-      );
-      expect(declared.map(([n]) => n)).toEqual(row.attrs.map((a) => a.name));
-      for (const attr of row.attrs) {
-        if (attr.requiredness === 'unstated') continue;
-        const hasDefault = declared.find(([n]) => n === attr.name)?.[1] ?? false;
-        expect(hasDefault, `${row.mark}.${attr.name} is ${attr.requiredness} in §3.2`).toBe(
-          attr.requiredness === 'optional',
-        );
-      }
-    });
-  }
+  it.each(specMarks)("$mark: attrs are §3.2's, with requiredness as the table states it", (row) => {
+    const declared = attrsWithDefault(caotangSchema.marks[row.mark]!.spec);
+    expect(declared.map(([n]) => n)).toEqual(row.attrs.map((a) => a.name));
+    expectRequiredness(declared, row.mark, row.attrs, '§3.2');
+  });
 
   it('a required attr is required at runtime, not merely documented as such', () => {
     // §3.1/§3.2 mark `image.src` and `link.href` required. With a default they

@@ -163,10 +163,7 @@ export const createGhostPreview = (
     element.dataset['apply'] = canApply() ? 'enabled' : 'disabled';
     element.dataset['failed'] = stopped === null ? 'false' : 'true';
     note.hidden = stopped === null;
-    note.textContent =
-      stopped === null
-        ? ''
-        : labels.ghostStopped(stopped);
+    note.textContent = stopped === null ? '' : labels.ghostStopped(stopped);
   };
   sync();
 
@@ -183,13 +180,16 @@ export const createGhostPreview = (
    */
   const endOf = (doc: PmNode): number => doc.content.size - 1;
 
-  const clearGhost = (): void => {
-    streamed = '';
-    stopped = null;
-    dispatch((tr) =>
-      tr.replaceWith(0, editor.state.doc.content.size, editor.schema.nodes['paragraph']!.create()),
-    );
-  };
+  /** Clears the ghost, then tells the caller (Retry, Discard) when there is one to tell. */
+  const clearThen =
+    (then?: () => void) =>
+    (): void => {
+      if (destroyed) return;
+      streamed = '';
+      stopped = null;
+      dispatch((tr) => tr.replaceWith(0, editor.state.doc.content.size, editor.schema.nodes['paragraph']!.create()));
+      then?.();
+    };
 
   /** Every occurrence of each quote inside one paragraph, capped so a pathological review cannot flood the view. */
   const scanQuotes = (): DecorationSet => {
@@ -211,10 +211,7 @@ export const createGhostPreview = (
     return DecorationSet.create(editor.state.doc, found);
   };
 
-  const redecorate = (): void => {
-    if (destroyed) return;
-    editor.view.dispatch(markLane(editor.state.tr.setMeta(quoteKey, scanQuotes()), { historyExcluded: true }));
-  };
+  const redecorate = (): void => dispatch((tr) => tr.setMeta(quoteKey, scanQuotes()));
 
   return {
     append(delta: string): void {
@@ -234,10 +231,7 @@ export const createGhostPreview = (
       redecorate();
     },
 
-    clear(): void {
-      if (destroyed) return;
-      clearGhost();
-    },
+    clear: clearThen(),
 
     text: () => streamed,
 
@@ -256,17 +250,9 @@ export const createGhostPreview = (
       callbacks.onApply?.(streamed);
     },
 
-    retry(): void {
-      if (destroyed) return;
-      clearGhost();
-      callbacks.onRetry?.();
-    },
+    retry: clearThen(() => callbacks.onRetry?.()),
 
-    discard(): void {
-      if (destroyed) return;
-      clearGhost();
-      callbacks.onDiscard?.();
-    },
+    discard: clearThen(() => callbacks.onDiscard?.()),
 
     highlightQuotes(next: readonly string[]): void {
       if (destroyed) return;

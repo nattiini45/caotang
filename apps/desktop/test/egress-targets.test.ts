@@ -13,6 +13,7 @@ import { EMPTY_MCP_SETTINGS } from '@caotang/mcp-client';
 import { describe, expect, it } from 'vitest';
 
 import { egressTargets } from '../src/app/native-egress.js';
+import { expectOk } from './support/narrow.js';
 
 /** The port's allowlist as the shell builds it: what the page published, plus the ids the vault stored for each address. */
 function withKeys(published: ReturnType<typeof egressTargets>, keysByOrigin: ReadonlyMap<string, readonly string[]>): ReturnType<typeof nativeEgressTargets> {
@@ -37,8 +38,7 @@ describe('the addresses the desktop port is given', () => {
     expect(targets).toEqual([{ origin: 'http://127.0.0.1:1234', local: true }]);
 
     const checked = checkNativeEgress(withKeys(targets, new Map([['http://127.0.0.1:1234', ['prv_LOCALMODEL']]])), chat('http://127.0.0.1:1234', 'prv_LOCALMODEL'));
-    expect(checked.ok).toBe(true);
-    if (!checked.ok) return;
+    expectOk(checked);
     expect(checked.request.keys).toEqual(['prv_LOCALMODEL']);
 
     const sent = attachKeys(checked.request, new Map([['prv_LOCALMODEL', 'sk-local-secret']]));

@@ -20,6 +20,7 @@ import type { TranscriptionReviewBroker } from './transcription-review.js';
 import { resizePictureInBrowser } from './picture-transcoder.js';
 import { activeCoherenceModel } from './coherence-review.js';
 import { createTextSearchWorker } from './text-search-worker.js';
+import { definedFields } from './defined.js';
 import { joined as joinedProjectionText, sourceProjectionArtifactPath, validProjection } from '@caotang/sources';
 
 export { createAgentSession, createBudgetMeter, createContextPort, createGoalRunner, createGoalVerifierPort, GoalVerifierPersistenceError, recoverGoalVerifierCheckpoint, goalRules, preloadFor, summaryPrefix } from '@caotang/harness';
@@ -122,19 +123,7 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
         searchSources: async (sourceIds, query) => {
           const hits = await search.searchSources(sourceIds, query, {
             revisionOf: (sourceId) => host.state.sources?.sources.find((source) => source.id === sourceId)?.text?.sha256,
-            pagesOf: async (sourceId) => {
-              const record = host.state.sources?.sources.find((source) => source.id === sourceId);
-              if (record === undefined) return undefined;
-              const bytes = await host.readSourceBytes(sourceProjectionArtifactPath(record));
-              if (bytes === undefined) return undefined;
-              try {
-                const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
-                if (!validProjection(parsed) || parsed.pages === undefined) return undefined;
-                return parsed.pages.map((page, index) => ({ page: index + 1, text: joinedProjectionText(page.lines) }));
-              } catch {
-                return undefined;
-              }
-            },
+            pagesOf: async (sourceId) => (await readSourceProjection(sourceId))?.pages?.map((page, index) => ({ page: index + 1, text: joinedProjectionText(page.lines) })),
           });
           return hits ?? undefined;
         },
@@ -152,12 +141,7 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
     notify: host.notify,
     rules: host.rules,
     ...(host.mcp === undefined ? {} : { mcp: { ...host.mcp, images: imageStager } }),
-    ...(host.mcpHooks === undefined ? {} : { mcpHooks: host.mcpHooks }),
-    ...(host.modelHooks === undefined ? {} : { modelHooks: host.modelHooks }),
-    ...(host.presentAssets === undefined ? {} : { presentAssets: host.presentAssets }),
-    ...(host.additionalEntries === undefined ? {} : { additionalEntries: host.additionalEntries }),
-    ...(host.onlyTools === undefined ? {} : { onlyTools: host.onlyTools }),
-    ...(host.hallName === undefined ? {} : { hallName: host.hallName }),
+    ...definedFields({ mcpHooks: host.mcpHooks, modelHooks: host.modelHooks, presentAssets: host.presentAssets, additionalEntries: host.additionalEntries, onlyTools: host.onlyTools, hallName: host.hallName }),
     // The agent's coherence scans read the writer's Coherence settings, and its review runs through the app's model
     // (coherence.md §5.3). The settings and the model are read at each call. The factory adds the dialogue facts and the review context.
     ...(coherence === undefined

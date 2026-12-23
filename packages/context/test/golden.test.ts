@@ -14,7 +14,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { assemble, type AgentTask, type AssembledPrompt, type ContextConfig } from '../src/index.js';
-import { FOCUS_ID, IDS, buildApp, selectionOfFocus, withInstructions } from './fixtures.js';
+import { FOCUS_ID, IDS, buildApp, selectionOfFocus, withInstructions, userText } from './fixtures.js';
 import { textOf } from '@caotang/gateway';
 
 const GOLDEN_DIR = resolve(__dirname, 'golden');
@@ -248,7 +248,7 @@ function renderGolden(c: GoldenCase, assembled: AssembledPrompt): string {
     '## User message',
     '',
     '```text',
-    textOf(assembled.messages[1]?.content ?? ''),
+    userText(assembled),
     '```',
     '',
   ].join('\n');

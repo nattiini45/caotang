@@ -29,7 +29,7 @@ import {
 } from '../app/unsent-copy.js';
 import type { ProjectSession } from '../app/session.js';
 import { createdNodeId, explain } from './actions.js';
-import { useSession } from './shared.js';
+import { FormMessage, useSession } from './shared.js';
 import './unsent-words.css';
 
 /* lingui-set comment="Interpolated values: count, stamp, titles" */
@@ -165,11 +165,7 @@ export function UnsentWords({ session }: { session: ProjectSession }): ReactNode
           </div>
         );
       })}
-      {failure !== null ? (
-        <p className="form-message is-error" role="alert">
-          {failure}
-        </p>
-      ) : null}
+      <FormMessage message={failure === null ? null : { text: failure, tone: 'error' }} />
     </section>
   );
 }

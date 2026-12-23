@@ -1,42 +1,14 @@
 /** The Obsidian import on the shared preview (#281): scene facts, Longform drafts and unlisted scenes. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { activateEnglish } from '../src/i18n/runtime.js';
-import { NO_OVERRIDES, initialSettings, type PreviewNode } from '../src/import-preview/model.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { NO_OVERRIDES, initialSettings } from '../src/import-preview/model.js';
+import { flattenTree } from '../src/import-preview/shape.js';
 import { OBSIDIAN_CHIPS, OBSIDIAN_OPTIONS, obsidianPreviewSource } from '../src/import-preview/obsidian-source.js';
+import { folderFiles, loadedSource, setupImportPreview } from './support/import-preview.js';
 
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
+setupImportPreview();
 
-beforeEach(() => {
-  activateEnglish();
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  vi.unstubAllGlobals();
-});
-
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
-const open = async (files: Record<string, string>) => {
-  const source = obsidianPreviewSource('vault', Object.entries(files).map(([path, text]) => ({ path, size: bytesOf(text).length, bytes: bytesOf(text) })));
-  await source.load?.(() => {}, new AbortController().signal);
-  return source;
-};
-const flatten = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);
+const open = (files: Record<string, string>) => loadedSource(obsidianPreviewSource('vault', folderFiles(files)));
 
 const index = (draft: number, scene: string, title = 'My Novel'): string => `---
 longform:
@@ -55,7 +27,7 @@ describe('the Obsidian preview', () => {
       'Index.md': index(1, 'Scene A'),
       'Scenes/Scene A.md': '---\nsynopsis: Mara comes home.\npov: Mara\nday: 2\nstatus: Draft\n---\n%% remember the tide %%\nMara arrives.\n',
     });
-    const nodes = flatten(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree);
+    const nodes = flattenTree(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree);
     const chapter = nodes.find((node) => node.role === 'chapter' && node.title === 'Scene A');
     const scene = nodes.find((node) => node.role === 'scene');
     expect(chapter?.synopsis).toBeUndefined();
@@ -75,17 +47,17 @@ describe('the Obsidian preview', () => {
     });
     const initial = initialSettings(source.chips(), source.options());
     expect(source.chips().find((chip) => chip.id === OBSIDIAN_CHIPS.draft)?.value).toBe('2');
-    expect(flatten(source.plan(initial, NO_OVERRIDES).tree).some((node) => node.title === 'New Scene')).toBe(true);
-    expect(flatten(source.plan(initial, NO_OVERRIDES).tree).some((node) => node.title === 'Stray')).toBe(false);
+    expect(flattenTree(source.plan(initial, NO_OVERRIDES).tree).some((node) => node.title === 'New Scene')).toBe(true);
+    expect(flattenTree(source.plan(initial, NO_OVERRIDES).tree).some((node) => node.title === 'Stray')).toBe(false);
     expect(source.options().some((option) => option.id === OBSIDIAN_OPTIONS.unlisted)).toBe(true);
 
     const older = { ...initial, chips: { ...initial.chips, [OBSIDIAN_CHIPS.draft]: '1' } };
     await source.prepare?.(older, new AbortController().signal);
-    expect(flatten(source.plan(older, NO_OVERRIDES).tree).some((node) => node.title === 'Old Scene')).toBe(true);
+    expect(flattenTree(source.plan(older, NO_OVERRIDES).tree).some((node) => node.title === 'Old Scene')).toBe(true);
 
     const unlisted = { ...older, options: { ...older.options, [OBSIDIAN_OPTIONS.unlisted]: true } };
     await source.prepare?.(unlisted, new AbortController().signal);
-    const titles = flatten(source.plan(unlisted, NO_OVERRIDES).tree).map((node) => node.title);
+    const titles = flattenTree(source.plan(unlisted, NO_OVERRIDES).tree).map((node) => node.title);
     expect(titles).toContain('Unlisted scenes');
     expect(titles).toContain('Stray');
   });

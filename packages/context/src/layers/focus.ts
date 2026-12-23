@@ -47,11 +47,11 @@ import {
 } from '../types.js';
 
 /** The boundary every focus text ends with (§2 L5). */
-export const FOCUS_MARKER = '<<< current text ends here >>>';
+const FOCUS_MARKER = '<<< current text ends here >>>';
 
 const HEADING = `# ${LAYER_NAMES.L5}`;
 
-export interface FocusInput {
+interface FocusInput {
   readonly node: TreeNode;
   /** The document's body projection, as the store holds it. */
   readonly body: string;
@@ -76,18 +76,20 @@ export interface FocusPlan {
   readonly item: { readonly label: string; readonly reason: string };
 }
 
+/** Each mode's text, given the layer's cap in characters. A continuation of an empty document has no tail, so its stand-in is sent. */
+const BY_MODE: { readonly [M in FocusInput['mode']]: (input: FocusInput, cap: number) => FocusPlan } = {
+  draft: standIn,
+  continue: (input, cap) => (input.body === '' ? standIn(input, cap) : continueText(input, cap)),
+  rewrite_selection: rewriteText,
+  full: fullText,
+};
+
 export function focusText(input: FocusInput): FocusPlan {
-  const cap = charsFor(input.budgetTokens);
-  switch (input.mode) {
-    case 'draft':
-      return standIn(input, cap);
-    case 'continue':
-      return input.body === '' ? standIn(input, cap) : continueText(input, cap);
-    case 'rewrite_selection':
-      return rewriteText(input, cap);
-    case 'full':
-      return fullText(input, cap);
-  }
+  // The mode is a typed union, so its row is always there. A name that is not a row (`constructor`, `toString`) is an
+  // inherited member of the table's prototype, not a row, and reads as no row at all: the caller then gets what the switch
+  // this table replaced gave it, nothing.
+  const plan = Object.hasOwn(BY_MODE, input.mode) ? BY_MODE[input.mode] : undefined;
+  return plan?.(input, charsFor(input.budgetTokens)) as FocusPlan;
 }
 
 function sentReport(node: TreeNode, mode: FocusReport['mode'], sent: string, documentChars: number): FocusReport {
@@ -300,8 +302,9 @@ export function scopeBlock(state: ProjectState, scope: readonly TreeNode[]): Sco
 
   // A truncated scope says so in the prompt itself, not only in the report: the model is told
   // which documents it was not sent (§7, and the preview's trust mechanic in §5).
+  const truncated = scope.length > SCOPE_DOCUMENT_LIMIT;
   const header =
-    scope.length > SCOPE_DOCUMENT_LIMIT
+    truncated
       ? `${HEADING}\n\nScope: first ${SCOPE_DOCUMENT_LIMIT} of ${scope.length} documents sent; the rest are not. Each sent document is its last ${formatCount(SCOPE_TAIL_CHARS)} characters, in manuscript order.`
       : `${HEADING}\n\nScope: documents in manuscript order; the last ${formatCount(SCOPE_TAIL_CHARS)} characters of each.`;
   const block = newBlock({
@@ -312,10 +315,9 @@ export function scopeBlock(state: ProjectState, scope: readonly TreeNode[]): Sco
     items,
     display: items.map((_, index) => index),
   });
-  const notes =
-    scope.length > SCOPE_DOCUMENT_LIMIT
-      ? [`The scope holds ${scope.length} documents; the first ${SCOPE_DOCUMENT_LIMIT} are sent. Split the scope to cover the rest.`]
-      : [];
+  const notes = truncated
+    ? [`The scope holds ${scope.length} documents; the first ${SCOPE_DOCUMENT_LIMIT} are sent. Split the scope to cover the rest.`]
+    : [];
   return {
     block,
     drops,

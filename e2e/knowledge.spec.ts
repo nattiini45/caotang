@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, countOf, createProject, traceNames, waitForSaved, withoutIsolates } from './support.js';
+import { codexEntry } from './codex-support.js';
+import { chapterWithScenes, openDeclarations, scanManuscript } from './scene-declarations.js';
+import { binderTitle, countOf, reopenProject, traceNames, waitForSaved, withoutIsolates } from './support.js';
 
 /**
  * Knowledge (coherence.md §4.4): a writer states a fact in the Findings tab, declares in the Inspector that a character knows
@@ -9,27 +11,16 @@ import { binderRow, binderTitle, countOf, createProject, traceNames, waitForSave
  */
 
 async function twoScenes(page: Page): Promise<void> {
-  await createProject(page, 'Knowledge Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
+  await chapterWithScenes(page, 'Knowledge Book');
   for (const scene of ['Scene A', 'Scene B']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-    await page.keyboard.press('Enter');
-    await expect(binderRow(page, scene)).toBeVisible();
+    await binderTitle(page, scene).click();
     await page.getByRole('textbox', { name: 'Document text' }).fill(`${scene}: Anna crossed the yard.`);
     await waitForSaved(page);
   }
 }
 
-async function openDeclarations(page: Page): Promise<void> {
-  const meta = page.getByTestId('scene-meta');
-  if ((await meta.getAttribute('open')) === null) await meta.locator('summary').click();
-}
-
 async function declare(page: Page, scene: string, row: 'Learns' | 'Knows'): Promise<void> {
-  await binderTitle(page, scene).click();
-  await openDeclarations(page);
+  await openDeclarations(page, scene);
   const knowledge = page.getByTestId('scene-knowledge');
   const who = row === 'Learns' ? 'Character who learns' : 'Character who knows';
   const what = row === 'Learns' ? 'Fact learned' : 'Fact known';
@@ -39,8 +30,7 @@ async function declare(page: Page, scene: string, row: 'Learns' | 'Knows'): Prom
 }
 
 async function undeclare(page: Page, scene: string, row: 'Learns' | 'Knows'): Promise<void> {
-  await binderTitle(page, scene).click();
-  await openDeclarations(page);
+  await openDeclarations(page, scene);
   await page.getByTestId('scene-knowledge').getByRole('button', { name: `Stop declaring Anna: Mara is the heir under ${row}` }).click();
 }
 
@@ -48,16 +38,11 @@ test('a character who knows a fact before the scene that teaches it is reported,
   await twoScenes(page);
 
   // The character: a new codex entry is a character.
-  await page.getByRole('tab', { name: 'Codex' }).click();
-  await page.getByRole('button', { name: 'New entry' }).click();
-  await page.getByRole('textbox', { name: 'Name' }).fill('Anna');
-  await page.getByRole('textbox', { name: 'Name' }).press('Enter');
-  await page.getByRole('button', { name: '← All entries' }).click();
+  await codexEntry(page, 'Anna');
 
   // With no fact yet, the Inspector says where to add one and offers nothing to pick.
   await page.getByRole('tab', { name: 'Binder' }).click();
-  await binderTitle(page, 'Scene A').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Scene A');
   const knowledge = page.getByTestId('scene-knowledge');
   await expect(knowledge).toContainText('Add a fact in the Knowledge list of the Findings tab first.');
   await expect(knowledge.getByRole('combobox')).toHaveCount(0);
@@ -99,26 +84,20 @@ test('a character who knows a fact before the scene that teaches it is reported,
   await undeclare(page, 'Scene B', 'Learns');
   await declare(page, 'Scene A', 'Learns');
   await declare(page, 'Scene B', 'Knows');
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  await scanManuscript(page);
   await expect(page.getByTestId('findings-open')).toHaveText('0 open');
   await expect(list.getByRole('list', { name: /is learned$/ })).toContainText('Anna learns it in Scene A');
 
   // The declarations are kept across a reload.
   await waitForSaved(page);
-  await page.reload();
-  await page.locator('.project-row', { hasText: 'Knowledge Book' }).getByRole('button', { name: 'Open' }).click();
+  await reopenProject(page, 'Knowledge Book');
   await page.getByRole('tab', { name: 'Findings' }).click();
   await expect(page.getByTestId('knowledge-list').getByRole('list', { name: /is learned$/ })).toContainText('Anna learns it in Scene A');
 });
 
 test('removing a fact takes its declarations with it, and one undo brings them all back', async ({ page }) => {
   await twoScenes(page);
-  await page.getByRole('tab', { name: 'Codex' }).click();
-  await page.getByRole('button', { name: 'New entry' }).click();
-  await page.getByRole('textbox', { name: 'Name' }).fill('Anna');
-  await page.getByRole('textbox', { name: 'Name' }).press('Enter');
-  await page.getByRole('button', { name: '← All entries' }).click();
+  await codexEntry(page, 'Anna');
 
   await page.getByRole('tab', { name: 'Findings' }).click();
   const list = page.getByTestId('knowledge-list');
@@ -142,16 +121,14 @@ test('removing a fact takes its declarations with it, and one undo brings them a
   await list.getByRole('button', { name: 'Remove the fact Mara is the rightful heir' }).click();
   await expect(list).toContainText('No facts yet.');
   await page.getByRole('tab', { name: 'Binder' }).click();
-  await binderTitle(page, 'Scene A').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Scene A');
   expect(withoutIsolates(await page.getByTestId('scene-knowledge').getByRole('list', { name: 'Learns', exact: true }).textContent())).toContain('None declared.');
   expect(await countOf(page, 'coherence.removeKnowledgeFact')).toBe(1);
 
   // One undo puts the fact and both declarations back.
   await page.keyboard.press('Control+z');
   expect(withoutIsolates(await page.getByTestId('scene-knowledge').getByRole('list', { name: 'Learns', exact: true }).textContent())).toContain('Anna: Mara is the rightful heir');
-  await binderTitle(page, 'Scene B').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Scene B');
   expect(withoutIsolates(await page.getByTestId('scene-knowledge').getByRole('list', { name: 'Knows', exact: true }).textContent())).toContain('Anna: Mara is the rightful heir');
   expect((await traceNames(page)).filter((name) => name === 'coherence.removeKnowledgeFact')).toHaveLength(1);
 });

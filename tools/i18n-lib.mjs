@@ -1,10 +1,11 @@
 /**
  * Helpers shared by the localisation guards ([i18n.md §8.2](../docs/architecture/i18n.md), I8 / #195).
  *
- * `check-ui-strings.mjs`, `check-translations.mjs` and `logical-css.mjs` all need the same three
- * things: a platform-stable relative path, a way for a test to import the module without running its
- * CLI, and a sorted walk over the source tree. Keeping one copy here means a change to the walk — an
- * extra skipped directory, a new extension — cannot drift between the guards.
+ * `check-ui-strings.mjs`, `check-translations.mjs` and `logical-css.mjs` all need the same things: a
+ * platform-stable relative path, a way for a test to import the module without running its CLI, a sorted
+ * walk over the source tree and one reading of the model-facing marker. Keeping one copy here means a
+ * change to the walk — an extra skipped directory, a new extension — or to the marker cannot drift
+ * between the guards.
  */
 import { readdirSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
@@ -50,3 +51,10 @@ export function sourceFilesUnder(root) {
 
 /** The top-of-file marker that exempts a file from translation (i18n.md §3.4). */
 export const MODEL_FACING_MARKER = '// i18n: model-facing';
+
+/** True when a source declares itself model-facing in its first twelve lines: the one reading the guards share. */
+export function isModelFacingSource(source) {
+  return source
+    .split(/\r?\n/, 12)
+    .some((line) => line.trim().startsWith(MODEL_FACING_MARKER));
+}

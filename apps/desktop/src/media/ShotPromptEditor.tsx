@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ProjectSession } from '../app/session.js';
 import { useSession } from '../components/shared.js';
 import { commitShotCommand } from './commit.js';
+import { StatusNote } from './MediaChrome.js';
 import {
   PACK_TEMPLATES,
   packPreviewOf,
@@ -408,11 +409,7 @@ function PromptRecordEditor({ session, shotId, folderId, assets, ports, focus, a
           </button>
         )}
       </div>
-      {message === null ? null : (
-        <p className="drop-note" role="status" aria-live="polite">
-          {message}
-        </p>
-      )}
+      <StatusNote message={message} />
     </section>
   );
 }
