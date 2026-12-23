@@ -4,7 +4,7 @@
  * and Nepali, the plan of a mixed line, the text a reader extracts, and the Latin-only file that stays as it was.
  */
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -51,6 +51,13 @@ function actualTexts(pdf: string): string[] {
     String.fromCharCode(...(match[1]?.match(/.{4}/g) ?? []).map((hex) => parseInt(hex, 16))),
   );
 }
+
+/** The Hindi page, rendered once for the cases that read it: the same file either way, and each case pays only for its own reading. */
+let hindiPage: Promise<Uint8Array> | undefined;
+const hindiPdf = (): Promise<Uint8Array> =>
+  (hindiPage ??= createPdfRenderer(LOADERS)
+    .emit(blocksOf(HINDI), { title: 'T', language: 'hi' })
+    .then(async (blob) => new Uint8Array(await blob.arrayBuffer())));
 
 const dialogueLines = async (source: string, language = 'hi'): Promise<LayoutLine[]> => {
   const support = await loadRtlSupport(['devanagari'], LOADERS, undefined, { language });
@@ -270,7 +277,7 @@ describe('the plan of a line', () => {
 
 describe('the file', () => {
   it('holds each word as marked content with its typed text, no "?", and a Devanagari font object', async () => {
-    const pdf = await pdfOf(HINDI, { language: 'hi' });
+    const pdf = decode(await hindiPdf());
     const copied = actualTexts(pdf);
     for (const word of ['हिन्दी', 'क्षत्रिय', 'श्रीमान्', 'प्रेम', 'कार्यक्रम', 'स्त्री', 'मैं', 'हूँ।', 'पंक्तियों', 'लिए।']) expect(copied, word).toContain(word);
     // A line's words follow its logical order.
@@ -354,9 +361,12 @@ function pdftotext(bytes: Uint8Array): string | null {
 }
 
 describe('the text a reader extracts', () => {
+  // Started once while the file is collected, as in pdf-rtl.test.ts: a program's first start on a machine is not the case's own work.
+  const installed = spawnSync('pdftotext', ['-v'], { timeout: 20_000 }).error === undefined;
+
   it('is the typed text of every word, as pdftotext reads it back (where it is installed)', async () => {
-    const blob = await createPdfRenderer(LOADERS).emit(blocksOf(HINDI), { title: 'T', language: 'hi' });
-    const out = pdftotext(new Uint8Array(await blob.arrayBuffer()));
+    if (!installed) return;
+    const out = pdftotext(await hindiPdf());
     if (out === null) return;
     const flat = out.replace(/\s+/g, ' ');
     for (const word of ['हिन्दी', 'क्षत्रिय', 'श्रीमान्', 'प्रेम', 'कार्यक्रम', 'स्त्री', 'बोलता', 'हूँ।', 'फैलता', 'पंक्तियों', 'पटकथा']) expect(flat, word).toContain(word);

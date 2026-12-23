@@ -38,6 +38,7 @@ import type { ChatModelView } from '../app/chat-model.js';
 import { providerLabel } from '../app/provider-label.js';
 import type { AgentController, GoalRecoveryView } from '../app/agent.js';
 import { ElicitationCard } from './ElicitationCard.js';
+import { useRestoredScroll } from './agent/use-restored-scroll.js';
 import type { ReportCitation } from './cited-answer.js';
 import { useNarrow } from './narrow.js';
 import type { RecurringTasks } from '../app/recurring-tasks.js';
@@ -202,6 +203,7 @@ export function AgentPanel({
   const bodyRef = useRef<HTMLDivElement>(null);
   // A setup surface before the turns starts at its top; an ordinary conversation starts glued to its newest end.
   const bodyStuckToEnd = useRef(beforeTurns === undefined || beforeTurns === null || snapshot.turns.length > 0);
+  const bodyTop = useRef(0);
   const seenTurns = useRef(snapshot.turns.length);
   const wasBusy = useRef(snapshot.busy);
   // The form's own Enter path: its implicit submit does not pass through resolveKey (ui-modules §2.5).
@@ -480,8 +482,12 @@ export function AgentPanel({
     const needsDecision = snapshot.pending !== null || snapshot.offer !== null;
     if (!inWindow || (!bodyStuckToEnd.current && !needsDecision)) return;
     const body = bodyRef.current;
-    if (body !== null) body.scrollTop = body.scrollHeight;
+    if (body === null) return;
+    // A closed window has no box to scroll, so the end waits for it to be drawn again.
+    if (body.clientHeight === 0) bodyStuckToEnd.current = true;
+    body.scrollTop = body.scrollHeight;
   }, [inWindow, snapshot]);
+  useRestoredScroll(inWindow ? bodyRef : null, bodyStuckToEnd, bodyTop, snapshot.sessionId);
 
   const elicitationCard = elicitAsk !== undefined && elicitStore !== undefined
     ? <ElicitationCard key={elicitStore.getSerial()} ask={elicitAsk} answer={(answer) => elicitStore.answer(answer)} />
@@ -533,6 +539,7 @@ export function AgentPanel({
           onScroll={(event) => {
             const node = event.currentTarget;
             bodyStuckToEnd.current = node.scrollHeight - node.scrollTop - node.clientHeight < 24;
+            bodyTop.current = node.scrollTop;
           }}
         >
           {inWindow ? <>{interrupted}{recurring === undefined ? null : <TaskOffers recurring={recurring} />}{beforeTurns}</> : null}

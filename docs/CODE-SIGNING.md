@@ -26,7 +26,8 @@ Everyone in these roles uses multi-factor authentication on GitHub and on SignPa
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
-- Caotang has no account, no telemetry and no Caotang server.
+- Caotang needs no account and has no telemetry. The web app has no server behind it.
+- The desktop app's **File › Account projects…** is off until you enter the address of an account server. Projects you open from that account are saved to that server, end-to-end encrypted.
 - When you add an AI provider (bring your own key), the text a request needs is sent to that provider only, using your key. Each provider's own privacy policy applies to what you send it.
 - MCP connections go only to the servers you configure yourself, and their own policies apply.
 - If the desktop app ever checks for updates, the check will be described here and can be switched off before it is turned on.

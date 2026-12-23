@@ -206,6 +206,8 @@ Motion: `--dur-1` 120 ms (hover, press), `--dur-2` 240 ms (close), `--dur-3` 520
 
 Below 960 px see §13.
 
+The stage itself never scrolls (`overflow: clip`): bringing something into view, such as a new draft's Apply bar, scrolls only the panel or page that holds it and never the whole screen.
+
 ### 6.1 Slots (built in M4, #305)
 
 `ModernShell` (`components/shell/modern/modern-shell.tsx`, the `modern-shell` chunk) is the stage, the skip link, the page and seven **slots**, the places the later Modern issues fill. They are one object, `MODERN_SLOTS` in `components/shell/modern/slots.ts`, with one line per slot, so the parallel issues merge without touching each other: an issue builds its component under `components/shell/modern/`, changes only its own line, and deletes the provisional (`Interim…`) file it replaces. Nothing else in `ModernShell` changes.
@@ -339,6 +341,8 @@ Graph shows the branch graph, outline and findings; Ink shows the full-width sou
 
 An ornament is a glass capsule that floats half over the page's edge. The top one is `role="toolbar"` named "Scene"; the bottom one is a `nav` named "Views and tools" holding the view radio group and the two buttons. Its inline start lands on the pixel grid: the capsule is as wide as its content, so half its width is a fraction, and an ornament centred on a fraction gives the text and icons inside it two possible rasters — their sub-pixel phase, or the integer-snapped one Chromium paints when a run ends up in a layer of its own — which is what made the German sidebar snapshot flake (#644). Tab enters an ornament, the arrow keys move inside it (the APG toolbar and radio patterns), Tab leaves. Every control is at least 44 px (the concept's 48 to 64 px is the target), labelled with words and an icon; when the labels would not fit (a long interface language, a narrow window) a container query drops the words to icons with the words kept as the accessible name and the tooltip, never truncating a word.
 
+Where the top ornament has no room for both (the Binder pinned beside the agent), the saved words wrap onto more lines before the project's name is cut short, and neither slides under **+ New**.
+
 ### 8.2 Popovers
 
 Scene info, **⋯** and the agent's profile line are popovers: one at a time, anchored to their opener, flipped and clamped into the viewport by script (CSSOM positions, §11; CSS anchor positioning is not yet in every engine the suite runs). Scene info is a non-modal `role="dialog"` that takes focus on its first field; **⋯** is a `role="menu"` with Classic's menu keys. A click outside, Escape, or the opener closes it, and focus returns to the opener (decisions.md, "Panels return focus to their opener"). Escape in a field first commits the field, as Classic's Escape does.
@@ -416,7 +420,7 @@ When the composer shows request context, the conversation body reserves up to 14
 
 The Intent box accepts keys as the window opens. If `/` or `@` opens its list during the morph, the list follows the box until the window settles.
 
-Built (M8, #309): the window is `AgentPanel placement="window"`, mounted while closed (`hidden`), so a running turn, its Intent draft and the panel's state survive a close; the open state is the workspace's `agentOpen`, which Classic's drawer shares. Ctrl/Cmd+J (`agent-toggle`) is resolved only with `KeyContext.shell: 'modern'`. A draft's ghost bar and the review bar stay on the page (reached by the walk from the demo agent, #313).
+Built (M8, #309): the window is `AgentPanel placement="window"`, mounted while closed (`hidden`), so a running turn, its Intent draft and the panel's state survive a close, and the conversation keeps its place: at its newest end, or where the writer scrolled up to; the open state is the workspace's `agentOpen`, which Classic's drawer shares. Ctrl/Cmd+J (`agent-toggle`) is resolved only with `KeyContext.shell: 'modern'`. A draft's ghost bar and the review bar stay on the page (reached by the walk from the demo agent, #313).
 
 ### 8.11 Keyboard map
 

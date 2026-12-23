@@ -55,11 +55,27 @@ async function dropPicture(target: Locator, assetId: string): Promise<{ cancelle
 }
 
 /** The card's menu, opened from the keyboard, and its Card picture… item: the dialog it opens. */
-async function cardPictureDialog(page: Page, chapter: Locator): Promise<Locator> {
+async function cardPictureDialog(page: Page, chapter: Locator, title = 'Scene A'): Promise<Locator> {
   await chapter.focus();
   await page.keyboard.press('Shift+F10');
-  await page.getByRole('menu', { name: 'Actions for Scene A' }).getByRole('menuitem', { name: 'Card picture…' }).click();
-  return page.getByRole('dialog', { name: 'Card picture for Scene A' });
+  await page.getByRole('menu', { name: `Actions for ${title}` }).getByRole('menuitem', { name: 'Card picture…' }).click();
+  return page.getByRole('dialog', { name: `Card picture for ${title}` });
+}
+
+for (const shell of ['classic', 'modern'] as const) {
+  test(`the card picture dialog in ${shell === 'classic' ? 'Classic' : 'Modern'} wraps a long card title with no spaces, with no sideways scroll`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem('caotang.interface', value), shell);
+    await createProject(page, 'Long Title Book');
+    await page.getByRole('radio', { name: shell === 'classic' ? 'Corkboard' : 'Board', exact: true }).click();
+    // The first card of an empty manuscript is its chapter, and the board moves into it.
+    await page.locator('.corkboard-head').getByRole('button', { name: 'New card' }).click();
+    await expect(page.getByRole('navigation', { name: 'Corkboard scope' })).toContainText('Untitled');
+    const title = 'harbourbookmanuscript'.repeat(4);
+    const made = await addCard(page, title);
+    const dialog = await cardPictureDialog(page, made, title);
+    await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  });
 }
 
 test('files dropped on a card are imported and the first is its picture, shown on medium and large cards and not on small ones, and the tab does not open the file', async ({ page }) => {

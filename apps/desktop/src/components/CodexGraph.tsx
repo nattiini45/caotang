@@ -1,12 +1,11 @@
 import { type ReactNode } from 'react';
-import { t } from '@lingui/core/macro';
+import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { Button } from '@ui-sdk/react/button';
 import { readCodexRelation } from '@caotang/bus';
 import type { CodexEntry } from '@caotang/store';
 import { isolate } from '@caotang/i18n';
-import { formatCount } from './shared.js';
 import './codex-graph.css';
 
 const VIEW = 600;
@@ -65,7 +64,7 @@ export function CodexGraph({ entries, onOpen }: {
       <p className="codex-graph-summary">
         {edges.length === 0
           ? <Trans>No entry links yet.</Trans>
-          : t({ message: `${{ entries: formatCount(entries.length) }} entries with ${{ links: formatCount(edges.length) }} links.`, comment: 'entries counts codex entries and links the links between them; both are formatted numbers.' })}
+          : t({ message: `${plural({ entries: entries.length }, { one: '# entry', other: '# entries' })} with ${plural({ links: edges.length }, { one: '# link', other: '# links' })}.`, comment: 'entries counts codex entries and links the links between them.' })}
       </p>
 
       {entries.length === 0 ? null : (
@@ -127,7 +126,7 @@ export function CodexGraph({ entries, onOpen }: {
 
       {alone === 0 ? null : (
         <p className="codex-graph-back">
-          {t({ message: `${{ count: formatCount(alone) }} entries link to nothing.`, comment: 'count is a number of codex entries that have no link in either direction.' })}
+          {t({ message: `${plural(alone, { one: '# entry links to nothing.', other: '# entries link to nothing.' })}`, comment: 'alone is a number of codex entries that have no link in either direction.' })}
         </p>
       )}
     </div>
