@@ -89,7 +89,6 @@ const MINIMAX_THINKS = {
   effortStyle: 'reasoning_effort',
   effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
   effortWire: { xhigh: 'xhigh', max: 'max' },
-  defaultEffort: 'low',
   replayStyle: 'content-field',
   cache: 'automatic',
   denylist: MINIMAX_DENY,
@@ -481,13 +480,13 @@ export const PRESETS: readonly PresetDef[] = [
     cors: 'ok',
     docsUrl: 'https://platform.minimax.io/docs',
     models: [
-      { pattern: 'MiniMax-M4', caps: { ...MINIMAX_THINKS, cacheReadMultiplier: 0.0625 }, contextWindow: 1_000_000, maxOutputTokens: 256_000, pricePer1k: { prompt: 0.0008, completion: 0.0031 } },
-      { pattern: 'MiniMax-M4-Highspeed', caps: { ...MINIMAX_THINKS, cacheReadMultiplier: 0.0625 }, contextWindow: 1_000_000, maxOutputTokens: 256_000, pricePer1k: { prompt: 0.0016, completion: 0.0062 } },
-      { pattern: 'MiniMax-M3.1-Flash', caps: { ...MINIMAX_THINKS, cacheReadMultiplier: 0.1 }, contextWindow: 1_000_000, maxOutputTokens: 512_000, pricePer1k: { prompt: 0.00015, completion: 0.0006 } },
+      { pattern: 'MiniMax-M4', caps: { ...MINIMAX_THINKS, defaultEffort: 'low', cacheReadMultiplier: 0.0625 }, contextWindow: 1_000_000, maxOutputTokens: 256_000, pricePer1k: { prompt: 0.0008, completion: 0.0031 } },
+      { pattern: 'MiniMax-M4-Highspeed', caps: { ...MINIMAX_THINKS, defaultEffort: 'low', cacheReadMultiplier: 0.0625 }, contextWindow: 1_000_000, maxOutputTokens: 256_000, pricePer1k: { prompt: 0.0016, completion: 0.0062 } },
+      { pattern: 'MiniMax-M3.1-Flash', caps: { ...MINIMAX_THINKS, defaultEffort: 'low', cacheReadMultiplier: 0.1 }, contextWindow: 1_000_000, maxOutputTokens: 512_000, pricePer1k: { prompt: 0.00015, completion: 0.0006 } },
       // Legacy rows, for profiles that already name them. M3 takes thinking adaptive|disabled (reasoning_effort is ignored).
       { pattern: 'MiniMax-M3', caps: { tools: true, vision: true, effortStyle: 'thinking.type', effortLevels: ['off', 'high'], effortWire: { high: 'adaptive' }, replayStyle: 'content-field', cache: 'automatic', cacheReadMultiplier: 0.2, denylist: MINIMAX_DENY }, contextWindow: 1_000_000, maxOutputTokens: 512_000, pricePer1k: { prompt: 0.0003, completion: 0.0012 } },
       // The id M3.1-Flash had before release: the same controls, and no listed price.
-      { pattern: 'MiniMax-M3.1-Flash-Preview', caps: MINIMAX_THINKS, contextWindow: 1_000_000, maxOutputTokens: 512_000 },
+      { pattern: 'MiniMax-M3.1-Flash-Preview', caps: { ...MINIMAX_THINKS, defaultEffort: 'low' }, contextWindow: 1_000_000, maxOutputTokens: 512_000 },
     ],
   },
   {
