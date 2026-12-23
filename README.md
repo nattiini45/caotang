@@ -2,7 +2,7 @@
 
 A local-first writing studio for long fiction, with an AI agent that works under your approval.
 
-Caotang is a studio for novels and other long-form writing, and for the screenplays, interactive dialogue, storyboards and comics a writer makes from them. Your manuscript stays on your machine, in the browser or in a project folder you choose. An AI agent can work in it through the app's own commands: it proposes a plan, you approve or change it, and each turn that changes the project leaves a checkpoint you can restore.
+Caotang is a studio for novels and other long-form writing, and for the screenplays, interactive dialogue, storyboards and comics a writer makes from them. Your manuscript is kept in the browser or in a project folder you choose, and goes only to services you connect. An AI agent can work in it through the app's own commands: it proposes a plan, you approve or change it, and each turn that changes the project leaves a checkpoint you can restore.
 
 ![Caotang's Modern interface: a scene on a page of paper over a harbour wallpaper, with the views along the bottom](docs/images/modern.webp)
 
@@ -25,7 +25,7 @@ Caotang is a studio for novels and other long-form writing, and for the screenpl
 - **On the desktop.** Caotang for desktop is the same studio in a window of its own, for Windows, macOS and Linux. Download it from the [releases page](https://github.com/nattiini45/caotang/releases); the packages are unsigned for now, and [docs/INSTALL.md](docs/INSTALL.md) walks through the first open on each platform and how to check the download.
 - **From the command line and other AI tools.** Each release also carries `caotang.mjs`, the command-line bundle, and `caotang-mcp-<version>.mcpb`, an MCP bundle that hosts such as Claude Desktop install, with their SHA-256 in `SHA256SUMS`. See [Command line, MCP server and CI](#command-line-mcp-server-and-ci).
 
-Caotang is free and MIT-licensed. There are no accounts, no subscriptions and no credit meters. If you use a model provider, you pay that provider directly.
+Caotang is free and MIT-licensed. No account is needed, and there are no subscriptions and no credit meters. If you use a model provider, you pay that provider directly.
 
 ## Features
 
@@ -99,9 +99,10 @@ The desktop app keeps projects in folders you choose, stores provider keys and M
 ## Privacy and your data
 
 - **Where your writing lives.** Projects live in your browser's storage, or in a project folder on disk (Chrome, Edge and the desktop app). A `.caotang` bundle is the same project zipped, to back up or move between browsers. Project files are plain text: Markdown, Fountain, Ink and JSON.
-- **No account and no Caotang server.** The public app is static files. There is no sign-in, no telemetry and no analytics.
+- **No account needed.** The web app is static files, with no sign-in and no server behind it. There is no telemetry and no analytics.
 - **Your key stays yours.** Provider keys are sealed in the browser with a key the page cannot export, or kept in the keychain by the desktop app. They never go into a project, a bundle, an export or a log.
 - **What leaves your machine.** When the agent works, the text it needs goes to the provider you chose, and nothing goes to MCP servers you have not connected. Local model presets keep the text on your computer, and the demo provider makes no network request.
+- **Account projects in the desktop app.** **File › Account projects…** is off until you enter the address of an account server. Projects you open from that account are saved to that server, end-to-end encrypted; connecting does not upload the projects on your computer.
 
 [docs/REFERENCE.md](docs/REFERENCE.md#your-key-and-your-privacy) and [SECURITY.md](SECURITY.md) give the full picture.
 

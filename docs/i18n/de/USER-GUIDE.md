@@ -827,7 +827,7 @@ Bei **Prompt-Paket (Video)** wählen Sie die **Anbieter-Vorlage**, für die das 
 **Export-Bundle** ist keine Kompilierung. Es ist eine vollständige Kopie des Projekts, für Sicherungen. Lassen sich ungenutzte Bilddateien sicher entfernen, bietet es zuerst die unter [Die Bildtafel](#die-bildtafel) beschriebene Bereinigung an; Sie können immer exportieren, ohne etwas zu entfernen. **Als Markdown exportieren** im Tab **Aktivität** schreibt das Aktivitätsprotokoll als Datei.
 
 ## Caotang für Desktop
-<!-- source: 2aec5522 -->
+<!-- source: 2484119e -->
 
 Caotang für Desktop ist dasselbe Studio in einem eigenen Fenster. Das Programm bringt die Browser-Version selbst mit, für die Caotang gebaut ist; daher sieht das Studio auf jedem Computer, auf dem Sie es installieren, gleich aus und verhält sich gleich, und es kann einiges, was ein Browser-Tab nicht kann. [docs/INSTALL.md](INSTALL.md) ist die Installationsanleitung; dieser Abschnitt sagt, was drinnen anders ist.
 
@@ -844,7 +844,7 @@ Kann die App Ihre Änderungen nicht sicher auf diesem Gerät speichern, bleibt d
 - **Das Symbol im Infobereich.** Wenn Sie das Fenster schließen, wird Caotang standardmäßig beendet. Soll es weiterlaufen, aktivieren Sie unter **Einstellungen › Erscheinungsbild** die Option **Caotang beim Schließen des Fensters im Infobereich weiterlaufen lassen**. Beim ersten Ausblenden weist Caotang Sie darauf hin. **Caotang öffnen** im Infobereich holt das Fenster zurück. **Caotang beenden** beendet die App und stoppt geplante Aufgaben. Ist kein Infobereich verfügbar, wird Caotang beim Schließen immer beendet.
 - **Heute ist der Tag Ihres Computers.** Das Tagesziel zählt den Tag in der Zeitzone Ihres Computers, und eine Aufgabe für 09:00 läuft um 09:00 nach Ihrer Uhr, nicht nach der Vorstellung der Seite.
 
-An der Arbeit selbst ändert sich nichts: Projektformat, Exporte, der Agent und seine Grenzen sind dieselben, es ist kein Konto nötig, und Caotang sendet weiterhin nichts irgendwohin außer an den Anbieter und die MCP-Server, die Sie einrichten. [SECURITY.md](../SECURITY.md) ist die eine Seite, die sagt, was das wahrt und wie Sie es prüfen können.
+An der Arbeit selbst ändert sich nichts: Projektformat, Exporte, der Agent und seine Grenzen sind dieselben, es ist kein Konto nötig, und Ihr Manuskript geht weiterhin nur an Dienste, die Sie selbst verbinden: Ihre Anbieter, Ihre MCP-Server und, bei Kontoprojekten, Ihren Kontoserver. [SECURITY.md](../SECURITY.md) ist die eine Seite, die sagt, was das wahrt und wie Sie es prüfen können.
 
 Das Programm aktualisiert sich nicht selbst, und die Pakete sind vorerst unsigniert, Ihr System warnt also beim ersten Öffnen; [docs/INSTALL.md](INSTALL.md) führt durch diesen Schritt. [Was in diesem Build noch fehlt](#was-in-diesem-build-noch-fehlt) enthält den Rest, auch die Menüeinträge von macOS, die auf Englisch bleiben.
 

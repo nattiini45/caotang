@@ -807,7 +807,7 @@ If the app cannot safely store your edits on this device, it keeps the project o
 - **The tray.** Closing the window quits Caotang by default. To keep it running, turn on **Keep Caotang in the system tray when I close the window** in Settings › Appearance. Caotang tells you the first time it hides. **Open Caotang** in the tray brings the window back; **Quit Caotang** ends the app and stops scheduled tasks. If the system tray is unavailable, closing always quits.
 - **Today is your computer's day.** The daily target counts the day in your computer's timezone, and a task set for 09:00 runs at 09:00 on your clock, not at the page's idea of either.
 
-Nothing about the work itself changes: the project format, the exports, the agent and its limits are the same, no account is needed, and Caotang still sends nothing anywhere except the provider and the MCP servers you configure. [SECURITY.md](../SECURITY.md) is the one page that says what keeps that true and how you can check it.
+Nothing about the work itself changes: the project format, the exports, the agent and its limits are the same, no account is needed, and your manuscript still goes only to services you connect: your providers, your MCP servers and, for account projects, your account server. [SECURITY.md](../SECURITY.md) is the one page that says what keeps that true and how you can check it.
 
 The app does not update itself, and the packages are unsigned for now, so your platform warns the first time you open one; [docs/INSTALL.md](INSTALL.md) walks through that step. [What is not in this build yet](#what-is-not-in-this-build-yet) has the rest, including the macOS menu items that stay in English.
 
