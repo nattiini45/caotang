@@ -308,16 +308,15 @@
 }
 
 :root[data-shell='modern'] .modern-ornament-state .save-state {
-  line-height: 1.25;
   white-space: normal;
 }
 
 @media (max-width: 1599px) {
-  :root[data-shell='modern'] .modern-stage:has(> .modern-binder.is-pinned) .modern-ornament > span.modern-ornament-state {
+  :root[data-shell='modern'] .modern-stage:has(> .modern-binder.is-pinned):has(> .modern-companion.is-open) .modern-ornament > span.modern-ornament-state {
     padding-inline: var(--space-3);
   }
 
-  :root[data-shell='modern'] .modern-stage:has(> .modern-binder.is-pinned) .modern-ornament-state .save-state {
+  :root[data-shell='modern'] .modern-stage:has(> .modern-binder.is-pinned):has(> .modern-companion.is-open) .modern-ornament-state .save-state {
     padding-inline: 0;
   }
 }
