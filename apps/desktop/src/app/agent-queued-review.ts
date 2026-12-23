@@ -17,6 +17,7 @@ import {
   type PlanStep,
   type TurnReport,
 } from '@caotang/harness';
+import { unaskedEffort } from '@caotang/gateway';
 import { computeReview, emptyCoherenceFile, emptyReviewCheckpoint, planReview, publishReview, reviewExecutionPlanOf, type CoherenceRun, type ReviewCheckpoint, type ReviewComputed, type ReviewExecutionPlan, type ReviewPlan } from '@caotang/coherence';
 import { messageOf, newId } from '@caotang/ids';
 import { getRevision } from '@caotang/store';
@@ -175,7 +176,8 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     const profile = resolved?.profile ?? this.providers.active();
     if (profile === undefined) return undefined;
     const model = resolved?.model ?? profile.defaultModel;
-    return { profileId: profile.id, model, ...(resolved?.thinking === undefined ? {} : { thinking: resolved.thinking }), label: `${profile.name}, ${model}` };
+    const thinking = resolved?.thinking ?? unaskedEffort(this.providers.gateway.modelCaps(profile.id, model));
+    return { profileId: profile.id, model, ...(thinking === undefined ? {} : { thinking }), label: `${profile.name}, ${model}` };
   }
 
   private reviewFingerprint(scopeDocIds: readonly string[], categories: readonly string[], maxFindings: number, route: QueuedReviewRoute, contextOverrides?: ContextOverrides): string {

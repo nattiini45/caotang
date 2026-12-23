@@ -466,6 +466,11 @@ export interface ModelCaps {
   readonly effortLevels?: readonly ThinkingLevel[];
   /** Whether the route answers the thinking level off, low..max, or cannot turn thinking off. */
   readonly effortStyle?: string;
+  /**
+   * The level a call is sent when neither it nor the writer names one, for a model whose own default is too slow to write
+   * with. It also stands for `off` on a model that cannot turn thinking off.
+   */
+  readonly defaultEffort?: ThinkingLevel;
   /** How the model's reasoning is replayed on tool turns (the adapter reads this). */
   readonly replayStyle?: string;
   /**

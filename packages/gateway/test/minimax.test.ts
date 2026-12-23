@@ -84,6 +84,27 @@ describe('a minimax call', () => {
     for (const field of ['max_tokens', 'temperature', 'top_p', 'thinking']) expect(body).not.toHaveProperty(field);
   });
 
+  it.each(CURRENT)('%s thinks at low when nothing asks for a level', async (model) => {
+    const h = await endpointHarness([() => sseResponse(ANSWER)], { profile: profile(model) });
+    await collect(h.gateway.complete(userMessage('Hi')));
+    expect(h.net.bodyOf(0).reasoning_effort).toBe('low');
+  });
+
+  it('thinks at low when a call asks for off, which the model cannot do', async () => {
+    const h = await endpointHarness([() => sseResponse(ANSWER)], { profile: profile('MiniMax-M4') });
+    await collect(h.gateway.complete({ ...userMessage('Hi'), thinking: 'off' }));
+    expect(h.net.bodyOf(0).reasoning_effort).toBe('low');
+  });
+
+  it('leaves a level the writer chose, and M3 on its own default', async () => {
+    const h = await endpointHarness([() => sseResponse(ANSWER), () => sseResponse(ANSWER)], { profile: profile('MiniMax-M4') });
+    await collect(h.gateway.complete({ ...userMessage('Hi'), thinking: 'max' }));
+    expect(h.net.bodyOf(0).reasoning_effort).toBe('max');
+    await collect(h.gateway.complete({ ...userMessage('Hi'), model: 'MiniMax-M3' }));
+    expect(h.net.bodyOf(1)).not.toHaveProperty('thinking');
+    expect(h.net.bodyOf(1)).not.toHaveProperty('reasoning_effort');
+  });
+
   it.each(['MiniMax-M3', 'MiniMax-M2.7'])('asks %s to keep its thinking out of the answer', async (model) => {
     const h = await endpointHarness([() => sseResponse(ANSWER)], { profile: profile(model) });
     await collect(h.gateway.complete(userMessage('Hi')));

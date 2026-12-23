@@ -12,6 +12,7 @@ import { closeSettings, createProject, openSettings, reopenProject } from './sup
  */
 
 const ANTHROPIC_KEY = 'sk-ant-api03-' + 'A'.repeat(30);
+const MINIMAX_KEY = 'sk-api-' + 'A'.repeat(30);
 const SHARED_SHAPE_KEY = 'sk-' + 'ab12'.repeat(8);
 const CLAUDE_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'];
 
@@ -118,6 +119,26 @@ test('one picked model is a provider like any other, and the chat window offers 
   await expect(level).toHaveText(/High/);
   await reopenProject(page, 'The Lighthouse Keeper');
   await expect(page.getByTestId('agent-model').getByRole('combobox', { name: 'Chat thinking level' })).toHaveText(/High/);
+});
+
+test('a MiniMax key names MiniMax, and its models think at Low until the writer picks a level', async ({ page }) => {
+  await endpointRoute(page, 'https://api.minimax.io', planThenAnswer({ reply: 'unused' }), ['MiniMax-M4', 'MiniMax-M3.1-Flash']);
+  await createProject(page);
+  const settings = await openSettings(page, { via: 'testid' });
+  const form = await openProviderSetup(settings);
+  await form.getByLabel('API key', { exact: true }).fill(MINIMAX_KEY);
+  await expect(form.getByText('Looks like a key from MiniMax.')).toBeVisible();
+  await expect(settings.getByRole('heading', { name: 'Choose the models' })).toBeVisible();
+  await settings.getByRole('button', { name: 'Use this model' }).click();
+  await settings.getByRole('button', { name: 'Done', exact: true }).click();
+  await closeSettings(settings);
+
+  const level = page.getByTestId('agent-model').getByRole('combobox', { name: 'Chat thinking level' });
+  await expect(level).toHaveText(/Low/);
+  await level.click();
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Low', 'Medium', 'High', 'Extra high', 'Max']);
+  await page.getByRole('listbox').getByRole('option', { name: 'High', exact: true }).click();
+  await expect(level).toHaveText(/High/);
 });
 
 test('a key shape several providers share asks which provider, and More providers lists the rest with the desktop-only ones marked', async ({ page }) => {

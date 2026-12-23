@@ -68,6 +68,7 @@ export function PanelHeader({ snapshot, inWindow, open, onToggle, named, model, 
           value={model.value}
           levels={model.levels.map((level) => ({ id: level, label: i18n._(THINKING_LEVEL_NAMES[level]) }))}
           thinking={model.thinking}
+          unasked={model.unasked}
           showConnection={narrow}
           disabled={snapshot.busy}
           onPick={(profileId, chosen) => onPickModel(profileId, chosen)}

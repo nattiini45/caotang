@@ -80,7 +80,8 @@ const DEEPSEEK_FLASH = { caps: { ...DEEPSEEK_CAPS, vision: true, cacheReadMultip
 /**
  * MiniMax M4, M4-Highspeed and M3.1-Flash on Chat Completions (platform.minimax.io docs, read 2026-12-23): thinking is always
  * on (`thinking: {type: 'disabled'}` is a 400), `reasoning_effort` takes low..max with max the default, and thinking returns in
- * `reasoning_content`, which a tool turn must send back. Caching is automatic, and a read is priced apart.
+ * `reasoning_content`, which a tool turn must send back. Caching is automatic, and a read is priced apart. Unasked, the rows
+ * send Low: at max a scene draft took minutes and most of its output cap for thinking (live API, 2026-12-23).
  */
 const MINIMAX_THINKS = {
   tools: true,
@@ -88,6 +89,7 @@ const MINIMAX_THINKS = {
   effortStyle: 'reasoning_effort',
   effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'],
   effortWire: { xhigh: 'xhigh', max: 'max' },
+  defaultEffort: 'low',
   replayStyle: 'content-field',
   cache: 'automatic',
   denylist: MINIMAX_DENY,

@@ -10,7 +10,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { i18n } from '@lingui/core';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { modelsOf, type ProfileView, type TaskRole, type ThinkingLevel } from '@caotang/gateway';
+import { modelsOf, unaskedEffort, type ProfileView, type TaskRole, type ThinkingLevel } from '@caotang/gateway';
 
 import type { AppServices } from '../../app/services.js';
 import { ROLE_STEP_ROWS, type RoleRef, type RoleSettings } from '../../app/settings.js';
@@ -23,12 +23,13 @@ import { EMPTY_FALLBACK, EMPTY_STEP, ROLE_NAMES, STEP_NAMES, fallbacksOf, roleDr
  * a field with the destination's default as its placeholder, and the level control the model's capability row allows, which the caller
  * reads for the profile and model it resolved. One component, so a step offers exactly what its role does.
  */
-function TargetFields({ label, profile, model, thinking, levels, listId, onChange }: {
+function TargetFields({ label, profile, model, thinking, levels, unasked, listId, onChange }: {
   readonly label: string;
   readonly profile: ProfileView;
   readonly model: string;
   readonly thinking: string;
   readonly levels: readonly ThinkingLevel[];
+  readonly unasked: ThinkingLevel | undefined;
   readonly listId: string;
   readonly onChange: (next: { readonly model: string; readonly thinking: string }) => void;
 }): ReactNode {
@@ -70,10 +71,10 @@ function TargetFields({ label, profile, model, thinking, levels, listId, onChang
       {levels.length > 0 ? (
         <select
           aria-label={t`${{ destination: label }} thinking level`}
-          value={levels.includes(thinking as ThinkingLevel) ? thinking : ''}
+          value={levels.includes(thinking as ThinkingLevel) ? thinking : (unasked ?? '')}
           onChange={(event) => onChange({ model, thinking: event.target.value })}
         >
-          <option value="">{t`Provider default`}</option>
+          {unasked === undefined ? <option value="">{t`Provider default`}</option> : null}
           {levels.map((level) => (
             <option key={level} value={level}>
               {i18n._(THINKING_LEVEL_NAMES[level])}
@@ -155,7 +156,8 @@ export function RolesPanel({ services, onSaved }: { services: AppServices; onSav
           const pinned = profiles.find((entry) => entry.id === draft.profileId);
           const modelId = draft.model.trim() !== '' ? draft.model.trim() : (pinned?.defaultModel ?? '');
           // The levels the profile resolves to: the row's, with the profile's own request parameters over them.
-          const levels = pinned !== undefined && modelId !== '' ? (providers.gateway.modelCaps(pinned.id, modelId).effortLevels ?? []) : [];
+          const caps = pinned !== undefined && modelId !== '' ? providers.gateway.modelCaps(pinned.id, modelId) : {};
+          const levels = caps.effortLevels ?? [];
           return (
             <div className="role-row" key={id}>
               <span className="role-title">
@@ -181,6 +183,7 @@ export function RolesPanel({ services, onSaved }: { services: AppServices; onSav
                   model={draft.model}
                   thinking={draft.thinking}
                   levels={levels}
+                  unasked={unaskedEffort(caps)}
                   listId={`role-models-${id}`}
                   onChange={(next) => setDrafts({ ...drafts, [id]: { ...draft, ...next } })}
                 />
@@ -199,9 +202,8 @@ export function RolesPanel({ services, onSaved }: { services: AppServices; onSav
                     const entry = draft.steps[step] ?? EMPTY_STEP;
                     const stepProfile = profiles.find((profile) => profile.id === entry.profileId);
                     const stepModel = entry.model.trim() !== '' ? entry.model.trim() : (stepProfile?.defaultModel ?? '');
-                    const stepLevels = stepProfile !== undefined && stepModel !== ''
-                      ? (providers.gateway.modelCaps(stepProfile.id, stepModel).effortLevels ?? [])
-                      : [];
+                    const stepCaps = stepProfile !== undefined && stepModel !== '' ? providers.gateway.modelCaps(stepProfile.id, stepModel) : {};
+                    const stepLevels = stepCaps.effortLevels ?? [];
                     const stepLabel = i18n._(STEP_NAMES[step]);
                     const update = (next: StepDraft): void => {
                       setDrafts({ ...drafts, [id]: { ...draft, steps: { ...draft.steps, [step]: next } } });
@@ -229,6 +231,7 @@ export function RolesPanel({ services, onSaved }: { services: AppServices; onSav
                             model={entry.model}
                             thinking={entry.thinking}
                             levels={stepLevels}
+                            unasked={unaskedEffort(stepCaps)}
                             listId={`step-models-${id}-${step}`}
                             onChange={(next) => update({ ...entry, ...next })}
                           />
