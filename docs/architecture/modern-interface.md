@@ -206,6 +206,8 @@ Motion: `--dur-1` 120 ms (hover, press), `--dur-2` 240 ms (close), `--dur-3` 520
 
 Below 960 px see §13.
 
+The stage itself never scrolls (`overflow: clip`): bringing something into view, such as a new draft's Apply bar, scrolls only the panel or page that holds it and never the whole screen.
+
 ### 6.1 Slots (built in M4, #305)
 
 `ModernShell` (`components/shell/modern/modern-shell.tsx`, the `modern-shell` chunk) is the stage, the skip link, the page and seven **slots**, the places the later Modern issues fill. They are one object, `MODERN_SLOTS` in `components/shell/modern/slots.ts`, with one line per slot, so the parallel issues merge without touching each other: an issue builds its component under `components/shell/modern/`, changes only its own line, and deletes the provisional (`Interim…`) file it replaces. Nothing else in `ModernShell` changes.

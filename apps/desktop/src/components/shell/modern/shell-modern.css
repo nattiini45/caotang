@@ -25,7 +25,8 @@
   --sidebar-w: 300px;
   position: fixed;
   inset: 0;
-  overflow: hidden;
+  /* Never scrolls: `hidden` still lets scrollIntoView and focus() move the whole screen. */
+  overflow: clip;
   background: var(--surface-app);
 }
 
