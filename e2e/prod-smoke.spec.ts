@@ -359,6 +359,21 @@ test.describe('the interface', () => {
   });
 });
 
+test('the built app has its favicon, and the policy lets it draw', async ({ page }) => {
+  const problems = await watchForProblems(page);
+  await page.goto('/');
+  const icon = page.locator('link[rel="icon"]');
+  await expect(icon).toHaveAttribute('type', 'image/svg+xml');
+  const size = await icon.evaluate(async (link) => {
+    const image = new Image();
+    image.src = (link as HTMLLinkElement).href;
+    await image.decode();
+    return image.naturalWidth;
+  });
+  expect(size).toBeGreaterThan(0);
+  await expectClean(page, problems);
+});
+
 test('the built app carries its Content-Security-Policy, unchanged', async ({ page }) => {
   await page.goto('/');
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content');
