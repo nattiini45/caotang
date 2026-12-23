@@ -359,6 +359,25 @@ test.describe('the interface', () => {
   });
 });
 
+/** The build orders its stylesheets differently from the dev server, so a rule that only wins by order shows here and nowhere else. */
+test('the built app keeps the Modern glass panels where their own rules put them, inside the window', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
+  await createProject(page);
+  const bar = page.getByTestId('modern-binder-bar');
+  await bar.getByRole('button', { name: 'Binder', exact: true }).click();
+  const sidebar = page.getByTestId('modern-sidebar');
+  await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'open');
+  await page.keyboard.press('Control+j');
+  const agent = page.locator('.modern-companion');
+  await expect(agent).toBeVisible();
+
+  for (const panel of [sidebar, bar, agent, page.getByTestId('modern-top-ornament'), page.getByTestId('modern-bottom-ornament')]) {
+    await expect(panel).toHaveCSS('position', 'absolute');
+    await expect(panel).toBeInViewport({ ratio: 0.99 });
+  }
+});
+
 test('the built app has its favicon, and the policy lets it draw', async ({ page }) => {
   const problems = await watchForProblems(page);
   await page.goto('/');

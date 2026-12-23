@@ -100,9 +100,13 @@
 }
 
 /* ---- Glass, thick glass, scrim (§5.3). ---- */
+/* The rim below needs a positioned box. Only a default: a panel's own placement must win whichever sheet the build puts last. */
+:root[data-shell='modern'] :where(.mat-glass, .mat-thick) {
+  position: relative;
+}
+
 :root[data-shell='modern'] .mat-glass,
 :root[data-shell='modern'] .mat-thick {
-  position: relative;
   isolation: isolate;
   color: var(--on-glass);
   box-shadow:
