@@ -30,21 +30,30 @@ export class ChunkLoadError extends Error {
   }
 }
 
+/** How many failed loads a boundary has taken. A failure is made again only after its boundary has it. */
+let taken = 0;
+
 /**
  * A component that loads `load()` on first render. Render it inside a {@link LazyBoundary}. It takes the props the loaded component takes.
- * A view whose load failed is made again each time it is mounted afresh, which is what Try again does and what going back to the item does.
+ * A view whose load failed is made again the next time it is mounted afresh, which is what Try again does and what going back to the item
+ * does; that waits for its boundary to have taken the error, so Firefox and WebKit refusing the request before the view's first paint
+ * does not start a new load on every retry of the suspended tree.
  */
 export function lazyView<C extends ComponentType<never>>(load: () => Promise<{ readonly default: C }>): C {
-  let failed = false;
+  /** The `taken` count when the current view's load failed, or -1 while it has not failed. */
+  let failedAt = -1;
   const fetchView = (): Promise<{ readonly default: ComponentType<object> }> => (load() as unknown as Promise<{ readonly default: ComponentType<object> }>).catch((error: unknown) => {
-    failed = true;
+    failedAt = taken;
     throw new ChunkLoadError(error);
   });
   let View = lazy(fetchView);
   const LazyView = (props: object): ReactNode => {
     useState(() => {
-      if (!failed) return;
-      failed = false;
+      // A failed view is made again on the next fresh mount once its boundary has taken the error. Before that, a mount made by React
+      // retrying the suspended tree renders the same rejected view, which throws its error to the boundary; Firefox and WebKit report a
+      // refused request so soon that without this the retry would start the load again every time and never reach a boundary.
+      if (failedAt === -1 || taken === failedAt) return;
+      failedAt = -1;
       View = lazy(fetchView);
     });
     return createElement(View, props);
@@ -100,7 +109,9 @@ export class LazyBoundary extends Component<LazyBoundaryProps, LazyBoundaryState
   }
 
   override componentDidCatch(error: unknown): void {
-    if (error instanceof ChunkLoadError) this.props.onFailed?.();
+    if (!(error instanceof ChunkLoadError)) return;
+    taken += 1;
+    this.props.onFailed?.();
   }
 
   override render(): ReactNode {

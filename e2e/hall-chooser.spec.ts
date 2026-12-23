@@ -72,6 +72,34 @@ for (const answer of ['with the halls', 'that they could not be read'] as const)
   });
 }
 
+test('a project row shows at once, beside the notice, when the hall chooser itself cannot be downloaded', async ({ page }) => {
+  await createProject(page, 'Missing Chooser');
+  // When the row is first shown and when the chooser's failure is on screen, each read once per frame.
+  await page.addInitScript(() => {
+    const times = { rowAt: 0, alertAt: 0 };
+    (window as unknown as { chooserTimes: typeof times }).chooserTimes = times;
+    const read = (): void => {
+      const row = document.querySelector('.project-row');
+      if (times.rowAt === 0 && row !== null && getComputedStyle(row).visibility === 'visible') times.rowAt = performance.now();
+      if (times.alertAt === 0 && document.querySelector('.new-project [role="alert"]') !== null) times.alertAt = performance.now();
+      requestAnimationFrame(read);
+    };
+    requestAnimationFrame(read);
+  });
+  await page.route('**/src/halls/hall-chooser-lazy.tsx*', (route) => route.abort());
+  await page.reload();
+
+  const notice = page.locator('.new-project').getByRole('alert');
+  await expect(notice).toContainText('What are you writing? could not be loaded');
+  await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.locator('.project-row')).toBeVisible();
+  const times = await page.evaluate(() => (window as unknown as { chooserTimes: { rowAt: number; alertAt: number } }).chooserTimes);
+  expect(times.alertAt).toBeGreaterThan(0);
+  expect(times.rowAt).toBeGreaterThan(0);
+  // The row does not wait for the five-second fallback: it is shown as the notice arrives.
+  expect(Math.abs(times.alertAt - times.rowAt)).toBeLessThan(2500);
+});
+
 test('Enter on the name still makes a Blank project, and no hall definition is fetched for it', async ({ page }) => {
   const hallFiles = watchHallFiles(page);
   await page.goto('/');
