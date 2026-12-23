@@ -19,6 +19,8 @@ const PREFIXES: readonly (readonly [RegExp, string])[] = [
   [/^sk-or-/, 'openrouter'],
   [/^sk-(?:proj|svcacct|admin)-/, 'openai'],
   [/^sk-[A-Za-z0-9_-]*T3BlbkFJ/, 'openai'],
+  // MiniMax's pay-as-you-go API keys and M Plan subscription keys.
+  [/^sk-(?:api|cp)-/, 'minimax'],
   [/^gsk_/, 'groq'],
   [/^xai-/, 'xai'],
   [/^AIza[A-Za-z0-9_-]{35}$/, 'gemini'],

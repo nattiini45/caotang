@@ -9,6 +9,8 @@ describe('detecting a provider from a key', () => {
     [('sk-proj-' + 'abcdefghijklmnop'), 'openai'],
     [('sk-svcacct-' + 'abcdefghijklmnop'), 'openai'],
     [('sk-' + 'abcdefghijklmnopT3BlbkFJabcdefghijklmnop'), 'openai'],
+    [('sk-api-' + 'abcdefghijklmnop'), 'minimax'],
+    [('sk-cp-' + 'abcdefghijklmnop'), 'minimax'],
     [('gsk_' + 'abcdefghijklmnopqrstuvwxyz'), 'groq'],
     [('xai-' + 'abcdefghijklmnopqrstuvwxyz'), 'xai'],
     [('AIzaSyA-' + 'bcdefghijklmnopqrstuvwxyz012345'), 'gemini'],
@@ -32,7 +34,7 @@ describe('detecting a provider from a key', () => {
   });
 
   it('only ever names presets that exist and need a key', () => {
-    for (const key of ['sk-ant-x', 'sk-or-x', 'sk-proj-x', 'gsk_x', 'xai-x', 'hf_x', 'pplx-x', 'csk-x', 'fw_x', `sk-${'a1'.repeat(16)}`, 'sk-zzz', 'A'.repeat(32), 'A'.repeat(40), 'a'.repeat(64)]) {
+    for (const key of ['sk-ant-x', 'sk-or-x', 'sk-proj-x', 'sk-api-x', 'gsk_x', 'xai-x', 'hf_x', 'pplx-x', 'csk-x', 'fw_x', `sk-${'a1'.repeat(16)}`, 'sk-zzz', 'A'.repeat(32), 'A'.repeat(40), 'a'.repeat(64)]) {
       for (const id of detectProvider(key).candidates) expect(presetFor(id)).toBeDefined();
     }
     for (const id of FEATURED_PROVIDERS) expect(PRESETS.find((preset) => preset.id === id)?.keyOptional).not.toBe(true);
