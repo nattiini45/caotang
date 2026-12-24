@@ -121,7 +121,7 @@ test('one picked model is a provider like any other, and the chat window offers 
   await expect(page.getByTestId('agent-model').getByRole('combobox', { name: 'Chat thinking level' })).toHaveText(/High/);
 });
 
-test('a MiniMax key names MiniMax, and its models think at Low until the writer picks a level', async ({ page }) => {
+test('a MiniMax key names MiniMax, and its models think at Medium until the writer picks a level', async ({ page }) => {
   await endpointRoute(page, 'https://api.minimax.io', planThenAnswer({ reply: 'unused' }), ['MiniMax-M4', 'MiniMax-M3.1-Flash']);
   await createProject(page);
   const settings = await openSettings(page, { via: 'testid' });
@@ -134,7 +134,7 @@ test('a MiniMax key names MiniMax, and its models think at Low until the writer 
   await closeSettings(settings);
 
   const level = page.getByTestId('agent-model').getByRole('combobox', { name: 'Chat thinking level' });
-  await expect(level).toHaveText(/Low/);
+  await expect(level).toHaveText(/Medium/);
   await level.click();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveText(['Low', 'Medium', 'High', 'Extra high', 'Max']);
   await page.getByRole('listbox').getByRole('option', { name: 'High', exact: true }).click();

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import type { ChatRequest } from '@caotang/gateway';
+import { resolveRoute, type ChatRequest, type ThinkingLevel } from '@caotang/gateway';
 import type { MockScript } from '@caotang/gateway/mock';
 import { emptyCoherenceFile, planReview } from '@caotang/coherence';
 import type { ProjectState } from '@caotang/store';
@@ -37,7 +37,7 @@ const reviewScripts: MockScript[] = [
   },
 ];
 
-async function fixture(seed?: (db: ReturnType<typeof memoryDb>, state: ProjectState, profileId: string) => void, extraScripts?: readonly MockScript[], savedThinking?: 'off' | 'low') {
+async function fixture(seed?: (db: ReturnType<typeof memoryDb>, state: ProjectState, profileId: string) => void, extraScripts?: readonly MockScript[], savedThinking?: ThinkingLevel) {
   const state = sampleProjectState();
   const extend = savedThinking === undefined ? {} : { resolveForRole: () => ({ profile: mock.profile, model: mock.profile.defaultModel, thinking: savedThinking }) };
   const mock = await mockProviders({ scripts: [...reviewScripts, ...(extraScripts ?? [])], roles: true, extend });
@@ -115,6 +115,40 @@ it('names no level when the profile leaves the model none, since none is sent', 
   const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
   expectOk(prepared);
   expect(prepared.preview.route.thinking).toBeUndefined();
+});
+
+const MINIMAX = { preset: 'minimax', baseUrl: 'https://api.minimax.io/v1' };
+const minimaxCaps = (model: string) => resolveRoute(MINIMAX, model).caps;
+
+it.each([
+  ['MiniMax-M4', undefined, 'medium'],
+  ['MiniMax-M4', 'off', 'medium'],
+  ['MiniMax-M4', 'low', 'low'],
+  ['MiniMax-M4', 'medium', 'medium'],
+  ['MiniMax-M4', 'high', 'high'],
+  ['MiniMax-M4', 'max', 'max'],
+  ['MiniMax-M3.1-Flash', undefined, 'medium'],
+  ['MiniMax-M3.1-Flash', 'off', 'medium'],
+  ['MiniMax-M3.1-Flash', 'max', 'max'],
+] as const)('a queued review on %s with %s saved names the level that is sent', async (model, saved, shown) => {
+  const f = await fixture(undefined, undefined, saved);
+  const caps = minimaxCaps(model);
+  vi.spyOn(f.gateway, 'modelCaps').mockReturnValue(caps);
+  const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
+  expectOk(prepared);
+  expect(prepared.preview.route.thinking).toBe(shown);
+});
+
+it.each([
+  ['MiniMax-M4', 'medium', [], undefined],
+  ['MiniMax-M4', 'max', ['low', 'high'], undefined],
+  ['MiniMax-M3.1-Flash', 'low', ['low', 'high'], 'low'],
+] as const)('a queued review on %s with %s saved and levels %j names %s', async (model, saved, levels, shown) => {
+  const f = await fixture(undefined, undefined, saved);
+  vi.spyOn(f.gateway, 'modelCaps').mockReturnValue({ ...minimaxCaps(model), effortLevels: levels });
+  const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
+  expectOk(prepared);
+  expect(prepared.preview.route.thinking).toBe(shown);
 });
 
 it('refuses to queue a review in Plan only mode', async () => {
