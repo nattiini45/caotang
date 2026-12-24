@@ -60,6 +60,8 @@ export interface StringSpec {
   readonly description: string;
   /** Refuses a value that is empty or whitespace after trim (the bus's `requireNonBlankString`). */
   readonly nonBlank?: boolean;
+  /** On an optional param, a blank value means the caller set no value: a model fills a filter it does not want with `""`. */
+  readonly blankIsAbsent?: true;
   /** Code points, the unit the specs write their limits in. Exceeding it is a limit, not a shape error. */
   readonly maxLength?: number;
   /** The corrective hint for an overflow, when the generic "shorten it" would send the caller the wrong way. */
@@ -154,7 +156,7 @@ export type JsonSchema = { readonly [key: string]: unknown };
 export const param = {
   string(
     description: string,
-    options: { nonBlank?: boolean; maxLength?: number; overflowHint?: string; default?: string } = {},
+    options: { nonBlank?: boolean; blankIsAbsent?: true; maxLength?: number; overflowHint?: string; default?: string } = {},
   ): StringSpec {
     return { kind: 'string', description, ...options };
   },

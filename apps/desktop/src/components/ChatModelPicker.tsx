@@ -33,6 +33,7 @@ export function ChatModelPicker({
   value,
   levels,
   thinking,
+  unasked,
   showConnection,
   disabled,
   onPick,
@@ -43,6 +44,8 @@ export function ChatModelPicker({
   /** The levels the picked model documents; empty leaves the thinking control out, as the roles panel does. */
   readonly levels: readonly { readonly id: string; readonly label: string }[];
   readonly thinking: string;
+  /** The level sent when none is chosen: it is shown as the choice, and there is no "Provider default" to offer. */
+  readonly unasked?: string | undefined;
   /**
    * Name the connection under the model inside the trigger. The wide header names it in its provider line; on a narrow one that line
    * is not drawn, and a model id alone would not say where the turn goes.
@@ -58,6 +61,7 @@ export function ChatModelPicker({
   const current = `${value.profileId}\u0000${value.model}`;
   // A model that left the list (its connection was edited mid-session) still shows, so the trigger never reads blank.
   const known = groups.some((group) => group.profileId === value.profileId && group.models.includes(value.model));
+  const providerDefault = unasked === undefined ? [{ value: DEFAULT_LEVEL, label: t`Provider default` }] : [];
   const held = groups.find((group) => group.profileId === value.profileId);
   // A pick pins chat to its connection, so the trigger carries that connection's name where the header has no room for a line of its own.
   const connection = showConnection && held !== undefined ? held.name : null;
@@ -107,8 +111,8 @@ export function ChatModelPicker({
       {levels.length === 0 ? null : (
         <Select
           required
-          value={levels.some((level) => level.id === thinking) ? thinking : DEFAULT_LEVEL}
-          items={[{ value: DEFAULT_LEVEL, label: t`Provider default` }, ...levels.map((level) => ({ value: level.id, label: level.label }))]}
+          value={levels.some((level) => level.id === thinking) ? thinking : (unasked ?? DEFAULT_LEVEL)}
+          items={[...providerDefault, ...levels.map((level) => ({ value: level.id, label: level.label }))]}
           onValueChange={(next) => {
             if (typeof next === 'string') onPickThinking(next);
           }}
@@ -118,7 +122,9 @@ export function ChatModelPicker({
             <SelectCaret />
           </SelectTrigger>
           <SelectContent className="agent-model-options">
-            <SelectItem value={DEFAULT_LEVEL}>{t`Provider default`}</SelectItem>
+            {providerDefault.map((item) => (
+              <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>
+            ))}
             {levels.map((level) => (
               <SelectItem key={level.id} value={level.id}>{level.label}</SelectItem>
             ))}

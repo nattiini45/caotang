@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { ThinkingLevel } from '@caotang/gateway';
+import { unaskedEffort, type ThinkingLevel } from '@caotang/gateway';
 
 import type { AgentController, SubmitOptions } from '../app/agent.js';
 import { whenAgent } from '../app/agent-registry.js';
@@ -97,7 +97,8 @@ export function useWorkspaceAgent(session: ProjectSession, services: AppServices
   // writes, so both surfaces show one choice.
   const { providers } = services;
   const levelsOf = (profileId: string, modelId: string): readonly ThinkingLevel[] => providers.gateway.modelCaps(profileId, modelId).effortLevels ?? [];
-  const chatModel = chatModelView(providers.list(), providers.roleSettings, providers.active()?.id ?? null, levelsOf);
+  const unaskedOf = (profileId: string, modelId: string): ThinkingLevel | undefined => unaskedEffort(providers.gateway.modelCaps(profileId, modelId));
+  const chatModel = chatModelView(providers.list(), providers.roleSettings, providers.active()?.id ?? null, levelsOf, unaskedOf);
   const pickChatModel = (profileId: string, modelId: string, thinking?: string): void => {
     const active = providers.active();
     const chosen = withChatModel(

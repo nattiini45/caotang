@@ -189,6 +189,7 @@ export const openaiChatAdapter: ProviderAdapter = {
     }
     if (req.stop !== undefined && req.stop.length > 0 && !deny.has('stop')) body.stop = [...req.stop];
     if (jsonObject && ctx.caps.jsonObject !== false) body.response_format = { type: 'json_object' };
+    if (ctx.quirks.reasoningSplit === true && !deny.has('reasoning_split')) body.reasoning_split = true;
     const tools = wireTools(req, ctx.caps);
     if (tools !== undefined && !deny.has('tools')) {
       body.tools = tools;

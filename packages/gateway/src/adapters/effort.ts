@@ -5,10 +5,12 @@
  * The rule the whole file defends: **a level the model's capability row does not list
  * is never sent**. When `level` is absent or not in `caps.effortLevels` the body gets
  * nothing — the provider default stands. The UI only offers listed levels, so this
- * guard is the second line, not the first.
+ * guard is the second line, not the first. A row's `defaultEffort` stands in when no
+ * level is asked for.
  *
  * `thinking: 'off'` means "turn thinking off", which some models cannot do. Where the
- * row lists 'off' the style's off-value is sent; where it does not, nothing is sent.
+ * row lists 'off' the style's off-value is sent; where it does not, the row's
+ * `defaultEffort` is sent, and without one nothing is sent.
  */
 
 import type { ModelCaps, ThinkingLevel } from '../types.js';
@@ -40,6 +42,11 @@ export interface EffectiveOutput {
   readonly level?: ThinkingLevel;
   /** The thinking budget actually sent, when the style takes one. Always below `maxTokens`. */
   readonly budget?: number;
+}
+
+/** The level sent when none is asked for: the row's `defaultEffort`, while the row still lists it. */
+export function unaskedEffort(caps: ModelCaps): ThinkingLevel | undefined {
+  return caps.defaultEffort !== undefined && caps.effortLevels?.includes(caps.defaultEffort) === true ? caps.defaultEffort : undefined;
 }
 
 /** The nominal thinking tokens of an on-level; the plan card's estimate reads it for routes that take no budget. */
@@ -92,9 +99,12 @@ export function effectiveOutput(input: {
 }): EffectiveOutput {
   const { cap, caps } = input;
   const levels = caps.effortLevels ?? [];
-  if (input.level === 'off') return levels.includes('off') ? { maxTokens: cap, level: 'off' } : { maxTokens: cap };
-  const asked = input.budget !== undefined && Number.isFinite(input.budget) && input.budget > 0 ? Math.floor(input.budget) : undefined;
-  const level = input.level !== undefined && levels.includes(input.level) ? input.level : asked === undefined ? undefined : levelForBudget(asked, levels);
+  const fallback = unaskedEffort(caps);
+  const off = input.level === 'off';
+  if (off && levels.includes('off')) return { maxTokens: cap, level: 'off' };
+  if (off && fallback === undefined) return { maxTokens: cap };
+  const asked = !off && input.budget !== undefined && Number.isFinite(input.budget) && input.budget > 0 ? Math.floor(input.budget) : undefined;
+  const level = !off && input.level !== undefined && levels.includes(input.level) ? input.level : asked === undefined ? fallback : levelForBudget(asked, levels);
   const style = input.style ?? caps.effortStyle;
   if (!takesBudget(style, caps)) {
     // Room for the reasoning: the provider's default thinks too wherever the row offers an on-level.

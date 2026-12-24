@@ -77,6 +77,11 @@ describe('codex.read', () => {
     expect(value.summary).toBe('read 1 of 1 codex entry');
   });
 
+  it('reads a blank query as no query, since a model sends an empty string for a filter it does not want', () => {
+    const value = valueOf(staged('codex.read', { query: ' ', type: 'all' }, undefined, { permission: false }).outcome);
+    expect(value.summary).toBe(valueOf(staged('codex.read', {}, undefined, { permission: false }).outcome).summary);
+  });
+
   it('answers an empty match as a result, with the note that says what to do next', () => {
     expect(valueOf(staged('codex.read', { query: 'nobody-here' }, undefined, { permission: false }).outcome).notes?.[0]).toContain('codex.write');
   });

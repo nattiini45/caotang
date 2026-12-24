@@ -9,6 +9,7 @@ import { textOf, type ChatMessage } from '@caotang/gateway';
 import { draftScript, userTextOf } from '@caotang/gateway/mock';
 import { describe, expect, it } from 'vitest';
 import { addDocument, getBody, getRevision, setBody, type ProjectState } from '@caotang/store';
+import { SHOT_ENUMS } from '@caotang/storyboard';
 import { BRIEF_CAP, BRIEF_TTL_MS, briefRefusal, createAgentPorts, createAgentSession, createBriefLedger, createBriefPorts, createContextPort, createProductHarness, draftModeRefusal, metadataFor, mirroredToolNames, plannerTools, type RulesProvider } from '../src/index.js';
 import { continuityRole, dialogueRole, sceneRole } from '../src/agent/drafting.js';
 import { deriveRole, deriveUserText, storyboardOf } from '../src/agent/storyboard-model.js';
@@ -359,6 +360,12 @@ describe('shots.brief and shots.apply', () => {
     addDocument(state, { id: SCENE, parentId: 'manuscript', title: 'Harbour', kind: 'screenplay', body: BODY, now: OPENED });
     return state;
   }
+
+  it('names every value a shot takes, so a reply the board refuses is not asked for', () => {
+    for (const [field, values] of Object.entries(SHOT_ENUMS)) {
+      for (const granularity of ['key-shots', 'full-coverage'] as const) expect(deriveRole(granularity)).toContain(`${field} is one of ${values.join(', ')}.`);
+    }
+  });
 
   it('returns the messages shots.derive sends, with the scene and the derive contract', () => {
     const { harness } = hostOf(screenplayState());

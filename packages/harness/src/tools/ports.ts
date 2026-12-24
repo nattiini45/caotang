@@ -27,7 +27,7 @@ const CODEX_LIST_MAX = 100;
 export const codexReadParams: ObjectSpec = param.object(
   'How to find codex entries.',
   {
-    query: param.string('A case-insensitive substring to match against names, aliases and descriptions.', { nonBlank: true }),
+    query: param.string('A case-insensitive substring to match against names, aliases and descriptions.', { nonBlank: true, blankIsAbsent: true }),
     type: param.choice('Only entries of this type, or all.', [...CODEX_TYPES, 'all'], { default: 'all' }),
     includePolicy: param.choice('Only entries with this policy, or all.', [...CODEX_INCLUDE_POLICIES, 'all'], { default: 'all' }),
     id: param.string('An exact entry id. Returns that entry with its full description.', { nonBlank: true }),

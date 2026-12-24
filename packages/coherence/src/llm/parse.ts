@@ -256,7 +256,7 @@ export function parseVerification(content: string, known: VerificationKnown): Ve
       continue;
     }
     const checked = checkedEvidence(raw.evidence, known, pair);
-    if (verdict === 'contradictory' && !checked.ok) {
+    if (verdict === 'contradictory' && raw.evidence !== undefined && !checked.ok) {
       notes.push(
         checked.reason === 'not-the-pair'
           ? `${label}: the model's passages are not the pair's two passages; the pair's own passages are used`

@@ -23,6 +23,7 @@ import {
   type ModelRequest,
   type PairRef,
   type ParsedVerdict,
+  verificationPrompt,
 } from '../src/index.js';
 
 import { ELENA, LATER, NOW, buildState, entry } from './fixtures.js';
@@ -217,6 +218,26 @@ describe('a verdict cites the pair it judged (§5.3 Stage 2)', () => {
     const ansel = { docId: 'sA', from: 22, to: 36, quote: 'Ansel is tall.' };
     const reversed = parseVerification(verdictWith([elenaFortyOne, ansel]), { pairs: pairOnAnsel, bodies });
     expect(reversed.verdicts[0]?.evidence).toEqual([ansel, elenaFortyOne]);
+  });
+});
+
+describe('the verification request asks for a judgment, not for the passages back (§5.3 Stage 2)', () => {
+  const passage = { from: 0, to: 19, quote: 'Elena is forty-one.', before: '', after: '' };
+  const prompt = verificationPrompt([{ pairId: 'p1', category: 'characterization', a: { docId: 'sA', ...passage }, b: { docId: 'sB', ...passage } }]);
+
+  it('names no evidence in the instructions or in the reply schema', () => {
+    expect(prompt.system).not.toContain('passages as evidence');
+    expect(JSON.stringify(prompt.jsonSchemaHint)).not.toContain('evidence');
+  });
+
+  it('keeps a contradiction that quotes nothing on the pair, with no note about it', () => {
+    const parsed = parseVerification(
+      JSON.stringify({ verdicts: [{ pairId: 'p1', verdict: 'contradictory', reasoning: 'Age differs.', factGroup: { entity: 'Elena', attribute: 'age' } }] }),
+      { pairs: new Map([['p1', { a: { docId: 'sA', from: 0, to: 19 }, b: { docId: 'sB', from: 0, to: 19 } }]]), bodies: new Map() },
+    );
+    expect(parsed.verdicts).toHaveLength(1);
+    expect(parsed.verdicts[0]?.evidence).toBeUndefined();
+    expect(parsed.notes).toEqual([]);
   });
 });
 

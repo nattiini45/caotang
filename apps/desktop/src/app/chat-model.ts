@@ -101,6 +101,8 @@ export interface ChatModelView {
   readonly connection: string | null;
   readonly levels: readonly ThinkingLevel[];
   readonly thinking: string;
+  /** The level sent when none is chosen, for a model that has one; it takes the place of "Provider default". */
+  readonly unasked?: ThinkingLevel;
 }
 
 export function chatModelView(
@@ -108,6 +110,7 @@ export function chatModelView(
   roles: RoleSettings | undefined,
   activeId: string | null,
   levelsFor: (profileId: string, model: string) => readonly ThinkingLevel[],
+  unaskedFor: (profileId: string, model: string) => ThinkingLevel | undefined = () => undefined,
 ): ChatModelView {
   const value = currentChatModel(profiles, roles, activeId);
   const pin = chatPin(roles);
@@ -115,7 +118,9 @@ export function chatModelView(
   // The level in force: the pin's, but only while the pin is what runs — a pin naming a connection that is gone reads as the active
   // profile, and its level would name a ladder nobody is using.
   const inForce = pin !== undefined && value !== null && pin.profileId === value.profileId;
+  const unasked = value === null ? undefined : unaskedFor(value.profileId, value.model);
   return {
+    ...(unasked === undefined ? {} : { unasked }),
     groups,
     value,
     connection: value === null ? null : (groups.find((group) => group.profileId === value.profileId)?.name ?? null),

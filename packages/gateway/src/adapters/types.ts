@@ -70,6 +70,8 @@ export interface QuirkFlags {
   readonly versionHeaders?: Record<string, string>;
   /** Send `anthropic-dangerous-direct-browser-access: true` (Anthropic browser calls). */
   readonly browserAccess?: boolean;
+  /** Send `reasoning_split: true` on Chat Completions, so thinking arrives apart from the answer (MiniMax). */
+  readonly reasoningSplit?: boolean;
   /** Send `store: false` on Responses routes that document it. */
   readonly store?: boolean;
   /** Responses: resend full history instead of `previous_response_id` chaining. */

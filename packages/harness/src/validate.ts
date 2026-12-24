@@ -201,7 +201,9 @@ function checkObject(spec: ObjectSpec, value: unknown, where: string, path: stri
   for (const key of accepted) {
     const child = value[key];
     if (child === undefined) continue;
-    const checked = checkValue(spec.properties[key] as ParamSpec, child, childPath(path, key));
+    const property = spec.properties[key] as ParamSpec;
+    if (property.kind === 'string' && property.blankIsAbsent === true && typeof child === 'string' && child.trim() === '') continue;
+    const checked = checkValue(property, child, childPath(path, key));
     if (!checked.ok) return checked;
     out[key] = checked.value;
   }
