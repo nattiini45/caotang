@@ -1,3 +1,4 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -83,6 +84,27 @@ function retrySourceUrl(urlPath: string, sourcePath: string, exportName: string)
       return { code: `export const ${exportName} = new URL('./${source}', import.meta.url).href;\n`, map: null };
     },
   };
+}
+
+/**
+ * Every module of the app's workspace packages a page can import, for the end-to-end dev server to pre-bundle (decisions.md,
+ * the e2e dev server). Served as source, each file is a request of its own on every fresh page, which Firefox pays for one by one.
+ * Node-only and test-only subpaths stay out.
+ */
+function workspaceModules(): { id: string; file: string }[] {
+  const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8')) as {
+    name: string; dependencies?: Record<string, string>; exports?: Record<string, string>;
+  };
+  const used = read('./package.json').dependencies ?? {};
+  // A branch switch can leave a package's directory behind with only its node_modules in it.
+  const dirs = readdirSync(new URL('../../packages/', import.meta.url)).filter((dir) => existsSync(new URL(`../../packages/${dir}/package.json`, import.meta.url)));
+  return dirs.flatMap((dir) => {
+    const { name, exports = {} } = read(`../../packages/${dir}/package.json`);
+    if (used[name] === undefined) return [];
+    return Object.entries(exports)
+      .filter(([subpath, target]) => target.endsWith('.ts') && !/node|testing/.test(subpath))
+      .map(([subpath, target]) => ({ id: name + subpath.slice(1), file: `../../packages/${dir}/${target.slice(2)}` }));
+  });
 }
 
 /** The nonce the dev server puts on the tags it injects itself. Dev only: the built app carries no nonce. */
@@ -224,6 +246,10 @@ function workerSharedChunkOf(id: string): string | null {
   return null;
 }
 
+/** Set by playwright.config.ts for the dev server the end-to-end suite starts. */
+const E2E_SERVER = process.env['CAOTANG_E2E_SERVER'] === '1';
+const workspace = E2E_SERVER ? workspaceModules() : [];
+
 export default defineConfig(({ command, mode }) => ({
   base: mode === 'native-account' ? '/' : BASE,
   // `macroTransform` is Lingui's native transform (no Babel/SWC plugin): it compiles `msg`/`<Trans>` in the
@@ -242,7 +268,14 @@ export default defineConfig(({ command, mode }) => ({
   ],
   ...(command === 'serve' ? { html: { cspNonce: DEV_NONCE } } : {}),
   // Lazy-only entries Vite cannot see at start: a late discovery re-optimises and reloads the dev page mid-test.
-  optimizeDeps: { include: ['@ui-sdk/react/agent', '@ui-sdk/react/file-input', 'pdfjs-dist/build/pdf.min.mjs'] },
+  // The end-to-end suite's server also pre-bundles the workspace packages. Vite keys that cache on the lockfile and this file,
+  // not on the packages' source, so it is rebuilt at every start and kept apart from `pnpm dev`'s. Their files are entries of
+  // the scan, so what they import from node_modules is still found at start and not mid-test.
+  optimizeDeps: {
+    include: ['@ui-sdk/react/agent', '@ui-sdk/react/file-input', 'pdfjs-dist/build/pdf.min.mjs', ...workspace.map((module) => module.id)],
+    ...(E2E_SERVER ? { entries: ['index.html', ...workspace.map((module) => module.file)], force: true } : {}),
+  },
+  ...(E2E_SERVER ? { cacheDir: 'node_modules/.vite-e2e/.vite' } : {}),
   // The import preview's reader Worker (import-preview/reader.worker.ts) is a same-origin module Worker (`worker-src 'self'`, no
   // `blob:`) and imports each reader on first use, so it needs ES format: 'iife' cannot code-split a worker's dynamic imports.
   worker: {

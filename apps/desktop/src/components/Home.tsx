@@ -7,11 +7,12 @@
 
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { Fragment, lazy, Suspense, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { isolate } from '@caotang/i18n';
 import type { RuntimeStore } from '@caotang/store';
 
 import { AccountProjectsSection } from './AccountProjects.js';
+import { lazyNamed, LazyBoundary } from './lazy-view.js';
 
 import { downloadBytes } from '../app/download.js';
 import { folderAccessSupported, pickDirectory, type DirectoryHandleLike } from '../app/fs-access.js';
@@ -68,7 +69,9 @@ import type { ProjectSession } from '../app/session.js';
 import './project-rename.css';
 import './home-opening.css';
 
-const HallChooser = lazy(() => import('../halls/hall-chooser-lazy.js').then((module) => ({ default: module.HallChooser })));
+const HallChooser = lazyNamed(() => import('../halls/hall-chooser-lazy.js'), 'HallChooser');
+/** How long the project rows wait for the hall chooser above them before they show without it. */
+const HALL_WAIT_MS = 5_000;
 
 export interface HomeProps {
   readonly store: RuntimeStore;
@@ -109,6 +112,19 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
     query.addEventListener('change', changed);
     return () => query.removeEventListener('change', changed);
   }, []);
+  // The project rows sit under the hall chooser, so they wait until it has its final height; a press never lands on a moving row.
+  // A chooser that never gets there does not keep the writer from their projects.
+  const [hallSettled, setHallSettled] = useState(false);
+  const settleHall = useCallback(() => setHallSettled(true), []);
+  useEffect(() => {
+    const timer = window.setTimeout(settleHall, HALL_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [settleHall]);
+  // On a phone with projects the list is above the form, so nothing under the chooser has to wait.
+  // Once the phone layout has shown the rows they stay shown, so turning the screen wider cannot hide them again.
+  const projectsFirst = phone && projects !== null && projects.length > 0;
+  const [phoneRowsShown, setPhoneRowsShown] = useState(false);
+  if (projectsFirst && !phoneRowsShown) setPhoneRowsShown(true);
   // The forms that submit on Enter (ui-modules §2.5) keep the mark from the keydown so a composing Enter does not create or rename: the new project form's here, the rename form's in home/project-list.tsx.
   const newProjectIme = useComposingEnter();
   const [pendingOpen, sendOpen] = useReducer(homeOpenMachine.step, { kind: 'idle' });
@@ -490,9 +506,9 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
           </button>
           {/* After the button in the document as well as on screen, so a keyboard's Tab goes the way the page reads: the name, Create,
               then the hall. The name row keeps its own line, which is what leaves it at the top of a phone's form (§5.3). */}
-          <Suspense fallback={null}>
-            <HallChooser value={hall} onChange={setHall} disabled={blocked} language={interfaceLocale().split('-')[0] ?? 'en'} />
-          </Suspense>
+          <LazyBoundary label={t`What are you writing?`} variant="notice" onFailed={settleHall}>
+            <HallChooser value={hall} onChange={setHall} disabled={blocked} language={interfaceLocale().split('-')[0] ?? 'en'} onSettled={settleHall} />
+          </LazyBoundary>
         </form>
       </section>
 
@@ -513,6 +529,7 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
     <ProjectListSection
       key="projects"
       projects={projects}
+      held={!projectsFirst && !phoneRowsShown && !hallSettled}
       renaming={renaming}
       onChangeRenaming={setRenaming}
       blocked={blocked}
@@ -540,7 +557,7 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
         <p className="lede"><Trans>A writing studio that keeps your work on this device.</Trans></p>
       </header>
 
-      {phone && projects !== null && projects.length > 0 ? [projectSection, introduction] : [introduction, projectSection]}
+      {projectsFirst ? [projectSection, introduction] : [introduction, projectSection]}
       <AccountProjectsSection />
 
       {native && nativeFolders.length > 0 ? (

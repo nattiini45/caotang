@@ -22885,6 +22885,11 @@ msgstr ""
 msgid "What an entry cannot hold"
 msgstr ""
 
+#. Interpolated values: action, documents, error, file, folder, name, project, title, words
+#: apps/desktop/src/components/Home.tsx
+msgid "What are you writing?"
+msgstr ""
+
 #. Interpolated values: calls
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "What changed since the last scan"
