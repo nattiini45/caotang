@@ -240,6 +240,11 @@ dialog.confirm:has(.folder-file-preview) {
   background: var(--raised);
 }
 
+/* Laid out and not shown while the hall chooser above can still grow (Home.tsx). */
+.project-list[data-held] {
+  visibility: hidden;
+}
+
 .project-row {
   display: flex;
   align-items: center;

@@ -112,6 +112,7 @@ export default defineConfig({
     {
       command: 'pnpm --filter @caotang/desktop dev',
       url: `http://127.0.0.1:${port}`,
+      env: { ...process.env, CAOTANG_E2E_SERVER: '1' },
       reuseExistingServer: !process.env.CI && !isolated,
       timeout: 60_000,
     },

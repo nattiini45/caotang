@@ -9,7 +9,7 @@
  */
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 
 import { hallIndex, type HallChoice } from './chooser-model.js';
 import './hall-chooser.css';
@@ -21,6 +21,8 @@ export interface HallChooserProps {
   readonly disabled: boolean;
   /** The project language, which the hall's own names follow (halls.md §4.2). */
   readonly language: string;
+  /** Called once the chooser has taken its final height: its halls are drawn, or it has said they could not be read. */
+  readonly onSettled: () => void;
 }
 
 const BLANK = '__blank__';
@@ -31,7 +33,7 @@ function nameIn(names: Readonly<Record<string, { readonly name: string }>>, lang
   return names[primary]?.name ?? names['en']?.name;
 }
 
-export function HallChooser({ value, onChange, disabled, language }: HallChooserProps) {
+export function HallChooser({ value, onChange, disabled, language, onSettled }: HallChooserProps) {
   const [halls, setHalls] = useState<readonly { readonly id: string; readonly name: string; readonly starters: readonly { readonly id: string; readonly name: string }[] }[] | null>(null);
 
   useEffect(() => {
@@ -50,6 +52,11 @@ export function HallChooser({ value, onChange, disabled, language }: HallChooser
       live = false;
     };
   }, [language]);
+
+  // Before paint, so what Home holds back for this appears in the same frame as the chips.
+  useLayoutEffect(() => {
+    if (halls !== null) onSettled();
+  }, [halls, onSettled]);
 
   // The halls arrive after the first paint, and their order is the index's: Blank, then each hall with its default starter.
   const chosen = value === null ? undefined : halls?.find((hall) => hall.id === value.hallId);
