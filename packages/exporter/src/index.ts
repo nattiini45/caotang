@@ -157,7 +157,6 @@ export {
   anchorOf,
   chapterLabel,
   fileStem,
-  paragraphLabel,
   partLabel,
   resolveTemplate,
   sectionLabel,

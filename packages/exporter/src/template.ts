@@ -22,8 +22,8 @@ export interface ExportTemplate {
   /**
    * `{chapterNumber}` and `{chapterTitle}` are filled in, and `{partNumber}` and `{partTitle}` with the part the chapter sits in
    * (empty outside a part); the spec's default is `{chapterNumber}. {chapterTitle}`. Chapter numbers run on across parts.
-   * `{headingNumber}` is the heading's hierarchical number in the outline (`1`, `1.1`, `1.1.1`); a pattern that does not name it is
-   * written as it always was.
+   * `{headingNumber}` is the heading's place in the compile's one numbering sequence (`1`, `1.1`, `1.1.1`, exporter.md §2); a
+   * pattern that does not name it is written as it always was.
    */
   readonly chapterLabel: string;
   /**
@@ -39,8 +39,9 @@ export interface ExportTemplate {
    */
   readonly numberedHeadings: boolean;
   /**
-   * When true, each top-level paragraph of a scene gets its number before its text: the current heading's `{headingNumber}`
-   * plus the paragraph's ordinal (`1.1`, `1.2`, and under a section heading `1.1.1`).
+   * When true, each numbered paragraph of a scene takes the next number one level below the heading or section it sits in,
+   * from the same sequence as the headings: a chapter's first paragraph is `1.1`, a section's first is `1.1.1`, and a
+   * section heading after two paragraphs continues the same counter (`1.3`), so no number means two things.
    */
   readonly paragraphNumbers: boolean;
   /** exporter.md E4: `***` for Markdown (it is the CommonMark thematic break), `* * *` for the plain-text family. */
@@ -145,11 +146,6 @@ export function partLabel(template: ExportTemplate, number: number, title: strin
 /** A `section` scene's heading: its title alone by default, or numbered by a template whose `sectionLabel` names `{headingNumber}`. */
 export function sectionLabel(template: ExportTemplate, headingNumber: string, title: string): string {
   return fill(template.sectionLabel, { headingNumber, sectionTitle: title });
-}
-
-/** The number a template prints before a paragraph: the heading path and the paragraph's ordinal (`1.1`, `1.1.1`). */
-export function paragraphLabel(base: string, ordinal: number): string {
-  return base === '' ? String(ordinal) : `${base}.${ordinal}`;
 }
 
 /**

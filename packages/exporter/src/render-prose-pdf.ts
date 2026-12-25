@@ -64,7 +64,8 @@ import {
   unprintable,
   type FlowLine,
 } from './prose-flow.js';
-import { boilerplateOf, titlePageEntries, type RenderInput } from './render-input.js';
+import { boilerplateOf, type RenderInput } from './render-input.js';
+import type { TitlePageField } from './template.js';
 
 export type ProsePdfOptions = {
   /** The project's language (a BCP 47 tag), as the screenplay PDF's `language` reads it. */
@@ -177,10 +178,19 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
     // A field wraps inside the rows before the next one's, never past the column width.
     // The template's title-page lines (exporter.md §2): each field has its own row, so the academic template's
     // institution, course and supervisor fit between the author and the date without moving the default's lines.
-    const rowsByField = { author: 11, institution: 12, course: 13, supervisor: 14, date: 15 } as const;
+    const rowsByField: Readonly<Record<TitlePageField, number>> = { author: 11, institution: 12, course: 13, supervisor: 14, date: 15 };
+    const values: Readonly<Record<TitlePageField, string>> = {
+      author: input.author,
+      institution: input.institution ?? '',
+      course: input.course ?? '',
+      supervisor: input.supervisor ?? '',
+      date: input.date,
+    };
+    // Every field the template lists keeps its row even when its text is empty, so the rows left for the title above it
+    // are the same as before templates (an empty author always took row 11).
     const fields: readonly { row: number; text: string }[] = [
       { row: 9, text: input.title },
-      ...titlePageEntries(input).map((entry) => ({ row: rowsByField[entry.field], text: entry.value })),
+      ...input.template.titlePageFields.map((field) => ({ row: rowsByField[field], text: values[field] })),
     ];
     const rows: { row: number; text: string }[] = fields.flatMap((field, i) => {
       const room = (fields[i + 1]?.row ?? 25) - field.row;

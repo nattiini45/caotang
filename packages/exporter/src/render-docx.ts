@@ -76,8 +76,7 @@
 
 import type * as Docx from 'docx';
 import { chapterHeadings, contentsEntries, contentsHeading, hasTitlePage, headingsByBlock, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
-import { paragraphLabel } from './template.js';
-import { parseProse, plainRuns, type ParsedProse, type ProseBlock, type Run } from './prose.js';
+import { isNumberedParagraph, parseProse, plainRuns, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import type { FigurePack, ResolvedFigure } from './figures.js';
 import { DOCX_TEXT_WIDTH_TWIPS } from './picture-profile.js';
 import { stripXmlIllegal } from './xml-text.js';
@@ -191,10 +190,11 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
           );
         }
         const parsed = parseProse(block.body);
-        const base = outline.paragraphBase.get(block) ?? '';
+        const numbers = input.template.paragraphNumbers ? outline.paragraphNumbers.get(block) : undefined;
         let ordinal = 0;
         for (const prose of parsed.blocks) {
-          const lead = input.template.paragraphNumbers && prose.kind === 'paragraph' ? `${paragraphLabel(base, ++ordinal)} ` : undefined;
+          const number = isNumberedParagraph(prose) ? numbers?.[ordinal++] : undefined;
+          const lead = number === undefined ? undefined : `${number} `;
           children.push(...proseParagraphs(docx, prose, 0, input.figures, noteIdOf(parsed.notes), lead));
         }
         break;

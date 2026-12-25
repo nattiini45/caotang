@@ -36,9 +36,8 @@ import type { FlatBlock, LineTag } from '@caotang/screenplay';
 import { placementCaptionOf } from '@caotang/pictures';
 
 import { generatedChapterHeading } from './boilerplate.js';
-import { parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
+import { isNumberedParagraph, parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import { boilerplateOf, outlineOf, type RenderInput } from './render-input.js';
-import { paragraphLabel } from './template.js';
 
 /**
  * The manuscript grid. The text block is 468 points wide — Letter's page less its one-inch
@@ -440,13 +439,15 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
     }
   };
 
-  const blocksFlow = (blocks: readonly ProseBlock[], defs: ParsedProse['notes'], indent: number, tag?: LineTag, lead?: (ordinal: number) => string): void => {
+  const blocksFlow = (blocks: readonly ProseBlock[], defs: ParsedProse['notes'], indent: number, tag?: LineTag, numbers?: readonly string[]): void => {
     let ordinal = 0;
     for (const block of blocks) {
       switch (block.kind) {
-        case 'paragraph':
-          para(block.runs, defs, [indent + 5, indent], false, tag ?? 'P', lead === undefined ? undefined : lead(++ordinal));
+        case 'paragraph': {
+          const number = isNumberedParagraph(block) ? numbers?.[ordinal++] : undefined;
+          para(block.runs, defs, [indent + 5, indent], false, tag ?? 'P', number);
           break;
+        }
         case 'heading':
           blank();
           para(block.runs, defs, [0], true, 'H2');
@@ -531,9 +532,8 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
           blank();
         }
         const parsed = parseProse(block.body);
-        const base = outline.paragraphBase.get(block) ?? '';
-        const lead = input.template.paragraphNumbers ? (ordinal: number): string => paragraphLabel(base, ordinal) : undefined;
-        blocksFlow(parsed.blocks, parsed.notes, 0, undefined, lead);
+        const numbers = input.template.paragraphNumbers ? outline.paragraphNumbers.get(block) : undefined;
+        blocksFlow(parsed.blocks, parsed.notes, 0, undefined, numbers);
         blank();
         break;
       }

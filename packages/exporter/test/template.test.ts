@@ -15,7 +15,7 @@ import { renderDocx } from '../src/render-docx.js';
 import { renderEpub } from '../src/render-epub.js';
 import { layoutProsePdf } from '../src/render-prose-pdf.js';
 import { renderMarkdown, renderText } from '../src/render-text.js';
-import type { RenderInput } from '../src/render-input.js';
+import { outlineOf, type RenderInput } from '../src/render-input.js';
 import {
   ACADEMIC_TEMPLATE,
   ACADEMIC_TEMPLATE_ID,
@@ -23,14 +23,21 @@ import {
   EXPORT_TEMPLATES,
   PROFESSIONAL_TEMPLATE,
   PROFESSIONAL_TEMPLATE_ID,
-  paragraphLabel,
   resolveTemplate,
   type ExportTemplate,
 } from '../src/template.js';
+import type { FlatBlock } from '../src/types.js';
 import { makeProject, PROJECT_NAME, IDS, withSceneStyle } from './fixture.js';
 import { exporterRig, okValue, outputOf } from './rig.js';
 
 const golden = (name: string): string => readFileSync(fileURLToPath(new URL(`./golden/${name}`, import.meta.url)), 'utf8');
+
+const EPUB_META = {
+  language: 'en',
+  identifier: 'urn:uuid:00000000-0000-4000-8000-000000000424',
+  modified: '2026-10-08T09:30:00Z',
+  mtime: new Date('2026-10-08T09:30:00Z'),
+};
 
 function blocksOf(styledStorm = false) {
   const state = makeProject();
@@ -65,12 +72,26 @@ function professionalInput(): RenderInput {
   return input(PROFESSIONAL_TEMPLATE);
 }
 
+function reportInput(blocks: readonly FlatBlock[], template = PROFESSIONAL_TEMPLATE): RenderInput {
+  return { blocks, title: 'Report', author: '', date: '2026-10-08', template, toc: false };
+}
+
 async function docxParagraphs(renderInput: RenderInput): Promise<string[]> {
   const files = unzipSync(await renderDocx(renderInput));
   const xml = strFromU8(files['word/document.xml'] ?? new Uint8Array());
   return [...xml.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)]
     .map((match) => [...match[0].matchAll(/<w:t(?: [^>]*)?>([\s\S]*?)<\/w:t>/g)].map((run) => run[1] ?? '').join(''))
     .filter((text) => text !== '');
+}
+
+/** Every number the professional Markdown prints at the start of a heading or paragraph, in order. */
+function printedNumbers(markdown: string): string[] {
+  return markdown
+    .split('\n')
+    .flatMap((line) => {
+      const match = /^(?:#{1,6} )?(\d+(?:\.\d+)*) /.exec(line);
+      return match?.[1] === undefined ? [] : [match[1]];
+    });
 }
 
 describe('the template list', () => {
@@ -85,12 +106,6 @@ describe('the template list', () => {
     const resolved = resolveTemplate('ghost');
     expect(resolved.template).toBe(DEFAULT_TEMPLATE);
     expect(resolved.note).toContain('"ghost" is not known in this build');
-  });
-
-  it('numbers a paragraph from its heading path, and alone when it has none', () => {
-    expect(paragraphLabel('1', 1)).toBe('1.1');
-    expect(paragraphLabel('1.1', 3)).toBe('1.1.3');
-    expect(paragraphLabel('', 2)).toBe('2');
   });
 });
 
@@ -114,15 +129,7 @@ describe('the academic template — title page fields and prose goldens', () => 
   });
 
   it('writes the academic lines on the EPUB title page too', async () => {
-    const files = unzipSync(
-      await renderEpub({
-        ...academicInput(),
-        language: 'en',
-        identifier: 'urn:uuid:00000000-0000-4000-8000-000000000424',
-        modified: '2026-10-08T09:30:00Z',
-        mtime: new Date('2026-10-08T09:30:00Z'),
-      }),
-    );
+    const files = unzipSync(await renderEpub({ ...academicInput(), ...EPUB_META }));
     const titlePage = strFromU8(files['OEBPS/titlepage.xhtml'] ?? new Uint8Array());
     expect(titlePage).toContain('<p class="institution">University of the Coast</p>');
     expect(titlePage).toContain('<p class="course">MA Creative Writing</p>');
@@ -131,7 +138,7 @@ describe('the academic template — title page fields and prose goldens', () => 
   });
 });
 
-describe('the professional template — numbered headings and paragraphs', () => {
+describe('the professional template — one numbering sequence for headings and paragraphs', () => {
   it('pins the Markdown golden', () => {
     expect(renderMarkdown(professionalInput())).toBe(golden('template-professional.md'));
   });
@@ -148,31 +155,134 @@ describe('the professional template — numbered headings and paragraphs', () =>
     const layout = layoutProsePdf(professionalInput(), {});
     const text = layout.pages.flatMap((page) => page.lines.map((line) => line.text)).join('\n');
     expect(text).toContain('1 CHAPTER ONE');
-    expect(text).toContain('1.1 THE STORM');
-    expect(text).toContain('1.1.1 He counted the ships, and the ships counted him.');
+    expect(text).toContain('1.3 THE STORM');
+    expect(text).toContain('1.3.1 He counted the ships, and the ships counted him.');
     expect(text).toContain('2.1 Light, at last.');
   });
 
-  it('numbers a section heading one level under its chapter and its paragraphs one below it', () => {
+  it('numbers headings and paragraphs from one counter, so no number means two things', () => {
+    // The fixture's collision case: two paragraphs, then a section heading, then its paragraphs.
     const out = renderMarkdown(professionalInput());
     expect(out).toContain('## 1 Chapter One');
-    expect(out).toContain('### 1.1 The Storm');
     expect(out).toContain('1.1 The ferry was late, as always.');
-    expect(out).toContain('1.1.1 He counted the ships, and the ships counted him.');
-    expect(out).toContain('1.1.2 The glass fell all night.');
+    expect(out).toContain('1.2 Elena *stepped* onto the **quay** and [waved](https://example.com/wave).');
+    expect(out).toContain('### 1.3 The Storm');
+    expect(out).toContain('1.3.1 He counted the ships, and the ships counted him.');
+    expect(out).toContain('1.3.2 The glass fell all night.');
     expect(out).toContain('## 2 Chapter Two');
     expect(out).toContain('2.1 Light, at last.');
+    // The loose prologue before the first heading is left unnumbered.
+    expect(out).toContain('\nThe keeper had been alone on the rock for nine years.\n');
+    expect(printedNumbers(out)).toEqual(['1', '1.1', '1.2', '1.3', '1.3.1', '1.3.2', '2', '2.1']);
+    expect(new Set(printedNumbers(golden('template-professional.md'))).size).toBe(printedNumbers(golden('template-professional.md')).length);
   });
 
-  it('numbers only top-level paragraphs: a list keeps its own markers', () => {
-    const blocks = [
-      { kind: 'chapter', title: 'Claims', level: 1, number: 1 } as const,
-      { kind: 'scene', docId: IDS.landing, title: 'Facts', number: 1, body: 'The first claim.\n\n- one\n- two\n\nThe second claim.' } as const,
+  it('gives the first section of a chapter 1.1 and its first paragraph 1.1.1, and the next paragraph in the chapter 1.2', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'Report', level: 1, number: 1 },
+      { kind: 'scene', docId: 'n_section1', title: 'Facts', body: 'The first fact.\n\nThe second fact.', number: 1, style: 'section' },
+      { kind: 'scene', docId: IDS.landing, title: 'More', body: 'After the section.', number: 2 },
     ];
-    const out = renderMarkdown({ blocks, title: 'Report', author: '', date: '2026-10-08', template: PROFESSIONAL_TEMPLATE, toc: false });
+    expect(renderMarkdown(reportInput(blocks))).toBe(
+      ['## 1 Report', '', '### 1.1 Facts', '', '1.1.1 The first fact.', '', '1.1.2 The second fact.', '', '1.2 After the section.', ''].join('\n'),
+    );
+  });
+
+  it('leaves a section heading and its text before the first chapter unnumbered, and starts the chapter at 1', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'scene', docId: 'n_preface', title: 'Preface', body: 'Before the first chapter.', number: 1, style: 'section' },
+      { kind: 'chapter', title: 'Chapter One', level: 1, number: 1 },
+      { kind: 'scene', docId: IDS.landing, title: 'Landing', body: 'The chapter begins.', number: 1 },
+    ];
+    const out = renderMarkdown(reportInput(blocks));
+    expect(out).toContain('### Preface\n\nBefore the first chapter.');
+    expect(out).toContain('## 1 Chapter One');
+    expect(out).toContain('1.1 The chapter begins.');
+  });
+
+  it('caps the number at six segments, matching the deepest heading style', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'Deep', level: 6, number: 1 },
+      { kind: 'scene', docId: IDS.landing, title: 'Facts', body: 'A line.', number: 1 },
+    ];
+    const outline = outlineOf(reportInput(blocks));
+    expect(outline.headings[0]?.headingNumber).toBe('1.1.1.1.1.1');
+    expect(outline.paragraphNumbers.get(blocks[1] as FlatBlock)).toEqual(['1.1.1.1.1.2']);
+  });
+});
+
+describe('one definition of a numbered paragraph every format shares', () => {
+  const BODY = [
+    'The first claim.',
+    '',
+    '| Col A | Col B |',
+    '| --- | --- |',
+    '| a1 | b1 |',
+    '| a2 | b2 |',
+    '',
+    '<div>raw html block</div>',
+    '',
+    '[^unused]: an unreferenced note',
+    '',
+    'The second claim.',
+  ].join('\n');
+  const BLOCKS: readonly FlatBlock[] = [
+    { kind: 'chapter', title: 'Claims', level: 1, number: 1 },
+    { kind: 'scene', docId: IDS.landing, title: 'Facts', body: BODY, number: 1 },
+  ];
+  const blockInput = (): RenderInput => reportInput(BLOCKS);
+
+  it('pins the Markdown golden: a table row, raw HTML and an unreferenced footnote definition are not numbered', () => {
+    const out = renderMarkdown(blockInput());
+    expect(out).toBe(golden('template-professional-blocks.md'));
     expect(out).toContain('1.1 The first claim.');
-    expect(out).toContain('- one\n- two');
     expect(out).toContain('1.2 The second claim.');
+    expect(out).not.toMatch(/^1\.\d+ \|/m);
+    expect(out).not.toMatch(/^1\.\d+ <div>/m);
+    expect(out).not.toMatch(/^1\.\d+ \[\^unused\]:/m);
+  });
+
+  it('pins the plain-text golden, numbering the same two paragraphs', () => {
+    const out = renderText(blockInput());
+    expect(out).toBe(golden('template-professional-blocks.txt'));
+    expect(out).not.toMatch(/^1\.\d+ Col A/m);
+    expect(out).not.toMatch(/^1\.\d+ <div>/m);
+    expect(out).not.toMatch(/^1\.\d+ \[\^unused\]:/m);
+  });
+
+  it('pins the DOCX golden, numbering the same two paragraphs', async () => {
+    const out = (await docxParagraphs(blockInput())).join('\n');
+    expect(out).toBe(golden('template-professional-blocks.docx.txt'));
+    expect(out).not.toContain('1.2 Col A');
+  });
+
+  it('numbers the same two paragraphs in EPUB and the prose PDF', async () => {
+    const files = unzipSync(await renderEpub({ ...blockInput(), ...EPUB_META }));
+    const chapter = strFromU8(files['OEBPS/chapter-001.xhtml'] ?? new Uint8Array());
+    expect(chapter).toContain('<p>1.1 The first claim.</p>');
+    expect(chapter).toContain('<p>1.2 The second claim.</p>');
+    expect(chapter).not.toContain('<p>1.2 Col A | Col B</p>');
+    expect(chapter).not.toContain('<p>1.1 Col A | Col B</p>');
+
+    const layout = layoutProsePdf(blockInput(), {});
+    const text = layout.pages.flatMap((page) => page.lines.map((line) => line.text)).join('\n');
+    expect(text).toContain('1.1 The first claim.');
+    expect(text).toContain('1.2 The second claim.');
+    expect(text).not.toContain('1.2 Col A');
+    expect(text).not.toContain('1.1 Col A');
+  });
+});
+
+describe('the default template’s prose PDF title page keeps its rows', () => {
+  it('gives a long title the same two rows when the author is empty as when it is set', () => {
+    const longTitle = 'A title long enough to wrap well past one row '.repeat(4).trim();
+    const titleLinesOf = (author: string): string[] => {
+      const layout = layoutProsePdf(input(DEFAULT_TEMPLATE, { title: longTitle, author }), {});
+      const titlePage = layout.pages.find((page) => page.kind === 'title');
+      return (titlePage?.lines ?? []).filter((line) => line.tag === 'Title').map((line) => line.text);
+    };
+    expect(titleLinesOf('')).toEqual(titleLinesOf('M. Ortega'));
+    expect(titleLinesOf('').length).toBe(2);
   });
 });
 

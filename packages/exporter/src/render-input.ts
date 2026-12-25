@@ -13,6 +13,7 @@ import type { FlatBlock } from './types.js';
 import type { FigurePack } from './figures.js';
 import type { PictureExportMode } from './types.js';
 import type { BibliographyBlock } from './citations.js';
+import { isNumberedParagraph, parseProse } from './prose.js';
 
 export interface RenderInput {
   readonly blocks: readonly FlatBlock[];
@@ -123,52 +124,65 @@ export interface SectionHeading {
 }
 
 /**
- * The heading and paragraph numbering of one render input, computed in one walk:
- * the chapter and part headings with their labels, each `section` scene's labelled
- * heading, and the number path each scene's paragraphs continue from.
+ * The heading and paragraph numbering of one render input, computed in one walk: the chapter and part headings with
+ * their labels, each `section` scene's labelled heading, and the numbers of each scene's numbered paragraphs.
  */
 export interface Outline {
   readonly headings: readonly ChapterHeading[];
   readonly sections: ReadonlyMap<FlatBlock, SectionHeading>;
-  readonly paragraphBase: ReadonlyMap<FlatBlock, string>;
+  /** A scene's numbered paragraphs' numbers, in order; absent when its paragraphs are unnumbered. */
+  readonly paragraphNumbers: ReadonlyMap<FlatBlock, readonly string[]>;
 }
 
+/** The deepest number has one segment per heading level Word's styles carry; deeper headings clamp to the sixth. */
+const MAX_NUMBER_DEPTH = 6;
+
 /**
- * Every heading in document order, parts and chapters, with the label each renders under and its hierarchical number.
- * A chapter's label is filled with the part it sits in: the nearest part heading above it at a lower level, so a prologue
- * after a part's last chapter is in no part. A folder the writer left untitled is headed in the project language
- * ("Chapter 1", "Kapitel 1"), never "1. ". A `section` scene's heading is numbered one level below the heading it follows
- * (`1.1` under chapter 1, `1.1.1` under that), and the paragraphs of a scene continue from the heading it sits under.
+ * Every heading in document order, parts and chapters, with the label each renders under, and the one numbering
+ * sequence a numbered template prints (exporter.md §2, Export templates). A chapter's label is filled with the part it
+ * sits in: the nearest part heading above it at a lower level, so a prologue after a part's last chapter is in no part.
+ * A folder the writer left untitled is headed in the project language ("Chapter 1", "Kapitel 1"), never "1. ".
+ *
+ * Numbering begins at the first chapter or part heading; a scene before it is unnumbered, and a `section` scene there
+ * prints its title alone. From there one counter serves every numbered item: a chapter or part heading sits at its
+ * folder depth, a `section` scene heading or a paragraph directly in a chapter sits one level below the chapter, and a
+ * paragraph inside a `section` scene sits one level below that heading. Items at the same depth share that counter, so a
+ * section heading after two paragraphs is `1.3` and never repeats `1.1`; a new item at a shallower or equal depth resets
+ * the deeper counters. The depth is capped at six segments, matching the deepest heading style, so a section or
+ * paragraph under a level-6 heading continues the sixth segment.
  */
 export function outlineOf(input: RenderInput): Outline {
   const headings: ChapterHeading[] = [];
   const sections = new Map<FlatBlock, SectionHeading>();
-  const paragraphBase = new Map<FlatBlock, string>();
+  const paragraphNumbers = new Map<FlatBlock, readonly string[]>();
   const words = boilerplateOf(input);
   const openParts: (EnclosingPart & { readonly level: number })[] = [];
-  /** The count at each heading depth; `counters[0]` is the top level. */
+  /** The count at each depth of the one numbering sequence; `counters[0]` is the top level. */
   const counters: number[] = [];
-  let currentPath: readonly number[] = [];
-  let sectionCount = 0;
-  let looseSections = 0;
+  let started = false;
+  let headingDepth = 0;
+
+  /** Takes the next number at `depth`, resetting deeper counters, and returns its path (`1.2.1`). */
+  const takeNumber = (depth: number): string => {
+    const at = Math.min(MAX_NUMBER_DEPTH, Math.max(1, depth));
+    while (counters.length < at) counters.push(0);
+    counters.length = at;
+    counters[at - 1] = (counters[at - 1] ?? 0) + 1;
+    // An ancestor with no item of its own reads as 1, so a jump in depth never prints a zero segment.
+    return counters.map((count) => (count === 0 ? 1 : count)).join('.');
+  };
 
   input.blocks.forEach((block, blockIndex) => {
     if (block.kind === 'chapter') {
-      // Headings past level 6 are capped as the renderers cap them, and a missing level reads as the top one; a hostile
-      // depth therefore cannot grow the counter stack.
+      started = true;
+      // Headings past level 6 are capped as the renderers cap their style, and a missing level reads as the top one.
       const rawLevel = Number.isFinite(block.level) ? block.level : 1;
-      const level = Math.min(6, Math.max(1, rawLevel));
-      while (counters.length < level) counters.push(0);
-      counters.length = level;
-      counters[level - 1] = (counters[level - 1] ?? 0) + 1;
-      // An ancestor with no heading of its own reads as 1, so a jump in depth never prints a zero segment.
-      currentPath = counters.map((count) => (count === 0 ? 1 : count));
-      sectionCount = 0;
+      headingDepth = Math.min(MAX_NUMBER_DEPTH, Math.max(1, rawLevel));
+      const headingNumber = takeNumber(headingDepth);
 
       while (openParts.length > 0 && (openParts[openParts.length - 1]?.level ?? 0) >= block.level) openParts.pop();
       const part = block.part === true;
       const untitled = block.title.trim() === '';
-      const headingNumber = currentPath.join('.');
       const label = untitled
         ? part
           ? words.untitled
@@ -183,19 +197,29 @@ export function outlineOf(input: RenderInput): Outline {
     if (block.kind !== 'scene') return;
 
     const title = sectionTitle(block, words.untitled);
-    if (title !== undefined) {
-      const headingNumber =
-        currentPath.length > 0
-          ? `${currentPath.join('.')}.${++sectionCount}`
-          : String(++looseSections);
-      sections.set(block, { label: sectionLabel(input.template, headingNumber, title), headingNumber });
-      paragraphBase.set(block, headingNumber);
-    } else {
-      paragraphBase.set(block, currentPath.join('.'));
+    if (!started) {
+      // Before the first chapter or part heading nothing is numbered; a section heading prints its title alone.
+      if (title !== undefined) sections.set(block, { label: title, headingNumber: '' });
+      return;
     }
+
+    let paragraphDepth: number;
+    if (title !== undefined) {
+      const headingNumber = takeNumber(headingDepth + 1);
+      sections.set(block, { label: sectionLabel(input.template, headingNumber, title), headingNumber });
+      paragraphDepth = headingDepth + 2;
+    } else {
+      paragraphDepth = headingDepth + 1;
+    }
+    if (!input.template.paragraphNumbers) return;
+    const numbers: string[] = [];
+    for (const prose of parseProse(block.body).blocks) {
+      if (isNumberedParagraph(prose)) numbers.push(takeNumber(paragraphDepth));
+    }
+    paragraphNumbers.set(block, numbers);
   });
 
-  return { headings, sections, paragraphBase };
+  return { headings, sections, paragraphNumbers };
 }
 
 /** Every chapter and part heading in document order, with the label and number each renders under. */

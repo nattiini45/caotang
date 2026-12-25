@@ -23,7 +23,7 @@
  *   `endnote` holds them to the book's end, numbered through it instead (§3).
  */
 
-import { anchorOf, paragraphLabel } from './template.js';
+import { anchorOf } from './template.js';
 import { generatedChapterHeading } from './boilerplate.js';
 import { boilerplateOf, contentsHeading, hasTitlePage, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
 import { parseProse, plainProse, topLevelParagraphStarts, type ParsedProse, type ProseBlock } from './prose.js';
@@ -41,13 +41,15 @@ function bodyOf(input: RenderInput, body: string, notes: string[]): string {
   return rewriteMarkdownImages(stripped, mode as MarkdownPicturesMode, input.assetsDir, input.figures, notes);
 }
 
-/** A body's top-level paragraphs each prefixed with their number, leaving the rest of the Markdown as written. */
-function numberedParagraphs(body: string, lead: (ordinal: number) => string): string {
+/** A body's top-level prose paragraphs each prefixed with its given number, leaving the rest of the Markdown as written. */
+function numberedParagraphs(body: string, numbers: readonly string[]): string {
   const starts = topLevelParagraphStarts(body);
   let out = body;
   for (let i = starts.length - 1; i >= 0; i--) {
+    const number = numbers[i];
+    if (number === undefined) continue;
     const at = starts[i] ?? 0;
-    out = `${out.slice(0, at)}${lead(i + 1)} ${out.slice(at)}`;
+    out = `${out.slice(0, at)}${number} ${out.slice(at)}`;
   }
   return out;
 }
@@ -97,10 +99,8 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
         // rewrites is the image construct (pictures.md §4): its destination and its title. A numbered template prefixes
         // each top-level paragraph with its number (exporter.md §2, Export templates).
         let body = bodyOf(input, block.body, notes);
-        if (input.template.paragraphNumbers) {
-          const base = outline.paragraphBase.get(block) ?? '';
-          body = numberedParagraphs(body, (ordinal) => paragraphLabel(base, ordinal));
-        }
+        const numbers = input.template.paragraphNumbers ? outline.paragraphNumbers.get(block) : undefined;
+        if (numbers !== undefined) body = numberedParagraphs(body, numbers);
         lines.push(body, '');
         break;
       }
@@ -191,8 +191,8 @@ export function renderText(input: RenderInput): string {
         if (section !== undefined) lines.push(section.label.toUpperCase(), '');
         // A figure is the `[Picture: caption]` line unless the recipe drops pictures (pictures.md §4).
         const parsed = parseProse(block.body);
-        const base = outline.paragraphBase.get(block) ?? '';
-        const lead = input.template.paragraphNumbers ? (ordinal: number): string => paragraphLabel(base, ordinal) : undefined;
+        const numbers = input.template.paragraphNumbers ? outline.paragraphNumbers.get(block) : undefined;
+        const lead = numbers === undefined ? undefined : (ordinal: number): string | undefined => numbers[ordinal - 1];
         const text = plainProse(parsed.blocks, separator, pictures, (noteId) => mark(parsed.notes, noteId), lead).trim();
         if (text !== '') lines.push(text, '');
         break;

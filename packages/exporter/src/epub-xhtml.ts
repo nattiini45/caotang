@@ -6,8 +6,7 @@
  */
 
 import { boilerplateOf, outlineOf, titlePageEntries, type RenderInput } from './render-input.js';
-import { paragraphLabel } from './template.js';
-import { parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
+import { isNumberedParagraph, parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import type { FlatBlock } from './types.js';
 import type { FigurePack, ResolvedFigure } from './figures.js';
 import { stripXmlIllegal } from './xml-text.js';
@@ -169,10 +168,11 @@ export function sectionXhtml(input: EpubInput, section: Section, bookNotes: Book
         const title = block.docId === section.headedBy ? undefined : outline.sections.get(block)?.label;
         if (title !== undefined) body.push(`  <h2>${escapeXml(title)}</h2>`);
         const parsed = parseProse(block.body);
-        const base = outline.paragraphBase.get(block) ?? '';
+        const numbers = input.template.paragraphNumbers ? outline.paragraphNumbers.get(block) : undefined;
         let ordinal = 0;
         for (const prose of parsed.blocks) {
-          const lead = input.template.paragraphNumbers && prose.kind === 'paragraph' ? `${paragraphLabel(base, ++ordinal)} ` : undefined;
+          const number = isNumberedParagraph(prose) ? numbers?.[ordinal++] : undefined;
+          const lead = number === undefined ? undefined : `${number} `;
           body.push(...indent(proseXhtml(prose, input.template.separator.plain, input.figures, (noteId) => noteref(parsed.notes, noteId), lead)));
         }
         break;
