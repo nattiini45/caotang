@@ -3,8 +3,8 @@
  * lease lapses on its own, and only a request that says so takes it over. The lease is soft, so a device that never
  * takes one is not blocked by it.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { disposeWorkers, ORIGIN, startWorker } from './worker-fixture.js';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ORIGIN, startWorker } from './worker-fixture.js';
 
 const PROJECT = 'p_lighthouse';
 let h: Awaited<ReturnType<typeof runtime>>;
@@ -33,8 +33,6 @@ async function runtime() {
   const get = (session: string) => worker.dispatch(`/v1/projects/${PROJECT}/blobs/manifest`, { headers: { Cookie: session } });
   return { ...worker, db: worker.db!, invite: (login: string) => worker.invite(login, 1_000_000), signIn: worker.signInAccount, lease, put, get };
 }
-
-afterEach(disposeWorkers);
 
 describe('the project lease', () => {
   it('lets the holder write and refuses another device, which can still read, until the lease lapses', async () => {

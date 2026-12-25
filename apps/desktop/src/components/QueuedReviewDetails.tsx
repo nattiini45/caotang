@@ -15,7 +15,7 @@ import './queued-review.css';
 
 export function QueuedReviewDetails({ preview, stepNumber }: { readonly preview: Omit<QueuedReviewPreview, 'id'>; readonly stepNumber?: number }): ReactNode {
   const { plan, route, callBound, cost } = preview;
-  const thinking = route.thinking ?? 'default';
+  const thinking = route.shownThinking ?? 'default';
   const documents = plan.documents.length;
   const extraction = callBound.extractCalls;
   const promptLabel = stepNumber === undefined ? undefined : t`First prompt for background review step ${{ step: formatCount(stepNumber) }}: ${{ titles: preview.scopeTitles.map(isolate).join(', ') }}.`;
