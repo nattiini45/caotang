@@ -102,7 +102,6 @@ describe('hall and codexTypeLabels', () => {
   });
 });
 
-
 /**
  * The stand-in for a build without halls (#433, halls.md §4.1): a checked-in project whose manifest an older build saved after it
  * dropped the two manifest keys it does not know, `hall` and `codexTypeLabels`. Loading it through the store's normal tolerant path

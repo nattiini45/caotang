@@ -30,7 +30,7 @@ async function studyProject(page: Page, name: string): Promise<void> {
   await waitForSaved(page);
 }
 
-/** Everything the writer can lose: every node of the tree, every document's text and every codex entry, as the hooks report them. */
+/** Everything the writer can lose: every node of the tree (notes and timestamps included), every document's text and every codex entry (every field its record holds), as the hooks report them. */
 async function inventoryOf(page: Page) {
   const tree = await treeOf(page);
   const bodies = await Promise.all(tree.map(async (node) => ({ id: node.id, body: await bodyOf(page, node.id) })));
@@ -105,8 +105,10 @@ test('a hall project round-trips through a bundle, and the hall and everything i
   // What the project holds before it leaves: every node, every document's text and every codex entry.
   const inventory = await inventoryOf(page);
   expect(inventory.tree.length).toBeGreaterThan(5);
+  expect(inventory.tree.some((node) => node.title === 'Start here' && typeof node.createdAt === 'string' && node.notes === '')).toBe(true);
   expect(inventory.bodies.some((doc) => (doc.body ?? '').includes('research question'))).toBe(true);
   expect(inventory.codex.map((entry) => entry.type).sort()).toEqual(['source', 'term']);
+  expect(inventory.codex.every((entry) => entry.description.length > 0)).toBe(true);
 
   // The bundle is what leaves the browser: the download's own bytes come back through the import, under another name.
   const { path } = await downloadOf(page, () => page.getByRole('button', { name: 'Export bundle', exact: true }).click());
