@@ -2,8 +2,8 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 6343,
-      "translated": 6343,
+      "total": 6349,
+      "translated": 6349,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
@@ -25,8 +25,8 @@
     },
     "chunks/export-dialog": {
       "de": {
-        "total": 158,
-        "translated": 158,
+        "total": 165,
+        "translated": 165,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,

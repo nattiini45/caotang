@@ -146,7 +146,25 @@ export {
   type PublishedFile,
   type PublishFilesJob,
 } from './emit.js';
-export { DEFAULT_TEMPLATE, DEFAULT_TEMPLATE_ID, anchorOf, fileStem, resolveTemplate, suffixName, type ExportTemplate } from './template.js';
+export {
+  ACADEMIC_TEMPLATE,
+  ACADEMIC_TEMPLATE_ID,
+  DEFAULT_TEMPLATE,
+  DEFAULT_TEMPLATE_ID,
+  EXPORT_TEMPLATES,
+  PROFESSIONAL_TEMPLATE,
+  PROFESSIONAL_TEMPLATE_ID,
+  anchorOf,
+  chapterLabel,
+  fileStem,
+  paragraphLabel,
+  partLabel,
+  resolveTemplate,
+  sectionLabel,
+  suffixName,
+  type ExportTemplate,
+  type TitlePageField,
+} from './template.js';
 export { DOCX_MIME, renderDocx } from './render-docx.js';
 export { EPUB_MIME, escapeXml, renderEpub, type EpubCover, type EpubInput } from './render-epub.js';
 export { renderAtom, renderRss, type FeedInput, type FeedItem, type RenderedFeed } from './render-feed.js';

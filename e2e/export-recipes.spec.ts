@@ -115,3 +115,27 @@ test('a prompt pack recipe keeps its vendor, and compiling it downloads the thre
   const json = names.find((name) => name.endsWith('.json')) ?? '';
   expect(() => JSON.parse(new TextDecoder().decode(files[json]))).not.toThrow();
 });
+
+test('the export dialog offers the templates, and an academic recipe keeps its title-page lines', async ({ page }) => {
+  await createProject(page, 'Academic Template');
+  await manuscriptWithScene(page);
+  let dialog = await openExport(page);
+  await expect(dialog.getByRole('combobox', { name: 'Template' })).toHaveValue('default');
+  await dialog.getByRole('combobox', { name: 'Template' }).selectOption('academic');
+  await dialog.getByRole('textbox', { name: 'Institution' }).fill('University of the Coast');
+  await dialog.getByRole('textbox', { name: 'Institution' }).blur();
+  await dialog.getByRole('textbox', { name: 'Course' }).fill('MA Creative Writing');
+  await dialog.getByRole('textbox', { name: 'Course' }).blur();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  dialog = await openExport(page);
+  await expect(dialog.getByRole('combobox', { name: 'Template' })).toHaveValue('academic');
+  await expect(dialog.getByRole('textbox', { name: 'Institution' })).toHaveValue('University of the Coast');
+  await dialog.getByRole('radio', { name: /^Markdown \(\.md\)/ }).check();
+  const book = await compileIn(page, dialog);
+  const text = new TextDecoder().decode(book.bytes);
+  expect(text).toContain('# Academic Template');
+  expect(text).toContain('University of the Coast');
+  expect(text).toContain('MA Creative Writing');
+});

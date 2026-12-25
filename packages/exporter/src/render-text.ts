@@ -11,20 +11,22 @@
  *   page holds the `#`: a chapter of a book without parts is `##`, and in a book with
  *   parts a part is `##` and its chapters `###`. The contents list is an anchor list
  *   after the title page (§2's TOC policy, default on), a chapter indented under its part.
+ *   The `professional` template (§2, Export templates) numbers its headings and prefixes each top-level paragraph with its number.
  * - **Plain text** reduces each body through the shared prose model, so emphasis
  *   markers are gone and a thematic break is the `* * *` the plain family uses. A
  *   figure is the `[Picture: caption]` line unless the recipe drops pictures.
  *   Chapters are uppercase lines, `CHAPTER 1. THE LANDING`, a part is its label in
- *   capitals (`PART ONE`), and there is no contents list (§3: "TXT = none").
+ *   capitals (`PART ONE`), and there is no contents list (§3: "TXT = none"). A numbered
+ *   template writes its heading labels in capitals instead of the house style, and numbers its paragraphs.
  *   A footnote marker prints `[1]` in the text, numbered by the chapter it sits in,
  *   and the notes print under a NOTES heading at the chapter's end — the recipe's
  *   `endnote` holds them to the book's end, numbered through it instead (§3).
  */
 
-import { anchorOf } from './template.js';
+import { anchorOf, paragraphLabel } from './template.js';
 import { generatedChapterHeading } from './boilerplate.js';
-import { boilerplateOf, chapterHeadings, contentsHeading, hasTitlePage, headingsByBlock, sectionTitle, type RenderInput } from './render-input.js';
-import { parseProse, plainProse, type ParsedProse, type ProseBlock } from './prose.js';
+import { boilerplateOf, contentsHeading, hasTitlePage, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
+import { parseProse, plainProse, topLevelParagraphStarts, type ParsedProse, type ProseBlock } from './prose.js';
 import { rewriteMarkdownImages, type MarkdownPicturesMode } from './markdown-pictures.js';
 
 /**
@@ -39,10 +41,21 @@ function bodyOf(input: RenderInput, body: string, notes: string[]): string {
   return rewriteMarkdownImages(stripped, mode as MarkdownPicturesMode, input.assetsDir, input.figures, notes);
 }
 
+/** A body's top-level paragraphs each prefixed with their number, leaving the rest of the Markdown as written. */
+function numberedParagraphs(body: string, lead: (ordinal: number) => string): string {
+  const starts = topLevelParagraphStarts(body);
+  let out = body;
+  for (let i = starts.length - 1; i >= 0; i--) {
+    const at = starts[i] ?? 0;
+    out = `${out.slice(0, at)}${lead(i + 1)} ${out.slice(at)}`;
+  }
+  return out;
+}
+
 export function renderMarkdown(input: RenderInput, notes: string[] = []): string {
   const lines: string[] = [];
-  const headings = chapterHeadings(input);
-  const words = boilerplateOf(input);
+  const outline = outlineOf(input);
+  const headings = outline.headings;
   let contentsWritten = false;
 
   const writeContents = (): void => {
@@ -57,7 +70,7 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
 
   if (!hasTitlePage(input)) writeContents();
 
-  const byBlock = headingsByBlock(input);
+  const byBlock = new Map(headings.map((heading) => [heading.blockIndex, heading] as const));
   /** The depth of the heading the text is under, so a `section` scene's heading sits one level below it. */
   let depth = 1;
   input.blocks.forEach((block, index) => {
@@ -65,8 +78,7 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
       case 'frontmatter':
         if (block.fmKind === 'titlepage') {
           lines.push(`# ${input.title}`, '');
-          if (input.author !== '') lines.push(input.author, '');
-          lines.push(input.date, '');
+          for (const line of titlePageLines(input)) lines.push(line, '');
           writeContents();
         }
         break;
@@ -77,13 +89,19 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
         break;
       }
       case 'scene': {
-        const section = sectionTitle(block, words.untitled);
-        if (section !== undefined) lines.push(`${hashes(depth + 2)} ${section}`, '');
+        const section = outline.sections.get(block);
+        if (section !== undefined) lines.push(`${hashes(depth + 2)} ${section.label}`, '');
         // The body *is* Markdown, so it is written as the author wrote it. Only the blank lines that would leave a gap
         // under the heading are dropped and the file's own trailing newlines are trimmed; the leading indentation of the
         // first line is kept, because it is what makes an indented code block a code block. The one thing the export
-        // rewrites is the image construct (pictures.md §4): its destination and its title.
-        lines.push(bodyOf(input, block.body, notes), '');
+        // rewrites is the image construct (pictures.md §4): its destination and its title. A numbered template prefixes
+        // each top-level paragraph with its number (exporter.md §2, Export templates).
+        let body = bodyOf(input, block.body, notes);
+        if (input.template.paragraphNumbers) {
+          const base = outline.paragraphBase.get(block) ?? '';
+          body = numberedParagraphs(body, (ordinal) => paragraphLabel(base, ordinal));
+        }
+        lines.push(body, '');
         break;
       }
       case 'separator':
@@ -109,7 +127,8 @@ function hashes(level: number): string {
 export function renderText(input: RenderInput): string {
   const lines: string[] = [];
   const separator = input.template.separator.plain;
-  const byBlock = headingsByBlock(input);
+  const outline = outlineOf(input);
+  const byBlock = new Map(outline.headings.map((heading) => [heading.blockIndex, heading] as const));
   const words = boilerplateOf(input);
   const endnotes = input.notes === 'endnote';
   // The notes pending their section: footnotes flush before the next chapter (or at the end), endnotes at the end.
@@ -150,15 +169,15 @@ export function renderText(input: RenderInput): string {
       case 'frontmatter':
         if (block.fmKind === 'titlepage') {
           lines.push(input.title, '');
-          if (input.author !== '') lines.push(input.author, '');
-          lines.push(input.date, '');
+          for (const line of titlePageLines(input)) lines.push(line, '');
         }
         break;
       case 'chapter': {
         // The house style is capitals, and the chapter word is the project language's (i18n.md §7.1): "KAPITEL 1", "1章".
-        // A title the writer typed is only uppercased; a title left blank leaves the generated heading alone.
+        // A title the writer typed is only uppercased; a title left blank leaves the generated heading alone. A numbered
+        // template prints its own heading label instead, so its numbers reach the plain-text file.
         if (!endnotes) flushNotes();
-        if (block.part === true) {
+        if (block.part === true || input.template.numberedHeadings) {
           lines.push((byBlock.get(index)?.label ?? block.title).toUpperCase(), '');
           break;
         }
@@ -168,11 +187,13 @@ export function renderText(input: RenderInput): string {
         break;
       }
       case 'scene': {
-        const section = sectionTitle(block, words.untitled);
-        if (section !== undefined) lines.push(section.toUpperCase(), '');
+        const section = outline.sections.get(block);
+        if (section !== undefined) lines.push(section.label.toUpperCase(), '');
         // A figure is the `[Picture: caption]` line unless the recipe drops pictures (pictures.md §4).
         const parsed = parseProse(block.body);
-        const text = plainProse(parsed.blocks, separator, pictures, (noteId) => mark(parsed.notes, noteId)).trim();
+        const base = outline.paragraphBase.get(block) ?? '';
+        const lead = input.template.paragraphNumbers ? (ordinal: number): string => paragraphLabel(base, ordinal) : undefined;
+        const text = plainProse(parsed.blocks, separator, pictures, (noteId) => mark(parsed.notes, noteId), lead).trim();
         if (text !== '') lines.push(text, '');
         break;
       }

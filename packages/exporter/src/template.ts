@@ -1,43 +1,99 @@
 /**
  * The thin styling layer — [exporter.md §2 (Render) and §3](../../../docs/architecture/exporter.md).
  *
- * A template says what a chapter heading reads, what a scene break looks like, and
+ * A template says what a chapter heading reads, what a scene break looks like, which
+ * lines the title page prints, whether headings and paragraphs are numbered, and
  * whether the title page and contents list are on by default. It does not change
- * the structure of the output; the flatten stage decided that. v0.1 ships one
- * template, `default`, with the spec's defaults. An unknown template id falls back
- * to it and says so in the compile log, rather than refusing the compile.
+ * the structure of the output; the flatten stage decided that. Three fixed templates
+ * ship (#424), chosen per block kind with no designer: `default`, `academic` and
+ * `professional`. An unknown template id falls back to `default` and says so in the
+ * compile log, rather than refusing the compile.
  */
+
+/** The lines a title page may print under its title, in the order the template lists them. */
+export type TitlePageField = 'author' | 'institution' | 'course' | 'supervisor' | 'date';
 
 export interface ExportTemplate {
   readonly id: string;
   readonly titlePage: boolean;
   readonly toc: boolean;
+  /** The lines printed under the title, in order (exporter.md §2). A field with no value prints nothing; `date` is always set. */
+  readonly titlePageFields: readonly TitlePageField[];
   /**
    * `{chapterNumber}` and `{chapterTitle}` are filled in, and `{partNumber}` and `{partTitle}` with the part the chapter sits in
    * (empty outside a part); the spec's default is `{chapterNumber}. {chapterTitle}`. Chapter numbers run on across parts.
+   * `{headingNumber}` is the heading's hierarchical number in the outline (`1`, `1.1`, `1.1.1`); a pattern that does not name it is
+   * written as it always was.
    */
   readonly chapterLabel: string;
   /**
-   * A part heading (a folder that holds chapters, project-format §2): `{partNumber}` and `{partTitle}` are filled in. The default
-   * is the title alone, because a writer's part titles usually carry their own word for it ("Part One", "Erster Teil").
+   * A part heading (a folder that holds chapters, project-format §2): `{partNumber}`, `{partTitle}` and `{headingNumber}` are
+   * filled in. The default is the title alone, because a writer's part titles usually carry their own word for it ("Part One", "Erster Teil").
    */
   readonly partLabel: string;
+  /** A `section` scene's heading: `{sectionTitle}` and `{headingNumber}` are filled in. The default is the title alone. */
+  readonly sectionLabel: string;
+  /**
+   * When true, the renderers that otherwise keep a house-style heading (plain text's `CHAPTER 1. TITLE`, the prose PDF's
+   * uppercase heading) print the template's numbered heading label instead, so the professional template's numbers survive there.
+   */
+  readonly numberedHeadings: boolean;
+  /**
+   * When true, each top-level paragraph of a scene gets its number before its text: the current heading's `{headingNumber}`
+   * plus the paragraph's ordinal (`1.1`, `1.2`, and under a section heading `1.1.1`).
+   */
+  readonly paragraphNumbers: boolean;
   /** exporter.md E4: `***` for Markdown (it is the CommonMark thematic break), `* * *` for the plain-text family. */
   readonly separator: { readonly md: string; readonly plain: string };
 }
 
 export const DEFAULT_TEMPLATE_ID = 'default';
+export const ACADEMIC_TEMPLATE_ID = 'academic';
+export const PROFESSIONAL_TEMPLATE_ID = 'professional';
 
 export const DEFAULT_TEMPLATE: ExportTemplate = {
   id: DEFAULT_TEMPLATE_ID,
   titlePage: true,
   toc: true,
+  titlePageFields: ['author', 'date'],
   chapterLabel: '{chapterNumber}. {chapterTitle}',
   partLabel: '{partTitle}',
+  sectionLabel: '{sectionTitle}',
+  numberedHeadings: false,
+  paragraphNumbers: false,
   separator: { md: '***', plain: '* * *' },
 };
 
-const TEMPLATES: readonly ExportTemplate[] = [DEFAULT_TEMPLATE];
+/** A university submission: the default layout, with the title page's institution, course, supervisor and date lines. */
+export const ACADEMIC_TEMPLATE: ExportTemplate = {
+  id: ACADEMIC_TEMPLATE_ID,
+  titlePage: true,
+  toc: true,
+  titlePageFields: ['author', 'institution', 'course', 'supervisor', 'date'],
+  chapterLabel: '{chapterNumber}. {chapterTitle}',
+  partLabel: '{partTitle}',
+  sectionLabel: '{sectionTitle}',
+  numberedHeadings: false,
+  paragraphNumbers: false,
+  separator: { md: '***', plain: '* * *' },
+};
+
+/** A report: hierarchical heading numbers (`1`, `1.1`, `1.1.1`) and numbered paragraphs. */
+export const PROFESSIONAL_TEMPLATE: ExportTemplate = {
+  id: PROFESSIONAL_TEMPLATE_ID,
+  titlePage: true,
+  toc: true,
+  titlePageFields: ['author', 'date'],
+  chapterLabel: '{headingNumber} {chapterTitle}',
+  partLabel: '{headingNumber} {partTitle}',
+  sectionLabel: '{headingNumber} {sectionTitle}',
+  numberedHeadings: true,
+  paragraphNumbers: true,
+  separator: { md: '***', plain: '* * *' },
+};
+
+/** Every template this build knows, in the order the compile dialog offers them. */
+export const EXPORT_TEMPLATES: readonly ExportTemplate[] = [DEFAULT_TEMPLATE, ACADEMIC_TEMPLATE, PROFESSIONAL_TEMPLATE];
 
 export interface ResolvedTemplate {
   readonly template: ExportTemplate;
@@ -47,7 +103,7 @@ export interface ResolvedTemplate {
 
 export function resolveTemplate(id: string | undefined): ResolvedTemplate {
   if (id === undefined || id === DEFAULT_TEMPLATE_ID) return { template: DEFAULT_TEMPLATE };
-  const found = TEMPLATES.find((template) => template.id === id);
+  const found = EXPORT_TEMPLATES.find((template) => template.id === id);
   if (found !== undefined) return { template: found };
   return {
     template: DEFAULT_TEMPLATE,
@@ -68,17 +124,32 @@ export interface EnclosingPart {
   readonly title: string;
 }
 
-export function chapterLabel(template: ExportTemplate, number: number, title: string, part?: EnclosingPart): string {
+export function chapterLabel(template: ExportTemplate, number: number, title: string, part?: EnclosingPart, headingNumber?: string): string {
   return fill(template.chapterLabel, {
     chapterNumber: number,
     chapterTitle: title,
     partNumber: part === undefined ? '' : part.number,
     partTitle: part === undefined ? '' : part.title,
+    ...(headingNumber === undefined ? {} : { headingNumber }),
   });
 }
 
-export function partLabel(template: ExportTemplate, number: number, title: string): string {
-  return fill(template.partLabel, { partNumber: number, partTitle: title });
+export function partLabel(template: ExportTemplate, number: number, title: string, headingNumber?: string): string {
+  return fill(template.partLabel, {
+    partNumber: number,
+    partTitle: title,
+    ...(headingNumber === undefined ? {} : { headingNumber }),
+  });
+}
+
+/** A `section` scene's heading: its title alone by default, or numbered by a template whose `sectionLabel` names `{headingNumber}`. */
+export function sectionLabel(template: ExportTemplate, headingNumber: string, title: string): string {
+  return fill(template.sectionLabel, { headingNumber, sectionTitle: title });
+}
+
+/** The number a template prints before a paragraph: the heading path and the paragraph's ordinal (`1.1`, `1.1.1`). */
+export function paragraphLabel(base: string, ordinal: number): string {
+  return base === '' ? String(ordinal) : `${base}.${ordinal}`;
 }
 
 /**

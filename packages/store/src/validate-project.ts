@@ -32,6 +32,9 @@ export const RECIPE_OPTION_CHECKS: ReadonlyArray<readonly [keyof ExportRecipeOpt
   ['titlePage', isBoolean],
   ['toc', isBoolean],
   ['author', isString],
+  ['institution', isString],
+  ['course', isString],
+  ['supervisor', isString],
   // dialogue-narrative.md §4: the bound `recipe.save` checks.
   ['charLimit', wholeIn(1, CHAR_LIMIT_MAX)],
   ['sceneNumbers', oneOf(SCENE_NUMBER_OPTIONS)],
@@ -211,7 +214,7 @@ function validateRecipes(source: Record<string, unknown>, warn: Report): void {
       'options',
       isRecipeOptions,
       `recipes[${i}].options`,
-      'not a set of recipe options (titlePage, toc, author, charLimit, sceneNumbers, continued, pageSize, scriptFont, paperFrames, colourEmoji, bleed, cropMarks, contentsLabel, pictures, epubImageMaxPx, epubKeepWebp, keepPictureMetadata, timelinePictures, notes, teleprompterWidth); dropped, and the recipe uses the template defaults',
+      'not a set of recipe options (titlePage, toc, author, institution, course, supervisor, charLimit, sceneNumbers, continued, pageSize, scriptFont, paperFrames, colourEmoji, bleed, cropMarks, contentsLabel, pictures, epubImageMaxPx, epubKeepWebp, keepPictureMetadata, timelinePictures, notes, teleprompterWidth); dropped, and the recipe uses the template defaults',
       warn,
     );
     return true;

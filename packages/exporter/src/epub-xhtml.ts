@@ -5,7 +5,8 @@
  * the package document and navigation, and `render-epub.ts` builds the sections and packs the ZIP.
  */
 
-import { boilerplateOf, sectionTitle, type RenderInput } from './render-input.js';
+import { boilerplateOf, outlineOf, titlePageEntries, type RenderInput } from './render-input.js';
+import { paragraphLabel } from './template.js';
 import { parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import type { FlatBlock } from './types.js';
 import type { FigurePack, ResolvedFigure } from './figures.js';
@@ -138,14 +139,16 @@ export function coverPageXhtml(input: EpubInput): string {
 
 export function titlePageXhtml(input: EpubInput): string {
   const lines = [`  <h1 class="title">${escapeXml(input.title)}</h1>`];
-  if (input.author !== '') lines.push(`  <p class="author">${escapeXml(input.author)}</p>`);
-  lines.push(`  <p class="date">${escapeXml(input.date)}</p>`);
+  for (const entry of titlePageEntries(input)) {
+    const cls = entry.field === 'author' ? 'author' : entry.field === 'date' ? 'date' : entry.field;
+    lines.push(`  <p class="${cls}">${escapeXml(entry.value)}</p>`);
+  }
   return xhtmlPage(input, input.title, ['<section class="titlepage">', ...lines, '</section>']);
 }
 
 export function sectionXhtml(input: EpubInput, section: Section, bookNotes: BookNotes): string {
   const body: string[] = [`  <h1>${escapeXml(section.heading)}</h1>`];
-  const words = boilerplateOf(input);
+  const outline = outlineOf(input);
   // This file's footnotes in the order their markers are met; a nested marker adds its note while the asides drain.
   const sectionNotes: EpubNote[] = [];
   const noteref = (defs: ParsedProse['notes'], noteId: string): string | undefined =>
@@ -163,13 +166,15 @@ export function sectionXhtml(input: EpubInput, section: Section, bookNotes: Book
         break;
       }
       case 'scene': {
-        const title = block.docId === section.headedBy ? undefined : sectionTitle(block, words.untitled);
+        const title = block.docId === section.headedBy ? undefined : outline.sections.get(block)?.label;
         if (title !== undefined) body.push(`  <h2>${escapeXml(title)}</h2>`);
         const parsed = parseProse(block.body);
+        const base = outline.paragraphBase.get(block) ?? '';
+        let ordinal = 0;
         for (const prose of parsed.blocks) {
-          body.push(...indent(proseXhtml(prose, input.template.separator.plain, input.figures, (noteId) => noteref(parsed.notes, noteId))));
+          const lead = input.template.paragraphNumbers && prose.kind === 'paragraph' ? `${paragraphLabel(base, ++ordinal)} ` : undefined;
+          body.push(...indent(proseXhtml(prose, input.template.separator.plain, input.figures, (noteId) => noteref(parsed.notes, noteId), lead)));
         }
-
         break;
       }
       case 'separator':
@@ -241,11 +246,12 @@ function proseXhtml(
   separator: string,
   figures: FigurePack | undefined,
   noteref?: (noteId: string) => string | undefined,
+  lead?: string,
 ): string[] {
   switch (block.kind) {
     case 'paragraph': {
       const inner = runsXhtml(block.runs, noteref);
-      return inner === '' ? [] : [`<p>${inner}</p>`];
+      return inner === '' ? [] : [`<p>${lead === undefined ? '' : escapeXml(lead)}${inner}</p>`];
     }
     case 'heading': {
       const inner = runsXhtml(block.runs, noteref);

@@ -98,6 +98,20 @@ export function parseProse(body: string): ParsedProse {
   return { blocks, notes };
 }
 
+/**
+ * The character offsets where the body's top-level paragraphs begin, for a template that numbers its paragraphs
+ * (exporter.md §2). A paragraph that holds only a picture is a figure, not prose, so it has no number.
+ */
+export function topLevelParagraphStarts(body: string): number[] {
+  const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as Root;
+  return tree.children.flatMap((node) => {
+    if (node.type !== 'paragraph') return [];
+    if (node.children.every((child) => child.type === 'image')) return [];
+    const offset = node.position?.start.offset;
+    return offset === undefined ? [] : [offset];
+  });
+}
+
 /** The identifiers every `footnoteReference` in the tree marks, so the definitions they name are collected as notes. */
 function referencedNotesOf(tree: Root): ReadonlySet<string> {
   const found = new Set<string>();
@@ -390,11 +404,17 @@ export function plainProse(
   separator: string,
   pictures: 'placeholder' | 'drop' = 'placeholder',
   marker?: NoteMarker,
+  lead?: (ordinal: number) => string,
 ): string {
   const paragraphs: string[] = [];
+  let ordinal = 0;
   for (const block of blocks) {
     switch (block.kind) {
-      case 'paragraph':
+      case 'paragraph': {
+        const text = plainRuns(block.runs, marker);
+        paragraphs.push(lead === undefined ? text : `${lead(++ordinal)} ${text}`);
+        break;
+      }
       case 'heading':
         paragraphs.push(plainRuns(block.runs, marker));
         break;

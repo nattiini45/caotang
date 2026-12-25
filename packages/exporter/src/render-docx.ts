@@ -75,7 +75,8 @@
  */
 
 import type * as Docx from 'docx';
-import { boilerplateOf, chapterHeadings, contentsEntries, contentsHeading, hasTitlePage, headingsByBlock, sectionTitle, type RenderInput } from './render-input.js';
+import { chapterHeadings, contentsEntries, contentsHeading, hasTitlePage, headingsByBlock, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
+import { paragraphLabel } from './template.js';
 import { parseProse, plainRuns, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import type { FigurePack, ResolvedFigure } from './figures.js';
 import { DOCX_TEXT_WIDTH_TWIPS } from './picture-profile.js';
@@ -118,12 +119,10 @@ type Block = Docx.FileChild;
 export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
   const docx: DocxModule = await import('docx');
   const children: Block[] = [];
-  const words = boilerplateOf(input);
 
   if (hasTitlePage(input)) {
     children.push(new docx.Paragraph({ style: 'Title', children: [new docx.TextRun(stripXmlIllegal(input.title))] }));
-    if (input.author !== '') children.push(centred(docx, input.author));
-    children.push(centred(docx, input.date));
+    for (const line of titlePageLines(input)) children.push(centred(docx, line));
   }
 
   const hasContents = input.toc && chapterHeadings(input).length > 0;
@@ -167,6 +166,7 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
       return { id: num, endnote };
     };
 
+  const outline = outlineOf(input);
   /** The level of the heading the text is under, so a `section` scene's heading sits one level below it. */
   let depth = 1;
   for (const [index, block] of input.blocks.entries()) {
@@ -184,14 +184,19 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
         );
         break;
       case 'scene': {
-        const section = sectionTitle(block, words.untitled);
+        const section = outline.sections.get(block);
         if (section !== undefined) {
           children.push(
-            new docx.Paragraph({ heading: headingLevel(docx, depth + 1), children: [new docx.TextRun(stripXmlIllegal(section))] }),
+            new docx.Paragraph({ heading: headingLevel(docx, depth + 1), children: [new docx.TextRun(stripXmlIllegal(section.label))] }),
           );
         }
         const parsed = parseProse(block.body);
-        for (const prose of parsed.blocks) children.push(...proseParagraphs(docx, prose, 0, input.figures, noteIdOf(parsed.notes)));
+        const base = outline.paragraphBase.get(block) ?? '';
+        let ordinal = 0;
+        for (const prose of parsed.blocks) {
+          const lead = input.template.paragraphNumbers && prose.kind === 'paragraph' ? `${paragraphLabel(base, ++ordinal)} ` : undefined;
+          children.push(...proseParagraphs(docx, prose, 0, input.figures, noteIdOf(parsed.notes), lead));
+        }
         break;
       }
       case 'separator':

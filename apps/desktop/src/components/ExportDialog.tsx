@@ -17,6 +17,7 @@ import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import {
+  DEFAULT_TEMPLATE_ID,
   EXPORT_MIME,
   recipesOf,
   type ExportCommandDigest,
@@ -94,6 +95,8 @@ export function ExportDialog({
     storeNotice(next);
   };
   const shown = shownOptionsOf(recipe);
+  // The recipe's layout template (exporter.md §2, Export templates): default when it names none, as the seeded Manuscript recipe does.
+  const layoutTemplateId = recipe?.templateId ?? DEFAULT_TEMPLATE_ID;
   // A comic compile takes one book, so the format is offered while a comic or one of its pages is the selected item.
   const comicSelected = selection !== null && comicBookOf(session.state.manifest.tree, selection.id) !== undefined;
   // What the compile and the Preview both ask for, so the Preview is of the compile that Compile makes. A part compiles with the recipe's
@@ -201,6 +204,20 @@ export function ExportDialog({
     else setNotice({ text: explain(outcome.error), tone: 'error' });
   };
 
+  /** Saves the recipe's layout template (`recipe.save`), keeping its selection, format and options. A refusal is said in the dialog. */
+  const saveTemplate = (templateId: string): void => {
+    if (recipe === undefined) return;
+    const outcome = saveRecipe(session, {
+      name: recipe.name,
+      includeRootIds: [...recipe.includeRootIds],
+      format: recipe.format,
+      templateId,
+      options: recipeOptionsOf(shown),
+    });
+    if (outcome.ok) setNotice(null);
+    else setNotice({ text: explain(outcome.error), tone: 'error' });
+  };
+
   /** Saves the current settings as a new recipe, and selects it. */
   const saveAsNew = (): void => {
     const name = newName.trim();
@@ -216,7 +233,7 @@ export function ExportDialog({
       name,
       includeRootIds: ['manuscript'],
       format,
-      ...(format === 'promptpack' ? { templateId: vendor } : {}),
+      templateId: format === 'promptpack' ? vendor : layoutTemplateId,
       options: recipeOptionsOf(shown),
     });
     if (outcome.ok) {
@@ -370,6 +387,8 @@ export function ExportDialog({
         {/* Modern (#363): the recipe's settings and "Save as recipe" fold under one line, so the Preview is near the formats. */}
         <RecipeSettings
           format={format}
+          templateId={layoutTemplateId}
+          onSaveTemplate={saveTemplate}
           shown={shown}
           recipeName={recipe?.name}
           disabled={!optionsEnabled}

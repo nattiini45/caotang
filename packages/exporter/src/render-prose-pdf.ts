@@ -64,7 +64,7 @@ import {
   unprintable,
   type FlowLine,
 } from './prose-flow.js';
-import { boilerplateOf, type RenderInput } from './render-input.js';
+import { boilerplateOf, titlePageEntries, type RenderInput } from './render-input.js';
 
 export type ProsePdfOptions = {
   /** The project's language (a BCP 47 tag), as the screenplay PDF's `language` reads it. */
@@ -175,10 +175,12 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
   const layoutPages: LayoutPage[] = [];
   if (input.blocks.some((block) => block.kind === 'frontmatter' && block.fmKind === 'titlepage')) {
     // A field wraps inside the rows before the next one's, never past the column width.
+    // The template's title-page lines (exporter.md §2): each field has its own row, so the academic template's
+    // institution, course and supervisor fit between the author and the date without moving the default's lines.
+    const rowsByField = { author: 11, institution: 12, course: 13, supervisor: 14, date: 15 } as const;
     const fields: readonly { row: number; text: string }[] = [
       { row: 9, text: input.title },
-      { row: 11, text: input.author },
-      { row: 15, text: input.date },
+      ...titlePageEntries(input).map((entry) => ({ row: rowsByField[entry.field], text: entry.value })),
     ];
     const rows: { row: number; text: string }[] = fields.flatMap((field, i) => {
       const room = (fields[i + 1]?.row ?? 25) - field.row;

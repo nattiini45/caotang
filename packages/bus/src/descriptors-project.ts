@@ -70,7 +70,7 @@ export const METADATA_PATCH_KEYS = ['author', 'language', 'isbn', 'coverAssetId'
  * `teleprompterWidth` the teleprompter's wrap, av-script.md §5; `frontMatter`, `htmlMode` and `css` are the
  * HTML article's options, web-publishing.md §3).
  */
-const RECIPE_OPTION_KEYS = ['titlePage', 'toc', 'author', 'charLimit', 'sceneNumbers', 'continued', 'pageSize', 'scriptFont', 'paperFrames', 'colourEmoji', 'bleed', 'cropMarks', 'contentsLabel', 'pictures', 'epubImageMaxPx', 'epubKeepWebp', 'keepPictureMetadata', 'timelinePictures', 'notes', 'teleprompterWidth', 'frontMatter', 'htmlMode', 'css', 'siteUrl', 'pdfProfile', 'citationStyle'] as const;
+const RECIPE_OPTION_KEYS = ['titlePage', 'toc', 'author', 'institution', 'course', 'supervisor', 'charLimit', 'sceneNumbers', 'continued', 'pageSize', 'scriptFont', 'paperFrames', 'colourEmoji', 'bleed', 'cropMarks', 'contentsLabel', 'pictures', 'epubImageMaxPx', 'epubKeepWebp', 'keepPictureMetadata', 'timelinePictures', 'notes', 'teleprompterWidth', 'frontMatter', 'htmlMode', 'css', 'siteUrl', 'pdfProfile', 'citationStyle'] as const;
 
 /** The HTML article's two shapes (web-publishing.md §3): a full document, or the fragment a site template hosts. */
 export const HTML_MODES = ['standalone', 'fragment'] as const;
@@ -205,6 +205,9 @@ const RECIPE_OPTION_CHECKS: readonly (readonly [string, OptionCheck])[] = [
     ),
   ],
   ['author', optionText(AUTHOR_MAX, 'shorten the author line')],
+  ['institution', optionText(AUTHOR_MAX, 'shorten the institution line')],
+  ['course', optionText(AUTHOR_MAX, 'shorten the course line')],
+  ['supervisor', optionText(AUTHOR_MAX, 'shorten the supervisor line')],
   ['contentsLabel', optionText(CONTENTS_LABEL_MAX, 'shorten the heading')],
   [
     'charLimit',
