@@ -41,8 +41,8 @@ pnpm test:watch          # vitest
 pnpm test:node-floor     # the suites whose subject runs in Node itself (the Node floor leg of CI)
 pnpm test:e2e            # playwright test (needs a Chromium install)
 pnpm build               # → apps/desktop/dist/
-pnpm --filter @caotang/desktop preview   # serves the built app on :4173
-pnpm --filter @caotang/desktop dev       # dev server on :5173
+pnpm --filter @caotang/web preview   # serves the built app on :4173
+pnpm --filter @caotang/web dev       # dev server on :5173
 
 pnpm exec playwright install chromium     # once per machine
 
