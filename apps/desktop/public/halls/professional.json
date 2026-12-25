@@ -125,6 +125,27 @@
             "manuscript"
           ]
         }
+      ],
+      "hooks": [
+        {
+          "name": "No placeholders before compile",
+          "event": "export.before",
+          "matcher": {
+            "issuedBy": "any"
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "coherence",
+              "checks": [
+                "draft.placeholders"
+              ],
+              "severityAtLeast": "warning"
+            }
+          },
+          "onBlock": "block",
+          "enabled": true
+        }
       ]
     },
     {
@@ -178,6 +199,27 @@
             "de": "Budgetnotizen"
           }
         }
+      ],
+      "hooks": [
+        {
+          "name": "No placeholders before compile",
+          "event": "export.before",
+          "matcher": {
+            "issuedBy": "any"
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "coherence",
+              "checks": [
+                "draft.placeholders"
+              ],
+              "severityAtLeast": "warning"
+            }
+          },
+          "onBlock": "block",
+          "enabled": true
+        }
       ]
     },
     {
@@ -224,6 +266,27 @@
               }
             }
           ]
+        }
+      ],
+      "hooks": [
+        {
+          "name": "No placeholders before compile",
+          "event": "export.before",
+          "matcher": {
+            "issuedBy": "any"
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "coherence",
+              "checks": [
+                "draft.placeholders"
+              ],
+              "severityAtLeast": "warning"
+            }
+          },
+          "onBlock": "block",
+          "enabled": true
         }
       ]
     },
@@ -291,6 +354,27 @@
             "de": "Der Vertrag"
           }
         }
+      ],
+      "hooks": [
+        {
+          "name": "No placeholders before compile",
+          "event": "export.before",
+          "matcher": {
+            "issuedBy": "any"
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "coherence",
+              "checks": [
+                "draft.placeholders"
+              ],
+              "severityAtLeast": "warning"
+            }
+          },
+          "onBlock": "block",
+          "enabled": true
+        }
       ]
     },
     {
@@ -340,6 +424,27 @@
             }
           ]
         }
+      ],
+      "hooks": [
+        {
+          "name": "No placeholders before compile",
+          "event": "export.before",
+          "matcher": {
+            "issuedBy": "any"
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "coherence",
+              "checks": [
+                "draft.placeholders"
+              ],
+              "severityAtLeast": "warning"
+            }
+          },
+          "onBlock": "block",
+          "enabled": true
+        }
       ]
     },
     {
@@ -381,6 +486,27 @@
             "en": "Exhibits",
             "de": "Anlagen"
           }
+        }
+      ],
+      "hooks": [
+        {
+          "name": "No placeholders before compile",
+          "event": "export.before",
+          "matcher": {
+            "issuedBy": "any"
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "coherence",
+              "checks": [
+                "draft.placeholders"
+              ],
+              "severityAtLeast": "warning"
+            }
+          },
+          "onBlock": "block",
+          "enabled": true
         }
       ]
     }

@@ -379,6 +379,12 @@ msgstr "„{sceneTitle}“ liegt außerhalb von „{folderTitle}“, das die Han
 msgid "coherence.timeline.relation"
 msgstr "„{sceneTitle}“ soll auf „{dependencyTitle}“ folgen, geschieht aber am Handlungstag {day}, vor dem Handlungstag {required}"
 
+#. Interpolated values: sceneTitle, marker
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/placeholders.ts
+msgid "coherence.draft.placeholder"
+msgstr ""
+
 #. Interpolated values: shotTitle
 #. js-lingui-explicit-id
 #: packages/coherence/src/checks/script.ts
@@ -3822,6 +3828,11 @@ msgstr "Ein Bild, das nicht mehr im Projekt ist"
 #: apps/desktop/src/components/CardPictureDialog.tsx
 msgid "A picture the project holds"
 msgstr "Ein Bild, das das Projekt enthält"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A placeholder such as TODO or XX is left in the text"
+msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-timeline.ts
@@ -14247,6 +14258,11 @@ msgstr "Auf dem Projekt platziert"
 #: apps/desktop/src/media/picture-board-model.ts
 msgid "Placed where this version of Caotang cannot read"
 msgstr "Platziert, wo diese Version von Caotang nicht lesen kann"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Placeholder left in the text"
+msgstr ""
 
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Placements"
