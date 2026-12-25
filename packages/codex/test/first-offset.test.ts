@@ -56,6 +56,16 @@ describe('first-mention offsets — the body coordinates the appearance view rev
       { entryId: elena.id, start: body.lastIndexOf('Elena'), end: body.lastIndexOf('Elena') + 5, surface: 'Elena' },
     ]);
   });
+
+  it('maps a match after composed Hangul Jamo back to its raw span and offset', () => {
+    const body = '\u1100\u1161\u11A8 Company';
+    const company = entry('Company');
+    const scan = scanMentions(body, compileCodex([company]));
+    const start = body.indexOf('Company');
+    expect(scan.firstOffsets.get(company.id)).toBe(start);
+    expect(scan.matches).toEqual([{ entryId: company.id, start, end: start + 'Company'.length, surface: 'Company' }]);
+    expect(body.slice(scan.matches[0]?.start, scan.matches[0]?.end)).toBe('Company');
+  });
 });
 
 describe('MentionIndex.firstOffsets — cached with the counts (codex.md §4)', () => {

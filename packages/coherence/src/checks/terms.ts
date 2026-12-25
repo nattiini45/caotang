@@ -13,6 +13,7 @@ import type { CodexEntry } from '@caotang/store';
 
 import type { DeterministicCheckId, Evidence } from '../model.js';
 import { DETERMINISTIC_CHECK_LABELS, EVIDENCE_QUOTE_LIMIT } from '../model.js';
+import { resolveDefinitionOffset } from '../term-sources.js';
 import type { ScannedScene } from '../scope.js';
 import { groupKey, labelOf, pairKey, stated, termsOf, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
 
@@ -56,14 +57,22 @@ function countsUnavailable(input: CheckInput, id: DeterministicCheckId): string 
   return undefined;
 }
 
-/** A term the manuscript uses but the codex never defines. */
+/**
+ * A term the manuscript uses but the codex never defines. One positive hit in a document whose counts are available
+ * proves the use, so a different document without counts cannot invalidate the warning; partial coverage is noted.
+ */
 export function checkTermUsedNotDefined(input: CheckInput): CheckOutput {
-  const skipped = countsUnavailable(input, 'term.used-not-defined');
-  if (skipped !== undefined) return { drafts: [], notes: [skipped] };
+  const label = `“${DETERMINISTIC_CHECK_LABELS['term.used-not-defined']}”`;
+  if (input.scenes.length === 0) return { drafts: [], notes: [`${label} not evaluated: no scanned documents`] };
+  const available = input.scenes.filter((scene) => input.hits.has(scene.docId));
+  if (available.length === 0) {
+    return { drafts: [], notes: [`${label} not evaluated: mention counts are unavailable for ${input.scenes.length} scanned document(s)`] };
+  }
   const drafts: DraftFinding[] = [];
   for (const entry of termEntries(input)) {
     if (isDefined(entry)) continue;
-    if ((totalHits(input, entry.id) ?? 0) === 0) continue;
+    const used = available.some((scene) => (input.hits.get(scene.docId)?.get(entry.id) ?? 0) > 0);
+    if (!used) continue;
     drafts.push({
       checkId: 'term.used-not-defined',
       type: 'used-not-defined',
@@ -78,7 +87,12 @@ export function checkTermUsedNotDefined(input: CheckInput): CheckOutput {
       expected: 'write a definition for the term in its codex entry',
     });
   }
-  return { drafts, notes: [] };
+  const missing = input.scenes.length - available.length;
+  const notes =
+    missing > 0
+      ? [`${label} checked ${available.length} of ${input.scenes.length} scanned document(s): ${missing} have no mention counts, so a term used only there is not reported`]
+      : [];
+  return { drafts, notes };
 }
 
 /** A defined term the manuscript never uses. */
@@ -229,19 +243,22 @@ export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
     return held;
   };
   let unsourced = 0;
+  let ambiguous = 0;
   for (const entry of termEntries(input)) {
     if (!isDefined(entry)) continue;
-    let definition: { readonly scene: ScannedScene; readonly offset: number } | undefined;
+    let definition: { readonly scene: ScannedScene; readonly offset: number | undefined } | undefined;
     for (const source of entry.sources ?? []) {
       const scene = sceneById.get(source.docId);
       if (scene === undefined) continue;
-      const offset = typeof source.from === 'number' ? source.from : 0;
+      const candidate = { scene, offset: resolveDefinitionOffset(scene.body, source) };
       if (
         definition === undefined ||
-        scene.binderIndex < definition.scene.binderIndex ||
-        (scene.binderIndex === definition.scene.binderIndex && offset < definition.offset)
+        candidate.scene.binderIndex < definition.scene.binderIndex ||
+        (candidate.scene.binderIndex === definition.scene.binderIndex &&
+          candidate.offset !== undefined &&
+          (definition.offset === undefined || candidate.offset < definition.offset))
       ) {
-        definition = { scene, offset };
+        definition = candidate;
       }
     }
     if (definition === undefined) {
@@ -256,9 +273,14 @@ export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
       break;
     }
     if (used === undefined) continue;
+    const sameScene = used.scene.binderIndex === definition.scene.binderIndex;
+    if (sameScene && definition.offset === undefined) {
+      ambiguous += 1;
+      continue;
+    }
     const before =
       used.scene.binderIndex < definition.scene.binderIndex ||
-      (used.scene.binderIndex === definition.scene.binderIndex && used.offset < definition.offset);
+      (sameScene && definition.offset !== undefined && used.offset < definition.offset);
     if (!before) continue;
     drafts.push({
       checkId: 'term.used-before-definition',
@@ -274,6 +296,10 @@ export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
       expected: `define "${labelOf(entry)}" in "${used.scene.title}" or earlier`,
     });
   }
-  const notes = unsourced > 0 ? [`${unsourced} defined term(s) declare no definition source in the scanned document(s); not compared`] : [];
+  const notes: string[] = [];
+  if (unsourced > 0) notes.push(`${unsourced} defined term(s) declare no definition source in the scanned document(s); not compared`);
+  if (ambiguous > 0) {
+    notes.push(`${ambiguous} defined term(s) have no verified definition position in the scene that uses them; the order within that scene is not compared`);
+  }
   return { drafts, notes };
 }

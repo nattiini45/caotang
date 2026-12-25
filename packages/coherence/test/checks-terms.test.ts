@@ -1,7 +1,7 @@
 import type { CodexEntry } from '@caotang/store';
 import { describe, expect, it } from 'vitest';
 
-import { DETERMINISTIC_CHECK_LABELS, emptyCoherenceFile, findingTypeLabel } from '../src/index.js';
+import { DETERMINISTIC_CHECK_LABELS, assembleInput, codexRevisionOf, emptyCoherenceFile, findingTypeLabel, runChecks } from '../src/index.js';
 
 import { buildState, checkDrafts, entry } from './fixtures.js';
 
@@ -51,6 +51,27 @@ describe('term.used-not-defined (coherence.md §5.1)', () => {
     });
     expect(checkDrafts(character, emptyCoherenceFile(), ['term.used-not-defined']).drafts).toEqual([]);
   });
+
+  it('keeps a confirmed use when another scanned document has no mention counts, and notes the partial coverage', () => {
+    const state = buildState({
+      scenes: [
+        { id: 'a', title: 'A', body: 'The Fee is due.' },
+        { id: 'b', title: 'B', body: 'Nothing here.' },
+      ],
+      entries: [entry('c_FEE0000001', 'Fee', { type: 'term' })],
+    });
+    const revision = state.documents.get('a')?.revision ?? 0;
+    const { input } = assembleInput(state, emptyCoherenceFile(), {
+      mentions: (docId) =>
+        docId === 'a'
+          ? { docRevision: revision, codexRevision: codexRevisionOf(state.manifest.codex ?? []), hits: new Map([['c_FEE0000001', 1]]) }
+          : undefined,
+    });
+    const out = runChecks(input, ['term.used-not-defined']);
+    expect(out.drafts).toHaveLength(1);
+    expect(out.drafts[0]).toMatchObject({ checkId: 'term.used-not-defined', factGroup: 'c_fee0000001|term:undefined' });
+    expect(out.notes.join(' ')).toContain('checked 1 of 2 scanned document(s)');
+  });
 });
 
 describe('term.defined-not-used (coherence.md §5.1)', () => {
@@ -89,6 +110,26 @@ describe('term.defined-not-used (coherence.md §5.1)', () => {
       entries: [entry('c_COMPANY001', 'Company')],
     });
     expect(checkDrafts(noTerms, emptyCoherenceFile(), ['term.defined-not-used']).drafts).toEqual([]);
+  });
+
+  it('keeps the complete-count requirement: a defined term with a missing count is not reported', () => {
+    const state = buildState({
+      scenes: [
+        { id: 'a', title: 'A', body: 'Nothing here.' },
+        { id: 'b', title: 'B', body: 'Nothing here either.' },
+      ],
+      entries: [term('c_INDEMN001', 'Indemnity')],
+    });
+    const revision = state.documents.get('a')?.revision ?? 0;
+    const { input } = assembleInput(state, emptyCoherenceFile(), {
+      mentions: (docId) =>
+        docId === 'a'
+          ? { docRevision: revision, codexRevision: codexRevisionOf(state.manifest.codex ?? []), hits: new Map() }
+          : undefined,
+    });
+    const out = runChecks(input, ['term.defined-not-used']);
+    expect(out.drafts).toEqual([]);
+    expect(out.notes[0]).toContain('not evaluated: mention counts are unavailable for 1 scanned document(s)');
   });
 });
 
@@ -319,5 +360,52 @@ describe('term.used-before-definition (coherence.md §5.1)', () => {
     });
     const out = checkDrafts(state, emptyCoherenceFile(), ['term.used-before-definition']);
     expect(out.drafts).toEqual([]);
+  });
+
+  it('relocates a stale stored definition offset from its quote before comparing a same-document use', () => {
+    const body = 'The Effective Date is today. In this agreement, the Effective Date means the day it is signed.';
+    const quote = 'the Effective Date means the day it is signed.';
+    const stale = body.indexOf('Effective Date');
+    const state = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body }],
+      entries: [
+        term('c_EFFECTIVE1', 'Effective Date', {
+          sources: [{ docId: 'clause', quote, from: stale, to: stale + quote.length }],
+        }),
+      ],
+    });
+    const out = checkDrafts(state, emptyCoherenceFile(), ['term.used-before-definition']);
+    expect(out.drafts).toHaveLength(1);
+    expect(out.drafts[0]?.factGroup).toBe('c_effective1|term:before-definition');
+  });
+
+  it('locates a definition whose older source omits the stored offset', () => {
+    const body = 'The Effective Date is today. In this agreement, the Effective Date means the day it is signed.';
+    const quote = 'the Effective Date means the day it is signed.';
+    const state = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body }],
+      entries: [term('c_EFFECTIVE1', 'Effective Date', { sources: [{ docId: 'clause', quote }] })],
+    });
+    const out = checkDrafts(state, emptyCoherenceFile(), ['term.used-before-definition']);
+    expect(out.drafts).toHaveLength(1);
+  });
+
+  it('compares only document order when the definition position cannot be verified, and notes the same-document case', () => {
+    const ambiguousBody = 'Effective Date here. Effective Date there.';
+    const entries = [term('c_EFFECTIVE1', 'Effective Date', { sources: [{ docId: 'defs', quote: 'Effective Date' }] })];
+    const same = buildState({ scenes: [{ id: 'defs', title: 'Definitions', body: ambiguousBody }], entries });
+    const out = checkDrafts(same, emptyCoherenceFile(), ['term.used-before-definition']);
+    expect(out.drafts).toEqual([]);
+    expect(out.notes.join(' ')).toContain('no verified definition position in the scene that uses them');
+    const earlier = buildState({
+      scenes: [
+        { id: 'opening', title: 'Opening', body: 'The Effective Date is today.' },
+        { id: 'defs', title: 'Definitions', body: ambiguousBody },
+      ],
+      entries,
+    });
+    const found = checkDrafts(earlier, emptyCoherenceFile(), ['term.used-before-definition']);
+    expect(found.drafts).toHaveLength(1);
+    expect(found.drafts[0]?.message).toBe('"Effective Date" is used in "Opening" before its definition in "Definitions"');
   });
 });

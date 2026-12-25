@@ -1,6 +1,6 @@
 import { entryWithheld } from '@caotang/context';
 import { loadComicBook } from '@caotang/comic';
-import { scanCompute, type CoherenceCheckFile, type KnowledgeFact, type ReviewStateEntry, type SceneMeta, type ScanComputeOutcome, type ScopeSpec } from '@caotang/coherence';
+import { resolveDefinitionOffset, scanCompute, type CoherenceCheckFile, type KnowledgeFact, type ReviewStateEntry, type SceneMeta, type ScanComputeOutcome, type ScopeSpec } from '@caotang/coherence';
 import { loadInkCompiler } from '@caotang/dialogue';
 import { emptyAgentFiles, type CodexEntry, type DocumentRecord, type ProjectState, type TreeNode } from '@caotang/store';
 
@@ -125,13 +125,21 @@ function projectTermDefinition(entry: CodexEntry): CodexEntry['details'] {
   return typeof definition === 'string' && definition.trim() !== '' ? { definition } : undefined;
 }
 
-/** A term entry's declared definition sites: the document id and offset only, never the provenance quote or its other fields. */
-function projectTermSources(entry: CodexEntry): CodexEntry['sources'] {
+/**
+ * A term entry's declared definition sites, resolved against the current body before projection: the document id and the
+ * verified (or uniquely relocated) offset only, never the provenance quote or its other fields. An unresolved position
+ * carries no offset, so the check compares documents and never assumes zero.
+ */
+function projectTermSources(entry: CodexEntry, documents: ReadonlyMap<string, DocumentRecord>): CodexEntry['sources'] {
   if (entry.type !== 'term') return [];
-  return (entry.sources ?? []).map((source) => defined({ docId: source.docId, quote: '', from: source.from }) as CodexEntry['sources'][number]);
+  return (entry.sources ?? []).map((source) => {
+    const body = documents.get(source.docId)?.body;
+    const from = body === undefined ? undefined : resolveDefinitionOffset(body, source);
+    return defined({ docId: source.docId, quote: '', from }) as CodexEntry['sources'][number];
+  });
 }
 
-function projectScanEntry(entry: CodexEntry): CodexEntry {
+function projectScanEntry(entry: CodexEntry, documents: ReadonlyMap<string, DocumentRecord>): CodexEntry {
   return {
     id: entry.id,
     name: entry.name,
@@ -145,7 +153,7 @@ function projectScanEntry(entry: CodexEntry): CodexEntry {
     keywords: [],
     origin: 'manual',
     ...defined({ details: projectTermDefinition(entry) }),
-    sources: projectTermSources(entry),
+    sources: projectTermSources(entry, documents),
   };
 }
 
@@ -218,7 +226,7 @@ function projectScanState(state: ProjectState, hidden: ReadonlySet<string>, scop
       vocabulary: { statuses: [], labels: [] },
       tree,
       derived: { wordCounts: {}, computedAt: state.manifest.derived.computedAt },
-      codex: (state.manifest.codex ?? []).filter((entry) => !entryWithheld(entry, hidden)).map(projectScanEntry),
+      codex: (state.manifest.codex ?? []).filter((entry) => !entryWithheld(entry, hidden)).map((entry) => projectScanEntry(entry, documents)),
     },
     documents,
     revisionFloors: new Map(),

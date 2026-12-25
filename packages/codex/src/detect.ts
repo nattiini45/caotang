@@ -267,11 +267,31 @@ export function scanMentions(
 function bodyIndexOf(text: string, canon: string): (index: number) => number {
   if (canon.length === text.length) return (index) => index;
   const starts: number[] = [];
-  for (const cluster of text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
-    const rawStart = cluster.index ?? 0;
-    const pieceLength = canonical(cluster[0]).length;
-    for (let unit = 0; unit < pieceLength; unit += 1) starts.push(rawStart);
+  let cluster = '';
+  let clusterStart = 0;
+  let rawIndex = 0;
+  const flush = (): void => {
+    if (cluster === '') return;
+    const pieceLength = canonical(cluster).length;
+    for (let unit = 0; unit < pieceLength; unit += 1) starts.push(clusterStart);
+    cluster = '';
+  };
+  // A cluster is a starter with its combining marks and, for Hangul, the Jamo that NFC composes into one syllable (L V T, or
+  // a precomposed syllable with a trailing T), so every canonical code unit maps back to the raw text that produced it.
+  for (const ch of text) {
+    if (cluster === '') {
+      clusterStart = rawIndex;
+      cluster = ch;
+    } else if (/\p{M}/u.test(ch) || canonical(cluster + ch).length < canonical(cluster).length + canonical(ch).length) {
+      cluster += ch;
+    } else {
+      flush();
+      clusterStart = rawIndex;
+      cluster = ch;
+    }
+    rawIndex += ch.length;
   }
+  flush();
   return (index) => (index < starts.length ? (starts[index] ?? text.length) : text.length);
 }
 

@@ -202,7 +202,6 @@ describe('the worker scan computes what the synchronous scan computes', () => {
     const definitions = 'In this agreement, the Effective Date means the day it is signed.';
     addDocument(state, { parentId: 'manuscript', title: 'Opening', id: 'n_OPENING001', body: 'The company uses the Fee and the Effective Date. The Purchaser and the Buyer agree.' });
     addDocument(state, { parentId: 'manuscript', title: 'Definitions', id: 'n_DEFS000001', body: definitions });
-    const from = definitions.indexOf('Effective Date');
     const makeTerm = (spec: {
       readonly id: string;
       readonly name: string;
@@ -234,7 +233,7 @@ describe('the worker scan computes what the synchronous scan computes', () => {
         id: 'c_EFFECTIVE1',
         name: 'Effective Date',
         details: { definition: 'The day the agreement is signed.' },
-        sources: [{ docId: 'n_DEFS000001', quote: '', from, to: from + 'Effective Date'.length }],
+        sources: [{ docId: 'n_DEFS000001', quote: 'Effective Date' }],
       }),
     ];
     const file = emptyFile();
@@ -386,15 +385,23 @@ describe('the worker scan projection carries only what the checks read', () => {
         type: 'term',
         description: 'SECRET-TERM-DESCRIPTION',
         details: { definition: 'The party bound by this contract.', note: 'SECRET-TERM-DETAIL' },
-        sources: [{ docId: DOC, quote: 'SECRET-TERM-QUOTE', from: 4, to: 11, extractedAt: '2026-01-01T00:00:00.000Z' }],
+        sources: [
+          { docId: DOC, quote: 'DOC', from: 7, to: 10 },
+          { docId: DOC, quote: 'DOC' },
+          { docId: DOC, quote: 'SECRET-TERM-QUOTE', from: 2 },
+        ],
       },
     ];
     const projected = projectScanInput(state, emptyFile(), undefined, { mode: 'full' });
     const carried = projected.state.manifest.codex?.[0];
     expect(carried?.details).toEqual({ definition: 'The party bound by this contract.' });
-    expect(carried?.sources).toEqual([{ docId: DOC, quote: '', from: 4 }]);
+    expect(carried?.sources).toEqual([
+      { docId: DOC, quote: '', from: 7 },
+      { docId: DOC, quote: '', from: 7 },
+      { docId: DOC, quote: '' },
+    ]);
     const json = JSON.stringify(projected);
-    for (const secret of ['SECRET-TERM-DESCRIPTION', 'SECRET-TERM-DETAIL', 'SECRET-TERM-QUOTE', '2026-01-01T00:00:00.000Z']) expect(json).not.toContain(secret);
+    for (const secret of ['SECRET-TERM-DESCRIPTION', 'SECRET-TERM-DETAIL', 'SECRET-TERM-QUOTE']) expect(json).not.toContain(secret);
   });
 
   it('leaves details and sources off a non-term entry', () => {
