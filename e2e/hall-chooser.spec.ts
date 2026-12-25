@@ -93,6 +93,10 @@ test('a project row shows at once, beside the notice, when the hall chooser itse
   await expect(notice).toContainText('What are you writing? could not be loaded');
   await expect(notice.getByRole('button', { name: 'Try again' })).toBeVisible();
   await expect(page.locator('.project-row')).toBeVisible();
+  await page.waitForFunction(() => {
+    const times = (window as unknown as { chooserTimes: { rowAt: number; alertAt: number } }).chooserTimes;
+    return times.rowAt > 0 && times.alertAt > 0;
+  });
   const times = await page.evaluate(() => (window as unknown as { chooserTimes: { rowAt: number; alertAt: number } }).chooserTimes);
   expect(times.alertAt).toBeGreaterThan(0);
   expect(times.rowAt).toBeGreaterThan(0);

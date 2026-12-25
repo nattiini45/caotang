@@ -1,6 +1,6 @@
 import WebSocketClient from 'ws';
 import { afterEach, expect, it } from 'vitest';
-import { disposeWorkers, ORIGIN, signed, startWorker } from './worker-fixture.js';
+import { ORIGIN, signed, startWorker } from './worker-fixture.js';
 
 const ONE = '00000000-0000-4000-8000-000000000001';
 const TWO = '00000000-0000-4000-8000-000000000002';
@@ -33,9 +33,8 @@ export class TestAccountHub extends AccountHub {
 type PresenceEvent = { type: string; peers: number; change: string };
 const clients: WebSocketClient[] = [];
 
-afterEach(async () => {
+afterEach(() => {
   for (const client of clients.splice(0)) client.terminate();
-  await disposeWorkers();
 });
 
 async function harness() {

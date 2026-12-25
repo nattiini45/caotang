@@ -110,14 +110,14 @@ export default defineConfig({
   ],
   webServer: noServer ? [] : [
     {
-      command: 'pnpm --filter @caotang/desktop dev',
+      command: 'pnpm --filter @caotang/web dev',
       url: `http://127.0.0.1:${port}`,
       env: { ...process.env, CAOTANG_E2E_SERVER: '1' },
       reuseExistingServer: !process.env.CI && !isolated,
       timeout: 60_000,
     },
     {
-      command: 'pnpm --filter @caotang/desktop build && pnpm --filter @caotang/desktop preview',
+      command: 'pnpm --filter @caotang/web build && pnpm --filter @caotang/web preview',
       url: `http://127.0.0.1:${previewPort}`,
       env: { ...process.env, CAOTANG_E2E_PREVIEW_PORT: String(previewPort) },
       reuseExistingServer: !process.env.CI && !isolated,
