@@ -158,6 +158,33 @@ describe('the pseudonym map', () => {
     expect(() => pseudonymiseRequest(req, PAIRS)).toThrow(EgressDeniedError);
   });
 
+  it('names no party in a refusal, so the stored refusal cannot carry a real name into a later request', () => {
+    const pairs = [{ from: 'Elena', to: 'Party' }];
+    const schemaError = (() => {
+      try {
+        pseudonymiseRequest({ ...userMessage('x'), tools: [{ name: 'notes.append', description: 'd', parameters: { properties: { Elena: { type: 'string' } } } }] }, pairs);
+        return undefined;
+      } catch (error) {
+        return error;
+      }
+    })();
+    expect(schemaError).toBeInstanceOf(EgressDeniedError);
+    expect(String((schemaError as Error).message)).not.toContain('Elena');
+    expect(String((schemaError as Error).message)).not.toContain('notes.append');
+
+    const historyError = (() => {
+      try {
+        pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'mcp__Acme__read', argumentsJson: '{}' }] }] }, PAIRS);
+        return undefined;
+      } catch (error) {
+        return error;
+      }
+    })();
+    expect(historyError).toBeInstanceOf(EgressDeniedError);
+    expect(String((historyError as Error).message)).not.toContain('Acme');
+    expect(String((historyError as Error).message)).not.toContain('mcp__');
+  });
+
   it('restores a pseudonym split across streaming chunks, and flushes a held tail at the terminal chunk', () => {
     const stream = createRestoreStream(PAIRS);
     const chunks: ChatChunk[] = [

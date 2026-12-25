@@ -298,8 +298,9 @@ function rewriteJsonValue(value: unknown, pairs: readonly PseudonymPair[], site:
     const out: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
       if (identifierHoldsName(key, pairs) || pseudonymiseText(key, pairs) !== key) {
+        // Never echo the key or the name: this message is stored on the turn and rendered into a later request.
         throw new EgressDeniedError(
-          `Confidentiality mode cannot send ${site}: its key "${key}" carries a party name (or would collide with another key after replacement), and rewriting a key would drop data. Rename the key or remove that name from the party map.`,
+          `Confidentiality mode cannot send ${site}: one of its keys carries a party name (or would collide with another key after replacement), and rewriting a key would drop data. Rename the key or remove that name from the party map.`,
         );
       }
       out[key] = rewriteJsonValue(item, pairs, site);
@@ -364,11 +365,15 @@ function mapContent(content: string | readonly ContentPart[], pairs: readonly Ps
   });
 }
 
-/** Refuses a tool name that carries a party name: a tool name is wire plumbing and cannot be rewritten. */
-function checkToolName(name: string, pairs: readonly PseudonymPair[], where: string): void {
+/**
+ * Refuses a tool name that carries a party name: a tool name is wire plumbing and cannot be rewritten. The message never
+ * echoes the name, because a refusal is stored on the turn and rendered into a later request.
+ */
+function checkToolName(name: string, pairs: readonly PseudonymPair[], where: 'tool' | 'history'): void {
   if (!identifierHoldsName(name, pairs) && pseudonymiseText(name, pairs) === name) return;
+  const subject = where === 'history' ? 'a history tool call' : 'a tool definition';
   throw new EgressDeniedError(
-    `Confidentiality mode cannot send ${where} "${name}": its name carries a party name from the map, and rewriting a tool name would break the tool call. Rename it or remove that name from the party map.`,
+    `Confidentiality mode cannot send ${subject}: its name carries a redacted party, and rewriting a tool name would break the tool call. Rename it or remove that name from the party map.`,
   );
 }
 
@@ -383,7 +388,7 @@ export function pseudonymiseMessages(messages: readonly ChatMessage[], pairs: re
     const content = mapContent(message.content, pairs);
     const parts = message.parts?.map((part) => ({ ...part, text: pseudonymiseText(part.text, pairs) }));
     const toolCalls = message.toolCalls?.map((call) => {
-      checkToolName(call.name, pairs, 'the recorded tool call');
+      checkToolName(call.name, pairs, 'history');
       return { ...call, argumentsJson: pseudonymiseJsonText(call.argumentsJson, pairs, "a recorded tool call's arguments") };
     });
     const reasoning = message.reasoning?.map((block) => ({ ...block, text: pseudonymiseText(block.text, pairs) }));
@@ -409,11 +414,12 @@ function holdsPartyName(value: unknown, pairs: readonly PseudonymPair[]): boolea
 
 function pseudonymiseTools(tools: readonly ToolDef[], pairs: readonly PseudonymPair[]): ToolDef[] {
   return tools.map((tool) => {
-    checkToolName(tool.name, pairs, 'the tool');
+    checkToolName(tool.name, pairs, 'tool');
     return {
       ...tool,
       description: pseudonymiseText(tool.description, pairs),
-      parameters: rewriteJsonValue(tool.parameters, pairs, `the parameter schema of the tool "${tool.name}"`),
+      // No tool name in the site: a refusal is stored on the turn and can be rendered into a later request.
+      parameters: rewriteJsonValue(tool.parameters, pairs, 'a tool parameter schema'),
     };
   });
 }
