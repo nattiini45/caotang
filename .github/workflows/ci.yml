@@ -11,6 +11,10 @@
 #   - `e2e (chromium)` summarizes three duration-balanced Node 24 shard jobs and their merged report, beside `e2e (chromium, Modern gate)`,
 #     which runs the Modern reachability walk and accessibility gate (#313) in parallel. The cross-browser workflow merges the
 #     sharded reports and also runs nightly/on demand.
+#   - `ime (chromium)` runs the CDP-driven input-method composition suite (#397) on its own: 500 scripted pinyin, kana and Hangul
+#     compositions through Input.imeSetComposition and Input.insertText, asserting no lost, doubled or stray character and a
+#     commit-to-paint p95 within 33 ms. It is a job of its own so it can become a required check; it is not in `verify`'s needs and
+#     branch protection does not require it yet (an owner action). The spec also runs inside the numbered Chromium shards.
 #   - `verify (Windows)` runs the same `pnpm verify` gate on windows-latest (#812) on pushes to main, on the nightly schedule and on
 #     demand, and on no pull request (owner, 2026-11-23): the suites that reach the case deadline there are the Worker-runtime ones
 #     #815 is moving onto one shared runtime, a red Windows check on a PR blocked nothing a contributor could act on, and the
@@ -380,6 +384,45 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report-modern-gate
+          path: playwright-report/
+          retention-days: 3
+
+  # The CDP-driven IME composition suite (#397): 500 scripted pinyin, kana and Hangul compositions driven through
+  # Input.imeSetComposition and Input.insertText in the live editor, asserting no lost, doubled or stray character and a
+  # commit-to-paint p95 within 33 ms. A job of its own so it can become a required check; branch protection does not require
+  # this name yet (an owner action), and verify does not wait for it.
+  ime:
+    name: ime (chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Enable corepack (pnpm from packageManager)
+        run: corepack enable
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium for Playwright
+        run: |
+          bash tools/ci/apt-install.sh
+          pnpm exec playwright install --with-deps chromium
+
+      - name: End-to-end (IME composition through CDP, 500 scripted compositions)
+        run: pnpm exec playwright test --project=chromium e2e/ime-composition.spec.ts
+        env:
+          CI: 'true'
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-ime
           path: playwright-report/
           retention-days: 3
 
