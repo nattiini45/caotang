@@ -1,11 +1,13 @@
 import { once } from 'node:events';
-import { Miniflare, Response } from 'miniflare';
-import type { Request as RuntimeRequest, RequestInit as RuntimeRequestInit } from 'miniflare';
+import { Response } from 'miniflare';
+import type { Miniflare, Request as RuntimeRequest, RequestInit as RuntimeRequestInit } from 'miniflare';
 import WebSocketClient from 'ws';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ORIGIN, SESSION_COOKIE, signed, workerOptions } from './worker-fixture.js';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ORIGIN, SESSION_COOKIE, resetWorker, signed } from './worker-fixture.js';
+import type { WorkerOptions } from './worker-fixture.js';
 
 let runtime: Miniflare;
+let address: string;
 const challenges = new Map<string, string>();
 const exchanges: URLSearchParams[] = [];
 
@@ -49,8 +51,8 @@ async function login(code = 'reader-one'): Promise<string> {
   return session.split(';')[0]!;
 }
 
-function createRuntime(bindings: Record<string, string> = {}, upstream?: string) {
-  return new Miniflare(workerOptions({
+function workerConfig(bindings: Record<string, string> = {}, upstream?: string): WorkerOptions {
+  return {
     allowlist: 'reader-one,reader-two', bindings, upstream: upstream ?? null,
     outbound: async (request: RuntimeRequest) => {
       const url = new URL(request.url);
@@ -72,15 +74,17 @@ function createRuntime(bindings: Record<string, string> = {}, upstream?: string)
       }
       throw new Error('Unexpected outbound request in the local test.');
     },
-  }));
+  };
 }
 
-beforeAll(async () => {
-  runtime = createRuntime();
-  await runtime.ready;
-}, 30_000);
+/** Deploys the suite's shared runtime for the case, with fresh state and `bindings` (and optional `upstream`). */
+async function deploy(bindings: Record<string, string> = {}, upstream?: string) {
+  const h = await resetWorker(workerConfig(bindings, upstream));
+  runtime = h.instance;
+  address = h.address;
+}
 
-afterAll(async () => { await runtime?.dispose(); });
+beforeEach(async () => { await deploy(); });
 
 describe('the standalone Worker', () => {
   it('serves health and static assets without a session and never redirects a protected API call', async () => {
@@ -158,35 +162,32 @@ describe('the standalone Worker', () => {
   it('fails closed on missing authentication configuration without blocking the shell', async () => {
     const configurations: Record<string, string>[] = [{ SESSION_SECRET: '' }, { SESSION_SECRET: 'short-test-secret' }, { PUBLIC_ORIGIN: `${ORIGIN}/path` }, { PUBLIC_ORIGIN: 'http://studio.example.invalid' }];
     for (const config of configurations) {
-      const missing = createRuntime(config);
-      try {
-        const result = await missing.dispatchFetch(`${ORIGIN}/v1/auth/github`, { redirect: 'manual' });
-        expect(result.status).toBe(503);
-        expect(result.headers.get('Cache-Control')).toBe('no-store');
-        expect((await missing.dispatchFetch(`${ORIGIN}/healthz`)).status).toBe(200);
-        expect(await (await missing.dispatchFetch(`${ORIGIN}/`)).text()).toBe('static shell');
-      } finally {
-        await missing.dispose();
-      }
+      await deploy(config);
+      const result = await dispatch(`${ORIGIN}/v1/auth/github`);
+      expect(result.status).toBe(503);
+      expect(result.headers.get('Cache-Control')).toBe('no-store');
+      expect((await dispatch(`${ORIGIN}/healthz`)).status).toBe(200);
+      expect(await (await dispatch(`${ORIGIN}/`)).text()).toBe('static shell');
     }
+    await deploy();
   });
 
   it('rechecks the allowlist on an existing signed session', async () => {
     const session = await login();
-    const changed = createRuntime({ ALLOWED_GITHUB_LOGINS: 'reader-two' });
+    await deploy({ ALLOWED_GITHUB_LOGINS: 'reader-two' });
     try {
-      expect((await changed.dispatchFetch(`${ORIGIN}/v1/session`, { headers: { Cookie: session } })).status).toBe(401);
+      expect((await dispatch(`${ORIGIN}/v1/session`, { headers: { Cookie: session } })).status).toBe(401);
     } finally {
-      await changed.dispose();
+      await deploy();
     }
   });
 
   it('closes expired sockets before a fresh same-identity session publishes a notification', async () => {
     const session = await login();
-    const local = createRuntime({}, ORIGIN);
+    await deploy({}, ORIGIN);
     let socket: WebSocketClient | undefined;
     try {
-      const endpoint = new URL('/v1/live', String(await local.ready));
+      const endpoint = new URL('/v1/live', address);
       endpoint.protocol = 'ws:';
       const expires = Date.now() + 1000;
       const clientOptions = { headers: { Cookie: signedTestCookie('session', expires), Origin: ORIGIN }, closeTimeout: 100 };
@@ -200,12 +201,12 @@ describe('the standalone Worker', () => {
       await once(socket, 'open');
       expect(upgradeStatus).toBe(101);
       await new Promise((resolve) => setTimeout(resolve, Math.max(0, expires - Date.now() + 10)));
-      expect((await local.dispatchFetch(`${ORIGIN}/v1/live/ping`, { method: 'POST', headers: { Cookie: session, Origin: ORIGIN } })).status).toBe(204);
+      expect((await dispatch(`${ORIGIN}/v1/live/ping`, { method: 'POST', headers: { Cookie: session, Origin: ORIGIN } })).status).toBe(204);
       await expect.poll(() => closed).toBe(1008);
       expect(messages).toEqual([]);
     } finally {
       socket?.terminate();
-      await local.dispose();
+      await deploy();
     }
   });
 
