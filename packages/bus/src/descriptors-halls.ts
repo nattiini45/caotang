@@ -187,6 +187,10 @@ export const hallApply = defineCommand<HallApplyParams>('hall.apply', {
       for (const [index, item] of items.value.entries()) {
         const at = `${field}[${index}]`;
         // A new term keeps the hall's id, which vocabulary.upsert reads as "update this one": it is checked as a new term, then given its id.
+        // Provenance is the apply's to stamp from `params.hall`; an origin in the plan could name another hall or version, so it is refused.
+        if (field === 'hooks' && isRecord(item) && item['origin'] !== undefined) {
+          return invalid(`${at}.origin is stamped by the apply from the hall, not passed in the plan`, 'leave origin out of a hook in a hall plan', `${at}.origin`);
+        }
         const newTerm = field === 'vocabulary' ? newTermId(item, snapshot) : undefined;
         if (newTerm !== undefined && !newTerm.ok) return newTerm;
         const checked = newTerm === undefined ? item : { ...(item as Record<string, unknown>), id: undefined };

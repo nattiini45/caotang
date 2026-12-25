@@ -112,6 +112,11 @@ msgstr "Everything this hall offers is already in the project, so nothing would 
 msgid "Hall"
 msgstr "Hall"
 
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Hooks a hall you changed away from wrote are kept until you remove them."
+msgstr "Hooks a hall you changed away from wrote are kept until you remove them."
+
 #. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
 #: apps/desktop/src/components/ProjectPanel.tsx
 msgid "Importing…"
@@ -162,6 +167,11 @@ msgstr "Project"
 msgid "Reading the halls…"
 msgstr "Reading the halls…"
 
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Remove"
+msgstr "Remove"
+
 #. Project settings. Interpolated values: message and reason are refusal or failure messages; field names the setting that was not saved.
 #: apps/desktop/src/components/ProjectPanel.tsx
 msgid "Remove cover"
@@ -181,6 +191,11 @@ msgstr "Remove the hall"
 #: apps/desktop/src/components/HallDetails.tsx
 msgid "Removed the hall. Everything it made is still in the project."
 msgstr "Removed the hall. Everything it made is still in the project."
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "Removed the hook “{name}”. Undo brings it back."
+msgstr "Removed the hook “{name}”. Undo brings it back."
 
 #. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
 #: apps/desktop/src/components/HallDetails.tsx
@@ -241,6 +256,11 @@ msgstr "The hall was not applied. {reason}"
 #: apps/desktop/src/components/HallDetails.tsx
 msgid "The hall was not removed. {reason}"
 msgstr "The hall was not removed. {reason}"
+
+#. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
+#: apps/desktop/src/components/HallDetails.tsx
+msgid "The hook was not removed. {reason}"
+msgstr "The hook was not removed. {reason}"
 
 #. The hall card. Interpolated values: hall is the hall's own name, starter is one of its starting points, and the counts are numbers of things.
 #: apps/desktop/src/components/HallDetails.tsx

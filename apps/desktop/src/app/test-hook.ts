@@ -139,6 +139,8 @@ export interface CaotangTestHook {
   hall(): { readonly id: string; readonly version: number; readonly starter?: string } | null;
   /** The project's own words for codex types (halls.md §4.1). */
   codexTypeLabels(): Readonly<Record<string, string>>;
+  /** The writer's hooks as the manifest holds them (hooks.md §5), with the hall origin a hall stamped on one. */
+  hooks(): readonly { readonly id: string; readonly name: string; readonly origin?: string }[];
 }
 
 export interface PicturesRow {
@@ -254,6 +256,7 @@ export function installTestHook(current: () => ProjectSession | null): void {
       return hall === undefined ? null : { id: hall.id, version: hall.version, ...(hall.starter === undefined ? {} : { starter: hall.starter }) };
     },
     codexTypeLabels: () => ({ ...(current()?.state.manifest.codexTypeLabels ?? {}) }),
+    hooks: () => (current()?.state.manifest.agent?.hooks ?? []).map((hook) => ({ id: hook.id, name: hook.name, ...(hook.origin === undefined ? {} : { origin: hook.origin }) })),
     pictures: () => {
       const manifest = current()?.state.manifest;
       return {
