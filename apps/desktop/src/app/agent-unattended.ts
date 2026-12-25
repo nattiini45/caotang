@@ -3,7 +3,7 @@
  * `unattended` in the Inbox, and everything they stage waits there for the morning's review. No card ever waits on the writer.
  */
 import { t } from '@lingui/core/macro';
-import { createBudgetMeter, unattendedPolicyProblem, type AgentEvent, type Decision, type MorningReport, type PendingCard, type UnattendedJob, type UnattendedJobOutcome, type UnattendedPolicy } from '@caotang/harness';
+import { createBudgetMeter, unattendedPolicyProblem, type AgentEvent, type Decision, type GoalRun, type MorningReport, type PendingCard, type UnattendedJob, type UnattendedJobOutcome, type UnattendedPolicy } from '@caotang/harness';
 
 import { AgentCommands } from './agent-commands.js';
 import { formatCount } from '../i18n/locale.js';
@@ -30,8 +30,10 @@ export abstract class AgentUnattended extends AgentCommands {
     const meter = createBudgetMeter(policy.limits);
     const wakeLock = typeof navigator === 'undefined' ? undefined : createWakeLockRequest(navigator as Pick<Navigator, 'wakeLock'>);
     const runJob = async (job: UnattendedJob, decide: (pending: PendingCard) => Promise<Decision>, signal?: AbortSignal): Promise<UnattendedJobOutcome> => {
-      if (job.kind !== 'intent') return { ok: false, reason: t`A goal cannot run unattended in this build yet.` };
-      const queued = await this.tasks.enqueueUnattended(job.intent, Math.max(1, Math.floor((policy.limits.maxTokens ?? 100_000) / 10_000)));
+      const queued = await this.tasks.enqueueUnattended(
+        job.kind === 'intent' ? job.intent : job.goal.intent,
+        Math.max(1, Math.floor((policy.limits.maxTokens ?? 100_000) / 10_000)),
+      );
       if (!queued.ok) return { ok: false, reason: queued.reason };
       const task = queued.task;
       const advance = (event: Parameters<typeof this.tasks.advanceUnattended>[1]): Promise<unknown> => this.tasks.advanceUnattended(task.id, event);
@@ -75,14 +77,61 @@ export abstract class AgentUnattended extends AgentCommands {
       }
       await advance('pump');
       await advance('agent-ready');
-      try {
-        const report = await agent.submit(job.intent, signal === undefined ? {} : { signal });
+      /** What a finished job leaves behind: its staged items durable first, then the task's state for the Inbox. */
+      const settleStaged = async (): Promise<string | null> => {
         await Promise.all(persistStaged);
         if (stagedPersistError !== null) {
           await advance('fail');
-          return { ok: false, reason: stagedPersistError };
+          return stagedPersistError;
         }
         if (stagedKeys.size > 0) await advance('ready');
+        return null;
+      };
+      try {
+        if (job.kind === 'goal') {
+          // A goal job runs through the goal runner with the same staging decider, the run's meter and its Stop signal.
+          // Each iteration is an ordinary turn whose write cards are staged; the runner has already set the staging stop
+          // rule (unattendedGoal), so an iteration that brought no check closer ends the goal instead of staging it again.
+          // The goal's own limits must be the run's limits: admission refuses a goal the shared meter does not carry.
+          const loop = await this.harnessLoop();
+          let submitThrew = false;
+          const runGoal: GoalRun = await loop.createGoalRunner().start(job.goal, {
+            session: {
+              ...agent,
+              submit: async (intent, submitOptions) => {
+                try {
+                  return await agent.submit(intent, submitOptions);
+                } catch (error) {
+                  submitThrew = true;
+                  throw error;
+                }
+              },
+            },
+            state: this.session.state,
+            meter,
+            ...(signal === undefined ? {} : { signal }),
+            withheld: () => this.session.harness.withheldAnywhere(),
+            checks: this.session.goalChecks(),
+            recordCoherence: (file) => this.session.applyCoherenceFile(file),
+          });
+          const persistError = await settleStaged();
+          if (persistError !== null) return { ok: false, reason: persistError };
+          if (runGoal.status === 'cancelled') {
+            await advance('cancel');
+            await advance('settle');
+            return { ok: false, reason: runGoal.reason };
+          }
+          if (runGoal.status === 'failed' || runGoal.status === 'refused') {
+            await advance('fail');
+            return { ok: false, reason: runGoal.reason, ...(submitThrew ? { providerFailure: true } : {}) };
+          }
+          if (stagedKeys.size === 0) await advance('complete');
+          const applied = runGoal.iterations.reduce((count, iteration) => count + iteration.report.steps.filter((step) => step.status === 'done').length, 0);
+          return { ok: true, report: runGoal, staged: stagedKeys.size, applied };
+        }
+        const report = await agent.submit(job.intent, signal === undefined ? {} : { signal });
+        const persistError = await settleStaged();
+        if (persistError !== null) return { ok: false, reason: persistError };
         const staged = report.staged?.length ?? stagedKeys.size;
         const applied = report.steps.filter((step) => step.status === 'done').length;
         if (report.status === 'cancelled') {

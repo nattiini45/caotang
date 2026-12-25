@@ -121,6 +121,16 @@ export interface UnattendedRunnerOptions {
 const DEFAULT_PAUSE_AFTER = 3;
 
 /**
+ * The goal a goal job runs as under staging: every write is staged and nothing is applied, so an iteration that staged
+ * its work leaves the project's checks exactly where they were. The goal therefore stops at the first iteration that
+ * brought no check closer (`stallAfter: 1`); another iteration would only stage the same work again. What it staged
+ * waits for the morning review, and the goal's checks are measured on the project again once the writer applies it.
+ */
+export function unattendedGoal(goal: Goal): Goal {
+  return { ...goal, stallAfter: 1 };
+}
+
+/**
  * Works the jobs one at a time under the shared meter, never in parallel, and assembles the morning report.
  * A job is not started once the deadline has passed or the meter has stopped; consecutive provider failures
  * pause the run with everything staged so far kept. The runner never retries a job on its own and never
@@ -165,7 +175,8 @@ export async function runUnattendedJobs(
       markRest(index, 'skipped', block[1]);
       break;
     }
-    const outcome = await options.runJob(job, decide, options.signal);
+    const runnable = job.kind === 'goal' ? { ...job, goal: unattendedGoal(job.goal) } : job;
+    const outcome = await options.runJob(runnable, decide, options.signal);
     if (outcome.ok) {
       consecutiveProviderFailures = 0;
       rows.push({ id: job.id, intent: intentOf(job), status: 'done', staged: outcome.staged, applied: outcome.applied, result: outcome.report });

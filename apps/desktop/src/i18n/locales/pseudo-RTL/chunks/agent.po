@@ -227,11 +227,6 @@ msgstr ""
 msgid "A delegated agent proposed this step as it stands. It is in your plan, and it only runs if you approve the plan."
 msgstr ""
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent-unattended.ts
-msgid "A goal cannot run unattended in this build yet."
-msgstr ""
-
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
