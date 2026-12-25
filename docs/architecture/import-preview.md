@@ -1,12 +1,13 @@
 # Import preview — one dialog for every structured import, committed as one undo step
 
-> Status: **partly built** (#267). Built: the shared preview dialog (`apps/desktop/src/import-preview/`), its source interface, its
+> Status: **built** (#267). Built: the shared preview dialog (`apps/desktop/src/import-preview/`), its source interface, its
 > model (manual edits, the virtualised text pane, the mapping, the codex rows, the report, the commit), the commit command
 > `binder.importTree` (bus `descriptors-import.ts`, store `commands-import.ts`), the Twee import moved onto it, the splitter source
-> for the block list of #266 (`splitter-source.ts`, import-core.md §5.1), and **Import plain text…**, **Import RTF…** and **Import RTFD…** through it, each reading in
-> the `'self'` Worker host (`reader-host.ts`, `reader.worker.ts`) with a hard timeout and the dialog's Cancel (#390). Not built: the other format readers that
-> feed it (#268 is the shared readers; each reader is its own issue), POV and day as mapping
-> targets.
+> for the block list of #266 (`splitter-source.ts`, import-core.md §5.1), and the preview source of every format reader, each reading in
+> the `'self'` Worker host (`reader-host.ts`, `reader.worker.ts`) with a hard timeout and the dialog's Cancel (#390): plain text (#283), RTF and RTFD (#274), Word (#279),
+> OpenDocument (#298), Markdown and Obsidian (#280, #281), TextBundle and TextPack (#282), HTML (#299), EPUB (#296), AO3 (#297), captions (#287),
+> spreadsheets (#288, #289), Scrivener (#275–#278), Plottr (#290), yWriter (#291), novelWriter (#294), NovelCrafter (#292), Kanka (#293), Scapple (#295), screenplay scripts (#389),
+> Highland (#284) and Inklewriter (#286). POV and day are mapping targets (`FIELD_TARGETS` in `model.ts`), and the import can also go into a new project in this browser or in a folder.
 > Cross-refs: block list and splitter = Imports epic #263 (research notes `doc-formats.md` §10); commands = [command-bus.md](command-bus.md) §9
 > (`binder.importTree`) · codex rows = [codex.md](codex.md) §7.1 · pictures = [pictures.md](pictures.md) D5 (inline spelling) and §6.4
 > (the pipeline) · Twee = [dialogue-narrative.md](dialogue-narrative.md) §4 · the injection scan = issue #54.
