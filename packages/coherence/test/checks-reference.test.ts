@@ -1,0 +1,104 @@
+/**
+ * Cross-references — the label and reference scanner (crossref.ts) and the `reference.unresolved` check of coherence.md §5.1.
+ * A reference resolves against every label the project declares, whichever document holds it; an unknown name is one
+ * warning per document, quoting the line it is first written on. Code is not prose, so a reference inside code is none.
+ */
+
+import { describe, expect, it } from 'vitest';
+
+import { labelsOfBody, maskedMarkdown, referencesOfBody } from '../src/crossref.js';
+import { emptyCoherenceFile } from '../src/index.js';
+
+import { buildState, checkDrafts } from './fixtures.js';
+
+const CHECK = ['reference.unresolved'] as const;
+const FILE = emptyCoherenceFile();
+
+function scan(scenes: readonly { readonly id: string; readonly title: string; readonly body: string }[], research: { id: string; title: string; body: string }[] = []) {
+  return checkDrafts(buildState({ scenes, research }), FILE, CHECK).drafts;
+}
+
+describe('the label and reference scanner', () => {
+  it('reads the four label kinds and the two numberings, with offsets into the body', () => {
+    const body = '## Scope {#clause:scope}\n\n![map](../assets/a_1.png "The coast"){#fig:coast}\n\nTable: Votes {#tbl:votes}';
+    const labels = labelsOfBody(body);
+    expect(labels.map((label) => [label.kind, label.local, label.name, label.line])).toEqual([
+      ['clause', 'scope', 'clause:scope', 1],
+      ['fig', 'coast', 'fig:coast', 3],
+      ['tbl', 'votes', 'tbl:votes', 5],
+    ]);
+    for (const label of labels) expect(body.slice(label.from, label.to)).toBe(`{#${label.name}}`);
+  });
+
+  it('reads a reference as written, and not one inside a citation bracket or an email address', () => {
+    const body = 'See @fig:coast, @tbl:votes and [@clause:scope] — write to someone@fig:coast.';
+    const refs = referencesOfBody(body);
+    expect(refs.map((ref) => [ref.name, ref.written, ref.from, ref.to])).toEqual([
+      ['fig:coast', '@fig:coast', 4, 14],
+      ['tbl:votes', '@tbl:votes', 16, 26],
+    ]);
+  });
+
+  it('ignores labels and references in inline code and fenced code blocks, keeping every offset', () => {
+    const body = 'A `@fig:coast` span.\n\n```\n{#fig:coast}\n@fig:coast\n```\n\nSee @fig:coast.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(labelsOfBody(body)).toEqual([]);
+    const refs = referencesOfBody(body);
+    expect(refs).toHaveLength(1);
+    expect(body.slice(refs[0]!.from, refs[0]!.to)).toBe('@fig:coast');
+    expect(refs[0]!.line).toBe(8);
+  });
+});
+
+describe('reference.unresolved (coherence.md §5.1)', () => {
+  it('raises nothing when each reference has a label, in the same document or another one', () => {
+    const drafts = scan(
+      [
+        { id: 'one', title: 'One', body: '## Scope {#clause:scope}\n\nSee @clause:scope and @fig:coast.' },
+        { id: 'two', title: 'Two', body: '![map](../assets/a_1.png "The coast"){#fig:coast}\n\nBack to @clause:scope.' },
+      ],
+    );
+    expect(drafts).toEqual([]);
+  });
+
+  it('resolves a label written later in the same document, and one declared in a research document', () => {
+    const drafts = scan(
+      [
+        { id: 'one', title: 'One', body: 'See @tbl:votes.\n\nTable: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |' },
+        { id: 'two', title: 'Two', body: 'Look at @fig:coast.' },
+      ],
+      [{ id: 'note', title: 'Note', body: '![map](../assets/a_1.png "The coast"){#fig:coast}' }],
+    );
+    expect(drafts).toEqual([]);
+  });
+
+  it('names an unknown reference once per document, quotes its line, and carries its message reference', () => {
+    const body = 'The opening.\n\nSee @fig:missing and again @fig:missing.\n\nAlso @tbl:absent.';
+    const drafts = scan([{ id: 'one', title: 'One', body }]);
+    expect(drafts).toHaveLength(2);
+    const first = drafts[0];
+    expect(first).toMatchObject({
+      checkId: 'reference.unresolved',
+      type: 'broken-reference',
+      severity: 'warning',
+      factGroup: 'one|reference:fig:missing',
+      evidence: [{ docId: 'one', quote: 'See @fig:missing and again @fig:missing.', from: 14, to: 54 }],
+      expected: 'a label {#fig:missing} in a document of the project',
+    });
+    expect(first?.messageRef).toMatchObject({
+      id: 'coherence.reference.unresolved',
+      values: { reference: '@fig:missing', sceneTitle: 'One' },
+    });
+    expect(drafts[1]?.messageRef?.values).toEqual({ reference: '@tbl:absent', sceneTitle: 'One' });
+  });
+
+  it('keeps the kinds apart: @fig:votes does not answer to a label written {#tbl:votes}', () => {
+    const drafts = scan([{ id: 'one', title: 'One', body: 'Table: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |\n\nSee @fig:votes.' }]);
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]?.messageRef?.values).toMatchObject({ reference: '@fig:votes' });
+  });
+
+  it('treats a reference inside code as the text it is', () => {
+    expect(scan([{ id: 'one', title: 'One', body: 'Type `@fig:missing` to point at a figure.\n\n```\n@tbl:none\n```' }])).toEqual([]);
+  });
+});

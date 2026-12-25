@@ -93,6 +93,16 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
         break;
     }
   });
+  // The lists of figures and of tables the compile's cross-references produced (exporter.md §2), at the book's end, each under
+  // its own heading with one line per labelled item.
+  if (input.crossref !== undefined) {
+    for (const list of [input.crossref.figures, input.crossref.tables]) {
+      if (list.entries.length === 0) continue;
+      lines.push(`# ${list.heading}`, '');
+      for (const entry of list.entries) lines.push(`- ${entry.title === '' ? entry.display : `${entry.display}: ${entry.title}`}`);
+      lines.push('');
+    }
+  }
   // The bibliography the compile's citations produced (csl.md §14), at the book's end under its own heading. Empty when the recipe
   // names no style or nothing was cited, which is every compile that shipped before citations.
   if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
@@ -184,6 +194,14 @@ export function renderText(input: RenderInput): string {
     }
   });
   flushNotes();
+  // The lists of figures and of tables the compile's cross-references produced (exporter.md §2), at the book's end.
+  if (input.crossref !== undefined) {
+    for (const list of [input.crossref.figures, input.crossref.tables]) {
+      if (list.entries.length === 0) continue;
+      lines.push(list.heading.toUpperCase(), '');
+      for (const entry of list.entries) lines.push(entry.title === '' ? entry.display : `${entry.display}: ${entry.title}`, '');
+    }
+  }
   if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
     lines.push(input.bibliography.heading.toUpperCase(), '');
     // A bibliography entry is a paragraph of Markdown, so it goes through the prose model, which drops the marks a plain-text file

@@ -86,6 +86,8 @@ export interface CheckInput {
   readonly dialogue?: DialogueFacts;
   /** Every AV episode in the project, parsed with its show's settings (av-script.md §7). Absent is the same as none. */
   readonly avScripts?: readonly AvScriptFact[];
+  /** Every label the project's documents declare (`labelsOfBody`, crossref.ts), for `reference.unresolved`. Absent is the same as none. */
+  readonly crossrefLabels?: ReadonlySet<string>;
   /**
    * The screenplay read of each scene body, keyed by `scene.docId`, when the run computed it: the three script checks
    * share one parse per scene. The map is trusted as it stands — a check quotes these facts as finding evidence

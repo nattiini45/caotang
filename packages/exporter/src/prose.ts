@@ -65,7 +65,9 @@ export interface Run {
 }
 
 export type ProseBlock =
-  | { readonly kind: 'paragraph'; readonly runs: readonly Run[] }
+  // `label` is the cross-reference label a block carries (exporter.md §2): a figure's `fig:name`, or a table caption
+  // paragraph's `tbl:name` (`Table: <caption> {#tbl:name}` directly above a GFM table). Absent on every unlabelled block.
+  | { readonly kind: 'paragraph'; readonly runs: readonly Run[]; readonly label?: string }
   | { readonly kind: 'heading'; readonly depth: number; readonly runs: readonly Run[] }
   | { readonly kind: 'break' }
   | { readonly kind: 'quote'; readonly blocks: readonly ProseBlock[] }
@@ -73,7 +75,7 @@ export type ProseBlock =
   | { readonly kind: 'code'; readonly text: string }
   // A picture of its own block: the paragraph held only the image, or the image sat inside a
   // sentence and is exported as a block figure (pictures.md §3).
-  | { readonly kind: 'figure'; readonly image: ImageRef };
+  | { readonly kind: 'figure'; readonly image: ImageRef; readonly label?: string };
 
 /**
  * A body's blocks beside its footnotes: `notes` maps a definition's identifier — the GFM-normalized label, which is
@@ -156,13 +158,17 @@ function blocksOf(
   notes: Map<string, readonly ProseBlock[]>,
 ): ProseBlock[] {
   const out: ProseBlock[] = [];
-  for (const node of nodes) {
+  for (const [nodeIndex, node] of nodes.entries()) {
     switch (node.type) {
-      case 'paragraph':
-        out.push(...paragraphBlocks(runsOf(node.children, {}, definitions, referenced)));
+      case 'paragraph': {
+        const runs = runsOf(node.children, {}, definitions, referenced);
+        // A `Table: caption {#tbl:name}` line directly above a GFM table is that table's labelled caption (exporter.md §2).
+        const caption = nodes[nodeIndex + 1]?.type === 'table' ? tableCaptionOf(runs) : undefined;
+        out.push(...(caption === undefined ? paragraphBlocks(runs) : [caption]));
         break;
+      }
       case 'heading':
-        out.push({ kind: 'heading', depth: node.depth, runs: runsOf(node.children, {}, definitions, referenced) });
+        out.push({ kind: 'heading', depth: node.depth, runs: dropTrailingLabel(runsOf(node.children, {}, definitions, referenced)) });
         break;
       case 'thematicBreak':
         out.push({ kind: 'break' });
@@ -233,16 +239,69 @@ function paragraphBlocks(runs: readonly Run[]): ProseBlock[] {
     if (paragraph.length > 0) out.push({ kind: 'paragraph', runs: paragraph });
     paragraph = [];
   };
-  for (const run of runs) {
+  for (let index = 0; index < runs.length; index += 1) {
+    const run = runs[index];
+    if (run === undefined) continue;
     if (run.image !== undefined) {
       flush();
-      out.push({ kind: 'figure', image: run.image });
+      // A label written directly after the image (`{#fig:map}`) belongs to the figure and is not printed.
+      const label = figureLabelOf(runs[index + 1]);
+      if (label !== undefined) index += 1;
+      out.push({ kind: 'figure', image: run.image, ...(label === undefined ? {} : { label }) });
     } else {
       paragraph.push(run);
     }
   }
   flush();
   return out;
+}
+
+
+/** The label a run directly after an image carries, or undefined when the run is not one. */
+function figureLabelOf(run: Run | undefined): string | undefined {
+  if (run === undefined || run.br === true || run.noteId !== undefined || run.image !== undefined) return undefined;
+  const match = /^\s*\{#((?:fig|tbl|clause|sec):[A-Za-z0-9][A-Za-z0-9_-]*)\}\s*$/.exec(run.text);
+  return match?.[1];
+}
+
+/** A heading's runs without the label attribute that closes them. */
+function dropTrailingLabel(runs: readonly Run[]): Run[] {
+  const out = [...runs];
+  for (let index = out.length - 1; index >= 0; index -= 1) {
+    const run = out[index];
+    if (run === undefined) continue;
+    const match = /^(.*?)\s*\{#(?:fig|tbl|clause|sec):[A-Za-z0-9][A-Za-z0-9_-]*\}\s*$/.exec(run.text);
+    if (match !== null) {
+      const text = (match[1] ?? '').trimEnd();
+      if (text === '') out.splice(index, 1);
+      else out[index] = { ...run, text };
+      return out;
+    }
+    if (run.text.trim() !== '' || run.br === true || run.image !== undefined || run.noteId !== undefined) return out;
+  }
+  return out;
+}
+
+/**
+ * The table-caption paragraph `Table: caption {#tbl:name}`: its runs are the caption alone, its `label` is the name. Anything
+ * else is an ordinary paragraph.
+ */
+function tableCaptionOf(runs: readonly Run[]): ProseBlock | undefined {
+  const plain = runs.map((run) => run.text).join('');
+  const match = /^(\s*Table:[ \t]*)([\s\S]*?)\s*\{#(tbl:[A-Za-z0-9][A-Za-z0-9_-]*)\}\s*$/.exec(plain);
+  if (match === null) return undefined;
+  const prefix = match[1] ?? '';
+  const caption = match[2] ?? '';
+  const label = match[3] ?? '';
+  const out: Run[] = [];
+  let at = 0;
+  for (const run of runs) {
+    const start = Math.max(prefix.length, at);
+    const end = Math.min(prefix.length + caption.length, at + run.text.length);
+    if (end > start) out.push({ ...run, text: run.text.slice(start - at, end - at) });
+    at += run.text.length;
+  }
+  return { kind: 'paragraph', runs: out, label };
 }
 
 /** A label written `^…`: GFM's footnote spelling, which CommonMark reads as a link label. */

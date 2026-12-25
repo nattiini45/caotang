@@ -12,6 +12,7 @@ import type { FlatBlock } from './types.js';
 import type { FigurePack } from './figures.js';
 import type { PictureExportMode } from './types.js';
 import type { BibliographyBlock } from './citations.js';
+import type { CrossRefPlan } from './crossref.js';
 
 export interface RenderInput {
   readonly blocks: readonly FlatBlock[];
@@ -54,6 +55,11 @@ export interface RenderInput {
    * which is every compile that shipped before citations.
    */
   readonly bibliography?: BibliographyBlock;
+  /**
+   * The compile's cross-references (exporter.md §2): every labelled figure, table and heading with its number, and the two
+   * lists. Absent when no body writes a label or a reference, which is every compile that shipped before them.
+   */
+  readonly crossref?: CrossRefPlan;
 }
 
 /** The heading the contents list carries. */

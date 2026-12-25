@@ -114,8 +114,8 @@ export interface ProsePictures {
   readonly spec: FigureTargetSpec & { readonly embed: boolean };
   /** The project's asset bytes, the host's transcoder and the registry records. */
   readonly host: FigureHost;
-  /** Every figure placement in the flat blocks, in document order. */
-  readonly refs: readonly ImageRef[];
+  /** Every figure placement in the flat blocks, in document order. Replaced by the cross-reference step when it numbers a caption in the body, so the pack reads the numbered caption. */
+  refs: ImageRef[];
   /** Set on first render: one resolution serves every file of the compile. */
   pack?: Promise<FigurePack>;
 }

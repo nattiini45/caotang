@@ -17,6 +17,7 @@ import { checkKnowledgeLeak } from './knowledge.js';
 import { checkSpeakerParity } from './medium.js';
 import { checkComicCoverage, checkComicLint } from './comic.js';
 import { checkAvRuntimeOverrun, checkAvSpeakerUnknown, checkAvUntimedSegment } from './av.js';
+import { checkUnresolvedReference } from './reference.js';
 
 export type { CheckInput, CheckOutput, DialogueFacts, DialogueSpeaker, DraftFinding } from './common.js';
 export { groupKey, pairKey, termsOf, resolveEntry, modeOf } from './common.js';
@@ -47,6 +48,7 @@ export const DETERMINISTIC_CHECKS: Readonly<Record<DeterministicCheckId, (input:
   'av.untimed-segment': checkAvUntimedSegment,
   'av.speaker-unknown': checkAvSpeakerUnknown,
   'av.runtime-overrun': checkAvRuntimeOverrun,
+  'reference.unresolved': checkUnresolvedReference,
 };
 
 /**
