@@ -111,12 +111,16 @@ async function writeFolder(
   // save here, in the words the folder's own lock gets, and the writer can save anyway through the same confirmation.
   if (!(await pauseProjectServer())) return refusal('locked', NO_DRIFT, session.state, heldTitles, beforeSnapshot);
   const stopped = await (async (): Promise<FolderSaveOutcome | null> => {
+    const shelf = await sourceShelf();
+    // A stored source artifact the folder holds with other bytes refuses the save before the log or a picture is written, so the refusal
+    // leaves the folder as it was (preflightStoredSourceFiles).
+    const missingSources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
     // The session log is written first, so a log the folder cannot take refuses the save before any project file is written (writeFolderLog).
     if (!nativeAutosave) await writeFolderLog(session, fs);
     // The pictures are copied before the manifest names them, so the folder never holds a manifest without the files it names. A folder
     // holding a different file under one of those names is refused here, before anything is written (project-assets.ts).
     await session.assets.copyTo(root);
-    await (await sourceShelf()).copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
+    await shelf.copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs, missingSources);
     const state = copyState(session.state);
     // As with documents, only the copy's own folder can hold skill files and memory notes this session removed. Any other folder keeps every file it has.
     if (held === null) {

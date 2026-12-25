@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest';
 import { createEmptyManifest, createProjectState, MemoryArtifactFs, readSourceFile, writeProjectState, writeSourceFile } from '@caotang/store';
 import { closeOpenedStores, openTestStore } from '@caotang/store/testing';
 
-import { copyStoredSourceFiles } from '../src/app/lifecycle-sources.js';
+import { copyStoredSourceFiles, preflightStoredSourceFiles } from '../src/app/lifecycle-sources.js';
 
 const SOURCE = 'sources/s_0123456789.pdf';
 const PROJECTION = 'sources/s_0123456789.text.json';
@@ -24,7 +24,10 @@ it('copies stored source artifacts byte-exact and leaves shelf metadata to the s
   await writeSourceFile(store, projectId, SOURCE, pdf);
   await writeSourceFile(store, projectId, PROJECTION, projection);
   await writeSourceFile(store, projectId, 'sources.json', new TextEncoder().encode('{"version":1}'));
-  await copyStoredSourceFiles(store, projectId, fs);
+  const missing = await preflightStoredSourceFiles(store, projectId, fs);
+  expect(missing.sort()).toEqual([PROJECTION, SOURCE].sort());
+  expect(await fs.exists(SOURCE)).toBe(false);
+  await copyStoredSourceFiles(store, projectId, fs, missing);
   expect(await fs.readBytes(SOURCE)).toEqual(pdf);
   expect(await fs.readBytes(PROJECTION)).toEqual(projection);
   expect(await fs.exists('sources.json')).toBe(false);
@@ -44,18 +47,20 @@ it('does not rewrite an artifact the folder already holds byte-exact', async () 
   await writeSourceFile(store, projectId, SOURCE, bytes);
   await fs.writeBytesAtomic(SOURCE, bytes);
   fs.writes = 0;
-  await copyStoredSourceFiles(store, projectId, fs);
+  const missing = await preflightStoredSourceFiles(store, projectId, fs);
+  expect(missing).toEqual([]);
+  await copyStoredSourceFiles(store, projectId, fs, missing);
   expect(fs.writes).toBe(0);
 });
 
-it('refuses a differing artifact before writing any missing artifact', async () => {
+it('preflight refuses a differing artifact before writing any missing artifact', async () => {
   const { store, projectId } = await runtime();
   const fs = new MemoryArtifactFs();
   const missing = 'sources/s_1123456789.pdf';
   await writeSourceFile(store, projectId, SOURCE, new Uint8Array([1]));
   await writeSourceFile(store, projectId, missing, new Uint8Array([2]));
   await fs.writeBytesAtomic(SOURCE, new Uint8Array([9]));
-  await expect(copyStoredSourceFiles(store, projectId, fs)).rejects.toThrow('already in the folder with other contents');
+  await expect(preflightStoredSourceFiles(store, projectId, fs)).rejects.toThrow('already in the folder with other contents');
   expect(await fs.exists(missing)).toBe(false);
   expect(await readSourceFile(store, projectId, SOURCE)).toEqual(new Uint8Array([1]));
 });
