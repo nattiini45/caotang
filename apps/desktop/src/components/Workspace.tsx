@@ -27,6 +27,7 @@ import { focusAfterDelete, focusSoon, useDeleteQuestion } from './workspace-dele
 import { DeleteSummary, FolderSaveQuestions } from './workspace-folder-questions.js';
 import type { SubmitOptions } from '../app/agent.js';
 import type { ManuscriptPassageAttachment, SourcePassageAttachment } from '@caotang/harness';
+import type { ResearchRecord } from '@caotang/sources';
 import { newDocumentRefusalText, newItemParent, nodeById } from '../app/binder-model.js';
 import { newPlan, newTarget, type NewKind } from '../app/new-menu.js';
 import { folderAccessSupported, type DirectoryHandleLike } from '../app/fs-access.js';
@@ -172,6 +173,18 @@ export function Workspace({
     setShelfPassage({ sourceId, page, span: { from: start, to: end } });
     setCenter('sources');
   };
+  // The research record's two gestures (sources-and-evidence.md §6.2, §6.3): a saved turn's record target for the Sources view,
+  // and *Continue from here*, which opens the panel with the record and seeds the follow-up without sending anything.
+  const [researchRecordTarget, setResearchRecordTarget] = useState<{ readonly recordId: string; readonly serial: number } | null>(null);
+  const openResearchRecord = useCallback((recordId: string): void => {
+    setResearchRecordTarget((current) => ({ recordId, serial: (current?.serial ?? 0) + 1 }));
+    setCenter('sources');
+  }, [setCenter]);
+  const [recordContinue, setRecordContinue] = useSerialRequest<{ readonly record: ResearchRecord }>();
+  const continueFromRecord = useCallback((record: ResearchRecord): void => {
+    setRecordContinue({ record });
+    setAgentOpen(true);
+  }, [setRecordContinue, setAgentOpen]);
   const [settingsSection, setSettingsSection] = useModalValue<SettingsSection>('settings');
   const { agent, recurring, activity: agentActivity, submit: submitToAgent, chatModel, pickChatModel } = useWorkspaceAgent(session, services);
   const target = useDailyTarget(store, session, settingsNow.session.dailyTargetWords, report);
@@ -555,6 +568,8 @@ export function Workspace({
           startIntent,
           draft: agentDraft,
           passage: agentPassage,
+          recordContinue,
+          onOpenRecord: openResearchRecord,
           model: chatModel,
           onPickModel: pickChatModel,
           onToggle: () => setAgentOpen((on) => !on),
@@ -603,6 +618,8 @@ export function Workspace({
     codexShown,
     discussPassage,
     shelfPassage,
+    recordTarget: researchRecordTarget,
+    onContinueFromRecord: continueFromRecord,
     agentProps,
     openProviders,
     storageBanner,

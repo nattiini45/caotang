@@ -24,6 +24,7 @@ import './cited-answer.css';
 import { Trans } from '@lingui/react/macro';
 import { UserText } from '../i18n/UserText.js';
 import { formatCount } from '../i18n/locale.js';
+import type { CitationStatus } from '@caotang/sources';
 import type { CitationDisplay } from './citation-status.js';
 
 /** The citation shape a turn's report carries — the harness's CitationRecord, redeclared so the component tree needs no harness import. */
@@ -34,7 +35,7 @@ export interface ReportCitation {
   readonly start: number;
   readonly end: number;
   readonly quote: string;
-  readonly status: 'verified';
+  readonly status: CitationStatus;
 }
 
 export type AnswerSegment =

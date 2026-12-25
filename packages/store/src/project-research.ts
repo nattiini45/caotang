@@ -1,0 +1,39 @@
+/** Folder reads and writes of the research record metadata, loaded only when a project has one (sources-and-evidence.md §2.2, §6.1). */
+
+import type { ResearchFileData } from '@caotang/sources';
+import type { ArtifactFs } from './artifact-fs.js';
+import type { LoadNotice } from './read.js';
+import type { ProjectState } from './state.js';
+import type { WriteReport } from './write.js';
+
+const BACKUPS = ['research.json.bak.1', 'research.json.bak.2', 'research.json.bak.3'] as const;
+
+/** Rehydrate the research record and surface the record parser's notices as ordinary project-load notices. */
+export async function readProjectResearch(fs: ArtifactFs, state: ProjectState, notices: LoadNotice[]): Promise<void> {
+  const { loadResearch } = await import('@caotang/sources');
+  const research = await loadResearch(fs, { readOnly: true });
+  if (research.status !== 'absent') state.research = research.file;
+  for (const notice of research.notices) notices.push({ path: 'research.json', message: notice.message, say: notice.message });
+}
+
+/** Write the research record through the format's unknown-preserving save, reporting only an actual change. */
+export async function writeProjectResearchFolder(
+  fs: ArtifactFs,
+  research: ResearchFileData,
+  guard: (path: string) => Promise<void>,
+  report: WriteReport,
+): Promise<void> {
+  const { loadResearch, sameResearchFileData, saveResearch } = await import('@caotang/sources');
+  await guard('research.json');
+  for (const path of BACKUPS) await guard(path);
+  const before = (await fs.exists('research.json')) ? await fs.read('research.json') : undefined;
+  const load = await loadResearch(fs, { readOnly: true });
+  // A folder write that did not change the record leaves its bytes alone, including a BOM, foreign JSON and unreadable text.
+  if (!load.writable || !sameResearchFileData(load.file, research)) await saveResearch(fs, load, research);
+  const after = await fs.read('research.json');
+  if (before === after) return;
+  report.written.push('research.json');
+  for (const path of BACKUPS) {
+    if (await fs.exists(path)) report.rotated.push(path);
+  }
+}

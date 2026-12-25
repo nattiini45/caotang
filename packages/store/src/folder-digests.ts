@@ -18,7 +18,7 @@ import { listAgentFilePaths } from './agent-files-fs.js';
 import { INSTRUCTIONS_FALLBACK, INSTRUCTIONS_FILE, MEMORY_INDEX, isAgentFilePath, memorySlugOfPath } from './agent-files.js';
 import { isSkillFilePath, listSkillFilePaths } from './skills-fs.js';
 import { listCarriedFilePaths } from './carried-extensions-fs.js';
-import { SOURCES_DIRECTORY, SOURCES_FILE_NAME, isSourceArtifactPath } from './source-paths.js';
+import { RESEARCH_FILE_NAME, SOURCES_DIRECTORY, SOURCES_FILE_NAME, isSourceArtifactPath } from './source-paths.js';
 import { joinWords } from './coherence-words.js';
 import type { ProjectState } from './state.js';
 
@@ -40,7 +40,7 @@ export async function digestOfBytes(bytes: Uint8Array): Promise<string> {
  * writes or removes it (project-format §1).
  */
 export function isProjectFile(path: string): boolean {
-  if (isSkillFilePath(path) || isAgentFilePath(path) || path === SOURCES_FILE_NAME || isSourceArtifactPath(path)) return true;
+  if (isSkillFilePath(path) || isAgentFilePath(path) || path === SOURCES_FILE_NAME || path === RESEARCH_FILE_NAME || isSourceArtifactPath(path)) return true;
   const slash = path.lastIndexOf('/');
   if (slash < 0) return false;
   const dir = path.slice(0, slash);
@@ -59,6 +59,7 @@ async function projectFilePaths(fs: ArtifactFs): Promise<string[]> {
     .map((name) => `${SOURCES_DIRECTORY}/${name}`);
   const shelfFiles: string[] = [];
   if (await fs.exists(SOURCES_FILE_NAME)) shelfFiles.push(SOURCES_FILE_NAME);
+  if (await fs.exists(RESEARCH_FILE_NAME)) shelfFiles.push(RESEARCH_FILE_NAME);
   return [...documents, ...codex, ...sourceFiles, ...shelfFiles, ...(await listSkillFilePaths(fs)), ...(await listCarriedFilePaths(fs)), ...(await listAgentFilePaths(fs))].sort();
 }
 
@@ -191,6 +192,7 @@ export function projectFileLabel(
   const slug = memorySlugOfPath(path);
   if (slug !== undefined) return `the memory note “${slug}”`;
   if (path === SOURCES_FILE_NAME) return 'the source shelf';
+  if (path === RESEARCH_FILE_NAME) return 'the research record';
   if (path.startsWith(`${SOURCES_DIRECTORY}/`)) {
     const name = path.slice(SOURCES_DIRECTORY.length + 1);
     return name.includes('.text.') ? 'a source reading projection' : 'a source file';

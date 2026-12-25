@@ -35,7 +35,7 @@ describe('the registry joins every tool to its metadata', () => {
   // count leaves out, the eight allowlisted bus primitives (issue #56, issue #71's `memory.write` and `instructions.propose`, and `timeline.edit`, timeline.md §5.1), the skills row (`skill.load`, extensibility §10), the memory read (`memory.read`, context-assembly §2 LI), the delegation row (`agent.delegate`, agent-harness §2), the timeline read (`timeline.read`), the seven picture rows (pictures.md §8.1), the three comic rows (comics.md §3.2), and the eight external-only rows of the host-model pairs (`scene.brief`, `scene.apply`, `synopsis.brief`, `synopsis.apply`, `shots.brief`, `shots.apply`, `dialogue.brief` and `dialogue.apply`, agent-harness §3), and the hall's own description (`hall.describe`, halls.md §7.4), so it holds sixty-six.
   it('lists all seventy rows, in the metadata table’s order', () => {
     expect(listing.map((item) => item.name)).toEqual([...TOOL_NAMES]);
-    expect(listing).toHaveLength(70);
+    expect(listing).toHaveLength(73);
   });
 
   // Two of the coherence tools are wired to the engine by default (coherence.scan and
@@ -81,6 +81,8 @@ describe('the registry joins every tool to its metadata', () => {
         'source.list',
         'source.read',
         'source.search',
+        'research.gap',
+        'research.save',
         'synopsis.apply',
         'synopsis.brief',
         'synopsis.fill',
@@ -132,6 +134,9 @@ describe('the registry joins every tool to its metadata', () => {
       'source.read',
       'source.search',
       'source.cite',
+      'research.read',
+      'research.save',
+      'research.gap',
       'timeline.read',
       'pictures.list',
       'pictures.view',
@@ -212,7 +217,7 @@ describe('the registry joins every tool to its metadata', () => {
     expect(firstLoad).not.toContain('continuity.apply');
     expect(firstLoad).not.toContain('coherence.brief');
     expect(firstLoad).not.toContain('coherence.apply');
-    expect(firstLoad).toHaveLength(62);
+    expect(firstLoad).toHaveLength(65);
   });
 
   it('exposes no tool for the writer’s batch codex import: the agent imports through codex.import, capped at 20 (codex.md §7.1)', () => {

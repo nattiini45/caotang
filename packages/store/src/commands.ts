@@ -400,6 +400,7 @@ function shotApplies(port: ShotCommandPort, clock: CommandClock): ApplyMap {
 }
 
 const SOURCE_EDITS = ['source.annotate', 'source.rename', 'source.setMeta', 'source.delete', 'source.reanchor'] as const;
+const RESEARCH_EDITS = ['research.save', 'research.gap'] as const;
 const SOURCE_IMPORTS = ['source.import', 'source.importBatch', 'source.retext'] as const;
 
 /**
@@ -412,6 +413,10 @@ function lazyApplies(clock: CommandClock, options: ProjectCommandOptions): Apply
   for (const name of SOURCE_EDITS) {
     applies[name] = (state, params, context) =>
       import('./commands-sources.js').then((module) => module.apply(name, clock, state, params, context));
+  }
+  for (const name of RESEARCH_EDITS) {
+    applies[name] = (state, params, context) =>
+      import('./commands-research.js').then((module) => module.apply(name, clock, state, params, context));
   }
   // a source does not pay for the artifact writer. The import applies join only when the host injects its staging and artifact port.
   const sources = options.sources;

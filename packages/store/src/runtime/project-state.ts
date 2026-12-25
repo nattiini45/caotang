@@ -217,12 +217,14 @@ function readProjectStateRows(store: RuntimeStore, projectId: string): Promise<P
 export async function readProjectState(store: RuntimeStore, projectId: string): Promise<ProjectState> {
   const state = await readProjectStateRows(store, projectId);
   if (!store.db.objectStoreNames.contains(SOURCE_ARTIFACT_STORE)) return state;
-  const [{ runtimeSourceArtifactFs }, { loadSources }] = await Promise.all([
+  const [{ runtimeSourceArtifactFs }, { loadSources, loadResearch }] = await Promise.all([
     import('../runtime-source-artifact-fs.js'),
     import('@caotang/sources'),
   ]);
   const shelf = await loadSources(runtimeSourceArtifactFs(store, projectId), { readOnly: true });
   if (shelf.status !== 'absent') state.sources = shelf.file;
+  const research = await loadResearch(runtimeSourceArtifactFs(store, projectId), { readOnly: true });
+  if (research.status !== 'absent') state.research = research.file;
   return state;
 }
 
@@ -440,6 +442,9 @@ export async function writeProjectState(
   const sourceShelf = state.sources === undefined
     ? undefined
     : await (await import('../runtime-source-shelf.js')).plan(store, projectId, state.sources);
+  const researchRecord = state.research === undefined
+    ? undefined
+    : await (await import('../runtime-research.js')).planResearch(store, projectId, state.research);
   return writeProjectTransaction<WriteProjectStateResult>(
     store,
     manifest,
@@ -476,12 +481,16 @@ export async function writeProjectState(
             documents.delete(documentKey(projectId, row.id));
           }
           const finish = () => done({ removedDocumentIds: removed.sort() });
-          if (sourceShelf === undefined) finish();
-          else sourceShelf.apply(tx, projectId, finish, fail);
+          const afterResearch = () => {
+            if (researchRecord === undefined) finish();
+            else researchRecord.apply(tx, projectId, finish, fail);
+          };
+          if (sourceShelf === undefined) afterResearch();
+          else sourceShelf.apply(tx, projectId, afterResearch, fail);
         });
       });
     },
-    state.sources !== undefined,
+    state.sources !== undefined || state.research !== undefined,
   );
 }
 

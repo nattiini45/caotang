@@ -22,6 +22,11 @@ msgstr ""
 msgid "{count, plural, one {# page} other {# pages}}"
 msgstr ""
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "{count} citations"
+msgstr ""
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/source-shelf-format.ts
 msgid "{existing, plural, one {# file was already on the shelf.} other {# files were already on the shelf.}}"
@@ -57,6 +62,11 @@ msgstr ""
 msgid "about {size}"
 msgstr ""
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "All records"
+msgstr ""
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "All sources"
@@ -76,6 +86,17 @@ msgstr ""
 msgid "Annotations"
 msgstr ""
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Answer"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Answers"
+msgstr ""
+
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx
 msgid "Authors"
@@ -86,9 +107,16 @@ msgstr ""
 msgid "Bibliography key"
 msgstr ""
 
+#. The Research record pane. title is a record title or a source title.
 #. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
 #: apps/desktop/src/components/SourceRetextSection.tsx
 msgid "Cancel"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Choose a record to read it."
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -96,9 +124,19 @@ msgstr ""
 msgid "Choose PDF files, up to 20 at once and 32 MB each."
 msgstr ""
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Cite the selected record’s citations in this gap"
+msgstr ""
+
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceRetextSection.tsx
 msgid "Confirm re-extraction"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Continue from here"
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -128,6 +166,16 @@ msgstr ""
 msgid "Drop a PDF here, or choose <0>Import a PDF</0>."
 msgstr ""
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Dropped"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Filter records"
+msgstr ""
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Filter sources"
@@ -143,9 +191,41 @@ msgstr ""
 msgid "Find in source"
 msgstr ""
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Finding"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Findings"
+msgstr ""
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "First {count} of {total} passages."
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "from an agent turn"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Gap"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Gap status"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Gaps"
 msgstr ""
 
 #. The Sources inspector. count is a number of annotations or pages.
@@ -169,6 +249,11 @@ msgstr ""
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Importing"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "New gap"
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -203,6 +288,16 @@ msgstr ""
 msgid "No passage matches."
 msgstr ""
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "No records of this kind."
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "No records yet. Save an answer from a turn or open a gap."
+msgstr ""
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "No sources match."
@@ -213,6 +308,11 @@ msgstr ""
 msgid "Not recorded"
 msgstr ""
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Not superseded"
+msgstr ""
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Note"
@@ -221,6 +321,27 @@ msgstr ""
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Nothing on the shelf yet."
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Open"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Open gap"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Open question"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Opened the gap."
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -312,6 +433,17 @@ msgstr ""
 msgid "Reading {file}…"
 msgstr ""
 
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Research record"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Resolved"
+msgstr ""
+
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx
 msgid "Save details"
@@ -320,6 +452,11 @@ msgstr ""
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Save note"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Saved answers, findings and open gaps. Each citation stays clickable back to its passage."
 msgstr ""
 
 #. The Sources inspector. count is a number of annotations or pages.
@@ -379,6 +516,17 @@ msgstr ""
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Sources"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Superseded by"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Supersedes:"
 msgstr ""
 
 #. The Sources inspector. count is a number of annotations or pages.
@@ -444,6 +592,17 @@ msgstr ""
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx
 msgid "Use a whole year from 1 to 2200, or leave Year empty."
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "What is still open"
+msgstr ""
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "written by you"
 msgstr ""
 
 #. The Sources inspector. count is a number of annotations or pages.

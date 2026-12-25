@@ -4,7 +4,7 @@ import { CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
 import type { ValidationSnapshot } from './command.js';
 import { defineCommand, invalid, isRecord, limitExceeded, notFound, requireNonBlankString } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
-import type { SourceAnchorParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceAnnotateParams, SourceDeleteParams, SourceMetaPatch, SourceReanchorParams, SourceRenameParams, SourceRetextParams, SourceSetMetaParams } from './descriptors-sources.js';
+import type { ResearchCitationParams, ResearchGapParams, ResearchSaveParams, SourceAnchorParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceAnnotateParams, SourceDeleteParams, SourceMetaPatch, SourceReanchorParams, SourceRenameParams, SourceRetextParams, SourceSetMetaParams } from './descriptors-sources.js';
 
 const SOURCE_HINT = 'choose a source from the shelf';
 const ANNOTATION_HINT = 'choose an annotation from the inspector';
@@ -263,9 +263,16 @@ const sourceDelete = defineCommand<SourceDeleteParams>('source.delete', {
     const deleteCitations = p['deleteCitations'];
     if (deleteCitations !== undefined && typeof deleteCitations !== 'boolean') return invalid('params.deleteCitations must be a boolean', 'pass deleteCitations as true only when the citations may be deleted with the source', 'deleteCitations');
     const citations = sourcesOf(snapshot).annotations.filter((annotation) => annotation.sourceId === sourceId.value && annotation.kind === 'citation').length;
-    if (citations > 0 && deleteCitations !== true) {
+    // §5.4: a record that cites the source keeps it alive too; the refusal names the records, and deleting with
+    // deleteCitations removes those citations from the records as well.
+    const citing = (snapshot.research?.records ?? []).filter((record) => record.citations.some((citation) => citation.sourceId === sourceId.value));
+    if ((citations > 0 || citing.length > 0) && deleteCitations !== true) {
+      const names = citing.slice(0, 3).map((record) => `"${record.title}"`).join(', ');
+      const listed = citing.length > 3 ? `${names} and ${citing.length - 3} more` : names;
       return invalid(
-        `the source is cited ${citations === 1 ? 'once' : `${citations} times`}, so it was not deleted`,
+        citing.length > 0
+          ? `the source is cited in ${citing.length === 1 ? 'a research record' : `${citing.length} research records`} (${listed}), so it was not deleted`
+          : `the source is cited ${citations === 1 ? 'once' : `${citations} times`}, so it was not deleted`,
         'pass deleteCitations as true only when those citations may be deleted with it',
         'sourceId',
       );
@@ -316,4 +323,214 @@ const sourceReanchor = defineCommand<SourceReanchorParams>('source.reanchor', {
   },
 });
 
+/* ------------------------------------------------------------------ *
+ * The research record (sources-and-evidence.md §6.1)
+ * ------------------------------------------------------------------ */
+
+const RECORD_ID_PATTERN = /^r_[0-9A-HJKMNP-TV-Z]{10}$/;
+const CITATION_ID_PATTERN = /^c_[A-Za-z0-9_]+$/;
+const RESEARCH_TITLE_MAX = 200;
+const RESEARCH_BODY_MAX = 20_000;
+const RESEARCH_RECORDS_MAX = 2_000;
+const RESEARCH_HINT = 'open the research record in the Sources view';
+const RECORD_HINT = 'pass a non-blank title and a Markdown body';
+const CITATION_KEYS = ['id', 'sourceId', 'annotationId', 'address', 'start', 'end', 'quote', 'status', 'candidates', 'stance', 'verifiedAt'];
+const RESEARCH_CITATION_STATUSES = new Set<string>(['verified', 'moved', 'ambiguous', 'drifted', 'missing']);
+const RESEARCH_GAP_STATUSES = new Set<string>(['open', 'resolved', 'dropped']);
+
+const researchRecordsOf = (snapshot: ValidationSnapshot) => snapshot.research?.records ?? [];
+
+function validResearchAddress(value: unknown): value is { readonly page: number } | { readonly block: string } {
+  if (!isRecord(value)) return false;
+  const keys = Object.keys(value);
+  if ('page' in value) return typeof value['page'] === 'number' && Number.isInteger(value['page']) && value['page'] >= 0 && keys.length === 1;
+  return typeof value['block'] === 'string' && value['block'] !== '' && keys.length === 1;
+}
+
+function validCitationInput(value: unknown): value is ResearchCitationParams {
+  if (!isRecord(value)) return false;
+  if (!Object.keys(value).every((key) => CITATION_KEYS.includes(key))) return false;
+  if (typeof value['id'] !== 'string' || !CITATION_ID_PATTERN.test(value['id'])) return false;
+  if (typeof value['sourceId'] !== 'string' || value['sourceId'] === '') return false;
+  if (value['annotationId'] !== undefined && typeof value['annotationId'] !== 'string') return false;
+  if (!validResearchAddress(value['address'])) return false;
+  const start = value['start'];
+  const end = value['end'];
+  if (typeof start !== 'number' || !Number.isInteger(start) || start < 0) return false;
+  if (typeof end !== 'number' || !Number.isInteger(end) || end <= start) return false;
+  if (typeof value['quote'] !== 'string' || value['quote'].length === 0 || [...value['quote']].length > 4_000) return false;
+  if (value['status'] !== undefined && (typeof value['status'] !== 'string' || !RESEARCH_CITATION_STATUSES.has(value['status']))) return false;
+  if (value['stance'] !== undefined && value['stance'] !== 'support' && value['stance'] !== 'counter') return false;
+  if (value['verifiedAt'] !== undefined && typeof value['verifiedAt'] !== 'string') return false;
+  const candidates = value['candidates'];
+  if (candidates !== undefined) {
+    if (!Array.isArray(candidates)) return false;
+    for (const candidate of candidates) {
+      if (!isRecord(candidate) || !Object.keys(candidate).every((key) => ['address', 'start', 'end'].includes(key))) return false;
+      if (!validResearchAddress(candidate['address'])) return false;
+      if (typeof candidate['start'] !== 'number' || !Number.isInteger(candidate['start']) || candidate['start'] < 0) return false;
+      if (typeof candidate['end'] !== 'number' || !Number.isInteger(candidate['end']) || candidate['end'] <= candidate['start']) return false;
+    }
+  }
+  return true;
+}
+
+function normalizeCitation(value: ResearchCitationParams): ResearchCitationParams {
+  return {
+    id: value.id,
+    sourceId: value.sourceId,
+    ...(value.annotationId === undefined ? {} : { annotationId: value.annotationId }),
+    address: 'page' in value.address ? { page: value.address.page } : { block: value.address.block },
+    start: value.start,
+    end: value.end,
+    quote: value.quote,
+    ...(value.status === undefined ? {} : { status: value.status }),
+    ...(value.candidates === undefined ? {} : { candidates: value.candidates.map((candidate) => ({ address: 'page' in candidate.address ? { page: candidate.address.page } : { block: candidate.address.block }, start: candidate.start, end: candidate.end })) }),
+    ...(value.stance === undefined ? {} : { stance: value.stance }),
+    ...(value.verifiedAt === undefined ? {} : { verifiedAt: value.verifiedAt }),
+  };
+}
+
+function citationList(value: unknown, field: string): Result<ResearchCitationParams[], CommandError> {
+  if (value === undefined) return ok([]);
+  if (!Array.isArray(value)) return invalid(`params.${field} must be a list of citations`, 'pass citations as an array', field);
+  const out: ResearchCitationParams[] = [];
+  for (const [index, item] of value.entries()) {
+    if (!validCitationInput(item)) {
+      return invalid(`params.${field}[${index}] is not a citation: id c_…, sourceId, address, start, end and a quote of at most 4000 characters are required`, 'pass each citation with its source, address, span, quote and status', `${field}[${index}]`);
+    }
+    out.push(normalizeCitation(item));
+  }
+  return ok(out);
+}
+
+function recordTitle(value: unknown): Result<string, CommandError> {
+  if (typeof value !== 'string') return invalid('params.title is required and must be text', RECORD_HINT, 'title');
+  const title = value.trim();
+  if (title === '') return invalid('params.title must not be blank', RECORD_HINT, 'title');
+  if ([...title].length > RESEARCH_TITLE_MAX) return limitExceeded(`a record title is limited to ${RESEARCH_TITLE_MAX} characters`, 'shorten the title', 'title');
+  return ok(title);
+}
+
+function recordBody(value: unknown): Result<string, CommandError> {
+  if (typeof value !== 'string') return invalid('params.body is required and must be Markdown text', RECORD_HINT, 'body');
+  if ([...value].length > RESEARCH_BODY_MAX) return limitExceeded(`a record body is limited to ${RESEARCH_BODY_MAX} characters`, 'shorten the body', 'body');
+  return ok(value);
+}
+
+const optionalIdText = (p: Record<string, unknown>, key: 'sessionId' | 'turnId'): Result<string | undefined, CommandError> => {
+  const value = p[key];
+  if (value === undefined) return ok(undefined);
+  if (typeof value !== 'string' || value.trim() === '' || [...value].length > 200) return invalid(`params.${key} must be a non-blank id of at most 200 characters`, `pass the turn or session the record came from`, key);
+  return ok(value);
+};
+
+const researchSave = defineCommand<ResearchSaveParams>('research.save', {
+  mutates: 'project',
+  agentRisk: 'write-confirm',
+  undo: 'compensable',
+  params: ['id', 'kind', 'title', 'body', 'citations', 'origin', 'sessionId', 'turnId'],
+  validate: (p, snapshot) => {
+    const records = researchRecordsOf(snapshot);
+    const id = p['id'];
+    let existing: (typeof records)[number] | undefined;
+    if (id !== undefined) {
+      if (typeof id !== 'string' || !RECORD_ID_PATTERN.test(id)) return invalid(`params.id "${String(id)}" is not a record id`, RESEARCH_HINT, 'id');
+      existing = records.find((record) => record.id === id);
+      if (existing === undefined) return notFound(`there is no research record "${id}"`, RESEARCH_HINT, 'id');
+      if (existing.kind === 'gap') return invalid('a gap is changed through research.gap, never research.save', 'close or change the gap with research.gap', 'id');
+    } else if (records.length >= RESEARCH_RECORDS_MAX) {
+      return limitExceeded(`the research record holds ${RESEARCH_RECORDS_MAX} records, the most a project may keep`, 'delete a record before adding another', 'id');
+    }
+    const kind = p['kind'];
+    if (kind !== 'answer' && kind !== 'finding') return invalid('params.kind must be "answer" or "finding"', 'save a gap with research.gap', 'kind');
+    if (existing !== undefined && existing.kind !== kind) return invalid(`the record "${existing.title}" is ${existing.kind === 'answer' ? 'an answer' : 'a finding'}; its kind cannot change`, 'open a new record for another kind', 'kind');
+    const title = recordTitle(p['title']);
+    if (!title.ok) return title;
+    const body = recordBody(p['body']);
+    if (!body.ok) return body;
+    const citations = citationList(p['citations'], 'citations');
+    if (!citations.ok) return citations;
+    const origin = p['origin'];
+    if (origin !== undefined && origin !== 'writer' && origin !== 'agent') return invalid('params.origin must be "writer" or "agent"', 'leave origin out to stamp the issuer', 'origin');
+    const sessionId = optionalIdText(p, 'sessionId');
+    if (!sessionId.ok) return sessionId;
+    const turnId = optionalIdText(p, 'turnId');
+    if (!turnId.ok) return turnId;
+    return ok({
+      ...(id === undefined ? {} : { id: id as string }),
+      kind: kind as 'answer' | 'finding',
+      title: title.value,
+      body: body.value,
+      citations: citations.value,
+      ...(origin === undefined ? {} : { origin: origin as 'writer' | 'agent' }),
+      ...(sessionId.value === undefined ? {} : { sessionId: sessionId.value }),
+      ...(turnId.value === undefined ? {} : { turnId: turnId.value }),
+    } as ResearchSaveParams);
+  },
+});
+
+const researchGap = defineCommand<ResearchGapParams>('research.gap', {
+  mutates: 'project',
+  agentRisk: 'write-confirm',
+  undo: 'compensable',
+  params: ['id', 'title', 'body', 'citations', 'origin', 'status', 'supersededBy', 'sessionId', 'turnId'],
+  validate: (p, snapshot) => {
+    const records = researchRecordsOf(snapshot);
+    const id = p['id'];
+    let existing: (typeof records)[number] | undefined;
+    if (id !== undefined) {
+      if (typeof id !== 'string' || !RECORD_ID_PATTERN.test(id)) return invalid(`params.id "${String(id)}" is not a record id`, RESEARCH_HINT, 'id');
+      existing = records.find((record) => record.id === id);
+      if (existing === undefined) return notFound(`there is no research record "${id}"`, RESEARCH_HINT, 'id');
+      if (existing.kind !== 'gap') return invalid(`the record "${existing.title}" is not a gap, so research.gap does not change it`, 'edit an answer or finding with research.save', 'id');
+      const changes = ['title', 'body', 'citations', 'status', 'supersededBy'].filter((key) => p[key] !== undefined);
+      if (changes.length === 0) return invalid('a research.gap update changes nothing', 'pass status, title, body, citations or supersededBy', 'status');
+    } else {
+      if (records.length >= RESEARCH_RECORDS_MAX) return limitExceeded(`the research record holds ${RESEARCH_RECORDS_MAX} records, the most a project may keep`, 'delete a record before adding another', 'id');
+      if (p['supersededBy'] !== undefined) return invalid('a gap that does not exist yet cannot be superseded', 'create the gap first, then name the record that answered it', 'supersededBy');
+    }
+    const out: { -readonly [K in keyof ResearchGapParams]: ResearchGapParams[K] } = {};
+    if (id !== undefined) out.id = id as string;
+    if (existing === undefined || p['title'] !== undefined) {
+      const title = recordTitle(p['title']);
+      if (!title.ok) return title;
+      out.title = title.value;
+    }
+    if (existing === undefined || p['body'] !== undefined) {
+      const body = recordBody(p['body']);
+      if (!body.ok) return body;
+      out.body = body.value;
+    }
+    if (p['citations'] !== undefined) {
+      const citations = citationList(p['citations'], 'citations');
+      if (!citations.ok) return citations;
+      out.citations = citations.value;
+    }
+    if (p['status'] !== undefined) {
+      if (typeof p['status'] !== 'string' || !RESEARCH_GAP_STATUSES.has(p['status'])) return invalid('params.status must be "open", "resolved" or "dropped"', 'close the gap as resolved or dropped, or reopen it', 'status');
+      out.status = p['status'] as ResearchGapParams['status'];
+    }
+    if (p['supersededBy'] !== undefined) {
+      const target = p['supersededBy'];
+      if (target === null) out.supersededBy = null;
+      else if (typeof target === 'string' && RECORD_ID_PATTERN.test(target) && target !== id && records.some((record) => record.id === target)) out.supersededBy = target;
+      else return invalid(`params.supersededBy "${String(target)}" is not another record of this project`, 'name the record that answered this gap, or pass null to clear it', 'supersededBy');
+    }
+    if (existing === undefined) {
+      const origin = p['origin'];
+      if (origin !== undefined && origin !== 'writer' && origin !== 'agent') return invalid('params.origin must be "writer" or "agent"', 'leave origin out to stamp the issuer', 'origin');
+      const sessionId = optionalIdText(p, 'sessionId');
+      if (!sessionId.ok) return sessionId;
+      const turnId = optionalIdText(p, 'turnId');
+      if (!turnId.ok) return turnId;
+      if (origin !== undefined) out.origin = origin as 'writer' | 'agent';
+      if (sessionId.value !== undefined) out.sessionId = sessionId.value;
+      if (turnId.value !== undefined) out.turnId = turnId.value;
+    }
+    return ok(out as ResearchGapParams);
+  },
+});
+
 export const sourceValidationCommands = { sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete, sourceRetext, sourceReanchor } as const;
+export const researchValidationCommands = { researchSave, researchGap } as const;

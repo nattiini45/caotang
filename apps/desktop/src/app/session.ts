@@ -15,6 +15,8 @@ import {
   type ExecutionOutcome,
   type MacroDraft,
   type ProjectMacro,
+  type ResearchGapParams,
+  type ResearchSaveParams,
   type RestorePlan,
   type Result,
   type UndoOutcome,
@@ -192,6 +194,16 @@ export class ProjectSession extends SessionCore {
     return items.length === 1
       ? this.dispatchAsync('source.import', item(first))
       : this.dispatchAsync('source.importBatch', { items: items.map(item) });
+  }
+
+  /** Saves an answer or finding into the research record (sources-and-evidence.md §6.1), through `research.save`. */
+  saveResearchRecord(params: ResearchSaveParams): Promise<Result<ExecutionOutcome, CommandError>> {
+    return this.dispatchAsync('research.save', params);
+  }
+
+  /** Opens, changes, resolves or supersedes a research gap (sources-and-evidence.md §6.1), through `research.gap`. */
+  saveResearchGap(params: ResearchGapParams): Promise<Result<ExecutionOutcome, CommandError>> {
+    return this.dispatchAsync('research.gap', params);
   }
 
   /**

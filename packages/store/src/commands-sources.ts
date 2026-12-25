@@ -12,7 +12,7 @@ import {
 } from '@caotang/bus';
 import { sourceValidationCommands } from '@caotang/bus/descriptors-sources-validate';
 import { newId } from '@caotang/ids';
-import type { Source, SourceAnnotation, SourcesFileData } from '@caotang/sources';
+import { withoutSourceCitations, type Source, type SourceAnnotation, type SourcesFileData } from '@caotang/sources';
 import type { CommandClock } from './commands.js';
 import type { ProjectState } from './state.js';
 
@@ -158,13 +158,21 @@ export function sourceDeleteApply(): SourceApply<SourceDeleteParams> {
     const source = shelf.sources.find((candidate) => candidate.id === params.sourceId);
     if (source === undefined) throw new Error(`no source "${params.sourceId}"`);
     const before = cloneShelf(shelf);
+    const beforeResearch = state.research;
     const annotations = shelf.annotations.filter((annotation) => annotation.sourceId === params.sourceId).length;
     state.sources = {
       version: 1,
       sources: shelf.sources.filter((candidate) => candidate.id !== params.sourceId),
       annotations: shelf.annotations.filter((annotation) => annotation.sourceId !== params.sourceId),
     };
-    compensateShelf(context, `put the source "${source.title}" back`, state, before);
+    // §5.4: the citations the writer confirmed go with the source, from the research records that held them.
+    const cited = beforeResearch === undefined ? [] : beforeResearch.records.filter((record) => record.citations.some((citation) => citation.sourceId === params.sourceId));
+    if (beforeResearch !== undefined && cited.length > 0) state.research = { version: 1, records: withoutSourceCitations(beforeResearch.records, params.sourceId) };
+    // One compensation per command (§5): the shelf and the research records come back together.
+    context.undo.compensate(`put the source "${source.title}" back`, () => {
+      state.sources = { version: 1, sources: [...before.sources], annotations: [...before.annotations] };
+      state.research = beforeResearch;
+    });
     context.report({
       affected: [],
       summary: context.issuedBy === 'agent'

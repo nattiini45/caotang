@@ -221,6 +221,7 @@ export type { DeltaFinding as TimelineDeltaFinding } from './tools/timeline-what
 // The host side of `pictures.view`: its async ports and the transient image outbox the agent loop drains.
 export { createPictureOutbox, picturePorts, type PictureOutbox } from './tools/pictures.js';
 export { createSourceReadPorts } from './tools/source-reads-port.js';
+export { createResearchWritePorts } from './tools/research-write-port.js';
 export { createSourceCitePort, createCitationStore } from './tools/source-cite-port.js';
 export { createObservationTable } from './tools/source-observations.js';
 export { createSourceSearchPort } from './tools/source-search-port.js';
@@ -270,7 +271,7 @@ export { CACHE_MISS_CAUSES, CacheWatch, stableToolOrder } from './agent/cache-wa
 export { instructionsReport, scenePromptPreview } from './agent/step-preview.js';
 // The plan card renders a step's prompt preview; the app reads its shape from here, not from @caotang/context.
 export { summaryPrefix, withheldState } from '@caotang/context';
-export type { AgentAttachment, ContextConfig, ContextOverrides, ContextRef, ContextResourceAttachment, ManuscriptPassageAttachment, PreviewLayer, PromptPreview, SourcePassageAttachment } from '@caotang/context';
+export type { AgentAttachment, ContextConfig, ContextOverrides, ContextRef, ContextResourceAttachment, ManuscriptPassageAttachment, PreviewLayer, PromptPreview, RecordExcerptAttachment, SourcePassageAttachment } from '@caotang/context';
 export { DEFAULT_INSTRUCTIONS_BUDGET, LAYER_IDS, REQUEST_PIN_REASON } from '@caotang/context';
 export {
   MODEL_BACKED_TOOLS,

@@ -146,7 +146,7 @@ interface BundleParts {
   readonly coherence: string | undefined;
   readonly tasks: string | undefined;
   /** The source shelf the store keeps, as the bundle carries it. */
-  readonly sources: { readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Readonly<Record<string, Uint8Array>> };
+  readonly sources: { readonly sourcesBytes?: Uint8Array; readonly researchBytes?: Uint8Array; readonly sourceFiles: Readonly<Record<string, Uint8Array>> };
   readonly copyFor: 'user' | 'internal';
   readonly saveWarnings?: () => readonly string[];
 }
@@ -157,7 +157,7 @@ interface BundleParts {
  * that file out and says so.
  */
 async function bundleOf(state: ProjectState, parts: BundleParts): Promise<ExportedBundle> {
-  const { sourcesBytes, sourceFiles } = parts.sources;
+  const { sourcesBytes, researchBytes, sourceFiles } = parts.sources;
   const notices: string[] = [];
   const omissions: string[] = [];
   const cover = state.manifest.project.coverAssetId;
@@ -175,6 +175,7 @@ async function bundleOf(state: ProjectState, parts: BundleParts): Promise<Export
     ...(parts.coherence === undefined ? {} : { coherence: parts.coherence }),
     ...(parts.tasks === undefined ? {} : { tasks: parts.tasks }),
     ...(sourcesBytes === undefined ? {} : { sourcesBytes }),
+    ...(researchBytes === undefined ? {} : { researchBytes }),
     sourceFiles,
     copyFor: parts.copyFor,
   });
@@ -233,7 +234,7 @@ export async function adopt(store: RuntimeStore, state: ProjectState, options: A
   await writeProjectState(store, state, { now: new Date() });
   if (coherence !== undefined) await writeCoherenceFiles(store, projectId, { [COHERENCE_FILE]: coherence });
   if (tasks !== undefined) await writeTaskFiles(store, projectId, { [TASKS_FILE]: tasks });
-  if (sources.sourcesBytes !== undefined || Object.keys(sources.sourceFiles ?? {}).length > 0 || sources.copy !== undefined) {
+  if (sources.sourcesBytes !== undefined || sources.researchBytes !== undefined || Object.keys(sources.sourceFiles ?? {}).length > 0 || sources.copy !== undefined) {
     await (await sourceShelf()).writeAdoptedSourceArtifacts(store, projectId, sources);
   }
   const session = await sessionFor(store, state, null, await leaseFor(projectId), folder);
@@ -445,6 +446,7 @@ export async function importBundle(store: RuntimeStore, bytes: Uint8Array, name:
     coherence: await readIfPresent(unpacked.fs, COHERENCE_FILE),
     tasks: await readIfPresent(unpacked.fs, TASKS_FILE),
     sourcesBytes: unpacked.sourcesBytes,
+    researchBytes: unpacked.researchBytes,
     sourceFiles: unpacked.sourceFiles,
   };
   // A bundle's non-UTF-8 files pause the import the same way a folder's do: the answers are applied to the
@@ -466,6 +468,6 @@ export function adoptBundle(store: RuntimeStore, loaded: LoadResult, bundle: Bun
     assets: bundle.assets,
     coherence: bundle.coherence,
     tasks: bundle.tasks,
-    sources: { sourcesBytes: bundle.sourcesBytes, sourceFiles: bundle.sourceFiles },
+    sources: { sourcesBytes: bundle.sourcesBytes, researchBytes: bundle.researchBytes, sourceFiles: bundle.sourceFiles },
   });
 }

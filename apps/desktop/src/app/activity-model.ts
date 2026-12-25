@@ -110,6 +110,8 @@ export const COMMAND_TITLES: Readonly<Record<CommandName, MessageDescriptor>> = 
   'source.delete': msg`Source deleted`,
   'source.retext': msg`Source text re-extracted`,
   'source.reanchor': msg`Source passage re-anchored`,
+  'research.save': msg`Research record saved`,
+  'research.gap': msg`Research gap changed`,
   'asset.sweep': msg`Unneeded picture files removed`,
   'asset.relink': msg`Picture file renamed`,
   'asset.storeWorkingCopies': msg`Working copies stored`,

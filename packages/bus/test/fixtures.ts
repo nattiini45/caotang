@@ -76,6 +76,8 @@ export function makeSnapshot(overrides: {
   hall?: { readonly id: string; readonly version: number; readonly starter?: string };
   /** The source shelf's records and annotations, for the `source.*` rows. Absent means no shelf. */
   sources?: NonNullable<ValidationSnapshot['sources']>;
+  /** The research record, for the `research.*` rows. Absent means no record file. */
+  research?: NonNullable<ValidationSnapshot['research']>;
 } = {}): ValidationSnapshot {
   const tree =
     overrides.tree ??
@@ -123,6 +125,7 @@ export function makeSnapshot(overrides: {
     ...(overrides.coherence === undefined ? {} : { coherence: overrides.coherence }),
     ...(overrides.agentFiles === undefined ? {} : { agentFiles: overrides.agentFiles }),
     ...(overrides.sources === undefined ? {} : { sources: overrides.sources }),
+    ...(overrides.research === undefined ? {} : { research: overrides.research }),
     ...(overrides.skills === undefined
       ? {}
       : { skills: new Map(Object.entries(overrides.skills).map(([folder, files]) => [folder, files.map((f) => ({ path: f.path, bytes: { length: f.length } }))])) }),

@@ -59,7 +59,9 @@ import { sessionHistoryParams } from './session-history.js';
 import { textSearchParams } from './text-search.js';
 import { sourceListParams, sourceReadParams } from './source-reads.js';
 import { sourceSearchParams } from './source-search.js';
+import { prepareResearchRead } from './research.js';
 import { sourceCiteParams } from './source-cite.js';
+import { researchGapParams, researchReadParams, researchSaveParams } from './research.js';
 import { memoryReadParams, prepareMemoryRead } from './memory.js';
 import { hallDescribeParams, prepareHallDescribe } from './hall.js';
 import { skillLoadParams, skillReadParams } from './skills.js';
@@ -128,6 +130,10 @@ const DEFINITIONS: Readonly<Record<CoreToolName, Definition>> = {
   'source.search': portDefinition('source.search', sourceSearchParams),
   // The citation row (sources-and-evidence.md §5.1), a host-wired async port like the reads it rests on.
   'source.cite': portDefinition('source.cite', sourceCiteParams),
+  // The research record (sources-and-evidence.md §6): a native read and two write-confirm tools over bus commands.
+  'research.read': { kind: 'native', params: researchReadParams, prepare: prepareResearchRead },
+  'research.save': portDefinition('research.save', researchSaveParams),
+  'research.gap': portDefinition('research.gap', researchGapParams),
   // The story timeline's read (timeline.md §5.1). Its write, timeline.edit, is a primitive below.
   'timeline.read': { kind: 'native', params: timelineReadParams, prepare: prepareTimelineRead },
   // The picture registry's native tools (pictures.md §8.1).

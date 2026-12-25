@@ -318,6 +318,26 @@ export interface ToolResults {
   'filter.save': { readonly id: string | null; readonly name: string };
   'goal.save': { readonly id: string | null; readonly node: string; readonly target: number };
   'memory.write': { readonly slug: string; readonly created: boolean; readonly digest: string };
+  'research.read': {
+    readonly records: readonly {
+      readonly id: string;
+      readonly kind: 'answer' | 'finding' | 'gap';
+      readonly title: string;
+      readonly origin: 'writer' | 'agent';
+      readonly status?: 'open' | 'resolved' | 'dropped';
+      readonly supersededBy?: string;
+      readonly supersedes?: readonly string[];
+      readonly citations: number;
+      readonly excerpt: string;
+      readonly body?: string;
+      readonly sessionId?: string;
+      readonly turnId?: string;
+    }[];
+    readonly total: number;
+    readonly note?: string;
+  };
+  'research.save': { readonly recordId: string; readonly kind: 'answer' | 'finding'; readonly title: string; readonly citations: number; readonly created: boolean };
+  'research.gap': { readonly recordId: string; readonly status: 'open' | 'resolved' | 'dropped'; readonly created: boolean };
   'instructions.propose': { readonly file: 'CAOTANG.md'; readonly characters: number; readonly digest: string };
 }
 

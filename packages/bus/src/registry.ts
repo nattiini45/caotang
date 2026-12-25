@@ -38,7 +38,7 @@ import * as scriptDescriptors from './descriptors-script.js';
 import * as skillDescriptors from './descriptors-skills.js';
 import { timelineApply } from './descriptors-timeline.js';
 import * as pictureDescriptors from './descriptors-pictures.js';
-import { sourceCommands } from './descriptors-sources.js';
+import { researchCommands, sourceCommands } from './descriptors-sources.js';
 import * as transcriptionDescriptors from './descriptors-transcription.js';
 import * as comicDescriptors from './descriptors-comic.js';
 import * as calendarDescriptors from './descriptors-calendar.js';
@@ -180,6 +180,8 @@ const DESCRIPTORS: { readonly [K in CommandName]: CommandRegistry[K]['descriptor
   'source.delete': sourceCommands.sourceDelete,
   'source.retext': sourceCommands.sourceRetext,
   'source.reanchor': sourceCommands.sourceReanchor,
+  'research.save': researchCommands.researchSave,
+  'research.gap': researchCommands.researchGap,
   // The comic track (comics.md §3.2). Descriptors only; the applies are the store's (`commands-comic.ts`).
   'comic.createBook': comicDescriptors.comicCreateBook,
   'comic.setBook': comicDescriptors.comicSetBook,

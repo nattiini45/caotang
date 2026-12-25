@@ -1,6 +1,7 @@
 /** Source shelf helpers loaded when a project is opened, adopted or exported, rather than with the shell. */
 
 import {
+  RESEARCH_FILE_NAME,
   SOURCES_FILE_NAME,
   deleteSourceFile,
   isSourceArtifactPath,
@@ -14,11 +15,13 @@ import {
 } from '@caotang/store';
 
 /** The live source shelf and the artifact files under `sources/`, as exact bytes split between the shelf and artifact inputs. Recovery generations stay in the runtime set only. */
-function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> } {
+function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { readonly sourcesBytes?: Uint8Array; readonly researchBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> } {
   const sourceFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isSourceArtifactPath(path)));
   const shelf = files[SOURCES_FILE_NAME];
+  const researchBytes = files[RESEARCH_FILE_NAME];
   return {
     ...(shelf === undefined ? {} : { sourcesBytes: shelf }),
+    ...(researchBytes === undefined ? {} : { researchBytes }),
     sourceFiles,
   };
 }
@@ -26,10 +29,12 @@ function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { reado
 /** The runtime artifact set for a bundle's exact shelf bytes and artifact bytes. */
 function sourceArtifactSet(
   sourcesBytes: Uint8Array | undefined,
+  researchBytes: Uint8Array | undefined,
   sourceFiles: Readonly<Record<string, Uint8Array>>,
 ): Record<string, Uint8Array> {
   return {
     ...(sourcesBytes === undefined ? {} : { [SOURCES_FILE_NAME]: new Uint8Array(sourcesBytes) }),
+    ...(researchBytes === undefined ? {} : { [RESEARCH_FILE_NAME]: new Uint8Array(researchBytes) }),
     ...sourceFiles,
   };
 }
@@ -37,33 +42,34 @@ function sourceArtifactSet(
 /** The source shelf and artifact bytes an adopt carries into the runtime store. */
 export interface AdoptedSourceArtifacts {
   readonly sourcesBytes?: Uint8Array | undefined;
+  readonly researchBytes?: Uint8Array | undefined;
   readonly sourceFiles?: Readonly<Record<string, Uint8Array>>;
   /** Copies the source set one file at a time, for a folder being adopted without holding its PDFs together. */
   readonly copy?: (store: RuntimeStore, projectId: string) => Promise<void>;
 }
 
 /** The stored shelf split for a bundle export. */
-export async function readSourceBundleParts(store: RuntimeStore, projectId: string): Promise<{ readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> }> {
+export async function readSourceBundleParts(store: RuntimeStore, projectId: string): Promise<{ readonly sourcesBytes?: Uint8Array; readonly researchBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> }> {
   return sourceBundleParts(await readSourceFiles(store, projectId));
 }
 
 /** Write the source set an adopt carries, whole files only and recovery generations included. */
 export async function writeAdoptedSourceArtifacts(store: RuntimeStore, projectId: string, sourceArtifacts: AdoptedSourceArtifacts): Promise<void> {
-  const sourceSet = sourceArtifactSet(sourceArtifacts.sourcesBytes, sourceArtifacts.sourceFiles ?? {});
+  const sourceSet = sourceArtifactSet(sourceArtifacts.sourcesBytes, sourceArtifacts.researchBytes, sourceArtifacts.sourceFiles ?? {});
   if (Object.keys(sourceSet).length > 0) await writeSourceFiles(store, projectId, sourceSet);
   await sourceArtifacts.copy?.(store, projectId);
 }
 
 /** A root shelf recovery file: one numbered rotation or one damaged copy. */
 function isSourceRecoveryFile(path: string): boolean {
-  return /^sources\.json(?:\.bak\.[1-9]\d*|\.corrupt-.+)$/.test(path);
+  return /^(?:sources|research)\.json(?:\.bak\.[1-9]\d*|\.corrupt-.+)$/.test(path);
 }
 
 /** The source shelf paths a project folder holds: the live shelf, its local recovery copies and the valid flat artifacts under `sources/`. */
 async function folderSourcePaths(fs: ArtifactFs): Promise<string[]> {
   const paths: string[] = [];
   for (const name of await fs.listFiles('')) {
-    if (name === SOURCES_FILE_NAME || isSourceRecoveryFile(name)) paths.push(name);
+    if (name === SOURCES_FILE_NAME || name === RESEARCH_FILE_NAME || isSourceRecoveryFile(name)) paths.push(name);
   }
   if (await fs.exists('sources')) {
     for (const name of await fs.listFiles('sources')) {

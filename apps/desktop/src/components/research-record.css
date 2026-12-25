@@ -1,0 +1,64 @@
+/* sources-and-evidence.md §6.3: the Research record pane of the Sources view. */
+.research-record-pane {
+  display: grid;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  padding-inline: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+
+.research-record-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.research-record-body {
+  display: grid;
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.research-record-list,
+.research-record-detail,
+.research-record-group {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+
+.research-record-row {
+  display: grid;
+  text-align: start;
+  white-space: normal;
+}
+
+.research-gap-form {
+  display: grid;
+  gap: var(--space-2);
+  max-inline-size: 40rem;
+}
+
+.research-gap-body {
+  min-inline-size: 100%;
+  min-block-size: 5rem;
+  font: inherit;
+  padding: var(--space-2);
+}
+
+.research-gap-status,
+.research-gap-actions,
+.research-record-actions,
+.research-supersede {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.research-error {
+  color: var(--danger);
+}

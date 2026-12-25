@@ -99,6 +99,7 @@
     "name": "sources",
     "include": [
       "apps/desktop/src/components/SourceShelf.tsx",
+      "apps/desktop/src/components/ResearchRecordPane.tsx",
       "apps/desktop/src/components/source-shelf-model.ts",
       "apps/desktop/src/components/SourceAnnotationItem.tsx",
       "apps/desktop/src/components/SourceReader.tsx",
@@ -147,6 +148,7 @@
       "apps/desktop/src/components/agent/plan/step-row.tsx",
       "apps/desktop/src/components/agent/plan/types.ts",
       "apps/desktop/src/components/agent/restore-dialog.tsx",
+      "apps/desktop/src/components/agent/save-answer-record.tsx",
       "apps/desktop/src/components/agent/restore.ts",
       "apps/desktop/src/components/agent/status-cards.tsx",
       "apps/desktop/src/components/agent/turn-block.tsx",
@@ -159,7 +161,6 @@
       "apps/desktop/src/components/ReviewDialog.tsx",
       "apps/desktop/src/components/TaskAllowanceDialog.tsx",
       "apps/desktop/src/components/CitationEvidencePicker.tsx",
-      "apps/desktop/src/components/cited-answer.tsx",
       "apps/desktop/src/components/shell/modern/window-agent.ts"
     ]
   },
