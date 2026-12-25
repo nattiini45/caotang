@@ -4,6 +4,8 @@ import {
   RESEARCH_FILE_NAME,
   SOURCES_FILE_NAME,
   deleteSourceFile,
+  digestOfBytes,
+  digestOfFile,
   isSourceArtifactPath,
   listSourceFilePaths,
   readSourceFile,
@@ -95,15 +97,25 @@ export async function copyFolderSourceFiles(store: RuntimeStore, projectId: stri
   }
 }
 
+/** What a stored-source preflight found: the artifacts to copy, and the checked digests of those the folder already matches. */
+export interface StoredSourcePreflight {
+  /** The stored artifacts the folder does not hold yet, to copy after the preflight succeeds. */
+  readonly missing: readonly string[];
+  /** The SHA-256 digest each matching artifact held at preflight, to recheck before the shelf metadata and manifest are written. */
+  readonly matched: ReadonlyMap<string, string>;
+}
+
 /**
- * Copies the immutable source artifacts the runtime store holds into a folder save, one file at a time. The shelf itself is not
- * copied here: `writeProject` writes its current metadata through the shelf writer, while these files are the byte-exact originals
- * and projections that metadata names. A path the folder already holds must hold the same bytes; anything else is a collision and
- * nothing is written.
+ * The stored source artifacts a folder save must copy, as a read-only preflight before any other folder write: the paths the
+ * folder does not hold yet, one file at a time, and the checked digests of the paths it already holds. The shelf itself is not
+ * copied here: `writeProject` writes its current metadata through the shelf writer, while these files are the byte-exact
+ * originals and projections that metadata names. A path the folder already holds must hold the same bytes; anything else is a
+ * collision and nothing is written.
  */
-export async function copyStoredSourceFiles(store: RuntimeStore, projectId: string, fs: ArtifactFs): Promise<void> {
+export async function preflightStoredSourceFiles(store: RuntimeStore, projectId: string, fs: ArtifactFs): Promise<StoredSourcePreflight> {
   const paths = (await listSourceFilePaths(store, projectId)).filter(isSourceArtifactPath);
   const missing: string[] = [];
+  const matched = new Map<string, string>();
   for (const path of paths) {
     if (!(await fs.exists(path))) {
       missing.push(path);
@@ -113,13 +125,41 @@ export async function copyStoredSourceFiles(store: RuntimeStore, projectId: stri
     if (stored === undefined) continue;
     const held = await fs.readBytes(path);
     if (!sameBytes(held, stored)) throw new Error(`${path} is already in the folder with other contents, so nothing was written to the folder and nothing was overwritten. Move or rename that file, then try again.`);
+    matched.set(path, await digestOfBytes(held));
   }
-  if (missing.length === 0) return;
+  return { missing, matched };
+}
+
+/**
+ * Copies the immutable source artifacts a preflight found missing into a folder save, one file at a time. Only the paths the
+ * preflight returned are written: a path the folder already held byte-exact is left alone.
+ */
+export async function copyStoredSourceFiles(store: RuntimeStore, projectId: string, fs: ArtifactFs, paths: readonly string[]): Promise<void> {
+  if (paths.length === 0) return;
   await fs.ensureDir('sources');
-  for (const path of missing) {
+  for (const path of paths) {
     const stored = await readSourceFile(store, projectId, path);
     if (stored !== undefined) await fs.writeBytesAtomic(path, stored);
   }
+}
+
+/**
+ * The matching source artifacts whose bytes are no longer the bytes the preflight checked, after the picture copy and before the
+ * shelf metadata and manifest are written. A file removed or unreadable since the preflight is one that changed: it cannot be
+ * confirmed as the bytes the metadata names, so the save stops before writing that metadata.
+ */
+export async function recheckStoredSourceFiles(fs: ArtifactFs, matched: ReadonlyMap<string, string>): Promise<string[]> {
+  const mismatched: string[] = [];
+  for (const [path, digest] of matched) {
+    let current: string | undefined;
+    try {
+      current = await digestOfFile(fs, path);
+    } catch {
+      current = undefined;
+    }
+    if (current !== digest) mismatched.push(path);
+  }
+  return mismatched.sort();
 }
 
 function sameBytes(left: Uint8Array, right: Uint8Array): boolean {

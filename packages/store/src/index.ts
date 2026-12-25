@@ -315,6 +315,7 @@ export {
 } from './runtime/store.js';
 
 export {
+  SourceFileBatchOverlapError,
   deleteSourceFile,
   listSourceFilePaths,
   readSourceFile,
