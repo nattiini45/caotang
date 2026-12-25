@@ -32,6 +32,7 @@ import {
 
 import { assetIdsInText, holdAssetRemoval } from './asset-removals.js';
 import { recordsOf, replaceList, type ListUndo } from './picture-registry.js';
+import { isSourceRetextProjectionPath } from './source-paths.js';
 import type { ProjectState } from './state.js';
 
 /* ------------------------------------------------------------------ *
@@ -601,6 +602,7 @@ export function bundleAssetFileNamesOf(state: ProjectState, listedFiles: readonl
  */
 export class UndoRetentionLedger {
   private readonly byCommand = new Map<string, { readonly ids: ReadonlySet<string>; readonly reason: string }>();
+  private readonly projectionsByCommand = new Map<string, { readonly paths: ReadonlySet<string>; readonly reason: string }>();
 
   note(commandId: string, ids: readonly string[], reason: string): void {
     const kept = ids.filter((id) => isAssetId(id));
@@ -614,11 +616,27 @@ export class UndoRetentionLedger {
     return [...(this.byCommand.get(commandId)?.ids ?? [])];
   }
 
+  /** Notes the source re-extraction projections an open undo group's captured shelf can still restore (§5.4). */
+  noteProjection(commandId: string, paths: readonly string[], reason: string): void {
+    const kept = paths.filter(isSourceRetextProjectionPath);
+    if (kept.length === 0) return;
+    const held = this.projectionsByCommand.get(commandId);
+    const merged = new Set([...(held?.paths ?? []), ...kept]);
+    this.projectionsByCommand.set(commandId, { paths: merged, reason: held === undefined ? reason : `${held.reason}; ${reason}` });
+  }
+
+  projectionPathsOf(commandId: string): readonly string[] {
+    return [...(this.projectionsByCommand.get(commandId)?.paths ?? [])];
+  }
+
   /** Drops every entry whose command is no longer in an open group. */
   reconcile(liveCommandIds: Iterable<string>): void {
     const live = new Set(liveCommandIds);
     for (const commandId of [...this.byCommand.keys()]) {
       if (!live.has(commandId)) this.byCommand.delete(commandId);
+    }
+    for (const commandId of [...this.projectionsByCommand.keys()]) {
+      if (!live.has(commandId)) this.projectionsByCommand.delete(commandId);
     }
   }
 }

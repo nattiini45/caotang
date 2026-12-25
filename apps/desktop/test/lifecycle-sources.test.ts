@@ -1,11 +1,46 @@
 import { afterEach, expect, it } from 'vitest';
-import { createEmptyManifest, createProjectState, MemoryArtifactFs, readSourceFile, writeProjectState, writeSourceFile } from '@caotang/store';
+import type { SourcesFileData } from '@caotang/sources';
+import {
+  createEmptyManifest,
+  createProjectState,
+  MemoryArtifactFs,
+  reachableSourceProjectionPaths,
+  readSourceFile,
+  writeProjectState,
+  writeSourceFile,
+} from '@caotang/store';
 import { closeOpenedStores, openTestStore } from '@caotang/store/testing';
 
-import { copyStoredSourceFiles } from '../src/app/lifecycle-sources.js';
+import {
+  copyStoredSourceFiles,
+  readSourceBundleParts,
+  sweepFolderSourceProjections,
+  sweepStoredSourceProjections,
+} from '../src/app/lifecycle-sources.js';
 
 const SOURCE = 'sources/s_0123456789.pdf';
 const PROJECTION = 'sources/s_0123456789.text.json';
+const ID = 's_0123456789';
+const CURRENT = `sources/${ID}.text.${'a'.repeat(64)}.json`;
+const OLD = `sources/${ID}.text.${'b'.repeat(64)}.json`;
+const STAMP = '2026-12-07T00:00:00.000Z';
+
+function shelf(): SourcesFileData {
+  return {
+    version: 1,
+    sources: [{
+      id: ID,
+      kind: 'pdf',
+      title: 'A paper',
+      origin: { importedAt: STAMP, via: 'file' },
+      file: SOURCE,
+      text: { extractor: 'test-1', sha256: 'a'.repeat(64), extractedAt: STAMP, artifact: CURRENT },
+      addedAt: STAMP,
+      updatedAt: STAMP,
+    }],
+    annotations: [],
+  };
+}
 
 afterEach(closeOpenedStores);
 
@@ -46,6 +81,43 @@ it('does not rewrite an artifact the folder already holds byte-exact', async () 
   fs.writes = 0;
   await copyStoredSourceFiles(store, projectId, fs);
   expect(fs.writes).toBe(0);
+});
+
+it('sweeps an unreachable re-extraction projection from the runtime store and keeps a reachable one', async () => {
+  const { store, projectId } = await runtime();
+  const bytes = new TextEncoder().encode('{}');
+  await writeSourceFile(store, projectId, SOURCE, new Uint8Array([1, 2, 3]));
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, OLD, bytes);
+  const removed = await sweepStoredSourceProjections(store, projectId, reachableSourceProjectionPaths(shelf()));
+  expect(removed).toEqual([OLD]);
+  expect(await readSourceFile(store, projectId, OLD)).toBeUndefined();
+  expect(await readSourceFile(store, projectId, CURRENT)).toEqual(bytes);
+  expect(await readSourceFile(store, projectId, SOURCE)).toBeDefined();
+});
+
+it('carries only reachable re-extraction projections in a bundle split', async () => {
+  const { store, projectId } = await runtime();
+  const bytes = new TextEncoder().encode('{}');
+  await writeSourceFile(store, projectId, 'sources.json', new TextEncoder().encode('{"version":1,"sources":[],"annotations":[]}'));
+  await writeSourceFile(store, projectId, SOURCE, new Uint8Array([1, 2, 3]));
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, OLD, bytes);
+  const parts = await readSourceBundleParts(store, projectId, reachableSourceProjectionPaths(shelf()));
+  expect(Object.keys(parts.sourceFiles).sort()).toEqual([CURRENT, SOURCE].sort());
+  expect(parts.sourceFiles[OLD]).toBeUndefined();
+});
+
+it('sweeps an unreachable re-extraction projection from a folder and keeps a reachable one', async () => {
+  const fs = new MemoryArtifactFs();
+  await fs.writeAtomic(SOURCE, 'original');
+  await fs.writeAtomic(CURRENT, '{}');
+  await fs.writeAtomic(OLD, '{}');
+  const removed = await sweepFolderSourceProjections(fs, reachableSourceProjectionPaths(shelf()));
+  expect(removed).toEqual([OLD]);
+  expect(await fs.exists(OLD)).toBe(false);
+  expect(await fs.exists(CURRENT)).toBe(true);
+  expect(await fs.exists(SOURCE)).toBe(true);
 });
 
 it('refuses a differing artifact before writing any missing artifact', async () => {

@@ -3,24 +3,40 @@
 import {
   SOURCES_FILE_NAME,
   deleteSourceFile,
+  dropUnreachableSourceProjections,
   isSourceArtifactPath,
   listSourceFilePaths,
   readSourceFile,
   readSourceFiles,
+  runtimeSourceArtifactFs,
+  unreachableSourceProjectionPaths,
   writeSourceFile,
   writeSourceFiles,
   type ArtifactFs,
   type RuntimeStore,
 } from '@caotang/store';
 
-/** The live source shelf and the artifact files under `sources/`, as exact bytes split between the shelf and artifact inputs. Recovery generations stay in the runtime set only. */
-function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>): { readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> } {
+/** The live source shelf and the artifact files under `sources/`, as exact bytes split between the shelf and artifact inputs. Recovery generations stay in the runtime set only; a bundle carries only the re-extraction projections `reachable` names. */
+function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>, reachable?: ReadonlySet<string>): { readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> } {
   const sourceFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isSourceArtifactPath(path)));
+  if (reachable !== undefined) {
+    for (const path of unreachableSourceProjectionPaths(Object.keys(sourceFiles), reachable)) delete sourceFiles[path];
+  }
   const shelf = files[SOURCES_FILE_NAME];
   return {
     ...(shelf === undefined ? {} : { sourcesBytes: shelf }),
     sourceFiles,
   };
+}
+
+/** Drops every unreachable re-extraction projection from the runtime store's source artifact set; a sweep that finds none writes nothing. */
+export async function sweepStoredSourceProjections(store: RuntimeStore, projectId: string, reachable: ReadonlySet<string>): Promise<string[]> {
+  return dropUnreachableSourceProjections(runtimeSourceArtifactFs(store, projectId), reachable);
+}
+
+/** Drops every unreachable re-extraction projection the folder holds; the `fs` passed decides how a removal is guarded. */
+export async function sweepFolderSourceProjections(fs: ArtifactFs, reachable: ReadonlySet<string>): Promise<string[]> {
+  return dropUnreachableSourceProjections(fs, reachable);
 }
 
 /** The runtime artifact set for a bundle's exact shelf bytes and artifact bytes. */
@@ -42,9 +58,9 @@ export interface AdoptedSourceArtifacts {
   readonly copy?: (store: RuntimeStore, projectId: string) => Promise<void>;
 }
 
-/** The stored shelf split for a bundle export. */
-export async function readSourceBundleParts(store: RuntimeStore, projectId: string): Promise<{ readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> }> {
-  return sourceBundleParts(await readSourceFiles(store, projectId));
+/** The stored shelf split for a bundle export: `reachable` names the re-extraction projections the bundle carries, and every other one is left out. */
+export async function readSourceBundleParts(store: RuntimeStore, projectId: string, reachable?: ReadonlySet<string>): Promise<{ readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> }> {
+  return sourceBundleParts(await readSourceFiles(store, projectId), reachable);
 }
 
 /** Write the source set an adopt carries, whole files only and recovery generations included. */

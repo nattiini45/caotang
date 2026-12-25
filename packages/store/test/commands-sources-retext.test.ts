@@ -19,6 +19,9 @@ import {
   createProjectCommandRegistry,
   createProjectState,
   MemoryArtifactFs,
+  reachableSourceProjectionPaths,
+  undoGroupSourceProjections,
+  UndoRetentionLedger,
   type ProjectSourcePort,
   type ProjectState,
   type SourceStaging,
@@ -46,18 +49,20 @@ interface Harness {
   readonly undo: UndoStore;
   readonly fs: MemoryArtifactFs;
   readonly staging: SourceStaging;
+  readonly ledger: UndoRetentionLedger;
 }
 
 function harness(): Harness {
   const state = createProjectState(createEmptyManifest('Research notes', NOW));
   const staging = createMemorySourceStaging(state.manifest.project.id);
   const port: ProjectSourcePort = { staging, fs: new MemoryArtifactFs(), randomBytes: deterministicBytes() };
-  const registry = createProjectCommandRegistry({ clock, sources: port });
+  const ledger = new UndoRetentionLedger();
+  const registry = createProjectCommandRegistry({ clock, sources: port, undoRetention: ledger });
   const undo = createUndoStore({ dispatch: (command) => execute(command, handle.bus, registry) });
   const handle: { bus: BusContext<ProjectState> } = {
     bus: { state, view: createViewState(), read: () => state, undo, log: createActivityLog(), idempotency: createIdempotencyCache(), notify: () => undefined },
   };
-  return { state, bus: handle.bus, registry, undo, fs: port.fs as MemoryArtifactFs, staging };
+  return { state, bus: handle.bus, registry, undo, fs: port.fs as MemoryArtifactFs, staging, ledger };
 }
 
 function deterministicBytes(): (n: number) => Uint8Array {
@@ -179,6 +184,25 @@ describe('source.retext', () => {
     expect(h.state.sources?.annotations[0]?.anchor.textSha).toBe(projectionSha);
     expect(await h.fs.exists(`sources/${sourceId}.text.${newSha}.json`)).toBe(true);
     expect(await h.fs.exists(`sources/${sourceId}.text.json`)).toBe(true);
+  });
+
+  it('keeps the projection an open undo step can still restore and stops keeping it once the step is undone', async () => {
+    const { h, sourceId } = await shelf();
+    const first = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['First re-extraction.'] }] };
+    const firstSha = await sha256Hex(encoder.encode(serializeReadingProjection(first)));
+    await run(h, 'source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, first)) });
+    const firstPath = `sources/${sourceId}.text.${firstSha}.json`;
+    const second = { version: 1 as const, extractor: 'test-3', pages: [{ width: 1, height: 1, lines: ['Second re-extraction.'] }] };
+    const secondSha = await sha256Hex(encoder.encode(serializeReadingProjection(second)));
+    await run(h, 'source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, second)) });
+    const secondPath = `sources/${sourceId}.text.${secondSha}.json`;
+    const reach = () => reachableSourceProjectionPaths(h.state.sources, undoGroupSourceProjections(h.undo.groups(), h.ledger));
+    // The live shelf names the second projection; the second re-extraction's undo capture still names the first.
+    expect(reach().has(secondPath)).toBe(true);
+    expect(reach().has(firstPath)).toBe(true);
+    undoLast(h);
+    expect(reach().has(firstPath)).toBe(true);
+    expect(reach().has(secondPath)).toBe(false);
   });
 
   it('refuses a scan, which carries no projection to re-extract', async () => {

@@ -116,7 +116,10 @@ async function writeFolder(
     // The pictures are copied before the manifest names them, so the folder never holds a manifest without the files it names. A folder
     // holding a different file under one of those names is refused here, before anything is written (project-assets.ts).
     await session.assets.copyTo(root);
-    await (await sourceShelf()).copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
+    const sourceFiles = await sourceShelf();
+    const reachable = session.sourceProjectionReach();
+    await sourceFiles.sweepStoredSourceProjections(session.runtimeStore(), session.projectId, reachable);
+    await sourceFiles.copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
     const state = copyState(session.state);
     // As with documents, only the copy's own folder can hold skill files and memory notes this session removed. Any other folder keeps every file it has.
     if (held === null) {
@@ -134,6 +137,8 @@ async function writeFolder(
         expectedDigests: before,
         report,
       });
+      // The new shelf is on disk, so only now does the copy's own folder drop an unreachable re-extraction projection; any other folder keeps every file it holds.
+      if (held !== null) await sourceFiles.sweepFolderSourceProjections(watch.fs, reachable);
       return null;
     } catch (error) {
       if (!(error instanceof FolderDriftError)) throw error;

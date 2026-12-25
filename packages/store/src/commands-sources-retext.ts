@@ -18,6 +18,8 @@ import {
 } from '@caotang/sources';
 import type { CommandClock } from './commands.js';
 import type { ProjectSourcePort } from './commands-sources-import.js';
+import type { UndoRetentionLedger } from './picture-retention.js';
+import { sourceProjectionPathsOf } from './source-projections.js';
 import type { ProjectState } from './state.js';
 
 const encoder = new TextEncoder();
@@ -31,7 +33,7 @@ function shelfOf(state: ProjectState): SourcesFileData {
   return state.sources;
 }
 
-export function sourceRetextApply(clock: CommandClock, port: ProjectSourcePort): CommandApply<SourceRetextParams, ProjectState> {
+export function sourceRetextApply(clock: CommandClock, port: ProjectSourcePort, ledger?: UndoRetentionLedger): CommandApply<SourceRetextParams, ProjectState> {
   return async (state, params, context) => {
     const valid = sourceValidationCommands.sourceRetext.validate(params, state);
     if (!valid.ok) throw new ApplyRefusal(valid.error);
@@ -98,6 +100,8 @@ export function sourceRetextApply(clock: CommandClock, port: ProjectSourcePort):
           : candidate),
         annotations,
       };
+      // The captured shelf's re-extraction projections stay reachable while this undo group stands (§5.4).
+      ledger?.noteProjection(context.commandId, sourceProjectionPathsOf(before.sources), 'a source re-extraction capture');
       context.undo.compensate(`restore the projection of "${source.title}"`, () => {
         state.sources = { version: 1, sources: [...before.sources], annotations: [...before.annotations] };
       });

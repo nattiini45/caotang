@@ -88,6 +88,8 @@ import {
   pruneRuns,
   readRuns,
   readSourceFile,
+  reachableSourceProjectionPaths,
+  undoGroupSourceProjections,
   getRevision,
   resolveRetentionConfig,
   systemCommandClock,
@@ -226,6 +228,14 @@ export abstract class SessionCore {
   private readonly detachSignals: (() => void)[];
 
   protected readonly appRules: () => readonly PermissionRule[];
+
+  /**
+   * The re-extraction projections the live shelf's records or an open undo group's captured shelf still name
+   * (sources-and-evidence.md §5.4): what the sweep keeps, and what a folder save or a bundle carries.
+   */
+  sourceProjectionReach(): ReadonlySet<string> {
+    return reachableSourceProjectionPaths(this.state.sources, undoGroupSourceProjections(this.undo.groups(), this.undoRetention));
+  }
 
   constructor(options: SessionOptions) {
     this.options = options;
