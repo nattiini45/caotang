@@ -41,8 +41,6 @@ The app is live at [caotang.app/app](https://caotang.app/app/), with a landing p
 
 ## Next
 
-- **Imports from other writing tools.** Bring a Scrivener project, a Word, OpenDocument or EPUB file, a folder of Markdown files or an Obsidian vault, and the project files of Plottr, yWriter and novelWriter into Caotang, each shown as a binder tree you correct before one undoable import. The first steps are built: the XML and zip readers every import shares, and the reader that turns RTF (TextEdit, Word and Scrivener's own text files) into Caotang text, all of which need no browser DOM, so they can run in a background worker, and the preview every import opens, with its rule choices, split markers, codex rows and losses report, committed as one undo step (the Twee import uses it).
-
 Smaller work between milestones closes the known limits in the [changelog](../CHANGELOG.md), such as checking Final Draft files against Final Draft itself.
 
 ## Later
