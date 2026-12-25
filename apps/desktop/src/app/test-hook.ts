@@ -34,9 +34,61 @@ export interface TreeRow {
   readonly order: number;
   readonly status: string | null;
   readonly label: string | null;
+  readonly keywords: readonly string[];
   readonly synopsis: string;
+  readonly notes: string;
+  readonly excludeFromCompile: boolean;
   /** The node's kind (`show`, `av-script`, `screenplay`, …), or null for a plain folder or a prose document. */
   readonly kind: string | null;
+  readonly createdAt: string | null;
+  readonly updatedAt: string | null;
+  readonly style?: string;
+  readonly shot?: Record<string, unknown>;
+  readonly dialogue?: Record<string, unknown>;
+  readonly comic?: Record<string, unknown>;
+  readonly comicPage?: Record<string, unknown>;
+  readonly showMeta?: Record<string, unknown>;
+  readonly episodeMeta?: Record<string, unknown>;
+  readonly publish?: Record<string, unknown>;
+}
+
+/** One citation behind a codex entry, as the manifest holds it (codex.md §2, K4). */
+export interface CodexSourceRow {
+  readonly docId: string;
+  readonly quote: string;
+  readonly from?: number;
+  readonly to?: number;
+  readonly extractedAt?: string;
+}
+
+/** A codex entry as the manifest holds it: every field a round trip could lose, not only the few the panels show. */
+export interface CodexRow {
+  readonly id: string;
+  readonly name: string;
+  readonly aliases: readonly string[];
+  readonly type: string;
+  readonly description: string;
+  readonly includePolicy: string;
+  readonly caseSensitive: boolean;
+  readonly exclude: readonly string[];
+  readonly attachments: readonly string[];
+  readonly keywords: readonly string[];
+  readonly visualRefs?: readonly string[];
+  readonly citation?: {
+    readonly bibliographyKey?: string;
+    readonly type?: string;
+    readonly authors?: readonly string[];
+    readonly year?: number;
+    readonly title?: string;
+    readonly publisher?: string;
+  };
+  readonly details?: Readonly<Record<string, unknown>>;
+  readonly references?: readonly unknown[];
+  readonly relations?: readonly { readonly id?: string; readonly targetId?: string; readonly label?: string }[];
+  readonly origin: string;
+  readonly sources: readonly CodexSourceRow[];
+  readonly createdAt?: string;
+  readonly updatedAt?: string;
 }
 
 /** The body-projection range an editor has selected, and the document it is in. */
@@ -79,8 +131,8 @@ export interface CaotangTestHook {
   projectId(): string | null;
   /** The picture registry as the manifest holds it: the records and the placements, in order. */
   pictures(): PicturesRow;
-  /** Codex entries as the manifest holds them: id, name, type and attachments. */
-  codex(): readonly { readonly id: string; readonly name: string; readonly type: string; readonly attachments: readonly string[]; readonly visualRefs?: readonly string[]; readonly relations?: readonly { readonly targetId: string }[] }[];
+  /** Codex entries as the manifest holds them: every field a round trip could lose, not only the few the panels show. */
+  codex(): readonly CodexRow[];
   /** Timeline declarations by document id, as the coherence file holds them. */
   sceneMeta(): Readonly<Record<string, unknown>>;
   /** The hall the manifest holds (halls.md §4.1), or `null` for a project that has none. */
@@ -150,16 +202,54 @@ export function installTestHook(current: () => ProjectSession | null): void {
         order: node.order,
         status: node.status,
         label: node.label,
-        synopsis: node.synopsis,
         keywords: [...node.keywords],
+        synopsis: node.synopsis,
+        notes: node.notes,
         excludeFromCompile: node.excludeFromCompile === true,
         kind: node.kind ?? null,
+        createdAt: node.createdAt ?? null,
+        updatedAt: node.updatedAt ?? null,
+        ...(node.style === undefined ? {} : { style: node.style }),
+        ...(node.shot === undefined ? {} : { shot: node.shot }),
+        ...(node.dialogue === undefined ? {} : { dialogue: node.dialogue }),
+        ...(node.comic === undefined ? {} : { comic: node.comic }),
+        ...(node.comicPage === undefined ? {} : { comicPage: node.comicPage }),
+        ...(node.showMeta === undefined ? {} : { showMeta: node.showMeta }),
+        ...(node.episodeMeta === undefined ? {} : { episodeMeta: node.episodeMeta }),
+        ...(node.publish === undefined ? {} : { publish: node.publish }),
       }));
     },
     body: (docId) => current()?.state.documents.get(docId)?.body ?? null,
     undoGroups: () => current()?.undo.groups().length ?? 0,
     projectId: () => current()?.projectId ?? null,
-    codex: () => (current()?.state.manifest.codex ?? []).map((entry) => ({ id: entry.id, name: entry.name, type: entry.type, attachments: [...entry.attachments], ...(entry.visualRefs === undefined ? {} : { visualRefs: [...entry.visualRefs] }), ...(entry.relations === undefined ? {} : { relations: (entry.relations as readonly { targetId: string }[]).map((relation) => ({ targetId: relation.targetId })) }) })),
+    codex: () =>
+      (current()?.state.manifest.codex ?? []).map((entry) => ({
+        id: entry.id,
+        name: entry.name,
+        aliases: [...entry.aliases],
+        type: entry.type,
+        description: entry.description,
+        includePolicy: entry.includePolicy,
+        caseSensitive: entry.caseSensitive,
+        exclude: [...entry.exclude],
+        attachments: [...entry.attachments],
+        keywords: [...entry.keywords],
+        ...(entry.visualRefs === undefined ? {} : { visualRefs: [...entry.visualRefs] }),
+        ...(entry.citation === undefined ? {} : { citation: entry.citation }),
+        ...(entry.details === undefined ? {} : { details: entry.details }),
+        ...(entry.references === undefined ? {} : { references: entry.references }),
+        ...(entry.relations === undefined
+          ? {}
+          : {
+              relations: (entry.relations as readonly { id?: string; targetId?: string; label?: string }[]).map((relation) => ({
+                ...relation,
+              })),
+            }),
+        origin: entry.origin,
+        sources: entry.sources.map((source) => ({ ...source })),
+        ...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }),
+        ...(entry.updatedAt === undefined ? {} : { updatedAt: entry.updatedAt }),
+      })),
     sceneMeta: () => ({ ...(current()?.state.coherence?.sceneMeta ?? {}) }),
     hall: () => {
       const hall = current()?.state.manifest.hall;
