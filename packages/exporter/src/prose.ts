@@ -85,6 +85,12 @@ export type ProseBlock =
 export interface ParsedProse {
   readonly blocks: readonly ProseBlock[];
   readonly notes: ReadonlyMap<string, readonly ProseBlock[]>;
+  /**
+   * The source offsets of the top-level numbered paragraphs (`isNumberedParagraph`), in the same order as those blocks.
+   * The Markdown renderer inserts each number at its paragraph's offset, so Markdown numbers the same paragraphs the
+   * shared model numbers in every other format.
+   */
+  readonly paragraphStarts: readonly number[];
 }
 
 /**
@@ -96,22 +102,9 @@ export function parseProse(body: string): ParsedProse {
   const definitions = definitionsOf(tree);
   const referenced = referencedNotesOf(tree);
   const notes = new Map<string, readonly ProseBlock[]>();
-  const blocks = blocksOf(tree.children, definitions, referenced, notes);
-  return { blocks, notes };
-}
-
-/**
- * The character offsets where the body's top-level paragraphs begin, for a template that numbers its paragraphs
- * (exporter.md §2). A paragraph that holds only a picture is a figure, not prose, so it has no number.
- */
-export function topLevelParagraphStarts(body: string): number[] {
-  const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as Root;
-  return tree.children.flatMap((node) => {
-    if (node.type !== 'paragraph') return [];
-    if (node.children.every((child) => child.type === 'image')) return [];
-    const offset = node.position?.start.offset;
-    return offset === undefined ? [] : [offset];
-  });
+  const paragraphStarts: number[] = [];
+  const blocks = blocksOf(tree.children, definitions, referenced, notes, paragraphStarts);
+  return { blocks, notes, paragraphStarts };
 }
 
 /** The identifiers every `footnoteReference` in the tree marks, so the definitions they name are collected as notes. */
@@ -170,13 +163,21 @@ function blocksOf(
   definitions: Definitions,
   referenced: ReadonlySet<string>,
   notes: Map<string, readonly ProseBlock[]>,
+  starts?: number[],
 ): ProseBlock[] {
   const out: ProseBlock[] = [];
   for (const node of nodes) {
     switch (node.type) {
-      case 'paragraph':
-        out.push(...paragraphBlocks(runsOf(node.children, {}, definitions, referenced)));
+      case 'paragraph': {
+        const produced = paragraphBlocks(runsOf(node.children, {}, definitions, referenced));
+        out.push(...produced);
+        // A top-level paragraph the shared model numbers contributes its source offset, for the Markdown renderer.
+        if (starts !== undefined && produced.some(isNumberedParagraph)) {
+          const offset = node.position?.start.offset;
+          if (offset !== undefined) starts.push(offset);
+        }
         break;
+      }
       case 'heading':
         out.push({ kind: 'heading', depth: node.depth, runs: runsOf(node.children, {}, definitions, referenced) });
         break;

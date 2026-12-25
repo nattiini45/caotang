@@ -26,30 +26,38 @@
 import { anchorOf } from './template.js';
 import { generatedChapterHeading } from './boilerplate.js';
 import { boilerplateOf, contentsHeading, hasTitlePage, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
-import { parseProse, plainProse, topLevelParagraphStarts, type ParsedProse, type ProseBlock } from './prose.js';
+import { parseProse, plainProse, type ParsedProse, type ProseBlock } from './prose.js';
 import { rewriteMarkdownImages, type MarkdownPicturesMode } from './markdown-pictures.js';
 
-/**
- * The Markdown a body exports as: the writer's own bytes, with only the image constructs rewritten
- * (pictures.md §4). With no `pictures` mode set — a direct renderer call without figures — the
- * body is written exactly as it stands.
- */
-function bodyOf(input: RenderInput, body: string, notes: string[]): string {
-  const stripped = body.replace(/^\n+/, '').trimEnd();
-  const mode = input.pictures;
-  if (mode === undefined || mode === 'placeholder') return stripped;
-  return rewriteMarkdownImages(stripped, mode as MarkdownPicturesMode, input.assetsDir, input.figures, notes);
+/** A body with its leading blank lines dropped and its trailing whitespace trimmed: the Markdown a renderer works from. */
+function strippedBody(body: string): string {
+  return body.replace(/^\n+/, '').trimEnd();
 }
 
-/** A body's top-level prose paragraphs each prefixed with its given number, leaving the rest of the Markdown as written. */
+/**
+ * The writer's own bytes with only the image constructs rewritten (pictures.md §4). With no `pictures` mode set — a direct
+ * renderer call without figures — the body is written exactly as it stands.
+ */
+function rewriteBody(input: RenderInput, body: string, notes: string[]): string {
+  const mode = input.pictures;
+  if (mode === undefined || mode === 'placeholder') return body;
+  return rewriteMarkdownImages(body, mode as MarkdownPicturesMode, input.assetsDir, input.figures, notes);
+}
+
+/**
+ * The body with each paragraph the shared prose model numbers prefixed by its number at the paragraph's own source
+ * offset (`parseProse(...).paragraphStarts`), leaving the rest of the Markdown as written. Numbering runs before the picture
+ * rewrite, so it reads the same parsed paragraphs the outline numbered: a picture paragraph — direct, reference-style or
+ * linked — is a figure in that model and takes no number, even when the picture is later replaced by its alt text.
+ */
 function numberedParagraphs(body: string, numbers: readonly string[]): string {
-  const starts = topLevelParagraphStarts(body);
+  const starts = parseProse(body).paragraphStarts;
   let out = body;
   for (let i = starts.length - 1; i >= 0; i--) {
+    const start = starts[i];
     const number = numbers[i];
-    if (number === undefined) continue;
-    const at = starts[i] ?? 0;
-    out = `${out.slice(0, at)}${number} ${out.slice(at)}`;
+    if (start === undefined || number === undefined) continue;
+    out = `${out.slice(0, start)}${number} ${out.slice(start)}`;
   }
   return out;
 }
@@ -98,10 +106,10 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
         // first line is kept, because it is what makes an indented code block a code block. The one thing the export
         // rewrites is the image construct (pictures.md §4): its destination and its title. A numbered template prefixes
         // each top-level paragraph with its number (exporter.md §2, Export templates).
-        let body = bodyOf(input, block.body, notes);
+        const stripped = strippedBody(block.body);
         const numbers = input.template.paragraphNumbers ? outline.paragraphNumbers.get(block) : undefined;
-        if (numbers !== undefined) body = numberedParagraphs(body, numbers);
-        lines.push(body, '');
+        const numbered = numbers === undefined ? stripped : numberedParagraphs(stripped, numbers);
+        lines.push(rewriteBody(input, numbered, notes), '');
         break;
       }
       case 'separator':

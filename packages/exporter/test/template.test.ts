@@ -76,6 +76,28 @@ function reportInput(blocks: readonly FlatBlock[], template = PROFESSIONAL_TEMPL
   return { blocks, title: 'Report', author: '', date: '2026-10-08', template, toc: false };
 }
 
+const PICTURE_BODY = [
+  '![Map][map]',
+  '',
+  '[![Logo](logo.png)](https://example.com)',
+  '',
+  '![Chart](chart.png)',
+  '',
+  'The first claim.',
+  '',
+  'The second claim.',
+  '',
+  '[map]: map.png',
+].join('\n');
+
+function pictureInput(pictures: 'drop' | 'copy'): RenderInput {
+  const blocks: readonly FlatBlock[] = [
+    { kind: 'chapter', title: 'Claims', level: 1, number: 1 },
+    { kind: 'scene', docId: IDS.landing, title: 'Facts', body: PICTURE_BODY, number: 1 },
+  ];
+  return { ...reportInput(blocks), pictures };
+}
+
 async function docxParagraphs(renderInput: RenderInput): Promise<string[]> {
   const files = unzipSync(await renderDocx(renderInput));
   const xml = strFromU8(files['word/document.xml'] ?? new Uint8Array());
@@ -270,6 +292,37 @@ describe('one definition of a numbered paragraph every format shares', () => {
     expect(text).toContain('1.2 The second claim.');
     expect(text).not.toContain('1.2 Col A');
     expect(text).not.toContain('1.1 Col A');
+  });
+});
+
+describe('Markdown numbers from the shared paragraph model when pictures rewrite the text', () => {
+  it('pins the Markdown golden: reference-style, linked and dropped pictures take no number and do not shift the paragraphs', () => {
+    const out = renderMarkdown(pictureInput('drop'));
+    expect(out).toBe(golden('template-professional-pictures.md'));
+    expect(out).toContain('1.1 The first claim.');
+    expect(out).toContain('1.2 The second claim.');
+    expect(out).not.toContain('1.1 Map');
+    expect(out).not.toContain('1.1 Chart');
+    expect(out).not.toContain('1.1 [Logo]');
+  });
+
+  it('numbers the same paragraphs as TXT and DOCX for that body', async () => {
+    const txt = renderText(pictureInput('drop'));
+    expect(txt).toContain('1.1 The first claim.');
+    expect(txt).toContain('1.2 The second claim.');
+    expect(txt).not.toContain('1.1 Map');
+    const docx = (await docxParagraphs(pictureInput('drop'))).join('\n');
+    expect(docx).toContain('1.1 The first claim.');
+    expect(docx).toContain('1.2 The second claim.');
+    expect(docx).not.toContain('1.1 Map');
+  });
+
+  it('keeps the numbers on the paragraphs when copy exports a missing picture as its alt text', () => {
+    const out = renderMarkdown(pictureInput('copy'));
+    expect(out).toContain('1.1 The first claim.');
+    expect(out).toContain('1.2 The second claim.');
+    expect(out).not.toContain('1.1 Chart');
+    expect(out).not.toContain('1.1 Map');
   });
 });
 
