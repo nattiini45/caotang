@@ -5,6 +5,7 @@
       "apps/desktop/src/app/context-preview.ts",
       "apps/desktop/src/app/extensions-commands.ts",
       "apps/desktop/src/app/extensions-import.ts",
+      "apps/desktop/src/app/extensions-refusal.ts",
       "apps/desktop/src/app/extensions.ts",
       "apps/desktop/src/app/mcp-model.ts",
       "apps/desktop/src/app/provider-details.ts",

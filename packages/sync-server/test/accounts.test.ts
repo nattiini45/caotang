@@ -1,19 +1,29 @@
-import { Miniflare } from 'miniflare';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Miniflare, MiniflareOptions } from 'miniflare';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { checkMachine } from '@caotang/machine/testing';
 import { AccountRegistry } from '../src/accounts.js';
 import { accountOperatorSql, invitationMachine, isGithubIdentity } from '../account-policy.mjs';
 import { applyMigrations } from './d1-fixture.js';
+import { sharedRuntime } from './miniflare-shared.js';
 
 let runtime: Miniflare;
 
-beforeAll(async () => {
-  runtime = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("A local database fixture."); } };', d1Databases: { DB: 'accounts-tests' } });
+/** The suite's shared Worker runtime re-deployed per case with its own D1 database (#815). */
+const shared = sharedRuntime(() => accountsOptions());
+
+function accountsOptions(): MiniflareOptions {
+  return {
+    modules: true,
+    script: 'export default { fetch() { return new Response("A local database fixture."); } };',
+    d1Databases: { DB: `accounts-${crypto.randomUUID()}` },
+  };
+}
+
+beforeEach(async () => {
+  runtime = await shared.setShared(accountsOptions());
   const db = await runtime.getD1Database('DB');
   await applyMigrations(db, ['0001_accounts.sql', '0011_desktop_sessions.sql']);
-});
-
-afterAll(async () => { await runtime?.dispose(); });
+}, 30_000);
 
 describe('durable invitation claims', () => {
   it('claims one invited numeric identity and returns its own account and usage', async () => {
