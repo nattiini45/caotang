@@ -55,7 +55,7 @@ describe('the pseudonym map', () => {
       messages: [
         { role: 'user' as const, content: 'Acme GmbH signed', parts: [{ text: 'Acme GmbH signed', cacheBoundary: true }] },
         { role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: '{"party":"Acme"}' }] },
-        { role: 'assistant' as const, content: 'thinking', reasoning: [{ text: 'Acme is late', raw: { signature: 'Acme raw untouched' } }] },
+        { role: 'assistant' as const, content: 'thinking', reasoning: [{ text: 'Acme is late', raw: { signature: 'opaque-signature' } }] },
       ],
     };
     const out = pseudonymiseRequest(req, PAIRS);
@@ -64,7 +64,54 @@ describe('the pseudonym map', () => {
     expect(out.messages[0]?.parts?.[0]?.text).toBe('Party A signed');
     expect(out.messages[1]?.toolCalls?.[0]?.argumentsJson).toBe('{"party":"Party B"}');
     expect(out.messages[2]?.reasoning?.[0]?.text).toBe('Party B is late');
-    expect(out.messages[2]?.reasoning?.[0]?.raw).toEqual({ signature: 'Acme raw untouched' });
+    expect(out.messages[2]?.reasoning?.[0]?.raw).toEqual({ signature: 'opaque-signature' });
+  });
+
+  it('matches any capitalisation and an NFD or NFC spelling of a name, in both directions', () => {
+    const pairs = [{ from: 'Acme GmbH', to: 'Party A' }, { from: 'José', to: 'Party B' }];
+    expect(pseudonymiseText('ACME GMBH and acme gmbh and Acme GmbH agree.', pairs)).toBe('Party A and Party A and Party A agree.');
+    expect(pseudonymiseText('Jose\u0301 signs.', pairs)).toBe('Party B signs.');
+    expect(pseudonymiseText('JOSÉ signs.', pairs)).toBe('Party B signs.');
+    expect(restoreText('party a and PARTY B arrive.', pairs)).toBe('Acme GmbH and José arrive.');
+    expect(restoreText('Party B and Party A arrive.', pairs)).toBe('José and Acme GmbH arrive.');
+  });
+
+  it('matches whole words only, so a short name or pseudonym never corrupts a longer word', () => {
+    expect(restoreText('XML and Xylophone and X.', [{ from: 'Acme', to: 'X' }])).toBe('XML and Xylophone and Acme.');
+    expect(pseudonymiseText('Ann and Annabel and ann.', [{ from: 'Ann', to: 'X' }])).toBe('X and Annabel and X.');
+    expect(restoreText('Party Aides and Party A.', [{ from: 'Acme GmbH', to: 'Party A' }])).toBe('Party Aides and Acme GmbH.');
+    expect(restoreText('Party A.', [{ from: 'Acme GmbH', to: 'Party A' }])).toBe('Acme GmbH.');
+    expect(pseudonymiseText('Acme GmbHides.', [{ from: 'Acme GmbH', to: 'Party A' }])).toBe('Acme GmbHides.');
+  });
+
+  it('treats a script written without spaces as a boundary, and matches inside one anywhere', () => {
+    const latin = [{ from: 'Elena', to: 'Party A' }];
+    expect(pseudonymiseText('Elena在 here', latin)).toBe('Party A在 here');
+    expect(pseudonymiseText('Elenax', latin)).toBe('Elenax');
+    const han = [{ from: '田中', to: 'Party A' }];
+    expect(pseudonymiseText('田中さんと田中', han)).toBe('Party AさんとParty A');
+    const cyrillic = [{ from: 'Иван', to: 'Party A' }];
+    expect(pseudonymiseText('Иванов и Иван', cyrillic)).toBe('Иванов и Party A');
+  });
+
+  it('rewrites tools, the response schema, stop sequences and image captions; refuses what it cannot rewrite', () => {
+    const req = {
+      messages: [{ role: 'user' as const, content: [{ type: 'image' as const, mime: 'image/png' as const, bytes: new Uint8Array([1]), hash: 'h', size: 1, caption: 'Acme GmbH sign' }] }],
+      responseFormat: { jsonSchemaHint: { properties: { Acme: { description: 'Acme GmbH', enum: ['Acme'] } } } },
+      stop: ['Acme GmbH.'],
+      tools: [{ name: 'notes.append', description: 'Write about Acme GmbH', parameters: { properties: { party: { description: 'Acme', type: 'string' } }, required: ['party'] } }],
+    };
+    const mapped = pseudonymiseRequest(req, PAIRS);
+    expect((mapped.messages[0]?.content as readonly { caption?: string }[])[0]?.caption).toBe('Party A sign');
+    expect(mapped.stop).toEqual(['Party A.']);
+    expect(mapped.tools?.[0]?.description).toBe('Write about Party A');
+    expect(JSON.stringify(mapped.tools?.[0]?.parameters)).toContain('Party B');
+    const schema = JSON.stringify(mapped.responseFormat);
+    expect(schema).toContain('Party B');
+    expect(schema).not.toContain('Acme');
+    // A tool name or opaque recorded provider reasoning cannot be rewritten: refused, never sent.
+    expect(() => pseudonymiseRequest({ ...userMessage('x'), tools: [{ name: 'mcp__Acme__read', description: 'd', parameters: {} }] }, PAIRS)).toThrow(EgressDeniedError);
+    expect(() => pseudonymiseRequest({ messages: [{ role: 'assistant', content: '', reasoning: [{ text: 'x', raw: { payload: 'Acme GmbH' } }] }] }, PAIRS)).toThrow(EgressDeniedError);
   });
 
   it('restores a pseudonym split across streaming chunks, and flushes a held tail at the terminal chunk', () => {
@@ -145,6 +192,17 @@ describe('the gateway under confidentiality mode', () => {
     const trace = JSON.stringify(events);
     expect(trace).toContain('Party A');
     expect(trace).not.toContain('Acme');
+  });
+
+  it('refuses a cloud call whose request carries a name in a tool name or opaque reasoning, with no request sent', async () => {
+    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])) });
+    const cloud = await addEndpoint(h, { name: 'Cloud' });
+    h.gateway.setConfidentiality(() => ({ localOnly: false, pseudonyms: PAIRS }));
+    const tool = { name: 'mcp__Acme__read', description: 'read', parameters: {} };
+    const { error } = await collect(h.gateway.complete({ ...userMessage('x'), tools: [tool], profileId: cloud.id }));
+    expect(error).toBeInstanceOf(EgressDeniedError);
+    expect(String((error as Error).message)).toContain('Confidentiality mode');
+    expect(h.net.calls).toHaveLength(0);
   });
 
   it('leaves a local call untouched under a pseudonym map, since no cloud sees it', async () => {

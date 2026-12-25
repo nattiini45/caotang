@@ -39,10 +39,14 @@ describe('reading a confidentiality hook', () => {
     expect(readHook(raw({ kind: 'confidentiality', localOnly: true, extra: 1 }), true).ok).toBe(false);
   });
 
-  it('needs localOnly: true or a party map', () => {
+  it('needs localOnly: true or a party map, and pairs the event with the check kind', () => {
     expect(readHook(raw({ kind: 'confidentiality' }), true).ok).toBe(false);
     expect(readHook(raw({ kind: 'confidentiality', localOnly: false }), true).ok).toBe(false);
     expect(readHook(raw({ kind: 'confidentiality', localOnly: 'yes' }), true).ok).toBe(false);
+    // provider.before runs only the confidentiality check, and that check runs only there.
+    expect(readHook(raw({ kind: 'deny', reason: 'no' }), true).ok).toBe(false);
+    expect(readHook({ ...raw({ kind: 'confidentiality', localOnly: true }), event: 'tool.before' }, true).ok).toBe(false);
+    expect(readHook({ ...raw({ kind: 'confidentiality', localOnly: true }), event: 'turn.end' }, true).ok).toBe(false);
   });
 });
 
@@ -55,18 +59,19 @@ describe('running the confidentiality check at provider.before', () => {
     expect(allowed[0]?.decision.action).toBe('allow');
   });
 
-  it('warns rather than blocking when the writer chose warn, and fails closed only when asked', () => {
+  it('blocks a non-local call whatever onBlock says, and fails closed only when asked for missing provider facts', () => {
     const warned = run(hook({ onBlock: 'warn' }), { local: false, product: 'Anthropic' });
-    expect(warned[0]?.decision.action).toBe('warn');
+    expect(warned[0]?.decision.action).toBe('block');
     const missingFacts = run(hook(), undefined);
     expect(missingFacts[0]?.decision.action).toBe('block');
     const openFacts = run(hook({ failClosed: false }), undefined);
     expect(openFacts[0]?.decision.action).toBe('warn');
   });
 
-  it('does not enforce a local lock from a warn hook, but carries the party map from any enabled one', () => {
+  it('arms the local lock from any enabled provider.before confidentiality hook, whatever onBlock says, and carries the party map', () => {
     const map = { from: 'Acme GmbH', to: 'Party A' };
-    expect(confidentialityPolicyOf([hook({ onBlock: 'warn' })])).toBeUndefined();
+    expect(confidentialityPolicyOf([hook({ onBlock: 'warn' })])).toEqual({ localOnly: true, pseudonyms: [] });
+    expect(confidentialityPolicyOf([hook({ onBlock: undefined })])).toEqual({ localOnly: true, pseudonyms: [] });
     expect(confidentialityPolicyOf([hook({ onBlock: 'warn', handler: { kind: 'check', check: { kind: 'confidentiality', pseudonyms: [map] } } })])).toEqual({ localOnly: false, pseudonyms: [map] });
     expect(confidentialityPolicyOf([hook({ enabled: false })])).toBeUndefined();
     expect(confidentialityPolicyOf([hook({ event: 'tool.before' })])).toBeUndefined();

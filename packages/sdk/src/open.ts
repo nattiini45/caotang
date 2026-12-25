@@ -12,7 +12,7 @@
  * changes the project through the command bus only, exactly as in the app; `state` is a read-only view of it.
  */
 
-import type { CommandError, Result, UndoOutcome } from '@caotang/bus';
+import { confidentialityPolicyOf, type CommandError, type Result, type UndoOutcome } from '@caotang/bus';
 import {
   createAgentSession,
   createContextPort,
@@ -205,6 +205,10 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
 
   try {
     const { state } = folder;
+    // Confidentiality mode (provider-gateway §10): the opened folder's own hooks, read at every provider call so a hook saved,
+    // edited or deleted during the session applies to the next one. A headless turn on a cloud profile with the lock open refuses
+    // instead of sending the plain text.
+    providers.gateway.setConfidentiality(() => confidentialityPolicyOf(state.manifest.agent?.hooks));
     // The project's own rules (agent.rules) bind a headless run as they bind the agent in the app (agent-harness §4): a read-deny
     // keeps its nodes out of every request, and a rules file that cannot be read refuses changes rather than allowing them.
     const rules = await projectRules(folder.fs, state);
@@ -420,6 +424,7 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
         try {
           await saveIfWriting();
         } finally {
+          providers.gateway.setConfidentiality(undefined);
           await folder.close();
         }
       },

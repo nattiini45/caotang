@@ -83,8 +83,9 @@ export interface ProjectHook {
 
 /**
  * The confidentiality policy a project's hooks give the gateway (provider-gateway.md §10): `localOnly` when an enabled
- * `provider.before` hook with a `confidentiality` check and `onBlock: 'block'` asks for it, and the pseudonym pairs every
- * enabled `provider.before` confidentiality hook carries. Undefined when the project has none, which is mode off.
+ * `provider.before` hook with a `confidentiality` check sets it (whatever `onBlock` says — the lock does not soften),
+ * and the pseudonym pairs every enabled `provider.before` confidentiality hook carries. Undefined when the project has
+ * none, which is mode off.
  */
 export function confidentialityPolicyOf(hooks: readonly ProjectHook[] | undefined): { readonly localOnly: boolean; readonly pseudonyms: readonly PseudonymPair[] } | undefined {
   let localOnly = false;
@@ -95,7 +96,8 @@ export function confidentialityPolicyOf(hooks: readonly ProjectHook[] | undefine
     if (!hook.enabled || hook.event !== 'provider.before') continue;
     const check = hook.handler.check;
     if (check.kind !== 'confidentiality') continue;
-    if (check.localOnly === true && hook.onBlock === 'block') localOnly = true;
+    // The lock is the check's own meaning: localOnly refuses a non-local call whatever onBlock says.
+    if (check.localOnly === true) localOnly = true;
     for (const pair of check.pseudonyms ?? []) {
       if (seenFrom.has(pair.from) || seenTo.has(pair.to)) continue;
       seenFrom.add(pair.from);
@@ -308,6 +310,14 @@ export function readHook(raw: unknown, requireId: boolean): Result<HookDraft, Co
   if (bad !== undefined) return bad;
   const check = readCheck(handler['check']);
   if (!check.ok) return check;
+  const event = raw['event'] as HookEvent;
+  // The provider event runs only the confidentiality check, and that check runs only there: no other kind is inert or half-run.
+  if (event === 'provider.before' && check.value.kind !== 'confidentiality') {
+    return invalid('a provider.before hook must use the confidentiality check', 'use { "kind": "confidentiality", ... } at provider.before; other check kinds run on tool, turn, save and export events', 'check.kind');
+  }
+  if (check.value.kind === 'confidentiality' && event !== 'provider.before') {
+    return invalid('a confidentiality check runs only at provider.before', 'set hook.event to "provider.before"', 'hook.event');
+  }
   const matcher = raw['matcher'] === undefined ? undefined : readMatcher(raw['matcher']);
   if (matcher !== undefined && !matcher.ok) return matcher;
   if (raw['onBlock'] !== undefined && raw['onBlock'] !== 'block' && raw['onBlock'] !== 'warn') return invalid('hook.onBlock must be block or warn', 'use block or warn', 'hook.onBlock');

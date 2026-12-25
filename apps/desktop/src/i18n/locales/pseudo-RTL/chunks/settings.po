@@ -941,6 +941,16 @@ msgstr ""
 msgid "Coherence"
 msgstr ""
 
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Confidentiality (local providers only, party pseudonyms)"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Confidentiality mode keeps this project's text off cloud providers. It only runs at the provider.before event. With the box ticked, every call to a provider that is not Ollama, LM Studio or llama.cpp on this computer is stopped, whatever the setting below says. A party map replaces each name with a pseudonym before a cloud call and restores it in the reply."
+msgstr ""
+
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
 msgid "Configured"
@@ -2145,6 +2155,11 @@ msgstr ""
 msgid "only an installed extension can be removed"
 msgstr ""
 
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Only call Ollama, LM Studio and llama.cpp on this computer"
+msgstr ""
+
 #. Interpolated values: defaultSteps, defaultTokens, field, max, min
 #: apps/desktop/src/components/AgentModeSettings.tsx
 msgid "Only when the critic finds something serious. Costs one more model call."
@@ -2193,6 +2208,16 @@ msgstr ""
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "Outcome"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Party pseudonyms"
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Party pseudonyms (one per line: real name = pseudonym)"
 msgstr ""
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
@@ -3596,6 +3621,11 @@ msgstr ""
 #. Extension review-card copy. Interpolated values: title, skill, winner, paths, permissions, path, why, project, name, version, author, reason, count.
 #: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "This bundle travels with the project “{project}”. Approving installs it for every project on this machine, not just this one."
+msgstr ""
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "This check always stops a call it refuses, so the setting below does not soften it."
 msgstr ""
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail

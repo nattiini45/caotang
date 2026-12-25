@@ -91,6 +91,8 @@ function decisionOf(spec: HookSpec, input: HookInput, failure: Failure): HookDec
     return { action: 'context', text: spec.onBlock === 'block' ? `${note}${AFTER_NOTE}` : note };
   }
   if (WARN_ONLY_EVENTS.has(input.event)) return { action: 'warn', reason: failure.reason };
+  // A confidentiality check at provider.before is the project's lock: a non-local target is refused whatever onBlock says.
+  if (input.event === 'provider.before' && spec.handler.check.kind === 'confidentiality') return { action: 'block', reason: failure.reason };
   return spec.onBlock === 'block' ? { action: 'block', reason: failure.reason } : { action: 'warn', reason: failure.reason };
 }
 
