@@ -184,6 +184,8 @@ function reviewCheckpointOk(value: unknown): boolean {
   if (!Array.isArray(value['verdicts']) || !value['verdicts'].every(verdictOk)) return false;
   const usage = value['usageByPair'];
   if (!isObject(usage) || !Object.values(usage).every((entry) => isObject(entry) && isCount(entry['promptTokens']) && isCount(entry['completionTokens']))) return false;
+  const extractionUsage = value['extractionUsage'];
+  if (extractionUsage !== undefined && (!isObject(extractionUsage) || !Object.values(extractionUsage).every((entry) => isObject(entry) && isCount(entry['promptTokens']) && isCount(entry['completionTokens'])))) return false;
   // The call count and its source are stored together or not at all.
   if (value['modelCalls'] === undefined) return value['usageSource'] === undefined;
   return isCount(value['modelCalls']) && isUsageSource(value['usageSource']);

@@ -175,10 +175,11 @@ export interface ExtractionPromptPlan {
 
 /**
  * §5.5 (D13): the declared threads whose payoff is `docId`, in the binder order `snapshotManuscript` walks (siblings
- * by `order`, then id), as that document's Stage 1 prompt shows them. A thread whose setup scene `isExcluded` leaves
- * out (archived by default, as the snapshot's own rule; the caller passes its withheld rule) or that is archived is not
- * listed, nor is one with a blank handle or a handle over {@link THREAD_ID_LIMIT}; a note is trimmed. Empty when no
- * live, readable scene declares one.
+ * by `order`, then id), as that document's Stage 1 prompt shows them. Each carries a reference free of quotes, the
+ * setup document id and its 1-based place in that scene's sorted thread list (`n_7K2QX9M4A1#1`), unique among the
+ * declarations for one payoff. A thread whose setup scene `isExcluded` leaves out (archived by default, as the
+ * snapshot's own rule; the caller passes its withheld rule) or that is archived is not listed, nor is one with a blank
+ * handle or a handle over {@link THREAD_ID_LIMIT}; a note is trimmed. Empty when no live, readable scene declares one.
  */
 export function threadsPaidOffIn(
   state: ProjectState,
@@ -199,12 +200,21 @@ export function threadsPaidOffIn(
   const collect = (node: TreeNode): void => {
     if (node.type !== 'document' || isArchived(node) || isExcluded(node)) return;
     const meta = file.sceneMeta[node.id];
-    for (const thread of meta?.threads ?? []) {
+    // The stored thread list is sorted by handle in a saved project; sort the same way here so each declaration's
+    // reference is its 1-based place in that scene's sorted list, whatever order the list was handed in.
+    const declared = [...(meta?.threads ?? [])].map((thread, index) => ({ thread, index }));
+    declared.sort((a, b) => {
+      const left = a.thread.id.trim().toLowerCase();
+      const right = b.thread.id.trim().toLowerCase();
+      return left < right ? -1 : left > right ? 1 : a.index - b.index;
+    });
+    for (const [position, entry] of declared.entries()) {
+      const thread = entry.thread;
       const id = thread.id.trim();
       if (id === '' || codePointLength(id) > THREAD_ID_LIMIT || thread.payoff !== docId) continue;
       const note = thread.note?.trim() ?? '';
       const title = node.title.trim() === '' ? node.id : node.title;
-      threads.push({ id, setupDocId: node.id, setupTitle: title, ...(note === '' ? {} : { note }) });
+      threads.push({ ref: `${node.id}#${position + 1}`, id, setupDocId: node.id, setupTitle: title, ...(note === '' ? {} : { note }) });
     }
   };
   const visit = (node: TreeNode): void => {

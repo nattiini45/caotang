@@ -198,6 +198,15 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
   let promptTokens = resume?.promptTokens ?? 0;
   let completionTokens = resume?.completionTokens ?? 0;
   const context = options.context ?? {};
+  /**
+   * Usage of each document's extraction call, for the modelMeta of its foreshadowing findings. A resumed run restores
+   * the checkpoint's usage for the documents it retained; an older checkpoint or a provider with no usage leaves the
+   * document out, and its findings record zero tokens.
+   */
+  const extractionUsage = new Map<string, ModelUsage | undefined>();
+  for (const [docId, usage] of Object.entries(usable?.extractionUsage ?? {})) {
+    if (extractedDocIds.has(docId)) extractionUsage.set(docId, usage);
+  }
 
   const ask = async (system: string, user: string, jsonSchemaHint: Readonly<Record<string, unknown>>): Promise<ModelReply> => {
     if (options.beforeCall !== undefined) await options.beforeCall();
@@ -241,6 +250,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
       verifiedPairs: [...verifiedKeys],
       verdicts: current.verdicts,
       usageByPair: Object.fromEntries([...current.usageByPair].filter((entry): entry is [string, ModelUsage] => entry[1] !== undefined)),
+      extractionUsage: Object.fromEntries([...extractionUsage].filter((entry): entry is [string, ModelUsage] => entry[1] !== undefined)),
       promptTokens,
       completionTokens,
       notes: [...notes],
@@ -250,7 +260,6 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
   };
 
   // Stage 1: one call per document, in binder order.
-  const extractionUsage = new Map<string, ModelUsage | undefined>();
   for (const scene of scenes) {
     const prompt = reviewExtractionPrompt(scene, plan.categories, context, threadsFor(scene.docId));
     if (extractedDocIds.has(scene.docId)) continue;
@@ -267,7 +276,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
     }
     extractionUsage.set(scene.docId, reply.usage);
     try {
-      const parsed = parseExtraction(reply.content, { docId: scene.docId, body: prompt.body, title: scene.title });
+      const parsed = parseExtraction(reply.content, { docId: scene.docId, body: prompt.body, title: scene.title }, threadsFor(scene.docId));
       spans.push(...parsed.spans);
       notes.push(...parsed.notes);
       evaluated.push(scene.docId);

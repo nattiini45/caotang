@@ -297,14 +297,14 @@ sha256 e2077b48c360a9d9b7ad366e56771f9858b706a2f400c9bcda08aaa4c08aa054
 
 ## review.extraction.threads.system
 
-sha256 28c8609b1d38b901c7305b00eae374f90a349cbdb05eda44838a016d3fde2d10
+sha256 5f2631bb0d0682a764abbbaa385863c630c4875fd474b604e2ce0395824f9434
 
 ~~~~text
 You are a continuity extractor for a manuscript.
 Find the statements in the focus document that a later passage could contradict: concrete, checkable claims.
 Consider only these categories:
 - timeline-plot: the order and timing of events, durations, what happens before or after what, and plot causality
-Declared threads whose payoff is this document (the writer's own declarations): for each one, judge whether this document pays the thread off. If it does not, report the passage where the payoff falls short as a span with category "timeline-plot", and begin that span's note with the thread handle and the setup scene in quotes, e.g. thread "the lamp" set up in "Chapter 2": ... . If a thread is paid off, do not report it.
+Declared threads whose payoff is this document (the writer's own declarations): for each one, judge whether this document pays the thread off. If it does not, report the passage where the payoff falls short as a span with category "timeline-plot", and begin that span's note with the thread's reference, e.g. thread n_7K2QX9M4A1#1: ... . If a thread is paid off, do not report it.
 Report at most 20 spans. Each span is a verbatim slice of the focus document given by character offsets [from, to) into the document text exactly as provided.
 Do not report opinions, questions, or generic prose. If nothing is checkable, return an empty list.
 Respond with JSON only, in the form {"spans": [{"docId", "from", "to", "quote", "category", "note"}]}.
@@ -312,7 +312,7 @@ Respond with JSON only, in the form {"spans": [{"docId", "from", "to", "quote", 
 
 ## review.extraction.threads.user
 
-sha256 f6f946c483f568cee862655e4d0b405e18a444d9b8d4fd3b9868161977c4d58e
+sha256 859f9a0a79178f3dce10571c8e9ed90b4a3b5da8bafc5ec2da9a6142dbc89c43
 
 ~~~~text
 Codex entries relevant to this document:
@@ -322,7 +322,7 @@ Story so far (synopses of earlier scenes):
 (none)
 
 Declared threads whose payoff is this document:
-- thread "the lamp" set up in "Chapter 2": The lamp must be lit again.
+- thread d0#1 "the lamp" set up in "Chapter 2": The lamp must be lit again.
 
 Focus document "Title" (docId: d1):
 --- BEGIN DOCUMENT ---

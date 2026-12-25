@@ -41,7 +41,13 @@ export interface PromptParts {
  * pays the thread off and, when it does not, name the handle in the finding.
  */
 export interface PromptThread {
-  /** The writer's handle for the thread, trimmed. */
+  /**
+   * The declaration's own unique reference, free of quotes: the setup document id and the thread's 1-based place in its
+   * scene's thread list, sorted by handle, e.g. `n_7K2QX9M4A1#1`. It is the machine-readable part of the note, so two
+   * scenes that share a title and a handle stay apart and no title or handle can break the match.
+   */
+  readonly ref: string;
+  /** The writer's handle for the thread, trimmed; display text only. */
   readonly id: string;
   readonly setupDocId: string;
   readonly setupTitle: string;
@@ -87,7 +93,7 @@ const THREADS_HEADING = 'Declared threads whose payoff is this document';
 
 function threadLine(thread: PromptThread): string {
   const note = thread.note === undefined || thread.note === '' ? '' : `: ${thread.note}`;
-  return `- thread "${thread.id}" set up in "${thread.setupTitle}"${note}`;
+  return `- thread ${thread.ref} "${thread.id}" set up in "${thread.setupTitle}"${note}`;
 }
 
 /**
@@ -117,7 +123,7 @@ export function extractionPrompt(input: {
     ...(threads.length === 0
       ? []
       : [
-          `${THREADS_HEADING} (the writer's own declarations): for each one, judge whether this document pays the thread off. If it does not, report the passage where the payoff falls short as a span with category "timeline-plot", and begin that span's note with the thread handle and the setup scene in quotes, e.g. thread "the lamp" set up in "Chapter 2": ... . If a thread is paid off, do not report it.`,
+          `${THREADS_HEADING} (the writer's own declarations): for each one, judge whether this document pays the thread off. If it does not, report the passage where the payoff falls short as a span with category "timeline-plot", and begin that span's note with the thread's reference, e.g. thread n_7K2QX9M4A1#1: ... . If a thread is paid off, do not report it.`,
         ]),
     `Report at most ${SPANS_PER_DOCUMENT} spans. Each span is a verbatim slice of the focus document given by character offsets [from, to) into the document text exactly as provided.`,
     'Do not report opinions, questions, or generic prose. If nothing is checkable, return an empty list.',

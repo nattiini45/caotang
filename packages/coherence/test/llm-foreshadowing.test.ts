@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   LLM_CATEGORIES,
+  computeReview,
   emptyCoherenceFile,
   extractionPrompt,
   foreshadowingOf,
   groupKey,
+  parseExtraction,
   planReview,
   runReview,
   threadsPaidOffIn,
@@ -13,10 +15,11 @@ import {
 } from '../src/index.js';
 
 import { NOW, buildState, checkDrafts, withMeta } from './fixtures.js';
-import { bodyOf, docIdOf, fake, isExtraction, pairIdsOf, verdictsFor } from './llm-fixtures.js';
+import { bodyOf, docIdOf, fake, isExtraction, pairIdsOf, recorder, verdictsFor } from './llm-fixtures.js';
 
 const NOTE = 'The lamp must be lit again on stage.';
-const LAMP_NOTE = 'thread "the lamp" set up in "Chapter 2": the lamp is lit but pays nothing off';
+const LAMP_REF = 'ch2#1';
+const LAMP_NOTE = `thread ${LAMP_REF}: the lamp is lit but pays nothing off`;
 const LAMP_MESSAGE = '"Chapter 14" does not pay off the thread "the lamp" that "Chapter 2" sets up. Rewrite the payoff, or edit the thread on "Chapter 2".';
 
 type SpanSpec = { readonly quote: string; readonly note: string; readonly category?: string };
@@ -46,12 +49,13 @@ function book(): { state: ReturnType<typeof buildState>; file: ReturnType<typeof
 }
 
 describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
-  it('lists a declared thread on the Stage 1 prompt of its payoff scene only', () => {
+  it('lists a declared thread with a quote-free reference on the Stage 1 prompt of its payoff scene only', () => {
     const { state, file } = book();
+    expect(threadsPaidOffIn(state, file, 'ch14').map((thread) => thread.ref)).toEqual([LAMP_REF]);
     const setupOnly = planReview(state, file, { scope: { mode: 'doc', docIds: ['ch2'] } });
     expect(setupOnly.promptPreview).not.toContain('Declared threads whose payoff is this document');
     const payoffOnly = planReview(state, file, { scope: { mode: 'doc', docIds: ['ch14'] } });
-    expect(payoffOnly.promptPreview).toContain(`Declared threads whose payoff is this document:\n- thread "the lamp" set up in "Chapter 2": ${NOTE}`);
+    expect(payoffOnly.promptPreview).toContain(`Declared threads whose payoff is this document:\n- thread ${LAMP_REF} "the lamp" set up in "Chapter 2": ${NOTE}`);
   });
 
   it('turns one thread-noted span on the payoff into one finding, with no Stage 2 call, grouped as the deterministic check groups the thread', async () => {
@@ -68,8 +72,8 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
     expect(extractions.find((call) => docIdOf(call.user) === 'ch15')?.system).not.toContain('Declared threads whose payoff is this document');
     const payoffCall = extractions.find((call) => docIdOf(call.user) === 'ch14');
     expect(payoffCall?.system).toContain('Declared threads whose payoff is this document');
-    expect(payoffCall?.system).toContain('set up in "Chapter 2"');
-    expect(payoffCall?.user).toContain(`- thread "the lamp" set up in "Chapter 2": ${NOTE}`);
+    expect(payoffCall?.system).toContain('thread n_7K2QX9M4A1#1:');
+    expect(payoffCall?.user).toContain(`- thread ${LAMP_REF} "the lamp" set up in "Chapter 2": ${NOTE}`);
 
     expect(model.calls.filter((call) => !isExtraction(call))).toEqual([]);
     expect(result.status).toBe('complete');
@@ -93,7 +97,7 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
     expect(finding?.factGroup).toBe(groupKey('ch2', 'thread:the lamp'));
   });
 
-  it('is not a finding for an invented handle, a note naming no listed setup, or a thread note on a document that lists no such thread', async () => {
+  it('is not a finding for an invented reference, a note with no reference, or a thread note on a document that lists no such thread', async () => {
     const { state, file } = book();
     const run = async (spansOn: string, spans: readonly SpanSpec[]) => {
       const model = fake((request) => {
@@ -105,9 +109,10 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
       return result;
     };
     for (const note of [
-      'thread "the mirror" set up in "Chapter 2": nothing reflects',
-      'thread "the lamp" set up in "Chapter 9": no such setup is listed',
-      'thread "the lamp": the note names no setup scene',
+      'thread ch99#1: an invented reference',
+      'thread ch2#99: a reference that was never listed',
+      'thread "the lamp" set up in "Chapter 2": the old handle-and-title form names no reference',
+      'thread "ch2#1": a quoted reference is not the listed reference',
       'the lamp was lit, but the note has no prefix',
     ]) {
       expect((await run('ch14', [{ quote: 'The lamp was lit again.', note }])).file.findings).toEqual([]);
@@ -116,14 +121,121 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
     expect(foreshadowingOf({ docId: 'ch15', from: 0, to: 1, quote: 'N', category: 'timeline-plot', note: LAMP_NOTE }, threadsPaidOffIn(state, file, 'ch15'))).toBeUndefined();
   });
 
-  it('matches handle, setup scene and category, without regard to case and never the note’s prose', () => {
+  it('matches the reference without regard to case and only in a timeline-plot span, never the note’s prose', () => {
     const threads = threadsPaidOffIn(book().state, book().file, 'ch14');
     const span = (note: string, category: 'timeline-plot' | 'factual' = 'timeline-plot') => ({ docId: 'ch14', from: 0, to: 4, quote: 'lamp', category, note });
-    expect(foreshadowingOf(span('Thread "The Lamp" Set Up In "Chapter 2": it is never lit'), threads)?.id).toBe('the lamp');
+    expect(foreshadowingOf(span(`Thread ${LAMP_REF.toUpperCase()}: it is never lit`), threads)?.id).toBe('the lamp');
     expect(foreshadowingOf(span(LAMP_NOTE), threads)?.id).toBe('the lamp');
     expect(foreshadowingOf(span(LAMP_NOTE, 'factual'), threads)).toBeUndefined();
-    expect(foreshadowingOf(span('thread "the lamp" set up in "Chapter 2" — no colon'), threads)).toBeUndefined();
-    expect(foreshadowingOf(span('a note about the lamp, with no prefix'), threads)).toBeUndefined();
+    expect(foreshadowingOf(span(`the ${LAMP_REF} was mentioned but the note has no prefix`), threads)).toBeUndefined();
+    expect(foreshadowingOf(span('a note about the lamp, with no reference'), threads)).toBeUndefined();
+  });
+
+  it('keeps two identically titled setups with the same handle apart, and reports both when both fail', async () => {
+    const state = buildState({
+      scenes: [
+        { id: 'ch2', title: 'Chapter', body: 'A lamp stood on the sill.' },
+        { id: 'ch14', title: 'Chapter 14', body: 'The lamp was lit again. Smoke curled from the wick.' },
+        { id: 'ch15', title: 'Chapter', body: 'Another lamp stood there.' },
+      ],
+    });
+    const file = withMeta({
+      ch2: { threads: [{ id: 'the lamp', payoff: 'ch14', note: NOTE }] },
+      ch15: { threads: [{ id: 'the lamp', payoff: 'ch14' }] },
+    });
+    const plan = planReview(state, file, { scope: { mode: 'full' } });
+    const single = fake((request) => {
+      if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'consistent', 'unused');
+      return docIdOf(request.user) === 'ch14' ? extractionReply(request, [{ quote: 'The lamp was lit again.', note: 'thread ch15#1: the second scene’s payoff fails' }]) : '{"spans": []}';
+    });
+    const one = await runReview(state, file, plan, { model: single, approved: true, now: NOW });
+    const payoffCall = single.calls.find((call) => isExtraction(call) && docIdOf(call.user) === 'ch14');
+    expect(payoffCall?.user).toContain(`- thread ch2#1 "the lamp" set up in "Chapter": ${NOTE}`);
+    expect(payoffCall?.user).toContain('- thread ch15#1 "the lamp" set up in "Chapter"');
+    expect(one.file.findings.map((finding) => finding.factGroup)).toEqual(['ch15|thread:the lamp']);
+
+    const both = fake((request) => {
+      if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'consistent', 'unused');
+      return docIdOf(request.user) === 'ch14'
+        ? extractionReply(request, [
+            { quote: 'The lamp was lit again.', note: 'thread ch15#1: the second scene’s payoff fails' },
+            { quote: 'Smoke curled from the wick.', note: 'thread ch2#1: the first scene’s payoff fails' },
+          ])
+        : '{"spans": []}';
+    });
+    const two = await runReview(state, file, plan, { model: both, approved: true, now: NOW });
+    expect(both.calls.filter((call) => !isExtraction(call))).toEqual([]);
+    expect(two.file.findings.map((finding) => finding.factGroup).sort()).toEqual(['ch15|thread:the lamp', 'ch2|thread:the lamp']);
+    const byGroup = new Map(two.file.findings.map((finding) => [finding.factGroup, finding] as const));
+    expect(byGroup.get('ch15|thread:the lamp')?.evidence[0]?.quote).toBe('The lamp was lit again.');
+    expect(byGroup.get('ch2|thread:the lamp')?.evidence[0]?.quote).toBe('Smoke curled from the wick.');
+  });
+
+  it('matches a report whose setup title and handle contain double quotes', async () => {
+    const state = buildState({
+      scenes: [
+        { id: 'ch2', title: 'The "Lamp" Scene', body: 'A lamp stood on the sill.' },
+        { id: 'ch14', title: 'Chapter 14', body: 'The lamp was lit again.' },
+      ],
+    });
+    const handle = 'the "lamp"';
+    const file = withMeta({ ch2: { threads: [{ id: handle, payoff: 'ch14', note: NOTE }] } });
+    const plan = planReview(state, file, { scope: { mode: 'full' } });
+    const model = fake((request) => {
+      if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'consistent', 'unused');
+      return docIdOf(request.user) === 'ch14'
+        ? extractionReply(request, [{ quote: 'The lamp was lit again.', note: 'thread ch2#1: the "lamp" is never lit in "The "Lamp" Scene"' }])
+        : '{"spans": []}';
+    });
+    const result = await runReview(state, file, plan, { model, approved: true, now: NOW });
+    const payoffCall = model.calls.find((call) => isExtraction(call) && docIdOf(call.user) === 'ch14');
+    expect(payoffCall?.user).toContain('- thread ch2#1 "the "lamp"" set up in "The "Lamp" Scene":');
+    expect(model.calls.filter((call) => !isExtraction(call))).toEqual([]);
+    expect(result.status).toBe('complete');
+    expect(result.file.findings.map((finding) => finding.factGroup)).toEqual([`ch2|thread:${handle}`]);
+    expect(result.file.findings[0]?.message).toBe('"Chapter 14" does not pay off the thread "the "lamp"" that "The "Lamp" Scene" sets up. Rewrite the payoff, or edit the thread on "The "Lamp" Scene".');
+  });
+
+  it('keeps two distinct thread reports at identical offsets, separately from an ordinary span at that range', async () => {
+    const { state } = book();
+    const file = withMeta({
+      ch2: {
+        threads: [
+          { id: 'the lamp', payoff: 'ch14', note: NOTE },
+          { id: 'the key', payoff: 'ch14' },
+        ],
+      },
+    });
+    // Sorted by handle: "the key" is ch2#1 and "the lamp" is ch2#2.
+    const threads = threadsPaidOffIn(state, file, 'ch14');
+    expect(threads.map((thread) => [thread.id, thread.ref])).toEqual([
+      ['the key', 'ch2#1'],
+      ['the lamp', 'ch2#2'],
+    ]);
+    const reply = JSON.stringify({
+      spans: [
+        { docId: 'ch14', from: 0, to: 22, quote: 'The lamp was lit again.', category: 'timeline-plot', note: 'thread ch2#2: the lamp pays nothing off' },
+        { docId: 'ch14', from: 0, to: 22, quote: 'The lamp was lit again.', category: 'timeline-plot', note: 'thread ch2#1: the key is never found' },
+        { docId: 'ch14', from: 0, to: 22, quote: 'The lamp was lit again.', category: 'timeline-plot', note: '' },
+        { docId: 'ch14', from: 0, to: 22, quote: 'The lamp was lit again.', category: 'timeline-plot', note: 'thread ch2#2: the same declaration and range again' },
+      ],
+    });
+    const parsed = parseExtraction(reply, { docId: 'ch14', body: 'The lamp was lit again.' }, threads);
+    expect(parsed.spans.map((span) => span.note)).toEqual(['thread ch2#2: the lamp pays nothing off', 'thread ch2#1: the key is never found', '']);
+    expect(parsed.notes).toEqual([]);
+
+    const model = fake((request) => {
+      if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'consistent', 'unused');
+      return docIdOf(request.user) === 'ch14'
+        ? extractionReply(request, [
+            { quote: 'The lamp was lit again.', note: 'thread ch2#2: the lamp pays nothing off' },
+            { quote: 'The lamp was lit again.', note: 'thread ch2#1: the key is never found' },
+          ])
+        : '{"spans": []}';
+    });
+    const result = await runReview(state, file, planReview(state, file, { scope: { mode: 'full' } }), { model, approved: true, now: NOW });
+    expect(model.calls.filter((call) => !isExtraction(call))).toEqual([]);
+    expect(result.file.findings.map((finding) => finding.factGroup).sort()).toEqual(['ch2|thread:the key', 'ch2|thread:the lamp']);
   });
 
   it('leaves threads out of a review that does not ask for the timeline-plot category', async () => {
@@ -141,28 +253,6 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
     expect(payoffCall?.system).not.toContain('Declared threads whose payoff is this document');
   });
 
-  it('names the setup scene in the note so two setup scenes sharing a handle stay apart', async () => {
-    const { state } = book();
-    const file = withMeta({
-      ch2: { threads: [{ id: 'the lamp', payoff: 'ch14', note: NOTE }] },
-      ch15: { threads: [{ id: 'the lamp', payoff: 'ch14' }] },
-    });
-    const plan = planReview(state, file, { scope: { mode: 'full' } });
-    const model = fake((request) => {
-      if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'consistent', 'unused');
-      return docIdOf(request.user) === 'ch14'
-        ? extractionReply(request, [{ quote: 'The lamp was lit again.', note: 'thread "the lamp" set up in "Chapter 15": the lamp is lit but pays nothing off' }])
-        : '{"spans": []}';
-    });
-    const result = await runReview(state, file, plan, { model, approved: true, now: NOW });
-    const payoffCall = model.calls.find((call) => isExtraction(call) && docIdOf(call.user) === 'ch14');
-    expect(payoffCall?.user).toContain(`- thread "the lamp" set up in "Chapter 2": ${NOTE}`);
-    expect(payoffCall?.user).toContain('- thread "the lamp" set up in "Chapter 15"');
-    expect(result.file.findings).toHaveLength(1);
-    expect(result.file.findings[0]).toMatchObject({ factGroup: 'ch15|thread:the lamp' });
-    expect(result.file.findings[0]?.message).toBe('"Chapter 14" does not pay off the thread "the lamp" that "Chapter 15" sets up. Rewrite the payoff, or edit the thread on "Chapter 15".');
-  });
-
   it('yields one finding per declared thread paid off in the same scene', async () => {
     const { state } = book();
     const file = withMeta({ ch2: { threads: [{ id: 'the lamp', payoff: 'ch14', note: NOTE }, { id: 'the key', payoff: 'ch14' }] } });
@@ -170,8 +260,8 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
       if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'consistent', 'unused');
       if (docIdOf(request.user) !== 'ch14') return '{"spans": []}';
       return extractionReply(request, [
-        { quote: 'The lamp was lit again.', note: LAMP_NOTE },
-        { quote: 'Smoke curled from the wick.', note: 'thread "the key" set up in "Chapter 2": the key is never found' },
+        { quote: 'The lamp was lit again.', note: 'thread ch2#2: the lamp pays nothing off' },
+        { quote: 'Smoke curled from the wick.', note: 'thread ch2#1: the key is never found' },
       ]);
     });
     const result = await runReview(state, file, planReview(state, file, { scope: { mode: 'full' } }), { model, approved: true, now: NOW });
@@ -267,9 +357,10 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
       ch2: { threads: [{ id: ' the lamp ', payoff: 'ch14', note: NOTE }, { id: '   ', payoff: 'ch14' }, { id: 'x'.repeat(81), payoff: 'ch14' }] },
       ch15: { threads: [{ id: 'the key', payoff: 'ch14' }] },
     });
+    // Sorted by handle within ch2: the blank is #1, "the lamp" is #2, the over-long handle is #3.
     expect(threadsPaidOffIn(state, ordered, 'ch14')).toEqual([
-      { id: 'the key', setupDocId: 'ch15', setupTitle: 'Chapter 15' },
-      { id: 'the lamp', setupDocId: 'ch2', setupTitle: 'Chapter 2', note: NOTE },
+      { ref: 'ch15#1', id: 'the key', setupDocId: 'ch15', setupTitle: 'Chapter 15' },
+      { ref: 'ch2#2', id: 'the lamp', setupDocId: 'ch2', setupTitle: 'Chapter 2', note: NOTE },
     ]);
     expect(threadsPaidOffIn(state, withMeta({ ch2: { threads: [{ id: 'x'.repeat(80), payoff: 'ch14' }] } }), 'ch14')).toHaveLength(1);
 
@@ -281,13 +372,13 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
     });
     expect(threadsPaidOffIn(archived, withMeta({ ch2: { threads: [{ id: 'the lamp', payoff: 'ch14' }] } }), 'ch14')).toEqual([]);
 
-    // A withheld setup scene's handle, title and note appear in no prompt and in no prompt preview.
+    // A withheld setup scene's reference, handle, title and note appear in no prompt and in no prompt preview.
     const withheld = new Set(['ch2']);
     const isExcluded = (node: { readonly id: string; readonly status?: string | null }) => node.status === 'archived' || withheld.has(node.id);
     const plan = planReview(state, file, { scope: { mode: 'full' }, isExcluded });
     expect([...plan.scopeDocIds].sort()).toEqual(['ch14', 'ch15']);
     expect(plan.promptPreview).not.toContain('Declared threads whose payoff is this document');
-    expect(plan.promptPreview).not.toContain('thread "the lamp"');
+    expect(plan.promptPreview).not.toContain(`thread ${LAMP_REF}`);
     expect(plan.promptPreview).not.toContain(NOTE);
     expect(plan.promptPreview).not.toContain('Chapter 2');
     const model = fake((request) => (isExtraction(request) ? '{"spans": []}' : '{"verdicts": []}'));
@@ -296,10 +387,40 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
     for (const call of model.calls) {
       const text = call.system + call.user;
       expect(text).not.toContain('Declared threads whose payoff is this document');
-      expect(text).not.toContain('thread "the lamp"');
+      expect(text).not.toContain(`thread ${LAMP_REF}`);
       expect(text).not.toContain(NOTE);
       expect(text).not.toContain('Chapter 2');
     }
+  });
+
+  it('keeps the token count of a thread finding when the review resumes', async () => {
+    const { state, file } = book();
+    const plan = planReview(state, file, { scope: { mode: 'full' } });
+    const { checkpoints, onCheckpoint } = recorder();
+    const first = fake((request) => {
+      if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'consistent', 'unused');
+      const docId = docIdOf(request.user);
+      if (docId === 'ch2') return '{"spans": []}';
+      if (docId === 'ch14') return { content: extractionReply(request, [{ quote: 'The lamp was lit again.', note: LAMP_NOTE }]), usage: { promptTokens: 41, completionTokens: 7 } };
+      return new Error('provider timed out');
+    });
+    const partial = await computeReview(state, file, plan, { model: first, approved: true, onCheckpoint });
+    expect(partial.status).toBe('partial');
+    const last = checkpoints[checkpoints.length - 1]!;
+    expect(last.extractedDocIds).toEqual(['ch2', 'ch14']);
+    expect(last.extractionUsage).toMatchObject({ ch14: { promptTokens: 41, completionTokens: 7 } });
+
+    const resumed = fake((request) => (isExtraction(request) ? '{"spans": []}' : '{"verdicts": []}'));
+    const again = await computeReview(state, file, plan, { model: resumed, approved: true, resumeFrom: last });
+    expect(resumed.calls.filter(isExtraction).map((call) => docIdOf(call.user))).toEqual(['ch15']);
+    expect(again.drafts).toHaveLength(1);
+    expect(again.drafts[0]?.modelMeta).toEqual({ model: 'fake-1', promptTokens: 41, completionTokens: 7 });
+
+    // An older checkpoint with no usage map still resumes, with the fallback of zero tokens.
+    const legacy = { ...last, extractionUsage: undefined };
+    const legacyRun = await computeReview(state, file, plan, { model: fake(() => '{"spans": []}'), approved: true, resumeFrom: legacy });
+    expect(legacyRun.drafts).toHaveLength(1);
+    expect(legacyRun.drafts[0]?.modelMeta).toEqual({ model: 'fake-1', promptTokens: 0, completionTokens: 0 });
   });
 
   it('leaves the prompts, pairs and findings as on main when no thread is declared', async () => {
@@ -314,7 +435,7 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
       if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'contradictory', 'The two scenes disagree.');
       const quote = docIdOf(request.user) === 'ch14' ? 'The lamp was lit again.' : 'Nothing stirred in the hall.';
       // A note in the thread form names nothing when the document lists no thread: it stays an ordinary span.
-      return extractionReply(request, [{ quote, note: 'thread "the lamp" set up in "Chapter 2": the lamp is lit' }]);
+      return extractionReply(request, [{ quote, note: `thread ${LAMP_REF}: the lamp is lit` }]);
     });
     const result = await runReview(state, file, planReview(state, file, { scope: { mode: 'full' } }), { model, approved: true, now: NOW });
 

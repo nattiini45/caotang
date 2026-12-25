@@ -25,6 +25,7 @@ import {
   type ExtractedSpan,
   type PairRef,
   type ParsedVerdict,
+  type PromptThread,
 } from '@caotang/coherence';
 import { messageOf } from '@caotang/ids';
 import type { ProjectState } from '@caotang/store';
@@ -63,7 +64,7 @@ export type ApplyInput = VerificationFormation & {
   readonly extraction: ParsedExtraction;
 };
 
-function parseExtractionReplies(input: ReviewContextInput, raw: unknown): Result<ParsedExtraction, CommandError> {
+function parseExtractionReplies(input: ReviewContextInput, raw: unknown, threadsFor: (docId: string) => readonly PromptThread[]): Result<ParsedExtraction, CommandError> {
   if (!isRecord(raw)) {
     return failure(invalidParams('coherence.apply needs extraction as an object from document id to the exact extraction reply text, so nothing was written', undefined, 'params.extraction'));
   }
@@ -84,7 +85,7 @@ function parseExtractionReplies(input: ReviewContextInput, raw: unknown): Result
       return failure(invalidParams(`the coherence extraction reply for "${prompt.title}" is over ${BRIEF_REPLY_MAX_CHARS} characters, so nothing was written`, 'report fewer spans or narrow the review scope', target));
     }
     try {
-      const parsed = parseExtraction(reply.trim(), { docId: prompt.docId, body: prompt.body, title: prompt.title });
+      const parsed = parseExtraction(reply.trim(), { docId: prompt.docId, body: prompt.body, title: prompt.title }, threadsFor(prompt.docId));
       spans.push(...parsed.spans);
       notes.push(...parsed.notes);
     } catch (error) {
@@ -145,7 +146,12 @@ export function coherenceApplyInput(ledger: BriefLedger, params: CallParams, sta
   const changed = built.value.prompts.filter((prompt) => prompt.revision !== record.revisions?.[prompt.docId]);
   if (changed.length > 0) return failure(changedSinceBrief(changed.map((prompt) => prompt.title), 'review made from it', again));
   if (built.value.digest !== record.digest) return failure(contextChanged('context', 'coherence', 'review made from it', again));
-  const extraction = parseExtractionReplies(built.value, params['extraction']);
+  const file = heldFile(state);
+  const excluded = excludedBy(withheld);
+  const listsThreads = built.value.plan.categories.includes('timeline-plot');
+  const threadsFor = (docId: string) => (listsThreads ? threadsPaidOffIn(state, file, docId, excluded) : []);
+  const isPairSpan = (span: ExtractedSpan): boolean => foreshadowingOf(span, threadsFor(span.docId)) === undefined;
+  const extraction = parseExtractionReplies(built.value, params['extraction'], threadsFor);
   if (!extraction.ok) return failure(extraction.error);
   const extractionDigest = textDigest(canonicalJson(params['extraction']));
   const bound = record.inputDigests?.['extraction'];
@@ -159,11 +165,6 @@ export function coherenceApplyInput(ledger: BriefLedger, params: CallParams, sta
       invalidParams('this coherence brief formed verification prompts for another extraction, so nothing was written', 'use exactly the extraction object the verification phase returned in applyWith, or form verification prompts again from the original brief', 'params.extraction'),
     );
   }
-  const file = heldFile(state);
-  const excluded = excludedBy(withheld);
-  const listsThreads = built.value.plan.categories.includes('timeline-plot');
-  const threadsFor = (docId: string) => (listsThreads ? threadsPaidOffIn(state, file, docId, excluded) : []);
-  const isPairSpan = (span: ExtractedSpan): boolean => foreshadowingOf(span, threadsFor(span.docId)) === undefined;
   const formed = verificationBatches(built.value, extraction.value.spans, isPairSpan);
   if (!formed.ok) return failure(formed.error);
   return ok({ record, extractionDigest, built: built.value, extraction: extraction.value, ...formed.value });

@@ -18,6 +18,12 @@ export interface ReviewCheckpoint {
   readonly verifiedPairs?: readonly string[];
   readonly verdicts: readonly ParsedVerdict[];
   readonly usageByPair: Readonly<Record<string, ModelUsage>>;
+  /**
+   * §5.5 (D13): the usage of each document's Stage 1 call, by doc id, so a resumed review keeps the token counts of a
+   * foreshadowing finding from a retained document. Additive: absent on checkpoints written before it, and a provider
+   * that reports no usage leaves its document out; the finding then records zero tokens, as before.
+   */
+  readonly extractionUsage?: Readonly<Record<string, ModelUsage>>;
   readonly promptTokens: number;
   readonly completionTokens: number;
   readonly notes: readonly string[];

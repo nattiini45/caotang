@@ -72,7 +72,7 @@ function sources(): readonly Source[] {
   const tools = productTools();
   const extraction = extractionPrompt({ docId: 'd1', title: 'Title', body: 'Body.', categories: ['characterization'], codex: '', storySoFar: '' });
   const verification = verificationPrompt([BLOCK]);
-  const THREAD = { id: 'the lamp', setupDocId: 'd0', setupTitle: 'Chapter 2', note: 'The lamp must be lit again.' };
+  const THREAD = { ref: 'd0#1', id: 'the lamp', setupDocId: 'd0', setupTitle: 'Chapter 2', note: 'The lamp must be lit again.' };
   const extractionThreads = extractionPrompt({ docId: 'd1', title: 'Title', body: 'Body.', categories: ['timeline-plot'], codex: '', storySoFar: '', threads: [THREAD] });
   const goalVerification = assembleGoalVerifierCall({ rubric: 'The changed passage is clear.', excerpts: [], omitted: 0, truncated: false }, createContextPort({ state: makeState() }));
   const out: Source[] = [
