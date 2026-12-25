@@ -32,8 +32,8 @@ async function runtime(bindings: Record<string, string> = {}, options: { store?:
   /** Reader one, invited with `limitBytes` and signed in, with its account id. */
   const readerOne = async (limitBytes?: number) => {
     await h.invite('reader-one', limitBytes);
-    const session = await signIn('reader-one');
-    return { session, account: await accountId(session) };
+    const { session, accountId } = await h.signInAccount('reader-one');
+    return { session, account: accountId };
   };
   /** The account's quota seam as the Worker's own writes use it, with a short lease at a pinned clock unless told otherwise. */
   const quota = (account: string, options: { leaseMs: number; now?: () => number } = { leaseMs: 100, now: () => 1_000 }) =>
@@ -220,15 +220,21 @@ describe('the Worker’s encrypted object storage', () => {
       method: 'PUT', headers: { Cookie: session, Origin: 'https://elsewhere.example.invalid', 'Content-Type': 'application/octet-stream', 'If-None-Match': '*' }, body: new Uint8Array([2]),
     });
     expect(crossOrigin.status).toBe(403);
-    const noStore = await runtime({}, { store: false });
-    const { session: noStoreSession } = await noStore.readerOne();
-    expect((await noStore.put(noStoreSession, 'manifest', new Uint8Array([1]), { 'If-None-Match': '*' })).status).toBe(503);
-    const allowlist = await runtime({ AUTHENTICATION_MODE: 'allowlist', ALLOWED_GITHUB_LOGINS: 'reader-one' });
-    const legacy = await allowlist.signIn('reader-one');
-    expect((await allowlist.put(legacy, 'manifest', new Uint8Array([1]), { 'If-None-Match': '*' })).status).toBe(404);
-    expect((await allowlist.blob(legacy)).status).toBe(404);
-    expect((await allowlist.sweep()).status).toBe(200);
-  }, 20_000);
+  });
+
+  it('refuses storage with 503 when the deployment has no bucket', async () => {
+    const h = await runtime({}, { store: false });
+    const { session } = await h.readerOne();
+    expect((await h.put(session, 'manifest', new Uint8Array([1]), { 'If-None-Match': '*' })).status).toBe(503);
+  });
+
+  it('exposes no storage routes in allowlist mode', async () => {
+    const h = await runtime({ AUTHENTICATION_MODE: 'allowlist', ALLOWED_GITHUB_LOGINS: 'reader-one' });
+    const legacy = await h.signIn('reader-one');
+    expect((await h.put(legacy, 'manifest', new Uint8Array([1]), { 'If-None-Match': '*' })).status).toBe(404);
+    expect((await h.blob(legacy)).status).toBe(404);
+    expect((await h.sweep()).status).toBe(200);
+  });
 
   it('sweeps an expired uncommitted write, fences the old writer and releases its charge', async () => {
     const h = await runtime();
