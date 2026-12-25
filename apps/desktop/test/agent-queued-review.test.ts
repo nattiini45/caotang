@@ -178,6 +178,20 @@ it('keeps a saved Off on kimi-k3 for the cost and the call, and shows the provid
   expect(new Set(sent)).toEqual(new Set(['off']));
 });
 
+it('requires a new approval when the effort field is restored between preview and queueing', async () => {
+  const f = await fixture(undefined, undefined, 'off');
+  const caps = vi.spyOn(f.gateway, 'modelCaps').mockReturnValue({ ...minimaxCaps('MiniMax-M4'), effortLevels: [] });
+  const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
+  expectOk(prepared);
+  expect(prepared.preview.route.thinking).toBe('off');
+  expect(prepared.preview.route.shownThinking).toBeUndefined();
+  caps.mockReturnValue(minimaxCaps('MiniMax-M4'));
+  const refused = await f.controller.queuePreparedReview(prepared.preview);
+  expect(refused.ok).toBe(false);
+  if (!refused.ok) expect(refused.reason).toContain('Background route changed');
+  expect(f.controller.taskViews()).toHaveLength(0);
+});
+
 it('refuses to queue a review in Plan only mode', async () => {
   const f = await fixture();
   f.controller.setMode('plan-only');

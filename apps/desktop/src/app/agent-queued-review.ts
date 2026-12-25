@@ -210,7 +210,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
       effective,
       categories: [...categories].sort(),
       maxFindings,
-      route: [route.profileId, route.model, route.thinking ?? null, endpoint],
+      route: [route.profileId, route.model, route.thinking ?? null, route.shownThinking ?? null, endpoint],
       readPolicy: harness.readPolicy() ?? null,
       withheld: [...withheld].sort(),
       language: [languages.ui, languages.project],
@@ -250,7 +250,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     if (!status.writable) return t`The findings file is read-only, so the review cannot publish to it.`;
     const route = this.reviewRoute();
     if (route === undefined) return noProviderText();
-    if (route.profileId !== approval.route.profileId || route.model !== approval.route.model || (route.thinking ?? null) !== (approval.route.thinking ?? null)) {
+    if (route.profileId !== approval.route.profileId || route.model !== approval.route.model || (route.thinking ?? null) !== (approval.route.thinking ?? null) || (route.shownThinking ?? null) !== (approval.route.shownThinking ?? null)) {
       return t`The Background route changed since this review was approved. Approve the queue preview again.`;
     }
     const withheld = this.session.harness.withheld('coherence.review');
