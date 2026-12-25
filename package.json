@@ -9,8 +9,8 @@
     "node": "^22.19.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @caotang/desktop dev",
-    "build": "pnpm --filter @caotang/desktop build",
+    "dev": "pnpm --filter @caotang/web dev",
+    "build": "pnpm --filter @caotang/web build",
     "typecheck": "pnpm -r typecheck && tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run",
