@@ -428,6 +428,8 @@ Choose the **Scope**: **This document**, **Changed since the last scan**, or **W
 
 A scan also checks the threads you declared. If the scene a thread is **Paid off in** has since been deleted, the scan warns, and says what the scene declares rather than that the story is wrong. If that scene exists but the scan did not read it (it is empty or archived), the scan notes it instead. The scan report says how many scenes declare a thread, so a quiet result is not taken for a clean one.
 
+A scan also reads the codex **Terms**: entries whose type is **Term**. A term the manuscript uses but whose entry has no definition is a warning, and so is a term written in a different capitalisation from its entry, such as "company" for "Company"; that finding quotes the passage. Two term entries that define the same word are a warning, and a defined term the manuscript never uses is a note. When a term entry cites a source passage as its definition, the scan warns if the term is used earlier in the binder than that passage. The scan never works out a definition from the prose: a term without a codex entry, or a definition you have not recorded, is not guessed.
+
 A scan also notes two scenes whose day offsets are a week or more apart, one after the other in day order. If the jump is meant, set the later or earlier scene's **Timeline mode** to **Time skip** (a **Dream** or **Mythic** scene also silences it), or dismiss the note. Two scenes in different **Story parts** (a prologue and the main story, or the main story and an epilogue) are never noted for the jump between them, because declaring the part says it is meant; two scenes in the same part still are.
 
 ### Prologues and epilogues

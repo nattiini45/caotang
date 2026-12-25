@@ -1,0 +1,206 @@
+import type { CodexEntry } from '@caotang/store';
+import { describe, expect, it } from 'vitest';
+
+import { emptyCoherenceFile, findingTypeLabel } from '../src/index.js';
+
+import { buildState, checkDrafts, entry } from './fixtures.js';
+
+const DEFINITION = 'The party bound by this contract.';
+
+function term(id: string, name: string, extra: Partial<CodexEntry> = {}): CodexEntry {
+  return entry(id, name, { type: 'term', details: { definition: DEFINITION }, ...extra });
+}
+
+describe('term.used-not-defined (coherence.md §5.1)', () => {
+  const state = (): ReturnType<typeof buildState> =>
+    buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body: 'The Company shall pay the fee.' }],
+      entries: [entry('c_COMPANY001', 'Company', { type: 'term' })],
+    });
+
+  it('warns when a term entry with no definition is used in the manuscript', () => {
+    const out = checkDrafts(state(), emptyCoherenceFile(), ['term.used-not-defined']);
+    expect(out.drafts).toHaveLength(1);
+    const [finding] = out.drafts;
+    expect(finding).toMatchObject({
+      checkId: 'term.used-not-defined',
+      type: 'used-not-defined',
+      severity: 'warning',
+      evidence: [],
+      factGroup: 'c_company001|term:undefined',
+    });
+    expect(finding?.message).toBe('"Company" is used in the scanned manuscript but has no definition');
+    expect(finding?.messageRef?.id).toBe('coherence.term.usedNotDefined');
+    expect(findingTypeLabel(finding?.type ?? '')).toBe('Used but not defined');
+  });
+
+  it('is silent when the term has a definition, or is never used, or is not a term entry', () => {
+    const defined = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body: 'The Company shall pay the fee.' }],
+      entries: [term('c_COMPANY001', 'Company')],
+    });
+    expect(checkDrafts(defined, emptyCoherenceFile(), ['term.used-not-defined']).drafts).toEqual([]);
+    const unused = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body: 'Nothing here.' }],
+      entries: [entry('c_COMPANY001', 'Company', { type: 'term' })],
+    });
+    expect(checkDrafts(unused, emptyCoherenceFile(), ['term.used-not-defined']).drafts).toEqual([]);
+    const character = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body: 'The Company shall pay the fee.' }],
+      entries: [entry('c_COMPANY001', 'Company')],
+    });
+    expect(checkDrafts(character, emptyCoherenceFile(), ['term.used-not-defined']).drafts).toEqual([]);
+  });
+});
+
+describe('term.defined-not-used (coherence.md §5.1)', () => {
+  const state = (body: string): ReturnType<typeof buildState> =>
+    buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body }],
+      entries: [term('c_INDEMN001', 'Indemnity')],
+    });
+
+  it('notes a defined term that is never used in the scanned manuscript', () => {
+    const out = checkDrafts(state('The Company shall pay the fee.'), emptyCoherenceFile(), ['term.defined-not-used']);
+    expect(out.drafts).toHaveLength(1);
+    const [finding] = out.drafts;
+    expect(finding).toMatchObject({
+      checkId: 'term.defined-not-used',
+      type: 'defined-not-used',
+      severity: 'info',
+      evidence: [],
+      factGroup: 'c_indemn001|term:unused',
+    });
+    expect(finding?.message).toBe('"Indemnity" is defined but never used in the scanned manuscript');
+    expect(finding?.messageRef?.id).toBe('coherence.term.definedNotUsed');
+    expect(findingTypeLabel(finding?.type ?? '')).toBe('Defined but never used');
+  });
+
+  it('is silent when the term is used, and says so when mention counts are unavailable', () => {
+    expect(checkDrafts(state('The Indemnity covers the loss.'), emptyCoherenceFile(), ['term.defined-not-used']).drafts).toEqual([]);
+    const skipped = checkDrafts(state('The Indemnity covers the loss.'), emptyCoherenceFile(), ['term.defined-not-used'], {});
+    expect(skipped.drafts).toEqual([]);
+    expect(skipped.notes[0]).toContain('not evaluated: mention counts are unavailable for 1 scanned document(s)');
+  });
+});
+
+describe('term.defined-twice (coherence.md §5.1)', () => {
+  it('warns when two defined term entries answer to the same spelling', () => {
+    const state = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body: 'The Company shall pay.' }],
+      entries: [term('c_AAAA000001', 'Company'), term('c_BBBB000002', 'Purchaser', { aliases: ['Company'] })],
+    });
+    const out = checkDrafts(state, emptyCoherenceFile(), ['term.defined-twice']);
+    expect(out.drafts).toHaveLength(1);
+    const [finding] = out.drafts;
+    expect(finding).toMatchObject({
+      checkId: 'term.defined-twice',
+      type: 'defined-twice',
+      severity: 'warning',
+      evidence: [],
+      factGroup: 'c_aaaa000001+c_bbbb000002|term:company',
+    });
+    expect(finding?.message).toBe('"Company" and "Purchaser" both define "Company"');
+    expect(finding?.messageRef?.id).toBe('coherence.term.definedTwice');
+    expect(findingTypeLabel(finding?.type ?? '')).toBe('Defined twice');
+  });
+
+  it('is silent for distinct terms, and for a duplicate spelling that is not defined', () => {
+    const distinct = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body: 'The Company and the Purchaser shall pay.' }],
+      entries: [term('c_AAAA000001', 'Company'), term('c_BBBB000002', 'Purchaser')],
+    });
+    expect(checkDrafts(distinct, emptyCoherenceFile(), ['term.defined-twice']).drafts).toEqual([]);
+    const stub = buildState({
+      entries: [term('c_AAAA000001', 'Company'), entry('c_BBBB000002', 'Company', { type: 'term' })],
+    });
+    expect(checkDrafts(stub, emptyCoherenceFile(), ['term.defined-twice']).drafts).toEqual([]);
+  });
+});
+
+describe('term.capitalisation (coherence.md §5.1)', () => {
+  const state = (body: string, extra: Partial<CodexEntry> = {}): ReturnType<typeof buildState> =>
+    buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body }],
+      entries: [term('c_COMPANY001', 'Company', extra)],
+    });
+
+  it('warns when the manuscript writes a term in another capitalisation', () => {
+    const out = checkDrafts(state('The company shall pay the fee.'), emptyCoherenceFile(), ['term.capitalisation']);
+    expect(out.drafts).toHaveLength(1);
+    const [finding] = out.drafts;
+    expect(finding).toMatchObject({
+      checkId: 'term.capitalisation',
+      type: 'inconsistent-capitalisation',
+      severity: 'warning',
+      factGroup: 'c_company001|term:capitalisation',
+    });
+    expect(finding?.message).toBe('"Company" is written "company" in "Clause", not "Company"');
+    expect(finding?.messageRef?.id).toBe('coherence.term.capitalisation');
+    expect(finding?.evidence.map((passage) => passage.docId)).toEqual(['clause']);
+    expect(finding?.evidence[0]?.quote).toContain('company');
+    expect(findingTypeLabel(finding?.type ?? '')).toBe('Inconsistent capitalisation');
+  });
+
+  it('accepts the declared spelling and a declared alias, and ignores a case-sensitive entry', () => {
+    expect(checkDrafts(state('The Company shall pay the fee.'), emptyCoherenceFile(), ['term.capitalisation']).drafts).toEqual([]);
+    expect(
+      checkDrafts(state('The Purchaser shall pay the fee.', { aliases: ['Purchaser'] }), emptyCoherenceFile(), ['term.capitalisation']).drafts,
+    ).toEqual([]);
+    expect(
+      checkDrafts(state('The company shall pay the fee.', { caseSensitive: true }), emptyCoherenceFile(), ['term.capitalisation']).drafts,
+    ).toEqual([]);
+  });
+});
+
+describe('term.used-before-definition (coherence.md §5.1)', () => {
+  const DEFINITIONS = 'In this agreement, the Effective Date means the day it is signed.';
+  const FROM = DEFINITIONS.indexOf('Effective Date');
+  const defined = (sources: CodexEntry['sources']): CodexEntry =>
+    term('c_EFFECTIVE1', 'Effective Date', {
+      sources: sources.map((source) => ({ ...source, quote: 'Effective Date', from: FROM, to: FROM + 'Effective Date'.length })),
+    });
+
+  it('warns when a term is used before the source the codex declares as its definition', () => {
+    const state = buildState({
+      scenes: [
+        { id: 'opening', title: 'Opening', body: 'The Effective Date is the first day.' },
+        { id: 'definitions', title: 'Definitions', body: DEFINITIONS },
+      ],
+      entries: [defined([{ docId: 'definitions', quote: '', extractedAt: '2026-10-01T09:00:00.000Z' }])],
+    });
+    const out = checkDrafts(state, emptyCoherenceFile(), ['term.used-before-definition']);
+    expect(out.drafts).toHaveLength(1);
+    const [finding] = out.drafts;
+    expect(finding).toMatchObject({
+      checkId: 'term.used-before-definition',
+      type: 'used-before-definition',
+      severity: 'warning',
+      factGroup: 'c_effective1|term:before-definition',
+    });
+    expect(finding?.message).toBe('"Effective Date" is used in "Opening" before its definition in "Definitions"');
+    expect(finding?.messageRef?.id).toBe('coherence.term.usedBeforeDefinition');
+    expect(finding?.evidence.map((passage) => passage.docId)).toEqual(['opening']);
+    expect(finding?.evidence[0]?.quote).toContain('Effective Date');
+    expect(findingTypeLabel(finding?.type ?? '')).toBe('Used before its definition');
+  });
+
+  it('is silent when the definition comes first, and notes a defined term with no source in the scanned documents', () => {
+    const ordered = buildState({
+      scenes: [
+        { id: 'definitions', title: 'Definitions', body: DEFINITIONS },
+        { id: 'opening', title: 'Opening', body: 'The Effective Date is the first day.' },
+      ],
+      entries: [defined([{ docId: 'definitions', quote: '' }])],
+    });
+    expect(checkDrafts(ordered, emptyCoherenceFile(), ['term.used-before-definition']).drafts).toEqual([]);
+
+    const unsourced = buildState({
+      scenes: [{ id: 'opening', title: 'Opening', body: 'The Effective Date is the first day.' }],
+      entries: [term('c_EFFECTIVE1', 'Effective Date')],
+    });
+    const out = checkDrafts(unsourced, emptyCoherenceFile(), ['term.used-before-definition']);
+    expect(out.drafts).toEqual([]);
+    expect(out.notes).toContain('1 defined term(s) declare no definition source in the scanned document(s); not compared');
+  });
+});

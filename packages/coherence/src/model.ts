@@ -101,6 +101,11 @@ export const DETERMINISTIC_CHECK_IDS = [
   'av.untimed-segment',
   'av.speaker-unknown',
   'av.runtime-overrun',
+  'term.used-not-defined',
+  'term.defined-not-used',
+  'term.defined-twice',
+  'term.capitalisation',
+  'term.used-before-definition',
 ] as const;
 export type DeterministicCheckId = (typeof DETERMINISTIC_CHECK_IDS)[number];
 
@@ -138,6 +143,11 @@ export const DETERMINISTIC_CHECK_LABELS: Readonly<Record<DeterministicCheckId, s
   'av.untimed-segment': 'An AV segment has no timing and is left out of the episode total',
   'av.speaker-unknown': 'An AV speaker matches no codex entry',
   'av.runtime-overrun': 'An AV episode runs over its target runtime',
+  'term.used-not-defined': 'A defined term is used without a definition',
+  'term.defined-not-used': 'A defined term is never used in the manuscript',
+  'term.defined-twice': 'Two term entries define the same term',
+  'term.capitalisation': 'A term is written with different capitalisation',
+  'term.used-before-definition': 'A term is used before its definition',
 };
 
 /** §5.3's five ConStory categories. The enum is closed; subtypes are model-proposed strings. */

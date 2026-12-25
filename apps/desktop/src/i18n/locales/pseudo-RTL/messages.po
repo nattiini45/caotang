@@ -208,6 +208,12 @@ msgstr ""
 msgid "coherence.codex.aliasCollision"
 msgstr ""
 
+#. Interpolated values: firstTerm, secondTerm, term
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/terms.ts
+msgid "coherence.term.definedTwice"
+msgstr ""
+
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
 #: apps/desktop/src/media/storyboard-model.ts
 msgid "\"{folderId}\" is not a storyboard folder, and a shot lives in one"
@@ -400,6 +406,30 @@ msgstr ""
 #. Interpolated values: source, summary
 #: apps/desktop/src/components/ActivityPanel.tsx
 msgid "“{summary}” could not be undone in full. The rest of its group is kept for another try."
+msgstr ""
+
+#. Interpolated values: term
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/terms.ts
+msgid "coherence.term.definedNotUsed"
+msgstr ""
+
+#. Interpolated values: term, useTitle, definitionTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/terms.ts
+msgid "coherence.term.usedBeforeDefinition"
+msgstr ""
+
+#. Interpolated values: term
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/terms.ts
+msgid "coherence.term.usedNotDefined"
+msgstr ""
+
+#. Interpolated values: term, found, sceneTitle, declared
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/terms.ts
+msgid "coherence.term.capitalisation"
 msgstr ""
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
@@ -3506,6 +3536,16 @@ msgstr ""
 msgid "A declared point of view is never named in its scene"
 msgstr ""
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A defined term is never used in the manuscript"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A defined term is used without a definition"
+msgstr ""
+
 #. Macro problems. Interpolated values: label is a field's label, param is a param name, step is a step number, name is a macro name, and MACRO_SLUG_MAX, MACRO_NAME_MAX, MACRO_DESCRIPTION_MAX and MACRO_PARAMS_MAX are limits.
 #: apps/desktop/src/app/macro-model.ts
 msgid "A description is at most {MACRO_DESCRIPTION_MAX} characters."
@@ -4028,6 +4068,16 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "A template name, passed through"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A term is used before its definition"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A term is written with different capitalisation"
 msgstr ""
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
@@ -7444,6 +7494,16 @@ msgstr ""
 msgid "Default speaker"
 msgstr ""
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Defined but never used"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Defined twice"
+msgstr ""
+
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: calls
 #. Interpolated values: calls
@@ -10299,6 +10359,11 @@ msgstr ""
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/skills/review.tsx
 msgid "Includes scripts."
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Inconsistent capitalisation"
 msgstr ""
 
 #: apps/desktop/src/components/GoalRecovery.tsx
@@ -22249,6 +22314,11 @@ msgstr ""
 msgid "Two over a tier"
 msgstr ""
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Two term entries define the same term"
+msgstr ""
+
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Two tiers"
@@ -22689,6 +22759,16 @@ msgstr ""
 
 #: apps/desktop/src/app/project-commands.ts
 msgid "Use up to 64 lower-case letters, numbers and hyphens, with no hyphen at either end."
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Used before its definition"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Used but not defined"
 msgstr ""
 
 #: apps/desktop/src/media/PictureDetails.tsx

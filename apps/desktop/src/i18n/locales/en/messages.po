@@ -208,6 +208,12 @@ msgstr "\"{entry}\" knows that \"{fact}\" in \"{sceneTitle}\", but never learns 
 msgid "coherence.codex.aliasCollision"
 msgstr "\"{firstEntry}\" and \"{secondEntry}\" both answer to \"{name}\""
 
+#. Interpolated values: firstTerm, secondTerm, term
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/terms.ts
+msgid "coherence.term.definedTwice"
+msgstr "\"{firstTerm}\" and \"{secondTerm}\" both define \"{term}\""
+
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
 #: apps/desktop/src/media/storyboard-model.ts
 msgid "\"{folderId}\" is not a storyboard folder, and a shot lives in one"
@@ -401,6 +407,30 @@ msgstr "\"{speaker}\" matches no codex character. Add a character entry, or corr
 #: apps/desktop/src/components/ActivityPanel.tsx
 msgid "“{summary}” could not be undone in full. The rest of its group is kept for another try."
 msgstr "“{summary}” could not be undone in full. The rest of its group is kept for another try."
+
+#. Interpolated values: term
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/terms.ts
+msgid "coherence.term.definedNotUsed"
+msgstr "\"{term}\" is defined but never used in the scanned manuscript"
+
+#. Interpolated values: term, useTitle, definitionTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/terms.ts
+msgid "coherence.term.usedBeforeDefinition"
+msgstr "\"{term}\" is used in \"{useTitle}\" before its definition in \"{definitionTitle}\""
+
+#. Interpolated values: term
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/terms.ts
+msgid "coherence.term.usedNotDefined"
+msgstr "\"{term}\" is used in the scanned manuscript but has no definition"
+
+#. Interpolated values: term, found, sceneTitle, declared
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/terms.ts
+msgid "coherence.term.capitalisation"
+msgstr "\"{term}\" is written \"{found}\" in \"{sceneTitle}\", not \"{declared}\""
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-plan.ts
@@ -3506,6 +3536,16 @@ msgstr "a date the export did not carry"
 msgid "A declared point of view is never named in its scene"
 msgstr "A declared point of view is never named in its scene"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A defined term is never used in the manuscript"
+msgstr "A defined term is never used in the manuscript"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A defined term is used without a definition"
+msgstr "A defined term is used without a definition"
+
 #. Macro problems. Interpolated values: label is a field's label, param is a param name, step is a step number, name is a macro name, and MACRO_SLUG_MAX, MACRO_NAME_MAX, MACRO_DESCRIPTION_MAX and MACRO_PARAMS_MAX are limits.
 #: apps/desktop/src/app/macro-model.ts
 msgid "A description is at most {MACRO_DESCRIPTION_MAX} characters."
@@ -4029,6 +4069,16 @@ msgstr "A tag may be at most {max} characters."
 #: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "A template name, passed through"
 msgstr "A template name, passed through"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A term is used before its definition"
+msgstr "A term is used before its definition"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A term is written with different capitalisation"
+msgstr "A term is written with different capitalisation"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-plan.ts
@@ -7444,6 +7494,16 @@ msgstr "Decorative: a reader who cannot see it misses nothing"
 msgid "Default speaker"
 msgstr "Default speaker"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Defined but never used"
+msgstr "Defined but never used"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Defined twice"
+msgstr "Defined twice"
+
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: calls
 #. Interpolated values: calls
@@ -10300,6 +10360,11 @@ msgstr "Includes scripts"
 #: apps/desktop/src/components/skills/review.tsx
 msgid "Includes scripts."
 msgstr "Includes scripts."
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Inconsistent capitalisation"
+msgstr "Inconsistent capitalisation"
 
 #: apps/desktop/src/components/GoalRecovery.tsx
 msgid "Independent review"
@@ -22249,6 +22314,11 @@ msgstr "Two codex entries share a name or alias"
 msgid "Two over a tier"
 msgstr "Two over a tier"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Two term entries define the same term"
+msgstr "Two term entries define the same term"
+
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Two tiers"
@@ -22690,6 +22760,16 @@ msgstr "Use them"
 #: apps/desktop/src/app/project-commands.ts
 msgid "Use up to 64 lower-case letters, numbers and hyphens, with no hyphen at either end."
 msgstr "Use up to 64 lower-case letters, numbers and hyphens, with no hyphen at either end."
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Used before its definition"
+msgstr "Used before its definition"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Used but not defined"
+msgstr "Used but not defined"
 
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Used in"

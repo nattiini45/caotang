@@ -1012,7 +1012,12 @@
             "comic.balloon-coverage",
             "av.untimed-segment",
             "av.speaker-unknown",
-            "av.runtime-overrun"
+            "av.runtime-overrun",
+            "term.used-not-defined",
+            "term.defined-not-used",
+            "term.defined-twice",
+            "term.capitalisation",
+            "term.used-before-definition"
           ],
           "description": "A deterministic check id."
         },
