@@ -1,7 +1,7 @@
 import type { CodexEntry } from '@caotang/store';
 import { describe, expect, it } from 'vitest';
 
-import { emptyCoherenceFile, findingTypeLabel } from '../src/index.js';
+import { DETERMINISTIC_CHECK_LABELS, emptyCoherenceFile, findingTypeLabel } from '../src/index.js';
 
 import { buildState, checkDrafts, entry } from './fixtures.js';
 
@@ -82,6 +82,14 @@ describe('term.defined-not-used (coherence.md §5.1)', () => {
     expect(skipped.drafts).toEqual([]);
     expect(skipped.notes[0]).toContain('not evaluated: mention counts are unavailable for 1 scanned document(s)');
   });
+
+  it('raises nothing in a project with no term entry', () => {
+    const noTerms = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body: 'The Company shall pay the fee.' }],
+      entries: [entry('c_COMPANY001', 'Company')],
+    });
+    expect(checkDrafts(noTerms, emptyCoherenceFile(), ['term.defined-not-used']).drafts).toEqual([]);
+  });
 });
 
 describe('term.defined-twice (coherence.md §5.1)', () => {
@@ -115,6 +123,7 @@ describe('term.defined-twice (coherence.md §5.1)', () => {
       entries: [term('c_AAAA000001', 'Company'), entry('c_BBBB000002', 'Company', { type: 'term' })],
     });
     expect(checkDrafts(stub, emptyCoherenceFile(), ['term.defined-twice']).drafts).toEqual([]);
+    expect(checkDrafts(buildState({ entries: [entry('c_COMPANY001', 'Company')] }), emptyCoherenceFile(), ['term.defined-twice']).drafts).toEqual([]);
   });
 });
 
@@ -139,6 +148,7 @@ describe('term.capitalisation (coherence.md §5.1)', () => {
     expect(finding?.messageRef?.id).toBe('coherence.term.capitalisation');
     expect(finding?.evidence.map((passage) => passage.docId)).toEqual(['clause']);
     expect(finding?.evidence[0]?.quote).toContain('company');
+    expect(finding?.expected).toBe('write the term as its codex entry spells it');
     expect(findingTypeLabel(finding?.type ?? '')).toBe('Inconsistent capitalisation');
   });
 
@@ -150,6 +160,68 @@ describe('term.capitalisation (coherence.md §5.1)', () => {
     expect(
       checkDrafts(state('The company shall pay the fee.', { caseSensitive: true }), emptyCoherenceFile(), ['term.capitalisation']).drafts,
     ).toEqual([]);
+  });
+
+  it('warns for a case variant of a declared alias and asks for the declared spelling', () => {
+    const out = checkDrafts(state('The purchaser shall pay the fee.', { aliases: ['Purchaser'] }), emptyCoherenceFile(), ['term.capitalisation']);
+    expect(out.drafts).toHaveLength(1);
+    const [finding] = out.drafts;
+    expect(finding?.message).toBe('"Company" is written "purchaser" in "Clause", not "Purchaser"');
+    expect(finding?.expected).toBe('write the term as its codex entry spells it');
+    expect(finding?.messageRef?.values).toMatchObject({ found: 'purchaser', declared: 'Purchaser' });
+  });
+
+  it('raises nothing in a project with no term entry', () => {
+    const noTerms = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body: 'The company shall pay the fee.' }],
+      entries: [entry('c_COMPANY001', 'Company')],
+    });
+    expect(checkDrafts(noTerms, emptyCoherenceFile(), ['term.capitalisation']).drafts).toEqual([]);
+  });
+
+  it('keeps the codex boundary and exclusion rules', () => {
+    expect(checkDrafts(state('The Companytown grew quiet.'), emptyCoherenceFile(), ['term.capitalisation']).drafts).toEqual([]);
+    expect(checkDrafts(state('Companytown has a company.'), emptyCoherenceFile(), ['term.capitalisation']).drafts).toHaveLength(1);
+    expect(
+      checkDrafts(state('The company policy applies.', { exclude: ['Company policy'] }), emptyCoherenceFile(), ['term.capitalisation']).drafts,
+    ).toEqual([]);
+  });
+
+  it('keeps leftmost-longest: a longer declared alias wins over a shorter match at the same start', () => {
+    const overlapping = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body: 'The Company Secretary shall act.' }],
+      entries: [term('c_COMPANY001', 'company', { aliases: ['Company Secretary'] })],
+    });
+    expect(checkDrafts(overlapping, emptyCoherenceFile(), ['term.capitalisation']).drafts).toEqual([]);
+  });
+
+  it('matches on the codex canonical form: typographic apostrophes and decomposed accents', () => {
+    const apostrophe = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body: 'The company’s seal is fixed.' }],
+      entries: [term('c_COMPANY001', "Company's")],
+    });
+    const out = checkDrafts(apostrophe, emptyCoherenceFile(), ['term.capitalisation']);
+    expect(out.drafts).toHaveLength(1);
+    expect(out.drafts[0]?.message).toBe('"Company\'s" is written "company\'s" in "Clause", not "Company\'s"');
+
+    const accent = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body: 'The cafe\u0301 is open.' }],
+      entries: [term('c_CAFE000001', 'Café')],
+    });
+    const accented = checkDrafts(accent, emptyCoherenceFile(), ['term.capitalisation']);
+    expect(accented.drafts).toHaveLength(1);
+    expect(accented.drafts[0]?.message).toBe('"Café" is written "café" in "Clause", not "Café"');
+    const sameCase = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body: 'The Cafe\u0301 is open.' }],
+      entries: [term('c_CAFE000001', 'Café')],
+    });
+    expect(checkDrafts(sameCase, emptyCoherenceFile(), ['term.capitalisation']).drafts).toEqual([]);
+  });
+});
+
+describe('the defined-term check words (coherence.md §5.1)', () => {
+  it('names a used term without a definition in plain words', () => {
+    expect(DETERMINISTIC_CHECK_LABELS['term.used-not-defined']).toBe('A term is used without a definition');
   });
 });
 

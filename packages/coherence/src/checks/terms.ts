@@ -8,7 +8,7 @@
  * is defined, the entry's declared `sources`. Nothing is inferred from the prose.
  */
 
-import { atWordBoundary, compileCodex, isLatinTerm, scanMentions } from '@caotang/codex';
+import { atWordBoundary, canonical, caseFold, compileCodex, isLatinTerm, scanMentions } from '@caotang/codex';
 import type { CodexEntry } from '@caotang/store';
 
 import type { DeterministicCheckId, Evidence } from '../model.js';
@@ -147,50 +147,71 @@ export function checkTermDefinedTwice(input: CheckInput): CheckOutput {
 }
 
 interface Occurrence {
+  /** Offsets in the canonical text. */
   readonly start: number;
   readonly end: number;
-  /** The text as the body spells it. */
+  /** The starting offset in the body itself, for evidence. */
+  readonly bodyOffset: number;
+  /** The text as the body writes it, in canonical form. */
   readonly surface: string;
   /** The declared spelling it matched, ignoring case. */
   readonly declared: string;
   readonly priority: number;
 }
 
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Start offsets of `needle` in `haystack`, overlapping occurrences included (codex.md §4). */
+function startsOf(haystack: string, needle: string): number[] {
+  const starts: number[] = [];
+  for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + 1)) starts.push(at);
+  return starts;
 }
 
-/** Spans of the entry's exclusion phrases, by codex.md §4's boundary rule. */
-function exclusionSpans(body: string, exclude: readonly string[]): Array<readonly [number, number]> {
-  const spans: Array<readonly [number, number]> = [];
+/**
+ * Maps an index in the canonical text back to its character in the raw body. The same rule as codex.md §4's mention scan:
+ * NFC may compose a base letter and its combining marks into one code unit, so raw and canonical indices differ only there.
+ */
+function rawIndexOf(text: string, canon: string): (index: number) => number {
+  if (canon.length === text.length) return (index) => index;
+  const starts: number[] = [];
+  for (const cluster of text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
+    const rawStart = cluster.index ?? 0;
+    const pieceLength = canonical(cluster[0]).length;
+    for (let unit = 0; unit < pieceLength; unit += 1) starts.push(rawStart);
+  }
+  return (index) => (index < starts.length ? (starts[index] ?? text.length) : text.length);
+}
+
+/**
+ * Surviving occurrences of the declared spellings in one body, on the codex's own canonical form (NFC and folded
+ * apostrophes, case-folded) so a match agrees with the mention scan, with codex.md §4's boundary, exclusion and
+ * leftmost-longest rules.
+ */
+function occurrencesIn(body: string, phrases: readonly { readonly text: string; readonly priority: number }[], exclude: readonly string[]): Occurrence[] {
+  const canon = canonical(body);
+  const folded = caseFold(canon);
+  const toBody = rawIndexOf(body, canon);
+  const rejected: Array<readonly [number, number]> = [];
   for (const raw of exclude) {
-    const needle = raw.trim();
+    const needle = caseFold(canonical(raw).trim());
     if (needle === '') continue;
     const latin = isLatinTerm(needle);
-    for (const match of body.matchAll(new RegExp(escapeRegExp(needle), 'giu'))) {
-      const start = match.index ?? 0;
-      const end = start + match[0].length;
-      if (latin && !atWordBoundary(body, start, end)) continue;
-      spans.push([start, end]);
+    for (const start of startsOf(folded, needle)) {
+      const end = start + needle.length;
+      if (latin && !atWordBoundary(folded, start, end)) continue;
+      rejected.push([start, end]);
     }
   }
-  return spans;
-}
-
-/** Surviving occurrences of the declared spellings in one body, leftmost-longest as codex.md §4 rule 6 reads them. */
-function occurrencesIn(body: string, phrases: readonly { readonly text: string; readonly priority: number }[], exclude: readonly string[]): Occurrence[] {
-  const rejected = exclusionSpans(body, exclude);
   const found: Occurrence[] = [];
   for (const phrase of phrases) {
-    const needle = phrase.text.trim();
+    const declared = phrase.text.trim();
+    const needle = caseFold(canonical(declared));
     if (needle === '') continue;
     const latin = isLatinTerm(needle);
-    for (const match of body.matchAll(new RegExp(escapeRegExp(needle), 'giu'))) {
-      const start = match.index ?? 0;
-      const end = start + match[0].length;
-      if (latin && !atWordBoundary(body, start, end)) continue;
+    for (const start of startsOf(folded, needle)) {
+      const end = start + needle.length;
+      if (latin && !atWordBoundary(folded, start, end)) continue;
       if (rejected.some(([from, to]) => from <= start && end <= to)) continue;
-      found.push({ start, end, surface: match[0], declared: needle, priority: phrase.priority });
+      found.push({ start, end, bodyOffset: toBody(start), surface: canon.slice(start, end), declared, priority: phrase.priority });
     }
   }
   found.sort((a, b) => a.start - b.start || b.end - a.end || a.priority - b.priority);
@@ -232,23 +253,24 @@ export function checkTermCapitalisation(input: CheckInput): CheckOutput {
     if (entry.caseSensitive === true) continue;
     const declared = termsOf(entry);
     if (declared.length === 0) continue;
+    const declaredForms = declared.map((term) => canonical(term));
     const phrases = [{ text: entry.name, priority: 0 }, ...entry.aliases.map((alias) => ({ text: alias, priority: 1 }))];
     const exclude = entry.exclude ?? [];
     for (const scene of input.scenes) {
-      const variant = occurrencesIn(scene.body, phrases, exclude).find((hit) => !declared.includes(hit.surface));
+      const variant = occurrencesIn(scene.body, phrases, exclude).find((hit) => !declaredForms.includes(hit.surface));
       if (variant === undefined) continue;
       drafts.push({
         checkId: 'term.capitalisation',
         type: 'inconsistent-capitalisation',
         severity: 'warning',
         factGroup: groupKey(entry.id, 'term:capitalisation'),
-        evidence: [aroundEvidence(scene, variant.start)],
+        evidence: [aroundEvidence(scene, variant.bodyOffset)],
         ...stated({
           id: 'coherence.term.capitalisation',
           message: '"{term}" is written "{found}" in "{sceneTitle}", not "{declared}"',
           values: { term: labelOf(entry), found: variant.surface, sceneTitle: scene.title, declared: variant.declared },
         }),
-        expected: 'write the term as its codex entry spells it, or add this spelling as an alias',
+        expected: 'write the term as its codex entry spells it',
       });
       break;
     }

@@ -46,7 +46,7 @@ const CHECK_LABELS: Readonly<Record<DeterministicCheckId, MessageDescriptor>> = 
   'av.untimed-segment': msg`An AV segment has no timing and is left out of the episode total`,
   'av.speaker-unknown': msg`An AV speaker matches no codex entry`,
   'av.runtime-overrun': msg`An AV episode runs over its target runtime`,
-  'term.used-not-defined': msg`A defined term is used without a definition`,
+  'term.used-not-defined': msg`A term is used without a definition`,
   'term.defined-not-used': msg`A defined term is never used in the manuscript`,
   'term.defined-twice': msg`Two term entries define the same term`,
   'term.capitalisation': msg`A term is written with different capitalisation`,

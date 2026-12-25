@@ -3541,11 +3541,6 @@ msgstr "A declared point of view is never named in its scene"
 msgid "A defined term is never used in the manuscript"
 msgstr "A defined term is never used in the manuscript"
 
-#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model/labels.ts
-msgid "A defined term is used without a definition"
-msgstr "A defined term is used without a definition"
-
 #. Macro problems. Interpolated values: label is a field's label, param is a param name, step is a step number, name is a macro name, and MACRO_SLUG_MAX, MACRO_NAME_MAX, MACRO_DESCRIPTION_MAX and MACRO_PARAMS_MAX are limits.
 #: apps/desktop/src/app/macro-model.ts
 msgid "A description is at most {MACRO_DESCRIPTION_MAX} characters."
@@ -4074,6 +4069,11 @@ msgstr "A template name, passed through"
 #: apps/desktop/src/app/findings-model/labels.ts
 msgid "A term is used before its definition"
 msgstr "A term is used before its definition"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A term is used without a definition"
+msgstr "A term is used without a definition"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model/labels.ts

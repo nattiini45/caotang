@@ -118,6 +118,19 @@ function projectScanNode(node: TreeNode, hidden: ReadonlySet<string>): TreeNode 
   };
 }
 
+/** A term entry's `definition` detail, the only detail the defined-term checks read; no other entry carries details across. */
+function projectTermDefinition(entry: CodexEntry): CodexEntry['details'] {
+  if (entry.type !== 'term') return undefined;
+  const definition = entry.details?.['definition'];
+  return typeof definition === 'string' && definition.trim() !== '' ? { definition } : undefined;
+}
+
+/** A term entry's declared definition sites: the document id and offset only, never the provenance quote or its other fields. */
+function projectTermSources(entry: CodexEntry): CodexEntry['sources'] {
+  if (entry.type !== 'term') return [];
+  return (entry.sources ?? []).map((source) => defined({ docId: source.docId, quote: '', from: source.from }) as CodexEntry['sources'][number]);
+}
+
 function projectScanEntry(entry: CodexEntry): CodexEntry {
   return {
     id: entry.id,
@@ -131,7 +144,8 @@ function projectScanEntry(entry: CodexEntry): CodexEntry {
     description: '',
     keywords: [],
     origin: 'manual',
-    sources: [],
+    ...defined({ details: projectTermDefinition(entry) }),
+    sources: projectTermSources(entry),
   };
 }
 

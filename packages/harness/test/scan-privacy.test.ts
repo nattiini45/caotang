@@ -197,6 +197,60 @@ describe('the worker scan computes what the synchronous scan computes', () => {
     expect(outcome.ok && outcome.compute.drafts.some((draft) => draft.checkId === 'av.speaker-unknown')).toBe(false);
   });
 
+  it('runs the five defined-term checks on what the worker projection carries', async () => {
+    const state = createProjectState(createEmptyManifest('Terms'));
+    const definitions = 'In this agreement, the Effective Date means the day it is signed.';
+    addDocument(state, { parentId: 'manuscript', title: 'Opening', id: 'n_OPENING001', body: 'The company uses the Fee and the Effective Date. The Purchaser and the Buyer agree.' });
+    addDocument(state, { parentId: 'manuscript', title: 'Definitions', id: 'n_DEFS000001', body: definitions });
+    const from = definitions.indexOf('Effective Date');
+    const makeTerm = (spec: {
+      readonly id: string;
+      readonly name: string;
+      readonly aliases?: readonly string[];
+      readonly details?: Record<string, unknown>;
+      readonly sources?: CodexEntry['sources'];
+    }): CodexEntry => ({
+      id: spec.id,
+      name: spec.name,
+      aliases: spec.aliases === undefined ? [] : [...spec.aliases],
+      type: 'term',
+      description: '',
+      includePolicy: 'detected',
+      caseSensitive: false,
+      exclude: [],
+      attachments: [],
+      keywords: [],
+      origin: 'manual',
+      ...(spec.details === undefined ? {} : { details: { ...spec.details } }),
+      sources: spec.sources === undefined ? [] : [...spec.sources],
+    });
+    state.manifest.codex = [
+      makeTerm({ id: 'c_COMPANY001', name: 'Company', details: { definition: 'The party bound by this contract.' } }),
+      makeTerm({ id: 'c_FEE0000001', name: 'Fee' }),
+      makeTerm({ id: 'c_INDEMN001', name: 'Indemnity', details: { definition: 'A promise to cover a loss.' } }),
+      makeTerm({ id: 'c_PURCHASE1', name: 'Purchaser', details: { definition: 'The party that buys.' } }),
+      makeTerm({ id: 'c_BUYER0001', name: 'Buyer', aliases: ['Purchaser'], details: { definition: 'The buyer.' } }),
+      makeTerm({
+        id: 'c_EFFECTIVE1',
+        name: 'Effective Date',
+        details: { definition: 'The day the agreement is signed.' },
+        sources: [{ docId: 'n_DEFS000001', quote: '', from, to: from + 'Effective Date'.length }],
+      }),
+    ];
+    const file = emptyFile();
+    const outcome = await workerCompute(state, file, undefined, { mode: 'full' });
+    expect(outcome).toEqual(syncCompute(state, file, { mode: 'full' }));
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const drafts = outcome.compute.drafts;
+    const groupsOf = (checkId: string): string[] => drafts.filter((draft) => draft.checkId === checkId).map((draft) => draft.factGroup);
+    expect(groupsOf('term.used-not-defined')).toEqual(['c_fee0000001|term:undefined']);
+    expect(groupsOf('term.defined-not-used')).toEqual(['c_indemn001|term:unused']);
+    expect(groupsOf('term.defined-twice')).toEqual(['c_buyer0001+c_purchase1|term:purchaser']);
+    expect(groupsOf('term.capitalisation')).toEqual(['c_company001|term:capitalisation']);
+    expect(groupsOf('term.used-before-definition')).toEqual(['c_effective1|term:before-definition']);
+  });
+
   it('a changed scan matches, using the review state it carries', async () => {
     const state = makeState();
     const file = emptyFile();
@@ -319,6 +373,35 @@ describe('the worker scan projection carries only what the checks read', () => {
     const projected = projectScanInput(state, file, undefined);
     expect(projected.file.knowledge[0]).toEqual({ id: 'k_FACT000001', text: 'A fact.', entryId: ENTRY, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' });
     expect(JSON.stringify(projected)).not.toContain('SECRET-KNOWLEDGE');
+  });
+
+  it('carries a term entry’s definition and declared definition sites, not its other details or provenance quote', () => {
+    const state = makeState();
+    const base = (state.manifest.codex as CodexEntry[])[0] as CodexEntry;
+    state.manifest.codex = [
+      {
+        ...base,
+        id: 'c_COMPANY001',
+        name: 'Company',
+        type: 'term',
+        description: 'SECRET-TERM-DESCRIPTION',
+        details: { definition: 'The party bound by this contract.', note: 'SECRET-TERM-DETAIL' },
+        sources: [{ docId: DOC, quote: 'SECRET-TERM-QUOTE', from: 4, to: 11, extractedAt: '2026-01-01T00:00:00.000Z' }],
+      },
+    ];
+    const projected = projectScanInput(state, emptyFile(), undefined, { mode: 'full' });
+    const carried = projected.state.manifest.codex?.[0];
+    expect(carried?.details).toEqual({ definition: 'The party bound by this contract.' });
+    expect(carried?.sources).toEqual([{ docId: DOC, quote: '', from: 4 }]);
+    const json = JSON.stringify(projected);
+    for (const secret of ['SECRET-TERM-DESCRIPTION', 'SECRET-TERM-DETAIL', 'SECRET-TERM-QUOTE', '2026-01-01T00:00:00.000Z']) expect(json).not.toContain(secret);
+  });
+
+  it('leaves details and sources off a non-term entry', () => {
+    const state = makeState();
+    const projected = projectScanInput(state, emptyFile(), undefined, { mode: 'full' });
+    expect(projected.state.manifest.codex?.[0]?.details).toBeUndefined();
+    expect(projected.state.manifest.codex?.[0]?.sources).toEqual([]);
   });
 });
 
