@@ -6,14 +6,14 @@
  */
 
 import { estimateTokens } from '@caotang/codex';
-import type { ProjectState } from '@caotang/store';
+import type { ProjectState, TreeNode } from '@caotang/store';
 
 import { CoherenceError } from '../errors.js';
 import { LLM_CATEGORIES, MAX_FINDINGS_CAP, MAX_FINDINGS_DEFAULT, SCAN_DOC_GUARD, type CoherenceFile, type LlmCategory } from '../model.js';
-import { resolveScope, snapshotManuscript, type ScannedScene, type ScopeSpec, type SnapshotOptions } from '../scope.js';
+import { isArchived, resolveScope, snapshotManuscript, type ScannedScene, type ScopeSpec, type SnapshotOptions } from '../scope.js';
 
 import { pairCount } from './pairs.js';
-import { PAIRS_PER_CALL, SPANS_PER_DOCUMENT, extractionPrompt, verificationPrompt } from './prompts.js';
+import { PAIRS_PER_CALL, SPANS_PER_DOCUMENT, extractionPrompt, verificationPrompt, type PromptThread } from './prompts.js';
 
 /** The `ceil(chars/4)` estimator the context-assembly spec names (§3). */
 export { estimateTokens };
@@ -171,8 +171,46 @@ export interface ExtractionPromptPlan {
   readonly storyDropped: readonly string[];
 }
 
+/**
+ * §5.5 (D13): the declared threads whose payoff is `docId`, in the binder order `snapshotManuscript` walks (siblings
+ * by `order`, then id), as that document's Stage 1 prompt shows them. A blank handle is skipped, a note is trimmed,
+ * and a thread declared on an archived scene is not listed; empty when no live scene declares one.
+ */
+export function threadsPaidOffIn(state: ProjectState, file: CoherenceFile, docId: string): PromptThread[] {
+  const children = new Map<string, TreeNode[]>();
+  for (const node of state.manifest.tree) {
+    if (node.parentId === null) continue;
+    const list = children.get(node.parentId) ?? [];
+    list.push(node);
+    children.set(node.parentId, list);
+  }
+  for (const list of children.values()) list.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+
+  const threads: PromptThread[] = [];
+  const collect = (node: TreeNode): void => {
+    if (node.type !== 'document' || isArchived(node)) return;
+    const meta = file.sceneMeta[node.id];
+    for (const thread of meta?.threads ?? []) {
+      const id = thread.id.trim();
+      if (id === '' || thread.payoff !== docId) continue;
+      const note = thread.note?.trim() ?? '';
+      const title = node.title.trim() === '' ? node.id : node.title;
+      threads.push({ id, setupDocId: node.id, setupTitle: title, ...(note === '' ? {} : { note }) });
+    }
+  };
+  const visit = (node: TreeNode): void => {
+    if (node.type === 'document') {
+      collect(node);
+      return;
+    }
+    for (const child of children.get(node.id) ?? []) visit(child);
+  };
+  for (const top of state.manifest.tree) if (top.parentId === null) visit(top);
+  return threads;
+}
+
 /** The extraction prompt one scoped document's Stage 1 call sends, exactly as the run builds it. */
-export function reviewExtractionPrompt(scene: ScannedScene, categories: readonly LlmCategory[], context: ReviewContext): ExtractionPromptPlan {
+export function reviewExtractionPrompt(scene: ScannedScene, categories: readonly LlmCategory[], context: ReviewContext, threads: readonly PromptThread[] = []): ExtractionPromptPlan {
   const focus = focusBody(scene.body);
   const codex = fitBlocks(context.codex?.(scene.docId) ?? [], REVIEW_BUDGETS.codexTokens, 'head');
   const story = fitBlocks(context.storySoFar?.(scene.docId) ?? [], REVIEW_BUDGETS.storyTokens, 'tail');
@@ -183,6 +221,7 @@ export function reviewExtractionPrompt(scene: ScannedScene, categories: readonly
     categories,
     codex: codex.text,
     storySoFar: story.text,
+    threads,
   });
   return {
     system: prompt.system,
@@ -209,7 +248,7 @@ export function planReview(state: ProjectState, file: CoherenceFile, request: Re
   const documents: PlannedDocument[] = [];
   let preview = '';
   for (const scene of scenes) {
-    const prompt = reviewExtractionPrompt(scene, categories, context);
+    const prompt = reviewExtractionPrompt(scene, categories, context, threadsPaidOffIn(state, file, scene.docId));
     documents.push({
       docId: scene.docId,
       title: scene.title,

@@ -72,6 +72,8 @@ function sources(): readonly Source[] {
   const tools = productTools();
   const extraction = extractionPrompt({ docId: 'd1', title: 'Title', body: 'Body.', categories: ['characterization'], codex: '', storySoFar: '' });
   const verification = verificationPrompt([BLOCK]);
+  const THREAD = { id: 'the lamp', setupDocId: 'd0', setupTitle: 'Chapter 2', note: 'The lamp must be lit again.' };
+  const extractionThreads = extractionPrompt({ docId: 'd1', title: 'Title', body: 'Body.', categories: ['timeline-plot'], codex: '', storySoFar: '', threads: [THREAD] });
   const goalVerification = assembleGoalVerifierCall({ rubric: 'The changed passage is clear.', excerpts: [], omitted: 0, truncated: false }, createContextPort({ state: makeState() }));
   const out: Source[] = [
     { id: 'planner.system.json', text: plannerSystem(tools) },
@@ -95,6 +97,8 @@ function sources(): readonly Source[] {
     { id: 'draft.derive.schema', text: JSON.stringify(DERIVE_SCHEMA_HINT) },
     { id: 'review.extraction.system', text: extraction.system },
     { id: 'review.extraction.schema', text: JSON.stringify(extraction.jsonSchemaHint) },
+    { id: 'review.extraction.threads.system', text: extractionThreads.system },
+    { id: 'review.extraction.threads.user', text: extractionThreads.user },
     { id: 'review.verification.system', text: verification.system },
     { id: 'review.verification.schema', text: JSON.stringify(verification.jsonSchemaHint) },
     { id: 'review.goal.system', text: textOf(goalVerification.messages[0]?.content ?? '') },

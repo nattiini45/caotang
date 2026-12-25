@@ -295,6 +295,41 @@ sha256 e2077b48c360a9d9b7ad366e56771f9858b706a2f400c9bcda08aaa4c08aa054
 {"type":"object","required":["spans"],"properties":{"spans":{"type":"array","maxItems":20,"items":{"type":"object","required":["docId","from","to","quote","category","note"],"properties":{"docId":{"type":"string"},"from":{"type":"integer","minimum":0},"to":{"type":"integer","minimum":0},"quote":{"type":"string","maxLength":300},"category":{"type":"string","enum":["characterization"]},"note":{"type":"string","maxLength":300}}}}}}
 ~~~~
 
+## review.extraction.threads.system
+
+sha256 dacb703225e42cf9ed8ed72ef0669ae4d548bc29251902642f8fa57f2533a099
+
+~~~~text
+You are a continuity extractor for a manuscript.
+Find the statements in the focus document that a later passage could contradict: concrete, checkable claims.
+Consider only these categories:
+- timeline-plot: the order and timing of events, durations, what happens before or after what, and plot causality
+Declared threads whose payoff is this document (the writer's own declarations): for each one, judge whether this document pays the thread off. If it does not, report the passage where the payoff falls short as a span with category "timeline-plot", and begin that span's note with the thread handle in quotes, e.g. thread "the lamp": ... . If a thread is paid off, do not report it.
+Report at most 20 spans. Each span is a verbatim slice of the focus document given by character offsets [from, to) into the document text exactly as provided.
+Do not report opinions, questions, or generic prose. If nothing is checkable, return an empty list.
+Respond with JSON only, in the form {"spans": [{"docId", "from", "to", "quote", "category", "note"}]}.
+~~~~
+
+## review.extraction.threads.user
+
+sha256 e14e2b2301a2f89736f75052ed82c37ff60d1dd2c55f076111689d91eb2e83be
+
+~~~~text
+Codex entries relevant to this document:
+(none)
+
+Story so far (synopses of earlier scenes):
+(none)
+
+Declared threads whose payoff is this document:
+- thread "the lamp", set up in "Chapter 2": The lamp must be lit again.
+
+Focus document "Title" (docId: d1):
+--- BEGIN DOCUMENT ---
+Body.
+--- END DOCUMENT ---
+~~~~
+
 ## review.verification.system
 
 sha256 caa2bc2f1521ea801a5d16f9533c7d0769709f89dd8dc4d6d545871bd8cc4ef2

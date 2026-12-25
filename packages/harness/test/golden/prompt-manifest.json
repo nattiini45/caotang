@@ -80,6 +80,14 @@
     "sha256": "e2077b48c360a9d9b7ad366e56771f9858b706a2f400c9bcda08aaa4c08aa054"
   },
   {
+    "id": "review.extraction.threads.system",
+    "sha256": "dacb703225e42cf9ed8ed72ef0669ae4d548bc29251902642f8fa57f2533a099"
+  },
+  {
+    "id": "review.extraction.threads.user",
+    "sha256": "e14e2b2301a2f89736f75052ed82c37ff60d1dd2c55f076111689d91eb2e83be"
+  },
+  {
     "id": "review.verification.system",
     "sha256": "caa2bc2f1521ea801a5d16f9533c7d0769709f89dd8dc4d6d545871bd8cc4ef2"
   },

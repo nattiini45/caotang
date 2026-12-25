@@ -22,6 +22,7 @@ import type { ModelUsage } from './port.js';
 import type { PairRef } from './pairs.js';
 import type { ExtractedSpan } from './parse.js';
 import type { ParsedVerdict } from './parse.js';
+import type { PromptThread } from './prompts.js';
 
 /** The category table from §5.3. */
 export const SEVERITY_BY_CATEGORY: Readonly<Record<LlmCategory, FindingSeverity>> = {
@@ -78,6 +79,19 @@ function messageFor(reasoning: string, category: LlmCategory): string {
   return codePointLength(first) > MESSAGE_CHARS ? `${codePointPrefix(first, MESSAGE_CHARS - 1)}…` : first;
 }
 
+/**
+ * §5.5 (D13): one foreshadowing finding from Stage 1 — a span whose note names a declared thread for its document, and
+ * the declared thread it names. It becomes a finding directly, with no contradiction pair and no Stage 2 verdict.
+ */
+export interface ForeshadowingFinding {
+  readonly span: ExtractedSpan;
+  readonly thread: PromptThread;
+  /** Title of the payoff document the span quotes. */
+  readonly payoffTitle: string;
+  /** Usage of the extraction call that produced the span, when the run knows it. */
+  readonly usage?: ModelUsage;
+}
+
 export interface AssemblyContext {
   readonly pairs: ReadonlyMap<string, PairRef>;
   readonly entries: readonly CodexEntry[];
@@ -87,6 +101,8 @@ export interface AssemblyContext {
   readonly maxFindings: number;
   /** Usage of the call that produced each pair's verdict (§3 `modelMeta`). */
   readonly usageByPair: ReadonlyMap<string, ModelUsage | undefined>;
+  /** §5.5 (D13): the foreshadowing findings of the run's spans. They join the contradictions' candidate list. */
+  readonly foreshadowing?: readonly ForeshadowingFinding[];
 }
 
 export interface AssemblyResult {
@@ -98,23 +114,57 @@ export interface AssemblyResult {
   readonly notes: string[];
 }
 
+function modelMetaFor(model: string, usage: ModelUsage | undefined): ModelMeta {
+  return { model, promptTokens: usage?.promptTokens ?? 0, completionTokens: usage?.completionTokens ?? 0 };
+}
+
+/**
+ * §5.5 (D13): the finding a foreshadowing span becomes — the same category, check id and severity as a timeline-plot
+ * verdict, the span as its evidence, the model's note as its reasoning, and the thread's fact group (the one
+ * `plot.unresolved-thread` uses), so the card is the thread's card and a dismissal stands against the thread.
+ */
+function foreshadowingDraft(finding: ForeshadowingFinding, model: string): UpsertDraft {
+  return {
+    class: 'llm',
+    checkId: 'llm:timeline-plot',
+    type: 'timeline-plot',
+    severity: SEVERITY_BY_CATEGORY['timeline-plot'],
+    factGroup: groupKey(finding.thread.setupDocId, `thread:${finding.thread.id}`),
+    evidence: [toEvidence(finding.span)],
+    message: `"${finding.payoffTitle}" does not pay off the thread "${finding.thread.id}" that "${finding.thread.setupTitle}" sets up.`,
+    reasoning: finding.span.note,
+    modelMeta: modelMetaFor(model, finding.usage),
+  };
+}
+
 export function assembleFindings(verdicts: readonly ParsedVerdict[], context: AssemblyContext): AssemblyResult {
   const candidates: { draft: UpsertDraft; rank: number; order: number; at: number; key: string }[] = [];
   const seen = new Set<string>();
   let folded = 0;
+
+  const addCandidate = (draft: UpsertDraft): void => {
+    const key = identityOf(draft);
+    if (seen.has(key)) {
+      folded += 1;
+      return;
+    }
+    seen.add(key);
+    const first = draft.evidence[0];
+    candidates.push({
+      draft,
+      rank: SEVERITY_RANK[draft.severity],
+      order: first === undefined ? Number.MAX_SAFE_INTEGER : (context.docOrder.get(first.docId) ?? Number.MAX_SAFE_INTEGER),
+      at: first?.from ?? 0,
+      key: draft.factGroup,
+    });
+  };
 
   for (const verdict of verdicts) {
     if (verdict.verdict !== 'contradictory') continue;
     const pair = context.pairs.get(verdict.pairId);
     if (pair === undefined) continue;
     const evidence = verdict.evidence !== undefined ? [...verdict.evidence] : [toEvidence(pair.a), toEvidence(pair.b)];
-    const usage = context.usageByPair.get(verdict.pairId);
-    const modelMeta: ModelMeta = {
-      model: context.model,
-      promptTokens: usage?.promptTokens ?? 0,
-      completionTokens: usage?.completionTokens ?? 0,
-    };
-    const draft: UpsertDraft = {
+    addCandidate({
       class: 'llm',
       checkId: `llm:${pair.category}`,
       type: pair.category,
@@ -123,23 +173,10 @@ export function assembleFindings(verdicts: readonly ParsedVerdict[], context: As
       evidence,
       message: messageFor(verdict.reasoning, pair.category),
       reasoning: verdict.reasoning,
-      modelMeta,
-    };
-    const key = identityOf(draft);
-    if (seen.has(key)) {
-      folded += 1;
-      continue;
-    }
-    seen.add(key);
-    const first = evidence[0];
-    candidates.push({
-      draft,
-      rank: SEVERITY_RANK[draft.severity],
-      order: first === undefined ? Number.MAX_SAFE_INTEGER : (context.docOrder.get(first.docId) ?? Number.MAX_SAFE_INTEGER),
-      at: first?.from ?? 0,
-      key: draft.factGroup,
+      modelMeta: modelMetaFor(context.model, context.usageByPair.get(verdict.pairId)),
     });
   }
+  for (const finding of context.foreshadowing ?? []) addCandidate(foreshadowingDraft(finding, context.model));
 
   candidates.sort((a, b) => a.rank - b.rank || a.order - b.order || a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const kept = candidates.slice(0, context.maxFindings);

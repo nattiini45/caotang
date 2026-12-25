@@ -20,13 +20,14 @@ import { RUN_HISTORY_LIMIT, type CoherenceFile, type CoherenceRun, type LlmCateg
 import { entriesOf, snapshotManuscript, type ScannedScene, type SnapshotOptions } from '../scope.js';
 import { recurredAfterFixedNote, upsertFindings, type UpsertDraft } from '../upsert.js';
 
-import { assembleFindings } from './assemble.js';
+import { assembleFindings, type ForeshadowingFinding } from './assemble.js';
 import { reviewCheckpointEvidenceOk, yieldEvery, type ReviewCheckpoint } from './checkpoint.js';
+import { foreshadowingOf, splitForeshadowing } from './foreshadowing.js';
 import type { CoherenceModel, ModelReply, ModelUsage } from './port.js';
 import { blockFor, pairKey, pairSequence, type PairRef } from './pairs.js';
 import { pairLabelOf, parseExtraction, parseVerification, type ExtractedSpan, type ParsedVerdict } from './parse.js';
-import { focusBody, reviewExtractionPrompt, type ReviewContext, type ReviewExecutionPlan, type ReviewPlan } from './plan.js';
-import { PAIRS_PER_CALL, verificationPrompt, type PairBlock } from './prompts.js';
+import { focusBody, reviewExtractionPrompt, threadsPaidOffIn, type ReviewContext, type ReviewExecutionPlan, type ReviewPlan } from './plan.js';
+import { PAIRS_PER_CALL, verificationPrompt, type PairBlock, type PromptThread } from './prompts.js';
 
 export interface ReviewRunOptions {
   readonly model: CoherenceModel | undefined;
@@ -93,7 +94,7 @@ interface Carried {
   readonly notes: string[];
 }
 
-function carriedFrom(usable: ReviewCheckpoint | undefined, categories: readonly LlmCategory[]): Carried {
+function carriedFrom(usable: ReviewCheckpoint | undefined, categories: readonly LlmCategory[], isPairSpan: (span: ExtractedSpan) => boolean): Carried {
   const carried: Carried = {
     spans: [],
     extractedDocIds: new Set(),
@@ -116,9 +117,9 @@ function carriedFrom(usable: ReviewCheckpoint | undefined, categories: readonly 
   const droppedSpans = usable.spans.length - carried.spans.length;
   if (droppedSpans > 0) carried.notes.push(`${droppedSpans} span(s) from a document the saved checkpoint never evaluated were dropped, and the document is extracted again`);
   const resumedKeys = new Set<string>();
-  for (const pair of pairSequence(carried.spans, categories)) resumedKeys.add(pairKey(pair));
+  for (const pair of pairSequence(carried.spans.filter(isPairSpan), categories)) resumedKeys.add(pairKey(pair));
   const previousKeys = new Map<string, string>();
-  for (const pair of pairSequence(usable.spans, categories)) previousKeys.set(pair.pairId, pairKey(pair));
+  for (const pair of pairSequence(usable.spans.filter(isPairSpan), categories)) previousKeys.set(pair.pairId, pairKey(pair));
   const resumed = (pairId: string): string | undefined => {
     const key = previousKeys.get(pairId);
     return key !== undefined && resumedKeys.has(key) ? key : undefined;
@@ -172,10 +173,21 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
     } else scenes.push(scene);
   }
   const bodies = new Map<string, string>(scenes.map((scene) => [scene.docId, focusBody(scene.body).text] as const));
-  const usable = resume !== undefined && (await reviewCheckpointEvidenceOk(plan, bodies, resume, options.yieldToHost)) ? resume : undefined;
+  const threadsByDoc = new Map<string, readonly PromptThread[]>();
+  const threadsFor = (docId: string): readonly PromptThread[] => {
+    let threads = threadsByDoc.get(docId);
+    if (threads === undefined) {
+      threads = threadsPaidOffIn(state, file, docId);
+      threadsByDoc.set(docId, threads);
+    }
+    return threads;
+  };
+  /** §5.5 (D13): a span whose note names a declared thread of its document is the thread's finding, never a contradiction pair. */
+  const isPairSpan = (span: ExtractedSpan): boolean => foreshadowingOf(span, threadsFor(span.docId)) === undefined;
+  const usable = resume !== undefined && (await reviewCheckpointEvidenceOk(plan, bodies, resume, options.yieldToHost, isPairSpan)) ? resume : undefined;
   if (resume !== undefined && usable === undefined) notes.push('the saved checkpoint did not match the approved documents; the review started again within its remaining limit');
 
-  const { spans, extractedDocIds, evaluated, verifiedKeys, verdicts, verdictKeys, usageByPair, ...carried } = carriedFrom(usable, plan.categories);
+  const { spans, extractedDocIds, evaluated, verifiedKeys, verdicts, verdictKeys, usageByPair, ...carried } = carriedFrom(usable, plan.categories, isPairSpan);
   notes.push(...carried.notes);
   const verdictKeySet = new Set(verdictKeys);
   let verifiedBatches = carried.verifiedBatches;
@@ -202,7 +214,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
   const idsByKey = (): Map<string, string> => {
     if (idsByKeyCache !== undefined && idsByKeyCache.spanCount === spans.length) return idsByKeyCache.ids;
     const ids = new Map<string, string>();
-    for (const pair of pairSequence(spans, plan.categories)) ids.set(pairKey(pair), pair.pairId);
+    for (const pair of pairSequence(spans.filter(isPairSpan), plan.categories)) ids.set(pairKey(pair), pair.pairId);
     idsByKeyCache = { spanCount: spans.length, ids };
     return ids;
   };
@@ -236,8 +248,9 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
   };
 
   // Stage 1: one call per document, in binder order.
+  const extractionUsage = new Map<string, ModelUsage | undefined>();
   for (const scene of scenes) {
-    const prompt = reviewExtractionPrompt(scene, plan.categories, context);
+    const prompt = reviewExtractionPrompt(scene, plan.categories, context, threadsFor(scene.docId));
     if (extractedDocIds.has(scene.docId)) continue;
     if (options.signal?.aborted === true) {
       stop('extraction stopped: the run was cancelled');
@@ -250,6 +263,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
       stop(`extraction stopped at "${scene.title}": ${messageOf(error)}`);
       break;
     }
+    extractionUsage.set(scene.docId, reply.usage);
     try {
       const parsed = parseExtraction(reply.content, { docId: scene.docId, body: prompt.body, title: scene.title });
       spans.push(...parsed.spans);
@@ -269,7 +283,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
   const batches: PairRef[][] = [];
   let filling: PairRef[] = [];
   const due = yieldEvery();
-  for (const pair of pairSequence(spans, plan.categories)) {
+  for (const pair of pairSequence(spans.filter(isPairSpan), plan.categories)) {
     pairById.set(pair.pairId, pair);
     filling.push(pair);
     if (filling.length === PAIRS_PER_CALL) {
@@ -352,6 +366,16 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
   if (options.yieldToHost !== undefined) await options.yieldToHost();
   const docOrder = new Map(snapshot.scanned.map((scene) => [scene.docId, scene.binderIndex] as const));
   const current = withCurrentIds();
+  const { foreshadowing } = splitForeshadowing(spans, threadsFor);
+  const foreshadowingFindings: ForeshadowingFinding[] = foreshadowing.map(({ span, thread }) => {
+    const usage = extractionUsage.get(span.docId);
+    return {
+      span,
+      thread,
+      payoffTitle: byId.get(span.docId)?.title ?? span.docId,
+      ...(usage === undefined ? {} : { usage }),
+    };
+  });
   const assembled = assembleFindings(current.verdicts, {
     pairs: pairById,
     entries: entriesOf(state),
@@ -359,6 +383,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
     docOrder,
     maxFindings: plan.maxFindings,
     usageByPair: current.usageByPair,
+    foreshadowing: foreshadowingFindings,
   });
   notes.push(...assembled.notes);
 

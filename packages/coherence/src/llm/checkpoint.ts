@@ -56,7 +56,14 @@ export function emptyReviewCheckpoint(): ReviewCheckpoint {
  * The pair walk streams with the host's yield hook, as the verification preparation does, so a large resumed review stays
  * cancellable while its evidence is checked; only the pairs a verdict names are kept.
  */
-export async function reviewCheckpointEvidenceOk(plan: ReviewExecutionPlan, bodies: ReadonlyMap<string, string>, checkpoint: ReviewCheckpoint, yieldToHost?: () => Promise<void>): Promise<boolean> {
+export async function reviewCheckpointEvidenceOk(
+  plan: ReviewExecutionPlan,
+  bodies: ReadonlyMap<string, string>,
+  checkpoint: ReviewCheckpoint,
+  yieldToHost?: () => Promise<void>,
+  /** §5.5 (D13): the spans the run pairs; a foreshadowing span is carried in the checkpoint but forms no pair. Default all. */
+  isPairSpan: (span: ExtractedSpan) => boolean = () => true,
+): Promise<boolean> {
   const scope = new Set(plan.scopeDocIds);
   const categories = new Set<string>(plan.categories);
   if (!checkpoint.extractedDocIds.every((id) => scope.has(id)) || !checkpoint.evaluated.every((id) => scope.has(id))) return false;
@@ -79,7 +86,7 @@ export async function reviewCheckpointEvidenceOk(plan: ReviewExecutionPlan, bodi
   const formedIds = new Set<string>();
   let pairs = 0;
   const due = yieldEvery();
-  for (const pair of pairSequence(checkpoint.spans, plan.categories)) {
+  for (const pair of pairSequence(checkpoint.spans.filter(isPairSpan), plan.categories)) {
     pairs += 1;
     formed.add(pairKey(pair));
     formedIds.add(pair.pairId);

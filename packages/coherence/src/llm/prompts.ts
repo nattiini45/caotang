@@ -35,6 +35,20 @@ export interface PromptParts {
   readonly jsonSchemaHint: Readonly<Record<string, unknown>>;
 }
 
+/**
+ * §5.5 (D13): a thread the writer declared on its setup scene, carried to the Stage 1 prompt of the scene that pays it
+ * off. The prompt shows the handle, the setup scene and the writer's note so the model can judge whether the payoff
+ * pays the thread off and, when it does not, name the handle in the finding.
+ */
+export interface PromptThread {
+  /** The writer's handle for the thread, trimmed. */
+  readonly id: string;
+  readonly setupDocId: string;
+  readonly setupTitle: string;
+  /** One line on what the payoff is for, when the writer wrote one. */
+  readonly note?: string;
+}
+
 function categoryList(categories: readonly LlmCategory[]): string {
   return categories.map((category) => `- ${category}: ${CATEGORY_GUIDE[category]}`).join('\n');
 }
@@ -69,10 +83,19 @@ export function extractionOutputSchema(categories: readonly LlmCategory[]): Read
   return extractionSchema(categories);
 }
 
+const THREADS_HEADING = 'Declared threads whose payoff is this document';
+
+function threadLine(thread: PromptThread): string {
+  const note = thread.note === undefined || thread.note === '' ? '' : `: ${thread.note}`;
+  return `- thread "${thread.id}", set up in "${thread.setupTitle}"${note}`;
+}
+
 /**
  * Stage 1, one call per document. The model gets the focus document's text with
  * its codex and story-so-far layers, and returns the statements that a later
- * pass could find contradicted.
+ * pass could find contradicted. A declared thread whose payoff is the focus
+ * document is listed with its handle, so the model judges whether this document
+ * pays it off and names the handle in the span's note (§5.5, D13).
  */
 export function extractionPrompt(input: {
   readonly docId: string;
@@ -81,12 +104,19 @@ export function extractionPrompt(input: {
   readonly categories: readonly LlmCategory[];
   readonly codex: string;
   readonly storySoFar: string;
+  readonly threads?: readonly PromptThread[];
 }): PromptParts {
+  const threads = input.threads ?? [];
   const system = [
     'You are a continuity extractor for a manuscript.',
     'Find the statements in the focus document that a later passage could contradict: concrete, checkable claims.',
     'Consider only these categories:',
     categoryList(input.categories),
+    ...(threads.length === 0
+      ? []
+      : [
+          `${THREADS_HEADING} (the writer's own declarations): for each one, judge whether this document pays the thread off. If it does not, report the passage where the payoff falls short as a span with category "timeline-plot", and begin that span's note with the thread handle in quotes, e.g. thread "the lamp": ... . If a thread is paid off, do not report it.`,
+        ]),
     `Report at most ${SPANS_PER_DOCUMENT} spans. Each span is a verbatim slice of the focus document given by character offsets [from, to) into the document text exactly as provided.`,
     'Do not report opinions, questions, or generic prose. If nothing is checkable, return an empty list.',
     'Respond with JSON only, in the form {"spans": [{"docId", "from", "to", "quote", "category", "note"}]}.',
@@ -98,6 +128,7 @@ export function extractionPrompt(input: {
     'Story so far (synopses of earlier scenes):',
     input.storySoFar === '' ? '(none)' : input.storySoFar,
     '',
+    ...(threads.length === 0 ? [] : [`${THREADS_HEADING}:`, ...threads.map(threadLine), '']),
     `Focus document "${input.title}" (docId: ${input.docId}):`,
     '--- BEGIN DOCUMENT ---',
     input.body,
