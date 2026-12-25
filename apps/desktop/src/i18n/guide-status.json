@@ -116,7 +116,7 @@
           "anchor": "anweisungen-und-gedächtnis-des-agenten"
         },
         "recurring-tasks": {
-          "hash": "aa8bb7c7",
+          "hash": "1918616d",
           "anchor": "wiederkehrende-aufgaben"
         },
         "skills": {
@@ -180,7 +180,7 @@
           "anchor": "wenn-etwas-nicht-stimmt"
         },
         "what-is-not-in-this-build-yet": {
-          "hash": "eed03f09",
+          "hash": "fedd60ba",
           "anchor": "was-in-diesem-build-noch-fehlt"
         }
       }

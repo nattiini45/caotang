@@ -218,6 +218,7 @@ msgid "A coherence review needs its approved estimate before it can be queued. R
 msgstr "A coherence review needs its approved estimate before it can be queued. Run it here, or approve the queue preview."
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "A coherence review needs its own approved estimate each time, so this task stays offered when it is due."
 msgstr "A coherence review needs its own approved estimate each time, so this task stays offered when it is due."
@@ -575,6 +576,8 @@ msgstr "Cancel"
 msgid "Cancelled"
 msgstr "Cancelled"
 
+#. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #. Interpolated values: calls, cap, error
 #. Interpolated values: calls, cap, error
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
@@ -1125,8 +1128,8 @@ msgstr "Mode: {modeKey, select, planOnly {Plan only} ask {Ask} acceptEdits {Acce
 
 #. Interpolated values: calls
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx
-msgid "Model calls send project context to your configured provider and may incur charges. The call limit is not a spending limit. Changing the plan, schedule, permission or cap requires a new allowance."
-msgstr "Model calls send project context to your configured provider and may incur charges. The call limit is not a spending limit. Changing the plan, schedule, permission or cap requires a new allowance."
+msgid "Model calls send project context to your configured provider and may incur charges. The call limit is not a spending limit. Changing what the task does, its schedule, permission or cap requires a new allowance."
+msgstr "Model calls send project context to your configured provider and may incur charges. The call limit is not a spending limit. Changing what the task does, its schedule, permission or cap requires a new allowance."
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/step-row.tsx
@@ -1370,6 +1373,11 @@ msgstr "Only a plan can stage its results in the Inbox."
 #: apps/desktop/src/app/agent-conversations.ts
 msgid "Only a saved, settled turn can be forked."
 msgstr "Only a saved, settled turn can be forked."
+
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent-queued-review.ts
+msgid "Only an instruction can be planned for the Inbox."
+msgstr "Only an instruction can be planned for the Inbox."
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/ask-back.tsx
@@ -2213,6 +2221,7 @@ msgid "The agent could not be started: {error}"
 msgstr "The agent could not be started: {error}"
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The agent could not be started."
 msgstr "The agent could not be started."
@@ -2287,6 +2296,7 @@ msgstr "The Background route changed since this review was approved. Approve the
 msgid "The call"
 msgstr "The call"
 
+#. Interpolated values: calls, cap, error
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The call allowance could not be saved, so no model request was sent. Try again after checking browser storage."
@@ -2433,6 +2443,7 @@ msgid "The last turn stopped on a question. Answer it or choose Run the queue."
 msgstr "The last turn stopped on a question. Answer it or choose Run the queue."
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The model call failed: {error}"
 msgstr "The model call failed: {error}"
@@ -2441,6 +2452,11 @@ msgstr "The model call failed: {error}"
 #: apps/desktop/src/components/agent/plan/step-row.tsx
 msgid "The model hook “<0/>” proposed a rewrite."
 msgstr "The model hook “<0/>” proposed a rewrite."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The model returned no plan."
+msgstr "The model returned no plan."
 
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
@@ -2469,10 +2485,12 @@ msgid "The project closed before the review could continue."
 msgstr "The project closed before the review could continue."
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The project closed before the review could start."
 msgstr "The project closed before the review could start."
 
+#. Interpolated values: calls, cap, error
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The project is not open here, so the plan can only run now."
@@ -2659,6 +2677,7 @@ msgid "The summary could not be changed: {reason}"
 msgstr "The summary could not be changed: {reason}"
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The task's allowance could not be kept, so it stays offered when it is due."
 msgstr "The task's allowance could not be kept, so it stays offered when it is due."
@@ -2708,6 +2727,8 @@ msgstr "This browser cannot run a queued review here, so the review can only run
 msgid "This browser would not keep the review, so it can only run now."
 msgstr "This browser would not keep the review, so it can only run now."
 
+#. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "This browser would not keep the run, so it cannot start unattended."

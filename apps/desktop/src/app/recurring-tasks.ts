@@ -6,9 +6,9 @@
  * A task that is due shows a card with Run now and Skip. Nothing the card offers starts until the writer clicks, with two exceptions
  * (`effectiveWhenDue`): a `scan` task whose file says `run` starts by itself, because it reads the project, calls no model and sends
  * nothing anywhere; and a `plan` task whose file says `run` starts by itself once the writer has allowed exactly that task on this
- * machine (task-consents.ts, keyed by its `bodyHash`) and it has a call cap. Such a run is staged in the background queue: its drafts
- * wait in the Inbox for the writer's ordinary approval, and nothing applies by itself. An `intent` task is always offered: planning an
- * instruction unattended is not built yet (#685), and the panel says so on the task.
+ * machine (task-consents.ts, keyed by its `bodyHash`) and it has a call cap. An `intent` task is planned first under the Background role
+ * and its steps are staged under the same cap. Such a run waits in the background queue: its drafts wait in the Inbox for the writer's
+ * ordinary approval, and nothing applies by itself.
  *
  * ## Only while the project is open
  *
@@ -50,7 +50,7 @@ import {
 } from '@caotang/tasks';
 
 import type { AgentController } from './agent.js';
-import { draftOf, planSelfStartNote, selfStartNote, taskOf, type TaskDraft } from './recurring-draft.js';
+import { draftOf, planSelfStartNote, taskOf, type TaskDraft } from './recurring-draft.js';
 import type { ProjectSession } from './session.js';
 import { TaskConsents } from './task-consents.js';
 import { TaskRuns } from './task-runs.js';
@@ -60,7 +60,7 @@ import type { TasksStatus } from './tasks-io.js';
 /** How often the due tasks are looked at while the tab is visible. */
 export const EVALUATE_EVERY_MS = 60_000;
 
-export { EMPTY_DRAFT, draftOf, planSelfStartNote, planStarter, selfStartNote, taskOf, type TaskDraft } from './recurring-draft.js';
+export { EMPTY_DRAFT, draftOf, planSelfStartNote, planStarter, taskOf, type TaskDraft } from './recurring-draft.js';
 
 export interface RunView extends TaskRunRecord {
   /** A Restore to before this run can be offered: the app still holds the turn and it wrote something. */
@@ -279,10 +279,10 @@ export class RecurringTasks {
     return this.file().tasks.find((task) => task.id === id);
   }
 
-  /** Whether this build can start the task unattended: a scan, or a plan with model-backed steps and the cap the consent covers. */
+  /** Whether this build can start the task unattended: a scan, or an eligible plan or instruction with the cap the consent covers. */
   private stageable(task: AgentTask): boolean {
     if (task.body.kind === 'scan') return true;
-    return task.body.kind === 'plan' && selfStartProblem(task) === undefined;
+    return (task.body.kind === 'plan' || task.body.kind === 'intent') && selfStartProblem(task) === undefined;
   }
 
   /**
@@ -319,7 +319,7 @@ export class RecurringTasks {
       this.evaluating = false;
     }
     for (const task of starting) {
-      if (task.body.kind === 'plan') {
+      if (task.body.kind === 'plan' || task.body.kind === 'intent') {
         await this.stageTask(task);
         continue;
       }
@@ -329,19 +329,22 @@ export class RecurringTasks {
   }
 
   /**
-   * Stages a consented plan's drafts in the background queue. The queue's cap is the task's call cap; nothing applies, and the run is
-   * recorded when staging settles. A refusal offers the task instead and records nothing, so it is still due next time.
+   * Stages a consented plan's or instruction's drafts in the background queue (an instruction is planned first, under the same cap).
+   * The queue's cap is the task's call cap; nothing applies, and the run is recorded when staging settles. A refusal offers the task
+   * instead and records nothing, so it is still due next time.
    */
   private async stageTask(task: AgentTask): Promise<void> {
     const current = this.taskById(task.id);
-    if (current === undefined || !current.enabled || current.body.kind !== 'plan' || this.isStaging(task.id) || this.disabling.has(task.id)) return;
+    if (current === undefined || !current.enabled || (current.body.kind !== 'plan' && current.body.kind !== 'intent') || this.isStaging(task.id) || this.disabling.has(task.id)) return;
     if (effectiveWhenDue(current, this.consents?.get(task.id)) !== 'run') return;
     const abort = new AbortController();
     this.starting.set(task.id, abort);
     this.message = null;
     let queued: Awaited<ReturnType<AgentController['queueRecurringPlan']>>;
     try {
-      queued = await this.options.agent.queueRecurringPlan(current, abort.signal);
+      queued = current.body.kind === 'intent'
+        ? await this.options.agent.queueRecurringIntent(current, abort.signal)
+        : await this.options.agent.queueRecurringPlan(current, abort.signal);
     } finally {
       this.starting.delete(task.id);
     }
@@ -582,15 +585,15 @@ export class RecurringTasks {
 
   /**
    * The writer allows this task to start by itself, as it stands now: the consent names its body hash, so an edit to what it does, when,
-   * with what permission or under what cap voids it. Only a capped plan that says `run` can be allowed; a scan needs no allowance, and an
-   * instruction cannot start by itself yet. Resolves with why it was not kept, or `null`.
+   * with what permission or under what cap voids it. Only an eligible plan or instruction that says `run` can be allowed; a scan needs
+   * no allowance. Resolves with why it was not kept, or `null`.
    */
   async allowSelfStart(id: string, expectedHash: string): Promise<string | null> {
     const task = this.taskById(id);
     if (task === undefined || this.consents === null) return t`That task is gone.`;
     if (bodyHash(task) !== expectedHash) return t`This task changed while its allowance was open. Review it again before allowing it.`;
-    if (task.body.kind !== 'plan' || selfStartProblem(task) !== undefined || task.whenDue !== 'run') {
-      return t`Only an eligible plan set to start by itself can be allowed. Model plans also need a call limit.`;
+    if ((task.body.kind !== 'plan' && task.body.kind !== 'intent') || selfStartProblem(task) !== undefined || task.whenDue !== 'run') {
+      return t`Only an eligible plan or instruction set to start by itself can be allowed. Model tasks also need a call limit.`;
     }
     const failure = await this.consents.grant(id, bodyHash(task), this.now().toISOString());
     const current = this.taskById(id);
@@ -690,18 +693,16 @@ export class RecurringTasks {
         note:
           task.whenDue !== 'run'
             ? null
-            : task.body.kind === 'intent'
-              ? selfStartNote()
-              : task.body.kind === 'plan' && consent !== 'current'
-                ? selfStartProblem(task) ?? planSelfStartNote(consent === 'stale' ? 'stale' : 'none')
-                : null,
+            : (task.body.kind === 'plan' || task.body.kind === 'intent') && consent !== 'current'
+              ? selfStartProblem(task) ?? planSelfStartNote(consent === 'stale' ? 'stale' : 'none')
+              : null,
         permission: task.permission,
         maxModelCalls: task.maxModelCalls ?? null,
         running: this.running === task.id,
         staging: this.isStaging(task.id),
         selfStart,
         consent,
-        canAllow: task.whenDue === 'run' && task.body.kind === 'plan' && selfStartProblem(task) === undefined && problem === null,
+        canAllow: task.whenDue === 'run' && (task.body.kind === 'plan' || task.body.kind === 'intent') && selfStartProblem(task) === undefined && problem === null,
         fingerprint: bodyHash(task),
         history,
         draft: draftOf(task),

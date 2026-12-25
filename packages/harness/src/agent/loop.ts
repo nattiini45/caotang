@@ -121,6 +121,7 @@ export type {
   PlanOffer,
   PlanOfferReview,
   OfferAnswer,
+  PlanOnlyResult,
   StageOnlyResult,
   TurnOptions,
   SubmitOptions,

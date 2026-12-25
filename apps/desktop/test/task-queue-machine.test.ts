@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { i18n } from '@lingui/core';
 
 import type { PlanStep, StageOnlyResult } from '@caotang/harness';
-import { TaskQueue, type TaskAgentFactory } from '../src/app/task-queue.js';
+import { TaskQueue, type TaskAgent, type TaskAgentFactory } from '../src/app/task-queue.js';
 import { TaskStore, asTaskRecord, type TaskRecord } from '../src/app/task-store.js';
 import { viewOf } from '../src/app/task-model.js';
 import type { ProjectState } from '@caotang/store';
@@ -13,6 +13,7 @@ import { memoryDb } from './support/session.js';
 
 const PROJECT = 'p_TASKPROJ01';
 const step: PlanStep = { tool: 'scene.draft', params: { doc: 'Scene', instruction: 'Open.', mode: 'draft' }, expect: 'A draft' };
+const planOnly: TaskAgent['planOnly'] = async () => ({ refusals: [], stopped: false, modelCalls: 0, tokens: { promptTokens: 0, completionTokens: 0, requests: 0 } });
 
 function setup(agentFor: TaskAgentFactory = () => 'No provider.') {
   const store = new TaskStore(memoryDb());
@@ -92,7 +93,7 @@ describe('the background task status machine', () => {
     const h = setup(async () => {
       entered.resolve();
       await release.promise;
-      return { stageOnly };
+      return { planOnly, stageOnly };
     });
     await h.queue.open();
     await h.queue.enqueue('Draft.', [step]);
@@ -122,7 +123,7 @@ describe('the background task status machine', () => {
 
   it('never stages an item when an interrupted task has no calls left', async () => {
     const stageOnly = vi.fn<() => Promise<StageOnlyResult>>();
-    const h = setup(() => ({ stageOnly }));
+    const h = setup(() => ({ planOnly, stageOnly }));
     await h.queue.open();
     await h.queue.enqueue('Draft.', [step]);
     await h.entered.promise;

@@ -349,6 +349,21 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
   }
 
   /**
+   * Plans a consented recurring instruction and stages what the planner returns in the background queue (agent-harness §2, §12): the
+   * task's call cap covers the planner and the staging after it, and the record names the recurring task so its run can be recorded
+   * when staging settles. Nothing applies; the drafts wait in the Inbox.
+   */
+  async queueRecurringIntent(task: AgentTask, signal?: AbortSignal): Promise<EnqueueResult> {
+    if (task.body.kind !== 'intent') return { ok: false, reason: t`Only an instruction can be planned for the Inbox.` };
+    const consent = (await TaskConsents.open(this.session.projectId)).get(task.id);
+    const current = this.recurringNow(task.id);
+    if (current === undefined || !current.enabled || bodyHash(current) !== bodyHash(task) || effectiveWhenDue(current, consent) !== 'run') {
+      return { ok: false, reason: noLongerAllowed() };
+    }
+    return this.tasks.enqueueIntent(task.body.text, { taskId: task.id, cap: task.maxModelCalls ?? 1, hash: bodyHash(task), permission: task.permission }, signal);
+  }
+
+  /**
    * Stages a consented recurring task's plan in the background queue (agent-harness §12): the task's call cap is the queue's cap, and the
    * record names the recurring task so its run can be recorded when staging settles. Nothing applies; the drafts wait in the Inbox.
    */
@@ -526,8 +541,9 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     const fence = (): void => {
       if (task?.recurringTaskId === undefined) return;
       const current = this.recurringNow(task.recurringTaskId);
-      if (current === undefined || !current.enabled || current.body.kind !== 'plan' || bodyHash(current) !== task.recurringHash
-        || bodyHash({ ...current, body: { kind: 'plan', steps: task.steps } }) !== task.recurringHash
+      const planned = task.kind === 'intent';
+      if (current === undefined || !current.enabled || current.body.kind !== (planned ? 'intent' : 'plan') || bodyHash(current) !== task.recurringHash
+        || (!planned && bodyHash({ ...current, body: { kind: 'plan', steps: task.steps } }) !== task.recurringHash)
         || current.permission !== task.recurringPermission || (current.maxModelCalls ?? 1) !== task.cap
         || effectiveWhenDue(current, consent) !== 'run') {
         throw new Error(noLongerAllowed());
