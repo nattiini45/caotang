@@ -9,14 +9,15 @@
  * the request leaves and the provider's pseudonyms are restored on their way back, while the trace and request log,
  * which sit inside that boundary, see only pseudonyms.
  *
- * Matching follows the codex and pattern-hook rule (`@caotang/codex` canonical form and simple case folding): a name
- * in any capitalisation and in NFC or NFD matches its map entry. A name whose edges are word-like needs a word
- * boundary on each side, with a character of an unsegmented script (Han, Hiragana, Katakana, Thai, Lao, Khmer,
- * Myanmar) beside it counting as a boundary; a name in such a script has no boundary to test and matches anywhere.
- * The map itself is never sent, logged or attached to an error.
+ * Matching normalises each base-character-and-combining-mark cluster to NFC and folds it to lower case (with the codex
+ * apostrophe and final-sigma folds), so a name matches in any capitalisation and in NFC or NFD, and "İ" matches
+ * "i" plus a combining dot. A name whose edges are word-like needs a word boundary on each side using the pattern
+ * hook's character classes (letters, numbers, marks, underscore), with a character of an unsegmented script (Han,
+ * Hiragana, Katakana, Thai, Lao, Khmer, Myanmar) beside it counting as a boundary; a name in such a script has no
+ * boundary to test and matches anywhere. Matches are located in the folded search view and cut from the original
+ * text, so text with no match passes through unchanged. The map itself is never sent, logged or attached to an error.
  */
 
-import { caseFold } from '@caotang/codex';
 import { hostOf, isLocalBase } from './base-url.js';
 import { EgressDeniedError } from './errors.js';
 import { presetForProfile } from './presets/index.js';
@@ -65,26 +66,72 @@ export function assertLocalOnly(policy: ConfidentialityPolicy | undefined, profi
  * Matching: canonical form, case fold, word boundaries
  * ------------------------------------------------------------------ */
 
-/** Canonical form of a name or pseudonym, folded the way codex and pattern hooks match text. */
-function foldTerm(term: string): string {
-  return caseFold(term.normalize('NFC').replace(/[‘’ʼ]/g, "'"));
-}
-
 /**
- * The searchable copy of a text: NFC, typographic apostrophes folded to a straight one, then simple case folding.
- * Both steps are length-preserving in UTF-16 code units after NFC, so an index in `search` is an index in `nfc`.
+ * The pattern hook's word characters (hooks.md §5, `hooks/words.ts`): letters, numbers of any kind, marks and
+ * underscore. Kept identical so a name matches the same way in a pattern hook and in the party map.
  */
-function prepare(text: string): { readonly nfc: string; readonly search: string } {
-  const nfc = text.normalize('NFC');
-  return { nfc, search: caseFold(nfc.replace(/[‘’ʼ]/g, "'")) };
-}
-
-const WORD_CHAR = /^[\p{L}\p{Nd}\p{M}]$/u;
+const WORD_CHAR = /^[\p{L}\p{N}\p{M}_]$/u;
 /** Scripts written without spaces: a name in one has no word boundary to look for. */
 const UNSEGMENTED = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]$/u;
+const MARK = /^\p{M}$/u;
+/** Hangul jamo take part in NFC composition with one another; keep a run of them in one cluster. */
+const HANGUL_JAMO = /^[\u1100-\u11FF\uA960-\uA97F\uD7B0-\uD7FF]$/u;
+
+/** Folds one NFC-normalised term or cluster: full lower case (so İ becomes i + combining dot), codex apostrophe and sigma folds. */
+function foldSearch(text: string): string {
+  return text.toLowerCase().replace(/[‘’ʼ]/g, "'").replace(/ς/g, 'σ').replace(/ſ/g, 's');
+}
+
+/** Canonical folded form of a name or pseudonym, matched the same way as text. */
+function foldTerm(term: string): string {
+  return foldSearch(term.normalize('NFC'));
+}
 
 const isLow = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff;
 const isHigh = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
+
+/** The end of the cluster beginning at `start`: one base code point plus its combining marks (and Hangul jamo run). */
+function clusterEnd(text: string, start: number): number {
+  const first = text.codePointAt(start) as number;
+  let at = start + (first > 0xffff ? 2 : 1);
+  const jamo = HANGUL_JAMO.test(String.fromCodePoint(first));
+  while (at < text.length) {
+    const cp = text.codePointAt(at) as number;
+    const ch = String.fromCodePoint(cp);
+    if (!MARK.test(ch) && !(jamo && HANGUL_JAMO.test(ch))) break;
+    at += cp > 0xffff ? 2 : 1;
+  }
+  return at;
+}
+
+interface Segment {
+  readonly origStart: number;
+  readonly origEnd: number;
+  readonly searchStart: number;
+  readonly searchEnd: number;
+}
+
+interface Prepared {
+  readonly original: string;
+  /** The folded search view: every cluster NFC-normalised and folded, concatenated. */
+  readonly search: string;
+  readonly segments: readonly Segment[];
+}
+
+function prepare(text: string): Prepared {
+  const segments: Segment[] = [];
+  let search = '';
+  let origAt = 0;
+  while (origAt < text.length) {
+    const origEnd = clusterEnd(text, origAt);
+    const folded = foldSearch(text.slice(origAt, origEnd).normalize('NFC'));
+    const searchStart = search.length;
+    search += folded;
+    segments.push({ origStart: origAt, origEnd, searchStart, searchEnd: search.length });
+    origAt = origEnd;
+  }
+  return { original: text, search, segments };
+}
 
 function pointBefore(text: string, at: number): number | undefined {
   if (at <= 0) return undefined;
@@ -108,8 +155,8 @@ function edgeOpen(inside: number, outside: number | undefined): boolean {
 
 /**
  * Whether a match of `needle` at `at` in the folded text is a whole word: both edges sit on a boundary, or beside a
- * character of a script written without spaces (so "Elena在" and "AI in 我用AI写作" both match, while "Ann" does not
- * match inside "Annabel" and "X" does not match inside "XML").
+ * character of a script written without spaces (so "Elena在" matches, while "Ann" does not match inside "Annabel",
+ * "X" does not match inside "XML" or "X_1", and "Иван" does not match inside "Иванов").
  */
 function wholeWordAt(text: string, at: number, needle: string): boolean {
   if (isLow(text.charCodeAt(at)) && at > 0 && isHigh(text.charCodeAt(at - 1))) return false;
@@ -149,41 +196,80 @@ function hitAt(search: string, at: number, rules: readonly MatchRule[]): MatchRu
   return undefined;
 }
 
-/** Applies `rules` across a whole text in one pass; what a replacement writes is never looked at again. */
-function rewriteAll(text: string, rules: readonly MatchRule[]): string {
-  if (text === '' || rules.length === 0) return text;
-  const { nfc, search } = prepare(text);
-  let possible = false;
-  for (const rule of rules) {
-    if (search.includes(rule.needle)) {
-      possible = true;
-      break;
-    }
-  }
-  if (!possible) return text;
+interface Rewritten {
+  /** The rewritten text from the start of the original through `emitEnd`. */
+  readonly emit: string;
+  /** Original code-unit index the emitted text ends at; the caller carries `original.slice(emitEnd)`. */
+  readonly emitEnd: number;
+}
+
+/**
+ * Rewrites the matches whose original start is before `limitOriginal`, cutting from the original text so unmatched
+ * text is passed through unchanged. A match may extend past the limit (its whole original span is emitted).
+ */
+function rewritePrepared(prepared: Prepared, rules: readonly MatchRule[], limitOriginal: number): Rewritten {
+  const { original, search, segments } = prepared;
+  const limit = Math.min(limitOriginal, original.length);
   let out = '';
   let copied = 0;
   let at = 0;
-  while (at < search.length) {
+  let cursor = 0;
+  while (at < search.length && cursor < segments.length) {
+    while (cursor < segments.length && segments[cursor]!.searchEnd <= at) cursor += 1;
+    if (cursor >= segments.length) break;
+    const first = segments[cursor]!;
+    if (first.origStart >= limit) break;
     const hit = hitAt(search, at, rules);
     if (hit === undefined) {
       at += 1;
       continue;
     }
-    out += nfc.slice(copied, at) + hit.write;
-    at += hit.needle.length;
-    copied = at;
+    const end = at + hit.needle.length;
+    // A replacement replaces whole clusters: a match that starts or ends inside one cannot be cut safely.
+    if (at !== first.searchStart) {
+      at += 1;
+      continue;
+    }
+    let last = cursor;
+    while (last < segments.length && segments[last]!.searchEnd < end) last += 1;
+    if (last >= segments.length || segments[last]!.searchEnd !== end) {
+      at += 1;
+      continue;
+    }
+    const origStart = first.origStart;
+    const origEnd = segments[last]!.origEnd;
+    if (origStart >= limit) break;
+    out += original.slice(copied, origStart) + hit.write;
+    copied = origEnd;
+    at = end;
+    cursor = last + 1;
   }
-  if (copied === 0) return text;
-  return out + nfc.slice(copied);
+  const emitEnd = Math.max(limit, copied);
+  out += original.slice(copied, emitEnd);
+  return { emit: out, emitEnd };
 }
 
-/** `text` with every party name replaced by its pseudonym, case- and composition-insensitively. */
+/** Applies `rules` across a whole text in one pass; what a replacement writes is never looked at again. */
+function rewriteAll(text: string, rules: readonly MatchRule[]): string {
+  if (text === '' || rules.length === 0) return text;
+  const prepared = prepare(text);
+  let possible = false;
+  for (const rule of rules) {
+    if (prepared.search.includes(rule.needle)) {
+      possible = true;
+      break;
+    }
+  }
+  if (!possible) return text;
+  return rewritePrepared(prepared, rules, text.length).emit;
+}
+
+/** `text` with every party name replaced by its pseudonym, case- and composition-insensitively; other text is untouched. */
 export function pseudonymiseText(text: string, pairs: readonly PseudonymPair[]): string {
   return rewriteAll(text, rulesOf(pairs, 'forward'));
 }
 
-/** `text` with every pseudonym restored to the party name, case- and composition-insensitively. */
+/** `text` with every pseudonym restored to the party name, case- and composition-insensitively; other text is untouched. */
 export function restoreText(text: string, pairs: readonly PseudonymPair[]): string {
   return rewriteAll(text, rulesOf(pairs, 'reverse'));
 }
@@ -192,8 +278,78 @@ export function restoreText(text: string, pairs: readonly PseudonymPair[]): stri
  * Messages, tools and the rest of a request
  * ------------------------------------------------------------------ */
 
+/**
+ * Rewrites every string value of a JSON-shaped schema or argument object; a key that would change is refused, because
+ * changing a key drops or merges properties (and a case- or pseudonym-collision would do so silently).
+ */
+/**
+ * Whether an identifier (a tool name, a schema or argument key) carries a party name. Underscores count as separators
+ * here so `mcp__Acme__read` and `Elena_1` are caught; the rewrite itself still follows the whole-word rule.
+ */
+function identifierHoldsName(identifier: string, pairs: readonly PseudonymPair[]): boolean {
+  const spaced = identifier.replace(/_/g, ' ');
+  return pseudonymiseText(spaced, pairs) !== spaced;
+}
+
+function rewriteJsonValue(value: unknown, pairs: readonly PseudonymPair[], site: string): unknown {
+  if (typeof value === 'string') return pseudonymiseText(value, pairs);
+  if (Array.isArray(value)) return value.map((item) => rewriteJsonValue(item, pairs, site));
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+      if (identifierHoldsName(key, pairs) || pseudonymiseText(key, pairs) !== key) {
+        throw new EgressDeniedError(
+          `Confidentiality mode cannot send ${site}: its key "${key}" carries a party name (or would collide with another key after replacement), and rewriting a key would drop data. Rename the key or remove that name from the party map.`,
+        );
+      }
+      out[key] = rewriteJsonValue(item, pairs, site);
+    }
+    return out;
+  }
+  return value;
+}
+
+/** Escape-aware rewrite of JSON text (tool-call arguments): parse, rewrite string values, stringify; refuse if unparseable. */
+function pseudonymiseJsonText(text: string, pairs: readonly PseudonymPair[], site: string): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new EgressDeniedError(
+      `Confidentiality mode cannot send ${site}: the recorded JSON text cannot be parsed, so it cannot be rewritten safely.`,
+    );
+  }
+  const before = JSON.stringify(parsed);
+  const rewritten = JSON.stringify(rewriteJsonValue(parsed, pairs, site));
+  return rewritten === before ? text : rewritten;
+}
+
+/** Restores string values inside JSON text; text that is not valid JSON is left as the provider sent it. */
+function restoreJsonValue(value: unknown, pairs: readonly PseudonymPair[]): unknown {
+  if (typeof value === 'string') return restoreText(value, pairs);
+  if (Array.isArray(value)) return value.map((item) => restoreJsonValue(item, pairs));
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, item] of Object.entries(value as Record<string, unknown>)) out[key] = restoreJsonValue(item, pairs);
+    return out;
+  }
+  return value;
+}
+
+function restoreJsonText(text: string, pairs: readonly PseudonymPair[]): string {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  const before = JSON.stringify(parsed);
+  const restored = JSON.stringify(restoreJsonValue(parsed, pairs));
+  return restored === before ? text : restored;
+}
+
 function restoreToolCalls(toolCalls: readonly ToolCall[], pairs: readonly PseudonymPair[]): ToolCall[] {
-  return toolCalls.map((call) => ({ ...call, argumentsJson: restoreText(call.argumentsJson, pairs) }));
+  return toolCalls.map((call) => ({ ...call, argumentsJson: restoreJsonText(call.argumentsJson, pairs) }));
 }
 
 function restoreReasoning(reasoning: readonly ReasoningBlock[], pairs: readonly PseudonymPair[]): ReasoningBlock[] {
@@ -208,16 +364,28 @@ function mapContent(content: string | readonly ContentPart[], pairs: readonly Ps
   });
 }
 
+/** Refuses a tool name that carries a party name: a tool name is wire plumbing and cannot be rewritten. */
+function checkToolName(name: string, pairs: readonly PseudonymPair[], where: string): void {
+  if (!identifierHoldsName(name, pairs) && pseudonymiseText(name, pairs) === name) return;
+  throw new EgressDeniedError(
+    `Confidentiality mode cannot send ${where} "${name}": its name carries a party name from the map, and rewriting a tool name would break the tool call. Rename it or remove that name from the party map.`,
+  );
+}
+
 /**
  * The request as a cloud provider sees it under the map: every message's text, text parts, image captions, cache
- * parts, assistant tool-call arguments and reasoning display text. Opaque `reasoning.raw` is checked by the caller.
+ * parts, assistant tool-call arguments (escape-aware JSON) and reasoning display text. A history tool-call name that
+ * carries a party name is refused. Opaque `reasoning.raw` is checked by the caller.
  */
 export function pseudonymiseMessages(messages: readonly ChatMessage[], pairs: readonly PseudonymPair[]): ChatMessage[] {
   if (pairs.length === 0) return [...messages];
   return messages.map((message) => {
     const content = mapContent(message.content, pairs);
     const parts = message.parts?.map((part) => ({ ...part, text: pseudonymiseText(part.text, pairs) }));
-    const toolCalls = message.toolCalls?.map((call) => ({ ...call, argumentsJson: pseudonymiseText(call.argumentsJson, pairs) }));
+    const toolCalls = message.toolCalls?.map((call) => {
+      checkToolName(call.name, pairs, 'the recorded tool call');
+      return { ...call, argumentsJson: pseudonymiseJsonText(call.argumentsJson, pairs, "a recorded tool call's arguments") };
+    });
     const reasoning = message.reasoning?.map((block) => ({ ...block, text: pseudonymiseText(block.text, pairs) }));
     return {
       ...message,
@@ -239,32 +407,22 @@ function holdsPartyName(value: unknown, pairs: readonly PseudonymPair[]): boolea
   return false;
 }
 
-/** Rewrites every string and object key of a JSON-shaped value through the map. */
-function pseudonymiseJson(value: unknown, pairs: readonly PseudonymPair[]): unknown {
-  if (typeof value === 'string') return pseudonymiseText(value, pairs);
-  if (Array.isArray(value)) return value.map((item) => pseudonymiseJson(item, pairs));
-  if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value as Record<string, unknown>)) out[pseudonymiseText(key, pairs)] = pseudonymiseJson(item, pairs);
-    return out;
-  }
-  return value;
-}
-
 function pseudonymiseTools(tools: readonly ToolDef[], pairs: readonly PseudonymPair[]): ToolDef[] {
   return tools.map((tool) => {
-    if (pseudonymiseText(tool.name, pairs) !== tool.name) {
-      throw new EgressDeniedError(
-        `Confidentiality mode cannot send the tool "${tool.name}": its name carries a party name from the map, and rewriting a tool name would break the tool call. Rename the tool or remove that name from the party map.`,
-      );
-    }
-    return { ...tool, description: pseudonymiseText(tool.description, pairs), parameters: pseudonymiseJson(tool.parameters, pairs) };
+    checkToolName(tool.name, pairs, 'the tool');
+    return {
+      ...tool,
+      description: pseudonymiseText(tool.description, pairs),
+      parameters: rewriteJsonValue(tool.parameters, pairs, `the parameter schema of the tool "${tool.name}"`),
+    };
   });
 }
 
 /**
- * A request ready for a cloud provider under the map. Text that can be rewritten is rewritten; a tool name or opaque
- * `reasoning.raw` block that carries a party name is refused with an `EgressDeniedError` rather than sent.
+ * A request ready for a cloud provider under the map. Text that can be rewritten is rewritten (messages, parts,
+ * captions, tool descriptions, schema values, response-format values, stop sequences, tool-call arguments as JSON); a
+ * tool name, a schema or argument key that would change, unparseable tool-call arguments, or opaque `reasoning.raw`
+ * carrying a party name is refused with an `EgressDeniedError` rather than sent.
  */
 export function pseudonymiseRequest(req: ChatRequest, pairs: readonly PseudonymPair[]): ChatRequest {
   if (pairs.length === 0) return req;
@@ -279,7 +437,7 @@ export function pseudonymiseRequest(req: ChatRequest, pairs: readonly PseudonymP
   }
   const tools = req.tools === undefined ? undefined : pseudonymiseTools(req.tools, pairs);
   const responseFormat = typeof req.responseFormat === 'object'
-    ? { jsonSchemaHint: pseudonymiseJson(req.responseFormat.jsonSchemaHint, pairs) as object }
+    ? { jsonSchemaHint: rewriteJsonValue(req.responseFormat.jsonSchemaHint, pairs, 'the response format schema') as object }
     : req.responseFormat;
   const stop = req.stop?.map((sequence) => pseudonymiseText(sequence, pairs));
   return {
@@ -300,50 +458,31 @@ interface Restorer {
   flush(): string;
 }
 
-function rewriteStreaming(nfc: string, search: string, safeStart: number, rules: readonly MatchRule[]): { readonly emit: string; readonly rest: string } {
-  let out = '';
-  let copied = 0;
-  let at = 0;
-  while (at < safeStart) {
-    const hit = hitAt(search, at, rules);
-    if (hit === undefined) {
-      at += 1;
-      continue;
-    }
-    out += nfc.slice(copied, at) + hit.write;
-    at += hit.needle.length;
-    copied = at;
-  }
-  const emitEnd = Math.max(safeStart, copied);
-  out += nfc.slice(copied, emitEnd);
-  return { emit: out, rest: nfc.slice(emitEnd) };
-}
-
 /**
  * Buffers a tail long enough to hold a pseudonym split across streaming chunks (with room for decomposed characters),
- * so a restored name can span a chunk boundary. Only the held tail is delayed; the rest is restored as it arrives.
+ * so a restored name can span a chunk boundary. Only the held tail is delayed; unmatched text is emitted as it
+ * arrived, unchanged.
  */
 function createRestorer(pairs: readonly PseudonymPair[]): Restorer {
   const rules = rulesOf(pairs, 'reverse');
   if (rules.length === 0) return { push: (text) => text, flush: () => '' };
-  const longest = pairs.reduce((max, pair) => Math.max(max, foldTerm(pair.to).length), 0);
+  const longest = pairs.reduce((max, pair) => Math.max(max, foldTerm(pair.to).length, pair.to.length), 0);
   const hold = longest * 4 + 16;
   let carry = '';
   return {
     push(text: string): string {
       if (text === '') return '';
-      const nfc = (carry + text).normalize('NFC');
-      if (nfc.length <= hold) {
-        carry = nfc;
+      const work = carry + text;
+      if (work.length <= hold) {
+        carry = work;
         return '';
       }
-      let safeStart = nfc.length - hold;
+      let safeStart = work.length - hold;
       // Never split a surrogate pair between what is emitted and what is held.
-      if (safeStart > 0 && isLow(nfc.charCodeAt(safeStart)) && isHigh(nfc.charCodeAt(safeStart - 1))) safeStart += 1;
-      const { search } = prepare(nfc);
-      const { emit, rest } = rewriteStreaming(nfc, search, safeStart, rules);
-      carry = rest;
-      return emit;
+      if (safeStart > 0 && isLow(work.charCodeAt(safeStart)) && isHigh(work.charCodeAt(safeStart - 1))) safeStart += 1;
+      const result = rewritePrepared(prepare(work), rules, safeStart);
+      carry = work.slice(result.emitEnd);
+      return result.emit;
     },
     flush(): string {
       const out = rewriteAll(carry, rules);

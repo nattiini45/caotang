@@ -74,6 +74,11 @@ describe('the pseudonym map', () => {
     expect(pseudonymiseText('JOSÉ signs.', pairs)).toBe('Party B signs.');
     expect(restoreText('party a and PARTY B arrive.', pairs)).toBe('Acme GmbH and José arrive.');
     expect(restoreText('Party B and Party A arrive.', pairs)).toBe('José and Acme GmbH arrive.');
+    // Full lower case: İ matches i plus a combining dot, in both directions.
+    const dotted = [{ from: 'İ', to: 'Party A' }];
+    expect(pseudonymiseText('İ arrived.', dotted)).toBe('Party A arrived.');
+    expect(pseudonymiseText('i\u0307 arrived.', dotted)).toBe('Party A arrived.');
+    expect(restoreText('party a arrived.', [{ from: 'İstanbul', to: 'Party A' }])).toBe('İstanbul arrived.');
   });
 
   it('matches whole words only, so a short name or pseudonym never corrupts a longer word', () => {
@@ -82,6 +87,8 @@ describe('the pseudonym map', () => {
     expect(restoreText('Party Aides and Party A.', [{ from: 'Acme GmbH', to: 'Party A' }])).toBe('Party Aides and Acme GmbH.');
     expect(restoreText('Party A.', [{ from: 'Acme GmbH', to: 'Party A' }])).toBe('Acme GmbH.');
     expect(pseudonymiseText('Acme GmbHides.', [{ from: 'Acme GmbH', to: 'Party A' }])).toBe('Acme GmbHides.');
+    // The pattern hook's word characters: underscore and every kind of number close a word edge.
+    expect(restoreText('X_1, X2, X² and X.', [{ from: 'Acme', to: 'X' }])).toBe('X_1, X2, X² and Acme.');
   });
 
   it('treats a script written without spaces as a boundary, and matches inside one anywhere', () => {
@@ -97,7 +104,7 @@ describe('the pseudonym map', () => {
   it('rewrites tools, the response schema, stop sequences and image captions; refuses what it cannot rewrite', () => {
     const req = {
       messages: [{ role: 'user' as const, content: [{ type: 'image' as const, mime: 'image/png' as const, bytes: new Uint8Array([1]), hash: 'h', size: 1, caption: 'Acme GmbH sign' }] }],
-      responseFormat: { jsonSchemaHint: { properties: { Acme: { description: 'Acme GmbH', enum: ['Acme'] } } } },
+      responseFormat: { jsonSchemaHint: { properties: { party: { description: 'Acme GmbH', enum: ['Acme'] } }, required: ['party'] } },
       stop: ['Acme GmbH.'],
       tools: [{ name: 'notes.append', description: 'Write about Acme GmbH', parameters: { properties: { party: { description: 'Acme', type: 'string' } }, required: ['party'] } }],
     };
@@ -107,11 +114,48 @@ describe('the pseudonym map', () => {
     expect(mapped.tools?.[0]?.description).toBe('Write about Party A');
     expect(JSON.stringify(mapped.tools?.[0]?.parameters)).toContain('Party B');
     const schema = JSON.stringify(mapped.responseFormat);
+    expect(schema).toContain('Party A');
     expect(schema).toContain('Party B');
     expect(schema).not.toContain('Acme');
     // A tool name or opaque recorded provider reasoning cannot be rewritten: refused, never sent.
     expect(() => pseudonymiseRequest({ ...userMessage('x'), tools: [{ name: 'mcp__Acme__read', description: 'd', parameters: {} }] }, PAIRS)).toThrow(EgressDeniedError);
     expect(() => pseudonymiseRequest({ messages: [{ role: 'assistant', content: '', reasoning: [{ text: 'x', raw: { payload: 'Acme GmbH' } }] }] }, PAIRS)).toThrow(EgressDeniedError);
+  });
+
+  it('refuses a schema object whose key set would change or collide, so no property is dropped', () => {
+    const pairs = [{ from: 'Elena', to: 'Party' }];
+    const probe = {
+      properties: { Elena: { type: 'string' }, elena: { type: 'number' }, Party: { type: 'boolean' } },
+      required: ['Party', 'Party', 'Party'],
+    };
+    expect(() => pseudonymiseRequest({ ...userMessage('x'), responseFormat: { jsonSchemaHint: probe } }, pairs)).toThrow(EgressDeniedError);
+    expect(() => pseudonymiseRequest({ ...userMessage('x'), tools: [{ name: 'notes.append', description: 'd', parameters: probe }] }, pairs)).toThrow(EgressDeniedError);
+  });
+
+  it('rewrites and restores tool-call arguments as escaped JSON, and refuses unparseable arguments', () => {
+    const west = [{ from: 'Acme "West"', to: 'Party A' }];
+    const quoted = { messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: JSON.stringify({ note: 'Acme "West" said' }) }] }] };
+    const out = pseudonymiseRequest(quoted, west);
+    expect(JSON.parse(out.messages[0]?.toolCalls?.[0]?.argumentsJson ?? '')).toEqual({ note: 'Party A said' });
+    expect(out.messages[0]?.toolCalls?.[0]?.argumentsJson ?? '').not.toContain('Acme');
+    // A pseudonym with a backslash stays valid, escaped JSON.
+    const slash = [{ from: 'Elena', to: 'A\\B' }];
+    const escaped = pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: '{"note":"Elena said"}' }] }] }, slash);
+    const slashText = escaped.messages[0]?.toolCalls?.[0]?.argumentsJson ?? '';
+    expect(() => JSON.parse(slashText)).not.toThrow();
+    expect(JSON.parse(slashText)).toEqual({ note: 'A\\B said' });
+    // Restoring a pseudonym with quotes matches the parsed string, not the escaped wire text.
+    const restored = createRestoreStream([{ from: 'Elena', to: 'Party "B"' }]).step({
+      finishReason: 'tool_calls',
+      toolCalls: [{ id: 'c1', name: 'note', argumentsJson: JSON.stringify({ note: 'Party "B" said' }) }],
+    });
+    expect(JSON.parse(restored.toolCalls?.[0]?.argumentsJson ?? '')).toEqual({ note: 'Elena said' });
+    expect(() => pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: '{not json' }] }] }, west)).toThrow(EgressDeniedError);
+  });
+
+  it('refuses a history tool call whose name carries a party name, even when that tool is not in this request', () => {
+    const req = { messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'mcp__Acme__read', argumentsJson: '{}' }] }] };
+    expect(() => pseudonymiseRequest(req, PAIRS)).toThrow(EgressDeniedError);
   });
 
   it('restores a pseudonym split across streaming chunks, and flushes a held tail at the terminal chunk', () => {
@@ -137,6 +181,20 @@ describe('the pseudonym map', () => {
     });
     expect(out.toolCalls?.[0]?.argumentsJson).toBe('{"party":"Acme GmbH"}');
     expect(out.reasoning?.[0]?.text).toBe('Acme objects');
+  });
+
+  it('passes unmatched streaming text through byte-for-byte, including decomposed characters', () => {
+    const stream = createRestoreStream([{ from: 'Acme', to: 'Party A' }]);
+    const decomposed = 'Cafe\u0301 au lait';
+    const parts: string[] = [];
+    for (const chunk of [{ delta: 'Cafe\u0301 ' }, { delta: 'au lait' }, { finishReason: 'stop' as const }]) {
+      const out = stream.step(chunk);
+      if (out.delta !== undefined) parts.push(out.delta);
+    }
+    const tail = stream.end();
+    if (tail?.delta !== undefined) parts.push(tail.delta);
+    expect(parts.join('')).toBe(decomposed);
+    expect(parts.join('')).not.toBe(decomposed.normalize('NFC'));
   });
 });
 
