@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { hallOf } from './halls-support.js';
-import { binderRow, binderTitle, downloadOf, traceNames, waitForSaved } from './support.js';
+import { binderRow, binderTitle, bodyOf, codexOf, downloadOf, hook, traceNames, treeOf, waitForSaved } from './support.js';
 
 /**
  * Project details and the round trip (halls.md §2, §5.2, H-5): the hall a project has is one line in its panel, changing it adds a starter's
@@ -28,6 +28,13 @@ async function studyProject(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible();
   await waitForSaved(page);
+}
+
+/** Everything the writer can lose: every node of the tree (notes and timestamps included), every document's text and every codex entry (every field its record holds), as the hooks report them. */
+async function inventoryOf(page: Page) {
+  const tree = await treeOf(page);
+  const bodies = await Promise.all(tree.map(async (node) => ({ id: node.id, body: await bodyOf(page, node.id) })));
+  return { tree, bodies, codex: await codexOf(page) };
 }
 
 test('Project details says which hall this project has, and lists what changing it would add', async ({ page }) => {
@@ -92,9 +99,16 @@ test('Change hall adds another starter beside the first and removes nothing, and
   await expect(binderRow(page, 'Main part')).toBeVisible();
 });
 
-test('a hall project round-trips through a bundle, and the hall is still there when it comes back', async ({ page }) => {
+test('a hall project round-trips through a bundle, and the hall and everything in the project are still there when it comes back', async ({ page }) => {
   await studyProject(page, 'Round Trip');
   const before = await hallOf(page);
+  // What the project holds before it leaves: every node, every document's text and every codex entry.
+  const inventory = await inventoryOf(page);
+  expect(inventory.tree.length).toBeGreaterThan(5);
+  expect(inventory.tree.some((node) => node.title === 'Start here' && typeof node.createdAt === 'string' && node.notes === '')).toBe(true);
+  expect(inventory.bodies.some((doc) => (doc.body ?? '').includes('research question'))).toBe(true);
+  expect(inventory.codex.map((entry) => entry.type).sort()).toEqual(['source', 'term']);
+  expect(inventory.codex.every((entry) => entry.description.length > 0)).toBe(true);
 
   // The bundle is what leaves the browser: the download's own bytes come back through the import, under another name.
   const { path } = await downloadOf(page, () => page.getByRole('button', { name: 'Export bundle', exact: true }).click());
@@ -107,6 +121,35 @@ test('a hall project round-trips through a bundle, and the hall is still there w
   await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible();
   await waitForSaved(page);
   expect(await hallOf(page)).toEqual(before);
+  // Nothing the project held is lost: the whole inventory comes back, not only the hall key and two binder rows.
+  expect(await inventoryOf(page)).toEqual(inventory);
 
   await expect(binderTitle(page, 'Main part')).toBeVisible();
+});
+
+test('Undo on the Activity row of a hall apply restores the project to the state before that apply', async ({ page }) => {
+  await studyProject(page, 'Undo Hall');
+  const before = { inventory: await inventoryOf(page), hall: await hallOf(page), labels: await hook(page, 'codexTypeLabels') };
+
+  // A hall apply the writer makes from the project panel: Study Hall › Essay beside the thesis.
+  const dialog = await panel(page, 'Undo Hall');
+  await dialog.getByLabel('Change hall').selectOption('study/essay');
+  await expect(dialog.locator('.hall-preview')).toContainText('Sources');
+  await dialog.getByRole('button', { name: 'Add from this hall' }).click();
+  await expect(dialog).toContainText('Study Hall › Essay');
+  await page.keyboard.press('Escape');
+  expect(await hallOf(page)).toEqual({ id: 'study', version: 1, starter: 'essay' });
+  expect((await treeOf(page)).length).toBeGreaterThan(before.inventory.tree.length);
+
+  // The writer's Undo is the Activity panel's, on the newest change: the apply is one group, and one Undo takes the whole group back.
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  const newest = page.getByRole('list', { name: 'Activity' }).getByRole('listitem').first();
+  await expect(newest).toHaveAttribute('data-command', 'hall.apply');
+  await expect(newest.locator('.activity-title')).toHaveText('Applied a hall');
+  await newest.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => await hallOf(page)).toEqual(before.hall);
+  await waitForSaved(page);
+
+  expect(await hook(page, 'codexTypeLabels')).toEqual(before.labels);
+  expect(await inventoryOf(page)).toEqual(before.inventory);
 });
