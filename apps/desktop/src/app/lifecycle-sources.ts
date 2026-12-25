@@ -83,11 +83,11 @@ export async function sweepStoredSourceProjections(store: RuntimeStore, projectI
     } catch {
       return { ...base, complete: false };
     }
-  });
+  }, projectId);
 }
 
 /** Drops every unreachable re-extraction projection the folder holds; the `fs` passed decides how a removal is guarded. */
-export async function sweepFolderSourceProjections(fs: ArtifactFs, read: SourceProjectionReachReader): Promise<string[]> {
+export async function sweepFolderSourceProjections(fs: ArtifactFs, read: SourceProjectionReachReader, projectId = ''): Promise<string[]> {
   return dropUnreachableSourceProjections(fs, async () => {
     const base = await read();
     if (!base.complete) return base;
@@ -96,7 +96,7 @@ export async function sweepFolderSourceProjections(fs: ArtifactFs, read: SourceP
     } catch {
       return { ...base, complete: false };
     }
-  });
+  }, projectId);
 }
 
 /** The runtime artifact set for a bundle's exact shelf bytes and artifact bytes. */

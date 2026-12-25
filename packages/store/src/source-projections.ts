@@ -105,10 +105,39 @@ export interface SourceProjectionReach {
   readonly shelf: SourcesFileData | undefined;
   readonly retained: readonly string[];
   readonly revision: number;
-  /** Re-extraction projections named by preserved raw records the shelf file carries, which state cannot represent. */
+  /**
+   * Re-extraction projections protected beyond the live shelf and undo captures: preserved raw shelf records, and the
+   * named paths of a save snapshot a sweep was pinned to.
+   */
   readonly preserved: readonly string[];
   /** False when the shelf cannot be read completely: reachability is not established, so the sweep removes nothing. */
   readonly complete: boolean;
+}
+
+/** The tail of the waiters for one project's projection path; an entry is dropped when its last holder releases. */
+const projectionLocks = new Map<string, Promise<void>>();
+
+/**
+ * Serializes a runtime projection's removal with a re-extraction writing the same path (§5.4). The sweep takes the
+ * lock before its final reachability read and holds it through the removal; `source.retext` takes it before noting
+ * and writing, so re-extracting the same text an undo left as an orphan cannot publish while the orphan is deleted.
+ */
+export async function withSourceProjectionLock<T>(projectId: string, path: string, work: () => Promise<T> | T): Promise<T> {
+  const key = `${projectId}\0${path}`;
+  const previous = projectionLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = previous.then(() => gate, () => gate);
+  projectionLocks.set(key, tail);
+  await previous.catch(() => undefined);
+  try {
+    return await work();
+  } finally {
+    release();
+    if (projectionLocks.get(key) === tail) projectionLocks.delete(key);
+  }
 }
 
 /** Reads the current reachability. A sweep calls it again after listing the directory and before each removal. */
@@ -126,7 +155,7 @@ function samePaths(left: readonly string[], right: readonly string[]): boolean {
  * changed since the sweep began, nothing further is removed, because a command that started meanwhile may have written
  * or be about to restore the very projection. A sweep that finds none calls neither `remove` nor any write.
  */
-export async function dropUnreachableSourceProjections(fs: ArtifactFs, read: SourceProjectionReachReader): Promise<string[]> {
+export async function dropUnreachableSourceProjections(fs: ArtifactFs, read: SourceProjectionReachReader, projectId = ''): Promise<string[]> {
   const start = await read();
   if (!start.complete) return [];
   if (!(await fs.exists(SOURCES_DIRECTORY))) return [];
@@ -136,12 +165,18 @@ export async function dropUnreachableSourceProjections(fs: ArtifactFs, read: Sou
   const candidates = unreachableSourceProjectionPaths(listed, reachableSourceProjectionPaths(start.shelf, start.retained, start.preserved));
   const removed: string[] = [];
   for (const path of candidates) {
-    const now = await read();
-    if (!now.complete) break;
-    if (now.shelf !== start.shelf || now.revision !== start.revision || !samePaths(now.preserved, start.preserved)) break;
-    if (reachableSourceProjectionPaths(now.shelf, now.retained, now.preserved).has(path)) continue;
-    await fs.remove(path);
-    removed.push(path);
+    // The lock is keyed by project and path; the final reachability read happens inside it, so a re-extraction of the
+    // same content waits for this removal (or this removal sees the re-extraction) and cannot lose its new bytes.
+    const outcome = await withSourceProjectionLock(projectId, path, async (): Promise<'removed' | 'kept' | 'abort'> => {
+      const now = await read();
+      if (!now.complete) return 'abort';
+      if (now.shelf !== start.shelf || now.revision !== start.revision || !samePaths(now.preserved, start.preserved)) return 'abort';
+      if (reachableSourceProjectionPaths(now.shelf, now.retained, now.preserved).has(path)) return 'kept';
+      await fs.remove(path);
+      return 'removed';
+    });
+    if (outcome === 'abort') break;
+    if (outcome === 'removed') removed.push(path);
   }
   return removed;
 }

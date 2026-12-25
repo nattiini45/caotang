@@ -141,7 +141,7 @@ async function writeFolder(
       // The sweep reads the shelf this save wrote, and a removal that cannot be made leaves the file: the save has already completed and is not reported as failed.
       if (held !== null) {
         try {
-          await sourceFiles.sweepFolderSourceProjections(watch.fs, session.sourceProjectionSweep(state.sources));
+          await sourceFiles.sweepFolderSourceProjections(watch.fs, session.sourceProjectionSweep(state.sources), session.projectId);
         } catch {
           // The unreachable projection stays in the folder; it costs room, not words.
         }

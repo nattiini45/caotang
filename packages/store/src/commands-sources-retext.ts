@@ -19,7 +19,7 @@ import {
 import type { CommandClock } from './commands.js';
 import type { ProjectSourcePort } from './commands-sources-import.js';
 import type { UndoRetentionLedger } from './picture-retention.js';
-import { sourceProjectionPathsOf } from './source-projections.js';
+import { sourceProjectionPathsOf, withSourceProjectionLock } from './source-projections.js';
 import type { ProjectState } from './state.js';
 
 const encoder = new TextEncoder();
@@ -78,49 +78,52 @@ export function sourceRetextApply(clock: CommandClock, port: ProjectSourcePort, 
       const artifact = sourceRetextProjectionPath(source.id, projectionSha);
 
       if (reservation.isCancelled()) throw refusal('internal', 'the re-extraction was cancelled, so nothing was written', 're-extract the source again when you are ready');
-      // A sweep that lists the file while it is written must already find its path retained (§5.4).
-      if (ledger !== undefined) {
-        ledger.noteProjection(context.commandId, [artifact], 'a re-extraction writing its projection');
-        noted = true;
-      }
-      try {
-        await fs.writeAtomic(artifact, projectionText);
-      } catch (error) {
-        throw refusal('io-error', `the projection could not be written: ${error instanceof Error ? error.message : String(error)}`, 'check the project storage and try again');
-      }
-      if (reservation.isCancelled()) throw refusal('internal', 'the re-extraction was cancelled, so nothing was published', 're-extract the source again when you are ready');
+      return await withSourceProjectionLock(state.manifest.project.id, artifact, async () => {
+        // A sweep that lists the file while it is written must already find its path retained (§5.4), and its removal of
+        // the same path waits for this write and publication (the lock is taken before noting and writing).
+        if (ledger !== undefined) {
+          ledger.noteProjection(context.commandId, [artifact], 'a re-extraction writing its projection');
+          noted = true;
+        }
+        try {
+          await fs.writeAtomic(artifact, projectionText);
+        } catch (error) {
+          throw refusal('io-error', `the projection could not be written: ${error instanceof Error ? error.message : String(error)}`, 'check the project storage and try again');
+        }
+        if (reservation.isCancelled()) throw refusal('internal', 'the re-extraction was cancelled, so nothing was published', 're-extract the source again when you are ready');
 
-      const stamp = new Date(clock.now()).toISOString();
-      const before = { version: 1 as const, sources: [...shelf.sources], annotations: [...shelf.annotations] };
-      const annotations = shelf.annotations.map((annotation) => {
-        if (annotation.sourceId !== source.id) return annotation;
-        const result = verifyAnchor(annotation.anchor, extraction, byteSha, projectionSha);
-        if (result.status === 'verified') return { ...annotation, anchor: { ...annotation.anchor, textSha: projectionSha }, updatedAt: stamp };
-        if (result.status === 'moved' && result.anchor !== undefined) return { ...annotation, anchor: result.anchor, updatedAt: stamp };
-        return annotation;
+        const stamp = new Date(clock.now()).toISOString();
+        const before = { version: 1 as const, sources: [...shelf.sources], annotations: [...shelf.annotations] };
+        const annotations = shelf.annotations.map((annotation) => {
+          if (annotation.sourceId !== source.id) return annotation;
+          const result = verifyAnchor(annotation.anchor, extraction, byteSha, projectionSha);
+          if (result.status === 'verified') return { ...annotation, anchor: { ...annotation.anchor, textSha: projectionSha }, updatedAt: stamp };
+          if (result.status === 'moved' && result.anchor !== undefined) return { ...annotation, anchor: result.anchor, updatedAt: stamp };
+          return annotation;
+        });
+        state.sources = {
+          version: 1,
+          sources: shelf.sources.map((candidate) => candidate.id === source.id
+            ? { ...candidate, text: { extractor: extraction.extractor, sha256: projectionSha, pages, extractedAt: stamp, artifact }, updatedAt: stamp }
+            : candidate),
+          annotations,
+        };
+        // The captured shelf's re-extraction projections stay reachable while this undo group stands (§5.4).
+        ledger?.noteProjection(context.commandId, sourceProjectionPathsOf(before.sources), 'a source re-extraction capture');
+        context.undo.compensate(`restore the projection of "${source.title}"`, () => {
+          state.sources = { version: 1, sources: [...before.sources], annotations: [...before.annotations] };
+        });
+        const rewritten = annotations.filter((annotation, index) => annotation !== shelf.annotations[index]).length;
+        context.report({
+          affected: [],
+          summary: context.issuedBy === 'agent'
+            ? `the agent’s re-extraction of the source “${source.title}”`
+            : `re-extracted "${source.title}"${rewritten === 0 ? '' : `; ${rewritten} annotation${rewritten === 1 ? '' : 's'} re-verified against the new text`}`,
+        });
+        done = true;
+        port.staging.commit(reservation.id);
+        return { sourceId: source.id, artifact, sha256: projectionSha };
       });
-      state.sources = {
-        version: 1,
-        sources: shelf.sources.map((candidate) => candidate.id === source.id
-          ? { ...candidate, text: { extractor: extraction.extractor, sha256: projectionSha, pages, extractedAt: stamp, artifact }, updatedAt: stamp }
-          : candidate),
-        annotations,
-      };
-      // The captured shelf's re-extraction projections stay reachable while this undo group stands (§5.4).
-      ledger?.noteProjection(context.commandId, sourceProjectionPathsOf(before.sources), 'a source re-extraction capture');
-      context.undo.compensate(`restore the projection of "${source.title}"`, () => {
-        state.sources = { version: 1, sources: [...before.sources], annotations: [...before.annotations] };
-      });
-      const rewritten = annotations.filter((annotation, index) => annotation !== shelf.annotations[index]).length;
-      context.report({
-        affected: [],
-        summary: context.issuedBy === 'agent'
-          ? `the agent’s re-extraction of the source “${source.title}”`
-          : `re-extracted "${source.title}"${rewritten === 0 ? '' : `; ${rewritten} annotation${rewritten === 1 ? '' : 's'} re-verified against the new text`}`,
-      });
-      done = true;
-      port.staging.commit(reservation.id);
-      return { sourceId: source.id, artifact, sha256: projectionSha };
     } catch (error) {
       // An unsuccessful exit before publication never registers a group: clear the temporary note so a later sweep may drop the file.
       if (noted && state.sources === shelf) ledger?.clearProjection(context.commandId);

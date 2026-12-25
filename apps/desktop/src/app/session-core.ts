@@ -89,6 +89,7 @@ import {
   readRuns,
   readSourceFile,
   reachableSourceProjectionPaths,
+  sourceProjectionPathsOf,
   undoGroupSourceProjections,
   getRevision,
   resolveRetentionConfig,
@@ -239,16 +240,17 @@ export abstract class SessionCore {
   }
 
   /**
-   * A reader of reachability for the sweep (§5.4): each call returns the shelf it was pinned to (the live one unless a
-   * caller pins the shelf a save just wrote), the retained projections and the ledger revision. The sweep re-reads it
-   * after listing and before each removal, and stops if the shelf identity or the revision moved.
+   * A reader of reachability for the sweep (§5.4): each call reads the live shelf (`this.state.sources`) and the ledger
+   * revision, so any shelf replacement stops the sweep. A save that passes the shelf snapshot it wrote keeps that
+   * snapshot's named projections as additional protected paths on every read.
    */
-  sourceProjectionSweep(shelf: ProjectState['sources'] = this.state.sources): SourceProjectionReachReader {
+  sourceProjectionSweep(snapshot?: ProjectState['sources']): SourceProjectionReachReader {
+    const pinned = snapshot === undefined ? [] : sourceProjectionPathsOf(snapshot.sources);
     return () => ({
-      shelf,
+      shelf: this.state.sources,
       retained: undoGroupSourceProjections(this.undo.groups(), this.undoRetention, this.undo.registeredCommandIds()),
       revision: this.undoRetention.revision,
-      preserved: [],
+      preserved: pinned,
       complete: true,
     });
   }

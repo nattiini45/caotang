@@ -67,6 +67,14 @@ function harness(fileSystem?: MemoryArtifactFs): Harness {
   return { state, bus: handle.bus, registry, undo, fs: port.fs as MemoryArtifactFs, staging, ledger };
 }
 
+function deferred(): { readonly promise: Promise<void>; readonly resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 function deterministicBytes(): (n: number) => Uint8Array {
   let seed = 12_345;
   return (n) => {
@@ -241,6 +249,72 @@ describe('source.retext', () => {
     expect(removed).toHaveLength(1);
     expect(removed[0]).toContain(`sources/${sourceId}.text.`);
     expect(await h.fs.exists(removed[0]!)).toBe(false);
+  });
+
+  it('clears the temporary note when the write itself fails', async () => {
+    class FailingFs extends MemoryArtifactFs {
+      override async writeAtomic(path: string, contents: string): Promise<void> {
+        if (isSourceRetextProjectionPath(path)) throw new Error('disk full');
+        await super.writeAtomic(path, contents);
+      }
+    }
+    const h = harness(new FailingFs());
+    const imported = await run(h, 'source.import', { stagingId: h.staging.stage(staged()), fileName: 'paper.pdf' });
+    const sourceId = imported['sourceId'] as string;
+    const rewritten = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['Rewritten.'] }] };
+    const result = await executeAsync(command('source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, rewritten)) }), h.bus, h.registry);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toContain('could not be written');
+    // No temporary note is left behind: the shelf and open undo groups are the only roots.
+    expect(undoGroupSourceProjections(h.undo.groups(), h.ledger, h.undo.registeredCommandIds())).toEqual([]);
+  });
+
+  it('holds the per-path lock across removal and re-extraction, so reusing an orphaned path never publishes a deleted file', async () => {
+    const gate = deferred();
+    const started = deferred();
+    class PausingFs extends MemoryArtifactFs {
+      override async remove(path: string): Promise<void> {
+        if (isSourceRetextProjectionPath(path)) {
+          started.resolve();
+          await gate.promise;
+        }
+        await super.remove(path);
+      }
+    }
+    const h = harness(new PausingFs());
+    const fs = h.fs as PausingFs;
+    const imported = await run(h, 'source.import', { stagingId: h.staging.stage(staged()), fileName: 'paper.pdf' });
+    const sourceId = imported['sourceId'] as string;
+    const rewritten = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['Rewritten.'] }] };
+    const sha = await sha256Hex(encoder.encode(serializeReadingProjection(rewritten)));
+    const artifact = `sources/${sourceId}.text.${sha}.json`;
+    await run(h, 'source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, rewritten)) });
+    undoLast(h);
+    // The undone re-extraction left its projection an orphan; a sweep starts removing it and pauses inside the removal.
+    const sweeping = dropUnreachableSourceProjections(fs, () => ({
+      shelf: h.state.sources,
+      retained: undoGroupSourceProjections(h.undo.groups(), h.ledger, h.undo.registeredCommandIds()),
+      revision: h.ledger.revision,
+      preserved: [],
+      complete: true,
+    }), h.state.manifest.project.id);
+    await started.promise;
+    // The writer re-extracts the identical text while the removal waits for its gate: it reuses the same path.
+    let settled = false;
+    const retexting = executeAsync(command('source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, rewritten)) }), h.bus, h.registry)
+      .then((result) => {
+        settled = true;
+        return result;
+      });
+    // The per-path lock holds the re-extraction until the removal finishes: it cannot publish while the orphan is being deleted.
+    const until = Date.now() + 250;
+    while (!settled && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(settled).toBe(false);
+    gate.resolve();
+    const [, result] = await Promise.all([sweeping, retexting]);
+    expect(result.ok).toBe(true);
+    expect(h.state.sources?.sources[0]?.text?.artifact).toBe(artifact);
+    expect(await fs.exists(artifact)).toBe(true);
   });
 
   it('keeps the projection an open undo step can still restore and stops keeping it once the step is undone', async () => {

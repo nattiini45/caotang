@@ -264,6 +264,49 @@ it('keeps a projection the bundled shelf snapshot names even when live reachabil
   expect(Object.keys(parts.sourceFiles).sort()).toEqual([CURRENT, OLD]);
 });
 
+it('reads the live shelf on every sweep check and keeps a pinned save snapshot as protected paths', async () => {
+  const held = new Set<string>();
+  vi.stubGlobal('document', new EventTarget());
+  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: (name: string, _options: unknown, callback: () => Promise<void>) => {
+        if (held.has(name)) return Promise.reject(new Error('The lease is still held.'));
+        held.add(name);
+        return callback().finally(() => held.delete(name));
+      },
+    },
+  });
+  const base = shelf().sources[0]!;
+  const canonical: SourcesFileData = { version: 1, sources: [{ ...base, text: { extractor: 'test-1', sha256: 'a'.repeat(64), extractedAt: STAMP } }], annotations: [] };
+  const state = createProjectState(createEmptyManifest('Research notes', new Date(STAMP)));
+  state.sources = canonical;
+  const { session } = await openSession(state, { written: true });
+  try {
+    const sweep = session.sourceProjectionSweep();
+    const before = await sweep();
+    expect(before.shelf).toBe(session.state.sources);
+    // A rename with no captured re-extraction projection leaves the retention revision alone but replaces the shelf.
+    expect((await session.renameSource({ sourceId: ID, title: 'Renamed' })).ok).toBe(true);
+    const after = await sweep();
+    expect(after.revision).toBe(before.revision);
+    expect(after.shelf).toBe(session.state.sources);
+    expect(after.shelf).not.toBe(before.shelf);
+    expect(session.state.sources?.sources[0]?.title).toBe('Renamed');
+    // A snapshot a save wrote stays protected on every read, even once the live shelf has moved on.
+    const written = session.state.sources;
+    const pinnedShelf: SourcesFileData = { ...shelf(), sources: shelf().sources.map((entry) => ({ ...entry, text: { ...entry.text, artifact: OLD } })) };
+    const pinned = session.sourceProjectionSweep(pinnedShelf);
+    expect((await session.renameSource({ sourceId: ID, title: 'Again' })).ok).toBe(true);
+    const check = await pinned();
+    expect(check.shelf).toBe(session.state.sources);
+    expect(check.shelf).not.toBe(written);
+    expect(check.preserved).toContain(OLD);
+  } finally {
+    await session.close();
+  }
+});
+
 it('refuses a differing artifact before writing any missing artifact', async () => {
   const { store, projectId } = await runtime();
   const fs = new MemoryArtifactFs();
