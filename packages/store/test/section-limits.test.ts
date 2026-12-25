@@ -7,6 +7,7 @@ import {
   LIMIT_WORDS_PER_PAGE,
   addDocument,
   addFolder,
+  countBody,
   createEmptyManifest,
   createProjectState,
   limitBodyText,
@@ -46,6 +47,38 @@ describe('the text a limited goal counts (goals-progress §11)', () => {
     expect(limitBodyText(body, ['captions'])).toContain('![the harbour](../assets/a_1.png)');
     expect(limitBodyText(body, ['captions'])).not.toContain('dawn');
     expect(limitBodyText(body, [])).toContain('The harbour at dawn');
+  });
+
+  it('removes a footnote marker with no word boundary, so a word before a full stop stays one word', () => {
+    const body = 'word[^1].';
+    expect(limitBodyText(body, ['footnotes'])).toBe('word.');
+    expect(countBody(limitBodyText(body, ['footnotes'])).words).toBe(1);
+    const state = createProjectState(createEmptyManifest('Limits', T));
+    addFolder(state, { parentId: 'manuscript', title: 'Pages', now: T, id: CHAPTER });
+    addDocument(state, { parentId: CHAPTER, title: 'Body', body: Array.from({ length: LIMIT_WORDS_PER_PAGE }, () => 'word[^1].').join(' '), now: T, id: BODY });
+    expect(sectionLimitCount(state, CHAPTER, 'words', ['footnotes'])).toBe(LIMIT_WORDS_PER_PAGE);
+    expect(sectionLimitCount(state, CHAPTER, 'pages', ['footnotes'])).toBe(1);
+  });
+
+  it('keeps literal footnote syntax in code and escaped text', () => {
+    const escaped = 'An escaped \\[^1] marker.';
+    expect(limitBodyText(escaped, ['footnotes'])).toBe(escaped);
+    const fenced = ['Before.', '', '```', '[^example]: several ordinary words', '```', '', 'After.'].join('\n');
+    expect(limitBodyText(fenced, ['footnotes'])).toBe(fenced);
+    const inline = 'The token `[^1]` and ``[^note]: words`` stay literal.';
+    expect(limitBodyText(inline, ['footnotes'])).toBe(inline);
+  });
+
+  it('leaves out the caption of a reference-style image, keeping alt text, destination and unrelated link definitions', () => {
+    const body = 'See ![Map][map] and [the guide][guide].\n\n[map]: map.png "A long caption"\n[guide]: guide.html "Guide title"';
+    const counted = limitBodyText(body, ['captions']);
+    expect(counted).toContain('![Map][map]');
+    expect(counted).toContain('[map]: map.png');
+    expect(counted).not.toContain('A long caption');
+    expect(counted).toContain('[guide]: guide.html "Guide title"');
+    const collapsed = '![Map][]\n\n[map]: map.png \'Short caption\'';
+    expect(limitBodyText(collapsed, ['captions'])).not.toContain('Short caption');
+    expect(limitBodyText(collapsed, ['captions'])).toContain('[map]: map.png');
   });
 });
 

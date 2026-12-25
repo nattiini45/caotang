@@ -6,7 +6,10 @@
 
 import { HOOK_PATTERNS_MAX, HOOK_TEXT_MAX, type HookCheck } from '@caotang/bus';
 import { DETERMINISTIC_CHECK_IDS, SCAN_DOC_GUARD, scanTool, type DeterministicCheckId } from '@caotang/coherence';
-import { countBody, getBody, nodeById, sectionLimitCount, type LimitExclusion, type LimitMetric, type ProjectState, type TreeNode } from '@caotang/store';
+import { dialogueDraftTool } from '@caotang/dialogue';
+import { countBody, getBody, getRevision, nodeById, sectionLimitCount, type LimitExclusion, type LimitMetric, type ProjectState, type TreeNode } from '@caotang/store';
+
+import { placement } from '../agent/ports/preflights.js';
 
 import { metadataFor } from '../metadata.js';
 import { projectScanInput } from '../scan-worker.js';
@@ -101,15 +104,50 @@ function inside(rootId: string, id: string, state: ProjectState): boolean {
   return false;
 }
 
-/** The tools whose prose is the whole body of the one document they name (goals-progress §11). */
-const WHOLE_BODY_WRITES: ReadonlySet<string> = new Set(['scene.apply', 'dialogue.apply']);
+/** The tools whose prose a section limit reads as a document body write (goals-progress §11). */
+const BODY_WRITES: ReadonlySet<string> = new Set(['scene.apply', 'scene.draft', 'dialogue.apply', 'dialogue.draft']);
+
+/** The affected nodes that hold a body: documents and dialogue containers, not withheld by a read rule. */
+function touchedBodies(state: ProjectState, input: HookInput, deps: HookDeps): TreeNode[] {
+  const hidden = deps.withheld?.(input.tool);
+  const out: TreeNode[] = [];
+  for (const id of new Set(input.affected)) {
+    const node = nodeById(state, id);
+    if (node !== undefined && (node.type === 'document' || node.type === 'dialogue') && hidden?.has(id) !== true) out.push(node);
+  }
+  return out;
+}
+
+/**
+ * The body a body-write call leaves its one document holding: the whole new body for a `scene` draft that fills an
+ * empty document, the stored body plus the call's prose for a `continue` or an Ink addition, or the anchored replacement
+ * for a `rewrite_selection`. Undefined when the placement does not resolve — the port refuses such a call, so no body
+ * changes and the section is counted as it stands.
+ */
+function bodyAfter(state: ProjectState, input: HookInput, doc: TreeNode, text: string): string | undefined {
+  const params = input.params;
+  if (input.tool === 'scene.apply' || input.tool === 'scene.draft') {
+    const mode = typeof params['mode'] === 'string' ? params['mode'] : 'draft';
+    const body = getBody(state, doc.id);
+    const placed = placement(mode, body, text, getRevision(state, doc.id), params['selection'] as Parameters<typeof placement>[4]);
+    if (!placed.ok) return undefined;
+    return body.slice(0, placed.value.range.from) + placed.value.text + body.slice(placed.value.range.to);
+  }
+  const checked = dialogueDraftTool(
+    { doc: doc.id, ...(params['fromBeats'] === undefined ? {} : { fromBeats: params['fromBeats'] }) },
+    { state, proposal: { ink: text } },
+  );
+  return checked.ok ? checked.value.data.body : undefined;
+}
 
 /**
  * The project's section limits (goals-progress §11): every `at-most` project goal on a folder that contains a touched
- * document is counted with the store's own rule, its exclusions applied. Before a call, the call's prose stands in for a
- * document's body only when the call writes one document's whole body (`scene.apply`, `dialogue.apply`) and names a
- * single document. Any other call — an append, a synopsis, a note, or a call naming several documents — is counted as the
- * project stands, so a fragment never replaces a body and joined prose is never counted twice.
+ * document is counted with the store's own rule, its exclusions applied. Before a call, a body-writing call (`scene.apply`,
+ * `scene.draft`, `dialogue.apply`, `dialogue.draft`) counts the body its one document will hold after it — the new body
+ * for a draft that fills an empty document, the stored body plus a continuation or Ink addition, or the anchored
+ * replacement for a rewrite. Any other call — an append to notes, a synopsis, a note, or a call naming several
+ * documents — is counted as the project stands, so a fragment never replaces a body and joined prose is never counted
+ * twice.
  */
 function limitsCheck(input: HookInput, deps: HookDeps): string | undefined {
   const { state } = deps;
@@ -117,13 +155,16 @@ function limitsCheck(input: HookInput, deps: HookDeps): string | undefined {
     (goal) => (goal.kind === undefined || goal.kind === 'project') && goal.comparator === 'at-most',
   );
   if (goals.length === 0) return undefined;
-  const docs = readable(state, input, deps);
+  const docs = touchedBodies(state, input, deps);
   if (docs.length === 0) return undefined;
   const replace = new Map<string, string>();
   const named = docs[0];
-  if (input.event === 'tool.before' && WHOLE_BODY_WRITES.has(input.tool) && docs.length === 1 && named !== undefined) {
+  if (input.event === 'tool.before' && BODY_WRITES.has(input.tool) && docs.length === 1 && named !== undefined) {
     const text = checkedText(input, deps);
-    if (text !== '') replace.set(named.id, text);
+    if (text !== '') {
+      const body = bodyAfter(state, input, named, text);
+      if (body !== undefined) replace.set(named.id, body);
+    }
   }
   const skip = deps.withheld?.(input.tool);
   const problems: string[] = [];

@@ -1,14 +1,28 @@
 /**
  * The hooks `words` check with `limits: true` enforces the project's section limits (hooks.md §5, goals-progress §11):
- * every `at-most` project goal on a folder that contains a touched document is counted with its exclusions applied.
+ * every `at-most` project goal on a folder that contains a touched document is counted with its exclusions applied, and
+ * a body-writing call counts the body its document will hold after it.
  */
-import { setBody } from '@caotang/store';
+import { addDocument, addFolder, getBody, getRevision, setBody } from '@caotang/store';
 import { describe, expect, it } from 'vitest';
 
-import { createHookRunner, type HookInput, type HookSpec } from '../src/index.js';
-import { CHAPTER_ONE, LANDING, STORM, makeState } from './fixtures.js';
+import {
+  createAgentPorts,
+  createAgentSession,
+  createHarness,
+  createHookRunner,
+  type HookInput,
+  type HookSpec,
+  type PendingCard,
+} from '../src/index.js';
+import { CHAPTER_ONE, LANDING, OPENED, STORM, makeState } from './fixtures.js';
+import { mockGateway } from './agent/gateway.js';
+import { answer, prose, steps, transcript } from './agent/scripts.js';
 
 const STAMP = '2026-10-08T09:00:00.000Z';
+const CONTAINER = 'n_TAVERN0001';
+const DIALOGUE_FOLDER = 'n_DIALOGU001';
+const words = (count: number): string => Array.from({ length: count }, () => 'w').join(' ');
 
 function limit(over: Record<string, unknown> = {}): NonNullable<ReturnType<typeof makeState>['manifest']['goals']>[number] {
   return {
@@ -55,15 +69,126 @@ describe('the words check with section limits (hooks.md §5)', () => {
     expect(run?.decision).toMatchObject({ action: 'context', text: '“Chapter 1” is 7 words, over the 3-word limit.' });
   });
 
-  it('counts the prose a call would write before it runs, and blocks under onBlock', () => {
+  it('counts the whole new body a draft writes into an empty document before it runs, and blocks under onBlock', () => {
     const state = makeState();
     setBody(state, STORM, '');
-    setBody(state, LANDING, 'one two');
+    setBody(state, LANDING, '');
     state.manifest.goals = [limit({ target: 3 })];
     const before = createHookRunner([hook({ event: 'tool.before', onBlock: 'block' })], { state }).run(
-      input({ event: 'tool.before', text: 'one two three four' }),
+      input({ event: 'tool.before', params: { doc: LANDING, mode: 'draft' }, text: 'one two three four' }),
     );
     expect(before[0]?.decision).toEqual({ action: 'block', reason: '“Chapter 1” is 4 words, over the 3-word limit.' });
+  });
+
+  it('counts the body a continuation or an anchored rewrite leaves, not only the fragment', () => {
+    const state = makeState();
+    setBody(state, STORM, '');
+    const body = words(120);
+    setBody(state, LANDING, body);
+    state.manifest.goals = [limit({ target: 100 })];
+    const before = hook({ event: 'tool.before', onBlock: 'block' });
+    const continued = createHookRunner([before], { state }).run(
+      input({ event: 'tool.before', tool: 'scene.apply', params: { doc: LANDING, mode: 'continue' }, text: words(10) }),
+    );
+    expect(continued[0]?.decision).toEqual({ action: 'block', reason: '“Chapter 1” is 130 words, over the 100-word limit.' });
+    // rewrite_selection replaces the anchored range: 120 − 20 + 10 = 110 words.
+    const from = 0;
+    const to = 39;
+    const selection = {
+      from,
+      to,
+      exact: body.slice(from, to),
+      prefix: '',
+      suffix: body.slice(to, to + 32),
+      capturedRevision: getRevision(state, LANDING),
+    };
+    const rewritten = createHookRunner([before], { state }).run(
+      input({ event: 'tool.before', tool: 'scene.apply', params: { doc: LANDING, mode: 'rewrite_selection', selection }, text: words(10) }),
+    );
+    expect(rewritten[0]?.decision).toEqual({ action: 'block', reason: '“Chapter 1” is 110 words, over the 100-word limit.' });
+  });
+
+  it('counts the dialogue a short Ink addition leaves in its container, not only the added Ink', () => {
+    const state = makeState();
+    addFolder(state, { parentId: 'manuscript', title: 'Dialogue', now: OPENED, id: DIALOGUE_FOLDER });
+    addDocument(state, {
+      id: CONTAINER,
+      parentId: DIALOGUE_FOLDER,
+      title: 'Tavern',
+      type: 'dialogue',
+      body: ['=== start ===', 'Hello there.', '-> END'].join('\n'),
+      now: OPENED,
+    });
+    state.manifest.goals = [limit({ nodeId: DIALOGUE_FOLDER, target: 10 })];
+    const before = hook({ event: 'tool.before', onBlock: 'block' });
+    const ink = ['=== more ===', 'Extra line.', '-> END'].join('\n');
+    const outcome = createHookRunner([before], { state }).run(
+      input({ event: 'tool.before', tool: 'dialogue.apply', params: { doc: CONTAINER }, affected: [CONTAINER], text: ink }),
+    );
+    expect(outcome[0]?.decision.action).toBe('block');
+    const reason = outcome[0]?.decision.action === 'block' ? outcome[0].decision.reason : '';
+    expect(reason).toMatch(/^“Dialogue” is \d+ words, over the 10-word limit\.$/);
+    expect(Number(/is (\d+) words/.exec(reason)?.[1])).toBeGreaterThan(10);
+  });
+
+  it('checks a whole-scene draft that fills an empty document before it is written, and not at preflight', () => {
+    const state = makeState();
+    setBody(state, STORM, '');
+    setBody(state, LANDING, '');
+    state.manifest.goals = [limit({ target: 500 })];
+    const before = hook({ event: 'tool.before', matcher: { tools: ['scene.draft'] }, onBlock: 'block' });
+    // No staged proposal yet (the plan card's preflight): the section is counted as it stands and allowed.
+    expect(
+      createHookRunner([before], { state }).run({
+        event: 'tool.before',
+        tool: 'scene.draft',
+        params: { doc: LANDING, instruction: 'Write.', mode: 'draft' },
+        affected: [LANDING],
+      })[0]?.decision.action,
+    ).toBe('allow');
+    // The staged draft fills the empty document: its whole body counts.
+    const drafted = createHookRunner([before], { state }).run({
+      event: 'tool.before',
+      tool: 'scene.draft',
+      params: { doc: LANDING, instruction: 'Write.', mode: 'draft' },
+      affected: [LANDING],
+      proposal: { text: words(600), revision: getRevision(state, LANDING) },
+    });
+    expect(drafted[0]?.decision).toEqual({ action: 'block', reason: '“Chapter 1” is 600 words, over the 500-word limit.' });
+  });
+
+  it('blocks an over-limit in-app scene draft through the agent port, before anything is written', async () => {
+    const state = makeState();
+    setBody(state, STORM, '');
+    setBody(state, LANDING, '');
+    state.manifest.goals = [limit({ target: 500 })];
+    const harness = createHarness({
+      state,
+      ports: createAgentPorts(),
+      hooks: [hook({ event: 'tool.before', matcher: { tools: ['scene.draft'] }, onBlock: 'block' })],
+    });
+    const gateway = await mockGateway([
+      transcript('Draft The Landing.', [
+        steps({ tool: 'scene.draft', params: { doc: 'The Landing', instruction: 'Go on.', mode: 'draft' }, expect: 'drafted' }),
+        answer('The hook stopped it.'),
+      ]),
+      prose('Brief: Go on.', words(600)),
+    ]);
+    const asked: PendingCard[] = [];
+    const session = createAgentSession({
+      harness,
+      gateway,
+      decide: async (card) => {
+        asked.push(card);
+        return { action: 'cancel' };
+      },
+      emit: () => {},
+      sessionId: 'limits',
+    });
+    const report = await session.submit('Draft The Landing.');
+    expect(asked[0]?.card.steps[0]?.error?.message).toContain('“Chapter 1” is 600 words, over the 500-word limit.');
+    expect(getBody(state, LANDING)).toBe('');
+    expect(report.status).toBe('cancelled');
   });
 
   it('counts the pages metric, and says nothing for a project with no limit goal', () => {
@@ -77,10 +202,10 @@ describe('the words check with section limits (hooks.md §5)', () => {
     expect(createHookRunner([hook()], { state }).run(input())[0]?.decision.action).toBe('allow');
   });
 
-  it('counts a call that names several documents, appends, or stages a passage as the project stands', () => {
+  it('counts a call that names several documents or appends to notes as the project stands', () => {
     const state = makeState();
     state.manifest.goals = [limit({ target: 15 })];
-    const prose = Array.from({ length: 20 }, () => 'w').join(' ');
+    const prose = words(20);
     const before = hook({ event: 'tool.before', onBlock: 'block' });
     // synopsis.apply names two documents and carries one joined reply: never substituted into each body.
     const synopsis = createHookRunner([before], { state }).run(
@@ -92,11 +217,6 @@ describe('the words check with section limits (hooks.md §5)', () => {
       input({ event: 'tool.before', tool: 'notes.append', affected: [LANDING], text: prose }),
     );
     expect(notes[0]?.decision.action).toBe('allow');
-    // scene.draft stages a passage rather than replacing the body: the whole-body write scene.apply enforces it.
-    const draft = createHookRunner([before], { state }).run(
-      input({ event: 'tool.before', tool: 'scene.draft', affected: [LANDING], text: prose }),
-    );
-    expect(draft[0]?.decision.action).toBe('allow');
   });
 
   it('leaves a section that has no at-most goal or does not contain the touched document alone', () => {
