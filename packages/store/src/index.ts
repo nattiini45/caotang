@@ -230,9 +230,12 @@ export { SOURCES_FILE_NAME, isSourceArtifactPath, isSourceRetextProjectionPath }
 export {
   dropUnreachableSourceProjections,
   reachableSourceProjectionPaths,
+  shelfProjectionReferences,
   sourceProjectionPathsOf,
   undoGroupSourceProjections,
   unreachableSourceProjectionPaths,
+  type ParsedShelfEntries,
+  type ShelfProjectionReferences,
   type SourceProjectionReach,
   type SourceProjectionReachReader,
 } from './source-projections.js';

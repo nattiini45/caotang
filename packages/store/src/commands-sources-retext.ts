@@ -50,6 +50,7 @@ export function sourceRetextApply(clock: CommandClock, port: ProjectSourcePort, 
       throw error;
     }
     let done = false;
+    let noted = false;
     const release = () => {
       if (!done) {
         done = true;
@@ -78,7 +79,10 @@ export function sourceRetextApply(clock: CommandClock, port: ProjectSourcePort, 
 
       if (reservation.isCancelled()) throw refusal('internal', 'the re-extraction was cancelled, so nothing was written', 're-extract the source again when you are ready');
       // A sweep that lists the file while it is written must already find its path retained (§5.4).
-      ledger?.noteProjection(context.commandId, [artifact], 'a re-extraction writing its projection');
+      if (ledger !== undefined) {
+        ledger.noteProjection(context.commandId, [artifact], 'a re-extraction writing its projection');
+        noted = true;
+      }
       try {
         await fs.writeAtomic(artifact, projectionText);
       } catch (error) {
@@ -118,6 +122,8 @@ export function sourceRetextApply(clock: CommandClock, port: ProjectSourcePort, 
       port.staging.commit(reservation.id);
       return { sourceId: source.id, artifact, sha256: projectionSha };
     } catch (error) {
+      // An unsuccessful exit before publication never registers a group: clear the temporary note so a later sweep may drop the file.
+      if (noted && state.sources === shelf) ledger?.clearProjection(context.commandId);
       release();
       throw error;
     }

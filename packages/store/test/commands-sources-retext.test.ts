@@ -18,6 +18,7 @@ import {
   createEmptyManifest,
   createProjectCommandRegistry,
   createProjectState,
+  dropUnreachableSourceProjections,
   isSourceRetextProjectionPath,
   MemoryArtifactFs,
   reachableSourceProjectionPaths,
@@ -208,6 +209,38 @@ describe('source.retext', () => {
     const updated = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['Rewritten.'] }] };
     await run(h, 'source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, updated)) });
     expect(seen).toEqual([{ path: expect.stringContaining(`sources/${sourceId}.text.`), retained: true }]);
+  });
+
+  it('clears the temporary note when a cancellation lands during the write, so a sweep drops the unpublished file', async () => {
+    const holder: { h?: Harness; stagingId?: string } = {};
+    class CancellingFs extends MemoryArtifactFs {
+      override async writeAtomic(path: string, contents: string): Promise<void> {
+        await super.writeAtomic(path, contents);
+        if (isSourceRetextProjectionPath(path) && holder.h !== undefined && holder.stagingId !== undefined) {
+          holder.h.staging.cancel([holder.stagingId]);
+        }
+      }
+    }
+    const h = harness(new CancellingFs());
+    holder.h = h;
+    const imported = await run(h, 'source.import', { stagingId: h.staging.stage(staged()), fileName: 'paper.pdf' });
+    const sourceId = imported['sourceId'] as string;
+    const stagingId = h.staging.stage(staged(PDF, { version: 1, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['Rewritten.'] }] }));
+    holder.stagingId = stagingId;
+    const result = await executeAsync(command('source.retext', { sourceId, stagingId }), h.bus, h.registry);
+    expect(result.ok).toBe(false);
+    // Nothing was published: the shelf keeps its first projection and no undo group holds the new file.
+    expect(h.state.sources?.sources[0]?.text?.artifact).toBeUndefined();
+    const removed = await dropUnreachableSourceProjections(h.fs, () => ({
+      shelf: h.state.sources,
+      retained: undoGroupSourceProjections(h.undo.groups(), h.ledger, h.undo.registeredCommandIds()),
+      revision: h.ledger.revision,
+      preserved: [],
+      complete: true,
+    }));
+    expect(removed).toHaveLength(1);
+    expect(removed[0]).toContain(`sources/${sourceId}.text.`);
+    expect(await h.fs.exists(removed[0]!)).toBe(false);
   });
 
   it('keeps the projection an open undo step can still restore and stops keeping it once the step is undone', async () => {

@@ -639,6 +639,13 @@ export class UndoRetentionLedger {
     return [...(this.projectionsByCommand.get(commandId)?.paths ?? [])];
   }
 
+  /** Clears the temporary projection note of a command that failed before it could publish (§5.4). */
+  clearProjection(commandId: string): void {
+    if (!this.projectionsByCommand.has(commandId)) return;
+    this.projectionsByCommand.delete(commandId);
+    this.changes += 1;
+  }
+
   /**
    * The projections of commands that have never been seen in an open group: a command is still writing its projection
    * and has not registered its undo entry yet, so its note must not be treated as stale.

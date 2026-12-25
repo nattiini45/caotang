@@ -24,13 +24,68 @@ export function sourceProjectionPathsOf(sources: readonly Pick<Source, 'id' | 't
 }
 
 /**
- * The re-extraction projections the sweep must keep: those the live shelf's records name, plus those an open undo
- * group's captured shelf can still restore (`retained`). Everything else in `sources/` is unreachable.
+ * The re-extraction projections the sweep must keep: those the live shelf's records name, those an open undo group's
+ * captured shelf can still restore (`retained`), and those preserved raw records the shelf file carries (`preserved`).
+ * Everything else in `sources/` is unreachable.
  */
-export function reachableSourceProjectionPaths(shelf: SourcesFileData | undefined, retained: Iterable<string> = []): Set<string> {
+export function reachableSourceProjectionPaths(
+  shelf: SourcesFileData | undefined,
+  retained: Iterable<string> = [],
+  preserved: Iterable<string> = [],
+): Set<string> {
   const keep = new Set<string>(sourceProjectionPathsOf(shelf?.sources ?? []));
   for (const path of retained) if (isSourceRetextProjectionPath(path)) keep.add(path);
+  for (const path of preserved) if (isSourceRetextProjectionPath(path)) keep.add(path);
   return keep;
+}
+
+/** What a parsed `sources.json` names: the records this build read, and the raw values of the ones it preserved unread. */
+export interface ParsedShelfEntries {
+  readonly sources: readonly Pick<Source, 'id' | 'text'>[];
+  readonly unreadableSources: readonly { readonly index: number; readonly value: unknown }[];
+}
+
+/** The re-extraction projections a whole shelf snapshot names, and whether that reference list is complete (§5.4). */
+export interface ShelfProjectionReferences {
+  /** False when an unreadable source entry's references cannot be established, so reachability is not known. */
+  readonly complete: boolean;
+  readonly paths: readonly string[];
+}
+
+/** `undefined` = shape not understood; `null` = understood and names no re-extraction projection; a string = the artifact it names. */
+function preservedProjectionReference(value: unknown): string | null | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const text = record['text'];
+  if (text === undefined) return null;
+  if (typeof text !== 'object' || text === null || Array.isArray(text)) return undefined;
+  const artifact = (text as Record<string, unknown>)['artifact'];
+  if (artifact === undefined) return null;
+  if (typeof artifact !== 'string') return undefined;
+  return isSourceRetextProjectionPath(artifact) ? artifact : null;
+}
+
+/**
+ * The re-extraction projections a parsed `sources.json` names: every readable record's, plus those of preserved
+ * unreadable records whose shape is understood. A shelf whose unreadable entries cannot be read completely reports
+ * `complete: false` so a sweep or bundle filter keeps every projection rather than guess (§5.4).
+ */
+export function shelfProjectionReferences(parsed: ParsedShelfEntries): ShelfProjectionReferences {
+  const paths = new Set<string>(sourceProjectionPathsOf(parsed.sources));
+  let complete = true;
+  for (const entry of parsed.unreadableSources) {
+    if (entry.index < 0) {
+      complete = false;
+      continue;
+    }
+    const reference = preservedProjectionReference(entry.value);
+    if (reference === undefined) {
+      complete = false;
+      continue;
+    }
+    if (reference !== null) paths.add(reference);
+  }
+  return { complete, paths: [...paths].sort() };
 }
 
 /** The re-extraction projections among `listed` that `reachable` does not name, sorted. */
@@ -50,10 +105,20 @@ export interface SourceProjectionReach {
   readonly shelf: SourcesFileData | undefined;
   readonly retained: readonly string[];
   readonly revision: number;
+  /** Re-extraction projections named by preserved raw records the shelf file carries, which state cannot represent. */
+  readonly preserved: readonly string[];
+  /** False when the shelf cannot be read completely: reachability is not established, so the sweep removes nothing. */
+  readonly complete: boolean;
 }
 
 /** Reads the current reachability. A sweep calls it again after listing the directory and before each removal. */
-export type SourceProjectionReachReader = () => SourceProjectionReach;
+export type SourceProjectionReachReader = () => SourceProjectionReach | Promise<SourceProjectionReach>;
+
+function samePaths(left: readonly string[], right: readonly string[]): boolean {
+  if (left.length !== right.length) return false;
+  const rightSet = new Set(right);
+  return left.every((path) => rightSet.has(path));
+}
 
 /**
  * Drops every unreachable re-extraction projection from `fs`'s `sources/` directory and returns the paths removed,
@@ -62,17 +127,19 @@ export type SourceProjectionReachReader = () => SourceProjectionReach;
  * or be about to restore the very projection. A sweep that finds none calls neither `remove` nor any write.
  */
 export async function dropUnreachableSourceProjections(fs: ArtifactFs, read: SourceProjectionReachReader): Promise<string[]> {
-  const start = read();
+  const start = await read();
+  if (!start.complete) return [];
   if (!(await fs.exists(SOURCES_DIRECTORY))) return [];
   const listed = (await fs.listFiles(SOURCES_DIRECTORY))
     .map((name) => `${SOURCES_DIRECTORY}/${name}`)
     .filter(isSourceArtifactPath);
-  const candidates = unreachableSourceProjectionPaths(listed, reachableSourceProjectionPaths(start.shelf, start.retained));
+  const candidates = unreachableSourceProjectionPaths(listed, reachableSourceProjectionPaths(start.shelf, start.retained, start.preserved));
   const removed: string[] = [];
   for (const path of candidates) {
-    const now = read();
-    if (now.shelf !== start.shelf || now.revision !== start.revision) break;
-    if (reachableSourceProjectionPaths(now.shelf, now.retained).has(path)) continue;
+    const now = await read();
+    if (!now.complete) break;
+    if (now.shelf !== start.shelf || now.revision !== start.revision || !samePaths(now.preserved, start.preserved)) break;
+    if (reachableSourceProjectionPaths(now.shelf, now.retained, now.preserved).has(path)) continue;
     await fs.remove(path);
     removed.push(path);
   }

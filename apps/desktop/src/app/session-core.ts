@@ -248,6 +248,8 @@ export abstract class SessionCore {
       shelf,
       retained: undoGroupSourceProjections(this.undo.groups(), this.undoRetention, this.undo.registeredCommandIds()),
       revision: this.undoRetention.revision,
+      preserved: [],
+      complete: true,
     });
   }
 

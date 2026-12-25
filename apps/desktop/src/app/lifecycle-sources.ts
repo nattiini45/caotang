@@ -1,5 +1,6 @@
 /** Source shelf helpers loaded when a project is opened, adopted or exported, rather than with the shell. */
 
+import { parseSourcesFile } from '@caotang/sources';
 import {
   SOURCES_FILE_NAME,
   deleteSourceFile,
@@ -9,19 +10,60 @@ import {
   readSourceFile,
   readSourceFiles,
   runtimeSourceArtifactFs,
+  shelfProjectionReferences,
   unreachableSourceProjectionPaths,
   writeSourceFile,
   writeSourceFiles,
   type ArtifactFs,
   type RuntimeStore,
+  type ShelfProjectionReferences,
+  type SourceProjectionReach,
   type SourceProjectionReachReader,
 } from '@caotang/store';
 
-/** The live source shelf and the artifact files under `sources/`, as exact bytes split between the shelf and artifact inputs. Recovery generations stay in the runtime set only; a bundle carries only the re-extraction projections `reachable` names. */
+const shelfDecoder = new TextDecoder('utf-8', { fatal: true });
+
+/**
+ * The re-extraction projections a raw `sources.json` names: its readable records and the preserved unreadable ones whose
+ * shape is understood. `complete` is false when the file is not a readable version-1 shelf or an unreadable record's
+ * references cannot be established, in which case a sweep or bundle filter keeps every projection (§5.4).
+ */
+function shelfSnapshotReferences(bytes: Uint8Array | undefined): ShelfProjectionReferences {
+  if (bytes === undefined) return { complete: true, paths: [] };
+  let text: string;
+  try {
+    text = shelfDecoder.decode(bytes);
+  } catch {
+    return { complete: false, paths: [] };
+  }
+  const parsed = parseSourcesFile(text);
+  if (!parsed.ok) return { complete: false, paths: [] };
+  return shelfProjectionReferences(parsed);
+}
+
+/** Adds the shelf file's own named projections to a sweep's reach; an incomplete shelf file makes the sweep keep every projection. */
+function withShelfSnapshot(base: SourceProjectionReach, bytes: Uint8Array | undefined): SourceProjectionReach {
+  if (!base.complete) return base;
+  const snapshot = shelfSnapshotReferences(bytes);
+  const preserved = new Set([...base.preserved, ...snapshot.paths]);
+  return { ...base, preserved: [...preserved].sort(), complete: snapshot.complete };
+}
+
+async function readShelfBytes(fs: ArtifactFs): Promise<Uint8Array | undefined> {
+  return (await fs.exists(SOURCES_FILE_NAME)) ? fs.readBytes(SOURCES_FILE_NAME) : undefined;
+}
+
+/** The live source shelf and the artifact files under `sources/`, as exact bytes split between the shelf and artifact inputs. Recovery generations stay in the runtime set only; a bundle carries only the re-extraction projections `reachable` and the bundled shelf snapshot name. */
 function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>, reachable?: ReadonlySet<string>): { readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> } {
   const sourceFiles = Object.fromEntries(Object.entries(files).filter(([path]) => isSourceArtifactPath(path)));
   if (reachable !== undefined) {
-    for (const path of unreachableSourceProjectionPaths(Object.keys(sourceFiles), reachable)) delete sourceFiles[path];
+    // The bundled shelf snapshot is the exact shelf the backup carries, so the projections it names survive even if live reachability moved on (an undo while the read was pending).
+    const snapshot = shelfSnapshotReferences(files[SOURCES_FILE_NAME]);
+    if (snapshot.complete) {
+      const keep = new Set<string>([...reachable, ...snapshot.paths]);
+      for (const path of unreachableSourceProjectionPaths(Object.keys(sourceFiles), keep)) delete sourceFiles[path];
+    }
+    // An incomplete snapshot keeps every projection: the bundled shelf may name any of them.
   }
   const shelf = files[SOURCES_FILE_NAME];
   return {
@@ -32,12 +74,29 @@ function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>, reachabl
 
 /** Drops every unreachable re-extraction projection from the runtime store's source artifact set; a sweep that finds none writes nothing. */
 export async function sweepStoredSourceProjections(store: RuntimeStore, projectId: string, read: SourceProjectionReachReader): Promise<string[]> {
-  return dropUnreachableSourceProjections(runtimeSourceArtifactFs(store, projectId), read);
+  const fs = runtimeSourceArtifactFs(store, projectId);
+  return dropUnreachableSourceProjections(fs, async () => {
+    const base = await read();
+    if (!base.complete) return base;
+    try {
+      return withShelfSnapshot(base, await readShelfBytes(fs));
+    } catch {
+      return { ...base, complete: false };
+    }
+  });
 }
 
 /** Drops every unreachable re-extraction projection the folder holds; the `fs` passed decides how a removal is guarded. */
 export async function sweepFolderSourceProjections(fs: ArtifactFs, read: SourceProjectionReachReader): Promise<string[]> {
-  return dropUnreachableSourceProjections(fs, read);
+  return dropUnreachableSourceProjections(fs, async () => {
+    const base = await read();
+    if (!base.complete) return base;
+    try {
+      return withShelfSnapshot(base, await readShelfBytes(fs));
+    } catch {
+      return { ...base, complete: false };
+    }
+  });
 }
 
 /** The runtime artifact set for a bundle's exact shelf bytes and artifact bytes. */
@@ -60,9 +119,9 @@ export interface AdoptedSourceArtifacts {
 }
 
 /** The stored shelf split for a bundle export: `reachable` names the re-extraction projections the bundle carries, read after the files so one a command wrote meanwhile is carried. */
-export async function readSourceBundleParts(store: RuntimeStore, projectId: string, reachable?: () => ReadonlySet<string>): Promise<{ readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> }> {
+export async function readSourceBundleParts(store: RuntimeStore, projectId: string, reachable?: () => ReadonlySet<string> | Promise<ReadonlySet<string>>): Promise<{ readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> }> {
   const files = await readSourceFiles(store, projectId);
-  return sourceBundleParts(files, reachable?.());
+  return sourceBundleParts(files, reachable === undefined ? undefined : await reachable());
 }
 
 /** Write the source set an adopt carries, whole files only and recovery generations included. */

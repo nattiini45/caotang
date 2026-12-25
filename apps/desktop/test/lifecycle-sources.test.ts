@@ -43,6 +43,7 @@ const PROJECTION = 'sources/s_0123456789.text.json';
 const ID = 's_0123456789';
 const CURRENT = `sources/${ID}.text.${'a'.repeat(64)}.json`;
 const OLD = `sources/${ID}.text.${'b'.repeat(64)}.json`;
+const OTHER = `sources/${ID}.text.${'c'.repeat(64)}.json`;
 const STAMP = '2026-12-07T00:00:00.000Z';
 
 function shelf(): SourcesFileData {
@@ -66,7 +67,7 @@ afterEach(closeOpenedStores);
 
 /** A sweep reader for one stable shelf with no retained capture. */
 function still(current: SourcesFileData): () => SourceProjectionReach {
-  return () => ({ shelf: current, retained: [], revision: 0 });
+  return () => ({ shelf: current, retained: [], revision: 0, preserved: [], complete: true });
 }
 
 async function runtime() {
@@ -192,6 +193,75 @@ it('bundles the projection an undo keeps reachable after two re-extractions and 
   } finally {
     await session.close();
   }
+});
+
+it('keeps a projection a preserved unreadable shelf record names, and drops one no record names', async () => {
+  const { store, projectId } = await runtime();
+  const bytes = new TextEncoder().encode('{}');
+  const raw = {
+    version: 1,
+    sources: [
+      shelf().sources[0],
+      { id: 's_1123456789', kind: 'future-kind', title: 'A newer record', origin: { importedAt: STAMP, via: 'file' }, text: { artifact: OLD } },
+    ],
+    annotations: [],
+  };
+  await writeSourceFile(store, projectId, 'sources.json', new TextEncoder().encode(JSON.stringify(raw)));
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, OLD, bytes);
+  await writeSourceFile(store, projectId, OTHER, bytes);
+  const removed = await sweepStoredSourceProjections(store, projectId, still(shelf()));
+  expect(removed).toEqual([OTHER]);
+  expect(await readSourceFile(store, projectId, OLD)).toBeDefined();
+  expect(await readSourceFile(store, projectId, OTHER)).toBeUndefined();
+  // The same holds for a bundle: the unreadable record's projection is carried and the unnamed one is left out.
+  await writeSourceFile(store, projectId, OTHER, bytes);
+  const parts = await readSourceBundleParts(store, projectId, () => new Set([CURRENT]));
+  expect(parts.sourceFiles[OLD]).toBeDefined();
+  expect(parts.sourceFiles[OTHER]).toBeUndefined();
+});
+
+it('sweeps nothing and keeps every projection for a newer-format shelf', async () => {
+  const { store, projectId } = await runtime();
+  const bytes = new TextEncoder().encode('{}');
+  await writeSourceFile(store, projectId, 'sources.json', new TextEncoder().encode(JSON.stringify({ version: 2, sources: [], annotations: [] })));
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, OLD, bytes);
+  const removed = await sweepStoredSourceProjections(store, projectId, still(shelf()));
+  expect(removed).toEqual([]);
+  expect(await readSourceFile(store, projectId, OLD)).toBeDefined();
+  const parts = await readSourceBundleParts(store, projectId, () => new Set([CURRENT]));
+  expect(parts.sourceFiles[CURRENT]).toBeDefined();
+  expect(parts.sourceFiles[OLD]).toBeDefined();
+});
+
+it('keeps every projection when an unreadable shelf record has a shape reachability cannot read', async () => {
+  const { store, projectId } = await runtime();
+  const bytes = new TextEncoder().encode('{}');
+  const raw = {
+    version: 1,
+    sources: [shelf().sources[0], { id: 's_1123456789', text: 'not a record this build understands' }],
+    annotations: [],
+  };
+  await writeSourceFile(store, projectId, 'sources.json', new TextEncoder().encode(JSON.stringify(raw)));
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, OLD, bytes);
+  expect(await sweepStoredSourceProjections(store, projectId, still(shelf()))).toEqual([]);
+  expect(await readSourceFile(store, projectId, OLD)).toBeDefined();
+  const parts = await readSourceBundleParts(store, projectId, () => new Set([CURRENT]));
+  expect(parts.sourceFiles[OLD]).toBeDefined();
+});
+
+it('keeps a projection the bundled shelf snapshot names even when live reachability has moved on', async () => {
+  const { store, projectId } = await runtime();
+  const bytes = new TextEncoder().encode('{}');
+  // The stored snapshot names OLD; the writer undid the re-extraction while the read was pending, so live reach names only CURRENT.
+  const snapshot = { ...shelf(), sources: shelf().sources.map((entry) => ({ ...entry, text: { ...entry.text, artifact: OLD } })) };
+  await writeSourceFile(store, projectId, 'sources.json', new TextEncoder().encode(JSON.stringify(snapshot)));
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, OLD, bytes);
+  const parts = await readSourceBundleParts(store, projectId, () => new Set([CURRENT]));
+  expect(Object.keys(parts.sourceFiles).sort()).toEqual([CURRENT, OLD]);
 });
 
 it('refuses a differing artifact before writing any missing artifact', async () => {
