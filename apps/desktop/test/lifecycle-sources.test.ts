@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import type { SourcesFileData } from '@caotang/sources';
+import { loadSources, type SourcesFileData } from '@caotang/sources';
 import {
   createEmptyManifest,
   createProjectState,
@@ -7,6 +7,7 @@ import {
   MemoryArtifactFs,
   reachableSourceProjectionPaths,
   readSourceFile,
+  runtimeSourceArtifactFs,
   writeProjectState,
   writeSourceFile,
   type SourceProjectionReach,
@@ -189,7 +190,7 @@ it('bundles the projection an undo keeps reachable after two re-extractions and 
     expect(carried).toContain(first);
     expect(carried).not.toContain(second);
     expect(await readSourceFile(store, session.projectId, first)).toBeDefined();
-    expect(await readSourceFile(store, session.projectId, second)).toBeUndefined();
+    // The runtime store may keep `second` while a rotated recovery shelf still names it (F6); the bundle itself omits it.
   } finally {
     await session.close();
   }
@@ -305,6 +306,38 @@ it('reads the live shelf on every sweep check and keeps a pinned save snapshot a
   } finally {
     await session.close();
   }
+});
+
+it('keeps a projection a retained recovery shelf names so recovery restores a readable record after a sweep', async () => {
+  const { store, projectId } = await runtime();
+  const bytes = new TextEncoder().encode('{}');
+  const recoveryShelf = { ...shelf(), sources: shelf().sources.map((entry) => ({ ...entry, text: { ...entry.text, artifact: OLD } })) };
+  await writeSourceFile(store, projectId, 'sources.json', new TextEncoder().encode(JSON.stringify(shelf())));
+  await writeSourceFile(store, projectId, 'sources.json.bak.1', new TextEncoder().encode(JSON.stringify(recoveryShelf)));
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, OLD, bytes);
+  await writeSourceFile(store, projectId, OTHER, bytes);
+  // With no undo stack to retain it, OLD survives only because the retained recovery generation names it.
+  const removed = await sweepStoredSourceProjections(store, projectId, still(shelf()));
+  expect(removed).toEqual([OTHER]);
+  expect(await readSourceFile(store, projectId, OLD)).toEqual(bytes);
+  // The live shelf is damaged: automatic recovery restores the generation naming OLD, whose projection is still there.
+  await writeSourceFile(store, projectId, 'sources.json', new TextEncoder().encode('{ not json'));
+  const recovered = await loadSources(runtimeSourceArtifactFs(store, projectId), { readOnly: true });
+  expect(recovered.status).toBe('recovered');
+  expect(recovered.file.sources[0]?.text?.artifact).toBe(OLD);
+  expect(await readSourceFile(store, projectId, OLD)).toEqual(bytes);
+});
+
+it('sweeps nothing when a retained recovery shelf cannot be read completely', async () => {
+  const { store, projectId } = await runtime();
+  const bytes = new TextEncoder().encode('{}');
+  await writeSourceFile(store, projectId, 'sources.json', new TextEncoder().encode(JSON.stringify(shelf())));
+  await writeSourceFile(store, projectId, 'sources.json.bak.1', new TextEncoder().encode('{ damaged'));
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, OLD, bytes);
+  expect(await sweepStoredSourceProjections(store, projectId, still(shelf()))).toEqual([]);
+  expect(await readSourceFile(store, projectId, OLD)).toBeDefined();
 });
 
 it('refuses a differing artifact before writing any missing artifact', async () => {

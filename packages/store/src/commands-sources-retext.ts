@@ -51,6 +51,7 @@ export function sourceRetextApply(clock: CommandClock, port: ProjectSourcePort, 
     }
     let done = false;
     let noted = false;
+    let published = false;
     const release = () => {
       if (!done) {
         done = true;
@@ -79,6 +80,8 @@ export function sourceRetextApply(clock: CommandClock, port: ProjectSourcePort, 
 
       if (reservation.isCancelled()) throw refusal('internal', 'the re-extraction was cancelled, so nothing was written', 're-extract the source again when you are ready');
       return await withSourceProjectionLock(state.manifest.project.id, artifact, async () => {
+        // The lock may have been waited on while the writer cancelled: recheck before noting or writing anything.
+        if (reservation.isCancelled()) throw refusal('internal', 'the re-extraction was cancelled, so nothing was written', 're-extract the source again when you are ready');
         // A sweep that lists the file while it is written must already find its path retained (§5.4), and its removal of
         // the same path waits for this write and publication (the lock is taken before noting and writing).
         if (ledger !== undefined) {
@@ -108,6 +111,7 @@ export function sourceRetextApply(clock: CommandClock, port: ProjectSourcePort, 
             : candidate),
           annotations,
         };
+        published = true;
         // The captured shelf's re-extraction projections stay reachable while this undo group stands (§5.4).
         ledger?.noteProjection(context.commandId, sourceProjectionPathsOf(before.sources), 'a source re-extraction capture');
         context.undo.compensate(`restore the projection of "${source.title}"`, () => {
@@ -126,7 +130,7 @@ export function sourceRetextApply(clock: CommandClock, port: ProjectSourcePort, 
       });
     } catch (error) {
       // An unsuccessful exit before publication never registers a group: clear the temporary note so a later sweep may drop the file.
-      if (noted && state.sources === shelf) ledger?.clearProjection(context.commandId);
+      if (noted && !published) ledger?.clearProjection(context.commandId);
       release();
       throw error;
     }

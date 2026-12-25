@@ -317,6 +317,54 @@ describe('source.retext', () => {
     expect(await fs.exists(artifact)).toBe(true);
   });
 
+  it('rechecks cancellation after waiting for the projection lock and writes nothing', async () => {
+    const gate = deferred();
+    const started = deferred();
+    class PausingFs extends MemoryArtifactFs {
+      override async remove(path: string): Promise<void> {
+        if (isSourceRetextProjectionPath(path)) {
+          started.resolve();
+          await gate.promise;
+        }
+        await super.remove(path);
+      }
+    }
+    const h = harness(new PausingFs());
+    const fs = h.fs as PausingFs;
+    const imported = await run(h, 'source.import', { stagingId: h.staging.stage(staged()), fileName: 'paper.pdf' });
+    const sourceId = imported['sourceId'] as string;
+    const rewritten = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['Rewritten.'] }] };
+    const sha = await sha256Hex(encoder.encode(serializeReadingProjection(rewritten)));
+    const artifact = `sources/${sourceId}.text.${sha}.json`;
+    await run(h, 'source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, rewritten)) });
+    undoLast(h);
+    const sweeping = dropUnreachableSourceProjections(fs, () => ({
+      shelf: h.state.sources,
+      retained: undoGroupSourceProjections(h.undo.groups(), h.ledger, h.undo.registeredCommandIds()),
+      revision: h.ledger.revision,
+      preserved: [],
+      complete: true,
+    }), h.state.manifest.project.id);
+    await started.promise;
+    const stagingId = h.staging.stage(staged(PDF, rewritten));
+    let settled = false;
+    const retexting = executeAsync(command('source.retext', { sourceId, stagingId }), h.bus, h.registry).then((result) => {
+      settled = true;
+      return result;
+    });
+    // The re-extraction queues on the lock while the removal is paused; it has passed the pre-lock checks when the writer cancels.
+    const until = Date.now() + 250;
+    while (!settled && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(settled).toBe(false);
+    h.staging.cancel([stagingId]);
+    gate.resolve();
+    const [, result] = await Promise.all([sweeping, retexting]);
+    expect(result.ok).toBe(false);
+    // Cancelled while queued: nothing is written after the lock is granted, and the shelf keeps its first projection.
+    expect(h.state.sources?.sources[0]?.text?.artifact).toBeUndefined();
+    expect(await fs.exists(artifact)).toBe(false);
+  });
+
   it('keeps the projection an open undo step can still restore and stops keeping it once the step is undone', async () => {
     const { h, sourceId } = await shelf();
     const first = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['First re-extraction.'] }] };

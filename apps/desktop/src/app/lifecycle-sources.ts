@@ -41,16 +41,37 @@ function shelfSnapshotReferences(bytes: Uint8Array | undefined): ShelfProjection
   return shelfProjectionReferences(parsed);
 }
 
-/** Adds the shelf file's own named projections to a sweep's reach; an incomplete shelf file makes the sweep keep every projection. */
-function withShelfSnapshot(base: SourceProjectionReach, bytes: Uint8Array | undefined): SourceProjectionReach {
-  if (!base.complete) return base;
-  const snapshot = shelfSnapshotReferences(bytes);
-  const preserved = new Set([...base.preserved, ...snapshot.paths]);
-  return { ...base, preserved: [...preserved].sort(), complete: snapshot.complete };
-}
+const SHELF_RECOVERY_NAMES = ['sources.json.bak.1', 'sources.json.bak.2', 'sources.json.bak.3'] as const;
 
 async function readShelfBytes(fs: ArtifactFs): Promise<Uint8Array | undefined> {
   return (await fs.exists(SOURCES_FILE_NAME)) ? fs.readBytes(SOURCES_FILE_NAME) : undefined;
+}
+
+/**
+ * The projections the live shelf and its retained recovery generations name. `sources.json.bak.N` are the local copies
+ * `loadSources` restores from when the live file is damaged, so a sweep keeps what they name until they rotate out
+ * (§5.4); a generation that exists but cannot be read completely makes the sweep keep every projection.
+ */
+async function sweepShelfReferences(fs: ArtifactFs): Promise<ShelfProjectionReferences> {
+  const live = shelfSnapshotReferences(await readShelfBytes(fs));
+  if (!live.complete) return live;
+  const paths = new Set(live.paths);
+  for (const name of SHELF_RECOVERY_NAMES) {
+    if (!(await fs.exists(name))) continue;
+    const generation = shelfSnapshotReferences(await fs.readBytes(name));
+    if (!generation.complete) return { complete: false, paths: [] };
+    for (const path of generation.paths) paths.add(path);
+  }
+  return { complete: true, paths: [...paths].sort() };
+}
+
+/** Adds the shelf file's and its recovery generations' named projections to a sweep's reach; an incomplete shelf file makes the sweep keep every projection. */
+async function withShelfSnapshot(base: SourceProjectionReach, fs: ArtifactFs): Promise<SourceProjectionReach> {
+  if (!base.complete) return base;
+  const snapshot = await sweepShelfReferences(fs);
+  if (!snapshot.complete) return { ...base, complete: false };
+  const preserved = new Set([...base.preserved, ...snapshot.paths]);
+  return { ...base, preserved: [...preserved].sort(), complete: true };
 }
 
 /** The live source shelf and the artifact files under `sources/`, as exact bytes split between the shelf and artifact inputs. Recovery generations stay in the runtime set only; a bundle carries only the re-extraction projections `reachable` and the bundled shelf snapshot name. */
@@ -79,7 +100,7 @@ export async function sweepStoredSourceProjections(store: RuntimeStore, projectI
     const base = await read();
     if (!base.complete) return base;
     try {
-      return withShelfSnapshot(base, await readShelfBytes(fs));
+      return await withShelfSnapshot(base, fs);
     } catch {
       return { ...base, complete: false };
     }
@@ -92,7 +113,7 @@ export async function sweepFolderSourceProjections(fs: ArtifactFs, read: SourceP
     const base = await read();
     if (!base.complete) return base;
     try {
-      return withShelfSnapshot(base, await readShelfBytes(fs));
+      return await withShelfSnapshot(base, fs);
     } catch {
       return { ...base, complete: false };
     }
