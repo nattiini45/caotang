@@ -178,8 +178,16 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     const model = resolved?.model ?? profile.defaultModel;
     const caps = this.providers.gateway.modelCaps(profile.id, model);
     const saved = resolved?.thinking;
-    const thinking = saved !== undefined && caps.effortLevels?.includes(saved) === true ? saved : unaskedEffort(caps);
-    return { profileId: profile.id, model, ...(thinking === undefined ? {} : { thinking }), label: `${profile.name}, ${model}` };
+    // The call and its cost keep the level the role saved, even one the model does not list: the gateway settles that against the row.
+    // Only the approval's label resolves it to the level the model will take, so an Off the model cannot turn off stays Off for the call.
+    const shown = saved !== undefined && caps.effortLevels?.includes(saved) === true ? saved : unaskedEffort(caps);
+    return {
+      profileId: profile.id,
+      model,
+      ...(saved === undefined ? {} : { thinking: saved }),
+      ...(shown === undefined ? {} : { shownThinking: shown }),
+      label: `${profile.name}, ${model}`,
+    };
   }
 
   private reviewFingerprint(scopeDocIds: readonly string[], categories: readonly string[], maxFindings: number, route: QueuedReviewRoute, contextOverrides?: ContextOverrides): string {
