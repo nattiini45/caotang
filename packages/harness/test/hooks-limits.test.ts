@@ -77,6 +77,28 @@ describe('the words check with section limits (hooks.md §5)', () => {
     expect(createHookRunner([hook()], { state }).run(input())[0]?.decision.action).toBe('allow');
   });
 
+  it('counts a call that names several documents, appends, or stages a passage as the project stands', () => {
+    const state = makeState();
+    state.manifest.goals = [limit({ target: 15 })];
+    const prose = Array.from({ length: 20 }, () => 'w').join(' ');
+    const before = hook({ event: 'tool.before', onBlock: 'block' });
+    // synopsis.apply names two documents and carries one joined reply: never substituted into each body.
+    const synopsis = createHookRunner([before], { state }).run(
+      input({ event: 'tool.before', tool: 'synopsis.apply', affected: [LANDING, STORM], text: prose }),
+    );
+    expect(synopsis[0]?.decision.action).toBe('allow');
+    // notes.append adds a fragment to the notes; the stored body is what counts.
+    const notes = createHookRunner([before], { state }).run(
+      input({ event: 'tool.before', tool: 'notes.append', affected: [LANDING], text: prose }),
+    );
+    expect(notes[0]?.decision.action).toBe('allow');
+    // scene.draft stages a passage rather than replacing the body: the whole-body write scene.apply enforces it.
+    const draft = createHookRunner([before], { state }).run(
+      input({ event: 'tool.before', tool: 'scene.draft', affected: [LANDING], text: prose }),
+    );
+    expect(draft[0]?.decision.action).toBe('allow');
+  });
+
   it('leaves a section that has no at-most goal or does not contain the touched document alone', () => {
     const state = makeState();
     state.manifest.goals = [limit({ nodeId: 'n_OTHERCELL', target: 1 })];

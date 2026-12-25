@@ -1257,7 +1257,7 @@ msgstr "{count} {perDay, plural, one {Figur/Tag} other {Figuren/Tag}}"
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #: apps/desktop/src/app/footer-model.ts
 msgid "{count} {perDay, plural, one {page} other {pages}}"
-msgstr ""
+msgstr "{count} {perDay, plural, one {Seite/Tag} other {Seiten/Tag}}"
 
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #: apps/desktop/src/app/footer-model.ts
@@ -1449,12 +1449,12 @@ msgstr "{degree, select, least {mindestens} most {höchstens} other {etwa}} {cou
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #: apps/desktop/src/app/footer-model.ts
 msgid "{degree, select, least {at least} most {at most} other {about}} {count} {target, plural, one {page} other {pages}} on {title}"
-msgstr ""
+msgstr "{degree, select, least {mindestens} most {höchstens} other {etwa}} {count} {target, plural, one {Seite} other {Seiten}} in {title}"
 
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #: apps/desktop/src/app/footer-model.ts
 msgid "{degree, select, least {at least} most {at most} other {about}} {count} {target, plural, one {page} other {pages}} on {title} by {by}"
-msgstr ""
+msgstr "{degree, select, least {mindestens} most {höchstens} other {etwa}} {count} {target, plural, one {Seite} other {Seiten}} in {title} bis {by}"
 
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #: apps/desktop/src/app/footer-model.ts
@@ -3657,7 +3657,7 @@ msgstr "Ein Ziel braucht eine ganze Zahl an Zeichen über null."
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "A goal needs a whole number of pages above zero."
-msgstr ""
+msgstr "Ein Ziel braucht eine ganze Zahl an Seiten über null."
 
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
@@ -4950,7 +4950,7 @@ msgstr "Erscheint in"
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "Appendix"
-msgstr ""
+msgstr "Anhang"
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
@@ -5970,7 +5970,7 @@ msgstr "Bildunterschrift, wenn es kein Bild gibt"
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "Captions"
-msgstr ""
+msgstr "Bildunterschriften"
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
@@ -9311,7 +9311,7 @@ msgstr "Fußnote ohne Zeichen"
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "Footnotes"
-msgstr ""
+msgstr "Fußnoten"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-plan.ts
@@ -10446,7 +10446,7 @@ msgstr "Inspektor-Ziel: Maß"
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "Inspector goal pages"
-msgstr ""
+msgstr "Inspektor-Ziel: Seiten"
 
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
@@ -11192,7 +11192,7 @@ msgstr "Manuskripttext weglassen"
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "Leave out of the count"
-msgstr ""
+msgstr "Nicht mitzählen"
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PromptPreview.tsx
@@ -13901,7 +13901,7 @@ msgstr "Seitenlayout-Vorlage"
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #: apps/desktop/src/app/footer-model.ts
 msgid "pages"
-msgstr ""
+msgstr "Seiten"
 
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
@@ -13917,7 +13917,7 @@ msgstr "Seiten"
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
 msgid "Pages (estimated)"
-msgstr ""
+msgstr "Seiten (geschätzt)"
 
 #: apps/desktop/src/media/ScreenplayPreview.tsx
 msgid "Paginated preview"

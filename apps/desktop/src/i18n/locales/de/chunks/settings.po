@@ -1365,7 +1365,7 @@ msgstr "Endpunkttyp"
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
 msgid "Enforce the project’s section limits"
-msgstr ""
+msgstr "Die Abschnittsgrenzen des Projekts durchsetzen"
 
 #. Read-only MCP hooks in project Settings.
 #: apps/desktop/src/components/McpHookSettings.tsx

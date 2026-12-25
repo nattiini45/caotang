@@ -101,10 +101,15 @@ function inside(rootId: string, id: string, state: ProjectState): boolean {
   return false;
 }
 
+/** The tools whose prose is the whole body of the one document they name (goals-progress §11). */
+const WHOLE_BODY_WRITES: ReadonlySet<string> = new Set(['scene.apply', 'dialogue.apply']);
+
 /**
  * The project's section limits (goals-progress §11): every `at-most` project goal on a folder that contains a touched
- * document is counted with the store's own rule, its exclusions applied. Before a call, the call's prose stands in for
- * the body of each document it names, as the ordinary word bounds read the prose a call would write.
+ * document is counted with the store's own rule, its exclusions applied. Before a call, the call's prose stands in for a
+ * document's body only when the call writes one document's whole body (`scene.apply`, `dialogue.apply`) and names a
+ * single document. Any other call — an append, a synopsis, a note, or a call naming several documents — is counted as the
+ * project stands, so a fragment never replaces a body and joined prose is never counted twice.
  */
 function limitsCheck(input: HookInput, deps: HookDeps): string | undefined {
   const { state } = deps;
@@ -115,9 +120,10 @@ function limitsCheck(input: HookInput, deps: HookDeps): string | undefined {
   const docs = readable(state, input, deps);
   if (docs.length === 0) return undefined;
   const replace = new Map<string, string>();
-  if (input.event === 'tool.before') {
+  const named = docs[0];
+  if (input.event === 'tool.before' && WHOLE_BODY_WRITES.has(input.tool) && docs.length === 1 && named !== undefined) {
     const text = checkedText(input, deps);
-    if (text !== '') for (const node of docs) replace.set(node.id, text);
+    if (text !== '') replace.set(named.id, text);
   }
   const skip = deps.withheld?.(input.tool);
   const problems: string[] = [];

@@ -25,4 +25,4 @@
 export { EMPTY_DRAFT, criteriaOf, draftOf, furnitureId, furnitureKey, isEmptyDraft, tagsOf, unknownTermsOf } from './furniture-store/model.js';
 export type { AppliedFilter, FilterDraft, FurnitureSnapshot, GoalInput } from './furniture-store/model.js';
 export { FurnitureStore } from './furniture-store/store.js';
-export { filterResultFor, furnitureFor, goalProbeOf } from './furniture-store/session.js';
+export { filterResultFor, furnitureFor, goalProbeFor, goalProbeOf } from './furniture-store/session.js';
