@@ -3,8 +3,8 @@
  * never seen. The server stores the wrapped project key and the sealed name as opaque bytes, per account, and refuses
  * anything but canonical base64 of the sizes the protocol names.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { disposeWorkers, ORIGIN, signed, startWorker } from './worker-fixture.js';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { ORIGIN, signed, startWorker } from './worker-fixture.js';
 
 let h: Awaited<ReturnType<typeof runtime>>;
 
@@ -35,8 +35,6 @@ async function runtime(bindings: Record<string, string> = {}) {
   const list = (session: string, account: string) => worker.dispatch('/v1/projects', { headers: { Cookie: session, 'X-Caotang-Account': account } });
   return { ...worker, db: worker.db!, signIn: worker.signInAccount, write, list };
 }
-
-afterEach(disposeWorkers);
 
 const PROJECT = 'a1b2c3d4-0000-4000-8000-000000000001';
 

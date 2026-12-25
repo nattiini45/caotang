@@ -139,11 +139,23 @@ test('an update shows its diff, names a downgrade, and keeps the old version unt
   await expect(row).toContainText('1.1.0');
 });
 
-test('a bundle that is not a bundle is refused with the reason, and nothing lands', async ({ page }, testInfo) => {
+test('a bundle that is not a bundle is refused with the reason where the card would be, and nothing lands', async ({ page }, testInfo) => {
   const { section, card, pick } = await openExtensions(page);
+  const refusal = section.getByTestId('extension-refusal');
+
+  // The reader's own refusal is shown in the section, where the review card would have opened — not only on the status line.
   await pick(await writeZip(testInfo, 'bad.caotang-ext', { 'manifest.json': '{ not json' }));
   await expect(card).toHaveCount(0);
+  await expect(refusal).toBeVisible();
+  await expect(refusal).toContainText('the manifest is not a bundle manifest');
   await expect(section.getByText('No extensions are installed.')).toBeVisible();
+
+  // A file that is not a zip at all says so the same way.
+  const notAZip = testInfo.outputPath('not-a-zip.caotang-ext');
+  writeFileSync(notAZip, 'not a zip at all');
+  await pick(notAZip);
+  await expect(refusal).toBeVisible();
+  await expect(refusal).toContainText('That file is not a zip that can be opened.');
 });
 
 /** A second bundle whose skill carries the same name as the first's — the clash fixture of extensions.md §5. */

@@ -1,8 +1,8 @@
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { Log, LogLevel } from 'miniflare';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { applyMigrations } from './d1-fixture.js';
-import { disposeWorkers, ORIGIN, SECRET, signed, startWorker } from './worker-fixture.js';
+import { ORIGIN, SECRET, signed, startWorker } from './worker-fixture.js';
 
 const hubs = `
 export class TestAccountHub extends AccountHub {
@@ -75,8 +75,6 @@ async function readerOne(migrations: readonly string[] = [], log?: Log) {
   const { session, accountId } = await h.signInAccount('reader-one');
   return { h, session, accountId, hub: await hubOf(h, accountId) };
 }
-
-afterEach(disposeWorkers);
 
 describe('desktop connection grants', () => {
   it('requires browser approval on the same origin and issues one account session to the initiating app', async () => {
