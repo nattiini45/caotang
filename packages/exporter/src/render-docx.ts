@@ -500,7 +500,9 @@ function figureParagraphs(docx: DocxModule, block: Extract<ProseBlock, { kind: '
   const out = [new docx.Paragraph({ alignment: docx.AlignmentType.CENTER, children: [run] })];
   const item = labelledEntry(crossref, block.label);
   if (item !== undefined) {
-    const caption = figure.caption === '' ? [] : [new docx.TextRun(stripXmlIllegal(figure.caption))];
+    // A placement with no caption title prints the plan's title (the alt text), the caption the list of figures carries.
+    const text = figure.caption === '' ? item.title : figure.caption;
+    const caption = text === '' ? [] : [new docx.TextRun(stripXmlIllegal(text))];
     out.push(numberedCaption(docx, item, caption));
   } else if (figure.caption !== '') {
     out.push(new docx.Paragraph({ style: 'Caption', children: [new docx.TextRun(stripXmlIllegal(figure.caption))] }));

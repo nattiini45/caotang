@@ -76,8 +76,9 @@ and a body that writes neither form compiles to the file it always did.
   - clause or section: at the end of a heading in a scene body, `## Scope {#clause:scope}`.
 - **A reference** is `@<kind>:<name>` inline — `see @clause:scope`, `as @fig:map shows`. It resolves to the label's display
   text: `Figure 3`, `Table 2`, `Clause 14.2`, `Section 14.2`. A reference whose kind prefix differs from its label's
-  resolves to nothing. It never matches inside a citation bracket (`[@key]`), an email address, an inline code span or a
-  fenced code block; code is masked before the scan and every offset stays the body's.
+  resolves to nothing. It never matches inside a citation bracket (`[@key]`), an email address, a URL, an inline code
+  span or a fenced code block; code and URLs are masked before the scan and every offset stays the body's. The mask is
+  UTF-16 like the body, so a character outside the Basic Multilingual Plane shifts nothing.
 - **Numbering** follows the document order of the compile. Figures count 1, 2, 3 … and tables 1, 2, 3 … across the book; a
   clause or section heading is `<chapter>.<n>`, n counting labelled headings inside that chapter from 1 (a heading in a
   scene filed under no chapter takes `0.n`). Only a labelled construct is numbered: an unlabelled figure keeps its plain
@@ -85,7 +86,7 @@ and a body that writes neither form compiles to the file it always did.
   labelled figure's caption prints `Figure N: <caption>` and a labelled table's caption `Table N: <caption>`. The words —
   `Figure`, `Table`, `Clause`, `Section`, `List of Figures`, `List of Tables` — are boilerplate in the project language
   (`boilerplate.ts`).
-- **The lists** are appended at the book's end, after the bibliography: the list of figures and the list of tables, each only
+- **The lists** are appended at the book's end, before the bibliography: the list of figures and the list of tables, each only
   when the compile holds at least one labelled item of that kind, one line per item (`Figure 1: <caption>`). In DOCX the list
   is Word's own index — a `TOC \h \z \c "<word>"` field in the contents field's literal-XML multi-run shape, cached with those
   lines, with `updateFields` written when any field is. Markdown and plain text write the heading and the lines as text. EPUB

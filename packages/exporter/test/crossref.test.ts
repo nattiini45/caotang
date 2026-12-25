@@ -14,9 +14,15 @@ import { strFromU8, unzipSync } from 'fflate/browser';
 import { MemoryArtifactFs, type ProjectState } from '@caotang/store';
 
 import { boilerplateFor } from '../src/boilerplate.js';
+import { rewriteInputBlocks } from '../src/citations.js';
 import { resolveCrossReferences } from '../src/crossref.js';
+import { flatten } from '../src/flatten.js';
 import { createExporter, type ByteArtifacts, type ExporterService } from '../src/index.js';
 import { parseProse } from '../src/prose.js';
+import { renderDocx } from '../src/render-docx.js';
+import type { RenderInput } from '../src/render-input.js';
+import { renderMarkdown, renderText } from '../src/render-text.js';
+import { DEFAULT_TEMPLATE } from '../src/template.js';
 import type { FlatBlock } from '../src/types.js';
 import { COMPILED_AT, IDS, makeProject } from './fixture.js';
 import { holdRecipe } from './rig.js';
@@ -40,12 +46,12 @@ const LANDING_BODY = [
 
 const STORM_BODY = `![lamp](${urlOf(pngFile(ID_B))} "The lamp"){#fig:lamp}\n\nBack to @clause:scope.`;
 
-function project(): ProjectState {
+function project(landingBody: string = LANDING_BODY): ProjectState {
   const state = makeProject();
   const landing = state.documents.get(IDS.landing);
   const storm = state.documents.get(IDS.storm);
   if (landing === undefined || storm === undefined) throw new Error('the fixture scenes are missing');
-  landing.body = LANDING_BODY;
+  landing.body = landingBody;
   storm.body = STORM_BODY;
   return state;
 }
@@ -57,8 +63,8 @@ interface Rig {
   readonly bytes: Map<string, Uint8Array>;
 }
 
-function rig(): Rig {
-  const state = project();
+function rig(landingBody: string = LANDING_BODY): Rig {
+  const state = project(landingBody);
   const fs = new MemoryArtifactFs();
   const bytes = new Map<string, Uint8Array>();
   const files: Readonly<Record<string, Uint8Array>> = {
@@ -173,6 +179,37 @@ describe('resolveCrossReferences — numbers and rewrite', () => {
   });
 });
 
+describe('resolveCrossReferences — clause numbering across parts, and a title-less figure', () => {
+  const words = boilerplateFor('en');
+
+  it('numbers a clause in a scene filed directly under a part 0.n, and starts again at the chapter below it', () => {
+    const result = resolveCrossReferences({
+      blocks: [
+        { kind: 'chapter', title: 'One', level: 1, number: 1 },
+        { kind: 'scene', docId: 'a', title: 'A', number: 1, body: '## A {#clause:a}' },
+        { kind: 'chapter', title: 'Part Two', level: 1, number: 1, part: true },
+        { kind: 'scene', docId: 'b', title: 'B', number: 1, body: '## B {#clause:b}' },
+        { kind: 'chapter', title: 'Wrapped', level: 2, number: 2 },
+        { kind: 'scene', docId: 'c', title: 'C', number: 1, body: '## C {#clause:c}' },
+      ],
+      words,
+      keepsLabels: false,
+    });
+    expect([...result.plan.items.values()].map((item) => item.display)).toEqual(['Clause 1.1', 'Clause 0.1', 'Clause 2.1']);
+    expect(result.bodies.get('b')).toContain('## 0.1 B');
+    expect(result.bodies.get('c')).toContain('## 2.1 C');
+  });
+
+  it('gives a title-less labelled figure the caption the list prints: the number and its alt text', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'scene', docId: 'a', title: 'A', number: 1, body: '![The coast](../assets/a_8K3QZ2M7RD.png){#fig:coast}' },
+    ];
+    const text = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    expect(text.plan.figures.entries).toEqual([{ display: 'Figure 1', title: 'The coast' }]);
+    expect(text.bodies.get('a')).toContain('![The coast](../assets/a_8K3QZ2M7RD.png "Figure 1: The coast")');
+  });
+});
+
 describe('parseProse — labels attach to their construct', () => {
   it('strips a figure label into the figure block and keeps a caption-less table label as the caption paragraph', () => {
     const parsed = parseProse(`![map](${urlOf(pngFile(ID_A))} "The coast"){#fig:coast}\n\nTable: Votes {#tbl:votes}\n\n| Seat | Count |\n| --- | --- |\n| North | 3 |`);
@@ -233,6 +270,42 @@ describe('a cross-referenced compile', () => {
     expect(chapters).toContain('<p>Figure 1: The coast</p>');
     expect(chapters).toContain('<p>Figure 2: The lamp</p>');
     expect(chapters).toContain('See Clause 1.1 and Figure 1; the table is Table 1.');
+  });
+
+  it('numbers a title-less labelled figure with its alt text, in the caption and in the list, in Markdown and Word', async () => {
+    const body = '![The coast](../assets/a_8K3QZ2M7RD.png){#fig:coast}\n\nSee @fig:coast.';
+    const md = await compile(rig(body), 'md');
+    expect(md.text).toContain('![The coast](Cross-references.assets/a_8K3QZ2M7RD.png "Figure 1: The coast")');
+    expect(md.text).toContain('- Figure 1: The coast');
+    const docx = await compile(rig(body), 'docx');
+    const xml = docx.docx?.['word/document.xml'] ?? '';
+    const at = xml.indexOf('SEQ Figure');
+    expect(at).toBeGreaterThan(-1);
+    expect(xml.slice(at, xml.indexOf('</w:p>', at))).toContain('The coast');
+  });
+
+  it('writes the lists of figures and tables at the book’s end, before the bibliography, in Markdown, plain text and Word', async () => {
+    const state = project();
+    const flat = flatten(state, { includeRootIds: ['manuscript'] }, { titlePage: false });
+    const words = boilerplateFor('en');
+    const bibliography = { heading: 'Bibliography', markdown: 'Example, A. (2021). *A Book*.' };
+    const base: RenderInput = { blocks: flat.blocks, title: 'T', author: '', date: '2026-10-08', template: DEFAULT_TEMPLATE, toc: false, bibliography };
+    const text = resolveCrossReferences({ blocks: flat.blocks, words, keepsLabels: false });
+    const textInput: RenderInput = { ...rewriteInputBlocks(base, text.bodies), crossref: text.plan };
+    const md = renderMarkdown(textInput);
+    expect(md.indexOf('# List of Figures')).toBeGreaterThan(-1);
+    expect(md.indexOf('# List of Figures')).toBeLessThan(md.indexOf('# Bibliography'));
+    expect(md.indexOf('# List of Tables')).toBeLessThan(md.indexOf('# Bibliography'));
+    const plain = renderText(textInput);
+    expect(plain.indexOf('LIST OF FIGURES')).toBeGreaterThan(-1);
+    expect(plain.indexOf('LIST OF FIGURES')).toBeLessThan(plain.indexOf('BIBLIOGRAPHY'));
+    expect(plain.indexOf('LIST OF TABLES')).toBeLessThan(plain.indexOf('BIBLIOGRAPHY'));
+    const word = resolveCrossReferences({ blocks: flat.blocks, words, keepsLabels: true });
+    const wordInput: RenderInput = { ...rewriteInputBlocks(base, word.bodies), crossref: word.plan };
+    const xml = strFromU8(unzipSync(await renderDocx(wordInput))['word/document.xml'] ?? new Uint8Array());
+    expect(xml.indexOf('List of Figures')).toBeGreaterThan(-1);
+    expect(xml.indexOf('List of Figures')).toBeLessThan(xml.indexOf('Bibliography'));
+    expect(xml.indexOf('List of Tables')).toBeLessThan(xml.indexOf('Bibliography'));
   });
 
   it('compiles a project with no label to the file it always did (no cross-reference plan, no lists)', async () => {

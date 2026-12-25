@@ -13,8 +13,9 @@
  * - a **reference** is `@<kind>:<name>` inline in a body (`@fig:map`, `see @clause:scope`). The kind prefix names
  *   the label's kind, so `@fig:map` resolves only against `{#fig:map}`.
  *
- * Code is not prose: fenced code blocks and inline code spans are masked before the scan, keeping every offset in
- * the body valid for evidence quotes. The syntax is reserved: a body that writes neither form is read as it always was.
+ * Code and URLs are not prose: fenced code blocks, inline code spans and `http(s)://` URLs are masked before the scan,
+ * keeping every offset in the body valid for evidence quotes. The syntax is reserved: a body that writes neither form is
+ * read as it always was.
  */
 
 /** The closed label kinds: a figure, a table, a clause (the reference word "Clause") and a section ("Section"). */
@@ -66,7 +67,8 @@ export function crossRefName(kind: CrossRefKind, local: string): string {
  * match on the masked text is a match on the body at the same index.
  */
 export function maskedMarkdown(body: string): string {
-  const chars = [...body];
+  // One entry per UTF-16 code unit, so every offset is the body's own (an astral character is two entries, as it is two code units).
+  const chars = body.split('');
   let offset = 0;
   let fence: string | undefined;
   for (const rawLine of body.split('\n')) {
@@ -108,6 +110,11 @@ export function maskedMarkdown(body: string): string {
           }
         }
         if (!closed) i += open;
+      }
+      // A label or a reference is never part of a URL (`https://example.com/@fig:coast`): mask each URL's span too.
+      for (const url of line.matchAll(/https?:\/\/[^\s<>()]+/gi)) {
+        const at = url.index ?? 0;
+        for (let k = lineStart + at; k < lineStart + at + url[0].length; k += 1) chars[k] = ' ';
       }
     }
     offset = lineEnd + 1;

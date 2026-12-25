@@ -48,6 +48,39 @@ describe('the label and reference scanner', () => {
     expect(body.slice(refs[0]!.from, refs[0]!.to)).toBe('@fig:coast');
     expect(refs[0]!.line).toBe(8);
   });
+
+  it('keeps UTF-16 offsets around astral characters before and inside a code span', () => {
+    const before = 'Hi 😀`x`@fig:coast';
+    expect(maskedMarkdown(before)).toHaveLength(before.length);
+    const beforeRefs = referencesOfBody(before);
+    expect(beforeRefs).toHaveLength(1);
+    expect(beforeRefs[0]).toMatchObject({ name: 'fig:coast', written: '@fig:coast', from: before.length - '@fig:coast'.length, line: 1 });
+    expect(before.slice(beforeRefs[0]!.from, beforeRefs[0]!.to)).toBe('@fig:coast');
+
+    const inside = '`😀@fig:inside` see @fig:after';
+    expect(maskedMarkdown(inside)).toHaveLength(inside.length);
+    const insideRefs = referencesOfBody(inside);
+    expect(insideRefs).toHaveLength(1);
+    expect(insideRefs[0]).toMatchObject({
+      name: 'fig:after',
+      written: '@fig:after',
+      from: inside.indexOf('@fig:after'),
+      to: inside.indexOf('@fig:after') + '@fig:after'.length,
+    });
+    expect(inside.slice(insideRefs[0]!.from, insideRefs[0]!.to)).toBe('@fig:after');
+    // A label after an astral character keeps its own offsets too: the emoji is two UTF-16 code units.
+    expect(labelsOfBody('😀 {#fig:coast}')).toEqual([{ kind: 'fig', local: 'coast', name: 'fig:coast', from: 3, to: 15, line: 1 }]);
+  });
+
+  it('never reads a URL as a reference or a label', () => {
+    const body = 'See https://example.com/@fig:coast, https://x.io/p#@tbl:votes and https://x.io/@clause:scope?x=1.';
+    expect(referencesOfBody(body)).toEqual([]);
+    expect(labelsOfBody(body)).toEqual([]);
+    const after = 'https://example.com/@fig:coast and @fig:coast';
+    const refs = referencesOfBody(after);
+    expect(refs).toHaveLength(1);
+    expect(refs[0]).toMatchObject({ written: '@fig:coast', from: after.lastIndexOf('@fig:coast') });
+  });
 });
 
 describe('reference.unresolved (coherence.md §5.1)', () => {

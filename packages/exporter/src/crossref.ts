@@ -199,10 +199,10 @@ export function resolveCrossReferences(request: CrossRefRequest): CrossRefResult
 
   for (const block of blocks) {
     if (block.kind === 'chapter') {
-      if (block.part !== true) {
-        chapter = block.number;
-        clauses = 0;
-      }
+      // A part is not a chapter: a clause heading in a scene filed directly under it (or under the manuscript) takes
+      // `0.n`, as exporter.md §2 says. A chapter resets the clause count and takes its own number.
+      chapter = block.part === true ? 0 : block.number;
+      clauses = 0;
       continue;
     }
     if (block.kind !== 'scene') continue;
@@ -230,7 +230,9 @@ export function resolveCrossReferences(request: CrossRefRequest): CrossRefResult
             if (shape.titleFrom !== undefined) {
               editList(block.docId).push({ from: shape.titleFrom, to: shape.titleFrom, text: `${entry.display}: ` });
             } else {
-              editList(block.docId).push({ from: shape.closeParen, to: shape.closeParen, text: ` "${entry.display}"` });
+              // No title slot: the caption is the number and the alt text, the same caption the list prints.
+              const caption = entry.title === '' ? entry.display : `${entry.display}: ${entry.title}`;
+              editList(block.docId).push({ from: shape.closeParen, to: shape.closeParen, text: ` "${caption.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` });
             }
           }
         }
