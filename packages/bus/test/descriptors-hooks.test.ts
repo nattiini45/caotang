@@ -47,7 +47,7 @@ describe('readHook', () => {
   });
 
   it('declares and runs every lifecycle event of the spec', () => {
-    expect(HOOK_EVENTS).toEqual(['tool.before', 'tool.after', 'export.before', 'export.after', 'project.save', 'turn.submit', 'turn.end']);
+    expect(HOOK_EVENTS).toEqual(['tool.before', 'tool.after', 'export.before', 'export.after', 'project.save', 'turn.submit', 'turn.end', 'provider.before']);
     expect(HOOK_EVENTS_RUN).toEqual(HOOK_EVENTS);
   });
 

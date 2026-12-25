@@ -25,9 +25,13 @@ export const HOOK_TOOLS_MAX = 50;
 export const HOOK_TOOL_NAME_MAX = 200;
 export const HOOK_STATUS_MAX = 60;
 export const HOOK_WORDS_MAX = 1_000_000;
+/** Pairs in one pseudonym map (hooks.md §5). */
+export const HOOK_PSEUDONYMS_MAX = 100;
+/** Characters in one side of a pseudonym pair. */
+export const HOOK_PSEUDONYM_MAX = 120;
 
 /** Every lifecycle event a hook may name (hooks.md §2). */
-export const HOOK_EVENTS = ['tool.before', 'tool.after', 'export.before', 'export.after', 'project.save', 'turn.submit', 'turn.end'] as const;
+export const HOOK_EVENTS = ['tool.before', 'tool.after', 'export.before', 'export.after', 'project.save', 'turn.submit', 'turn.end', 'provider.before'] as const;
 export type HookEvent = (typeof HOOK_EVENTS)[number];
 
 /** The events this build runs. */
@@ -43,13 +47,23 @@ export interface HookMatcher {
   readonly issuedBy?: (typeof HOOK_ISSUERS)[number];
 }
 
-/** The five pure checks. A pattern is a literal, whole-word text: no regular expression is stored or run. */
+/** One pair of a pseudonym map: a party's real wording and what a cloud provider sees instead. */
+export interface PseudonymPair {
+  readonly from: string;
+  readonly to: string;
+}
+
+/**
+ * The pure checks. A pattern is a literal, whole-word text: no regular expression is stored or run. `confidentiality` is
+ * the one check at `provider.before`: it can refuse a non-local provider call and carry the party pseudonym map.
+ */
 export type HookCheck =
   | { readonly kind: 'coherence'; readonly checks: readonly string[]; readonly severityAtLeast?: (typeof HOOK_SEVERITIES)[number] }
   | { readonly kind: 'pattern'; readonly patterns: readonly { readonly match: string; readonly message: string }[] }
   | { readonly kind: 'status'; readonly allowed: readonly string[] }
   | { readonly kind: 'words'; readonly min?: number; readonly max?: number }
-  | { readonly kind: 'deny'; readonly reason: string };
+  | { readonly kind: 'deny'; readonly reason: string }
+  | { readonly kind: 'confidentiality'; readonly localOnly?: boolean; readonly pseudonyms?: readonly PseudonymPair[] };
 
 export interface ProjectHook {
   /** "h_" + 10 Crockford base32, minted once. */
@@ -65,6 +79,31 @@ export interface ProjectHook {
   /** A hook that errors warns by default; with this it blocks. */
   readonly failClosed?: boolean;
   readonly enabled: boolean;
+}
+
+/**
+ * The confidentiality policy a project's hooks give the gateway (provider-gateway.md §10): `localOnly` when an enabled
+ * `provider.before` hook with a `confidentiality` check and `onBlock: 'block'` asks for it, and the pseudonym pairs every
+ * enabled `provider.before` confidentiality hook carries. Undefined when the project has none, which is mode off.
+ */
+export function confidentialityPolicyOf(hooks: readonly ProjectHook[] | undefined): { readonly localOnly: boolean; readonly pseudonyms: readonly PseudonymPair[] } | undefined {
+  let localOnly = false;
+  const pseudonyms: PseudonymPair[] = [];
+  const seenFrom = new Set<string>();
+  const seenTo = new Set<string>();
+  for (const hook of hooks ?? []) {
+    if (!hook.enabled || hook.event !== 'provider.before') continue;
+    const check = hook.handler.check;
+    if (check.kind !== 'confidentiality') continue;
+    if (check.localOnly === true && hook.onBlock === 'block') localOnly = true;
+    for (const pair of check.pseudonyms ?? []) {
+      if (seenFrom.has(pair.from) || seenTo.has(pair.to)) continue;
+      seenFrom.add(pair.from);
+      seenTo.add(pair.to);
+      pseudonyms.push({ from: pair.from, to: pair.to });
+    }
+  }
+  return localOnly || pseudonyms.length > 0 ? { localOnly, pseudonyms } : undefined;
 }
 
 /** A hook as `hook.save` takes it: the store mints the id when there is none. */
@@ -91,6 +130,13 @@ export function isHookCheckId(value: unknown): value is string {
 /** A closed key set: the first key outside `allowed` is the refusal, with the hook's own hint for `regex`. */
 const unknownKey = (value: Record<string, unknown>, allowed: readonly string[], at: string): Result<never, CommandError> | undefined =>
   unknownKeyOf(value, allowed, at, 'hook', (key) => (key === 'regex' ? 'a pattern is a literal word or phrase; regular expressions are not supported' : undefined));
+
+const SECRET_LIKE = /\bsk-[A-Za-z0-9_-]{8,}|Bearer\s+[A-Za-z0-9._~+/=-]+/i;
+
+/** Whether a map entry has the shape of a credential: the map holds names only (hooks.md §5). */
+function secretLike(value: string): boolean {
+  return SECRET_LIKE.test(value);
+}
 
 function textField(value: unknown, at: string, max: number, what: string): Result<string, CommandError> {
   if (typeof value !== 'string' || value.trim() === '') return invalid(`${at} must be non-blank text`, `give the hook ${what}`, at);
@@ -195,8 +241,41 @@ function readCheck(raw: unknown): Result<HookCheck, CommandError> {
       const reason = textField(raw['reason'], 'check.reason', HOOK_TEXT_MAX, 'a reason that says why the call is refused');
       return reason.ok ? ok({ kind: 'deny', reason: reason.value }) : reason;
     }
+    case 'confidentiality': {
+      const stray = unknownKey(raw, ['kind', 'localOnly', 'pseudonyms'], 'check');
+      if (stray !== undefined) return stray;
+      const localOnly = raw['localOnly'];
+      if (localOnly !== undefined && typeof localOnly !== 'boolean') return invalid('check.localOnly must be true or false', 'use true or false', 'check.localOnly');
+      const list = raw['pseudonyms'];
+      const pseudonyms: PseudonymPair[] = [];
+      if (list !== undefined) {
+        if (!Array.isArray(list)) return invalid('check.pseudonyms must be a list of { "from", "to" } pairs', 'give a list of pairs the map holds, or leave it out', 'check.pseudonyms');
+        if (list.length > HOOK_PSEUDONYMS_MAX) return invalid(`check.pseudonyms lists more than ${HOOK_PSEUDONYMS_MAX} pairs`, `keep it to ${HOOK_PSEUDONYMS_MAX} or fewer`, 'check.pseudonyms');
+        const seenFrom = new Set<string>();
+        const seenTo = new Set<string>();
+        for (const [index, item] of (list as unknown[]).entries()) {
+          const at = `check.pseudonyms[${index}]`;
+          if (!isPlainObject(item)) return invalid(`${at} must be an object`, 'give { "from": "legal name", "to": "pseudonym" }', at);
+          const bad = unknownKey(item, ['from', 'to'], at);
+          if (bad !== undefined) return bad;
+          const from = textField(item['from'], `${at}.from`, HOOK_PSEUDONYM_MAX, 'the name to replace');
+          if (!from.ok) return from;
+          const to = textField(item['to'], `${at}.to`, HOOK_PSEUDONYM_MAX, 'the pseudonym a cloud provider sees');
+          if (!to.ok) return to;
+          if (secretLike(from.value) || secretLike(to.value)) return invalid(`${at} looks like a key or token`, 'the map holds names only; keys and tokens never go into a project', at);
+          if (seenFrom.has(from.value) || seenTo.has(to.value)) return invalid(`${at} repeats a name or a pseudonym`, 'each name and each pseudonym appears once', at);
+          seenFrom.add(from.value);
+          seenTo.add(to.value);
+          pseudonyms.push({ from: from.value, to: to.value });
+        }
+      }
+      if (localOnly !== true && pseudonyms.length === 0) {
+        return invalid('a confidentiality check needs localOnly: true, a pseudonym map, or both', 'set localOnly to true, give a pseudonym map, or both', 'check');
+      }
+      return ok({ kind: 'confidentiality', ...(localOnly === undefined ? {} : { localOnly }), ...(pseudonyms.length === 0 ? {} : { pseudonyms }) });
+    }
     default:
-      return invalid(`check.kind ${typeof raw['kind'] === 'string' ? `"${raw['kind']}"` : 'is missing, and'} is not a check this build has`, 'use coherence, pattern, status, words or deny', 'check.kind');
+      return invalid(`check.kind ${typeof raw['kind'] === 'string' ? `"${raw['kind']}"` : 'is missing, and'} is not a check this build has`, 'use coherence, pattern, status, words, deny or confidentiality', 'check.kind');
   }
 }
 

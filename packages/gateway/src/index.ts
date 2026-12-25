@@ -149,6 +149,21 @@ export type { KeyChange, KeyMirror } from './profiles.js';
 export { createIndexedDbVaultPort, PROVIDER_KEY_DB_NAME, type IndexedDbVaultOptions } from './keys/indexeddb-vault.js';
 
 export { createGateway, type Gateway, type GatewayOptions, type GatewayTraceEvent } from './gateway.js';
+export {
+  assertLocalOnly,
+  confidentialityRefusal,
+  createRestoreStream,
+  isLocalProvider,
+  pseudonymiseMessages,
+  pseudonymiseRequest,
+  pseudonymiseText,
+  restoreText,
+  PSEUDONYM_PAIRS_MAX,
+  PSEUDONYM_TEXT_MAX,
+  type ConfidentialityPolicy,
+  type PseudonymPair,
+  type RestoreStream,
+} from './confidentiality.js';
 export type { FetchLike } from './transport.js';
 export { adapterFor } from './adapters/index.js';
 export { fnv1a64 } from './adapters/cache.js';

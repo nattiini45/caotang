@@ -34,7 +34,7 @@ const AFTER_NOTE = ' The step has already run; the writer can undo it.';
 /** Events that always warn, whatever `onBlock` says: there is no step left to stop and no turn left to block. */
 const WARN_ONLY_EVENTS: ReadonlySet<HookEvent> = new Set(['project.save', 'turn.end', 'export.after']);
 /** Events at which a hook that threw may block under `failClosed` (hooks.md §3). */
-const FAIL_CLOSED_BLOCKS: ReadonlySet<HookEvent> = new Set(['tool.before', 'turn.submit', 'export.before']);
+const FAIL_CLOSED_BLOCKS: ReadonlySet<HookEvent> = new Set(['tool.before', 'turn.submit', 'export.before', 'provider.before']);
 
 /** Whether a matcher name can stand for a tool of this build. `*` and the external tools (`mcp__…`, which come and go) are never flagged. */
 function namesATool(entry: string, toolNames: readonly string[]): boolean {

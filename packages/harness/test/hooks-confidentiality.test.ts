@@ -1,0 +1,75 @@
+/**
+ * The confidentiality hook — hooks.md §2, §5: the `provider.before` event, its `confidentiality` check and the policy
+ * the app reads from a project's hooks for the gateway (provider-gateway.md §10).
+ */
+
+import { describe, expect, it } from 'vitest';
+import { confidentialityPolicyOf, readHook, type ProjectHook } from '@caotang/bus';
+import type { ProjectState } from '@caotang/store';
+import { createHookRunner, type HookInput } from '../src/index.js';
+
+const hook = (over: Partial<ProjectHook> = {}): ProjectHook => ({
+  id: 'h_0000000000',
+  name: 'Confidentiality',
+  event: 'provider.before',
+  handler: { kind: 'check', check: { kind: 'confidentiality', localOnly: true } },
+  onBlock: 'block',
+  failClosed: true,
+  enabled: true,
+  ...over,
+});
+
+const run = (spec: ProjectHook, provider: HookInput['provider']) =>
+  createHookRunner([spec], { state: {} as ProjectState }).run({ event: 'provider.before', tool: '', params: {}, affected: [], provider });
+
+const raw = (check: unknown, extra: Record<string, unknown> = {}) => ({ id: 'h_0000000000', name: 'Confidentiality', event: 'provider.before', handler: { kind: 'check', check }, enabled: true, ...extra });
+
+describe('reading a confidentiality hook', () => {
+  it('accepts localOnly, a party map, or both, and keeps only its own fields', () => {
+    const onlyLock = readHook(raw({ kind: 'confidentiality', localOnly: true }), true);
+    expect(onlyLock.ok).toBe(true);
+    const map = readHook(raw({ kind: 'confidentiality', pseudonyms: [{ from: 'Acme GmbH', to: 'Party A' }] }), true);
+    expect(map.ok && map.value.handler.check).toEqual({ kind: 'confidentiality', pseudonyms: [{ from: 'Acme GmbH', to: 'Party A' }] });
+  });
+
+  it('refuses a map that holds a key or token, repeats a side, or carries an unknown field', () => {
+    expect(readHook(raw({ kind: 'confidentiality', pseudonyms: [{ from: 'sk-live-0123456789abcdef', to: 'Party A' }] }), true).ok).toBe(false);
+    expect(readHook(raw({ kind: 'confidentiality', pseudonyms: [{ from: 'Acme', to: 'Bearer abcdef0123456789' }] }), true).ok).toBe(false);
+    expect(readHook(raw({ kind: 'confidentiality', pseudonyms: [{ from: 'Acme', to: 'Party A' }, { from: 'Acme', to: 'Party B' }] }), true).ok).toBe(false);
+    expect(readHook(raw({ kind: 'confidentiality', localOnly: true, extra: 1 }), true).ok).toBe(false);
+  });
+
+  it('needs localOnly: true or a party map', () => {
+    expect(readHook(raw({ kind: 'confidentiality' }), true).ok).toBe(false);
+    expect(readHook(raw({ kind: 'confidentiality', localOnly: false }), true).ok).toBe(false);
+    expect(readHook(raw({ kind: 'confidentiality', localOnly: 'yes' }), true).ok).toBe(false);
+  });
+});
+
+describe('running the confidentiality check at provider.before', () => {
+  it('blocks a cloud provider with the writer’s words and allows a server on this computer', () => {
+    const blocked = run(hook(), { local: false, product: 'Anthropic' });
+    expect(blocked[0]?.decision.action).toBe('block');
+    expect(blocked[0]?.decision.action === 'block' ? blocked[0].decision.reason : '').toContain('Ollama, LM Studio or llama.cpp');
+    const allowed = run(hook(), { local: true, preset: 'ollama' });
+    expect(allowed[0]?.decision.action).toBe('allow');
+  });
+
+  it('warns rather than blocking when the writer chose warn, and fails closed only when asked', () => {
+    const warned = run(hook({ onBlock: 'warn' }), { local: false, product: 'Anthropic' });
+    expect(warned[0]?.decision.action).toBe('warn');
+    const missingFacts = run(hook(), undefined);
+    expect(missingFacts[0]?.decision.action).toBe('block');
+    const openFacts = run(hook({ failClosed: false }), undefined);
+    expect(openFacts[0]?.decision.action).toBe('warn');
+  });
+
+  it('does not enforce a local lock from a warn hook, but carries the party map from any enabled one', () => {
+    const map = { from: 'Acme GmbH', to: 'Party A' };
+    expect(confidentialityPolicyOf([hook({ onBlock: 'warn' })])).toBeUndefined();
+    expect(confidentialityPolicyOf([hook({ onBlock: 'warn', handler: { kind: 'check', check: { kind: 'confidentiality', pseudonyms: [map] } } })])).toEqual({ localOnly: false, pseudonyms: [map] });
+    expect(confidentialityPolicyOf([hook({ enabled: false })])).toBeUndefined();
+    expect(confidentialityPolicyOf([hook({ event: 'tool.before' })])).toBeUndefined();
+    expect(confidentialityPolicyOf([hook(), hook({ id: 'h_1111111111', handler: { kind: 'check', check: { kind: 'confidentiality', pseudonyms: [map, map] } } })])).toEqual({ localOnly: true, pseudonyms: [map] });
+  });
+});

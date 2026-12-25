@@ -6,6 +6,7 @@
 import { t } from '@lingui/core/macro';
 import type { GhostPreview } from '@caotang/editor/tiptap';
 import type { ProfileView, TaskRole, ThinkingLevel } from '@caotang/gateway';
+import { confidentialityPolicyOf } from '@caotang/bus';
 import {
   DEFAULT_ACTIVE_MS,
   type AgentSession,
@@ -224,6 +225,10 @@ export abstract class AgentControllerBase {
     } };
     this.tasks.subscribe(() => this.onTasksChanged());
     this.snapshotValue = this.buildSnapshot();
+    // Confidentiality mode (provider-gateway §10): the gateway reads the open project's hooks before every provider call,
+    // so a hook the writer adds, edits or disables applies to the next call without another wiring step.
+    const gateway = this.providers.gateway as Partial<ProviderService['gateway']>;
+    gateway.setConfidentiality?.(() => confidentialityPolicyOf(this.session.state.manifest.agent?.hooks));
   }
 
   /* Implemented by the layers above. */
