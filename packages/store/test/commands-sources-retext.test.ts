@@ -18,6 +18,7 @@ import {
   createEmptyManifest,
   createProjectCommandRegistry,
   createProjectState,
+  isSourceRetextProjectionPath,
   MemoryArtifactFs,
   reachableSourceProjectionPaths,
   undoGroupSourceProjections,
@@ -52,10 +53,10 @@ interface Harness {
   readonly ledger: UndoRetentionLedger;
 }
 
-function harness(): Harness {
+function harness(fileSystem?: MemoryArtifactFs): Harness {
   const state = createProjectState(createEmptyManifest('Research notes', NOW));
   const staging = createMemorySourceStaging(state.manifest.project.id);
-  const port: ProjectSourcePort = { staging, fs: new MemoryArtifactFs(), randomBytes: deterministicBytes() };
+  const port: ProjectSourcePort = { staging, fs: fileSystem ?? new MemoryArtifactFs(), randomBytes: deterministicBytes() };
   const ledger = new UndoRetentionLedger();
   const registry = createProjectCommandRegistry({ clock, sources: port, undoRetention: ledger });
   const undo = createUndoStore({ dispatch: (command) => execute(command, handle.bus, registry) });
@@ -186,6 +187,29 @@ describe('source.retext', () => {
     expect(await h.fs.exists(`sources/${sourceId}.text.json`)).toBe(true);
   });
 
+  it('notes the new projection in the undo ledger before it writes the file', async () => {
+    const seen: Array<{ readonly path: string; readonly retained: boolean }> = [];
+    const holder: { h?: Harness } = {};
+    class ProbeFs extends MemoryArtifactFs {
+      override async writeAtomic(path: string, contents: string): Promise<void> {
+        if (isSourceRetextProjectionPath(path) && holder.h !== undefined) {
+          const h = holder.h;
+          // The retext's undo group is not registered yet: a sweep listing the file now must already see it retained.
+          const reach = reachableSourceProjectionPaths(h.state.sources, undoGroupSourceProjections(h.undo.groups(), h.ledger, h.undo.registeredCommandIds()));
+          seen.push({ path, retained: reach.has(path) });
+        }
+        await super.writeAtomic(path, contents);
+      }
+    }
+    const h = harness(new ProbeFs());
+    holder.h = h;
+    const imported = await run(h, 'source.import', { stagingId: h.staging.stage(staged()), fileName: 'paper.pdf' });
+    const sourceId = imported['sourceId'] as string;
+    const updated = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['Rewritten.'] }] };
+    await run(h, 'source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, updated)) });
+    expect(seen).toEqual([{ path: expect.stringContaining(`sources/${sourceId}.text.`), retained: true }]);
+  });
+
   it('keeps the projection an open undo step can still restore and stops keeping it once the step is undone', async () => {
     const { h, sourceId } = await shelf();
     const first = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['First re-extraction.'] }] };
@@ -196,7 +220,7 @@ describe('source.retext', () => {
     const secondSha = await sha256Hex(encoder.encode(serializeReadingProjection(second)));
     await run(h, 'source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, second)) });
     const secondPath = `sources/${sourceId}.text.${secondSha}.json`;
-    const reach = () => reachableSourceProjectionPaths(h.state.sources, undoGroupSourceProjections(h.undo.groups(), h.ledger));
+    const reach = () => reachableSourceProjectionPaths(h.state.sources, undoGroupSourceProjections(h.undo.groups(), h.ledger, h.undo.registeredCommandIds()));
     // The live shelf names the second projection; the second re-extraction's undo capture still names the first.
     expect(reach().has(secondPath)).toBe(true);
     expect(reach().has(firstPath)).toBe(true);

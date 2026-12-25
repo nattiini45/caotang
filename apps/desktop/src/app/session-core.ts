@@ -103,6 +103,7 @@ import {
   type RuntimeStore,
   type SkillStaging,
   type SessionTracker,
+  type SourceProjectionReachReader,
   type SourceStaging,
   type WriteDocumentResult,
 } from '@caotang/store';
@@ -231,10 +232,23 @@ export abstract class SessionCore {
 
   /**
    * The re-extraction projections the live shelf's records or an open undo group's captured shelf still name
-   * (sources-and-evidence.md §5.4): what the sweep keeps, and what a folder save or a bundle carries.
+   * (sources-and-evidence.md §5.4): what a bundle carries.
    */
   sourceProjectionReach(): ReadonlySet<string> {
-    return reachableSourceProjectionPaths(this.state.sources, undoGroupSourceProjections(this.undo.groups(), this.undoRetention));
+    return reachableSourceProjectionPaths(this.state.sources, undoGroupSourceProjections(this.undo.groups(), this.undoRetention, this.undo.registeredCommandIds()));
+  }
+
+  /**
+   * A reader of reachability for the sweep (§5.4): each call returns the shelf it was pinned to (the live one unless a
+   * caller pins the shelf a save just wrote), the retained projections and the ledger revision. The sweep re-reads it
+   * after listing and before each removal, and stops if the shelf identity or the revision moved.
+   */
+  sourceProjectionSweep(shelf: ProjectState['sources'] = this.state.sources): SourceProjectionReachReader {
+    return () => ({
+      shelf,
+      retained: undoGroupSourceProjections(this.undo.groups(), this.undoRetention, this.undo.registeredCommandIds()),
+      revision: this.undoRetention.revision,
+    });
   }
 
   constructor(options: SessionOptions) {

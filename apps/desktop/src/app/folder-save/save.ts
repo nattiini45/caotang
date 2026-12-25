@@ -117,8 +117,8 @@ async function writeFolder(
     // holding a different file under one of those names is refused here, before anything is written (project-assets.ts).
     await session.assets.copyTo(root);
     const sourceFiles = await sourceShelf();
-    const reachable = session.sourceProjectionReach();
-    await sourceFiles.sweepStoredSourceProjections(session.runtimeStore(), session.projectId, reachable);
+    const sweep = session.sourceProjectionSweep();
+    await sourceFiles.sweepStoredSourceProjections(session.runtimeStore(), session.projectId, sweep);
     await sourceFiles.copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
     const state = copyState(session.state);
     // As with documents, only the copy's own folder can hold skill files and memory notes this session removed. Any other folder keeps every file it has.
@@ -138,7 +138,14 @@ async function writeFolder(
         report,
       });
       // The new shelf is on disk, so only now does the copy's own folder drop an unreachable re-extraction projection; any other folder keeps every file it holds.
-      if (held !== null) await sourceFiles.sweepFolderSourceProjections(watch.fs, reachable);
+      // The sweep reads the shelf this save wrote, and a removal that cannot be made leaves the file: the save has already completed and is not reported as failed.
+      if (held !== null) {
+        try {
+          await sourceFiles.sweepFolderSourceProjections(watch.fs, session.sourceProjectionSweep(state.sources));
+        } catch {
+          // The unreachable projection stays in the folder; it costs room, not words.
+        }
+      }
       return null;
     } catch (error) {
       if (!(error instanceof FolderDriftError)) throw error;

@@ -14,6 +14,7 @@ import {
   writeSourceFiles,
   type ArtifactFs,
   type RuntimeStore,
+  type SourceProjectionReachReader,
 } from '@caotang/store';
 
 /** The live source shelf and the artifact files under `sources/`, as exact bytes split between the shelf and artifact inputs. Recovery generations stay in the runtime set only; a bundle carries only the re-extraction projections `reachable` names. */
@@ -30,13 +31,13 @@ function sourceBundleParts(files: Readonly<Record<string, Uint8Array>>, reachabl
 }
 
 /** Drops every unreachable re-extraction projection from the runtime store's source artifact set; a sweep that finds none writes nothing. */
-export async function sweepStoredSourceProjections(store: RuntimeStore, projectId: string, reachable: ReadonlySet<string>): Promise<string[]> {
-  return dropUnreachableSourceProjections(runtimeSourceArtifactFs(store, projectId), reachable);
+export async function sweepStoredSourceProjections(store: RuntimeStore, projectId: string, read: SourceProjectionReachReader): Promise<string[]> {
+  return dropUnreachableSourceProjections(runtimeSourceArtifactFs(store, projectId), read);
 }
 
 /** Drops every unreachable re-extraction projection the folder holds; the `fs` passed decides how a removal is guarded. */
-export async function sweepFolderSourceProjections(fs: ArtifactFs, reachable: ReadonlySet<string>): Promise<string[]> {
-  return dropUnreachableSourceProjections(fs, reachable);
+export async function sweepFolderSourceProjections(fs: ArtifactFs, read: SourceProjectionReachReader): Promise<string[]> {
+  return dropUnreachableSourceProjections(fs, read);
 }
 
 /** The runtime artifact set for a bundle's exact shelf bytes and artifact bytes. */
@@ -58,9 +59,10 @@ export interface AdoptedSourceArtifacts {
   readonly copy?: (store: RuntimeStore, projectId: string) => Promise<void>;
 }
 
-/** The stored shelf split for a bundle export: `reachable` names the re-extraction projections the bundle carries, and every other one is left out. */
-export async function readSourceBundleParts(store: RuntimeStore, projectId: string, reachable?: ReadonlySet<string>): Promise<{ readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> }> {
-  return sourceBundleParts(await readSourceFiles(store, projectId), reachable);
+/** The stored shelf split for a bundle export: `reachable` names the re-extraction projections the bundle carries, read after the files so one a command wrote meanwhile is carried. */
+export async function readSourceBundleParts(store: RuntimeStore, projectId: string, reachable?: () => ReadonlySet<string>): Promise<{ readonly sourcesBytes?: Uint8Array; readonly sourceFiles: Record<string, Uint8Array> }> {
+  const files = await readSourceFiles(store, projectId);
+  return sourceBundleParts(files, reachable?.());
 }
 
 /** Write the source set an adopt carries, whole files only and recovery generations included. */

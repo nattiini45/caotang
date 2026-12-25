@@ -77,6 +77,8 @@ export function sourceRetextApply(clock: CommandClock, port: ProjectSourcePort, 
       const artifact = sourceRetextProjectionPath(source.id, projectionSha);
 
       if (reservation.isCancelled()) throw refusal('internal', 'the re-extraction was cancelled, so nothing was written', 're-extract the source again when you are ready');
+      // A sweep that lists the file while it is written must already find its path retained (§5.4).
+      ledger?.noteProjection(context.commandId, [artifact], 'a re-extraction writing its projection');
       try {
         await fs.writeAtomic(artifact, projectionText);
       } catch (error) {

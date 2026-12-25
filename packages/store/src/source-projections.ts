@@ -43,34 +43,60 @@ export function unreachableSourceProjectionPaths(listed: Iterable<string>, reach
 }
 
 /**
- * Drops every unreachable re-extraction projection from `fs`'s `sources/` directory and returns the paths removed,
- * sorted. A sweep that finds none calls neither `remove` nor any write.
+ * What a sweep reads to decide. `shelf` is compared by identity, so a command that replaced the live shelf aborts the
+ * sweep; `revision` changes whenever the undo-capture ledger does, so a command writing or capturing a projection does too.
  */
-export async function dropUnreachableSourceProjections(fs: ArtifactFs, reachable: ReadonlySet<string>): Promise<string[]> {
+export interface SourceProjectionReach {
+  readonly shelf: SourcesFileData | undefined;
+  readonly retained: readonly string[];
+  readonly revision: number;
+}
+
+/** Reads the current reachability. A sweep calls it again after listing the directory and before each removal. */
+export type SourceProjectionReachReader = () => SourceProjectionReach;
+
+/**
+ * Drops every unreachable re-extraction projection from `fs`'s `sources/` directory and returns the paths removed,
+ * sorted. Reachability is read after the listing and again at each removal decision; if the shelf or the ledger
+ * changed since the sweep began, nothing further is removed, because a command that started meanwhile may have written
+ * or be about to restore the very projection. A sweep that finds none calls neither `remove` nor any write.
+ */
+export async function dropUnreachableSourceProjections(fs: ArtifactFs, read: SourceProjectionReachReader): Promise<string[]> {
+  const start = read();
   if (!(await fs.exists(SOURCES_DIRECTORY))) return [];
   const listed = (await fs.listFiles(SOURCES_DIRECTORY))
     .map((name) => `${SOURCES_DIRECTORY}/${name}`)
     .filter(isSourceArtifactPath);
-  const unreachable = unreachableSourceProjectionPaths(listed, reachable);
-  for (const path of unreachable) await fs.remove(path);
-  return unreachable;
+  const candidates = unreachableSourceProjectionPaths(listed, reachableSourceProjectionPaths(start.shelf, start.retained));
+  const removed: string[] = [];
+  for (const path of candidates) {
+    const now = read();
+    if (now.shelf !== start.shelf || now.revision !== start.revision) break;
+    if (reachableSourceProjectionPaths(now.shelf, now.retained).has(path)) continue;
+    await fs.remove(path);
+    removed.push(path);
+  }
+  return removed;
 }
 
 /**
- * The re-extraction projections the open undo groups' captured shelves can still restore (§5.4). The captures are
- * noted in the undo-capture ledger by the source applies; a group no longer on the stack stops retaining.
+ * The re-extraction projections the open undo groups' captures and in-flight commands can still reach (§5.4): the
+ * notes of commands in an open group, plus notes for a command whose undo entry is not registered yet (it has noted
+ * its projection before writing it, and its note must survive a concurrent reconcile). A group that leaves the stack
+ * stops retaining on the next reconcile.
  */
 export function undoGroupSourceProjections(
   groups: readonly { readonly entries: readonly { readonly kind: string; readonly commandId: string }[] }[],
   ledger: UndoRetentionLedger,
+  registeredCommandIds: Iterable<string> = [],
 ): string[] {
-  ledger.reconcile(groups.flatMap((group) => group.entries.map((entry) => entry.commandId)));
+  const live = new Set<string>();
+  for (const group of groups) for (const entry of group.entries) live.add(entry.commandId);
+  ledger.reconcile(live, registeredCommandIds);
   const paths = new Set<string>();
-  for (const group of groups) {
-    for (const entry of group.entries) {
-      if (entry.kind !== 'compensable') continue;
-      for (const path of ledger.projectionPathsOf(entry.commandId)) paths.add(path);
-    }
+  for (const commandId of live) {
+    for (const path of ledger.projectionPathsOf(commandId)) paths.add(path);
   }
+  for (const path of ledger.pendingProjectionPaths(live)) paths.add(path);
   return [...paths].sort();
 }

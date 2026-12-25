@@ -233,6 +233,8 @@ export {
   sourceProjectionPathsOf,
   undoGroupSourceProjections,
   unreachableSourceProjectionPaths,
+  type SourceProjectionReach,
+  type SourceProjectionReachReader,
 } from './source-projections.js';
 
 export {

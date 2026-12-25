@@ -1,13 +1,15 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { SourcesFileData } from '@caotang/sources';
 import {
   createEmptyManifest,
   createProjectState,
+  importProjectZip,
   MemoryArtifactFs,
   reachableSourceProjectionPaths,
   readSourceFile,
   writeProjectState,
   writeSourceFile,
+  type SourceProjectionReach,
 } from '@caotang/store';
 import { closeOpenedStores, openTestStore } from '@caotang/store/testing';
 
@@ -17,6 +19,24 @@ import {
   sweepFolderSourceProjections,
   sweepStoredSourceProjections,
 } from '../src/app/lifecycle-sources.js';
+import { exportBundle } from '../src/app/project-bundle.js';
+import { openSession } from './support/session.js';
+
+const sourcePdf = vi.hoisted(() => ({ count: 0 }));
+vi.mock('../src/source-pdf/host.js', () => ({
+  SourcePdfHost: class {
+    async extract(): Promise<unknown> {
+      sourcePdf.count += 1;
+      const n = sourcePdf.count;
+      return {
+        projection: { version: 1, extractor: `e${n}`, pages: [{ width: 100, height: 100, lines: [`Passage ${n}.`] }] },
+        metadata: { title: 'A paper' },
+        scan: false,
+      };
+    }
+    dispose(): void {}
+  },
+}));
 
 const SOURCE = 'sources/s_0123456789.pdf';
 const PROJECTION = 'sources/s_0123456789.text.json';
@@ -43,6 +63,11 @@ function shelf(): SourcesFileData {
 }
 
 afterEach(closeOpenedStores);
+
+/** A sweep reader for one stable shelf with no retained capture. */
+function still(current: SourcesFileData): () => SourceProjectionReach {
+  return () => ({ shelf: current, retained: [], revision: 0 });
+}
 
 async function runtime() {
   const store = await openTestStore();
@@ -89,7 +114,7 @@ it('sweeps an unreachable re-extraction projection from the runtime store and ke
   await writeSourceFile(store, projectId, SOURCE, new Uint8Array([1, 2, 3]));
   await writeSourceFile(store, projectId, CURRENT, bytes);
   await writeSourceFile(store, projectId, OLD, bytes);
-  const removed = await sweepStoredSourceProjections(store, projectId, reachableSourceProjectionPaths(shelf()));
+  const removed = await sweepStoredSourceProjections(store, projectId, still(shelf()));
   expect(removed).toEqual([OLD]);
   expect(await readSourceFile(store, projectId, OLD)).toBeUndefined();
   expect(await readSourceFile(store, projectId, CURRENT)).toEqual(bytes);
@@ -103,7 +128,7 @@ it('carries only reachable re-extraction projections in a bundle split', async (
   await writeSourceFile(store, projectId, SOURCE, new Uint8Array([1, 2, 3]));
   await writeSourceFile(store, projectId, CURRENT, bytes);
   await writeSourceFile(store, projectId, OLD, bytes);
-  const parts = await readSourceBundleParts(store, projectId, reachableSourceProjectionPaths(shelf()));
+  const parts = await readSourceBundleParts(store, projectId, () => reachableSourceProjectionPaths(shelf()));
   expect(Object.keys(parts.sourceFiles).sort()).toEqual([CURRENT, SOURCE].sort());
   expect(parts.sourceFiles[OLD]).toBeUndefined();
 });
@@ -113,11 +138,60 @@ it('sweeps an unreachable re-extraction projection from a folder and keeps a rea
   await fs.writeAtomic(SOURCE, 'original');
   await fs.writeAtomic(CURRENT, '{}');
   await fs.writeAtomic(OLD, '{}');
-  const removed = await sweepFolderSourceProjections(fs, reachableSourceProjectionPaths(shelf()));
+  const removed = await sweepFolderSourceProjections(fs, still(shelf()));
   expect(removed).toEqual([OLD]);
   expect(await fs.exists(OLD)).toBe(false);
   expect(await fs.exists(CURRENT)).toBe(true);
   expect(await fs.exists(SOURCE)).toBe(true);
+});
+
+it('bundles the projection an undo keeps reachable after two re-extractions and drops the one it undoes away', async () => {
+  const held = new Set<string>();
+  vi.stubGlobal('document', new EventTarget());
+  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: (name: string, _options: unknown, callback: () => Promise<void>) => {
+        if (held.has(name)) return Promise.reject(new Error('The lease is still held.'));
+        held.add(name);
+        return callback().finally(() => held.delete(name));
+      },
+    },
+  });
+  const state = createProjectState(createEmptyManifest('Research notes', new Date('2026-12-07T00:00:00.000Z')));
+  const { session, store } = await openSession(state, { written: true });
+  try {
+    const pdf = new TextEncoder().encode('%PDF-1.7\nfixture\n');
+    const imported = await session.importStagedSources([{ stagingId: await session.stageSourcePdf(pdf), fileName: 'paper.pdf' }]);
+    expect(imported.ok).toBe(true);
+    const sourceId = session.state.sources?.sources[0]?.id;
+    expect(sourceId).toBeDefined();
+    if (sourceId === undefined) return;
+    const retext = async (): Promise<string> => {
+      const result = await session.retextSource({ sourceId, stagingId: await session.stageSourcePdf(pdf) });
+      expect(result.ok).toBe(true);
+      const artifact = session.state.sources?.sources[0]?.text?.artifact;
+      if (artifact === undefined) throw new Error('the re-extraction did not repoint the record');
+      return artifact;
+    };
+    const first = await retext();
+    const second = await retext();
+    expect(second).not.toBe(first);
+    const newest = session.undo.groups().at(-1);
+    if (newest === undefined) throw new Error('no undo group for the second re-extraction');
+    // Undo the second re-extraction: the shelf returns to the first projection, and the second is no longer reachable.
+    expect((await session.undoGroup(newest.id)).kind).toBe('done');
+    expect(session.state.sources?.sources[0]?.text?.artifact).toBe(first);
+    const exported = await exportBundle(store, session);
+    const bundle = await importProjectZip(exported.bytes);
+    const carried = Object.keys(bundle.sourceFiles).sort();
+    expect(carried).toContain(first);
+    expect(carried).not.toContain(second);
+    expect(await readSourceFile(store, session.projectId, first)).toBeDefined();
+    expect(await readSourceFile(store, session.projectId, second)).toBeUndefined();
+  } finally {
+    await session.close();
+  }
 });
 
 it('refuses a differing artifact before writing any missing artifact', async () => {

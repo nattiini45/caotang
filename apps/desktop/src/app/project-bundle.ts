@@ -98,10 +98,9 @@ export async function exportBundle(store: RuntimeStore, session: ProjectSession)
     }
   }
   const sourceFiles = await sourceShelf();
-  const reachable = session.sourceProjectionReach();
   // A browser project has no folder mirror to keep in step, so its export also drops what the bundle leaves out; a project with a folder is swept by its folder save.
-  if (session.folderBaseline() === null) await sourceFiles.sweepStoredSourceProjections(store, session.projectId, reachable);
-  const sources = await sourceFiles.readSourceBundleParts(store, session.projectId, reachable);
+  if (session.folderBaseline() === null) await sourceFiles.sweepStoredSourceProjections(store, session.projectId, session.sourceProjectionSweep());
+  const sources = await sourceFiles.readSourceBundleParts(store, session.projectId, () => session.sourceProjectionReach());
   const bundle = await bundleOf(session.state, {
     sessions,
     assets: session.assets,
@@ -134,7 +133,7 @@ export async function exportStoredBundle(
   const assets = assetsFor(projectId);
   // The browser's copy is listed before the bundle reads the pictures, so a reloaded page's pictures are in the bundle.
   await assets.ready();
-  const sources = await (await sourceShelf()).readSourceBundleParts(store, projectId, reachableSourceProjectionPaths(state.sources));
+  const sources = await (await sourceShelf()).readSourceBundleParts(store, projectId, () => reachableSourceProjectionPaths(state.sources));
   return bundleOf(state, { sessions, assets, coherence, tasks, sources, copyFor });
 }
 

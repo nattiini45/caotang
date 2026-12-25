@@ -603,6 +603,14 @@ export function bundleAssetFileNamesOf(state: ProjectState, listedFiles: readonl
 export class UndoRetentionLedger {
   private readonly byCommand = new Map<string, { readonly ids: ReadonlySet<string>; readonly reason: string }>();
   private readonly projectionsByCommand = new Map<string, { readonly paths: ReadonlySet<string>; readonly reason: string }>();
+  /** Commands seen in an open group at least once: a note for a command still registering its undo entry is kept until then. */
+  private readonly seenLive = new Set<string>();
+  private changes = 0;
+
+  /** Changes whenever this ledger gains or loses a note, so a sweep notices a capture that started while it ran (§5.4). */
+  get revision(): number {
+    return this.changes;
+  }
 
   note(commandId: string, ids: readonly string[], reason: string): void {
     const kept = ids.filter((id) => isAssetId(id));
@@ -610,6 +618,7 @@ export class UndoRetentionLedger {
     const held = this.byCommand.get(commandId);
     const merged = new Set([...(held?.ids ?? []), ...kept]);
     this.byCommand.set(commandId, { ids: merged, reason: held === undefined ? reason : `${held.reason}; ${reason}` });
+    this.changes += 1;
   }
 
   idsOf(commandId: string): readonly string[] {
@@ -623,20 +632,50 @@ export class UndoRetentionLedger {
     const held = this.projectionsByCommand.get(commandId);
     const merged = new Set([...(held?.paths ?? []), ...kept]);
     this.projectionsByCommand.set(commandId, { paths: merged, reason: held === undefined ? reason : `${held.reason}; ${reason}` });
+    this.changes += 1;
   }
 
   projectionPathsOf(commandId: string): readonly string[] {
     return [...(this.projectionsByCommand.get(commandId)?.paths ?? [])];
   }
 
-  /** Drops every entry whose command is no longer in an open group. */
-  reconcile(liveCommandIds: Iterable<string>): void {
+  /**
+   * The projections of commands that have never been seen in an open group: a command is still writing its projection
+   * and has not registered its undo entry yet, so its note must not be treated as stale.
+   */
+  pendingProjectionPaths(liveCommandIds: ReadonlySet<string>): readonly string[] {
+    const paths: string[] = [];
+    for (const [commandId, entry] of this.projectionsByCommand) {
+      if (!liveCommandIds.has(commandId)) paths.push(...entry.paths);
+    }
+    return paths;
+  }
+
+  /**
+   * Drops every entry whose command was in an open group and no longer is. A command never yet registered may be
+   * registering its undo entry right now, so its note survives this reconcile; `registeredCommandIds` names the
+   * commands that were registered at some point, so a capture whose group was undone before any reconcile is stale.
+   */
+  reconcile(liveCommandIds: Iterable<string>, registeredCommandIds: Iterable<string> = []): void {
     const live = new Set(liveCommandIds);
+    const registered = new Set(registeredCommandIds);
     for (const commandId of [...this.byCommand.keys()]) {
-      if (!live.has(commandId)) this.byCommand.delete(commandId);
+      if (live.has(commandId)) {
+        this.seenLive.add(commandId);
+        continue;
+      }
+      if (!this.seenLive.has(commandId)) continue;
+      this.byCommand.delete(commandId);
+      this.changes += 1;
     }
     for (const commandId of [...this.projectionsByCommand.keys()]) {
-      if (!live.has(commandId)) this.projectionsByCommand.delete(commandId);
+      if (live.has(commandId)) {
+        this.seenLive.add(commandId);
+        continue;
+      }
+      if (!this.seenLive.has(commandId) && !registered.has(commandId)) continue;
+      this.projectionsByCommand.delete(commandId);
+      this.changes += 1;
     }
   }
 }
