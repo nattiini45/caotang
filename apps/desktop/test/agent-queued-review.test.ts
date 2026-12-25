@@ -105,7 +105,8 @@ it('shows the level that is sent, not a saved Off the model has no level for', a
   vi.spyOn(f.gateway, 'modelCaps').mockReturnValue({ ...caps, effortLevels: ['low', 'high'], defaultEffort: 'low' });
   const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
   expectOk(prepared);
-  expect(prepared.preview.route.thinking).toBe('low');
+  expect(prepared.preview.route.shownThinking).toBe('low');
+  expect(prepared.preview.route.thinking).toBe('off');
 });
 
 it('names no level when the profile leaves the model none, since none is sent', async () => {
@@ -114,11 +115,13 @@ it('names no level when the profile leaves the model none, since none is sent', 
   vi.spyOn(f.gateway, 'modelCaps').mockReturnValue({ ...caps, effortLevels: [], defaultEffort: 'low' });
   const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
   expectOk(prepared);
-  expect(prepared.preview.route.thinking).toBeUndefined();
+  expect(prepared.preview.route.shownThinking).toBeUndefined();
+  expect(prepared.preview.route.thinking).toBe('low');
 });
 
 const MINIMAX = { preset: 'minimax', baseUrl: 'https://api.minimax.io/v1' };
 const minimaxCaps = (model: string) => resolveRoute(MINIMAX, model).caps;
+const MOONSHOT = { preset: 'moonshot', baseUrl: 'https://api.moonshot.ai/v1' };
 
 it.each([
   ['MiniMax-M4', undefined, 'medium'],
@@ -136,7 +139,8 @@ it.each([
   vi.spyOn(f.gateway, 'modelCaps').mockReturnValue(caps);
   const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
   expectOk(prepared);
-  expect(prepared.preview.route.thinking).toBe(shown);
+  expect(prepared.preview.route.shownThinking).toBe(shown);
+  expect(prepared.preview.route.thinking).toBe(saved);
 });
 
 it.each([
@@ -148,7 +152,44 @@ it.each([
   vi.spyOn(f.gateway, 'modelCaps').mockReturnValue({ ...minimaxCaps(model), effortLevels: levels });
   const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
   expectOk(prepared);
-  expect(prepared.preview.route.thinking).toBe(shown);
+  expect(prepared.preview.route.shownThinking).toBe(shown);
+  expect(prepared.preview.route.thinking).toBe(saved);
+});
+
+it('keeps a saved Off on kimi-k3 for the cost and the call, and shows the provider default', async () => {
+  const f = await fixture(undefined, undefined, 'off');
+  vi.spyOn(f.gateway, 'modelCaps').mockReturnValue(resolveRoute(MOONSHOT, 'kimi-k3').caps);
+  const limits = vi.spyOn(f.gateway, 'modelLimits');
+  const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
+  expectOk(prepared);
+  expect(prepared.preview.route.thinking).toBe('off');
+  expect(prepared.preview.route.shownThinking).toBeUndefined();
+  expect(limits).toHaveBeenCalledWith(f.profile.id, f.profile.defaultModel, 'off');
+  const sent: (ThinkingLevel | undefined)[] = [];
+  const original = f.gateway.completeOnce.bind(f.gateway);
+  vi.spyOn(f.gateway, 'completeOnce').mockImplementation((req, signal, beforeSend) => {
+    sent.push(req.thinking);
+    return original(req, signal, beforeSend);
+  });
+  const queued = await f.controller.queuePreparedReview(prepared.preview);
+  expectOk(queued);
+  await f.controller.tasksIdle();
+  expect(sent.length).toBeGreaterThan(0);
+  expect(new Set(sent)).toEqual(new Set(['off']));
+});
+
+it('requires a new approval when the effort field is restored between preview and queueing', async () => {
+  const f = await fixture(undefined, undefined, 'off');
+  const caps = vi.spyOn(f.gateway, 'modelCaps').mockReturnValue({ ...minimaxCaps('MiniMax-M4'), effortLevels: [] });
+  const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
+  expectOk(prepared);
+  expect(prepared.preview.route.thinking).toBe('off');
+  expect(prepared.preview.route.shownThinking).toBeUndefined();
+  caps.mockReturnValue(minimaxCaps('MiniMax-M4'));
+  const refused = await f.controller.queuePreparedReview(prepared.preview);
+  expect(refused.ok).toBe(false);
+  if (!refused.ok) expect(refused.reason).toContain('Background route changed');
+  expect(f.controller.taskViews()).toHaveLength(0);
 });
 
 it('refuses to queue a review in Plan only mode', async () => {

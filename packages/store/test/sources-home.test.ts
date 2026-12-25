@@ -23,6 +23,7 @@ import {
   readProject,
   writeProject,
   ProjectWriteConflictError,
+  SourceFileBatchOverlapError,
   type ProjectState,
   type RuntimeStore,
 } from '../src/index.js';
@@ -449,6 +450,20 @@ describe('the source artifact set in the runtime store', () => {
       writes: { 'sources/s_0123456789.pdf': PDF },
       removals: ['sources/s_0123456789.pdf'],
     })).rejects.toThrow(/write and remove the same path/);
+    expect(Array.from((await readSourceFile(store, PROJECT, 'sources/s_0123456789.pdf')) ?? [])).toEqual(Array.from(PDF));
+  });
+
+  it('refuses a batch that writes and removes one path with a named error that names that path', async () => {
+    const store = await openStore(new MemoryIndexedDb());
+    await writeProjectState(store, fixtureProject(), { now: OPENED });
+    await writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
+
+    const refused = await writeSourceFileBatch(store, PROJECT, {
+      writes: { 'sources/s_0123456789.pdf': PDF },
+      removals: ['sources/s_0123456789.pdf'],
+    }).catch((error: unknown) => error);
+    expect(refused).toBeInstanceOf(SourceFileBatchOverlapError);
+    expect(refused).toMatchObject({ name: 'SourceFileBatchOverlapError', path: 'sources/s_0123456789.pdf' });
     expect(Array.from((await readSourceFile(store, PROJECT, 'sources/s_0123456789.pdf')) ?? [])).toEqual(Array.from(PDF));
   });
 
