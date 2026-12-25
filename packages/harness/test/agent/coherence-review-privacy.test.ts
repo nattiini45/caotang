@@ -60,6 +60,33 @@ describe('a queued review reads only the agent-readable context', () => {
       expect(text).not.toContain('docId: sB');
     }
   });
+
+  it('never sends a withheld setup scene’s thread handle, title or note in a prompt or in the plan preview', async () => {
+    const manifest = createEmptyManifest('Fixture', NOW);
+    const state = createProjectState(manifest, { now: NOW });
+    addDocument(state, { id: 'sB', parentId: 'manuscript', title: 'SECRET-SETUP-TITLE', body: 'SECRET-SETUP-BODY', now: NOW });
+    addDocument(state, { id: 'sA', parentId: 'manuscript', title: 'Focus', body: 'Elena is thirty-four.', now: NOW });
+    const file = { ...emptyCoherenceFile(), sceneMeta: { sB: { threads: [{ id: 'SECRET-HANDLE', payoff: 'sA', note: 'SECRET-THREAD-NOTE' }] } } };
+
+    const withheld = new Set(['sB']);
+    const excluded = excludedBy(withheld);
+    const view = withheldState(state, withheld);
+    const plan = planReview(state, file, { scope: { mode: 'full' }, ...(excluded === undefined ? {} : { isExcluded: excluded }) }, reviewContextOf(view));
+    expect(plan.scopeDocIds).toEqual(['sA']);
+    expect(plan.promptPreview).not.toContain('SECRET-HANDLE');
+    expect(plan.promptPreview).not.toContain('SECRET-THREAD-NOTE');
+    expect(plan.promptPreview).not.toContain('SECRET-SETUP-TITLE');
+
+    const model = captureModel();
+    await computeReview(state, file, plan, { model, approved: true, context: reviewContextOf(view), ...(excluded === undefined ? {} : { isExcluded: excluded }) });
+    expect(model.calls.length).toBeGreaterThan(0);
+    for (const request of model.calls) {
+      const text = request.system + request.user;
+      expect(text).not.toContain('SECRET-HANDLE');
+      expect(text).not.toContain('SECRET-THREAD-NOTE');
+      expect(text).not.toContain('SECRET-SETUP-TITLE');
+    }
+  });
 });
 
 describe('a queued review yields its deterministic preparation', () => {

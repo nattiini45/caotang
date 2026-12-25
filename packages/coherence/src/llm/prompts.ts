@@ -87,7 +87,7 @@ const THREADS_HEADING = 'Declared threads whose payoff is this document';
 
 function threadLine(thread: PromptThread): string {
   const note = thread.note === undefined || thread.note === '' ? '' : `: ${thread.note}`;
-  return `- thread "${thread.id}", set up in "${thread.setupTitle}"${note}`;
+  return `- thread "${thread.id}" set up in "${thread.setupTitle}"${note}`;
 }
 
 /**
@@ -106,7 +106,9 @@ export function extractionPrompt(input: {
   readonly storySoFar: string;
   readonly threads?: readonly PromptThread[];
 }): PromptParts {
-  const threads = input.threads ?? [];
+  // A thread is asked about only in the timeline-plot category: the schema enum holds the requested categories, and a
+  // foreshadowing finding is a timeline-plot finding.
+  const threads = input.categories.includes('timeline-plot') ? (input.threads ?? []) : [];
   const system = [
     'You are a continuity extractor for a manuscript.',
     'Find the statements in the focus document that a later passage could contradict: concrete, checkable claims.',
@@ -115,7 +117,7 @@ export function extractionPrompt(input: {
     ...(threads.length === 0
       ? []
       : [
-          `${THREADS_HEADING} (the writer's own declarations): for each one, judge whether this document pays the thread off. If it does not, report the passage where the payoff falls short as a span with category "timeline-plot", and begin that span's note with the thread handle in quotes, e.g. thread "the lamp": ... . If a thread is paid off, do not report it.`,
+          `${THREADS_HEADING} (the writer's own declarations): for each one, judge whether this document pays the thread off. If it does not, report the passage where the payoff falls short as a span with category "timeline-plot", and begin that span's note with the thread handle and the setup scene in quotes, e.g. thread "the lamp" set up in "Chapter 2": ... . If a thread is paid off, do not report it.`,
         ]),
     `Report at most ${SPANS_PER_DOCUMENT} spans. Each span is a verbatim slice of the focus document given by character offsets [from, to) into the document text exactly as provided.`,
     'Do not report opinions, questions, or generic prose. If nothing is checkable, return an empty list.',

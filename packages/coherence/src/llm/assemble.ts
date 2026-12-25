@@ -131,21 +131,24 @@ function foreshadowingDraft(finding: ForeshadowingFinding, model: string): Upser
     severity: SEVERITY_BY_CATEGORY['timeline-plot'],
     factGroup: groupKey(finding.thread.setupDocId, `thread:${finding.thread.id}`),
     evidence: [toEvidence(finding.span)],
-    message: `"${finding.payoffTitle}" does not pay off the thread "${finding.thread.id}" that "${finding.thread.setupTitle}" sets up.`,
+    message: `"${finding.payoffTitle}" does not pay off the thread "${finding.thread.id}" that "${finding.thread.setupTitle}" sets up. Rewrite the payoff, or edit the thread on "${finding.thread.setupTitle}".`,
     reasoning: finding.span.note,
     modelMeta: modelMetaFor(model, finding.usage),
   };
 }
 
 export function assembleFindings(verdicts: readonly ParsedVerdict[], context: AssemblyContext): AssemblyResult {
-  const candidates: { draft: UpsertDraft; rank: number; order: number; at: number; key: string }[] = [];
+  type Kind = 'contradiction' | 'foreshadowing';
+  const candidates: { draft: UpsertDraft; rank: number; order: number; at: number; key: string; kind: Kind }[] = [];
   const seen = new Set<string>();
   let folded = 0;
+  const foldedByKind: Record<Kind, number> = { contradiction: 0, foreshadowing: 0 };
 
-  const addCandidate = (draft: UpsertDraft): void => {
+  const addCandidate = (draft: UpsertDraft, kind: Kind): void => {
     const key = identityOf(draft);
     if (seen.has(key)) {
       folded += 1;
+      foldedByKind[kind] += 1;
       return;
     }
     seen.add(key);
@@ -156,6 +159,7 @@ export function assembleFindings(verdicts: readonly ParsedVerdict[], context: As
       order: first === undefined ? Number.MAX_SAFE_INTEGER : (context.docOrder.get(first.docId) ?? Number.MAX_SAFE_INTEGER),
       at: first?.from ?? 0,
       key: draft.factGroup,
+      kind,
     });
   };
 
@@ -164,26 +168,51 @@ export function assembleFindings(verdicts: readonly ParsedVerdict[], context: As
     const pair = context.pairs.get(verdict.pairId);
     if (pair === undefined) continue;
     const evidence = verdict.evidence !== undefined ? [...verdict.evidence] : [toEvidence(pair.a), toEvidence(pair.b)];
-    addCandidate({
-      class: 'llm',
-      checkId: `llm:${pair.category}`,
-      type: pair.category,
-      severity: SEVERITY_BY_CATEGORY[pair.category],
-      factGroup: normalizeFactGroup(verdict.entity, verdict.attribute, context.entries),
-      evidence,
-      message: messageFor(verdict.reasoning, pair.category),
-      reasoning: verdict.reasoning,
-      modelMeta: modelMetaFor(context.model, context.usageByPair.get(verdict.pairId)),
-    });
+    addCandidate(
+      {
+        class: 'llm',
+        checkId: `llm:${pair.category}`,
+        type: pair.category,
+        severity: SEVERITY_BY_CATEGORY[pair.category],
+        factGroup: normalizeFactGroup(verdict.entity, verdict.attribute, context.entries),
+        evidence,
+        message: messageFor(verdict.reasoning, pair.category),
+        reasoning: verdict.reasoning,
+        modelMeta: modelMetaFor(context.model, context.usageByPair.get(verdict.pairId)),
+      },
+      'contradiction',
+    );
   }
-  for (const finding of context.foreshadowing ?? []) addCandidate(foreshadowingDraft(finding, context.model));
+  for (const finding of context.foreshadowing ?? []) addCandidate(foreshadowingDraft(finding, context.model), 'foreshadowing');
 
   candidates.sort((a, b) => a.rank - b.rank || a.order - b.order || a.at - b.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   const kept = candidates.slice(0, context.maxFindings);
-  const overflow = candidates.length - kept.length;
+  const dropped = candidates.slice(kept.length);
+  const overflow = dropped.length;
+  const droppedContradictions = dropped.filter((candidate) => candidate.kind === 'contradiction').length;
+  const droppedForeshadowing = overflow - droppedContradictions;
 
+  // Run notes call a finding what it is: a contradiction verdict or a foreshadowing finding, and say so when both are present.
   const notes: string[] = [];
-  if (folded > 0) notes.push(`${folded} repeated verdict(s) merged into an earlier finding`);
-  if (overflow > 0) notes.push(`${overflow} further contradiction(s) not recorded; raise maxFindings or narrow the scope`);
+  const foldedContradictions = foldedByKind.contradiction;
+  const foldedForeshadowing = foldedByKind.foreshadowing;
+  if (folded > 0) {
+    notes.push(
+      foldedForeshadowing === 0
+        ? `${folded} repeated verdict(s) merged into an earlier finding`
+        : foldedContradictions === 0
+          ? `${folded} repeated foreshadowing finding(s) merged into an earlier finding`
+          : `${folded} repeated finding(s) merged into an earlier finding (${foldedContradictions} contradiction verdict(s), ${foldedForeshadowing} foreshadowing finding(s))`,
+    );
+  }
+  if (overflow > 0) {
+    notes.push(
+      droppedForeshadowing === 0
+        ? `${overflow} further contradiction(s) not recorded; raise maxFindings or narrow the scope`
+        : droppedContradictions === 0
+          ? `${overflow} further foreshadowing finding(s) not recorded; raise maxFindings or narrow the scope`
+          : `${overflow} further finding(s) not recorded (${droppedContradictions} contradiction(s), ${droppedForeshadowing} foreshadowing finding(s)); raise maxFindings or narrow the scope`,
+    );
+  }
   return { drafts: kept.map((candidate) => candidate.draft), folded, overflow, notes };
 }

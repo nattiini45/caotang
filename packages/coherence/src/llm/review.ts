@@ -173,11 +173,13 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
     } else scenes.push(scene);
   }
   const bodies = new Map<string, string>(scenes.map((scene) => [scene.docId, focusBody(scene.body).text] as const));
+  const listsThreads = plan.categories.includes('timeline-plot');
   const threadsByDoc = new Map<string, readonly PromptThread[]>();
   const threadsFor = (docId: string): readonly PromptThread[] => {
+    if (!listsThreads) return [];
     let threads = threadsByDoc.get(docId);
     if (threads === undefined) {
-      threads = threadsPaidOffIn(state, file, docId);
+      threads = threadsPaidOffIn(state, file, docId, options.isExcluded);
       threadsByDoc.set(docId, threads);
     }
     return threads;

@@ -34,7 +34,7 @@ import { fitsCap } from '../../tokens.js';
 import type { CallParams, PortContext, ToolPort, ToolValue } from '../../types.js';
 import { canonicalJson, isRecord } from '../../util.js';
 import { NO_NAMES, changedSinceBrief, contextChanged, otherBrief, type BriefLedger, type BriefRecord } from '../briefs.js';
-import { fitGroups, heldFile, omittedGroupsNote } from '../coherence.js';
+import { excludedBy, fitGroups, heldFile, omittedGroupsNote } from '../coherence.js';
 import { BRIEF_REPLY_MAX_CHARS } from '../ports.js';
 import { readAnswer } from '../result.js';
 import { COHERENCE_APPLY_RESPONSE_CAP } from './params.js';
@@ -160,7 +160,9 @@ export function coherenceApplyInput(ledger: BriefLedger, params: CallParams, sta
     );
   }
   const file = heldFile(state);
-  const threadsFor = (docId: string) => threadsPaidOffIn(state, file, docId);
+  const excluded = excludedBy(withheld);
+  const listsThreads = built.value.plan.categories.includes('timeline-plot');
+  const threadsFor = (docId: string) => (listsThreads ? threadsPaidOffIn(state, file, docId, excluded) : []);
   const isPairSpan = (span: ExtractedSpan): boolean => foreshadowingOf(span, threadsFor(span.docId)) === undefined;
   const formed = verificationBatches(built.value, extraction.value.spans, isPairSpan);
   if (!formed.ok) return failure(formed.error);
@@ -261,7 +263,9 @@ export function completePhase(input: ApplyInput, params: CallParams, context: Po
   const { built, extraction, pairs } = input;
   const file = heldFile(context.state);
   const snapshot = snapshotManuscript(context.state, file, { includeDocIds: new Set(built.plan.scopeDocIds) });
-  const threadsFor = (docId: string) => threadsPaidOffIn(context.state, file, docId);
+  const excluded = excludedBy(context.withheld);
+  const listsThreads = built.plan.categories.includes('timeline-plot');
+  const threadsFor = (docId: string) => (listsThreads ? threadsPaidOffIn(context.state, file, docId, excluded) : []);
   const { foreshadowing } = splitForeshadowing(input.extraction.spans, threadsFor);
   const titles = new Map(built.prompts.map((prompt) => [prompt.docId, prompt.title] as const));
   const assembled = assembleFindings(verification.value.verdicts, {

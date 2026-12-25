@@ -13,19 +13,25 @@ export interface ForeshadowingSpan {
   readonly thread: PromptThread;
 }
 
-/** The note prefix the Stage 1 prompt asks for: `thread "<handle>":`, with the handle in double quotes. */
-const THREAD_NOTE = /^\s*thread\s+"([^"]+)"\s*:/i;
+/**
+ * The note prefix the Stage 1 prompt asks for: `thread "<handle>" set up in "<setup title>":`, in double quotes.
+ * Naming the setup scene as well keeps two scenes that use one handle apart.
+ */
+const THREAD_NOTE = /^\s*thread\s+"([^"]+)"\s+set\s+up\s+in\s+"([^"]+)"\s*:/i;
 
 /**
- * The declared thread a span is a foreshadowing finding for: the note begins with `thread "<handle>":` and the handle
- * equals one listed for the span's document without regard to case. The match is against the listed handles only,
- * never against the note's prose, so an invented handle names nothing.
+ * The declared thread a span is a foreshadowing finding for: the span is a `timeline-plot` span, its note begins with
+ * `thread "<handle>" set up in "<setup title>":`, and the handle and setup title equal one thread listed for the
+ * span's document without regard to case. The match is against the listed threads only, never against the note's
+ * prose, so an invented handle or a setup scene that lists no such thread names nothing.
  */
 export function foreshadowingOf(span: ExtractedSpan, threads: readonly PromptThread[]): PromptThread | undefined {
+  if (span.category !== 'timeline-plot') return undefined;
   const match = THREAD_NOTE.exec(span.note);
   const handle = match?.[1]?.trim().toLowerCase() ?? '';
-  if (handle === '') return undefined;
-  return threads.find((thread) => thread.id.toLowerCase() === handle);
+  const setup = match?.[2]?.trim().toLowerCase() ?? '';
+  if (handle === '' || setup === '') return undefined;
+  return threads.find((thread) => thread.id.toLowerCase() === handle && thread.setupTitle.toLowerCase() === setup);
 }
 
 /**

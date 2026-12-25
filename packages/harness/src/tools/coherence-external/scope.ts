@@ -101,7 +101,7 @@ export function buildReviewInput(state: ProjectState, params: CallParams, withhe
   for (const docId of plan.scopeDocIds) {
     const scene = scenes.get(docId);
     if (scene === undefined) return failure(invalidParams('a document in the review scope is no longer readable, so no brief was made', undefined, 'params.scope'));
-    const prompt = reviewExtractionPrompt(scene, plan.categories, context, threadsPaidOffIn(state, file, docId));
+    const prompt = reviewExtractionPrompt(scene, plan.categories, context, threadsPaidOffIn(state, file, docId, excluded));
     prompts.push({
       docId,
       title: scene.title,

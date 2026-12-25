@@ -5,10 +5,12 @@
  * (review.ts) executes the plan only after the writer approves it.
  */
 
+import { THREAD_ID_LIMIT } from '@caotang/bus';
 import { estimateTokens } from '@caotang/codex';
 import type { ProjectState, TreeNode } from '@caotang/store';
 
 import { CoherenceError } from '../errors.js';
+import { codePointLength } from '../text.js';
 import { LLM_CATEGORIES, MAX_FINDINGS_CAP, MAX_FINDINGS_DEFAULT, SCAN_DOC_GUARD, type CoherenceFile, type LlmCategory } from '../model.js';
 import { isArchived, resolveScope, snapshotManuscript, type ScannedScene, type ScopeSpec, type SnapshotOptions } from '../scope.js';
 
@@ -173,10 +175,17 @@ export interface ExtractionPromptPlan {
 
 /**
  * §5.5 (D13): the declared threads whose payoff is `docId`, in the binder order `snapshotManuscript` walks (siblings
- * by `order`, then id), as that document's Stage 1 prompt shows them. A blank handle is skipped, a note is trimmed,
- * and a thread declared on an archived scene is not listed; empty when no live scene declares one.
+ * by `order`, then id), as that document's Stage 1 prompt shows them. A thread whose setup scene `isExcluded` leaves
+ * out (archived by default, as the snapshot's own rule; the caller passes its withheld rule) or that is archived is not
+ * listed, nor is one with a blank handle or a handle over {@link THREAD_ID_LIMIT}; a note is trimmed. Empty when no
+ * live, readable scene declares one.
  */
-export function threadsPaidOffIn(state: ProjectState, file: CoherenceFile, docId: string): PromptThread[] {
+export function threadsPaidOffIn(
+  state: ProjectState,
+  file: CoherenceFile,
+  docId: string,
+  isExcluded: (node: TreeNode) => boolean = isArchived,
+): PromptThread[] {
   const children = new Map<string, TreeNode[]>();
   for (const node of state.manifest.tree) {
     if (node.parentId === null) continue;
@@ -188,11 +197,11 @@ export function threadsPaidOffIn(state: ProjectState, file: CoherenceFile, docId
 
   const threads: PromptThread[] = [];
   const collect = (node: TreeNode): void => {
-    if (node.type !== 'document' || isArchived(node)) return;
+    if (node.type !== 'document' || isArchived(node) || isExcluded(node)) return;
     const meta = file.sceneMeta[node.id];
     for (const thread of meta?.threads ?? []) {
       const id = thread.id.trim();
-      if (id === '' || thread.payoff !== docId) continue;
+      if (id === '' || codePointLength(id) > THREAD_ID_LIMIT || thread.payoff !== docId) continue;
       const note = thread.note?.trim() ?? '';
       const title = node.title.trim() === '' ? node.id : node.title;
       threads.push({ id, setupDocId: node.id, setupTitle: title, ...(note === '' ? {} : { note }) });
@@ -248,7 +257,7 @@ export function planReview(state: ProjectState, file: CoherenceFile, request: Re
   const documents: PlannedDocument[] = [];
   let preview = '';
   for (const scene of scenes) {
-    const prompt = reviewExtractionPrompt(scene, categories, context, threadsPaidOffIn(state, file, scene.docId));
+    const prompt = reviewExtractionPrompt(scene, categories, context, threadsPaidOffIn(state, file, scene.docId, request.isExcluded));
     documents.push({
       docId: scene.docId,
       title: scene.title,
