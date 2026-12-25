@@ -26,7 +26,7 @@ import { foreshadowingOf, splitForeshadowing } from './foreshadowing.js';
 import type { CoherenceModel, ModelReply, ModelUsage } from './port.js';
 import { blockFor, pairKey, pairSequence, type PairRef } from './pairs.js';
 import { pairLabelOf, parseExtraction, parseVerification, type ExtractedSpan, type ParsedVerdict } from './parse.js';
-import { focusBody, reviewExtractionPrompt, threadsPaidOffIn, type ReviewContext, type ReviewExecutionPlan, type ReviewPlan } from './plan.js';
+import { focusBody, reviewExtractionPrompt, threadBindingOf, threadsByPayoff, type ReviewContext, type ReviewExecutionPlan, type ReviewPlan } from './plan.js';
 import { PAIRS_PER_CALL, verificationPrompt, type PairBlock, type PromptThread } from './prompts.js';
 
 export interface ReviewRunOptions {
@@ -174,20 +174,38 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
   }
   const bodies = new Map<string, string>(scenes.map((scene) => [scene.docId, focusBody(scene.body).text] as const));
   const listsThreads = plan.categories.includes('timeline-plot');
-  const threadsByDoc = new Map<string, readonly PromptThread[]>();
-  const threadsFor = (docId: string): readonly PromptThread[] => {
-    if (!listsThreads) return [];
-    let threads = threadsByDoc.get(docId);
-    if (threads === undefined) {
-      threads = threadsPaidOffIn(state, file, docId, options.isExcluded);
-      threadsByDoc.set(docId, threads);
+  const threadIndex = listsThreads ? threadsByPayoff(state, file, options.isExcluded) : undefined;
+  const threadsFor = (docId: string): readonly PromptThread[] => threadIndex?.get(docId) ?? [];
+  const threadBindings = new Map<string, string>();
+  const threadBindingFor = (docId: string): string => {
+    let binding = threadBindings.get(docId);
+    if (binding === undefined) {
+      binding = threadBindingOf(threadsFor(docId));
+      threadBindings.set(docId, binding);
     }
-    return threads;
+    return binding;
   };
+  /**
+   * §5.5 (D13): a saved extraction is retained only while the declarations it was shown still match, because a saved
+   * thread report names a declaration by its reference and a shifted reference would reassign the report. A legacy
+   * checkpoint with no binding is retained only when the payoff has no declarations to bind.
+   */
+  const bindingsOk = (checkpoint: ReviewCheckpoint): boolean =>
+    checkpoint.extractedDocIds.every((docId) => {
+      const saved = checkpoint.threadBindings?.[docId];
+      return saved === undefined ? threadsFor(docId).length === 0 : saved === threadBindingFor(docId);
+    });
   /** §5.5 (D13): a span whose note names a declared thread of its document is the thread's finding, never a contradiction pair. */
   const isPairSpan = (span: ExtractedSpan): boolean => foreshadowingOf(span, threadsFor(span.docId)) === undefined;
-  const usable = resume !== undefined && (await reviewCheckpointEvidenceOk(plan, bodies, resume, options.yieldToHost, isPairSpan)) ? resume : undefined;
-  if (resume !== undefined && usable === undefined) notes.push('the saved checkpoint did not match the approved documents; the review started again within its remaining limit');
+  const bound = resume === undefined || bindingsOk(resume);
+  const usable = resume !== undefined && bound && (await reviewCheckpointEvidenceOk(plan, bodies, resume, options.yieldToHost, isPairSpan)) ? resume : undefined;
+  if (resume !== undefined && usable === undefined) {
+    notes.push(
+      bound
+        ? 'the saved checkpoint did not match the approved documents; the review started again within its remaining limit'
+        : 'the thread declarations changed since the saved checkpoint; the review started again within its remaining limit',
+    );
+  }
 
   const { spans, extractedDocIds, evaluated, verifiedKeys, verdicts, verdictKeys, usageByPair, ...carried } = carriedFrom(usable, plan.categories, isPairSpan);
   notes.push(...carried.notes);
@@ -251,6 +269,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
       verdicts: current.verdicts,
       usageByPair: Object.fromEntries([...current.usageByPair].filter((entry): entry is [string, ModelUsage] => entry[1] !== undefined)),
       extractionUsage: Object.fromEntries([...extractionUsage].filter((entry): entry is [string, ModelUsage] => entry[1] !== undefined)),
+      threadBindings: Object.fromEntries([...extractedDocIds].sort().map((docId) => [docId, threadBindingFor(docId)] as const)),
       promptTokens,
       completionTokens,
       notes: [...notes],

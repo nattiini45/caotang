@@ -51,6 +51,8 @@ export {
   planReview,
   reviewExecutionPlanOf,
   reviewExtractionPrompt,
+  threadBindingOf,
+  threadsByPayoff,
   threadsPaidOffIn,
   type ContextBlock,
   type ExtractionPromptPlan,

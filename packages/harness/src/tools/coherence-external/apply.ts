@@ -16,7 +16,7 @@ import {
   pairSequence,
   parseExtraction,
   splitForeshadowing,
-  threadsPaidOffIn,
+  threadsByPayoff,
   parseVerification,
   publishReview,
   snapshotManuscript,
@@ -149,7 +149,8 @@ export function coherenceApplyInput(ledger: BriefLedger, params: CallParams, sta
   const file = heldFile(state);
   const excluded = excludedBy(withheld);
   const listsThreads = built.value.plan.categories.includes('timeline-plot');
-  const threadsFor = (docId: string) => (listsThreads ? threadsPaidOffIn(state, file, docId, excluded) : []);
+  const threads = listsThreads ? threadsByPayoff(state, file, excluded) : undefined;
+  const threadsFor = (docId: string) => threads?.get(docId) ?? [];
   const isPairSpan = (span: ExtractedSpan): boolean => foreshadowingOf(span, threadsFor(span.docId)) === undefined;
   const extraction = parseExtractionReplies(built.value, params['extraction'], threadsFor);
   if (!extraction.ok) return failure(extraction.error);
@@ -266,7 +267,8 @@ export function completePhase(input: ApplyInput, params: CallParams, context: Po
   const snapshot = snapshotManuscript(context.state, file, { includeDocIds: new Set(built.plan.scopeDocIds) });
   const excluded = excludedBy(context.withheld);
   const listsThreads = built.plan.categories.includes('timeline-plot');
-  const threadsFor = (docId: string) => (listsThreads ? threadsPaidOffIn(context.state, file, docId, excluded) : []);
+  const threads = listsThreads ? threadsByPayoff(context.state, file, excluded) : undefined;
+  const threadsFor = (docId: string) => threads?.get(docId) ?? [];
   const { foreshadowing } = splitForeshadowing(input.extraction.spans, threadsFor);
   const titles = new Map(built.prompts.map((prompt) => [prompt.docId, prompt.title] as const));
   const assembled = assembleFindings(verification.value.verdicts, {

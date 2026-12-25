@@ -546,3 +546,54 @@ it('a tampered checkpoint is not resumed: the review restarts within the remaini
   const run = again.session.coherenceFile()?.runs.find((entry) => entry.id === task?.report?.runId);
   expect(run?.notes.some((note) => note.includes('did not match the approved documents'))).toBe(true);
 });
+
+it('requires a new preview when a thread note changes after approval, and makes no provider call', async () => {
+  const f = await fixture();
+  const landing = f.state.manifest.tree.find((node) => node.type === 'document' && node.title === 'The Landing')!;
+  const storm = f.state.manifest.tree.find((node) => node.type === 'document' && node.title === 'The Storm')!;
+  const declared = (note?: string) => ({
+    ...emptyCoherenceFile(),
+    sceneMeta: { [landing.id]: { threads: [{ id: 'the lamp', payoff: storm.id, ...(note === undefined ? {} : { note }) }] } },
+  });
+
+  // Changing only the note after the preview was approved requires a new preview and queues nothing.
+  f.session.applyCoherenceFile(declared());
+  const previewed = await f.controller.prepareQueuedReview({ scope: { mode: 'doc', docIds: [storm.id] }, maxFindings: 50 });
+  expectOk(previewed);
+  f.session.applyCoherenceFile(declared('A private note added after the preview.'));
+  const refused = await f.controller.queuePreparedReview(previewed.preview);
+  expect(refused.ok).toBe(false);
+  if (!refused.ok) expect(refused.reason).toContain('Approve the queue preview again');
+  expect(f.controller.taskViews()).toHaveLength(0);
+  expect(f.gateway.ledger.turnRows()).toEqual([]);
+
+  // A queued task approved before the note changed is refused at its next boundary, before any provider call.
+  f.session.applyCoherenceFile(declared());
+  const approved = await f.controller.prepareQueuedReview({ scope: { mode: 'doc', docIds: [storm.id] }, maxFindings: 50 });
+  expectOk(approved);
+  const queued = await f.controller.queuePreparedReview(approved.preview);
+  expectOk(queued);
+  await f.controller.tasksIdle();
+  const key = `task:${f.state.manifest.project.id}:${queued.task.id}`;
+  const stored = f.db.rows.get(key) as TaskRecord;
+  const pending: TaskRecord = {
+    ...stored,
+    status: 'interrupted',
+    items: stored.items.map((item) => ({ ...item, state: 'pending' as const })),
+    reviewCheckpoint: undefined,
+    used: 0,
+    report: undefined,
+    reviewRunId: undefined,
+  };
+  f.db.rows.set(key, pending);
+  const reopened = await f.reopen(true);
+  await vi.waitFor(() => { expect(reopened.controller.taskViews().some((view) => view.id === queued.task.id)).toBe(true); });
+  reopened.session.applyCoherenceFile(declared('A private note added after the review was queued.'));
+  await reopened.controller.resumeTask(queued.task.id);
+  await reopened.controller.tasksIdle();
+  expect(reopened.gateway.ledger.turnTotals(`${queued.task.id}.review`).requests).toBe(0);
+  expect(reopened.gateway.ledger.turnRows()).toEqual([]);
+  const task = reopened.controller.taskViews().find((view) => view.id === queued.task.id);
+  expect(task?.status).toBe('failed');
+  expect(task?.errors.join(' ')).toContain('Approve the queue preview again');
+});

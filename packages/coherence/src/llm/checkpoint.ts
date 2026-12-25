@@ -24,6 +24,13 @@ export interface ReviewCheckpoint {
    * that reports no usage leaves its document out; the finding then records zero tokens, as before.
    */
   readonly extractionUsage?: Readonly<Record<string, ModelUsage>>;
+  /**
+   * §5.5 (D13): a digest of the effective ordered thread declarations listed for each extracted payoff document, by doc
+   * id. A resume keeps a document's extraction only while its declarations still match, because a saved thread report
+   * names a declaration by its reference. Additive: absent on checkpoints written before it, which are retained only
+   * when the document has no applicable declarations now.
+   */
+  readonly threadBindings?: Readonly<Record<string, string>>;
   readonly promptTokens: number;
   readonly completionTokens: number;
   readonly notes: readonly string[];

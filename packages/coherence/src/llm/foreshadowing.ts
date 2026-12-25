@@ -1,7 +1,8 @@
 /**
- * §5.5 (D13): the foreshadowing pass's reading of Stage 1 spans. A span whose note begins with
- * `thread "<handle>":` for a handle listed for that document is the thread's finding directly — no contradiction pair
- * and no Stage 2 call. Every other span, including one whose handle the model invented, stays an ordinary span.
+ * §5.5 (D13): the foreshadowing pass's reading of Stage 1 spans. A `timeline-plot` span whose note begins with
+ * `thread <reference>:` for a declaration reference listed for that document is the thread's finding directly — no
+ * contradiction pair and no Stage 2 call. Every other span, including one whose reference the model invented, stays an
+ * ordinary span.
  */
 
 import type { ExtractedSpan } from './parse.js';

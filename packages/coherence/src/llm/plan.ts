@@ -5,7 +5,7 @@
  * (review.ts) executes the plan only after the writer approves it.
  */
 
-import { THREAD_ID_LIMIT } from '@caotang/bus';
+import { THREAD_ID_LIMIT, textDigest } from '@caotang/bus';
 import { estimateTokens } from '@caotang/codex';
 import type { ProjectState, TreeNode } from '@caotang/store';
 
@@ -174,19 +174,19 @@ export interface ExtractionPromptPlan {
 }
 
 /**
- * §5.5 (D13): the declared threads whose payoff is `docId`, in the binder order `snapshotManuscript` walks (siblings
- * by `order`, then id), as that document's Stage 1 prompt shows them. Each carries a reference free of quotes, the
- * setup document id and its 1-based place in that scene's sorted thread list (`n_7K2QX9M4A1#1`), unique among the
- * declarations for one payoff. A thread whose setup scene `isExcluded` leaves out (archived by default, as the
- * snapshot's own rule; the caller passes its withheld rule) or that is archived is not listed, nor is one with a blank
- * handle or a handle over {@link THREAD_ID_LIMIT}; a note is trimmed. Empty when no live, readable scene declares one.
+ * §5.5 (D13): every declared thread of a live, readable setup scene, indexed by the payoff document it names, in the
+ * binder order `snapshotManuscript` walks (siblings by `order`, then id). Built once for a plan, so a full manuscript
+ * does not rebuild the binder for every payoff. Each declaration carries a reference free of quotes — the setup document
+ * id and its 1-based place in that scene's sorted thread list (`n_7K2QX9M4A1#1`) — unique among the declarations for
+ * one payoff. A scene `isExcluded` leaves out (archived by default, as the snapshot's own rule; a caller passes its
+ * withheld rule) or that is archived is skipped, as is a thread with a blank handle or a handle over
+ * {@link THREAD_ID_LIMIT}; a note is trimmed.
  */
-export function threadsPaidOffIn(
+export function threadsByPayoff(
   state: ProjectState,
   file: CoherenceFile,
-  docId: string,
   isExcluded: (node: TreeNode) => boolean = isArchived,
-): PromptThread[] {
+): Map<string, PromptThread[]> {
   const children = new Map<string, TreeNode[]>();
   for (const node of state.manifest.tree) {
     if (node.parentId === null) continue;
@@ -196,7 +196,7 @@ export function threadsPaidOffIn(
   }
   for (const list of children.values()) list.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
-  const threads: PromptThread[] = [];
+  const byPayoff = new Map<string, PromptThread[]>();
   const collect = (node: TreeNode): void => {
     if (node.type !== 'document' || isArchived(node) || isExcluded(node)) return;
     const meta = file.sceneMeta[node.id];
@@ -211,10 +211,13 @@ export function threadsPaidOffIn(
     for (const [position, entry] of declared.entries()) {
       const thread = entry.thread;
       const id = thread.id.trim();
-      if (id === '' || codePointLength(id) > THREAD_ID_LIMIT || thread.payoff !== docId) continue;
+      if (id === '' || codePointLength(id) > THREAD_ID_LIMIT || thread.payoff === '') continue;
       const note = thread.note?.trim() ?? '';
       const title = node.title.trim() === '' ? node.id : node.title;
-      threads.push({ ref: `${node.id}#${position + 1}`, id, setupDocId: node.id, setupTitle: title, ...(note === '' ? {} : { note }) });
+      const promptThread: PromptThread = { ref: `${node.id}#${position + 1}`, id, setupDocId: node.id, setupTitle: title, ...(note === '' ? {} : { note }) };
+      const list = byPayoff.get(thread.payoff) ?? [];
+      list.push(promptThread);
+      byPayoff.set(thread.payoff, list);
     }
   };
   const visit = (node: TreeNode): void => {
@@ -225,7 +228,26 @@ export function threadsPaidOffIn(
     for (const child of children.get(node.id) ?? []) visit(child);
   };
   for (const top of state.manifest.tree) if (top.parentId === null) visit(top);
-  return threads;
+  return byPayoff;
+}
+
+/** §5.5 (D13): the declared threads whose payoff is `docId`, in binder order, as that document's Stage 1 prompt shows them. */
+export function threadsPaidOffIn(
+  state: ProjectState,
+  file: CoherenceFile,
+  docId: string,
+  isExcluded: (node: TreeNode) => boolean = isArchived,
+): PromptThread[] {
+  return threadsByPayoff(state, file, isExcluded).get(docId) ?? [];
+}
+
+/**
+ * §5.5 (D13): the digest a review checkpoint keeps of the effective ordered declarations listed for one payoff, so a
+ * resume retains that document's extraction only while its declarations still match (a saved thread report names one by
+ * its reference).
+ */
+export function threadBindingOf(threads: readonly PromptThread[]): string {
+  return textDigest(JSON.stringify(threads));
 }
 
 /** The extraction prompt one scoped document's Stage 1 call sends, exactly as the run builds it. */
@@ -264,10 +286,12 @@ export function planReview(state: ProjectState, file: CoherenceFile, request: Re
   const snapshot = snapshotManuscript(state, file, { includeDocIds, isExcluded: request.isExcluded });
   const scenes = resolveScope(snapshot, file, request.scope);
 
+  // Built once per plan, and not at all when the review does not ask for the timeline-plot category.
+  const threads = categories.includes('timeline-plot') ? threadsByPayoff(state, file, request.isExcluded) : undefined;
   const documents: PlannedDocument[] = [];
   let preview = '';
   for (const scene of scenes) {
-    const prompt = reviewExtractionPrompt(scene, categories, context, threadsPaidOffIn(state, file, scene.docId, request.isExcluded));
+    const prompt = reviewExtractionPrompt(scene, categories, context, threads?.get(scene.docId) ?? []);
     documents.push({
       docId: scene.docId,
       title: scene.title,

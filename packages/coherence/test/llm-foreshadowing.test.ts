@@ -10,6 +10,8 @@ import {
   parseExtraction,
   planReview,
   runReview,
+  threadBindingOf,
+  threadsByPayoff,
   threadsPaidOffIn,
   verificationPrompt,
 } from '../src/index.js';
@@ -362,6 +364,9 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
       { ref: 'ch15#1', id: 'the key', setupDocId: 'ch15', setupTitle: 'Chapter 15' },
       { ref: 'ch2#2', id: 'the lamp', setupDocId: 'ch2', setupTitle: 'Chapter 2', note: NOTE },
     ]);
+    // The payoff index groups every declaration once, in binder order, and respects exclusions.
+    expect((threadsByPayoff(state, ordered).get('ch14') ?? []).map((thread) => `${thread.ref}:${thread.id}`)).toEqual(['ch15#1:the key', 'ch2#2:the lamp']);
+    expect(threadsByPayoff(state, ordered, () => true).size).toBe(0);
     expect(threadsPaidOffIn(state, withMeta({ ch2: { threads: [{ id: 'x'.repeat(80), payoff: 'ch14' }] } }), 'ch14')).toHaveLength(1);
 
     const archived = buildState({
@@ -421,6 +426,57 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
     const legacyRun = await computeReview(state, file, plan, { model: fake(() => '{"spans": []}'), approved: true, resumeFrom: legacy });
     expect(legacyRun.drafts).toHaveLength(1);
     expect(legacyRun.drafts[0]?.modelMeta).toEqual({ model: 'fake-1', promptTokens: 0, completionTokens: 0 });
+  });
+
+  it('does not retain a saved extraction when a handle is inserted before a reported thread, and refuses a legacy checkpoint with declarations', async () => {
+    const { state, file } = book();
+    const plan = planReview(state, file, { scope: { mode: 'full' } });
+    const { checkpoints, onCheckpoint } = recorder();
+    const first = fake((request) => {
+      if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'consistent', 'unused');
+      const docId = docIdOf(request.user);
+      if (docId === 'ch2') return '{"spans": []}';
+      if (docId === 'ch14') return extractionReply(request, [{ quote: 'The lamp was lit again.', note: LAMP_NOTE }]);
+      return new Error('provider timed out');
+    });
+    const partial = await computeReview(state, file, plan, { model: first, approved: true, onCheckpoint });
+    expect(partial.status).toBe('partial');
+    const saved = checkpoints[checkpoints.length - 1]!;
+    expect(saved.extractedDocIds).toEqual(['ch2', 'ch14']);
+    expect(saved.threadBindings).toEqual({
+      ch2: threadBindingOf([]),
+      ch14: threadBindingOf(threadsPaidOffIn(state, file, 'ch14')),
+    });
+
+    // Inserting "the key" before "the lamp" shifts the lamp's reference from ch2#1 to ch2#2.
+    const shifted = withMeta({
+      ch2: {
+        threads: [
+          { id: 'the lamp', payoff: 'ch14', note: NOTE },
+          { id: 'the key', payoff: 'ch15' },
+        ],
+      },
+    });
+    const resumed = fake((request) => {
+      if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'consistent', 'unused');
+      const docId = docIdOf(request.user);
+      if (docId === 'ch14') return extractionReply(request, [{ quote: 'The lamp was lit again.', note: 'thread ch2#2: the lamp is lit but pays nothing off' }]);
+      return '{"spans": []}';
+    });
+    const again = await computeReview(state, shifted, plan, { model: resumed, approved: true, resumeFrom: saved });
+    expect(resumed.calls.filter(isExtraction).map((call) => docIdOf(call.user))).toEqual(['ch2', 'ch14', 'ch15']);
+    expect(again.notes.some((note) => note.includes('thread declarations changed since the saved checkpoint'))).toBe(true);
+    expect(again.drafts.map((draft) => draft.factGroup)).toEqual(['ch2|thread:the lamp']);
+
+    // A checkpoint from before bindings existed is refused while the payoff has declarations to bind.
+    const legacyModel = fake((request) => {
+      if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'consistent', 'unused');
+      return docIdOf(request.user) === 'ch14' ? extractionReply(request, [{ quote: 'The lamp was lit again.', note: LAMP_NOTE }]) : '{"spans": []}';
+    });
+    const legacy = await computeReview(state, file, plan, { model: legacyModel, approved: true, resumeFrom: { ...saved, threadBindings: undefined } });
+    expect(legacyModel.calls.filter(isExtraction).map((call) => docIdOf(call.user))).toEqual(['ch2', 'ch14', 'ch15']);
+    expect(legacy.notes.some((note) => note.includes('thread declarations changed since the saved checkpoint'))).toBe(true);
+    expect(legacy.drafts.map((draft) => draft.factGroup)).toEqual(['ch2|thread:the lamp']);
   });
 
   it('leaves the prompts, pairs and findings as on main when no thread is declared', async () => {

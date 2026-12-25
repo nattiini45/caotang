@@ -186,6 +186,8 @@ function reviewCheckpointOk(value: unknown): boolean {
   if (!isObject(usage) || !Object.values(usage).every((entry) => isObject(entry) && isCount(entry['promptTokens']) && isCount(entry['completionTokens']))) return false;
   const extractionUsage = value['extractionUsage'];
   if (extractionUsage !== undefined && (!isObject(extractionUsage) || !Object.values(extractionUsage).every((entry) => isObject(entry) && isCount(entry['promptTokens']) && isCount(entry['completionTokens'])))) return false;
+  const threadBindings = value['threadBindings'];
+  if (threadBindings !== undefined && (!isObject(threadBindings) || !Object.values(threadBindings).every((entry) => typeof entry === 'string'))) return false;
   // The call count and its source are stored together or not at all.
   if (value['modelCalls'] === undefined) return value['usageSource'] === undefined;
   return isCount(value['modelCalls']) && isUsageSource(value['usageSource']);
