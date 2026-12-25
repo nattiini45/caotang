@@ -514,8 +514,17 @@ const researchGap = defineCommand<ResearchGapParams>('research.gap', {
     if (p['supersededBy'] !== undefined) {
       const target = p['supersededBy'];
       if (target === null) out.supersededBy = null;
-      else if (typeof target === 'string' && RECORD_ID_PATTERN.test(target) && target !== id && records.some((record) => record.id === target)) out.supersededBy = target;
-      else return invalid(`params.supersededBy "${String(target)}" is not another record of this project`, 'name the record that answered this gap, or pass null to clear it', 'supersededBy');
+      else {
+        const named = typeof target === 'string' && RECORD_ID_PATTERN.test(target) ? records.find((record) => record.id === target) : undefined;
+        if (named === undefined || named.id === id) {
+          return invalid(`params.supersededBy "${String(target)}" is not another record of this project`, 'name the record that answered this gap, or pass null to clear it', 'supersededBy');
+        }
+        // §6.1: a gap is superseded by the answer or finding that answered it, never by another gap.
+        if (named.kind === 'gap') {
+          return invalid(`params.supersededBy "${named.id}" is another gap; a gap is superseded by the answer or finding that answered it`, 'name the answer or finding that answered this gap, or pass null to clear it', 'supersededBy');
+        }
+        out.supersededBy = named.id;
+      }
     }
     if (existing === undefined) {
       const origin = p['origin'];

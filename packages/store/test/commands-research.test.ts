@@ -193,6 +193,14 @@ describe('research.gap', () => {
     expect(h.state.research!.records[0]).not.toHaveProperty('supersededBy');
   });
 
+  it('refuses superseding a gap with another gap, naming the answer or finding that answered it', async () => {
+    const h = harness();
+    const OTHER_GAP_ID = 'r_CCCCCCCCCC';
+    h.state.research = { version: 1, records: [gapRecord(), gapRecord({ id: OTHER_GAP_ID, title: 'Another open question' })] };
+    await expect(h.run(command('research.gap', { id: GAP_ID, supersededBy: OTHER_GAP_ID }))).rejects.toThrow(/answer or finding/);
+    expect(h.state.research!.records[0]).not.toHaveProperty('supersededBy');
+  });
+
   it('carries a gap’s citations and copies a writer stance', async () => {
     const h = harness();
     const outcome = await h.run(command('research.gap', {

@@ -190,6 +190,7 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
     expect(BUDGET.lazy?.['window-manager']).toBe(67_400);
     expect(BUDGET.lazy?.['hall-chooser-lazy']).toBe(6_840);
     expect(BUDGET.lazy?.csl).toBe(55_200);
+    expect(BUDGET.lazy?.['SourceShelf']).toBe(22_000);
     expect(BUDGET.css?.caps['modern-shell']).toBe(98_300);
     expect(BUDGET.css?.entryMargin).toBe(0.01);
     expect(BUDGET.modernFirstLoadDelta).toBe(37_000);
