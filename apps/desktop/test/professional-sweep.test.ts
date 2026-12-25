@@ -8,10 +8,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
-import { readHook, type ProjectHook } from '@caotang/bus';
+import { readHook, type Command, type ProjectHook } from '@caotang/bus';
 import { PLACEHOLDER_SWEEP_HOOK } from '@caotang/coherence';
 import { blockOf, createHookRunner, exportHookNodes } from '@caotang/harness';
 import { addDocument, createEmptyManifest, createProjectState } from '@caotang/store';
+
+import { SessionExports } from '../src/app/session-exports.js';
 
 const HOOK_ID = 'h_0123456789';
 const NOW = new Date('2026-12-25T09:00:00.000Z');
@@ -57,6 +59,9 @@ describe('the Professional hall placeholder sweep', () => {
     const blocked = blockOf(runs);
     expect(blocked?.decision.action).toBe('block');
     expect(blocked?.decision.action === 'block' ? blocked.decision.reason : '').toContain('draft.placeholders');
+    // The writer's compile refusal shows the finding itself; the decision's reason keeps counts and titles only.
+    expect(blocked?.detail).toContain('still contains the placeholder "[Party to confirm]"');
+    expect(blocked?.decision.action === 'block' ? blocked.decision.reason : '').not.toContain('still contains');
 
     const finished = stateWith('Signed by the claimant on this day.');
     const passed = createHookRunner([hook], { state: finished }).run({
@@ -67,5 +72,31 @@ describe('the Professional hall placeholder sweep', () => {
       affected: exportHookNodes(finished, {}),
     });
     expect(blockOf(passed)).toBeUndefined();
+  });
+});
+
+describe('the writer’s compile refusal', () => {
+  function exportsFor(state: ReturnType<typeof stateWith>): SessionExports {
+    return new SessionExports({ state, exports: {} as never, assets: {} as never, pictures: {} as never });
+  }
+
+  it('shows the placeholder finding beside the hook’s sentence, and Compile anyway runs that compile', () => {
+    const state = stateWith('Signed by [Party to confirm] on this day.');
+    state.manifest.agent = { hooks: [{ ...PLACEHOLDER_SWEEP_HOOK, id: HOOK_ID } as ProjectHook] };
+    const command = { name: 'export.compile', issuedBy: 'user', params: {} } as unknown as Command;
+    const refused = exportsFor(state).withHooks(command, false, () => ({ ok: true, value: {} as never }));
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) {
+      expect(refused.error.message).toContain('Hook “No placeholders before compile”: 1 finding from draft.placeholders in “Summary”.');
+      expect(refused.error.message).toContain('still contains the placeholder "[Party to confirm]"');
+      expect(refused.error.details?.['hookBlocked']).toBe(true);
+    }
+    let ran = false;
+    const overridden = exportsFor(state).withHooks(command, true, () => {
+      ran = true;
+      return { ok: true, value: {} as never };
+    });
+    expect(overridden.ok).toBe(true);
+    expect(ran).toBe(true);
   });
 });

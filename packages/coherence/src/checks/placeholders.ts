@@ -3,12 +3,13 @@
  * The placeholder and gaps sweep — [coherence.md §5.1](../../../../docs/architecture/coherence.md): `draft.placeholders`.
  *
  * Every scanned document is read against the declared marker list (`placeholders.ts`): the literal markers, matched at a
- * word edge, never a guess about the prose. One finding per document and marker, quoting the first place the marker
- * appears; the finding goes away when the marker is gone or the writer dismisses it.
+ * word edge on whole code points, never a guess about the prose. Fenced code, inline code and web addresses are skipped.
+ * One finding per document and marker, quoting the first place the marker appears; the finding goes away when the
+ * marker is gone or the writer dismisses it.
  */
 
 import { EVIDENCE_QUOTE_LIMIT, type Evidence } from '../model.js';
-import { matchesOf, PLACEHOLDER_MARKERS, type PlaceholderMarker } from '../placeholders.js';
+import { excludedRanges, matchesOf, PLACEHOLDER_MARKERS, type PlaceholderMarker } from '../placeholders.js';
 import { codePointPrefix } from '../text.js';
 
 import { groupKey, stated, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
@@ -17,14 +18,30 @@ const CHECK = 'draft.placeholders';
 /** How much of the same line is quoted on each side of the marker. */
 const AROUND = 60;
 
+function isHigh(code: number): boolean {
+  return code >= 0xd800 && code <= 0xdbff;
+}
+
+function isLow(code: number): boolean {
+  return code >= 0xdc00 && code <= 0xdfff;
+}
+
+/** Moves a window edge off the middle of a surrogate pair, so a quote never starts or ends with half a character. */
+function windowBounds(body: string, from: number, to: number): readonly [number, number] {
+  let start = from;
+  let end = to;
+  if (start > 0 && isLow(body.charCodeAt(start)) && isHigh(body.charCodeAt(start - 1))) start -= 1;
+  if (end < body.length && isHigh(body.charCodeAt(end - 1)) && isLow(body.charCodeAt(end))) end -= 1;
+  return [start, end];
+}
+
 /** The verbatim line around a match, at most the evidence quote limit, in the body projection's offsets. */
 function lineEvidence(docId: string, body: string, index: number, length: number): Evidence {
   const before = body.lastIndexOf('\n', Math.max(0, index - 1));
   const after = body.indexOf('\n', index + length);
   const lineStart = before < 0 ? 0 : before + 1;
   const lineEnd = after < 0 ? body.length : after;
-  const from = Math.max(lineStart, index - AROUND);
-  const to = Math.min(lineEnd, index + length + AROUND);
+  const [from, to] = windowBounds(body, Math.max(lineStart, index - AROUND), Math.min(lineEnd, index + length + AROUND));
   const quote = codePointPrefix(body.slice(from, to), EVIDENCE_QUOTE_LIMIT);
   return { docId, quote, from, to: from + quote.length };
 }
@@ -49,8 +66,9 @@ export function checkPlaceholders(input: CheckInput): CheckOutput {
   const drafts: DraftFinding[] = [];
   for (const scene of input.scenes) {
     if (scene.body === '') continue;
+    const excluded = excludedRanges(scene.body);
     for (const marker of PLACEHOLDER_MARKERS) {
-      const first = matchesOf(scene.body, marker)[0];
+      const first = matchesOf(scene.body, marker, excluded)[0];
       if (first === undefined) continue;
       drafts.push(draftOf(scene, marker, first));
     }

@@ -68,4 +68,42 @@ describe('the placeholder sweep', () => {
     });
     expect(draft?.expected).toBe('the placeholder filled in or removed');
   });
+  it('takes a whole code point and any combining mark with the word beside a marker', () => {
+    const drafts = draftsOf([
+      { id: 'astral-before', title: 'A', body: '𠀀TODO' },
+      { id: 'astral-after', title: 'B', body: 'TODO𠀀' },
+      { id: 'combining-before', title: 'C', body: 'e\u0301TODO' },
+      { id: 'combining-after', title: 'D', body: 'TODO\u0301' },
+      { id: 'spaced', title: 'E', body: '𠀀 TODO 𠀀 and e\u0301 TODO' },
+    ]);
+    expect(drafts.map((draft) => draft.factGroup)).toEqual(['spaced|placeholder:todo']);
+  });
+
+  it('skips a literal in fenced code, an inline code span or a web address, and still reads a heading', () => {
+    const body = [
+      '## Chapter XX',
+      'See https://example.com/TODO and http://example.test/XX?TBD=1 for details.',
+      'Type `TODO` to mark one; a lone ` stays text.',
+      '```ts',
+      '// TODO: fill this in',
+      'const x = "TBD";',
+      '```',
+      '~~~~',
+      'XX inside a tilde fence',
+      '~~~~',
+      'Ordinary prose with no marker in it.',
+    ].join('\n');
+    expect(draftsOf([{ id: 'one', title: 'Chapter', body }]).map((draft) => draft.factGroup)).toEqual(['one|placeholder:xx']);
+    // An unclosed fence runs to the end of the document.
+    expect(draftsOf([{ id: 'open', title: 'Open', body: '```\nTODO still in the code' }])).toEqual([]);
+  });
+
+  it('keeps the evidence window on whole characters', () => {
+    const body = `${'😀'.repeat(40)} TODO ${'😀'.repeat(40)}`;
+    const [draft] = draftsOf([{ id: 'one', title: 'Emoji', body }]);
+    const evidence = draft?.evidence[0];
+    expect(evidence?.quote).toContain('TODO');
+    expect(evidence?.quote).toBe(body.slice(evidence?.from ?? 0, evidence?.to ?? 0));
+    expect(evidence?.quote).not.toMatch(/(?:[\uD800-\uDBFF](?![\uDC00-\uDFFF]))|(?:(?<![\uD800-\uDBFF])[\uDC00-\uDFFF])/);
+  });
 });

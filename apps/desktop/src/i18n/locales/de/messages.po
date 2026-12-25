@@ -383,7 +383,7 @@ msgstr "„{sceneTitle}“ soll auf „{dependencyTitle}“ folgen, geschieht ab
 #. js-lingui-explicit-id
 #: packages/coherence/src/checks/placeholders.ts
 msgid "coherence.draft.placeholder"
-msgstr ""
+msgstr "„{sceneTitle}“ enthält noch den Platzhalter „{marker}“"
 
 #. Interpolated values: shotTitle
 #. js-lingui-explicit-id
@@ -3832,7 +3832,7 @@ msgstr "Ein Bild, das das Projekt enthält"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model/labels.ts
 msgid "A placeholder such as TODO or XX is left in the text"
-msgstr ""
+msgstr "Ein Platzhalter wie TODO oder XX steht noch im Text"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-timeline.ts
@@ -14262,7 +14262,7 @@ msgstr "Platziert, wo diese Version von Caotang nicht lesen kann"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model/labels.ts
 msgid "Placeholder left in the text"
-msgstr ""
+msgstr "Platzhalter im Text zurückgeblieben"
 
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Placements"

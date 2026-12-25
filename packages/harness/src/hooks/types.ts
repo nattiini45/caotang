@@ -36,6 +36,12 @@ export interface HookRun {
   readonly ms: number;
   /** The check threw: the decision is then a warning (or a block under `failClosed`), and this says why. */
   readonly failed?: string;
+  /**
+   * What the check had to add for the writer, such as a coherence check's finding lines. It is never part of `decision.reason`, so a
+   * refusal on a plan card or handed to the model carries counts and titles only (hooks.md §5); the compile dialog shows it in the
+   * writer's own export refusal.
+   */
+  readonly detail?: string;
 }
 
 /** What a hook sees: the call's name and params, the text it would write, and the nodes it touches. Never a key or a token. */
