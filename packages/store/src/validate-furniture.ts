@@ -13,6 +13,7 @@ import {
   CRITERIA_KEYS,
   HOOKS_MAX,
   HOOK_EVENTS_RUN,
+  LIMIT_EXCLUSIONS,
   MACROS_MAX,
   filterNameFits,
   readHook,
@@ -38,7 +39,7 @@ import { dropInvalid, isBoolean, isIsoDate, isString, oneOf, type Report } from 
 // be listed here.
 const FILTER_ROOTS = ['manuscript', 'research'] as const satisfies readonly FurnitureRoot[];
 const GOAL_COMPARATORS = ['at-least', 'at-most', 'about'] as const satisfies readonly GoalComparatorParam[];
-const GOAL_METRICS = ['words', 'chars'] as const satisfies readonly GoalMetricParam[];
+const GOAL_METRICS = ['words', 'chars', 'pages'] as const satisfies readonly GoalMetricParam[];
 const GOAL_KINDS = ['project', 'weekly', 'monthly'] as const satisfies readonly GoalKindParam[];
 
 /** goals-progress §9.3: what a weekly or monthly goal must be, which the bus enforces on every save and every undo. */
@@ -241,6 +242,16 @@ export function validateGoals(source: Record<string, unknown>, nodeIds: Readonly
     if (goal['resetDay'] !== undefined) {
       if (window === 'project') return drop('a project goal carries no reset day; goal dropped');
       dropInvalid(goal, 'resetDay', (v) => isResetDay(window, v), `${at}.resetDay`, 'expected a weekday (0–6) for a weekly goal, or a day of the month (1–28, or "last") for a monthly one; dropped, and the goal resets on its window’s default day', warn);
+    }
+    // goals-progress §11: exclusions belong only to a project goal, and only as a non-empty list of known names.
+    if (goal['exclude'] === null) delete goal['exclude'];
+    if (goal['exclude'] !== undefined) {
+      const list = goal['exclude'];
+      const known = (value: unknown): boolean => typeof value === 'string' && (LIMIT_EXCLUSIONS as readonly string[]).includes(value);
+      if (!Array.isArray(list) || list.length === 0 || !list.every(known) || new Set(list).size !== list.length) {
+        return drop(`expected a non-empty list of ${LIMIT_EXCLUSIONS.join(', ')} with no repeats; goal dropped`, `${at}.exclude`);
+      }
+      if (window !== 'project') return drop(`a ${window} goal takes no exclusions; goal dropped`, `${at}.exclude`);
     }
     if (window !== 'project') {
       const broken = RECURRING_RULES.find(([, holds]) => !holds(goal))?.[0];

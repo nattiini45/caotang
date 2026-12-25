@@ -25,9 +25,10 @@ Both are **read-only derived state + tiny config**: no goal ever mutates manuscr
 interface ProjectGoal {
   id: string;                    // "g_" + 10 chars Crockford base32 (same generator family)
   nodeId: string;                // manuscript root or any folder, a part included (folders/root only — a per-scene goal is noise; Ulysses allows sheets, we restrict to folder+ for v0.1, assumption A2)
-  metric: 'words' | 'chars';     // words, or characters counted as non-whitespace code points (§9.2); pages and reading time stay out (exporter-domain, §7)
+  metric: 'words' | 'chars' | 'pages';   // words, characters as non-whitespace code points (§9.2), or estimated pages (§11)
   kind?: 'project' | 'weekly' | 'monthly';   // absent = project; weekly and monthly are session windows on the manuscript (§9.3)
   resetDay?: number | 'last';    // weekly: 0 (Sunday)–6 (Saturday); monthly: 1–28 or 'last'; absent = locale's first weekday / the 1st (§9.3)
+  exclude?: ('footnotes' | 'references' | 'appendix' | 'captions')[];   // section limit exclusions (§11); project goals only
   comparator: 'at-least' | 'at-most' | 'about';   // Ulysses' validated comparator triple, adopted verbatim
   target: number;                // > 0
   deadline?: string;             // ISO-8601 date (local); absent = open-ended
@@ -42,7 +43,8 @@ Field contracts:
 |---|---|
 | `nodeId` | Must resolve to a folder or the `manuscript` root at save time (validated like `binder.setMeta` vocabulary ids). Dangling on load (folder deleted) → goal kept but flagged "target missing" in the UI, matches nothing (same posture as unknown vocabulary ids; never blocks load). |
 | `comparator` | `at-least`: progress ≥ target (drafting goals). `at-most`: progress ≤ target (length caps — "keep the prologue under 2k"). `about`: \|progress − target\| ≤ 10% of target (Ulysses' tolerance; documented constant). |
-| `target` | Positive integer: words, or characters for the `chars` metric. |
+| `target` | Positive integer: words, characters for the `chars` metric, or estimated pages for the `pages` metric (§11). |
+| `exclude` | §11: a non-empty list of distinct exclusions on a project goal, absent for none. A weekly or monthly goal takes none. |
 | `kind` | `project` (the default) counts the subtree of the node the goal attaches to. `weekly` or `monthly` is a writing-pace goal: it counts the words written in the device-local week or month that starts on its reset day, read from `sessions.jsonl`, attaches to the manuscript root, is `at-least`, counts words, and takes no deadline (§9.3). |
 | `resetDay` | Weekly and monthly goals only (a project goal carrying one is refused at save and dropped on load). Weekly: a whole weekday, `0` (Sunday) to `6` (Saturday). Monthly: a whole day `1`–`28`, or `'last'` for each month's last day. Absent means the default: the locale's first day of the week for a weekly goal, the 1st for a monthly one. Written only when set, so a goal saved before the field existed loads and saves unchanged. The window rule is §9.3. |
 | `deadline` | Date only (no time-of-day — writing goals don't need hours); past-deadline + unmet = overdue state, never a failure state. |
@@ -136,3 +138,19 @@ History, a second goal metric and the recurring goal kinds are furniture over th
 ## 10. Counting note
 
 Word counts split on whitespace, and a token in an unspaced script (Han, kana, Thai, Lao, Khmer, Myanmar) is counted by `Intl.Segmenter` (editor-engine §9), so a `words` goal and the daily target work for CJK and Thai manuscripts too. That count is approximate and can differ between browsers; the `chars` metric (§9.2) stays the exact, engine-independent alternative. `sessions.jsonl` is not versioned: a session's words are the difference of two counts taken in one process, so history written before this rule keeps its old, lower numbers for CJK and Thai text, and weekly and monthly totals across the change mix the two. Latin-script counts did not change.
+
+## 11. Section limits (words, characters and estimated pages, with exclusions)
+
+A **section limit** is a project goal (`kind` absent or `project`, attached to a folder or the manuscript root) that caps what a section counts: an `at-most` goal in `words`, `chars` or estimated `pages`, with an optional `exclude` list. It reuses the goals storage, commands, progress and hooks; nothing else is stored.
+
+- **Metrics.** `pages` is estimated from the counted words at 250 words a page (`LIMIT_WORDS_PER_PAGE`), the double-spaced manuscript page: a section with no counted words is 0 pages, otherwise `ceil(words / 250)`. The prose PDF's exact page count depends on fonts, paper and layout, so it is not what a goal counts: the estimate is stable, pure and the same in the inspector, the footer and a hook.
+- **Exclusions** (`exclude`, a non-empty list of distinct names; project goals only — a weekly or monthly goal takes none):
+  - `footnotes` leaves every GFM footnote definition (a `[^label]:` line and its indented continuation blocks) and every `[^label]` marker out of the counted text (editor-engine §3.4).
+  - `captions` leaves the title of a Markdown image — its caption and placement suffix — out of the counted text; alt text and destination stay (pictures.md §2.2.1, editor-engine §3.1).
+  - `references` leaves out every descendant folder or document carrying the keyword `references`, with its subtree.
+  - `appendix` is the same for the keyword `appendix`.
+  The keyword is matched case-insensitively after trimming. The limited node itself and its ancestors are never left out.
+- **Counting.** `sectionLimitCount(state, nodeId, metric, exclude)` in `@caotang/store` (`packages/store/src/section-limits.ts`) walks the subtree in tree order, filters each body through `limitBodyText` and sums the counted text; `chars` counts the non-whitespace code points of that text (§9.2). The hooks `words` check and the inspector's progress probe both read it, so progress and enforcement agree.
+- **Commands and storage.** The goal shape gains the two fields only: `project.saveGoal` reads `metric: 'pages'` and `exclude`, refuses an unknown, repeated or empty exclusion, and refuses exclusions on a weekly or monthly goal; the serializer writes `exclude` only when present and non-empty; the loader drops a goal carrying a value the bus would refuse.
+- **Progress and UI.** A `pages` goal reads "pages" in the inspector and the footer ("at most 12 pages on Chapter 2"). The inspector's **Measure** list offers **Pages (estimated)** and, for a project goal, a **Leave out of the count** fieldset with one checkbox per exclusion. Progress reads the exclusions through the goal probe (`limitOf`, `pagesOf`).
+- **Enforcement (hooks.md §5).** The hooks `words` check takes `limits: true`: every `at-most` project goal on a folder (or the manuscript root) that contains a document the call touches is counted with the goal's metric and exclusions, and a section over its target fails the check, naming the section, its count and the limit (“Chapter 1” is 512 words, over the 500-word limit.). Before a call, the prose the call would write stands in for the body of each document it names; withheld documents are not read. A hall can ship the hook with the project, with no new feature.

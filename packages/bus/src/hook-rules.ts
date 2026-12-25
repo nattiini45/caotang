@@ -48,7 +48,7 @@ export type HookCheck =
   | { readonly kind: 'coherence'; readonly checks: readonly string[]; readonly severityAtLeast?: (typeof HOOK_SEVERITIES)[number] }
   | { readonly kind: 'pattern'; readonly patterns: readonly { readonly match: string; readonly message: string }[] }
   | { readonly kind: 'status'; readonly allowed: readonly string[] }
-  | { readonly kind: 'words'; readonly min?: number; readonly max?: number }
+  | { readonly kind: 'words'; readonly min?: number; readonly max?: number; readonly limits?: true }
   | { readonly kind: 'deny'; readonly reason: string };
 
 export interface ProjectHook {
@@ -141,9 +141,20 @@ function readWords(raw: Record<string, unknown>): Result<HookCheck, CommandError
   if (!min.ok) return min;
   const max = bound('max');
   if (!max.ok) return max;
-  if (min.value === undefined && max.value === undefined) return invalid('a words check needs a min or a max', 'give min, max or both', 'check');
+  const limits = raw['limits'];
+  if (limits !== undefined && limits !== true) {
+    return invalid('check.limits must be true when given', 'pass true, or leave limits out', 'check.limits');
+  }
+  if (min.value === undefined && max.value === undefined && limits !== true) {
+    return invalid('a words check needs a min, a max or limits', 'give min, max or limits: true', 'check');
+  }
   if (min.value !== undefined && max.value !== undefined && min.value > max.value) return invalid('check.min is above check.max', 'swap them, or lower min', 'check.min');
-  return ok({ kind: 'words', ...(min.value === undefined ? {} : { min: min.value }), ...(max.value === undefined ? {} : { max: max.value }) });
+  return ok({
+    kind: 'words',
+    ...(min.value === undefined ? {} : { min: min.value }),
+    ...(max.value === undefined ? {} : { max: max.value }),
+    ...(limits === true ? { limits: true } : {}),
+  });
 }
 
 function readCheck(raw: unknown): Result<HookCheck, CommandError> {
@@ -186,7 +197,7 @@ function readCheck(raw: unknown): Result<HookCheck, CommandError> {
       return allowed.ok ? ok({ kind: 'status', allowed: allowed.value }) : allowed;
     }
     case 'words': {
-      const stray = unknownKey(raw, ['kind', 'min', 'max'], 'check');
+      const stray = unknownKey(raw, ['kind', 'min', 'max', 'limits'], 'check');
       return stray ?? readWords(raw);
     }
     case 'deny': {

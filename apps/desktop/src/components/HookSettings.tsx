@@ -126,8 +126,12 @@ function HookForm({ session, initial, onSave, onCancel }: { session: ProjectSess
           <button type="button" className="button is-quiet" disabled={check.patterns.length >= HOOK_PATTERNS_MAX} onClick={() => changeCheck({ ...check, patterns: [...check.patterns, { match: '', message: '' }] })}><Trans>Add pattern</Trans></button>
         </> : null}
         {check.kind === 'words' ? <>
-          <label><span><Trans>Minimum words (optional)</Trans></span><input type="number" min={0} max={HOOK_WORDS_MAX} step={1} value={check.min ?? ''} onChange={(event) => changeCheck({ kind: 'words', ...(check.max === undefined ? {} : { max: check.max }), ...(event.target.value === '' ? {} : { min: Number(event.target.value) }) })} /></label>
-          <label><span><Trans>Maximum words (optional)</Trans></span><input type="number" min={0} max={HOOK_WORDS_MAX} step={1} value={check.max ?? ''} onChange={(event) => changeCheck({ kind: 'words', ...(check.min === undefined ? {} : { min: check.min }), ...(event.target.value === '' ? {} : { max: Number(event.target.value) }) })} /></label>
+          <label><span><Trans>Minimum words (optional)</Trans></span><input type="number" min={0} max={HOOK_WORDS_MAX} step={1} value={check.min ?? ''} onChange={(event) => changeCheck({ kind: 'words', ...(check.max === undefined ? {} : { max: check.max }), ...(check.limits === true ? { limits: true } : {}), ...(event.target.value === '' ? {} : { min: Number(event.target.value) }) })} /></label>
+          <label><span><Trans>Maximum words (optional)</Trans></span><input type="number" min={0} max={HOOK_WORDS_MAX} step={1} value={check.max ?? ''} onChange={(event) => changeCheck({ kind: 'words', ...(check.min === undefined ? {} : { min: check.min }), ...(check.limits === true ? { limits: true } : {}), ...(event.target.value === '' ? {} : { max: Number(event.target.value) }) })} /></label>
+          <label className="settings-check"><input type="checkbox" checked={check.limits === true} onChange={(event) => {
+            const rest = { ...(check.min === undefined ? {} : { min: check.min }), ...(check.max === undefined ? {} : { max: check.max }) };
+            changeCheck(event.target.checked ? { kind: 'words', ...rest, limits: true } : { kind: 'words', ...rest, ...(check.min === undefined && check.max === undefined ? { min: 1 } : {}) });
+          }} /><span><Trans>Enforce the project’s section limits</Trans></span></label>
         </> : null}
         {check.kind === 'deny' ? <>
           <p className="settings-note"><Trans>Every call to the tools this hook names fails, with your reason as the message. Name the tools above.</Trans></p>

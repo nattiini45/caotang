@@ -1362,6 +1362,11 @@ msgstr ""
 msgid "Endpoint type"
 msgstr ""
 
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Enforce the project’s section limits"
+msgstr ""
+
 #. Read-only MCP hooks in project Settings.
 #: apps/desktop/src/components/McpHookSettings.tsx
 msgid "Enter a name for this hook."

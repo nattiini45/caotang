@@ -322,6 +322,10 @@ function projectGoal(g: ProjectGoal): string {
     ['nodeId', str(g.nodeId, 'goal.nodeId')],
     ['metric', str(g.metric, 'goal.metric')],
   ];
+  // goals-progress §11: exclusions are written only when the goal leaves something out, so a plain goal keeps its bytes.
+  if (g.exclude !== undefined && g.exclude.length > 0) {
+    pairs.push(['exclude', `[${g.exclude.map((item) => str(item, 'goal.exclude')).join(', ')}]`]);
+  }
   // goals-progress §9.3: a session kind is written only when there is one, so a project goal round-trips with no new key.
   if (g.kind !== undefined && g.kind !== 'project') pairs.push(['kind', str(g.kind, 'goal.kind')]);
   // goals-progress §9.3: a reset day is written only when the writer chose one, so a goal with the default window keeps its bytes.

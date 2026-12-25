@@ -6,7 +6,7 @@
 
 import { HOOK_PATTERNS_MAX, HOOK_TEXT_MAX, type HookCheck } from '@caotang/bus';
 import { DETERMINISTIC_CHECK_IDS, SCAN_DOC_GUARD, scanTool, type DeterministicCheckId } from '@caotang/coherence';
-import { countBody, getBody, nodeById, type ProjectState, type TreeNode } from '@caotang/store';
+import { countBody, getBody, nodeById, sectionLimitCount, type LimitExclusion, type LimitMetric, type ProjectState, type TreeNode } from '@caotang/store';
 
 import { metadataFor } from '../metadata.js';
 import { projectScanInput } from '../scan-worker.js';
@@ -85,6 +85,58 @@ function statusCheck(check: Extract<HookCheck, { kind: 'status' }>, input: HookI
   return { reason: `${titlesOf(state, wrong)} ${wrong.length === 1 ? 'is' : 'are'} not marked ${check.allowed.map((status) => quote(clip(status))).join(' or ')}.` };
 }
 
+const LIMIT_UNIT: Readonly<Record<LimitMetric, readonly [string, string]>> = {
+  words: ['word', 'words'],
+  chars: ['character', 'characters'],
+  pages: ['page', 'pages'],
+};
+
+/** Whether `id` lies in the subtree of `rootId`, the root included. */
+function inside(rootId: string, id: string, state: ProjectState): boolean {
+  let cursor: TreeNode | undefined = nodeById(state, id);
+  for (let depth = 0; cursor !== undefined && depth < 10_000; depth += 1) {
+    if (cursor.id === rootId) return true;
+    cursor = cursor.parentId === null ? undefined : nodeById(state, cursor.parentId);
+  }
+  return false;
+}
+
+/**
+ * The project's section limits (goals-progress §11): every `at-most` project goal on a folder that contains a touched
+ * document is counted with the store's own rule, its exclusions applied. Before a call, the call's prose stands in for
+ * the body of each document it names, as the ordinary word bounds read the prose a call would write.
+ */
+function limitsCheck(input: HookInput, deps: HookDeps): string | undefined {
+  const { state } = deps;
+  const goals = (state.manifest.goals ?? []).filter(
+    (goal) => (goal.kind === undefined || goal.kind === 'project') && goal.comparator === 'at-most',
+  );
+  if (goals.length === 0) return undefined;
+  const docs = readable(state, input, deps);
+  if (docs.length === 0) return undefined;
+  const replace = new Map<string, string>();
+  if (input.event === 'tool.before') {
+    const text = checkedText(input, deps);
+    if (text !== '') for (const node of docs) replace.set(node.id, text);
+  }
+  const skip = deps.withheld?.(input.tool);
+  const problems: string[] = [];
+  for (const goal of goals) {
+    if (!docs.some((node) => inside(goal.nodeId, node.id, state))) continue;
+    const metric = goal.metric as LimitMetric;
+    const count = sectionLimitCount(state, goal.nodeId, metric, (goal.exclude ?? []) as readonly LimitExclusion[], {
+      replace,
+      ...(skip === undefined ? {} : { skip }),
+      cap: HOOK_TEXT_CAP,
+    });
+    if (count <= goal.target) continue;
+    const title = nodeById(state, goal.nodeId)?.title ?? goal.nodeId;
+    const [singular, plural] = LIMIT_UNIT[metric] ?? LIMIT_UNIT.words;
+    problems.push(`${quote(title)} is ${count} ${count === 1 ? singular : plural}, over the ${goal.target}-${singular} limit`);
+  }
+  return problems.length === 0 ? undefined : `${problems.slice(0, 3).join('; ')}.`;
+}
+
 function wordsCheck(check: Extract<HookCheck, { kind: 'words' }>, input: HookInput, deps: HookDeps): Failure | undefined {
   const { state } = deps;
   const bounds = (words: number): string | undefined => {
@@ -92,19 +144,27 @@ function wordsCheck(check: Extract<HookCheck, { kind: 'words' }>, input: HookInp
     if (check.min !== undefined && words < check.min) return `is ${words} words, under the ${check.min} this hook asks for`;
     return undefined;
   };
+  const reasons: string[] = [];
   if (input.event !== 'tool.after') {
     const text = checkedText(input, deps);
-    if (text === '' && input.event === 'tool.before') return undefined;
-    if (text.length > HOOK_TEXT_CAP) throw new Error(`the text is over ${HOOK_TEXT_CAP} characters`);
-    const problem = bounds(countBody(text).words);
-    return problem === undefined ? undefined : { reason: `The text ${problem}.` };
+    if (!(text === '' && input.event === 'tool.before')) {
+      if (text.length > HOOK_TEXT_CAP) throw new Error(`the text is over ${HOOK_TEXT_CAP} characters`);
+      const problem = bounds(countBody(text).words);
+      if (problem !== undefined) reasons.push(`The text ${problem}.`);
+    }
+  } else {
+    const problems: string[] = [];
+    for (const node of readable(state, input, deps)) {
+      const problem = bounds(countBody(getBody(state, node.id)).words);
+      if (problem !== undefined) problems.push(`${quote(node.title)} ${problem}`);
+    }
+    if (problems.length > 0) reasons.push(`${problems.slice(0, 3).join('; ')}.`);
   }
-  const problems: string[] = [];
-  for (const node of readable(state, input, deps)) {
-    const problem = bounds(countBody(getBody(state, node.id)).words);
-    if (problem !== undefined) problems.push(`${quote(node.title)} ${problem}`);
+  if (check.limits === true) {
+    const limit = limitsCheck(input, deps);
+    if (limit !== undefined) reasons.push(limit);
   }
-  return problems.length === 0 ? undefined : { reason: `${problems.slice(0, 3).join('; ')}.` };
+  return reasons.length === 0 ? undefined : { reason: reasons.join(' ') };
 }
 
 const SEVERITY_RANK: Readonly<Record<string, number>> = { info: 0, warning: 1, error: 2 };

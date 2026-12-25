@@ -16,7 +16,18 @@ import type { LoadNotice, TreeNode } from '@caotang/store';
 import { createBinderIndex } from './binder-index.js';
 import { isLocalDay } from './day.js';
 import { isGiven, isStamp, isWholeNumber, keptValues, noticeText, readManifestList, unknownFieldNotice } from './guards.js';
-import { GOAL_COMPARATORS, GOAL_KINDS, sessionGoalProblems, type GoalComparator, type GoalKind, type GoalResetDay, type ProjectGoal } from './goal.js';
+import {
+  GOAL_COMPARATORS,
+  GOAL_KINDS,
+  GOAL_METRICS,
+  LIMIT_EXCLUSIONS,
+  sessionGoalProblems,
+  type GoalComparator,
+  type GoalKind,
+  type GoalResetDay,
+  type LimitExclusion,
+  type ProjectGoal,
+} from './goal.js';
 
 export interface ProjectGoalLoad {
   readonly goals: readonly ProjectGoal[];
@@ -29,6 +40,7 @@ const GOAL_KEYS: ReadonlySet<string> = new Set([
   'metric',
   'kind',
   'resetDay',
+  'exclude',
   'comparator',
   'target',
   'deadline',
@@ -73,7 +85,7 @@ function readGoal(entry: Record<string, unknown>): GoalRead {
   if (typeof entry.nodeId !== 'string' || entry.nodeId === '') {
     return { ok: false, reason: 'nodeId must be a non-empty string' };
   }
-  if (entry.metric !== 'words' && entry.metric !== 'chars') {
+  if (typeof entry.metric !== 'string' || !(GOAL_METRICS as readonly string[]).includes(entry.metric)) {
     return { ok: false, reason: `unknown metric "${noticeText(entry.metric)}"` };
   }
   if (isGiven(entry.kind) && !(GOAL_KINDS as readonly unknown[]).includes(entry.kind)) {
@@ -94,6 +106,17 @@ function readGoal(entry: Record<string, unknown>): GoalRead {
   if (!isStamp(entry.createdAt)) return { ok: false, reason: 'createdAt must be an ISO-8601 instant' };
   if (!isStamp(entry.updatedAt)) return { ok: false, reason: 'updatedAt must be an ISO-8601 instant' };
 
+  // goals-progress §11: exclusions are a non-empty list of the four names with no repeats, on a project goal only.
+  let exclude: LimitExclusion[] | undefined;
+  if (isGiven(entry.exclude)) {
+    const list = entry.exclude;
+    const known = (value: unknown): boolean => typeof value === 'string' && (LIMIT_EXCLUSIONS as readonly string[]).includes(value);
+    if (!Array.isArray(list) || list.length === 0 || !list.every(known) || new Set(list).size !== list.length) {
+      return { ok: false, reason: `exclude must be a non-empty list of ${LIMIT_EXCLUSIONS.join(', ')} with no repeats` };
+    }
+    exclude = list as LimitExclusion[];
+  }
+
   const problems = sessionGoalProblems({
     kind: typeof entry.kind === 'string' ? entry.kind : undefined,
     nodeId: entry.nodeId,
@@ -101,6 +124,7 @@ function readGoal(entry: Record<string, unknown>): GoalRead {
     comparator: String(entry.comparator),
     hasDeadline: isGiven(entry.deadline),
     resetDay: entry.resetDay,
+    exclude: entry.exclude,
   });
   if (problems.length > 0) return { ok: false, reason: problems[0] ?? 'a session goal breaks its rules' };
 
@@ -110,9 +134,10 @@ function readGoal(entry: Record<string, unknown>): GoalRead {
   const goal: ProjectGoal = {
     id: entry.id,
     nodeId: entry.nodeId,
-    metric: entry.metric === 'chars' ? 'chars' : 'words',
+    metric: entry.metric === 'chars' ? 'chars' : entry.metric === 'pages' ? 'pages' : 'words',
     ...(kind !== undefined ? { kind } : {}),
     ...(resetDay !== undefined ? { resetDay } : {}),
+    ...(exclude !== undefined ? { exclude } : {}),
     comparator: entry.comparator as GoalComparator,
     target: entry.target,
     ...(typeof entry.deadline === 'string' ? { deadline: entry.deadline } : {}),

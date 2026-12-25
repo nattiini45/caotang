@@ -321,8 +321,8 @@ export interface SavedFilter {
 export interface ProjectGoal {
   id: string;
   nodeId: string;
-  /** `words`, or `chars` (goals-progress §9.2). Absent (an older manifest) means words. */
-  metric: 'words' | 'chars';
+  /** `words`, `chars` (goals-progress §9.2), or estimated `pages` (goals-progress §11). Absent (an older manifest) means words. */
+  metric: 'words' | 'chars' | 'pages';
   /** `project` (the default, absent when unset), or a weekly or monthly session window (goals-progress §9.3). */
   kind?: 'project' | 'weekly' | 'monthly';
   /**
@@ -330,6 +330,8 @@ export interface ProjectGoal {
    * Absent (and absent in every manifest written before it existed) means the default: the locale's first weekday, or the 1st.
    */
   resetDay?: number | 'last';
+  /** What a section limit leaves out of its count (goals-progress §11). Absent means nothing is left out. */
+  exclude?: ('footnotes' | 'references' | 'appendix' | 'captions')[];
   comparator: 'at-least' | 'at-most' | 'about';
   target: number;
   /** A calendar date, `YYYY-MM-DD`. Absent means open-ended. */

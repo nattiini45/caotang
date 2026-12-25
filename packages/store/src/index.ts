@@ -144,6 +144,15 @@ export { emptyCoherenceState, type CoherenceFindingState, type CoherenceRunState
 export { checkWordsOf, dismissalLabelOf } from './coherence-words.js';
 
 export { countBody, WORD_RULE_VERSION, wordRuleInUse } from './word-count.js';
+export {
+  LIMIT_EXCLUSIONS,
+  LIMIT_WORDS_PER_PAGE,
+  limitBodyText,
+  sectionLimitCount,
+  type LimitExclusion,
+  type LimitMetric,
+  type SectionLimitOptions,
+} from './section-limits.js';
 export { folderRole, isPartFolder, isStructuralFolder, partFolderIds } from './structure.js';
 
 export {

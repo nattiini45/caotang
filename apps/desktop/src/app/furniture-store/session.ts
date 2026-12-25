@@ -4,7 +4,7 @@
  * (furniture-store.ts); the shapes live in model.ts and the store class in store.ts.
  */
 import { createBinderIndex, evaluateFilter, goalCharsOf, vocabularyIds, wordsWrittenBetween, type BinderIndex, type FilterCriteria, type FilterResult, type GoalProbe } from '@caotang/furniture';
-import { getBody, type ProjectState, type SessionRecord } from '@caotang/store';
+import { getBody, sectionLimitCount, type ProjectState, type SessionRecord } from '@caotang/store';
 import { activeAppDb } from '../app-db.js';
 import type { ProjectSession } from '../session.js';
 import { FurnitureStore } from './store.js';
@@ -40,6 +40,10 @@ export function goalProbeOf(session: ProjectSession, sessions: readonly SessionR
       measured ??= createBinderIndex(state.manifest.tree, wordCounts, charCountsOf(state));
       return measured.charsOf(id);
     },
+    // goals-progress §11: pages are estimated from the counted words, and a limited goal counts its section with the
+    // store's own rule so the progress and the hooks words check agree.
+    pagesOf: (id) => sectionLimitCount(state, id, 'pages'),
+    limitOf: (id, metric, exclude) => sectionLimitCount(state, id, metric, exclude),
     wordsWrittenIn: (span) => wordsWrittenBetween(sessions, span.from, span.to) + session.sittingWords(),
   };
 }
