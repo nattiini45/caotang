@@ -1,10 +1,10 @@
 {
-  "name": "@caotang/desktop",
+  "name": "@caotang/web",
   "version": "0.2.0",
   "license": "MIT",
   "private": true,
   "type": "module",
-  "description": "Caotang desktop shell \u2014 Vite + React + TS",
+  "description": "Caotang web app \u2014 Vite + React + TS",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
