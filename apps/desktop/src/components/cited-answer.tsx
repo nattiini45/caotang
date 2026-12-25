@@ -135,7 +135,7 @@ function CitationPassageCard({ citation, display, onCardShow, onCardHide }: {
   readonly onCardHide: () => void;
 }): ReactNode {
   return (
-    <span className="citation-passage" role="note" data-testid={`citation-passage-${citation.id}`} onMouseEnter={() => onCardShow(citation.id)} onMouseLeave={onCardHide}>
+    <span className="citation-passage" role="note" data-no-scroll-follow data-testid={`citation-passage-${citation.id}`} onMouseEnter={() => onCardShow(citation.id)} onMouseLeave={onCardHide}>
       <UserText value={citation.quote} />
       {display?.state !== 'drifted' || display.nearest === undefined ? null : (
         <span className="citation-nearest">
