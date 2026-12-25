@@ -19,13 +19,16 @@ import { Modal, useModalDialog } from './modal.js';
 import { PICKER_SHOWN_CAP, type EvidenceOccurrence } from './citation-evidence.js';
 import './citation-evidence.css';
 
-export function CitationEvidencePicker({ sourceTitle, quote, occurrences, onChoose, onClose }: {
+export function CitationEvidencePicker({ sourceTitle, quote, occurrences, onChoose, onClose, variant = 'settle' }: {
   readonly sourceTitle: string;
   readonly quote: string;
   readonly occurrences: readonly EvidenceOccurrence[];
-  /** The choice is the occurrence's page and span in the joined projection text; the caller writes the annotation. */
+  /** The choice is the occurrence's page and span in the joined projection text; the caller owns what it means — the
+   * chip's settlement writes the annotation, the manuscript's lookup only opens the passage (§5.6). */
   readonly onChoose: (occurrence: EvidenceOccurrence) => void;
   readonly onClose: () => void;
+  /** `settle` is the ambiguous chip's choice, which writes the anchor; `locate` is the manuscript's lookup, which only opens. */
+  readonly variant?: 'settle' | 'locate';
 }): ReactNode {
   useLingui();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -38,9 +41,13 @@ export function CitationEvidencePicker({ sourceTitle, quote, occurrences, onChoo
         <button type="button" className="button" onClick={onClose} data-testid="citation-evidence-close"><Trans>Close</Trans></button>
       </header>
       <p className="citation-evidence-intro muted">
-        <Trans>Which passage does the citation mean? Choosing one keeps it as the citation's anchor.</Trans>
+        {variant === 'settle' ? (
+          <Trans>Which passage does the citation mean? Choosing one keeps it as the citation's anchor.</Trans>
+        ) : (
+          <Trans>Which passage does the citation mean? Choosing one opens it in the reader.</Trans>
+        )}
       </p>
-      <blockquote className="citation-evidence-quote"><UserText value={quote} /></blockquote>
+      {variant === 'locate' ? null : <blockquote className="citation-evidence-quote"><UserText value={quote} /></blockquote>}
       {occurrences.length <= shown.length ? null : (
         <p className="muted">{t`Showing ${{ shown: formatCount(shown.length) }} of ${{ total: formatCount(occurrences.length) }} occurrences.`}</p>
       )}

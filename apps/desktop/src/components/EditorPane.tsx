@@ -110,6 +110,8 @@ export interface EditorPaneProps {
   readonly keepsCaret?: boolean;
   /** Attaches the selected passage to the agent panel without sending it, when the shell offers the gesture (sources-and-evidence.md §4.1). */
   readonly onDiscussPassage?: ((attachment: ManuscriptPassageAttachment) => void) | undefined;
+  /** Opens the shelf's reader at a passage the manuscript citation lookup resolved (sources-and-evidence.md §5.6). */
+  readonly onOpenSourcePassage?: ((target: { readonly sourceId: string; readonly page: number; readonly emptyNote?: boolean }) => void) | undefined;
 }
 
 export function EditorPane({
@@ -128,6 +130,7 @@ export function EditorPane({
   agentEditMode = 'ghost',
   keepsCaret = false,
   onDiscussPassage,
+  onOpenSourcePassage,
 }: EditorPaneProps): ReactNode {
   const shown = useContext(PageShown);
   const visible = centre && shown;
@@ -177,6 +180,7 @@ export function EditorPane({
       agentEditMode={agentEditMode}
       keepsCaret={keepsCaret}
       onDiscussPassage={onDiscussPassage}
+      onOpenSourcePassage={onOpenSourcePassage}
     />
   );
 }
@@ -187,7 +191,7 @@ function noop(): void {}
 type DocumentEditorProps = Required<
   Pick<EditorPaneProps, 'session' | 'onFocusHandled' | 'onRevealHandled' | 'agent' | 'target' | 'onSetTarget' | 'agentEditMode' | 'keepsCaret'>
 > &
-  Pick<EditorPaneProps, 'onDiscussPassage'> & {
+  Pick<EditorPaneProps, 'onDiscussPassage' | 'onOpenSourcePassage'> & {
     readonly docId: string;
     readonly title: string;
     readonly visible: boolean;
@@ -220,6 +224,7 @@ function DocumentEditor({
   agentEditMode,
   keepsCaret,
   onDiscussPassage,
+  onOpenSourcePassage,
 }: DocumentEditorProps): ReactNode {
   const { i18n } = useLingui();
   useSession(session);
@@ -254,7 +259,7 @@ function DocumentEditor({
   const lastSelection = useRef<EditorCaret | null>(null);
   const visibleRef = useRef(visible);
   // The Discuss-selection menu, its capture of the live selection and the host's handlers (sources-and-evidence.md §4.1).
-  const passage = usePassageMenu({ editor, host, docId, onDiscussPassage });
+  const passage = usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSourcePassage, session });
 
   useEffect(() => {
     visibleRef.current = visible;

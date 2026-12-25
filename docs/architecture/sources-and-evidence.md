@@ -310,7 +310,7 @@ An annotation is project data with no model in it: the writer's own reading is t
 The manuscript keeps #426's `[@key]` syntax and gains **no new one**. What the shelf adds is the second half of a citation: the place in the source.
 
 - **A locator is a page or a section, never an anchor.** `[@key, S. 42]`, `[@key, p. 42]`, `[@key, §3]` — the locator is the writer's text, as #426 compiles it, because a printed page number is not the PDF's page index and mapping one to the other is a bibliography's job, not an editor's.
-- **Activating a citation opens the picker when it needs to.** {Go to source} on an inline citation resolves the key to a source (`bibliographyKey`), then resolves the locator: one annotation on that page → the reader opens at it; several → the picker; none → the reader opens at the page with "Nothing is highlighted on this page yet." The resolution is a *lookup*, not a check.
+- **Activating a citation opens the picker when it needs to.** {Go to source} in the editor's selection menu — shown when the selection sits inside a `[@key…]` mark, detected with `findCitations` over the scene's plain text — resolves the key to a source (`bibliographyKey`), then resolves the locator: its first number reads as the 1-based page the reader counts, one annotation on that page → the reader opens at it; several → the picker, where choosing only opens, never writes; none → the reader opens at the page with "Nothing is highlighted on this page yet." A key no source carries, a source without a projection and a citation without a number open nothing and say why. The resolution is a *lookup*, not a check.
 - **A block quote can be linked to its passage**, and that link is what makes #437's quote check possible: the writer selects the quoted paragraph in the editor and the passage in the source, and one `source.annotate` with `kind: 'citation'` records the pair. From then on, "does this quote match its stored source text" is `verifyAnchor` over the annotation, run by the Findings tab and by `caotang scan` — the deterministic half of #437, needing no model and no network.
 - **Nothing about the manuscript is rewritten.** No syntax is added, no document field is added, and a project that never links a quote compiles exactly as it does today. The link lives on the source's side, so an editor change cannot damage it and a citation that loses its source loses a *link*, not text.
 
@@ -483,6 +483,7 @@ Every sentence in this feature is a message in the catalogue: `en` is the source
 | Citation evidence | Belegstelle wählen |
 | verified / moved / ambiguous / drifted / missing | geprüft / verschoben / mehrdeutig / abweichend / fehlend |
 | Discuss selection | Auswahl besprechen |
+| Go to source | Zur Quelle |
 | the research record | die Rechercheakte |
 | finding | Befund |
 | open gap | offene Frage |
