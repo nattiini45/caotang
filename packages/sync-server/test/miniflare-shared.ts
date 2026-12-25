@@ -35,6 +35,9 @@ export function sharedRuntime(build: () => MiniflareOptions) {
     await instance?.dispose();
   });
 
+  // The shared runtime itself is not disposed here: everything it has stored from earlier cases stays in its workerd
+  // process until `afterAll`, while each case's fresh database names and Durable Object `unsafeUniqueKey`s keep that state
+  // unreachable from the next case.
   afterEach(async () => {
     for (const socket of sockets) {
       if (socket.terminate) socket.terminate();
