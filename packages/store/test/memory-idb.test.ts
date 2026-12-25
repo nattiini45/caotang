@@ -16,7 +16,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
-import { DOCUMENT_STORE, PROJECT_STORE, SESSION_STORE } from '../src/runtime/store.js';
+import { DOCUMENT_STORE, PROJECT_STORE, SESSION_STORE, SESSION_PROJECT_INDEX } from '../src/runtime/store.js';
 import { closeOpenedStores, openTestStore } from '../src/testing.js';
 
 const DB = 'caotang-binding-test';
@@ -193,6 +193,20 @@ describe('a transaction is scoped to the stores it was opened with', () => {
     const { store } = await opened();
     const tx = store.db.transaction([PROJECT_STORE, DOCUMENT_STORE], 'readwrite');
     expect(() => tx.objectStore(SESSION_STORE)).toThrow(/opened with \[projects, documents\]/);
+  });
+});
+
+describe('an index refuses a query form the binding does not model', () => {
+  it('refuses a key range to getAll and getAllKeys instead of answering an empty list', async () => {
+    // A range answered as an empty list would read as "no rows" to a store that had grown a dependency on ranges, and the
+    // store suite would stay green while a browser returned rows. Node has no IDBKeyRange global, so the query here is the
+    // shape a browser's IDBKeyRange carries.
+    const { store } = await opened();
+    const tx = store.db.transaction([SESSION_STORE], 'readonly');
+    const index = tx.objectStore(SESSION_STORE).index(SESSION_PROJECT_INDEX);
+    const range = { lower: 'p', upper: 'q', lowerOpen: false, upperOpen: false } as unknown as IDBKeyRange;
+    expect(() => index.getAll(range)).toThrow(expect.objectContaining({ name: 'NotSupportedError' }));
+    expect(() => index.getAllKeys(range)).toThrow(expect.objectContaining({ name: 'NotSupportedError' }));
   });
 });
 

@@ -53,7 +53,7 @@ What a hall explicitly is **not**:
 
 The epic's own rule: **hall definitions are fetched static JSON, never imported**, and the chooser and the applier are lazy chunks. Here is what that means against the gate as it actually is today.
 
-**Measured with the chooser landed** (H-4, `pnpm --filter @caotang/desktop build && node tools/check-bundle-size.mjs`), against the same build on `main`:
+**Measured with the chooser landed** (H-4, `pnpm --filter @caotang/web build && node tools/check-bundle-size.mjs`), against the same build on `main`:
 
 | Line | Measured | Cap | Spare |
 |---|---|---|---|

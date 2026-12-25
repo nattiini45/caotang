@@ -5,7 +5,14 @@ import type { ThinkingLevel } from '@caotang/gateway';
 export interface QueuedReviewRoute {
   readonly profileId: string;
   readonly model: string;
+  /**
+   * The level the role saved: passed to the gateway with the call and used for its cost. A level the model does not list is settled
+   * by the gateway against that model's row: a model with no fallback effort keeps the default cap and costs no thinking for a saved
+   * Off, while a model with a fallback effort (MiniMax's Medium) still sends it and is priced for it.
+   */
   readonly thinking?: ThinkingLevel;
+  /** The level the approval shows: the saved one when the model lists it, else the row's unasked default. Display only. */
+  readonly shownThinking?: ThinkingLevel;
   readonly label: string;
 }
 
