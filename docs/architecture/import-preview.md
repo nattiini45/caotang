@@ -1,12 +1,13 @@
 # Import preview — one dialog for every structured import, committed as one undo step
 
-> Status: **partly built** (#267). Built: the shared preview dialog (`apps/desktop/src/import-preview/`), its source interface, its
+> Status: **built** (#267). Built: the shared preview dialog (`apps/desktop/src/import-preview/`), its source interface, its
 > model (manual edits, the virtualised text pane, the mapping, the codex rows, the report, the commit), the commit command
 > `binder.importTree` (bus `descriptors-import.ts`, store `commands-import.ts`), the Twee import moved onto it, the splitter source
-> for the block list of #266 (`splitter-source.ts`, import-core.md §5.1), and **Import plain text…**, **Import RTF…** and **Import RTFD…** through it, each reading in
-> the `'self'` Worker host (`reader-host.ts`, `reader.worker.ts`) with a hard timeout and the dialog's Cancel (#390). Not built: the other format readers that
-> feed it (#268 is the shared readers; each reader is its own issue), POV and day as mapping
-> targets.
+> for the block list of #266 (`splitter-source.ts`, import-core.md §5.1), and the preview source of every format reader, each reading in
+> the `'self'` Worker host (`reader-host.ts`, `reader.worker.ts`) with a hard timeout and the dialog's Cancel (#390): plain text (#283), RTF and RTFD (#274), Word (#279),
+> OpenDocument (#298), Markdown and Obsidian (#280, #281), TextBundle and TextPack (#282), HTML (#299), EPUB (#296), AO3 (#297), captions (#287),
+> spreadsheets (#288, #289), Scrivener (#275–#278), Plottr (#290), yWriter (#291), novelWriter (#294), NovelCrafter (#292), Kanka (#293), Scapple (#295), screenplay scripts (#389),
+> Highland (#284) and Inklewriter (#286). POV and day are mapping targets (`FIELD_TARGETS` in `model.ts`), and the import can also go into a new project in this browser or in a folder.
 > Cross-refs: block list and splitter = Imports epic #263 (research notes `doc-formats.md` §10); commands = [command-bus.md](command-bus.md) §9
 > (`binder.importTree`) · codex rows = [codex.md](codex.md) §7.1 · pictures = [pictures.md](pictures.md) D5 (inline spelling) and §6.4
 > (the pipeline) · Twee = [dialogue-narrative.md](dialogue-narrative.md) §4 · the injection scan = issue #54.
@@ -38,9 +39,9 @@ proposed tree?* A source gives:
 | `fields()`, `codexRows()`, `pictures()`, `metadata()` | What there is to map: front-matter keys or columns, codex rows (name, type, the passage that names it, a page of its own text, and the source's own `keywords`, `aliases` and `includePolicy`), pictures (staged bytes behind an `import:` ref the bodies use). A row with `preferPage` always gets its page, even when its name also appears in the tree (a Kanka entity, whose name is in the world-history index); without it a name found in the tree is cited there and no page is made. |
 | `grid(settings)` | Optional tabular rows with a dropdown-bearing header per column (the table import, import-table.md §3): the first rows as text plus each column's chip id, current value and choices. The dialog renders it before the text panes. |
 | `scanExtra()` | Text the reader kept out of the tree (RTF hidden text, deleted revisions, field codes, link targets) that the injection scan reads too; its hits are listed by what they are, with no node. |
-| `report(plan)`, `importLabel(plan)`, `commit`, `readOnly` | For a source whose import is not a binder tree (the Twee import: one dialogue container, written with `dialogue.importInk`). |
+| `report(plan)`, `importLabel(plan)`, `commit`, `readOnly` | For a source whose import is not a binder tree (the Twee and Inklewriter imports: one dialogue container each, written with `dialogue.importInk`). |
 
-The sources built on this contract: the splitter source (`splitter-source.ts`) with the plain-text and RTF/RTFD readers on it (#283, #274, #390), the Twee source (`twee-source.ts`, a custom commit), and the captions source (`captions-source.ts`, #287), which proposes **one AV script episode in a show folder** instead of chapters and scenes and carries the node kinds `binder.create` takes ([import-captions.md](import-captions.md) §5), and the table source (`table-source.ts`, #288), which proposes codex rows or timeline scenes from CSV/TSV or one Excel worksheet ([import-table.md](import-table.md), [import-xlsx.md](import-xlsx.md)).
+The sources built on this contract, every one reading its file in the `'self'` Worker host (`reader-host.ts`): the splitter source (`splitter-source.ts`) with the plain-text (#283), RTF and RTFD (#274), Word (#279), OpenDocument (#298), Markdown (#280), Obsidian (#281), TextBundle and TextPack (#282), HTML (#299), EPUB (#296), AO3 (#297) and NovelCrafter (#292) readers on it; the sources of their own, each committing one `binder.importTree`: Scrivener (`scrivener-source.ts`, #275–#278), Plottr (`plottr-source.ts`, #290), yWriter (`yw7-source.ts`, #291), novelWriter (`novelwriter-source.ts`, #294), Kanka (`kanka-source.ts`, #293), Scapple (`scapple-source.ts`, #295), screenplay scripts (`screenplay-source.ts`, #389), Highland (`highland-source.ts`, #284), the captions source (`captions-source.ts`, #287), which proposes **one AV script episode in a show folder** instead of chapters and scenes and carries the node kinds `binder.create` takes ([import-captions.md](import-captions.md) §5), and the table source (`table-source.ts`, #288), which proposes codex rows or timeline scenes from CSV/TSV or one Excel worksheet ([import-table.md](import-table.md), [import-xlsx.md](import-xlsx.md)); and the sources with a custom commit, the Twee source (`twee-source.ts`, #285) and the Inklewriter source (`inklewriter-source.ts`, #286), which write one dialogue container through `dialogue.importInk`.
 
 ## 3. Rules first, manual edits second
 
