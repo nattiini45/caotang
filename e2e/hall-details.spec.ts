@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { hallOf } from './halls-support.js';
+import { hallOf, hooksOf } from './halls-support.js';
 import { binderRow, binderTitle, downloadOf, traceNames, waitForSaved } from './support.js';
 
 /**
@@ -90,6 +90,30 @@ test('Change hall adds another starter beside the first and removes nothing, and
   await page.keyboard.press('Escape');
   await expect(binderRow(page, 'Essay')).toBeVisible();
   await expect(binderRow(page, 'Main part')).toBeVisible();
+});
+
+test('a hook an earlier hall wrote is offered for removal one at a time, kept by default, and stays until its Remove is pressed', async ({ page }) => {
+  await studyProject(page, 'Hook Origins');
+  const TUTOR = 'Review the prose, never write it';
+  const dialog = await panel(page, 'Hook Origins');
+
+  // Study wrote this hook, so while Study is the project's hall it is not a hook from a previous hall.
+  expect(await hooksOf(page)).toMatchObject([{ name: TUTOR, origin: 'hall:study@1' }]);
+  await expect(dialog.getByRole('button', { name: `Remove ${TUTOR}`, exact: true })).toHaveCount(0);
+
+  // Adding Creative beside Study moves the project's hall, so the hook Study wrote is now from a previous hall: offered, still kept.
+  await dialog.getByLabel('Change hall').selectOption('creative/novel');
+  await dialog.getByRole('button', { name: 'Add from this hall' }).click();
+  await expect.poll(async () => (await hallOf(page))?.id).toBe('creative');
+  await expect(dialog).toContainText('Hooks a hall you changed away from wrote are kept until you remove them.');
+  await expect(dialog.getByRole('button', { name: `Remove ${TUTOR}`, exact: true })).toBeVisible();
+  expect(await hooksOf(page)).toMatchObject([{ name: TUTOR, origin: 'hall:study@1' }]);
+
+  // One press removes that one hook, and the offer goes with it.
+  await dialog.getByRole('button', { name: `Remove ${TUTOR}`, exact: true }).click();
+  await expect.poll(async () => (await hooksOf(page)).length).toBe(0);
+  await expect(dialog.getByRole('button', { name: `Remove ${TUTOR}`, exact: true })).toHaveCount(0);
+  expect((await traceNames(page)).filter((name) => name === 'hook.delete')).toHaveLength(1);
 });
 
 test('a hall project round-trips through a bundle, and the hall is still there when it comes back', async ({ page }) => {
