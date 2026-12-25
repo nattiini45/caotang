@@ -57,6 +57,14 @@ export interface DetectionHit {
 /** Entry id → hit. An entry with no surviving occurrence is absent. */
 export type DetectionResult = ReadonlyMap<string, DetectionHit>;
 
+/** One surviving mention: the entry that won the span, its offsets in the text as given, and the text's own spelling in canonical form. */
+export interface MentionMatch {
+  readonly entryId: string;
+  readonly start: number;
+  readonly end: number;
+  readonly surface: string;
+}
+
 /** A needle to search for, normalised once per entry. */
 export interface Phrase {
   readonly entryId: string;
@@ -203,11 +211,12 @@ export function scanMentions(
   text: string,
   compiled: CompiledCodex,
   extra: readonly DocumentTerm[] = [],
-): { readonly counts: Map<string, number>; readonly firstOffsets: Map<string, number> } {
+): { readonly counts: Map<string, number>; readonly firstOffsets: Map<string, number>; readonly matches: readonly MentionMatch[] } {
   const counts = new Map<string, number>();
   const firstOffsets = new Map<string, number>();
+  const accepted: MentionMatch[] = [];
   const terms = termsFor(compiled, extra);
-  if (text === '' || terms.length === 0) return { counts, firstOffsets };
+  if (text === '' || terms.length === 0) return { counts, firstOffsets, matches: accepted };
   const surfaces = surfacesOf(text);
 
   // K6: exclusion spans are gathered per entry before any term is judged. Each
@@ -242,8 +251,9 @@ export function scanMentions(
     counts.set(match.entryId, (counts.get(match.entryId) ?? 0) + 1);
     // Accepted matches come in start order, so the first one an entry receives is its first mention.
     if (!firstOffsets.has(match.entryId)) firstOffsets.set(match.entryId, toBody(match.start));
+    accepted.push({ entryId: match.entryId, start: toBody(match.start), end: toBody(match.end), surface: surfaces.canon.slice(match.start, match.end) });
   }
-  return { counts, firstOffsets };
+  return { counts, firstOffsets, matches: accepted };
 }
 
 /**

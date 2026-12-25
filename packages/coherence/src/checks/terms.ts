@@ -8,7 +8,7 @@
  * is defined, the entry's declared `sources`. Nothing is inferred from the prose.
  */
 
-import { atWordBoundary, canonical, caseFold, compileCodex, isLatinTerm, scanMentions } from '@caotang/codex';
+import { canonical, caseFold, compileCodex, cueTermsOf, scanMentions } from '@caotang/codex';
 import type { CodexEntry } from '@caotang/store';
 
 import type { DeterministicCheckId, Evidence } from '../model.js';
@@ -112,8 +112,8 @@ export function checkTermDefinedTwice(input: CheckInput): CheckOutput {
   const maps = entries.map((entry) => {
     const map = new Map<string, string>();
     for (const term of termsOf(entry)) {
-      const key = term.toLowerCase();
-      if (!map.has(key)) map.set(key, term);
+      const key = caseFold(canonical(term).trim());
+      if (key !== '' && !map.has(key)) map.set(key, term);
     }
     return map;
   });
@@ -146,85 +146,6 @@ export function checkTermDefinedTwice(input: CheckInput): CheckOutput {
   return { drafts, notes: [] };
 }
 
-interface Occurrence {
-  /** Offsets in the canonical text. */
-  readonly start: number;
-  readonly end: number;
-  /** The starting offset in the body itself, for evidence. */
-  readonly bodyOffset: number;
-  /** The text as the body writes it, in canonical form. */
-  readonly surface: string;
-  /** The declared spelling it matched, ignoring case. */
-  readonly declared: string;
-  readonly priority: number;
-}
-
-/** Start offsets of `needle` in `haystack`, overlapping occurrences included (codex.md §4). */
-function startsOf(haystack: string, needle: string): number[] {
-  const starts: number[] = [];
-  for (let at = haystack.indexOf(needle); at !== -1; at = haystack.indexOf(needle, at + 1)) starts.push(at);
-  return starts;
-}
-
-/**
- * Maps an index in the canonical text back to its character in the raw body. The same rule as codex.md §4's mention scan:
- * NFC may compose a base letter and its combining marks into one code unit, so raw and canonical indices differ only there.
- */
-function rawIndexOf(text: string, canon: string): (index: number) => number {
-  if (canon.length === text.length) return (index) => index;
-  const starts: number[] = [];
-  for (const cluster of text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
-    const rawStart = cluster.index ?? 0;
-    const pieceLength = canonical(cluster[0]).length;
-    for (let unit = 0; unit < pieceLength; unit += 1) starts.push(rawStart);
-  }
-  return (index) => (index < starts.length ? (starts[index] ?? text.length) : text.length);
-}
-
-/**
- * Surviving occurrences of the declared spellings in one body, on the codex's own canonical form (NFC and folded
- * apostrophes, case-folded) so a match agrees with the mention scan, with codex.md §4's boundary, exclusion and
- * leftmost-longest rules.
- */
-function occurrencesIn(body: string, phrases: readonly { readonly text: string; readonly priority: number }[], exclude: readonly string[]): Occurrence[] {
-  const canon = canonical(body);
-  const folded = caseFold(canon);
-  const toBody = rawIndexOf(body, canon);
-  const rejected: Array<readonly [number, number]> = [];
-  for (const raw of exclude) {
-    const needle = caseFold(canonical(raw).trim());
-    if (needle === '') continue;
-    const latin = isLatinTerm(needle);
-    for (const start of startsOf(folded, needle)) {
-      const end = start + needle.length;
-      if (latin && !atWordBoundary(folded, start, end)) continue;
-      rejected.push([start, end]);
-    }
-  }
-  const found: Occurrence[] = [];
-  for (const phrase of phrases) {
-    const declared = phrase.text.trim();
-    const needle = caseFold(canonical(declared));
-    if (needle === '') continue;
-    const latin = isLatinTerm(needle);
-    for (const start of startsOf(folded, needle)) {
-      const end = start + needle.length;
-      if (latin && !atWordBoundary(folded, start, end)) continue;
-      if (rejected.some(([from, to]) => from <= start && end <= to)) continue;
-      found.push({ start, end, bodyOffset: toBody(start), surface: canon.slice(start, end), declared, priority: phrase.priority });
-    }
-  }
-  found.sort((a, b) => a.start - b.start || b.end - a.end || a.priority - b.priority);
-  const accepted: Occurrence[] = [];
-  let frontier = 0;
-  for (const hit of found) {
-    if (hit.start < frontier) continue;
-    frontier = hit.end;
-    accepted.push(hit);
-  }
-  return accepted;
-}
-
 /** The passage around an occurrence as evidence: a verbatim slice of the body, at most the quote limit. */
 function aroundEvidence(scene: Pick<ScannedScene, 'docId' | 'body'>, offset: number): Evidence {
   const body = scene.body;
@@ -246,34 +167,48 @@ function isHighSurrogate(code: number): boolean {
   return code >= 0xd800 && code <= 0xdbff;
 }
 
-/** The manuscript writes a term in a capitalisation the codex does not declare. */
+/**
+ * The manuscript writes a term in a capitalisation the codex does not declare. Only spans the full codex scan awards to
+ * this entry are judged, with the cue terms the mention scan reads, so a longer term of another entry that owns the
+ * span is never told to change its spelling.
+ */
 export function checkTermCapitalisation(input: CheckInput): CheckOutput {
-  const drafts: DraftFinding[] = [];
-  for (const entry of termEntries(input)) {
-    if (entry.caseSensitive === true) continue;
-    const declared = termsOf(entry);
-    if (declared.length === 0) continue;
-    const declaredForms = declared.map((term) => canonical(term));
-    const phrases = [{ text: entry.name, priority: 0 }, ...entry.aliases.map((alias) => ({ text: alias, priority: 1 }))];
-    const exclude = entry.exclude ?? [];
-    for (const scene of input.scenes) {
-      const variant = occurrencesIn(scene.body, phrases, exclude).find((hit) => !declaredForms.includes(hit.surface));
-      if (variant === undefined) continue;
-      drafts.push({
-        checkId: 'term.capitalisation',
-        type: 'inconsistent-capitalisation',
-        severity: 'warning',
-        factGroup: groupKey(entry.id, 'term:capitalisation'),
-        evidence: [aroundEvidence(scene, variant.bodyOffset)],
-        ...stated({
-          id: 'coherence.term.capitalisation',
-          message: '"{term}" is written "{found}" in "{sceneTitle}", not "{declared}"',
-          values: { term: labelOf(entry), found: variant.surface, sceneTitle: scene.title, declared: variant.declared },
-        }),
-        expected: 'write the term as its codex entry spells it',
-      });
-      break;
+  const entries = termEntries(input).filter((entry) => entry.caseSensitive !== true);
+  if (entries.length === 0) return { drafts: [], notes: [] };
+  const byId = new Map(entries.map((entry) => [entry.id, entry] as const));
+  const declaredById = new Map(entries.map((entry) => [entry.id, termsOf(entry)] as const));
+  const formsById = new Map(entries.map((entry) => [entry.id, new Set(termsOf(entry).map((term) => canonical(term)))] as const));
+  const compiled = compileCodex(input.entries);
+  const variants = new Map<string, { readonly scene: ScannedScene; readonly surface: string; readonly bodyOffset: number }>();
+  for (const scene of input.scenes) {
+    if (variants.size === entries.length) break;
+    const cues = cueTermsOf(scene.kind, scene.body, input.entries);
+    for (const match of scanMentions(scene.body, compiled, cues).matches) {
+      const entry = byId.get(match.entryId);
+      if (entry === undefined || variants.has(entry.id)) continue;
+      if (formsById.get(entry.id)?.has(match.surface) === true) continue;
+      variants.set(entry.id, { scene, surface: match.surface, bodyOffset: match.start });
     }
+  }
+  const drafts: DraftFinding[] = [];
+  for (const entry of entries) {
+    const variant = variants.get(entry.id);
+    if (variant === undefined) continue;
+    const folded = caseFold(canonical(variant.surface));
+    const declared = (declaredById.get(entry.id) ?? []).find((term) => caseFold(canonical(term)) === folded) ?? labelOf(entry);
+    drafts.push({
+      checkId: 'term.capitalisation',
+      type: 'inconsistent-capitalisation',
+      severity: 'warning',
+      factGroup: groupKey(entry.id, 'term:capitalisation'),
+      evidence: [aroundEvidence(variant.scene, variant.bodyOffset)],
+      ...stated({
+        id: 'coherence.term.capitalisation',
+        message: '"{term}" is written "{found}" in "{sceneTitle}", not "{declared}"',
+        values: { term: labelOf(entry), found: variant.surface, sceneTitle: variant.scene.title, declared },
+      }),
+      expected: 'write the term as its codex entry spells it',
+    });
   }
   return { drafts, notes: [] };
 }
@@ -282,6 +217,17 @@ export function checkTermCapitalisation(input: CheckInput): CheckOutput {
 export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
   const drafts: DraftFinding[] = [];
   const sceneById = new Map(input.scenes.map((scene) => [scene.docId, scene] as const));
+  const compiled = compileCodex(input.entries);
+  const firstByScene = new Map<string, ReadonlyMap<string, number>>();
+  const firstOffsetsOf = (scene: ScannedScene): ReadonlyMap<string, number> => {
+    let held = firstByScene.get(scene.docId);
+    if (held === undefined) {
+      const cues = cueTermsOf(scene.kind, scene.body, input.entries);
+      held = scanMentions(scene.body, compiled, cues).firstOffsets;
+      firstByScene.set(scene.docId, held);
+    }
+    return held;
+  };
   let unsourced = 0;
   for (const entry of termEntries(input)) {
     if (!isDefined(entry)) continue;
@@ -302,10 +248,9 @@ export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
       unsourced += 1;
       continue;
     }
-    const compiled = compileCodex([entry]);
     let used: { readonly scene: ScannedScene; readonly offset: number } | undefined;
     for (const scene of input.scenes) {
-      const offset = scanMentions(scene.body, compiled).firstOffsets.get(entry.id);
+      const offset = firstOffsetsOf(scene).get(entry.id);
       if (offset === undefined) continue;
       used = { scene, offset };
       break;

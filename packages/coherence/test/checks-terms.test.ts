@@ -125,6 +125,14 @@ describe('term.defined-twice (coherence.md §5.1)', () => {
     expect(checkDrafts(stub, emptyCoherenceFile(), ['term.defined-twice']).drafts).toEqual([]);
     expect(checkDrafts(buildState({ entries: [entry('c_COMPANY001', 'Company')] }), emptyCoherenceFile(), ['term.defined-twice']).drafts).toEqual([]);
   });
+
+  it('treats composed and decomposed accented spellings as the same term', () => {
+    const state = buildState({ entries: [term('c_AAAA000001', 'Café'), term('c_BBBB000002', 'Cafe\u0301')] });
+    const out = checkDrafts(state, emptyCoherenceFile(), ['term.defined-twice']);
+    expect(out.drafts).toHaveLength(1);
+    expect(out.drafts[0]).toMatchObject({ checkId: 'term.defined-twice', factGroup: 'c_aaaa000001+c_bbbb000002|term:café' });
+    expect(out.drafts[0]?.message).toBe('"Café" and "Cafe\u0301" both define "Café"');
+  });
 });
 
 describe('term.capitalisation (coherence.md §5.1)', () => {
@@ -217,6 +225,18 @@ describe('term.capitalisation (coherence.md §5.1)', () => {
     });
     expect(checkDrafts(sameCase, emptyCoherenceFile(), ['term.capitalisation']).drafts).toEqual([]);
   });
+
+  it('judges only the spans the codex scan awards to the term, not a prefix of a longer entry', () => {
+    const overlapping = (body: string): ReturnType<typeof buildState> =>
+      buildState({
+        scenes: [{ id: 'clause', title: 'Clause', body }],
+        entries: [term('c_COMPANY001', 'Company'), term('c_POLICY0001', 'company policy')],
+      });
+    expect(checkDrafts(overlapping('The company policy applies.'), emptyCoherenceFile(), ['term.capitalisation']).drafts).toEqual([]);
+    const mixed = checkDrafts(overlapping('The company policy applies. She said the company agrees.'), emptyCoherenceFile(), ['term.capitalisation']);
+    expect(mixed.drafts).toHaveLength(1);
+    expect(mixed.drafts[0]?.factGroup).toBe('c_company001|term:capitalisation');
+  });
 });
 
 describe('the defined-term check words (coherence.md §5.1)', () => {
@@ -274,5 +294,30 @@ describe('term.used-before-definition (coherence.md §5.1)', () => {
     const out = checkDrafts(unsourced, emptyCoherenceFile(), ['term.used-before-definition']);
     expect(out.drafts).toEqual([]);
     expect(out.notes).toContain('1 defined term(s) declare no definition source in the scanned document(s); not compared');
+  });
+
+  it('uses the full codex scan for the first mention, so a longer entry in an earlier scene is not an early use', () => {
+    const definitions = 'In this agreement, Company means the buyer.';
+    const state = buildState({
+      scenes: [
+        { id: 'opening', title: 'Opening', body: 'The Company Policy applies to every purchase.' },
+        { id: 'definitions', title: 'Definitions', body: definitions },
+      ],
+      entries: [
+        term('c_COMPANY001', 'Company', {
+          sources: [
+            {
+              docId: 'definitions',
+              quote: 'Company',
+              from: definitions.indexOf('Company'),
+              to: definitions.indexOf('Company') + 'Company'.length,
+            },
+          ],
+        }),
+        term('c_POLICY0001', 'Company Policy'),
+      ],
+    });
+    const out = checkDrafts(state, emptyCoherenceFile(), ['term.used-before-definition']);
+    expect(out.drafts).toEqual([]);
   });
 });

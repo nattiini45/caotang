@@ -46,6 +46,16 @@ describe('first-mention offsets — the body coordinates the appearance view rev
     expect([...scanned.counts]).toEqual([...countMentions(body, compiled)]);
     expect(scanned.firstOffsets.get('c_Elena')).toBe(body.indexOf('Elena'));
   });
+
+  it('exposes the accepted spans and the entry each was awarded to, leftmost-longest', () => {
+    const longer = entry('Elena Smith');
+    const body = 'Elena Smith met Elena.';
+    const scan = scanMentions(body, compileCodex([elena, longer]));
+    expect(scan.matches).toEqual([
+      { entryId: longer.id, start: 0, end: 11, surface: 'Elena Smith' },
+      { entryId: elena.id, start: body.lastIndexOf('Elena'), end: body.lastIndexOf('Elena') + 5, surface: 'Elena' },
+    ]);
+  });
 });
 
 describe('MentionIndex.firstOffsets — cached with the counts (codex.md §4)', () => {
