@@ -92,4 +92,55 @@ describe('a lazy view', () => {
     expect(view.host.textContent).toContain('Loaded view');
     await view.unmount();
   });
+
+  it('keeps one rejected view for two boundaries that shared the load until Try again', async () => {
+    const first = deferred<{ readonly default: typeof LoadedView }>();
+    let calls = 0;
+    const View = lazyView<typeof LoadedView>(() => {
+      calls += 1;
+      return calls === 1 ? first.promise : Promise.resolve({ default: LoadedView });
+    });
+
+    const view = mount();
+    await view.render(
+      <>
+        <LazyBoundary label="First view">
+          <View />
+        </LazyBoundary>
+        <LazyBoundary label="Second view">
+          <View />
+        </LazyBoundary>
+      </>,
+    );
+    expect(calls).toBe(1);
+    expect(view.host.textContent).toContain('Loading First view…');
+    expect(view.host.textContent).toContain('Loading Second view…');
+
+    await act(async () => {
+      first.reject(new Error('offline'));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    // Both boundaries handled the one failed load; neither started another import.
+    expect(calls).toBe(1);
+    const alerts = [...view.host.querySelectorAll('[role="alert"]')];
+    expect(alerts).toHaveLength(2);
+    expect(alerts[0]?.textContent).toContain('First view could not be loaded');
+    expect(alerts[1]?.textContent).toContain('Second view could not be loaded');
+    expect(view.host.querySelectorAll('[role="status"]')).toHaveLength(0);
+
+    // Try again in the first boundary starts one new load, which the other boundary reuses.
+    await act(async () => { findButton(view.host, 'Try again').click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(calls).toBe(2);
+    expect(view.host.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(view.host.textContent).toContain('Loaded view');
+
+    await act(async () => { findButton(view.host, 'Try again').click(); });
+    await act(async () => { await Promise.resolve(); });
+    expect(calls).toBe(2);
+    expect(view.host.querySelectorAll('[role="alert"]')).toHaveLength(0);
+    expect(view.host.textContent?.match(/Loaded view/g)).toHaveLength(2);
+    await view.unmount();
+  });
 });
