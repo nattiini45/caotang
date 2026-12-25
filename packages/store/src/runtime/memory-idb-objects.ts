@@ -7,7 +7,7 @@
  */
 
 
-import { domError, makeStringList, readPath, unsupported, type BackingStore, type StoredRecord } from './memory-idb-keys.js';
+import { domError, isKeyRange, makeStringList, readPath, unsupported, type BackingStore, type StoredRecord } from './memory-idb-keys.js';
 import { StoreRequest } from './memory-idb-requests.js';
 import type { FakeTransaction } from './memory-idb-connection.js';
 
@@ -121,10 +121,14 @@ class FakeIndex implements IDBIndex {
     this.keyPath = (this.store.indexes.get(name) ?? []).join('.');
   }
 
-  /** The records whose indexed value equals `query` (every record without one), in key order. */
+  /**
+   * The records whose indexed value equals `query` (every record without one), in key order. A key range is refused by
+   * name rather than answered as an empty list: the binding does not model one, and a fake that half-works hides its gaps.
+   */
   private matching<T>(what: string, query: IDBValidKey | IDBKeyRange | null | undefined, pick: (record: StoredRecord) => T): IDBRequest<T[]> {
     const tx = this.objectStore.transaction;
     tx.assertActive(what);
+    if (isKeyRange(query)) throw domError('NotSupportedError', `index.${what} with a key range is not modelled by MemoryIndexedDb`);
     return new StoreRequest(tx, this, () => {
       const paths = this.store.indexes.get(this.name) ?? [];
       return tx.readAllRecords(this.store)
