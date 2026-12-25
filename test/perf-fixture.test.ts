@@ -8,7 +8,7 @@
  * checked with the screenplay paginator and the Ink compile gate.
  */
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -20,6 +20,7 @@ import { compileInk } from '../packages/dialogue/src/index.js';
 import {
   FIXTURE_CODEX_ENTRIES,
   FIXTURE_LARGEST_SCENE_WORDS,
+  FIXTURE_MARKER_FILE,
   FIXTURE_SCENES,
   FIXTURE_SCENES_BY_SCRIPT,
   FIXTURE_SCREENPLAY_PAGES,
@@ -196,6 +197,77 @@ describe('the seeded perf fixture (#395)', () => {
     expect(Object.keys(counts)).toHaveLength(stateA.documents.size);
     for (const [id, record] of stateA.documents) {
       expect(counts[id], id).toBe(countBody(record.body).words);
+    }
+  });
+
+  it('weaves codex names and aliases into every scene, with two entries in one paragraph', () => {
+    const entries = stateA.manifest.codex ?? [];
+    const scenes = stateA.manifest.tree.filter((n) => n.type === 'document' && n.kind === undefined);
+    const mentioned = new Set<string>();
+    for (const node of scenes) {
+      const attached = entries.filter((entry) => entry.attachments.includes(node.id));
+      expect(attached.length, node.title).toBeGreaterThanOrEqual(2);
+      const body = stateA.documents.get(node.id)?.body ?? '';
+      let hasName = false;
+      let hasAlias = false;
+      let sameParagraph = false;
+      for (const paragraph of body.split('\n\n')) {
+        const inParagraph = new Set<string>();
+        for (const entry of attached) {
+          const nameHit = paragraph.includes(entry.name);
+          const aliasHit = entry.aliases.some((alias) => paragraph.includes(alias));
+          if (nameHit) {
+            hasName = true;
+            mentioned.add(entry.id);
+          }
+          if (aliasHit) {
+            hasAlias = true;
+            mentioned.add(entry.id);
+          }
+          if (nameHit || aliasHit) inParagraph.add(entry.id);
+        }
+        if (inParagraph.size >= 2) sameParagraph = true;
+      }
+      expect(hasName, node.title + ' names an attached entry').toBe(true);
+      expect(hasAlias, node.title + ' uses an alias').toBe(true);
+      expect(sameParagraph, node.title + ' mentions two entries in one paragraph').toBe(true);
+    }
+    expect(mentioned.size).toBe(entries.length);
+    for (const entry of entries) expect(entry.attachments.length, entry.name).toBeGreaterThan(0);
+  });
+
+  it('writes Chinese as ordinary unspaced prose', () => {
+    const scenes = stateA.manifest.tree.filter((n) => n.type === 'document' && n.kind === undefined);
+    let chineseScenes = 0;
+    for (const node of scenes) {
+      const body = stateA.documents.get(node.id)?.body ?? '';
+      if (scriptOf(body) !== 'chinese') continue;
+      chineseScenes += 1;
+      expect(body.includes(' '), node.title + ' has no spaces inside its Chinese paragraphs').toBe(false);
+      expect(body.includes('\t'), node.title + ' has no tabs').toBe(false);
+    }
+    expect(chineseScenes).toBe(FIXTURE_SCENES_BY_SCRIPT.chinese);
+  });
+
+  it('refuses to force-replace a folder it did not write, and replaces its own', () => {
+    const foreign = mkdtempSync(join(tmpdir(), 'caotang-perf-foreign-'));
+    const owned = mkdtempSync(join(tmpdir(), 'caotang-perf-owned-'));
+    try {
+      writeFileSync(join(foreign, 'notes.txt'), 'keep me', 'utf8');
+      expect(() => writeFixture(foreign, 395, { force: true })).toThrow(/no valid .* marker/);
+      expect(readFileSync(join(foreign, 'notes.txt'), 'utf8')).toBe('keep me');
+      expect(existsSync(join(foreign, FIXTURE_MARKER_FILE))).toBe(false);
+      expect(existsSync(join(dirA, FIXTURE_MARKER_FILE))).toBe(true);
+
+      writeFixture(owned, 395);
+      const before = readFileSync(join(owned, 'caotang.json'), 'utf8');
+      writeFixture(owned, 396, { force: true });
+      const after = readFileSync(join(owned, 'caotang.json'), 'utf8');
+      expect(after).not.toBe(before);
+      expect(existsSync(join(owned, FIXTURE_MARKER_FILE))).toBe(true);
+    } finally {
+      rmSync(foreign, { recursive: true, force: true });
+      rmSync(owned, { recursive: true, force: true });
     }
   });
 });

@@ -6,7 +6,8 @@ the generator, never the output.
 
 ## What it writes
 
-One project folder (project-format.md §1–§3: `caotang.json`, flat `docs/`, `codex/`) with
+One project folder (project-format.md §1–§3: `caotang.json`, flat `docs/`, `codex/`, plus the generator's
+own `.caotang-perf-fixture.json` marker) with
 
 | Part | Value |
 |---|---|
@@ -17,30 +18,32 @@ One project folder (project-format.md §1–§3: `caotang.json`, flat `docs/`, `
 | Screenplay | 110-page Fountain document (`kind: 'screenplay'`, `docs/<id>.fountain`), one scene heading per page |
 | Dialogue | one branching Ink container (`type: 'dialogue'`, `kind: 'branching'`, `docs/<id>.ink`) that compiles |
 
-The four script classes are the four shares of both words and scenes. Chinese scenes use one Han character per
-whitespace token with punctuation attached, so the store's words rule (`countBody`, rule version 2) counts each
-token as exactly one word on any host; RTL scenes alternate Arabic and Hebrew sentences; emoji/markup scenes carry
-Markdown emphasis, code spans, blockquotes, list items and emoji. The screenplay and the Ink container are
+The four script classes are the four shares of both words and scenes. Chinese scenes are ordinary unspaced
+prose; their word counts use the same `Intl.Segmenter` rule as the store's `countBody` (rule version 2).
+RTL scenes alternate Arabic and Hebrew sentences. Emoji/markup scenes carry Markdown emphasis, code spans,
+blockquotes, list items and emoji; Latin and RTL sentences vary in length. Every scene mentions 2–4 of its
+attached codex entries, mixing names and aliases with at least two in the same paragraph, and every entry is
+mentioned at least once; codex `attachments` match those mentions. The screenplay and the Ink container are
 separate documents under `manuscript/` and are not part of the 300,000 prose words.
 
 ## Run it
 
 ```sh
-# Node 24: run the TypeScript directly
+# Node 22.19 and Node 24: type stripping is on by default from Node 22.18
 node tools/perf/make-fixture.ts --out .local/perf-fixture-395 --seed 395
-
-# Node 22.19 and later 22.x: type stripping is behind the flag
-node --experimental-strip-types tools/perf/make-fixture.ts --out .local/perf-fixture-395 --seed 395
 ```
 
 `--out` is required; nothing is written into the repository by default. Write under `.local/` (ignored by
 git) or an OS temp folder, and never commit the folder. `--seed` takes a string or number and defaults to
-`395`. `--force` replaces an existing non-empty folder; without it the tool refuses to write into one.
+`395`. The generator writes `.caotang-perf-fixture.json` in the folder it creates: `--force` replaces an
+existing non-empty folder only when that marker is valid (a folder this tool wrote) and refuses any other
+non-empty folder without deleting anything; without `--force` it refuses every non-empty folder.
 The CLI prints the fixture's summary as JSON (ids, totals, the screenplay and Ink node ids, the largest scene).
 
 The same seed writes the same bytes, folders included; a different seed changes the ids, scene order, word
-sizes and text. The folder opens in the app's own store with no load notices, orphans or encoding issues, and
-its manifest carries truthful `derived.wordCounts` at rule version 2 for every document.
+sizes and text. The folder opens in the app's own store with no load notices, orphans or encoding issues
+(the marker is an unknown root file, which loaders ignore), and its manifest carries truthful
+`derived.wordCounts` at rule version 2 for every document.
 
 ## Using it
 
@@ -49,12 +52,17 @@ its manifest carries truthful `derived.wordCounts` at rule version 2 for every d
   `generateFixture(seed).files` (POSIX path → text). Use the JSON summary to locate the 12,000-word scene,
   the 110-page screenplay and the Ink container.
 - **Import tests:** call `writeFixture(tempDir, seed)` in a `beforeAll` or `beforeEach` and feed the folder
-  to the importer under test (Scrivener, DOCX, bundle/zip, export compile, continuity scan); remove the temp
-  folder in `afterAll`. `test/perf-fixture.test.ts` is the worked example.
+  to the folder-based consumers: the store load, zip/bundle round-trip, export compile, continuity scan and
+  mention/context assembly. The Scrivener and DOCX importers take those formats, not a Caotang folder, so
+  use the generated prose as corpus to produce a Scrivener or DOCX input (or as the expected content on the
+  export side), not the project folder itself. Remove the temp folder in `afterAll`.
+  `test/perf-fixture.test.ts` is the worked example.
 - **Manual QA:** generate a folder under `.local/`, open it in Caotang with **Open folder** (Chromium-based
-  browser or desktop shell), and exercise opening, search, continuity scan, compile/export and typing in the
-  largest scene. `--seed` gives a fresh variant; `--force` replaces an old one.
+  browser or desktop shell), and exercise opening, search, mentions, continuity scan, compile/export and
+  typing in the largest scene. `--seed` gives a fresh variant; `--force` replaces an old fixture of this
+  generator (it refuses a folder the generator did not write).
 
 The repository test `test/perf-fixture.test.ts` proves byte-for-byte determinism, the totals and mix against
 the store's words rule, the 12,000-word largest scene, the 110-page pagination, the Ink compile, the 400 codex
-entries and that the store opens the folder cleanly.
+entries and that every scene mentions names and aliases (two in one paragraph), unspaced Chinese, the
+`--force` marker guard, and that the store opens the folder cleanly.
