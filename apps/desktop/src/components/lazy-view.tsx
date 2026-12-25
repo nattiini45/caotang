@@ -13,7 +13,7 @@
  */
 /* lingui-set comment="Interpolated values: subject" */
 
-import { Component, Suspense, createElement, lazy, useState, type ComponentType, type ReactNode } from 'react';
+import { Component, Suspense, createContext, createElement, lazy, useContext, useState, type ComponentType, type LazyExoticComponent, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { messageOf } from '@caotang/ids';
@@ -30,31 +30,45 @@ export class ChunkLoadError extends Error {
   }
 }
 
-/** How many failed loads a boundary has taken. A failure is made again only after its boundary has it. */
-let taken = 0;
+/**
+ * The stable token an attempt is: each boundary mount and each Try again has its own object. A view rendered for a token is reused
+ * whenever that token mounts again, so a boundary that shared a failed load keeps its rejected view.
+ */
+const NO_ATTEMPT: object = {};
+const LazyAttempt = createContext<object>(NO_ATTEMPT);
 
 /**
  * A component that loads `load()` on first render. Render it inside a {@link LazyBoundary}. It takes the props the loaded component takes.
- * A view whose load failed is made again the next time it is mounted afresh, which is what Try again does and what going back to the item
- * does; that waits for its boundary to have taken the error, so Firefox and WebKit refusing the request before the view's first paint
- * does not start a new load on every retry of the suspended tree.
+ * A view whose load failed is made again for an unseen attempt, which is what a new boundary mount, Try again and going back to the item
+ * all do; a mount under an attempt that has already rendered the rejected view reuses it and throws its error to the boundary, so
+ * Firefox and WebKit refusing the request before the view's first paint do not start a new load on every retry of the suspended tree.
  */
 export function lazyView<C extends ComponentType<never>>(load: () => Promise<{ readonly default: C }>): C {
-  /** The `taken` count when the current view's load failed, or -1 while it has not failed. */
-  let failedAt = -1;
-  const fetchView = (): Promise<{ readonly default: ComponentType<object> }> => (load() as unknown as Promise<{ readonly default: ComponentType<object> }>).catch((error: unknown) => {
-    failedAt = taken;
-    throw new ChunkLoadError(error);
-  });
-  let View = lazy(fetchView);
+  /** The view each attempt first rendered, so a mount under that attempt reuses it, even after it was rejected. */
+  const views = new WeakMap<object, LazyExoticComponent<ComponentType<object>>>();
+  /** The view new attempts share, and whether that view's load failed. Only one load is in flight at a time. */
+  let shared: LazyExoticComponent<ComponentType<object>> | null = null;
+  let failed = false;
   const LazyView = (props: object): ReactNode => {
-    useState(() => {
-      // A failed view is made again on the next fresh mount once its boundary has taken the error. Before that, a mount made by React
-      // retrying the suspended tree renders the same rejected view, which throws its error to the boundary; Firefox and WebKit report a
-      // refused request so soon that without this the retry would start the load again every time and never reach a boundary.
-      if (failedAt === -1 || taken === failedAt) return;
-      failedAt = -1;
-      View = lazy(fetchView);
+    const attempt = useContext(LazyAttempt);
+    const [View] = useState(() => {
+      const seen = views.get(attempt);
+      if (seen !== undefined) return seen;
+      // A new attempt shares the pending or loaded view, and replaces a rejected one from the same import. A mount made by React
+      // retrying the suspended tree keeps its token, so it renders the same rejected view, which throws its error to the boundary;
+      // Firefox and WebKit report a refused request so soon that without this the retry would start the load again every time and
+      // never reach a boundary.
+      let view = shared;
+      if (view === null || failed) {
+        failed = false;
+        view = lazy(() => (load() as unknown as Promise<{ readonly default: ComponentType<object> }>).catch((error: unknown) => {
+          failed = true;
+          throw new ChunkLoadError(error);
+        }));
+        shared = view;
+      }
+      views.set(attempt, view);
+      return view;
     });
     return createElement(View, props);
   };
@@ -104,13 +118,15 @@ const NO_ERROR: unique symbol = Symbol('no error');
 export class LazyBoundary extends Component<LazyBoundaryProps, LazyBoundaryState> {
   override state: LazyBoundaryState = { error: NO_ERROR, tries: 0 };
 
+  /** This mount's token for its lazy views; Try again takes another, so a failed view is made again. */
+  private attempt: object = {};
+
   static getDerivedStateFromError(error: unknown): Pick<LazyBoundaryState, 'error'> {
     return { error };
   }
 
   override componentDidCatch(error: unknown): void {
     if (!(error instanceof ChunkLoadError)) return;
-    taken += 1;
     this.props.onFailed?.();
   }
 
@@ -118,7 +134,11 @@ export class LazyBoundary extends Component<LazyBoundaryProps, LazyBoundaryState
     const { label, variant = 'pane', onDismiss, children } = this.props;
     const { error, tries } = this.state;
     if (error === NO_ERROR) {
-      return <Suspense fallback={label === null || variant === 'notice' ? null : <LoadingLine label={label} variant={variant} />}>{children}</Suspense>;
+      return (
+        <LazyAttempt.Provider value={this.attempt}>
+          <Suspense fallback={label === null || variant === 'notice' ? null : <LoadingLine label={label} variant={variant} />}>{children}</Suspense>
+        </LazyAttempt.Provider>
+      );
     }
     // Not a failed load: this boundary has nothing to say about it, so it goes to the next one.
     if (!(error instanceof ChunkLoadError)) throw error;
@@ -164,6 +184,7 @@ export class LazyBoundary extends Component<LazyBoundaryProps, LazyBoundaryState
   }
 
   private readonly tryAgain = (): void => {
+    this.attempt = {};
     this.setState((state) => ({ error: NO_ERROR, tries: state.tries + 1 }));
   };
 }

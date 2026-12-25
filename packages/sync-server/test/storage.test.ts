@@ -1,11 +1,11 @@
 import { request as httpRequest } from 'node:http';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { QuotaStore } from '../src/quota.js';
 import { payloadFingerprint } from '../src/fingerprint.js';
 import { BlobPreconditionFailedError } from '../../remote-store/src/blob-store.js';
 import { RemoteQuotaExceededError } from '../../remote-store/src/errors.js';
 import { createHttpBlobStore } from '../../remote-store/src/http-blob-store.js';
-import { disposeWorkers, ORIGIN, startWorker } from './worker-fixture.js';
+import { ORIGIN, startWorker } from './worker-fixture.js';
 
 const MAX_OBJECT_BYTES = 64 * 1024 * 1024;
 const PROJECT = 'p_0123456789';
@@ -53,8 +53,6 @@ async function runtime(bindings: Record<string, string> = {}, options: { store?:
     (await db.prepare('SELECT state FROM quota_operations WHERE account_id = ? AND operation_id = ?').bind(account, operationId).first<{ state: string }>())?.state;
   return { ...h, db, bucket, signIn, put, blob, bytesOf, usage, sweep, settleAll: sweep, accountId, readerOne, quota, writing, version, pointer, stateOf };
 }
-
-afterEach(disposeWorkers);
 
 describe('the Worker’s encrypted object storage', () => {
   it('creates, reads, replaces, lists and soft-deletes with ETag preconditions, retaining every version', async () => {

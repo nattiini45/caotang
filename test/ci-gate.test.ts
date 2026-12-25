@@ -7,11 +7,10 @@ import { repoFile as read, repoRoot as root } from './support/repo.js';
 import { jobBlock } from './support/workflow.js';
 
 /**
- * The suites `CAOTANG_SKIP_WORKER_SUITES` leaves out, each of which runs its cases through a Miniflare Worker runtime: too slow for
- * GitHub's Windows runner to finish inside the case deadline (#815, and #820 for the later ones). The list lives here so the two
- * Windows legs' step names and the exclusion itself are checked against one another rather than each being trusted alone.
+ * The one suite `CAOTANG_SKIP_WORKER_SUITES` still leaves out on the Windows legs: `quota.test.ts`'s own concurrency
+ * cases sit at the five-second case deadline on GitHub's Windows runner even with no runtime boot inside them (#815).
  */
-const WORKER_SUITE_FILES = ['account-mode', 'storage', 'server', 'quota', 'accounts', 'project-lease', 'project-records'];
+const WORKER_SUITE_FILES = ['quota'];
 
 const ci = read('.github/workflows/ci.yml');
 const browsers = read('.github/workflows/e2e-browsers.yml');
@@ -362,7 +361,8 @@ describe('the Windows gate away from pull requests', () => {
  *
  * Its Windows leg once ran `pnpm run typecheck` alone, because the suite was not ported to that runner. That is the one place
  * the gate could narrow without anyone noticing: a tag would ship from a commit whose unit suites never ran. The guard keeps
- * every leg on `pnpm verify`, names the files the one documented exclusion covers, and keeps it from spreading by copy.
+ * every leg on `pnpm verify` and checks the one remaining Windows-only exclusion — `quota.test.ts` — is the only one, is
+ * named with its reason in both Windows steps, and is absent from the other legs.
  */
 describe('the packaging legs run the gate', () => {
   const release = read('.github/workflows/desktop-release.yml');
@@ -376,14 +376,23 @@ describe('the packaging legs run the gate', () => {
     }
   });
 
-  it('leaves the Worker suites out on Windows only, and names each of them in the step', () => {
-    expect(windows).toContain("CAOTANG_SKIP_WORKER_SUITES: '1'");
-    expect(macAndLinux).not.toContain('CAOTANG_SKIP_WORKER_SUITES');
-    const names = [...windows.slice(0, windows.indexOf('CAOTANG_SKIP_WORKER_SUITES')).matchAll(/^ {6}- name: (.*)$/gm)];
-    const name = names.at(-1)?.[1];
-    if (name === undefined) throw new Error('the Windows leg has no named step before the exclusion');
-    for (const file of WORKER_SUITE_FILES) expect(name, file).toContain(file);
-    expect(name).toContain('each case runs through a Miniflare Worker runtime');
+  it('leaves only quota.test.ts out on the Windows legs, and names it and the reason in both steps', () => {
+    for (const [id, job] of [['verify_windows', jobBlock(ci, 'verify_windows')], ['build-windows', windows]] as const) {
+      expect(job, id).toContain("CAOTANG_SKIP_WORKER_SUITES: '1'");
+      const names = [...job.slice(0, job.indexOf('CAOTANG_SKIP_WORKER_SUITES')).matchAll(/^ {6}- name: (.*)$/gm)];
+      const name = names.at(-1)?.[1];
+      if (name === undefined) throw new Error(`${id} has no named step before the exclusion`);
+      for (const file of WORKER_SUITE_FILES) expect(name, `${id}: ${file}`).toContain(`${file}.test.ts`);
+      expect(name, id).toContain('five-second deadline');
+      expect(name, id).toContain('not a runtime boot');
+    }
+    expect(jobBlock(ci, 'verify_matrix'), 'verify_matrix').not.toContain('CAOTANG_SKIP_WORKER_SUITES');
+    expect(macAndLinux, 'build-mac-linux').not.toContain('CAOTANG_SKIP_WORKER_SUITES');
+  });
+
+  it('excludes exactly the suites its steps name, so neither can drift from the other', () => {
+    const excluded = [.../CAOTANG_SKIP_WORKER_SUITES'\] === '1'\s*\? \[([^\]]+)\]/.exec(read('vitest.config.ts'))![1]!.matchAll(/test\/([\w-]+)\.test\.ts/g)].map((match) => match[1]!);
+    expect(excluded).toEqual(WORKER_SUITE_FILES);
   });
 
   it('uses the same Vitest worker budget in both Windows gates', () => {
@@ -408,8 +417,4 @@ describe('the packaging legs run the gate', () => {
     }
   });
 
-  it('excludes exactly the suites its step names, so neither can drift from the other', () => {
-    const excluded = [.../CAOTANG_SKIP_WORKER_SUITES'\] === '1'\s*\? \[([^\]]+)\]/.exec(read('vitest.config.ts'))![1]!.matchAll(/test\/([\w-]+)\.test\.ts/g)].map((match) => match[1]!);
-    expect(excluded).toEqual(WORKER_SUITE_FILES.map((file) => file));
-  });
 });
