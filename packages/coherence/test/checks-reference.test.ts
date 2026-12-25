@@ -1,5 +1,5 @@
 /**
- * Cross-references — the label and reference scanner (crossref.ts) and the `reference.unresolved` check of coherence.md §5.1.
+ * Cross-references — the label and reference scanner (crossref.ts) and the `reference.unresolved` check of coherence.md §5.4.
  * A reference resolves against every label the project declares, whichever document holds it; an unknown name is one
  * warning per document, quoting the line it is first written on. Code is not prose, so a reference inside code is none.
  */
@@ -81,9 +81,21 @@ describe('the label and reference scanner', () => {
     expect(refs).toHaveLength(1);
     expect(refs[0]).toMatchObject({ written: '@fig:coast', from: after.lastIndexOf('@fig:coast') });
   });
+
+  it('stops the URL mask at the end of a code span that holds a URL', () => {
+    const after = '`https://x`@fig:afterurl';
+    const refs = referencesOfBody(after);
+    expect(refs).toHaveLength(1);
+    expect(refs[0]).toMatchObject({ written: '@fig:afterurl', from: after.indexOf('@fig:afterurl') });
+    expect(after.slice(refs[0]!.from, refs[0]!.to)).toBe('@fig:afterurl');
+    // A code span without a URL followed directly by a reference was already read.
+    expect(referencesOfBody('`x`@fig:coast').map((ref) => ref.written)).toEqual(['@fig:coast']);
+    // A URL after the code span is still a URL, and the reference after it survives.
+    expect(referencesOfBody('`https://x` https://y.io/@fig:m and @fig:ok').map((ref) => ref.written)).toEqual(['@fig:ok']);
+  });
 });
 
-describe('reference.unresolved (coherence.md §5.1)', () => {
+describe('reference.unresolved (coherence.md §5.4)', () => {
   it('raises nothing when each reference has a label, in the same document or another one', () => {
     const drafts = scan(
       [

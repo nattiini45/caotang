@@ -1,6 +1,6 @@
 /**
  * Cross-references — the label and reference syntax of [exporter.md §2](../../../docs/architecture/exporter.md)
- * ("Cross-references, numbered captions and lists") and the check of [coherence.md §5.1](../../../docs/architecture/coherence.md)
+ * ("Cross-references, numbered captions and lists") and the check of [coherence.md §5.4](../../../docs/architecture/coherence.md)
  * (`reference.unresolved`).
  *
  * Two pieces of plain body text, read by one pure scanner so the exporter's compile and the coherence check can
@@ -111,8 +111,10 @@ export function maskedMarkdown(body: string): string {
         }
         if (!closed) i += open;
       }
-      // A label or a reference is never part of a URL (`https://example.com/@fig:coast`): mask each URL's span too.
-      for (const url of line.matchAll(/https?:\/\/[^\s<>()]+/gi)) {
+      // A label or a reference is never part of a URL (`https://example.com/@fig:coast`): mask each URL's span too. The
+      // scan reads the line as masked so far, so a URL inside a code span is already spaces and masks nothing after the span.
+      const blanked = chars.slice(lineStart, lineStart + line.length).join('');
+      for (const url of blanked.matchAll(/https?:\/\/[^\s<>()]+/gi)) {
         const at = url.index ?? 0;
         for (let k = lineStart + at; k < lineStart + at + url[0].length; k += 1) chars[k] = ' ';
       }

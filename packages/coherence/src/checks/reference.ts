@@ -1,6 +1,6 @@
 // i18n: package-refs
 /**
- * The cross-reference check — [coherence.md §5.1](../../../../docs/architecture/coherence.md): `reference.unresolved`.
+ * The cross-reference check — [coherence.md §5.4](../../../../docs/architecture/coherence.md): `reference.unresolved`.
  *
  * A body writes a cross-reference as `@<kind>:<name>` and a label as `{#<kind>:<name>}` (crossref.ts, exporter.md §2).
  * The compile resolves a reference against the labels the compile holds; this check resolves every reference the

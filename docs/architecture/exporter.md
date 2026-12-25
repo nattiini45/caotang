@@ -101,7 +101,7 @@ and a body that writes neither form compiles to the file it always did.
 - **Nothing here refuses a compile.** A reference naming no label in the compile is left as written and named in the compile
   log's `notes[]` (`cross-reference: "@fig:map" in "The Landing" names no label in this compile, so it is written as it
   stands`); a label written twice resolves to the first and is named there too. The coherence check `reference.unresolved`
-  (coherence.md §5.1) reports a reference no document of the project answers, which is the writer's finding, so a subset
+  (coherence.md §5.4) reports a reference no document of the project answers, which is the writer's finding, so a subset
   compile may leave a note where the whole project has the label. The label table is the foundation a later exhibit register
   (#441) and requirements matrix (#442) read. The fixture's Markdown is pinned whole in
   `packages/exporter/test/golden/crossrefs.md`.
