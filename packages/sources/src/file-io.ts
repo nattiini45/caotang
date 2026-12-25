@@ -133,10 +133,39 @@ const REPLACED_WHILE_OPEN: Readonly<Record<'foreign' | 'newer-format', string>> 
   'newer-format': 'sources.json was written by a newer Caotang while this one was open, and it cannot be saved over.',
 };
 
+/** The shelf fields whose value is not a list, in shelf order. */
+function nonListFields(parsed: ParsedShelf): string[] {
+  const fields: string[] = [];
+  if (parsed.unreadableSources.some((entry) => entry.index < 0)) fields.push('sources');
+  if (parsed.unreadableAnnotations.some((entry) => entry.index < 0)) fields.push('annotations');
+  return fields;
+}
+
+/** The sentence naming every shelf field that is not a list, singular or plural. */
+function nonListFieldsClause(fields: readonly string[]): string {
+  return fields.length === 1
+    ? `The ${fields[0]} field is not a list.`
+    : `The ${fields.join(' and ')} fields are not lists.`;
+}
+
+/** Why a loaded shelf with a non-list field cannot be saved; the shared clause is stated once however many fields are named. */
+function unpreservableMessage(fields: readonly string[]): string {
+  return fields.length === 1
+    ? `${nonListFieldsClause(fields)} This build still shows the entries it can read, but it cannot save sources.json without dropping that value, so saving is refused until the field is a list again.`
+    : `${nonListFieldsClause(fields)} This build still shows the entries it can read, but it cannot save sources.json without dropping those values, so saving is refused until the fields are lists again.`;
+}
+
+/** Why a save refuses a shelf that became unpreservable while this build was open. */
+function replacedWhileOpenUnpreservableMessage(fields: readonly string[]): string {
+  return fields.length === 1
+    ? `sources.json was replaced while this one was open by a shelf whose ${fields[0]} field is not a list. This build cannot save over it without dropping that value, so the save is refused until the field is a list again.`
+    : `sources.json was replaced while this one was open by a shelf whose ${fields.join(' and ')} fields are not lists. This build cannot save over it without dropping those values, so the save is refused until the fields are lists again.`;
+}
+
 /** One notice per unreadable entry; index -1 is a field that is not a list at all. */
 function entryNotices(entries: readonly UnreadableEntry[], field: string, code: string, noun: string): SourcesLoadNotice[] {
   return entries.map((entry) => entry.index < 0
-    ? { code: 'unpreservable-field', message: `The ${field} field is not a list. This build still shows the entries it can read, but it cannot save sources.json without dropping that value, so saving is refused until the field is a list again.` }
+    ? { code: 'unpreservable-field', message: unpreservableMessage([field]) }
     : { code, message: `${noun} entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` });
 }
 
@@ -149,10 +178,6 @@ function unreadableNotices(parsed: ParsedShelf): readonly SourcesLoadNotice[] {
 
 function unpreservable(parsed: ParsedShelf): boolean {
   return [...parsed.unreadableSources, ...parsed.unreadableAnnotations].some((entry) => entry.index < 0);
-}
-
-function unpreservableMessage(notices: readonly SourcesLoadNotice[]): string {
-  return notices.filter((notice) => notice.code === 'unpreservable-field').map((notice) => notice.message).join(' ');
 }
 
 /** Read the shelf without throwing on its content. Port failures still throw: they are not file corruption. */
@@ -248,7 +273,7 @@ async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Pr
     if (parsed.code === 'not-json') return fs.writeBytesAtomic(corruptSourcesFile(now), currentBytes);
     throw new SourceStorageError('read-only', REPLACED_WHILE_OPEN[parsed.code]);
   }
-  if (unpreservable(parsed)) throw new SourceStorageError('unpreservable', unpreservableMessage(unreadableNotices(parsed)));
+  if (unpreservable(parsed)) throw new SourceStorageError('unpreservable', replacedWhileOpenUnpreservableMessage(nonListFields(parsed)));
   const oldest = sourcesSnapshotFile(SOURCES_SNAPSHOT_COUNT);
   if (await fs.exists(oldest)) await fs.remove(oldest);
   for (let n = SOURCES_SNAPSHOT_COUNT - 1; n >= 1; n -= 1) {
@@ -265,8 +290,20 @@ export async function saveSources(fs: SourcesArtifactFs, load: LoadSourcesResult
     const codes = new Set(load.notices.map((notice) => notice.code));
     // The table's order is the precedence: a foreign file's sentence wins over a newer format's.
     const readOnly = Object.keys(READ_ONLY_AT_SAVE).find((code) => codes.has(code));
-    const message = readOnly === undefined ? unpreservableMessage(load.notices) : READ_ONLY_AT_SAVE[readOnly]!;
-    throw new SourceStorageError(codes.has('unpreservable-field') ? 'unpreservable' : 'read-only', message);
+    if (codes.has('unpreservable-field')) {
+      const fields = load.parsed === undefined ? [] : nonListFields(load.parsed);
+      const message = readOnly !== undefined
+        ? READ_ONLY_AT_SAVE[readOnly]!
+        : fields.length === 0
+          ? 'sources.json has a shelf field that is not a list, so this build cannot save it without dropping the unreadable value.'
+          : unpreservableMessage(fields);
+      throw new SourceStorageError('unpreservable', message);
+    }
+    // A notice code this build does not know still gets a sentence, never an empty message.
+    const message = readOnly === undefined
+      ? 'sources.json is read-only in this load, and it cannot be saved by this one.'
+      : READ_ONLY_AT_SAVE[readOnly]!;
+    throw new SourceStorageError('read-only', message);
   }
   const text = serializeSourcesData(load, file);
   await rotateSources(fs, text, options.now ?? new Date());
