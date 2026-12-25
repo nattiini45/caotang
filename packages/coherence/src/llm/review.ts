@@ -14,7 +14,7 @@
 import { messageOf, type RandomBytes } from '@caotang/ids';
 import type { ProjectState } from '@caotang/store';
 
-import { MalformedReplyError, NoProviderError, ReviewNotApprovedError } from '../errors.js';
+import { CoherenceError, MalformedReplyError, NoProviderError, ReviewNotApprovedError } from '../errors.js';
 import { mintCoherenceId } from '../ids.js';
 import { RUN_HISTORY_LIMIT, type CoherenceFile, type CoherenceRun, type LlmCategory } from '../model.js';
 import { entriesOf, snapshotManuscript, type ScannedScene, type SnapshotOptions } from '../scope.js';
@@ -185,6 +185,19 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
     }
     return binding;
   };
+  /**
+   * §5.5 (D13): the provider must receive only the declarations the writer's preview showed. A plan records a digest
+   * per scoped payoff; when the current declarations differ (a handle, title or note added or changed since the
+   * preview), the run refuses before any provider call. A plan from before bindings existed matches only when its
+   * payoffs have no declarations.
+   */
+  const planBindingsMatch = plan.scopeDocIds.every((docId) => {
+    const saved = plan.threadBindings?.[docId];
+    return saved === undefined ? threadsFor(docId).length === 0 : saved === threadBindingFor(docId);
+  });
+  if (!planBindingsMatch) {
+    throw new CoherenceError('review-plan-changed', "The review's thread declarations changed since its preview was prepared. Prepare the review again.");
+  }
   /**
    * §5.5 (D13): a saved extraction is retained only while the declarations it was shown still match, because a saved
    * thread report names a declaration by its reference and a shifted reference would reassign the report. A legacy

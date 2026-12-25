@@ -448,7 +448,8 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
       ch14: threadBindingOf(threadsPaidOffIn(state, file, 'ch14')),
     });
 
-    // Inserting "the key" before "the lamp" shifts the lamp's reference from ch2#1 to ch2#2.
+    // Inserting "the key" before "the lamp" shifts the lamp's reference from ch2#1 to ch2#2. A fresh plan binds the new
+    // declarations; the saved checkpoint, bound to the old ones, must not be retained under it.
     const shifted = withMeta({
       ch2: {
         threads: [
@@ -457,13 +458,14 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
         ],
       },
     });
+    const shiftedPlan = planReview(state, shifted, { scope: { mode: 'full' } });
     const resumed = fake((request) => {
       if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'consistent', 'unused');
       const docId = docIdOf(request.user);
       if (docId === 'ch14') return extractionReply(request, [{ quote: 'The lamp was lit again.', note: 'thread ch2#2: the lamp is lit but pays nothing off' }]);
       return '{"spans": []}';
     });
-    const again = await computeReview(state, shifted, plan, { model: resumed, approved: true, resumeFrom: saved });
+    const again = await computeReview(state, shifted, shiftedPlan, { model: resumed, approved: true, resumeFrom: saved });
     expect(resumed.calls.filter(isExtraction).map((call) => docIdOf(call.user))).toEqual(['ch2', 'ch14', 'ch15']);
     expect(again.notes.some((note) => note.includes('thread declarations changed since the saved checkpoint'))).toBe(true);
     expect(again.drafts.map((draft) => draft.factGroup)).toEqual(['ch2|thread:the lamp']);
@@ -477,6 +479,25 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
     expect(legacyModel.calls.filter(isExtraction).map((call) => docIdOf(call.user))).toEqual(['ch2', 'ch14', 'ch15']);
     expect(legacy.notes.some((note) => note.includes('thread declarations changed since the saved checkpoint'))).toBe(true);
     expect(legacy.drafts.map((draft) => draft.factGroup)).toEqual(['ch2|thread:the lamp']);
+  });
+
+  it('refuses to call the provider when a setup note changes after the preview was prepared', async () => {
+    const { state, file } = book();
+    const plan = planReview(state, file, { scope: { mode: 'doc', docIds: ['ch14'] } });
+    expect(plan.threadBindings).toEqual({ ch14: threadBindingOf(threadsPaidOffIn(state, file, 'ch14')) });
+    // The setup scene is outside the review scope; its note still changes the declarations the payoff prompt sends.
+    const changed = withMeta({ ch2: { threads: [{ id: 'the lamp', payoff: 'ch14', note: 'A private note added after the preview.' }] } });
+    const model = fake(() => '{"spans": []}');
+    await expect(runReview(state, changed, plan, { model, approved: true, now: NOW })).rejects.toMatchObject({ code: 'review-plan-changed' });
+    expect(model.calls).toEqual([]);
+
+    // A plan from before bindings existed still runs while its payoffs have no declarations to bind.
+    const none = buildState({ scenes: [{ id: 'ch14', title: 'Chapter 14', body: 'The lamp was lit again.' }] });
+    const legacy = { ...planReview(none, emptyCoherenceFile(), { scope: { mode: 'full' } }), threadBindings: undefined };
+    const answering = fake((request) => (isExtraction(request) ? '{"spans": []}' : '{"verdicts": []}'));
+    const result = await runReview(none, emptyCoherenceFile(), legacy, { model: answering, approved: true, now: NOW });
+    expect(result.status).toBe('complete');
+    expect(answering.calls.filter(isExtraction)).toHaveLength(1);
   });
 
   it('leaves the prompts, pairs and findings as on main when no thread is declared', async () => {

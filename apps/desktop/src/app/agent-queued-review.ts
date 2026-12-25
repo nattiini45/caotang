@@ -195,7 +195,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
           const byPayoff = threadsByPayoff(this.session.state, this.session.coherenceFile() ?? emptyCoherenceFile(), excludedBy(withheld));
           return scopeDocIds.map((id) => byPayoff.get(id) ?? []);
         })()
-      : null;
+      : undefined;
     const effective = scopeDocIds.map((id) => {
       const node = tree.find((candidate) => candidate.id === id);
       return {
@@ -208,7 +208,8 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     const languages = this.languagePolicy();
     return textDigest(JSON.stringify({
       effective,
-      threads,
+      // Omitted while no scoped payoff has declarations, so approvals made before declarations were bound stay valid.
+      ...(threads?.some((list) => list.length > 0) ? { threads } : {}),
       categories: [...categories].sort(),
       maxFindings,
       route: [route.profileId, route.model, route.thinking ?? null, endpoint],
@@ -425,6 +426,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
         const problem = this.reviewBoundaryProblem(approval);
         if (problem !== null) throw new Error(problem);
       };
+      revalidate();
       const withheld = harness.withheld('coherence.review');
       const excluded = excludedBy(withheld);
       const model = backgroundCoherenceModel(gateway, profile, { turnId, sessionId, model: approval.route.model, ...(approval.route.thinking === undefined ? {} : { thinking: approval.route.thinking }), languages }, () => { revalidate(); host.fence(); });

@@ -597,3 +597,21 @@ it('requires a new preview when a thread note changes after approval, and makes 
   expect(task?.status).toBe('failed');
   expect(task?.errors.join(' ')).toContain('Approve the queue preview again');
 });
+
+it('keeps an approval when a thread declares no declaration for any payoff in its scope', async () => {
+  const f = await fixture();
+  const landing = f.state.manifest.tree.find((node) => node.type === 'document' && node.title === 'The Landing')!;
+  const storm = f.state.manifest.tree.find((node) => node.type === 'document' && node.title === 'The Storm')!;
+  const friend = f.state.manifest.tree.find((node) => node.type === 'document' && node.title === 'The Friend')!;
+  const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'doc', docIds: [storm.id] }, maxFindings: 50 });
+  expectOk(prepared);
+  // A thread paying off a document outside the scope leaves the scoped payoff's declarations empty.
+  f.session.applyCoherenceFile({
+    ...emptyCoherenceFile(),
+    sceneMeta: { [landing.id]: { threads: [{ id: 'the lamp', payoff: friend.id, note: 'Outside this review.' }] } },
+  });
+  const queued = await f.controller.queuePreparedReview(prepared.preview);
+  expectOk(queued);
+  await f.controller.tasksIdle();
+  expect(f.controller.taskViews().find((view) => view.id === queued.task.id)?.status).toBe('completed');
+});

@@ -159,6 +159,7 @@ function reviewApprovalOk(value: unknown): boolean {
   if (!isObject(value)) return false;
   const plan = value['plan'];
   if (!isObject(plan) || !isStrings(plan['scopeDocIds']) || !Array.isArray(plan['documents']) || !isStrings(plan['categories']) || !isCount(plan['maxFindings']) || (plan['promptPreview'] !== undefined && typeof plan['promptPreview'] !== 'string') || typeof plan['overGuard'] !== 'boolean' || !isObject(plan['estimate'])) return false;
+  if (plan['threadBindings'] !== undefined && (!isObject(plan['threadBindings']) || !Object.values(plan['threadBindings']).every((entry) => typeof entry === 'string'))) return false;
   if (!categoriesOk(plan['categories']) || plan['maxFindings'] < 1 || !plan['documents'].every(plannedDocumentOk)) return false;
   const estimate = plan['estimate'];
   if (!['extractCalls', 'extractTokens', 'verifyCallsAtMost', 'verifyTokensAtMost', 'totalTokensAtMost'].every((key) => isCount(estimate[key]))) return false;

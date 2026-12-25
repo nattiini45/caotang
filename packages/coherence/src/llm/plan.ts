@@ -89,6 +89,13 @@ export interface ReviewPlan {
   readonly overGuard: boolean;
   /** The first extraction prompt, shown so the writer sees what the model will read. */
   readonly promptPreview: string;
+  /**
+   * §5.5 (D13): a digest of the effective ordered thread declarations for each scoped payoff, taken when the plan was
+   * made. The run refuses to call a provider when the current declarations no longer match, so a handle, title or note
+   * added or changed after the preview was prepared needs a fresh preview. A plan from before this field matches only
+   * when its payoffs have no declarations.
+   */
+  readonly threadBindings?: Readonly<Record<string, string>>;
 }
 
 /** The plan as an approval persists and a run executes it: everything but the first prompt, which only the ephemeral preview shows. */
@@ -309,11 +316,14 @@ export function planReview(state: ProjectState, file: CoherenceFile, request: Re
   const verifySystem = estimateTokens(verificationPrompt([]).system);
   const verifyTokensAtMost = verifyCallsAtMost * (verifySystem + PAIRS_PER_CALL * estimateTokens('x'.repeat(PAIR_BLOCK_CHARS_AT_MOST)));
 
+  const threadBindings = Object.fromEntries(scenes.map((scene) => [scene.docId, threadBindingOf(threads?.get(scene.docId) ?? [])] as const));
+
   return {
     scopeDocIds: scenes.map((scene) => scene.docId),
     documents,
     categories,
     maxFindings,
+    threadBindings,
     estimate: {
       extractCalls: scenes.length,
       extractTokens,
