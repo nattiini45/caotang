@@ -83,7 +83,7 @@ export interface Starter {
   readonly labels?: readonly StarterTerm[];
   readonly recipes?: readonly StarterRecipe[];
   readonly instructions?: Localized;
-  /** Hook drafts in the bus's `hook.save` shape, without an id; each one is read by the bus's own reader. */
+  /** Hook drafts in the bus's `hook.save` shape, without an id or an origin; each one is read by the bus's own reader, and the apply stamps its `hall:<id>@<version>` origin. */
   readonly hooks?: readonly Readonly<Record<string, unknown>>[];
   readonly rules?: readonly StarterRule[];
   readonly filters?: readonly StarterFilter[];

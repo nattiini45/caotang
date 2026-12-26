@@ -68,7 +68,10 @@ export interface Run {
 export type ProseBlock =
   // `label` is the cross-reference label a block carries (exporter.md §2): a figure's `fig:name`, or a table caption
   // paragraph's `tbl:name` (`Table: <caption> {#tbl:name}` directly above a GFM table). Absent on every unlabelled block.
-  | { readonly kind: 'paragraph'; readonly runs: readonly Run[]; readonly label?: string }
+  // `numbered: false` marks a paragraph-shaped block that is not a prose paragraph for a numbered template (`isNumberedParagraph`):
+  // a table row, raw HTML, an unreferenced footnote definition, a table caption, or the continuation of a paragraph split
+  // around an inline image.
+  | { readonly kind: 'paragraph'; readonly runs: readonly Run[]; readonly label?: string; readonly numbered?: false }
   | { readonly kind: 'heading'; readonly depth: number; readonly runs: readonly Run[] }
   | { readonly kind: 'break' }
   | { readonly kind: 'quote'; readonly blocks: readonly ProseBlock[] }
@@ -78,7 +81,7 @@ export type ProseBlock =
   // sentence and is exported as a block figure (pictures.md §3).
   | { readonly kind: 'figure'; readonly image: ImageRef; readonly label?: string };
 
-/**
+/** 
  * A body's blocks beside its footnotes: `notes` maps a definition's identifier — the GFM-normalized label, which is
  * also what `Run.noteId` carries — to the blocks the note is written as. Only the definitions a marker names are here;
  * one nothing references was already written back into `blocks` as the text it is.
@@ -86,6 +89,12 @@ export type ProseBlock =
 export interface ParsedProse {
   readonly blocks: readonly ProseBlock[];
   readonly notes: ReadonlyMap<string, readonly ProseBlock[]>;
+  /**
+   * The source offsets of the top-level numbered paragraphs (`isNumberedParagraph`), in the same order as those blocks.
+   * The Markdown renderer inserts each number at its paragraph's offset, so Markdown numbers the same paragraphs the
+   * shared model numbers in every other format.
+   */
+  readonly paragraphStarts: readonly number[];
 }
 
 /**
@@ -120,8 +129,10 @@ export function parseProse(body: string): ParsedProse {
   const definitions = definitionsOf(tree);
   const referenced = referencedNotesOf(tree);
   const notes = new Map<string, readonly ProseBlock[]>();
-  const blocks = blocksOf(tree.children, definitions, referenced, notes, scannedLabelsOf(body));
-  return { blocks, notes };
+  const labels = scannedLabelsOf(body);
+  const paragraphStarts: number[] = [];
+  const blocks = blocksOf(tree.children, definitions, referenced, notes, labels, paragraphStarts);
+  return { blocks, notes, paragraphStarts };
 }
 
 /** The identifiers every `footnoteReference` in the tree marks, so the definitions they name are collected as notes. */
@@ -181,6 +192,7 @@ function blocksOf(
   referenced: ReadonlySet<string>,
   notes: Map<string, readonly ProseBlock[]>,
   labels: ScannedLabels,
+  starts?: number[],
 ): ProseBlock[] {
   const out: ProseBlock[] = [];
   for (const [nodeIndex, node] of nodes.entries()) {
@@ -189,7 +201,13 @@ function blocksOf(
         const runs = runsOf(node.children, {}, definitions, referenced);
         // A `Table: caption {#tbl:name}` line directly above a GFM table is that table's labelled caption (exporter.md §2).
         const caption = nodes[nodeIndex + 1]?.type === 'table' ? tableCaptionOf(runs, labels) : undefined;
-        out.push(...(caption === undefined ? paragraphBlocks(runs, labels) : [caption]));
+        const produced = caption === undefined ? paragraphBlocks(runs, labels) : [caption];
+        out.push(...produced);
+        // A top-level paragraph the shared model numbers contributes its source offset, for the Markdown renderer.
+        if (starts !== undefined && produced.some(isNumberedParagraph)) {
+          const offset = node.position?.start.offset;
+          if (offset !== undefined) starts.push(offset);
+        }
         break;
       }
       case 'heading':
@@ -213,19 +231,20 @@ function blocksOf(
         break;
       case 'table': {
         // The prose model has no table block, but a manuscript's GFM table still keeps its words: one row a paragraph,
-        // its cells beside each other as they were written, and a cell's marks still marks.
+        // its cells beside each other as they were written, and a cell's marks still marks. A row is not a prose
+        // paragraph, so a numbered template never numbers it.
         for (const row of (node as { children: { children: { children: PhrasingContent[] }[] }[] }).children) {
           const runs: Run[] = [];
           row.children.forEach((cell, cellIndex) => {
             if (cellIndex > 0) runs.push({ text: ' | ' });
             runs.push(...runsOf(cell.children, {}, definitions, referenced));
           });
-          out.push(...paragraphBlocks(runs, labels));
+          out.push(...paragraphBlocks(runs, labels, false));
         }
         break;
       }
       case 'html':
-        out.push({ kind: 'paragraph', runs: [{ text: node.value }] });
+        out.push({ kind: 'paragraph', runs: [{ text: node.value }], numbered: false });
         break;
       case 'footnoteDefinition': {
         const definition = node as { identifier: string; label?: string | null; children: Content[] };
@@ -234,7 +253,7 @@ function blocksOf(
         } else {
           // A definition nothing marks cannot be a note — no marker links to it — so it is written as the
           // `[^1]: …` text it is, the same shape the model gave before footnotes rendered.
-          out.push({ kind: 'paragraph', runs: [{ text: unmarkedNoteText(definition) }] });
+          out.push({ kind: 'paragraph', runs: [{ text: unmarkedNoteText(definition) }], numbered: false });
         }
         break;
       }
@@ -242,7 +261,7 @@ function blocksOf(
         // A footnote's note written on one word (`[^1]: Marta.`) is a link definition to the CommonMark parse, as it
         // was before the GFM plugin could see it: kept as the text it is so the word is not dropped. Other
         // definitions carry no prose.
-        if (isFootnoteLabel(node.label)) out.push({ kind: 'paragraph', runs: [{ text: footnoteDefinitionText(node) }] });
+        if (isFootnoteLabel(node.label)) out.push({ kind: 'paragraph', runs: [{ text: footnoteDefinitionText(node) }], numbered: false });
         break;
       default:
         // Anything else a manuscript does not use carries no prose.
@@ -257,11 +276,15 @@ function blocksOf(
  * text around it stays paragraphs, so an image inside a sentence is tolerated and exported as a
  * block figure (pictures.md §3). A paragraph that held only the image yields the figure alone.
  */
-function paragraphBlocks(runs: readonly Run[], labels: ScannedLabels): ProseBlock[] {
+function paragraphBlocks(runs: readonly Run[], labels: ScannedLabels, numbered = true): ProseBlock[] {
   const out: ProseBlock[] = [];
   let paragraph: Run[] = [];
+  let first = true;
   const flush = (): void => {
-    if (paragraph.length > 0) out.push({ kind: 'paragraph', runs: paragraph });
+    if (paragraph.length > 0) {
+      out.push({ kind: 'paragraph', runs: paragraph, ...(numbered && first ? {} : { numbered: false as const }) });
+      first = false;
+    }
     paragraph = [];
   };
   for (let index = 0; index < runs.length; index += 1) {
@@ -387,7 +410,17 @@ function tableCaptionOf(runs: readonly Run[], labels: ScannedLabels): ProseBlock
     if (end > start) out.push({ ...run, text: run.text.slice(start - at, end - at) });
     at += len;
   }
-  return { kind: 'paragraph', runs: out, label };
+  return { kind: 'paragraph', runs: out, label, numbered: false };
+}
+
+/**
+ * The one definition of a numbered paragraph every format shares (exporter.md §2, Export templates): a top-level prose
+ * paragraph of a scene body. A table row, raw HTML, an unreferenced footnote definition, a footnote's own text and the
+ * piece of a paragraph split around an inline image keep their text as paragraphs but are not numbered and do not
+ * advance the count.
+ */
+export function isNumberedParagraph(block: ProseBlock): block is Extract<ProseBlock, { kind: 'paragraph' }> {
+  return block.kind === 'paragraph' && block.numbered !== false;
 }
 
 /** A label written `^…`: GFM's footnote spelling, which CommonMark reads as a link label. */
@@ -541,11 +574,18 @@ export function plainProse(
   separator: string,
   pictures: 'placeholder' | 'drop' = 'placeholder',
   marker?: NoteMarker,
+  lead?: (ordinal: number) => string | undefined,
 ): string {
   const paragraphs: string[] = [];
+  let ordinal = 0;
   for (const block of blocks) {
     switch (block.kind) {
-      case 'paragraph':
+      case 'paragraph': {
+        const text = plainRuns(block.runs, marker);
+        const number = lead !== undefined && isNumberedParagraph(block) ? lead(++ordinal) : undefined;
+        paragraphs.push(number === undefined ? text : `${number} ${text}`);
+        break;
+      }
       case 'heading':
         paragraphs.push(plainRuns(block.runs, marker));
         break;

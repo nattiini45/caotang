@@ -17,7 +17,7 @@
   },
   {
     "id": "planner.tools.native.all",
-    "sha256": "90e2ea7743703b95abd110a2dbb1163a278b60401b5ed1b1d6e086266fa1f24a"
+    "sha256": "daf54bf2493a36c20ad04e956035558b9b680f2bb4da784677aa20cd9cc9a479"
   },
   {
     "id": "compaction.system",
@@ -78,6 +78,14 @@
   {
     "id": "review.extraction.schema",
     "sha256": "e2077b48c360a9d9b7ad366e56771f9858b706a2f400c9bcda08aaa4c08aa054"
+  },
+  {
+    "id": "review.extraction.threads.system",
+    "sha256": "5f2631bb0d0682a764abbbaa385863c630c4875fd474b604e2ce0395824f9434"
+  },
+  {
+    "id": "review.extraction.threads.user",
+    "sha256": "859f9a0a79178f3dce10571c8e9ed90b4a3b5da8bafc5ec2da9a6142dbc89c43"
   },
   {
     "id": "review.verification.system",

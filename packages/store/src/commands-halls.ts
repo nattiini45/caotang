@@ -143,7 +143,8 @@ export function hallApplyApply(clock: ApplyClock): ProjectApply<HallApplyParams>
       for (const hook of params.hooks) {
         if (hooks.some((candidate) => candidate.name === hook.name && candidate.event === hook.event)) continue;
         const { id: _ignored, ...rest } = hook;
-        hooks.push({ ...structuredClone(rest), id: mintHookId(new Set(hooks.map((candidate) => candidate.id))) });
+        // The apply stamps the hall it is applying, so a hook the hall wrote is a tag a filter can find (halls.md §5.1).
+        hooks.push({ ...structuredClone(rest), origin: `hall:${params.hall.id}@${params.hall.version}`, id: mintHookId(new Set(hooks.map((candidate) => candidate.id))) });
         added.push(`hook "${hook.name}"`);
       }
       state.manifest.agent = { ...(state.manifest.agent ?? {}), hooks };

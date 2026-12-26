@@ -9,3 +9,10 @@ const SOURCE_ARTIFACT_PATH = /^sources\/s_[0-9A-HJKMNP-TV-Z]{10}\.(?:text(?:\.[0
 export function isSourceArtifactPath(path: string): boolean {
   return SOURCE_ARTIFACT_PATH.test(path);
 }
+
+/** A re-extraction projection: the content-named artifact `source.retext` writes (sources-and-evidence.md §5.4). */
+const SOURCE_RETEXT_PROJECTION_PATH = /^sources\/s_[0-9A-HJKMNP-TV-Z]{10}\.text\.[0-9a-f]{64}\.json$/;
+
+export function isSourceRetextProjectionPath(path: string): boolean {
+  return SOURCE_RETEXT_PROJECTION_PATH.test(path);
+}

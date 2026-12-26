@@ -1,6 +1,6 @@
 /** `source.retext` end to end (sources-and-evidence.md §5.4). */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createActivityLog,
   createIdempotencyCache,
@@ -18,13 +18,40 @@ import {
   createEmptyManifest,
   createProjectCommandRegistry,
   createProjectState,
+  dropUnreachableSourceProjections,
+  isSourceRetextProjectionPath,
   MemoryArtifactFs,
+  reachableSourceProjectionPaths,
+  undoGroupSourceProjections,
+  UndoRetentionLedger,
   type ProjectSourcePort,
   type ProjectState,
   type SourceStaging,
   type StagedSource,
 } from '../src/index.js';
 import { createMemorySourceStaging } from '../src/source-staging.js';
+import type * as SourceProjectionsModule from '../src/source-projections.js';
+
+const lockSignals = vi.hoisted(() => ({ waiters: [] as Array<() => void> }));
+vi.mock('../src/source-projections.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof SourceProjectionsModule>();
+  return {
+    ...actual,
+    async withSourceProjectionLock<T>(projectId: string, path: string, work: () => Promise<T> | T): Promise<T> {
+      const pending = actual.withSourceProjectionLock(projectId, path, work);
+      // The request is queued now: release any test waiting to know the command reached the lock.
+      for (const release of lockSignals.waiters.splice(0)) release();
+      return pending;
+    },
+  };
+});
+
+/** Resolves once the next projection-lock request has queued. */
+function lockQueued(): Promise<void> {
+  return new Promise((resolve) => {
+    lockSignals.waiters.push(resolve);
+  });
+}
 
 const NOW = new Date('2026-12-07T10:00:00.000Z');
 const clock = { now: () => NOW.getTime() };
@@ -46,18 +73,28 @@ interface Harness {
   readonly undo: UndoStore;
   readonly fs: MemoryArtifactFs;
   readonly staging: SourceStaging;
+  readonly ledger: UndoRetentionLedger;
 }
 
-function harness(): Harness {
+function harness(fileSystem?: MemoryArtifactFs): Harness {
   const state = createProjectState(createEmptyManifest('Research notes', NOW));
   const staging = createMemorySourceStaging(state.manifest.project.id);
-  const port: ProjectSourcePort = { staging, fs: new MemoryArtifactFs(), randomBytes: deterministicBytes() };
-  const registry = createProjectCommandRegistry({ clock, sources: port });
+  const port: ProjectSourcePort = { staging, fs: fileSystem ?? new MemoryArtifactFs(), randomBytes: deterministicBytes() };
+  const ledger = new UndoRetentionLedger();
+  const registry = createProjectCommandRegistry({ clock, sources: port, undoRetention: ledger });
   const undo = createUndoStore({ dispatch: (command) => execute(command, handle.bus, registry) });
   const handle: { bus: BusContext<ProjectState> } = {
     bus: { state, view: createViewState(), read: () => state, undo, log: createActivityLog(), idempotency: createIdempotencyCache(), notify: () => undefined },
   };
-  return { state, bus: handle.bus, registry, undo, fs: port.fs as MemoryArtifactFs, staging };
+  return { state, bus: handle.bus, registry, undo, fs: port.fs as MemoryArtifactFs, staging, ledger };
+}
+
+function deferred(): { readonly promise: Promise<void>; readonly resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
 }
 
 function deterministicBytes(): (n: number) => Uint8Array {
@@ -179,6 +216,183 @@ describe('source.retext', () => {
     expect(h.state.sources?.annotations[0]?.anchor.textSha).toBe(projectionSha);
     expect(await h.fs.exists(`sources/${sourceId}.text.${newSha}.json`)).toBe(true);
     expect(await h.fs.exists(`sources/${sourceId}.text.json`)).toBe(true);
+  });
+
+  it('notes the new projection in the undo ledger before it writes the file', async () => {
+    const seen: Array<{ readonly path: string; readonly retained: boolean }> = [];
+    const holder: { h?: Harness } = {};
+    class ProbeFs extends MemoryArtifactFs {
+      override async writeAtomic(path: string, contents: string): Promise<void> {
+        if (isSourceRetextProjectionPath(path) && holder.h !== undefined) {
+          const h = holder.h;
+          // The retext's undo group is not registered yet: a sweep listing the file now must already see it retained.
+          const reach = reachableSourceProjectionPaths(h.state.sources, undoGroupSourceProjections(h.undo.groups(), h.ledger, h.undo.registeredCommandIds()));
+          seen.push({ path, retained: reach.has(path) });
+        }
+        await super.writeAtomic(path, contents);
+      }
+    }
+    const h = harness(new ProbeFs());
+    holder.h = h;
+    const imported = await run(h, 'source.import', { stagingId: h.staging.stage(staged()), fileName: 'paper.pdf' });
+    const sourceId = imported['sourceId'] as string;
+    const updated = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['Rewritten.'] }] };
+    await run(h, 'source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, updated)) });
+    expect(seen).toEqual([{ path: expect.stringContaining(`sources/${sourceId}.text.`), retained: true }]);
+  });
+
+  it('clears the temporary note when a cancellation lands during the write, so a sweep drops the unpublished file', async () => {
+    const holder: { h?: Harness; stagingId?: string } = {};
+    class CancellingFs extends MemoryArtifactFs {
+      override async writeAtomic(path: string, contents: string): Promise<void> {
+        await super.writeAtomic(path, contents);
+        if (isSourceRetextProjectionPath(path) && holder.h !== undefined && holder.stagingId !== undefined) {
+          holder.h.staging.cancel([holder.stagingId]);
+        }
+      }
+    }
+    const h = harness(new CancellingFs());
+    holder.h = h;
+    const imported = await run(h, 'source.import', { stagingId: h.staging.stage(staged()), fileName: 'paper.pdf' });
+    const sourceId = imported['sourceId'] as string;
+    const stagingId = h.staging.stage(staged(PDF, { version: 1, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['Rewritten.'] }] }));
+    holder.stagingId = stagingId;
+    const result = await executeAsync(command('source.retext', { sourceId, stagingId }), h.bus, h.registry);
+    expect(result.ok).toBe(false);
+    // Nothing was published: the shelf keeps its first projection and no undo group holds the new file.
+    expect(h.state.sources?.sources[0]?.text?.artifact).toBeUndefined();
+    const removed = await dropUnreachableSourceProjections(h.fs, () => ({
+      shelf: h.state.sources,
+      retained: undoGroupSourceProjections(h.undo.groups(), h.ledger, h.undo.registeredCommandIds()),
+      revision: h.ledger.revision,
+      preserved: [],
+      complete: true,
+    }));
+    expect(removed).toHaveLength(1);
+    expect(removed[0]).toContain(`sources/${sourceId}.text.`);
+    expect(await h.fs.exists(removed[0]!)).toBe(false);
+  });
+
+  it('clears the temporary note when the write itself fails', async () => {
+    class FailingFs extends MemoryArtifactFs {
+      override async writeAtomic(path: string, contents: string): Promise<void> {
+        if (isSourceRetextProjectionPath(path)) throw new Error('disk full');
+        await super.writeAtomic(path, contents);
+      }
+    }
+    const h = harness(new FailingFs());
+    const imported = await run(h, 'source.import', { stagingId: h.staging.stage(staged()), fileName: 'paper.pdf' });
+    const sourceId = imported['sourceId'] as string;
+    const rewritten = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['Rewritten.'] }] };
+    const result = await executeAsync(command('source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, rewritten)) }), h.bus, h.registry);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.message).toContain('could not be written');
+    // No temporary note is left behind: the shelf and open undo groups are the only roots.
+    expect(undoGroupSourceProjections(h.undo.groups(), h.ledger, h.undo.registeredCommandIds())).toEqual([]);
+  });
+
+  it('holds the per-path lock across removal and re-extraction, so reusing an orphaned path never publishes a deleted file', async () => {
+    const gate = deferred();
+    const started = deferred();
+    class PausingFs extends MemoryArtifactFs {
+      override async remove(path: string): Promise<void> {
+        if (isSourceRetextProjectionPath(path)) {
+          started.resolve();
+          await gate.promise;
+        }
+        await super.remove(path);
+      }
+    }
+    const h = harness(new PausingFs());
+    const fs = h.fs as PausingFs;
+    const imported = await run(h, 'source.import', { stagingId: h.staging.stage(staged()), fileName: 'paper.pdf' });
+    const sourceId = imported['sourceId'] as string;
+    const rewritten = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['Rewritten.'] }] };
+    const sha = await sha256Hex(encoder.encode(serializeReadingProjection(rewritten)));
+    const artifact = `sources/${sourceId}.text.${sha}.json`;
+    await run(h, 'source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, rewritten)) });
+    undoLast(h);
+    // The undone re-extraction left its projection an orphan; a sweep starts removing it and pauses inside the removal.
+    const sweeping = dropUnreachableSourceProjections(fs, () => ({
+      shelf: h.state.sources,
+      retained: undoGroupSourceProjections(h.undo.groups(), h.ledger, h.undo.registeredCommandIds()),
+      revision: h.ledger.revision,
+      preserved: [],
+      complete: true,
+    }), h.state.manifest.project.id);
+    await started.promise;
+    // The writer re-extracts the identical text while the removal waits for its gate: it reuses the same path.
+    const queued = lockQueued();
+    const retexting = executeAsync(command('source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, rewritten)) }), h.bus, h.registry);
+    // The lock request is queued behind the paused removal: the per-path lock holds the re-extraction until the removal finishes.
+    await queued;
+    gate.resolve();
+    const [, result] = await Promise.all([sweeping, retexting]);
+    expect(result.ok).toBe(true);
+    expect(h.state.sources?.sources[0]?.text?.artifact).toBe(artifact);
+    expect(await fs.exists(artifact)).toBe(true);
+  });
+
+  it('rechecks cancellation after waiting for the projection lock and writes nothing', async () => {
+    const gate = deferred();
+    const started = deferred();
+    class PausingFs extends MemoryArtifactFs {
+      override async remove(path: string): Promise<void> {
+        if (isSourceRetextProjectionPath(path)) {
+          started.resolve();
+          await gate.promise;
+        }
+        await super.remove(path);
+      }
+    }
+    const h = harness(new PausingFs());
+    const fs = h.fs as PausingFs;
+    const imported = await run(h, 'source.import', { stagingId: h.staging.stage(staged()), fileName: 'paper.pdf' });
+    const sourceId = imported['sourceId'] as string;
+    const rewritten = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['Rewritten.'] }] };
+    const sha = await sha256Hex(encoder.encode(serializeReadingProjection(rewritten)));
+    const artifact = `sources/${sourceId}.text.${sha}.json`;
+    await run(h, 'source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, rewritten)) });
+    undoLast(h);
+    const sweeping = dropUnreachableSourceProjections(fs, () => ({
+      shelf: h.state.sources,
+      retained: undoGroupSourceProjections(h.undo.groups(), h.ledger, h.undo.registeredCommandIds()),
+      revision: h.ledger.revision,
+      preserved: [],
+      complete: true,
+    }), h.state.manifest.project.id);
+    await started.promise;
+    const stagingId = h.staging.stage(staged(PDF, rewritten));
+    const queued = lockQueued();
+    const retexting = executeAsync(command('source.retext', { sourceId, stagingId }), h.bus, h.registry);
+    // The command has requested the lock and is queued behind the paused removal, past its pre-lock checks; the writer cancels now.
+    await queued;
+    h.staging.cancel([stagingId]);
+    gate.resolve();
+    const [, result] = await Promise.all([sweeping, retexting]);
+    expect(result.ok).toBe(false);
+    // Cancelled while queued: nothing is written after the lock is granted, and the shelf keeps its first projection.
+    expect(h.state.sources?.sources[0]?.text?.artifact).toBeUndefined();
+    expect(await fs.exists(artifact)).toBe(false);
+  });
+
+  it('keeps the projection an open undo step can still restore and stops keeping it once the step is undone', async () => {
+    const { h, sourceId } = await shelf();
+    const first = { version: 1 as const, extractor: 'test-2', pages: [{ width: 1, height: 1, lines: ['First re-extraction.'] }] };
+    const firstSha = await sha256Hex(encoder.encode(serializeReadingProjection(first)));
+    await run(h, 'source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, first)) });
+    const firstPath = `sources/${sourceId}.text.${firstSha}.json`;
+    const second = { version: 1 as const, extractor: 'test-3', pages: [{ width: 1, height: 1, lines: ['Second re-extraction.'] }] };
+    const secondSha = await sha256Hex(encoder.encode(serializeReadingProjection(second)));
+    await run(h, 'source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, second)) });
+    const secondPath = `sources/${sourceId}.text.${secondSha}.json`;
+    const reach = () => reachableSourceProjectionPaths(h.state.sources, undoGroupSourceProjections(h.undo.groups(), h.ledger, h.undo.registeredCommandIds()));
+    // The live shelf names the second projection; the second re-extraction's undo capture still names the first.
+    expect(reach().has(secondPath)).toBe(true);
+    expect(reach().has(firstPath)).toBe(true);
+    undoLast(h);
+    expect(reach().has(firstPath)).toBe(true);
+    expect(reach().has(secondPath)).toBe(false);
   });
 
   it('refuses a scan, which carries no projection to re-extract', async () => {

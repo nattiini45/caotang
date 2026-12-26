@@ -132,6 +132,8 @@ describe('parseHallDefinition', () => {
     expect(parseHallDefinition(starterWith({ hooks: [hook] })).ok).toBe(true);
     expect(refusal(starterWith({ hooks: [{ ...hook, handler: { kind: 'shell', command: 'rm' } }] })).path).toBe('starters[0].hooks[0]');
     expect(refusal(starterWith({ hooks: [{ ...hook, id: 'h_0123456789' }] })).path).toBe('starters[0].hooks[0].id');
+    // Provenance is the apply's to stamp: a definition cannot claim to be another hall or version.
+    expect(refusal(starterWith({ hooks: [{ ...hook, origin: 'hall:study@1' }] })).path).toBe('starters[0].hooks[0].origin');
   });
 
   it('refuses more hooks than a project may hold', () => {

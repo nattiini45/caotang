@@ -13,11 +13,12 @@ import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
+import type { ProjectHook } from '@caotang/bus';
 import { planHallApply, previewOf, type HallDefinition, type HallPreviewItem, type StarterRule, type Starter } from '@caotang/halls';
 
 import { hallDefinition } from '../app/hall-model.js';
 import { hallIndex } from '../halls/chooser-model.js';
-import { hallTitleOf } from './hall-details-model.js';
+import { hallOfHookOrigin, hallTitleOf, previousHallHooks } from './hall-details-model.js';
 import { useReport } from './shared.js';
 import './hall-details.css';
 import type { ProjectSession } from '../app/session.js';
@@ -148,6 +149,17 @@ export function HallDetails({ session }: { readonly session: ProjectSession }): 
     }
   };
 
+  // Hooks a hall other than this project's current one wrote are offered for removal one at a time, and stay until the writer removes one.
+  const previousHooks = previousHallHooks(manifest.agent?.hooks ?? [], current?.id);
+  const removeHook = (hook: ProjectHook): void => {
+    const outcome = session.dispatch('hook.delete', { hookId: hook.id });
+    if (!outcome.ok) {
+      report({ text: t`The hook was not removed. ${{ reason: outcome.error.message }}`, tone: 'error' });
+      return;
+    }
+    report({ text: t`Removed the hook “${{ name: hook.name }}”. Undo brings it back.`, tone: 'info' });
+  };
+
   const currentName = current === undefined ? undefined : (candidates?.find((candidate) => candidate.sameAsCurrent)?.hall);
   const line = current === undefined
     ? t`No hall: this project is Blank, and every tool is here.`
@@ -241,6 +253,26 @@ export function HallDetails({ session }: { readonly session: ProjectSession }): 
           )}
         </>
       )}
+
+      {previousHooks.length > 0 ? (
+        <div className="hall-previous-hooks">
+          <p className="project-dialog-help">
+            <Trans>Hooks a hall you changed away from wrote are kept until you remove them.</Trans>
+          </p>
+          {previousHooks.map((hook) => {
+            const originHall = hallOfHookOrigin(hook.origin);
+            const originName = originHall === undefined ? '' : hallTitleOf(candidates?.find((candidate) => candidate.hall.id === originHall)?.hall ?? originHall, language);
+            return (
+              <div key={hook.id} className="hall-rule">
+                <span><span dir="auto">{hook.name}</span>{originName === '' ? '' : ` — ${originName}`}</span>
+                <button type="button" className="button is-quiet" disabled={busy !== null} onClick={() => removeHook(hook)}>
+                  <Trans>Remove</Trans><span className="visually-hidden"> {hook.name}</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
 
       {current === undefined ? null : confirmRemove ? (
         <div className="hall-remove" role="alertdialog" aria-labelledby="project-hall-remove">

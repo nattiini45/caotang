@@ -189,6 +189,7 @@ export {
   HOOK_WORDS_MAX,
   isHookCheckId,
   isHookId,
+  isHookOrigin,
   readHook,
   type HookCheck,
   type HookDraft,

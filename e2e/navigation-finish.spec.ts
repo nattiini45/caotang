@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { chooseInterfaceLanguage, closeSettings, createProject, makeUnder, openSettings, showInkSource, waitForSaved } from './support.js';
+import { chooseInterfaceLanguage, closeSettings, createProject, makeUnder, openSettings, showInkSource, waitForSaved, waitForShell } from './support.js';
 
 test.describe.configure({ timeout: 90_000 });
 
@@ -8,6 +8,7 @@ test.describe.configure({ timeout: 90_000 });
 async function chooseModern(page: Page): Promise<Locator> {
   const settings = await openSettings(page, { tab: 'appearance' });
   await settings.getByRole('group', { name: 'Interface', exact: true }).getByRole('radio', { name: 'Modern', exact: true }).check();
+  await waitForShell(page, 'modern');
   return settings;
 }
 

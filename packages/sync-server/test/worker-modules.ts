@@ -6,8 +6,15 @@ function read(path: string): string {
   return readFileSync(fileURLToPath(new URL(path, import.meta.url).href), 'utf8');
 }
 
+const transpiled = new Map<string, { source: string; output: string }>();
+
 function transpile(path: string): string {
-  return ts.transpileModule(read(path), { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+  const source = read(path);
+  const cached = transpiled.get(path);
+  if (cached?.source === source) return cached.output;
+  const output = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+  transpiled.set(path, { source, output });
+  return output;
 }
 
 export function workerModules(appendToEntry = ''): { type: 'ESModule'; path: string; contents: string }[] {

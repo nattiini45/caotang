@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import type { CaotangTestHook } from '../apps/desktop/src/app/test-hook.js';
+import type { CaotangTestHook, TreeRow } from '../apps/desktop/src/app/test-hook.js';
 
 export async function waitForEditorReady(page: Page): Promise<void> {
   await expect(page.locator('.editor-pane:visible[data-editor-state="ready"]')).toBeVisible();
@@ -463,19 +463,8 @@ export async function idOf(page: Page, title: string): Promise<string> {
   return id;
 }
 
-/** One node of the project's tree, as the hook reports it. */
-export interface TreeNode {
-  id: string;
-  parentId: string | null;
-  type: string;
-  title: string;
-  kind: string | null;
-  synopsis: string;
-  keywords: string[];
-  excludeFromCompile: boolean;
-  status: string | null;
-  label: string | null;
-}
+/** One node of the project's tree, as the hook reports it: the hook's own row, so a field it gains reaches the specs with no second copy. */
+export type TreeNode = TreeRow;
 
 /** The project's tree, as the hook reports it. */
 export async function treeOf(page: Page): Promise<TreeNode[]> {

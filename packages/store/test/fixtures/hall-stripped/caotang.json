@@ -1,0 +1,178 @@
+{
+  "app": "caotang",
+  "formatVersion": 5,
+  "project": {
+    "id": "p_5H8QK2M9RT",
+    "name": "Thesis Notes",
+    "createdAt": "2026-12-04T10:00:00.000Z",
+    "modifiedAt": "2026-12-04T10:00:00.000Z",
+    "language": "en",
+    "identifier": {
+      "uuid": "urn:uuid:3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d"
+    }
+  },
+  "vocabulary": {
+    "statuses": [
+      {
+        "id": "draft",
+        "name": "Draft",
+        "color": "#8a8a8a"
+      },
+      {
+        "id": "revised",
+        "name": "Revised",
+        "color": "#4a90d9"
+      },
+      {
+        "id": "final",
+        "name": "Final",
+        "color": "#3fa66a"
+      }
+    ],
+    "labels": []
+  },
+  "tree": [
+    {
+      "id": "root",
+      "parentId": null,
+      "type": "root",
+      "title": "Thesis Notes",
+      "order": 0,
+      "status": null,
+      "label": null,
+      "keywords": [],
+      "synopsis": "",
+      "notes": ""
+    },
+    {
+      "id": "manuscript",
+      "parentId": "root",
+      "type": "folder",
+      "title": "Manuscript",
+      "order": 10,
+      "status": null,
+      "label": null,
+      "keywords": [],
+      "synopsis": "",
+      "notes": ""
+    },
+    {
+      "id": "research",
+      "parentId": "root",
+      "type": "folder",
+      "title": "Research",
+      "order": 20,
+      "status": null,
+      "label": null,
+      "keywords": [],
+      "synopsis": "",
+      "notes": ""
+    },
+    {
+      "id": "n_7K2QX9M4A1",
+      "parentId": "manuscript",
+      "type": "folder",
+      "title": "Introduction",
+      "order": 10,
+      "status": null,
+      "label": null,
+      "keywords": [],
+      "synopsis": "",
+      "notes": "",
+      "createdAt": "2026-12-04T10:00:00.000Z",
+      "updatedAt": "2026-12-04T10:00:00.000Z"
+    },
+    {
+      "id": "n_AQ5T03R7D4",
+      "parentId": "n_7K2QX9M4A1",
+      "type": "document",
+      "title": "Research question",
+      "order": 10,
+      "status": null,
+      "label": null,
+      "keywords": [],
+      "synopsis": "",
+      "notes": "",
+      "createdAt": "2026-12-04T10:00:00.000Z",
+      "updatedAt": "2026-12-04T10:00:00.000Z"
+    },
+    {
+      "id": "n_9P4SZ2Q6C3",
+      "parentId": "n_7K2QX9M4A1",
+      "type": "document",
+      "title": "Thesis statement",
+      "order": 20,
+      "status": null,
+      "label": null,
+      "keywords": [],
+      "synopsis": "",
+      "notes": "",
+      "createdAt": "2026-12-04T10:00:00.000Z",
+      "updatedAt": "2026-12-04T10:00:00.000Z"
+    },
+    {
+      "id": "n_8M3RY1N5B2",
+      "parentId": "research",
+      "type": "document",
+      "title": "Start here",
+      "order": 10,
+      "status": null,
+      "label": null,
+      "keywords": [],
+      "synopsis": "",
+      "notes": "",
+      "createdAt": "2026-12-04T10:00:00.000Z",
+      "updatedAt": "2026-12-04T10:00:00.000Z"
+    }
+  ],
+  "derived": {
+    "wordCounts": {
+      "n_8M3RY1N5B2": 16,
+      "n_9P4SZ2Q6C3": 0,
+      "n_AQ5T03R7D4": 5
+    },
+    "computedAt": "2026-12-04T10:00:00.000Z",
+    "ruleVersion": 2
+  },
+  "codex": [
+    {
+      "id": "c_0000000001",
+      "name": "A source you already rely on",
+      "aliases": [],
+      "type": "source",
+      "description": "Replace this line with the work you cite most.",
+      "includePolicy": "detected",
+      "caseSensitive": false,
+      "exclude": [],
+      "attachments": [],
+      "keywords": [],
+      "origin": "manual",
+      "sources": []
+    },
+    {
+      "id": "c_0000000002",
+      "name": "A term to define",
+      "aliases": [],
+      "type": "term",
+      "description": "The words your thesis uses in one fixed sense go here, with their definition.",
+      "includePolicy": "detected",
+      "caseSensitive": false,
+      "exclude": [],
+      "attachments": [],
+      "keywords": [],
+      "origin": "manual",
+      "sources": []
+    }
+  ],
+  "recipes": [
+    {
+      "name": "Manuscript",
+      "includeRootIds": [
+        "manuscript"
+      ],
+      "format": "docx",
+      "templateId": "default",
+      "options": {}
+    }
+  ]
+}

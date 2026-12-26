@@ -113,6 +113,23 @@ describe('hook.save', () => {
     expect(h.bus.log.entries().at(-1)?.summary).toBe('saved the hook "No “suddenly”"');
   });
 
+  it('keeps the origin a hall-tagged hook carries through an edit, and refuses a tag that is not hall:<id>@<version>', () => {
+    const h = harness();
+    const created = succeed(h, 'hook.save', { hook: hook({ id: ID, origin: 'hall:study@1' }) });
+    expect(h.state.manifest.agent?.hooks?.[0]?.origin).toBe('hall:study@1');
+    // Toggling a hall hook in Settings sends the whole hook back: the tag stays, so Project details can still offer it.
+    succeed(h, 'hook.save', { hook: hook({ id: ID, origin: 'hall:study@1', enabled: false }) });
+    expect(h.state.manifest.agent?.hooks?.[0]).toMatchObject({ id: ID, enabled: false, origin: 'hall:study@1' });
+    undoGroup(h, created);
+    expect(h.state.manifest.agent).toBeUndefined();
+
+    const c = harness();
+    for (const bad of ['study@1', 'hall:study@0', 'hall:Study@1', 7]) {
+      expect(send(c, 'hook.save', { hook: hook({ origin: bad }) }), String(bad)).toMatchObject({ ok: false, error: { code: 'invalid-params', target: 'hook.origin' } });
+    }
+    expect(c.state.manifest.agent).toBeUndefined();
+  });
+
   it('keeps an id the caller gave, and replaces the hook with that id', () => {
     const h = harness();
     succeed(h, 'hook.save', { hook: hook({ id: ID }) });
@@ -265,6 +282,24 @@ describe('agent.hooks on load', () => {
     for (const [i, warning] of report.warnings.entries()) expect(warning.message, warning.path).toContain(`hook "Hostile ${i}" dropped`);
   });
 
+  it('keeps a hall-tagged hook with an origin for a hall this build does not know, and drops a malformed origin with a warning', () => {
+    const report = load([stored({ id: ID, origin: 'hall:attic@4' }), stored({ id: SECOND, name: 'Bad tag', origin: 'study@1' })]);
+    expect(report.manifest?.agent?.hooks?.map((x) => [x.id, x.origin])).toEqual([[ID, 'hall:attic@4']]);
+    expect(report.warnings).toHaveLength(1);
+    expect(report.warnings[0]?.message).toContain('hook "Bad tag" dropped');
+    expect(report.warnings[0]?.message).toContain('hook.origin');
+  });
+
+  it('drops a hook with a field this build does not know, as an older build drops a hook that carries origin', () => {
+    // The hook key set is closed: an older readHook sees `origin` the way this build sees a future key, and drops that one hook with a notice.
+    const report = load([stored({ futureField: 'hall:study@1' }), stored({ id: SECOND, name: 'Kept' })]);
+    expect(report.ok).toBe(true);
+    expect(report.manifest?.agent?.hooks?.map((x) => x.id)).toEqual([SECOND]);
+    expect(report.warnings).toHaveLength(1);
+    expect(report.warnings[0]?.message).toContain('futureField');
+    expect(report.warnings[0]?.message).toContain('dropped');
+  });
+
   it('keeps an export hook without an unsupported-event warning', () => {
     const report = load([stored({ event: 'export.before' })]);
     expect(report.manifest?.agent?.hooks).toHaveLength(1);
@@ -315,6 +350,7 @@ describe('agent.hooks round trip', () => {
           onBlock: undefined,
           failClosed: true,
           enabled: false,
+          origin: 'hall:study@1',
         }),
       ].map((x) => JSON.parse(JSON.stringify(x)) as ProjectHook),
       future: { keep: 'me' },
@@ -328,6 +364,7 @@ describe('agent.hooks round trip', () => {
     expect(text).toContain('    "hooks": [\n      {\n        "id": "h_7K2QX9M4A1",\n        "name": "No “suddenly”",');
     expect(text).toContain('"check": { "kind": "pattern", "patterns": [\n          { "match": "suddenly", "message": "Show the change instead." },\n          { "match": "very", "message": "Cut it." }\n        ] } },');
     expect(text).toContain('    "future": {"keep":"me"}');
+    expect(text).toContain('"enabled": false,\n        "origin": "hall:study@1"');
     expect(JSON.parse(text).agent.hooks).toHaveLength(2);
   });
 
@@ -360,6 +397,7 @@ describe('agent.hooks round trip', () => {
     const imported = await importProjectZip(bundle.bytes);
     const loaded = await readProject(imported.fs);
     expect(loaded.state.manifest.agent).toEqual(withHooks().manifest.agent);
+    expect(loaded.state.manifest.agent?.hooks?.[1]?.origin).toBe('hall:study@1');
     expect(loaded.notices.filter((n) => n.path.startsWith('agent'))).toEqual([]);
   });
 

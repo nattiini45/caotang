@@ -83,6 +83,7 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   'av.speaker-unknown': 'An AV speaker matches no codex entry',
   'av.runtime-overrun': 'An AV episode runs over its target runtime',
   'reference.unresolved': 'A cross-reference names a label the project does not define',
+  'draft.placeholders': 'A placeholder such as TODO or XX is left in the text',
 };
 
 /**

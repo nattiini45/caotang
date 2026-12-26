@@ -330,6 +330,9 @@ test('the Modern transcript keeps an ambiguous chip still while its card opens, 
     }),
     { timeout: 15000 },
   ).toBeLessThan(1);
+  // The window Control+J opens grows in on a spring (modern-interface.md §8.3) and carries the chip with it until it lands,
+  // so a position read before then measures the window opening, not the card.
+  await page.getByTestId('modern-companion').evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
   const before = await chip.boundingBox();
   expect(before).not.toBeNull();
   const bodyBox = await body.boundingBox();

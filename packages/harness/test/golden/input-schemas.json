@@ -1013,7 +1013,8 @@
             "av.untimed-segment",
             "av.speaker-unknown",
             "av.runtime-overrun",
-            "reference.unresolved"
+            "reference.unresolved",
+            "draft.placeholders"
           ],
           "description": "A deterministic check id."
         },

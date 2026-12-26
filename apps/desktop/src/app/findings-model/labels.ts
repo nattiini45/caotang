@@ -47,6 +47,7 @@ const CHECK_LABELS: Readonly<Record<DeterministicCheckId, MessageDescriptor>> = 
   'av.speaker-unknown': msg`An AV speaker matches no codex entry`,
   'av.runtime-overrun': msg`An AV episode runs over its target runtime`,
   'reference.unresolved': msg`A cross-reference names a label the project does not define`,
+  'draft.placeholders': msg`A placeholder such as TODO or XX is left in the text`,
 };
 
 export const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
@@ -82,6 +83,7 @@ export const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
   'untimed-segment': msg`Segment without a timing`,
   'runtime-overrun': msg`Over the target runtime`,
   'broken-reference': msg`Broken cross-reference`,
+  placeholder: msg`Placeholder left in the text`,
 };
 
 const REASON_LABELS: Readonly<Record<(typeof DISMISSAL_REASONS)[number]['id'], MessageDescriptor>> = {

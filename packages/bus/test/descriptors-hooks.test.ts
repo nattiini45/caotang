@@ -46,6 +46,15 @@ describe('readHook', () => {
     expect(readHook({ ...DRAFT, onBlock: 'stop' }, false)).toMatchObject({ ok: false });
   });
 
+  it('keeps a hall origin as hall:<id>@<version>, and refuses a tag that is not one', () => {
+    expect(readHook({ ...DRAFT, origin: 'hall:study@1' }, false)).toEqual({ ok: true, value: { ...DRAFT, enabled: true, origin: 'hall:study@1' } });
+    // A hall id this build does not know is kept as written, like an unknown hall.id (halls.md §4.1).
+    expect(readHook({ ...DRAFT, origin: 'hall:attic@12' }, false)).toMatchObject({ ok: true, value: { origin: 'hall:attic@12' } });
+    for (const bad of ['study@1', 'hall:Study@1', 'hall:study@0', 'hall:study', 'hall:study@1.5', 7, 'HALL:study@1', 'hall:study@1@2']) {
+      expect(readHook({ ...DRAFT, origin: bad }, false), String(bad)).toMatchObject({ ok: false, error: { target: 'hook.origin' } });
+    }
+  });
+
   it('declares and runs every lifecycle event of the spec', () => {
     expect(HOOK_EVENTS).toEqual(['tool.before', 'tool.after', 'export.before', 'export.after', 'project.save', 'turn.submit', 'turn.end']);
     expect(HOOK_EVENTS_RUN).toEqual(HOOK_EVENTS);

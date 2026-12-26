@@ -78,19 +78,9 @@ async function readerOne(migrations: readonly string[] = [], log?: Log) {
 
 describe('desktop connection grants', () => {
   it('requires browser approval on the same origin and issues one account session to the initiating app', async () => {
-    const h = await runtime({ DESKTOP_CONNECTOR: 'enabled' });
-    await h.invite('reader-one');
-    await h.invite('reader-two');
-    const browser = (await h.signIn('reader-one')).session!;
-    const otherBrowser = (await h.signIn('reader-two')).session!;
-    const verifier = randomBytes(32).toString('base64url');
-    const challenge = createHash('sha256').update(verifier).digest('base64url');
-    const post = (route: string, body: object, cookie?: string, origin = ORIGIN) =>
-      h.dispatch(`/v1/auth/desktop/${route}`, {
-        method: 'POST',
-        headers: { Origin: origin, 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
-        body: JSON.stringify(body),
-      });
+    const { h, browser, verifier, challenge, post } = await grants(['reader-one', 'reader-two']);
+    const readerOne = browser.get('reader-one')!;
+    const otherBrowser = browser.get('reader-two')!;
     const { code, connection } = await (await post('start', { challenge })).json() as { code: string; connection: string };
     expect(code).toMatch(/^[2-9A-HJ-NP-Z]{8}$/);
     const description = JSON.parse(Buffer.from(connection.split('.')[0]!, 'base64url').toString()) as { desktop: object };
@@ -99,38 +89,44 @@ describe('desktop connection grants', () => {
     const approve = { connection, code, account: 'github:101' };
     expect((await post('redeem', { connection, verifier })).status).toBe(202);
     expect((await post('approve', approve)).status).toBe(401);
-    expect((await post('approve', approve, browser, 'https://other.example')).status).toBe(403);
+    expect((await post('approve', approve, readerOne, 'https://other.example')).status).toBe(403);
     expect((await post('approve', approve, otherBrowser)).status).toBe(412);
-    expect((await post('approve', { ...approve, code: code === 'AAAAAAAA' ? 'BBBBBBBB' : 'AAAAAAAA' }, browser)).status).toBe(400);
-    expect((await post('approve', approve, browser)).status).toBe(204);
+    expect((await post('approve', { ...approve, code: code === 'AAAAAAAA' ? 'BBBBBBBB' : 'AAAAAAAA' }, readerOne)).status).toBe(400);
+    expect((await post('approve', approve, readerOne)).status).toBe(204);
     expect((await post('approve', { ...approve, account: 'github:202' }, otherBrowser)).status).toBe(410);
     expect((await post('redeem', { connection, verifier: randomBytes(32).toString('base64url') })).status).toBe(403);
     const results = await Promise.all([post('redeem', { connection, verifier }), post('redeem', { connection, verifier })]);
     expect(results.map((result) => result.status).sort()).toEqual([204, 410]);
     const desktop = results.find((result) => result.status === 204)!.headers.getSetCookie()[0]!.split(';')[0]!;
-    expect(desktop).not.toBe(browser);
+    expect(desktop).not.toBe(readerOne);
     const session = await h.dispatch('/v1/session', { headers: { Cookie: desktop } });
     expect(await session.json()).toEqual({ id: 'github:101', login: 'reader-one' });
     // The desktop ticket names its own server-side session, which its logout ends.
     const desktopTicket = JSON.parse(Buffer.from(desktop.split('=')[1]!.split('.')[0]!, 'base64url').toString()) as { client: string; sid: string };
     expect(desktopTicket).toMatchObject({ client: 'desktop', sid: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
     expect((await post('approve', approve, desktop)).status).toBe(401);
-    expect((await post('approve', approve, browser)).status).toBe(410);
+    expect((await post('approve', approve, readerOne)).status).toBe(410);
+  });
 
+  it('cancels or expires an unapproved connection without issuing a session', async () => {
+    const { browser, verifier, challenge, post } = await grants(['reader-one']);
+    const readerOne = browser.get('reader-one')!;
     const canceled = await (await post('start', { challenge })).json() as { code: string; connection: string };
     expect((await post('cancel', { connection: canceled.connection, verifier })).status).toBe(204);
-    expect((await post('approve', { ...canceled, account: approve.account }, browser)).status).toBe(410);
+    expect((await post('approve', { ...canceled, account: 'github:101' }, readerOne)).status).toBe(410);
     const payload = Buffer.from(JSON.stringify({
       purpose: 'desktop', origin: ORIGIN, expires: Date.now() - 1,
       desktop: { id: crypto.randomUUID(), challenge },
     })).toString('base64url');
     const expired = `${payload}.${createHmac('sha256', SECRET).update(payload).digest('base64url')}`;
     expect((await post('redeem', { connection: expired, verifier })).status).toBe(410);
+  });
 
-    // A second desktop connects; the first one signing out ends exactly its own ticket, on the server, at the next call.
-    const second = await (await post('start', { challenge })).json() as { code: string; connection: string };
-    expect((await post('approve', { connection: second.connection, code: second.code, account: 'github:101' }, browser)).status).toBe(204);
-    const otherDesktop = (await post('redeem', { connection: second.connection, verifier })).headers.getSetCookie()[0]!.split(';')[0]!;
+  it('ends exactly the desktop session that signs out, keeping the other desktop and the browser signed in', async () => {
+    const { h, browser, desktopSession } = await grants(['reader-one']);
+    const readerOne = browser.get('reader-one')!;
+    const desktop = await desktopSession();
+    const otherDesktop = await desktopSession();
     expect(await sessionStatus(h, otherDesktop)).toBe(200);
     const desktopSocket = await h.connect(desktop);
     const otherSocket = await h.connect(otherDesktop);
@@ -144,14 +140,19 @@ describe('desktop connection grants', () => {
     expect(await sessionStatus(h, desktop)).toBe(401);
     expect((await h.dispatch('/v1/account', { headers: { Cookie: desktop } })).status).toBe(401);
     expect(await sessionStatus(h, otherDesktop)).toBe(200);
-    expect(await sessionStatus(h, browser)).toBe(200);
-    // A browser's own logout still only clears its cookie, as before: the ticket it held is not tracked on the server.
-    const spare = (await h.signIn('reader-one')).session!;
-    expect((await h.dispatch('/v1/auth/logout', { method: 'POST', headers: { Cookie: spare, Origin: ORIGIN } })).status).toBe(204);
-    expect(await sessionStatus(h, otherDesktop)).toBe(200);
+    expect(await sessionStatus(h, readerOne)).toBe(200);
+  });
 
-    // Signing out everywhere in the browser ends every desktop session at once.
-    expect((await h.dispatch('/v1/auth/logout-all', { method: 'POST', headers: { Cookie: browser, Origin: ORIGIN } })).status).toBe(204);
+  it('signs browser-only cookies out without ending desktop sessions, and signs out everywhere at once', async () => {
+    const { h, browser, desktopSession } = await grants(['reader-one']);
+    const readerOne = browser.get('reader-one')!;
+    const desktop = await desktopSession();
+    const otherDesktop = await desktopSession();
+    // A browser's own logout still only clears its cookie, as before: the ticket it held is not tracked on the server.
+    expect((await h.dispatch('/v1/auth/logout', { method: 'POST', headers: { Cookie: readerOne, Origin: ORIGIN } })).status).toBe(204);
+    expect(await sessionStatus(h, otherDesktop)).toBe(200);
+    // Signing out everywhere in the browser ends every desktop session at once, on the still-valid browser ticket.
+    expect((await h.dispatch('/v1/auth/logout-all', { method: 'POST', headers: { Cookie: readerOne, Origin: ORIGIN } })).status).toBe(204);
     expect(await sessionStatus(h, desktop)).toBe(401);
     expect(await sessionStatus(h, otherDesktop)).toBe(401);
   });
@@ -163,6 +164,29 @@ describe('desktop connection grants', () => {
     })).status).toBe(404);
   });
 });
+
+/** A desktop-grant deployment with `logins` invited and signed in through the browser, the post helper, and the PKCE verifier. */
+async function grants(logins: readonly string[]) {
+  const h = await runtime({ DESKTOP_CONNECTOR: 'enabled' });
+  for (const login of logins) await h.invite(login);
+  const browser = new Map<string, string>();
+  for (const login of logins) browser.set(login, (await h.signIn(login)).session!);
+  const verifier = randomBytes(32).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const post = (route: string, body: object, cookie?: string, origin = ORIGIN) =>
+    h.dispatch(`/v1/auth/desktop/${route}`, {
+      method: 'POST',
+      headers: { Origin: origin, 'Content-Type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+      body: JSON.stringify(body),
+    });
+  /** Opens and approves a grant for reader one's browser and redeems it for the desktop's session cookie. */
+  const desktopSession = async () => {
+    const started = await (await post('start', { challenge })).json() as { code: string; connection: string };
+    expect((await post('approve', { connection: started.connection, code: started.code, account: 'github:101' }, browser.get('reader-one'))).status).toBe(204);
+    return (await post('redeem', { connection: started.connection, verifier })).headers.getSetCookie()[0]!.split(';')[0]!;
+  };
+  return { h, browser, verifier, challenge, post, desktopSession };
+}
 
 describe('wrapped account key records', () => {
   /** Reader one's key-record calls: read, create with POST, and replace with PUT under an optional If-Match. */
@@ -186,10 +210,8 @@ describe('wrapped account key records', () => {
     const h = await runtime();
     await h.invite('reader-one');
     await h.invite('reader-two');
-    const { session: first } = await h.signIn('reader-one');
-    const { session: second } = await h.signIn('reader-two');
-    const firstId = (await h.account(first!)).id;
-    const secondId = (await h.account(second!)).id;
+    const { session: first, accountId: firstId } = await h.signInAccount('reader-one');
+    const { session: second, accountId: secondId } = await h.signInAccount('reader-two');
     const read = (session?: string, id = firstId) => h.dispatch(KEY_RECORD_PATH, {
       headers: session ? { Cookie: session, 'X-Caotang-Account': id } : {},
     });
@@ -197,20 +219,19 @@ describe('wrapped account key records', () => {
     await applyMigrations(h.db!, KEY_RECORD_MIGRATIONS);
     expect((await read()).status).toBe(401);
     expect((await read(first)).status).toBe(404);
-    const create = (record: object, origin = ORIGIN, method = 'POST', session = first!) => h.dispatch(KEY_RECORD_PATH, {
+    const create = (record: object, origin = ORIGIN, method = 'POST', session = first) => h.dispatch(KEY_RECORD_PATH, {
       method, headers: { Cookie: session, Origin: origin, 'Content-Type': 'application/json', 'X-Caotang-Account': firstId }, body: JSON.stringify(record),
     });
     const records = [wrappedRecord(1), wrappedRecord(2)];
     expect((await create(records[0]!, 'https://unrelated.example.invalid')).status).toBe(403);
-    expect((await create(records[0]!, ORIGIN, 'POST', second!)).status).toBe(412);
+    expect((await create(records[0]!, ORIGIN, 'POST', second)).status).toBe(412);
     const attempts = await Promise.all(records.map((record) => create(record)));
     expect(attempts.map((response) => response.status).sort((a, b) => a - b)).toEqual([201, 409]);
     // A replacement needs a record and a precondition, and this account has only just created one.
     expect((await create(wrappedRecord(3), ORIGIN, 'DELETE')).status).toBe(405);
     expect((await create(wrappedRecord(3))).status).toBe(409);
     const winner = records[attempts.findIndex((response) => response.status === 201)]!;
-    const { session: anotherDevice } = await h.signIn('reader-one');
-    const loaded = await read(anotherDevice);
+    const loaded = await read(first);
     expect(loaded.status).toBe(200);
     expect(loaded.headers.get('Cache-Control')).toBe('no-store');
     expect(await loaded.json()).toEqual(winner);
@@ -219,9 +240,21 @@ describe('wrapped account key records', () => {
     expect(await h.db!.prepare('SELECT * FROM account_key_records').all()).toMatchObject({
       results: [{ account_id: firstId, record_json: JSON.stringify(winner) }],
     });
+  });
+
+  it('stops serving the stored record, on every device, once the account is revoked', async () => {
+    const h = await runtime();
+    await h.invite('reader-one');
+    const { session: first, accountId: firstId } = await h.signInAccount('reader-one');
+    await applyMigrations(h.db!, KEY_RECORD_MIGRATIONS);
+    const headers = { Origin: ORIGIN, 'Content-Type': 'application/json', 'X-Caotang-Account': firstId };
+    expect((await h.dispatch(KEY_RECORD_PATH, { method: 'POST', headers: { ...headers, Cookie: first }, body: JSON.stringify(wrappedRecord(1)) })).status).toBe(201);
+    const anotherDevice = (await h.signIn('reader-one')).session!;
+    const read = (session: string) => h.dispatch(KEY_RECORD_PATH, { headers: { Cookie: session, 'X-Caotang-Account': firstId } });
+    expect((await read(anotherDevice)).status).toBe(200);
     await h.revoke('reader-one');
     expect((await read(anotherDevice)).status).toBe(401);
-    expect((await create(wrappedRecord(3))).status).toBe(401);
+    expect((await h.dispatch(KEY_RECORD_PATH, { method: 'POST', headers: { ...headers, Cookie: first }, body: JSON.stringify(wrappedRecord(3)) })).status).toBe(401);
   });
 
   it('refuses secret fields and invalid records without storing, logging or echoing their values', async () => {

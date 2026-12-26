@@ -197,6 +197,7 @@ const STARTER_FIELDS: Readonly<Record<string, (v: unknown, path: string) => unkn
   hooks: (v, path) =>
     items(v, path, HALL_CAPS.hooks, (raw, at) => {
       if (isObject(raw) && raw['id'] !== undefined) refuse(`${at}.id`, 'a hall hook has no id; the apply mints one');
+      if (isObject(raw) && raw['origin'] !== undefined) refuse(`${at}.origin`, 'a hall definition cannot name an origin; the apply stamps the hall it applies');
       const read = readHook(raw, false);
       if (!read.ok) refuse(at, read.error.message);
       return raw as Readonly<Record<string, unknown>>;

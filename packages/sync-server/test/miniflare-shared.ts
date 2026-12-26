@@ -27,17 +27,21 @@ export function sharedRuntime(build: () => MiniflareOptions) {
   const sockets = new Set<ClosableSocket>();
 
   beforeAll(async () => {
-    instance = new Miniflare(build());
+    const options = build();
+    instance = new Miniflare(options);
     address = String(await instance.ready);
+    // Resolving a binding warms Miniflare's D1 service once for the whole file instead of inside the first case.
+    const databases = 'd1Databases' in options ? options.d1Databases : undefined;
+    for (const name of Object.keys(databases ?? {})) await instance.getD1Database(name);
   }, 60_000);
 
   afterAll(async () => {
     await instance?.dispose();
   });
 
-  // The shared runtime itself is not disposed here: everything it has stored from earlier cases stays in its workerd
-  // process until `afterAll`, while each case's fresh database names and Durable Object `unsafeUniqueKey`s keep that state
-  // unreachable from the next case.
+  // The shared instance itself is not disposed here. Each `setOptions` replaces its workerd process, but what earlier cases
+  // stored stays in its temporary directory until `afterAll`, while each case's fresh database names and Durable Object
+  // `unsafeUniqueKey`s keep that state unreachable from the next case.
   afterEach(async () => {
     for (const socket of sockets) {
       if (socket.terminate) socket.terminate();
