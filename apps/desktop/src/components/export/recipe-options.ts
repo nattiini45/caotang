@@ -17,6 +17,10 @@ export interface ShownOptions {
   readonly titlePage: boolean;
   readonly toc: boolean;
   readonly author: string;
+  /** The academic template's title-page lines (exporter.md §2): institution, course, supervisor. Empty prints nothing. */
+  readonly institution: string;
+  readonly course: string;
+  readonly supervisor: string;
   /** A heading for the contents list that overrides the project language's word; empty uses the project language's word (i18n.md §7.1). */
   readonly contentsLabel: string;
   /** The dialogue table's character limit; `undefined` is no limit (dialogue-narrative.md §4). */
@@ -127,6 +131,19 @@ export const CITATION_STYLE_LABELS: Readonly<Record<CitationStyleId, string>> = 
   },
 };
 
+/** The layout templates, in the words the dialog shows (exporter.md §2, Export templates). */
+export const TEMPLATE_LABELS: Readonly<Record<string, string>> = {
+  get default() {
+    return t`Default`;
+  },
+  get academic() {
+    return t`Academic`;
+  },
+  get professional() {
+    return t`Professional`;
+  },
+};
+
 /** The notes placements, in the words the dialog shows (exporter.md §3). */
 export const NOTES_LABELS: Readonly<Record<'footnote' | 'endnote', string>> = {
   get footnote() {
@@ -163,6 +180,9 @@ export function shownOptionsOf(recipe: ExportRecipe | undefined): ShownOptions {
     titlePage: recipe?.options?.titlePage ?? DEFAULT_TEMPLATE.titlePage,
     toc: recipe?.options?.toc ?? DEFAULT_TEMPLATE.toc,
     author: recipe?.options?.author ?? '',
+    institution: recipe?.options?.institution ?? '',
+    course: recipe?.options?.course ?? '',
+    supervisor: recipe?.options?.supervisor ?? '',
     contentsLabel: recipe?.options?.contentsLabel ?? '',
     charLimit: recipe?.options?.charLimit,
     pageSize: recipe?.options?.pageSize,
@@ -193,11 +213,17 @@ export function shownOptionsOf(recipe: ExportRecipe | undefined): ShownOptions {
  */
 export function recipeOptionsOf(shown: ShownOptions): NonNullable<ExportRecipe['options']> {
   const author = shown.author.trim();
+  const institution = shown.institution.trim();
+  const course = shown.course.trim();
+  const supervisor = shown.supervisor.trim();
   const contentsLabel = shown.contentsLabel.trim();
   return {
     titlePage: shown.titlePage,
     toc: shown.toc,
     ...(author === '' ? {} : { author }),
+    ...(institution === '' ? {} : { institution }),
+    ...(course === '' ? {} : { course }),
+    ...(supervisor === '' ? {} : { supervisor }),
     ...(contentsLabel === '' ? {} : { contentsLabel }),
     ...(shown.charLimit === undefined ? {} : { charLimit: shown.charLimit }),
     ...pdfOptionsOf(shown),

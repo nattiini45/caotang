@@ -22,6 +22,7 @@ import {
   type SourcesFileData,
 } from '@caotang/sources';
 import type { CommandClock } from './commands.js';
+import type { UndoRetentionLedger } from './picture-retention.js';
 import type { ProjectState } from './state.js';
 import type { SourceStaging, StagedSourceExtraction } from './source-staging.js';
 
@@ -306,10 +307,10 @@ export function sourceImportBatchApply(clock: CommandClock, port: ProjectSourceP
 import { sourceRetextApply } from './commands-sources-retext.js';
 export { sourceRetextApply };
 
-export function sourceImportApplies(clock: CommandClock, port: ProjectSourcePort): Record<'source.import' | 'source.importBatch' | 'source.retext', CommandApply> {
+export function sourceImportApplies(clock: CommandClock, port: ProjectSourcePort, ledger?: UndoRetentionLedger): Record<'source.import' | 'source.importBatch' | 'source.retext', CommandApply> {
   return {
     'source.import': narrow(sourceImportApply(clock, port)),
     'source.importBatch': narrow(sourceImportBatchApply(clock, port)),
-    'source.retext': narrow(sourceRetextApply(clock, port)),
+    'source.retext': narrow(sourceRetextApply(clock, port, ledger)),
   };
 }

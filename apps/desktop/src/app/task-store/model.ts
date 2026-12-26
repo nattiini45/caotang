@@ -159,6 +159,7 @@ function reviewApprovalOk(value: unknown): boolean {
   if (!isObject(value)) return false;
   const plan = value['plan'];
   if (!isObject(plan) || !isStrings(plan['scopeDocIds']) || !Array.isArray(plan['documents']) || !isStrings(plan['categories']) || !isCount(plan['maxFindings']) || (plan['promptPreview'] !== undefined && typeof plan['promptPreview'] !== 'string') || typeof plan['overGuard'] !== 'boolean' || !isObject(plan['estimate'])) return false;
+  if (plan['threadBindings'] !== undefined && (!isObject(plan['threadBindings']) || !Object.values(plan['threadBindings']).every((entry) => typeof entry === 'string'))) return false;
   if (!categoriesOk(plan['categories']) || plan['maxFindings'] < 1 || !plan['documents'].every(plannedDocumentOk)) return false;
   const estimate = plan['estimate'];
   if (!['extractCalls', 'extractTokens', 'verifyCallsAtMost', 'verifyTokensAtMost', 'totalTokensAtMost'].every((key) => isCount(estimate[key]))) return false;
@@ -184,6 +185,10 @@ function reviewCheckpointOk(value: unknown): boolean {
   if (!Array.isArray(value['verdicts']) || !value['verdicts'].every(verdictOk)) return false;
   const usage = value['usageByPair'];
   if (!isObject(usage) || !Object.values(usage).every((entry) => isObject(entry) && isCount(entry['promptTokens']) && isCount(entry['completionTokens']))) return false;
+  const extractionUsage = value['extractionUsage'];
+  if (extractionUsage !== undefined && (!isObject(extractionUsage) || !Object.values(extractionUsage).every((entry) => isObject(entry) && isCount(entry['promptTokens']) && isCount(entry['completionTokens'])))) return false;
+  const threadBindings = value['threadBindings'];
+  if (threadBindings !== undefined && (!isObject(threadBindings) || !Object.values(threadBindings).every((entry) => typeof entry === 'string'))) return false;
   // The call count and its source are stored together or not at all.
   if (value['modelCalls'] === undefined) return value['usageSource'] === undefined;
   return isCount(value['modelCalls']) && isUsageSource(value['usageSource']);
