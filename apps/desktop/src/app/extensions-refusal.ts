@@ -7,9 +7,9 @@
 import { t } from '@lingui/core/macro';
 import { isolate } from '@caotang/i18n';
 
-import type { ExtensionLoadError } from '@caotang/extensions';
+import type { ExtensionLoadError, ManifestProblem } from '@caotang/extensions';
 
-/* lingui-set comment="Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion and reason are the bundle reader's own refusal details." */
+/* lingui-set comment="Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details." */
 
 /** A refusal or a reason, as a sentence with its full stop. */
 export function sentenceOf(text: string): string {
@@ -30,7 +30,7 @@ export function loadErrorSentence(error: ExtensionLoadError): string {
 function loadErrorWords(error: ExtensionLoadError): string {
   switch (error.code) {
     case 'bad_manifest':
-      return t`the manifest is not a bundle manifest: ${{ message: isolate(error.message) }}`;
+      return t`the manifest is not a bundle manifest: ${{ message: isolate(error.problem === undefined ? error.message : manifestProblemWords(error.problem)) }}`;
     case 'unsupported_permission':
       return t`the bundle asks for “${{ permission: isolate(error.permission) }}”, which this build does not support`;
     case 'undeclared':
@@ -49,5 +49,41 @@ function loadErrorWords(error: ExtensionLoadError): string {
       return t`the bundle needs Caotang ${{ minVersion: isolate(error.minVersion) }} or newer`;
     case 'known_bad':
       return t`this bundle was withdrawn: ${{ reason: isolate(error.reason) }}`;
+  }
+}
+
+/** One manifest validation reason in the reader's words, translated for the interface. */
+function manifestProblemWords(problem: ManifestProblem): string {
+  switch (problem.id) {
+    case 'not_json':
+      return t`the manifest is not JSON`;
+    case 'not_object':
+      return t`the manifest is not an object`;
+    case 'unknown_key':
+      return t`the manifest key ${{ key: isolate(JSON.stringify(problem.key)) }} is not one this build reads`;
+    case 'forbidden_key':
+      return t`the manifest key ${{ key: isolate(JSON.stringify(problem.key)) }} is never allowed`;
+    case 'manifest_version':
+      return t`manifestVersion is ${{ value: isolate(problem.value) }}; this build reads 1`;
+    case 'name':
+      return t`the name is 1 to 64 lower-case letters, digits and hyphens, starting and ending with a letter or digit`;
+    case 'version':
+      return t`the version is not a semver`;
+    case 'title':
+      return t`the title is 1 to 80 characters`;
+    case 'description':
+      return t`the description is at most 600 characters`;
+    case 'author':
+      return t`the author is at most 80 characters`;
+    case 'caotang_object':
+      return t`caotang is an object with a minVersion`;
+    case 'caotang_min_version':
+      return t`caotang.minVersion is not a semver`;
+    case 'permissions_list':
+      return t`permissions is a list`;
+    case 'unknown_permission':
+      return t`the permission ${{ permission: isolate(problem.value) }} is not one this build knows`;
+    case 'missing_manifest':
+      return t`the bundle has no manifest.json`;
   }
 }

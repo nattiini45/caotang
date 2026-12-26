@@ -57,8 +57,29 @@ export interface ExtensionBundle {
   readonly skipped: readonly SkippedPart[];
 }
 
+/**
+ * Why a manifest was refused, with the value the reader names, so the app can translate the reason; `message` on the
+ * error stays the reader's English fallback.
+ */
+export type ManifestProblem =
+  | { readonly id: 'not_json' }
+  | { readonly id: 'not_object' }
+  | { readonly id: 'unknown_key'; readonly key: string }
+  | { readonly id: 'forbidden_key'; readonly key: string }
+  | { readonly id: 'manifest_version'; readonly value: string }
+  | { readonly id: 'name' }
+  | { readonly id: 'version' }
+  | { readonly id: 'title' }
+  | { readonly id: 'description' }
+  | { readonly id: 'author' }
+  | { readonly id: 'caotang_object' }
+  | { readonly id: 'caotang_min_version' }
+  | { readonly id: 'permissions_list' }
+  | { readonly id: 'unknown_permission'; readonly value: string }
+  | { readonly id: 'missing_manifest' };
+
 export type ExtensionLoadError =
-  | { readonly code: 'bad_manifest'; readonly message: string }
+  | { readonly code: 'bad_manifest'; readonly message: string; readonly problem?: ManifestProblem }
   | { readonly code: 'unsupported_permission'; readonly permission: ExtensionPermission }
   | { readonly code: 'undeclared'; readonly part: 'skills' | 'mcp' | 'commands'; readonly permission: ExtensionPermission }
   | { readonly code: 'too_large'; readonly limit: string }

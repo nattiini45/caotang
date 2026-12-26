@@ -13,7 +13,7 @@ import { activateCatalogue, activateEnglish } from '../src/i18n/runtime.js';
 import '../src/components/settings-catalogue.js';
 
 const REFUSALS: readonly ExtensionLoadError[] = [
-  { code: 'bad_manifest', message: 'manifestVersion must be 1' },
+  { code: 'bad_manifest', message: 'the manifest is not JSON', problem: { id: 'not_json' } },
   { code: 'unsupported_permission', permission: 'hooks:check' },
   { code: 'undeclared', part: 'mcp', permission: 'skills' },
   { code: 'too_large', limit: '2 MB' },
@@ -51,7 +51,8 @@ describe('a refused pick’s sentence', () => {
     await activateCatalogue('de');
     const german = REFUSALS.map((error) => loadErrorSentence(error));
     german.forEach((text, index) => expect(text, REFUSALS[index]?.code).not.toBe(english[index]));
-    expect(german[0]).toBe('das Manifest ist kein Paketmanifest: \u2068manifestVersion must be 1\u2069.');
+    expect(german[0]).toBe('das Manifest ist kein Paketmanifest: \u2068das Manifest ist kein JSON\u2069.');
+    expect(loadErrorSentence({ code: 'bad_manifest', message: 'manifestVersion is 2; this build reads 1', problem: { id: 'manifest_version', value: '2' } })).toBe('das Manifest ist kein Paketmanifest: \u2068manifestVersion ist \u20682\u2069; dieser Build liest 1\u2069.');
     const skill = german[REFUSALS.findIndex((error) => error.code === 'bad_skill')] ?? '';
     expect(skill.replace(ISOLATES, '')).toBe('der Skill „coverage“ ist kein lesbarer Skill: the description is missing.');
   });

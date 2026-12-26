@@ -37,20 +37,23 @@ const view = setupView({ stubs: ['raf', 'layout', 'resizeObserver'] });
 beforeAll(async () => {
   activateEnglish();
   const warm = mount({ stubs: ['raf', 'layout', 'resizeObserver'] });
-  const state = createProjectState(createEmptyManifest('Warm-up', new Date(0)));
-  const session = { state, rulesNow: () => [], view: { activeDocId: null }, subscribe: () => () => undefined, getVersion: () => 0 } as unknown as ProjectSession;
-  await warm.render(<GoalComposer open session={session} coherenceChecks={['codex.alias-collisions']} draft={null} unavailable={null} busy={false} onStart={() => undefined} onClose={() => undefined} />);
-  agent.snapshot();
-  await act(async () => {
-    const outcome = await agent.act({ steps: [
-      { ref: 'Goal intent', action: 'setValue', args: ['Warm up the agent paths.'] },
-      { ref: 'Every synopsis is filled', action: 'setChecked', args: [true] },
-      { ref: 'Check scope', action: 'setValue', args: ['doc'] },
-      { ref: 'Back to one turn', action: 'press', args: [] },
-    ] });
-    expect(outcome.ok, outcome.error?.message).toBe(true);
-  });
-  await warm.unmount();
+  try {
+    const state = createProjectState(createEmptyManifest('Warm-up', new Date(0)));
+    const session = { state, rulesNow: () => [], view: { activeDocId: null }, subscribe: () => () => undefined, getVersion: () => 0 } as unknown as ProjectSession;
+    await warm.render(<GoalComposer open session={session} coherenceChecks={['codex.alias-collisions']} draft={null} unavailable={null} busy={false} onStart={() => undefined} onClose={() => undefined} />);
+    agent.snapshot();
+    await act(async () => {
+      const outcome = await agent.act({ steps: [
+        { ref: 'Goal intent', action: 'setValue', args: ['Warm up the agent paths.'] },
+        { ref: 'Every synopsis is filled', action: 'setChecked', args: [true] },
+        { ref: 'Check scope', action: 'setValue', args: ['doc'] },
+        { ref: 'Back to one turn', action: 'press', args: [] },
+      ] });
+      expect(outcome.ok, outcome.error?.message).toBe(true);
+    });
+  } finally {
+    await warm.unmount();
+  }
 }, 30_000);
 
 async function render(change: Partial<GoalComposerProps> = {}): Promise<void> {
