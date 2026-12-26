@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import { deriveGuideStatus } from '../tools/guide-sections.mjs';
 import { deriveStats } from '../tools/i18n-stats.mjs';
-import { derivedI18nPlugin, derivedModule, GUIDE_STATUS_ID, I18N_STATS_ID } from '../tools/vite-plugin-derived-i18n.mjs';
+import { derivedI18nPlugin, derivedModule, GUIDE_STATUS_ID, I18N_STATS_ID, isDerivedInput, refreshDerivedInputs } from '../tools/vite-plugin-derived-i18n.mjs';
 
 const repoRoot = resolve(__dirname, '..');
 
@@ -39,6 +39,43 @@ describe('the derived i18n virtual modules', () => {
     expect(stats.locales.de?.total).toBeGreaterThan(0);
     const guide = deriveGuideStatus(repoRoot);
     expect(guide.locales.de?.sections.settings?.anchor).toBe('einstellungen');
+  });
+
+  it('refreshes the derived modules when an entry or chunk catalogue or a guide changes', () => {
+    const invalidated: string[] = [];
+    const sent: unknown[] = [];
+    const server = {
+      moduleGraph: {
+        idToModuleMap: new Map([
+          ['stats', { id: `\0${I18N_STATS_ID}` }],
+          ['guide', { id: `\0${GUIDE_STATUS_ID}` }],
+          ['other', { id: '/some/other/module.ts' }],
+        ]),
+        invalidateModule(module: { readonly id?: string | null }) {
+          invalidated.push(String(module.id));
+        },
+      },
+      ws: {
+        send(payload: unknown) {
+          sent.push(payload);
+        },
+      },
+    };
+    for (const file of [
+      'apps/desktop/src/i18n/locales/de/messages.po',
+      'apps/desktop/src/i18n/locales/de/chunks/settings.po',
+      'docs/USER-GUIDE.md',
+      'docs/i18n/de/USER-GUIDE.md',
+    ]) {
+      invalidated.length = 0;
+      sent.length = 0;
+      expect(isDerivedInput(join(repoRoot, file), repoRoot)).toBe(true);
+      expect(refreshDerivedInputs(server, repoRoot, join(repoRoot, file))).toBe(true);
+      expect(invalidated).toEqual([`\0${I18N_STATS_ID}`, `\0${GUIDE_STATUS_ID}`]);
+      expect(sent).toEqual([{ type: 'full-reload' }]);
+    }
+    expect(isDerivedInput(join(repoRoot, 'apps/desktop/src/i18n/locales/de/other.po'), repoRoot)).toBe(false);
+    expect(refreshDerivedInputs(server, repoRoot, join(repoRoot, 'README.md'))).toBe(false);
   });
 
   it('throws instead of serving empty numbers when the catalogues or guides cannot be read', () => {

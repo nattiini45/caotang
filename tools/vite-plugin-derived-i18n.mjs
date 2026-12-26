@@ -21,9 +21,19 @@ const STATS_MODULE = `\0${I18N_STATS_ID}`;
 const GUIDE_MODULE = `\0${GUIDE_STATUS_ID}`;
 
 /** True when a changed file can change either derived document. */
-function isDerivedInput(file, repoRoot) {
+export function isDerivedInput(file, repoRoot) {
   const rel = relative(repoRoot, file).replaceAll('\\', '/');
-  return rel === ENGLISH_GUIDE_PATH || /^docs\/i18n\/[^/]+\/USER-GUIDE\.md$/.test(rel) || /^apps\/desktop\/src\/i18n\/locales\/[^/]+(?:\/chunks\/[^/]+)?\.po$/.test(rel);
+  return rel === ENGLISH_GUIDE_PATH || /^docs\/i18n\/[^/]+\/USER-GUIDE\.md$/.test(rel) || /^apps\/desktop\/src\/i18n\/locales\/[^/]+\/(?:messages|chunks\/[^/]+)\.po$/.test(rel);
+}
+
+/** Invalidates the derived modules and reloads the page for a changed input file; false when nothing needed refreshing. */
+export function refreshDerivedInputs(server, repoRoot, file) {
+  if (!isDerivedInput(file, repoRoot)) return false;
+  const modules = [...server.moduleGraph.idToModuleMap.values()].filter((module) => module.id === STATS_MODULE || module.id === GUIDE_MODULE);
+  if (modules.length === 0) return false;
+  for (const module of modules) server.moduleGraph.invalidateModule(module);
+  server.ws.send({ type: 'full-reload' });
+  return true;
 }
 
 /** The module source for a resolved derived id, or null for any other module. Throws when the data cannot be derived. */
@@ -51,11 +61,7 @@ export function derivedI18nPlugin({ repoRoot }) {
         if (existsSync(absolute)) server.watcher.add(absolute);
       }
       const refresh = (file) => {
-        if (!isDerivedInput(file, repoRoot)) return;
-        const modules = [...server.moduleGraph.idToModuleMap.values()].filter((module) => module.id === STATS_MODULE || module.id === GUIDE_MODULE);
-        if (modules.length === 0) return;
-        for (const module of modules) server.moduleGraph.invalidateModule(module);
-        server.ws.send({ type: 'full-reload' });
+        refreshDerivedInputs(server, repoRoot, file);
       };
       server.watcher.on('change', refresh);
       server.watcher.on('add', refresh);
