@@ -81,6 +81,12 @@ export interface ProjectHook {
   /** A hook that errors warns by default; with this it blocks. */
   readonly failClosed?: boolean;
   readonly enabled: boolean;
+  /**
+   * The hall that wrote this hook, as `hall:<id>@<version>` ([halls.md §5.1](docs/architecture/halls.md)). Absent for a hook the writer
+   * made; `hall.apply` stamps it on every hook it writes, `hook.save` keeps it through an edit, and Project details offers a hook whose
+   * origin names a hall other than the project's current one for removal, one at a time, kept by default.
+   */
+  readonly origin?: string;
 }
 
 /**
@@ -132,7 +138,15 @@ export function confidentialityPolicyOf(
 /** A hook as `hook.save` takes it: the store mints the id when there is none. */
 export type HookDraft = Omit<ProjectHook, 'id'> & { readonly id?: string };
 
-const HOOK_KEYS = ['id', 'name', 'event', 'matcher', 'handler', 'onBlock', 'failClosed', 'enabled'] as const;
+const HOOK_KEYS = ['id', 'name', 'event', 'matcher', 'handler', 'onBlock', 'failClosed', 'enabled', 'origin'] as const;
+
+/**
+ * A hook's provenance tag: the hall that wrote it and the definition version, as `hall:study@1`. A hall id this build does not know is
+ * kept as written, the same posture as an unknown `hall.id` (halls.md §4.1), so a project made by a newer build keeps its tag.
+ */
+export function isHookOrigin(value: unknown): value is string {
+  return typeof value === 'string' && /^hall:[a-z][a-z0-9-]{1,39}@[1-9][0-9]*$/.test(value);
+}
 
 /** Whether `value` is a hook id: `h_` and ten Crockford characters. Scanned, not matched by a pattern. */
 export function isHookId(value: unknown): value is string {
@@ -347,6 +361,7 @@ export function readHook(raw: unknown, requireId: boolean): Result<HookDraft, Co
   if (raw['onBlock'] !== undefined && raw['onBlock'] !== 'block' && raw['onBlock'] !== 'warn') return invalid('hook.onBlock must be block or warn', 'use block or warn', 'hook.onBlock');
   if (raw['failClosed'] !== undefined && typeof raw['failClosed'] !== 'boolean') return invalid('hook.failClosed must be true or false', 'use true or false', 'hook.failClosed');
   if (raw['enabled'] !== undefined && typeof raw['enabled'] !== 'boolean') return invalid('hook.enabled must be true or false', 'use true or false', 'hook.enabled');
+  if (raw['origin'] !== undefined && !isHookOrigin(raw['origin'])) return invalid('hook.origin must be hall:<id>@<version>', 'leave origin out, or tag a hall hook as hall:study@1', 'hook.origin');
   return ok({
     ...(raw['id'] === undefined ? {} : { id: raw['id'] as string }),
     name: name.value,
@@ -356,5 +371,6 @@ export function readHook(raw: unknown, requireId: boolean): Result<HookDraft, Co
     ...(raw['onBlock'] === undefined ? {} : { onBlock: raw['onBlock'] as 'block' | 'warn' }),
     ...(raw['failClosed'] === undefined ? {} : { failClosed: raw['failClosed'] as boolean }),
     enabled: raw['enabled'] !== false,
+    ...(raw['origin'] === undefined ? {} : { origin: raw['origin'] as string }),
   });
 }

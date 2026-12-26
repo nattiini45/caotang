@@ -193,6 +193,7 @@ export {
   confidentialityPolicyOf,
   isHookCheckId,
   isHookId,
+  isHookOrigin,
   readHook,
   type HookCheck,
   type HookDraft,
