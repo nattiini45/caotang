@@ -63,6 +63,25 @@ describe('open requests release their queue and respect closing transactions', (
     expect(factory.handlerErrors()).toEqual([boom]);
   });
 
+  it.each([
+    ['on versionchange', false, 'opened'],
+    ['before the upgrade', true, 'blocked'],
+  ] as const)('waits for a running transaction of a connection closed %s', async (_when, early, expected) => {
+    const factory = new MemoryIndexedDb();
+    const db = await connect(factory, 1, 'kept');
+    db.onversionchange = () => db.close();
+    const transaction = db.transaction(['kept'], 'readonly');
+    const order: string[] = [];
+    transaction.oncomplete = () => { order.push('transaction'); };
+    transaction.objectStore('kept').get('a');
+    if (early) db.close();
+    const upgrade = factory.open(DB, 2);
+    upgrade.onblocked = () => { order.push('blocked'); };
+    upgrade.addEventListener('success', () => { order.push('opened'); });
+    await closesOnSuccess(upgrade);
+    expect(order).toEqual(expected === 'blocked' ? ['blocked', 'transaction', 'opened'] : ['transaction', 'opened']);
+  });
+
   it.each(['throw', 'abort'] as const)('rolls back a failed %s upgrade and lets the next queued open finish', async (failure) => {
     const factory = new MemoryIndexedDb();
     (await connect(factory, 1, 'kept')).close();
