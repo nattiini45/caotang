@@ -18,6 +18,9 @@
 #     required status is one shape on a PR and another on main. Each `packages/sync-server/test` suite shares one Miniflare Worker
 #     runtime between its cases (#815); the Windows legs leave out only `quota.test.ts`, whose own concurrency cases reach the
 #     case deadline there even without a runtime boot, with `CAOTANG_SKIP_WORKER_SUITES=1`, and the step's own name says so.
+#     The Windows gate also points `TEMP` and `TMP` at the runner's temporary directory, on the workspace drive (#1161): the Worker
+#     suites keep their databases in the temporary directory, and on the system drive a flush can stall long enough to pass a case
+#     deadline.
 #   - `office-interop` and `pdf-validate` remain separate Node 24 jobs and run alongside the PR gate.
 #   - `pnpm verify` runs lint, typecheck and the vitest suites (packages/ and test/), once and on Node 24. The desktop's pure model
 #     specs live in e2e/unit as Playwright specs, so they run under `pnpm test:e2e`, not under `pnpm verify`.
@@ -230,6 +233,8 @@ jobs:
         env:
           CAOTANG_SKIP_WORKER_SUITES: '1'
           CAOTANG_VERIFY_WORKERS: '2'
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: pnpm verify
 
       # No pull request carries this job, so a red run has nobody reading it: one issue named for the state, updated in place
