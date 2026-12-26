@@ -39,8 +39,9 @@ git) or an OS temp folder, and never commit the folder. `--seed` takes a string 
 existing non-empty folder only when that marker is a regular file with valid contents (a folder this tool
 wrote) and refuses any other non-empty folder, including one whose marker is a symbolic link, without deleting
 anything; without `--force` it refuses every non-empty folder. A destination that is itself a symbolic link is
-refused; point `--out` at the folder instead. `--force` removes the old folder and
-everything in it once the new fixture is published. A replacement is staged beside the folder first, so an
+refused; point `--out` at the folder instead. `--force` moves the old folder aside to a visible sibling backup
+(`<out>.old`, or `<out>.old-2` and up when that name is taken), publishes the new fixture and keeps the backup;
+the CLI prints its path so it can be removed by hand. A replacement is staged beside the folder first, so an
 interrupted write leaves the previous fixture intact, and a failed publication leaves the staged files and
 the previous fixture where they are and reports both paths and the reason. Option values must be separate
 tokens (use `--out=value` or `--seed=value` when a value starts with `--` or is `-h`).

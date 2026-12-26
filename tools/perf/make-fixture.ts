@@ -36,7 +36,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const FIXTURE_TOTAL_WORDS = 300_000;
@@ -1374,6 +1374,17 @@ function writeFixtureFiles(root: string, files: ReadonlyMap<string, string>): vo
   }
 }
 
+function unusedBackupPath(out: string): string {
+  const parent = dirname(out);
+  const taken = new Set(readdirSync(parent));
+  const base = basename(out);
+  let candidate = join(parent, base + '.old');
+  for (let index = 2; taken.has(basename(candidate)); index += 1) {
+    candidate = join(parent, base + '.old-' + index);
+  }
+  return candidate;
+}
+
 /** Writes the generated project folder to 'outDir' (created if absent). */
 export function writeFixture(
   outDir: string,
@@ -1396,7 +1407,6 @@ export function writeFixture(
     else throw error;
   }
   const replacing = entries !== null && entries.length > 0;
-  let validated: { dev: bigint; ino: bigint } | undefined;
   if (replacing) {
     if (options.force !== true) {
       throw new Error('refusing to write into the non-empty folder ' + out + '; choose an empty folder or pass --force');
@@ -1407,8 +1417,6 @@ export function writeFixture(
           ' marker, so make-fixture.ts did not write it. Remove it yourself or choose an empty folder.',
       );
     }
-    const info = lstatSync(out, { bigint: true });
-    validated = { dev: info.dev, ino: info.ino };
   }
   const { files, summary } = generateFixture(seed);
   const parent = dirname(out);
@@ -1420,33 +1428,24 @@ export function writeFixture(
     rmSync(staging, { recursive: true, force: true });
     throw error;
   }
-  const backup = staging + '-old';
-  let movedOld = false;
+  let movedOld: string | undefined;
   try {
     if (replacing) {
+      const backup = unusedBackupPath(out);
       renameSync(out, backup);
-      movedOld = true;
-      if (validated === undefined) throw new Error('the fixture folder was not validated before staging');
-      const moved = lstatSync(backup, { bigint: true });
-      if (moved.dev !== validated.dev || moved.ino !== validated.ino || !isFixtureFolder(backup)) {
-        throw new Error('the folder moved aside for --force is not the validated fixture');
-      }
+      movedOld = backup;
     } else if (entries !== null) {
       rmdirSync(out);
     }
     renameSync(staging, out);
   } catch (error) {
     const notes = ['could not publish the fixture to ' + out + ': ' + messageOf(error)];
-    if (movedOld) notes.push('the folder moved aside is at ' + backup);
+    if (movedOld !== undefined) notes.push('the previous fixture is at ' + movedOld);
     notes.push('the written fixture files are at ' + staging);
     throw new Error(notes.join('; '));
   }
-  if (movedOld) {
-    try {
-      rmSync(backup, { recursive: true, force: true });
-    } catch (error) {
-      process.stderr.write('the previous fixture could not be removed and is at ' + backup + ': ' + messageOf(error) + '\n');
-    }
+  if (movedOld !== undefined) {
+    process.stderr.write('the previous fixture is kept at ' + movedOld + ' and can be removed by hand.\n');
   }
   return summary;
 }
@@ -1460,7 +1459,7 @@ const USAGE =
   '  an Ink container, largest scene 12,000 words.\n\n' +
   '--out <folder>  where to write the project (required; generated data is never committed)\n' +
   '--seed <value>  seed string or number (default 395)\n' +
-  '--force         replace a folder carrying the fixture marker (the old folder and everything in it is removed)\n';
+  '--force         replace a folder carrying the fixture marker, keeping the old folder at <out>.old\n';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

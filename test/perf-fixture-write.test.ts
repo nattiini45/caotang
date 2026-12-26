@@ -1,7 +1,8 @@
 /**
  * The perf fixture's writes and replacement (#395): a failed staging write keeps the old fixture,
  * a destination that gained a file is never deleted, a failed publication preserves every
- * writer's files and names where they are, and the marker is opened without blocking.
+ * writer's files and names where they are, --force keeps the old folder as a visible backup,
+ * and the marker is opened without blocking.
  */
 
 import type * as NodeFs from 'node:fs';
@@ -11,7 +12,6 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 let failWrites = false;
-let failBackupDelete = false;
 let onStagedWrite: ((path: string) => void) | null = null;
 let onAfterRename: ((from: string, to: string) => void) | null = null;
 const openFlags: number[] = [];
@@ -31,10 +31,6 @@ vi.mock('node:fs', async () => {
       onAfterRename = null;
       hook?.(String(from), String(to));
     }) as typeof actual.renameSync,
-    rmSync: ((...args: Parameters<typeof actual.rmSync>) => {
-      if (failBackupDelete && String(args[0]).endsWith('-old')) throw new Error('simulated busy backup');
-      return actual.rmSync(...args);
-    }) as typeof actual.rmSync,
     writeFileSync: ((...args: Parameters<typeof actual.writeFileSync>) => {
       const target = String(args[0]);
       if (failWrites && target.endsWith('caotang.json')) throw new Error('simulated full disk');
@@ -61,7 +57,6 @@ function failureOf(run: () => unknown): string {
 
 afterEach(() => {
   failWrites = false;
-  failBackupDelete = false;
   onStagedWrite = null;
   onAfterRename = null;
   openFlags.length = 0;
@@ -85,7 +80,8 @@ describe('perf fixture publication', () => {
       }
       writeFixture(owned, 396, { force: true });
       expect(readFileSync(join(owned, 'caotang.json'), 'utf8')).not.toBe(before);
-      expect(readdirSync(parent)).toEqual(['fixture']);
+      expect(readdirSync(parent).sort()).toEqual(['fixture', 'fixture.old']);
+      expect(readFileSync(join(parent, 'fixture.old', 'caotang.json'), 'utf8')).toBe(before);
     } finally {
       rmSync(parent, { recursive: true, force: true });
     }
@@ -129,49 +125,45 @@ describe('perf fixture publication', () => {
       const failure = failureOf(() => writeFixture(owned, 396, { force: true }));
       expect(readFileSync(join(owned, 'rival.txt'), 'utf8')).toBe('rival');
       expect(readdirSync(owned)).toEqual(['rival.txt']);
-      const entries = readdirSync(parent).sort();
-      const staging = entries.find((name) => name.startsWith('.make-fixture-') && !name.endsWith('-old'));
-      const backup = entries.find((name) => name.startsWith('.make-fixture-') && name.endsWith('-old'));
+      const backup = join(parent, 'fixture.old');
+      const staging = readdirSync(parent).find((name) => name.startsWith('.make-fixture-'));
       expect(staging).toBeDefined();
-      expect(backup).toBeDefined();
       expect(readFileSync(join(parent, staging ?? '', 'caotang.json'), 'utf8')).not.toBe(before);
-      expect(readFileSync(join(parent, backup ?? '', 'caotang.json'), 'utf8')).toBe(before);
+      expect(readFileSync(join(backup, 'caotang.json'), 'utf8')).toBe(before);
       expect(failure).toContain('could not publish the fixture to ' + owned);
       expect(failure).toContain(join(parent, staging ?? ''));
-      expect(failure).toContain(join(parent, backup ?? ''));
+      expect(failure).toContain(backup);
     } finally {
       onAfterRename = null;
       rmSync(parent, { recursive: true, force: true });
     }
   });
 
-  it('preserves a replaced destination when --force moves an unmarked folder aside', () => {
-    const parent = mkdtempSync(join(tmpdir(), 'caotang-perf-swap-'));
+  it('keeps a replaced destination in a visible backup and prints its path', () => {
+    const parent = mkdtempSync(join(tmpdir(), 'caotang-perf-backup-'));
     const owned = join(parent, 'fixture');
     const original = join(parent, 'original');
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
     try {
       writeFixture(owned, 395);
+      const before = readFileSync(join(owned, 'caotang.json'), 'utf8');
       onStagedWrite = () => {
         renameSync(owned, original);
         mkdirSync(owned);
         writeFileSync(join(owned, 'foreign.txt'), 'keep me', 'utf8');
       };
-      const failure = failureOf(() => writeFixture(owned, 396, { force: true }));
-      const entries = readdirSync(parent).sort();
-      const staging = entries.find((name) => name.startsWith('.make-fixture-') && !name.endsWith('-old'));
-      const backup = entries.find((name) => name.startsWith('.make-fixture-') && name.endsWith('-old'));
-      expect(staging).toBeDefined();
-      expect(backup).toBeDefined();
-      expect(readFileSync(join(parent, backup ?? '', 'foreign.txt'), 'utf8')).toBe('keep me');
-      expect(readdirSync(join(parent, backup ?? ''))).toEqual(['foreign.txt']);
-      expect(readFileSync(join(original, FIXTURE_MARKER_FILE), 'utf8')).toContain('make-fixture.ts');
-      expect(readFileSync(join(original, 'caotang.json'), 'utf8')).toContain('"app": "caotang"');
-      expect(readFileSync(join(parent, staging ?? '', 'caotang.json'), 'utf8')).toContain('"app": "caotang"');
-      expect(failure).toContain('not the validated fixture');
-      expect(failure).toContain(join(parent, backup ?? ''));
-      expect(failure).toContain(join(parent, staging ?? ''));
+      const summary = writeFixture(owned, 396, { force: true });
+      expect(summary.seed).toBe('396');
+      expect(readFileSync(join(owned, 'caotang.json'), 'utf8')).not.toBe(before);
+      const backup = join(parent, 'fixture.old');
+      expect(readFileSync(join(backup, 'foreign.txt'), 'utf8')).toBe('keep me');
+      expect(readFileSync(join(original, 'caotang.json'), 'utf8')).toBe(before);
+      const printed = stderr.mock.calls.map((call) => String(call[0])).join('');
+      expect(printed).toContain(backup);
+      expect(printed).toContain('removed by hand');
     } finally {
       onStagedWrite = null;
+      stderr.mockRestore();
       rmSync(parent, { recursive: true, force: true });
     }
   });
@@ -188,62 +180,6 @@ describe('perf fixture publication', () => {
       expect(readFileSync(join(target, 'caotang.json'), 'utf8')).toContain('"app": "caotang"');
       expect(readdirSync(join(target, 'docs')).length).toBeGreaterThan(0);
     } finally {
-      rmSync(parent, { recursive: true, force: true });
-    }
-  });
-
-  it('preserves a marked replacement that is not the validated fixture', () => {
-    const parent = mkdtempSync(join(tmpdir(), 'caotang-perf-marked-swap-'));
-    const owned = join(parent, 'fixture');
-    const original = join(parent, 'original');
-    try {
-      writeFixture(owned, 395);
-      const marker = readFileSync(join(owned, FIXTURE_MARKER_FILE), 'utf8');
-      onStagedWrite = () => {
-        renameSync(owned, original);
-        mkdirSync(owned);
-        writeFileSync(join(owned, FIXTURE_MARKER_FILE), marker, 'utf8');
-        writeFileSync(join(owned, 'sentinel.txt'), 'keep me', 'utf8');
-      };
-      const failure = failureOf(() => writeFixture(owned, 396, { force: true }));
-      const entries = readdirSync(parent).sort();
-      const staging = entries.find((name) => name.startsWith('.make-fixture-') && !name.endsWith('-old'));
-      const backup = entries.find((name) => name.startsWith('.make-fixture-') && name.endsWith('-old'));
-      expect(staging).toBeDefined();
-      expect(backup).toBeDefined();
-      expect(readFileSync(join(parent, backup ?? '', 'sentinel.txt'), 'utf8')).toBe('keep me');
-      expect(readFileSync(join(parent, backup ?? '', FIXTURE_MARKER_FILE), 'utf8')).toBe(marker);
-      expect(readFileSync(join(original, 'caotang.json'), 'utf8')).toContain('"app": "caotang"');
-      expect(readFileSync(join(parent, staging ?? '', 'caotang.json'), 'utf8')).toContain('"app": "caotang"');
-      expect(failure).toContain('not the validated fixture');
-      expect(failure).toContain(join(parent, backup ?? ''));
-      expect(failure).toContain(join(parent, staging ?? ''));
-    } finally {
-      onStagedWrite = null;
-      rmSync(parent, { recursive: true, force: true });
-    }
-  });
-
-  it('keeps the published fixture and reports the backup when removing the old one fails', () => {
-    const parent = mkdtempSync(join(tmpdir(), 'caotang-perf-cleanup-'));
-    const owned = join(parent, 'fixture');
-    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
-    try {
-      writeFixture(owned, 395);
-      const before = readFileSync(join(owned, 'caotang.json'), 'utf8');
-      failBackupDelete = true;
-      writeFixture(owned, 396, { force: true });
-      expect(readFileSync(join(owned, 'caotang.json'), 'utf8')).not.toBe(before);
-      expect(readFileSync(join(owned, FIXTURE_MARKER_FILE), 'utf8')).toContain('make-fixture.ts');
-      const backup = readdirSync(parent).find((name) => name.endsWith('-old'));
-      expect(backup).toBeDefined();
-      expect(readFileSync(join(parent, backup ?? '', 'caotang.json'), 'utf8')).toBe(before);
-      const printed = stderr.mock.calls.map((call) => String(call[0])).join('');
-      expect(printed).toContain(join(parent, backup ?? ''));
-      expect(printed).toContain('simulated busy backup');
-    } finally {
-      failBackupDelete = false;
-      stderr.mockRestore();
       rmSync(parent, { recursive: true, force: true });
     }
   });

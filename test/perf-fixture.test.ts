@@ -276,11 +276,19 @@ describe('the seeded perf fixture (#395)', () => {
     }
   });
 
-  it('refuses a linked marker without deleting the folder', () => {
+  it('refuses a linked marker without deleting the folder', (context) => {
     const linked = mkdtempSync(join(tmpdir(), 'caotang-perf-linked-'));
     try {
       writeFileSync(join(linked, 'notes.txt'), 'keep me', 'utf8');
-      symlinkSync(join(dirA, FIXTURE_MARKER_FILE), join(linked, FIXTURE_MARKER_FILE), 'file');
+      try {
+        symlinkSync(join(dirA, FIXTURE_MARKER_FILE), join(linked, FIXTURE_MARKER_FILE), 'file');
+      } catch (error) {
+        if (process.platform === 'win32' && (error as NodeJS.ErrnoException).code === 'EPERM') {
+          context.skip();
+          return;
+        }
+        throw error;
+      }
       expect(() => writeFixture(linked, 395, { force: true })).toThrow(/no valid .* marker/);
       expect(readFileSync(join(linked, 'notes.txt'), 'utf8')).toBe('keep me');
       expect(readdirSync(linked).sort()).toEqual([FIXTURE_MARKER_FILE, 'notes.txt']);
