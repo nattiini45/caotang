@@ -34,6 +34,21 @@ msgstr ": {answer} für die Antwort ({capWords}) und {thinking} für das Denken,
 
 #. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
 #: apps/desktop/src/app/extensions-refusal.ts
+msgid ".claude-plugin/plugin.json has no name"
+msgstr ".claude-plugin/plugin.json hat keinen Namen"
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid ".claude-plugin/plugin.json is not an object"
+msgstr ".claude-plugin/plugin.json ist kein Objekt"
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid ".claude-plugin/plugin.json is not JSON"
+msgstr ".claude-plugin/plugin.json ist kein JSON"
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
 msgid "“{path}” is not a safe path inside a bundle: {why}"
 msgstr "„{path}“ ist kein sicherer Pfad in einem Paket: {why}"
 
@@ -3404,6 +3419,11 @@ msgstr "Der Erweiterungsspeicher dieses Browsers kann nicht geschrieben werden, 
 msgid "The first time, Chrome and Edge ask whether this site may connect to apps on your device. Choose Allow; if you decline, requests are blocked until you allow them in the site settings. Safari is unverified."
 msgstr "Beim ersten Mal fragen Chrome und Edge, ob diese Website eine Verbindung zu Apps auf Ihrem Gerät herstellen darf. Wählen Sie „Zulassen“; wenn Sie ablehnen, werden Anfragen blockiert, bis Sie sie in den Website-Einstellungen zulassen. Safari ist nicht geprüft."
 
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "the folder has no .claude-plugin/plugin.json"
+msgstr "der Ordner hat keine .claude-plugin/plugin.json"
+
 #. Interpolated values: count, number, total
 #: apps/desktop/src/components/ProviderFormParts.tsx
 msgid "the header’s value"
@@ -3501,6 +3521,11 @@ msgstr "die Berechtigung {permission} ist keine, die dieser Build kennt"
 #: apps/desktop/src/components/WallpaperSettings.tsx
 msgid "The picture could not be loaded. Try again."
 msgstr "Das Bild konnte nicht geladen werden. Versuchen Sie es erneut."
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "the plugin manifest does not read"
+msgstr "das Plugin-Manifest ist nicht lesbar"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/settings/role-model.ts

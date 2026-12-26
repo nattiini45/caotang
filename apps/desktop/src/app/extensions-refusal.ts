@@ -85,5 +85,15 @@ function manifestProblemWords(problem: ManifestProblem): string {
       return t`the permission ${{ permission: isolate(problem.value) }} is not one this build knows`;
     case 'missing_manifest':
       return t`the bundle has no manifest.json`;
+    case 'missing_plugin_manifest':
+      return t`the folder has no .claude-plugin/plugin.json`;
+    case 'plugin_manifest_not_json':
+      return t`.claude-plugin/plugin.json is not JSON`;
+    case 'plugin_manifest_not_object':
+      return t`.claude-plugin/plugin.json is not an object`;
+    case 'plugin_manifest_no_name':
+      return t`.claude-plugin/plugin.json has no name`;
+    case 'plugin_manifest_unreadable':
+      return t`the plugin manifest does not read`;
   }
 }

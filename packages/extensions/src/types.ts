@@ -76,7 +76,12 @@ export type ManifestProblem =
   | { readonly id: 'caotang_min_version' }
   | { readonly id: 'permissions_list' }
   | { readonly id: 'unknown_permission'; readonly value: string }
-  | { readonly id: 'missing_manifest' };
+  | { readonly id: 'missing_manifest' }
+  | { readonly id: 'missing_plugin_manifest' }
+  | { readonly id: 'plugin_manifest_not_json' }
+  | { readonly id: 'plugin_manifest_not_object' }
+  | { readonly id: 'plugin_manifest_no_name' }
+  | { readonly id: 'plugin_manifest_unreadable' };
 
 export type ExtensionLoadError =
   | { readonly code: 'bad_manifest'; readonly message: string; readonly problem?: ManifestProblem }

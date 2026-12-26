@@ -34,6 +34,21 @@ msgstr ""
 
 #. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
 #: apps/desktop/src/app/extensions-refusal.ts
+msgid ".claude-plugin/plugin.json has no name"
+msgstr ""
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid ".claude-plugin/plugin.json is not an object"
+msgstr ""
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid ".claude-plugin/plugin.json is not JSON"
+msgstr ""
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
 msgid "“{path}” is not a safe path inside a bundle: {why}"
 msgstr ""
 
@@ -3404,6 +3419,11 @@ msgstr ""
 msgid "The first time, Chrome and Edge ask whether this site may connect to apps on your device. Choose Allow; if you decline, requests are blocked until you allow them in the site settings. Safari is unverified."
 msgstr ""
 
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "the folder has no .claude-plugin/plugin.json"
+msgstr ""
+
 #. Interpolated values: count, number, total
 #: apps/desktop/src/components/ProviderFormParts.tsx
 msgid "the header’s value"
@@ -3500,6 +3520,11 @@ msgstr ""
 
 #: apps/desktop/src/components/WallpaperSettings.tsx
 msgid "The picture could not be loaded. Try again."
+msgstr ""
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "the plugin manifest does not read"
 msgstr ""
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
