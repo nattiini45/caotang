@@ -170,7 +170,10 @@ async function writeFolder(
       const verifiedSources = new Map(sources.matched);
       // A matched path the folder did not hold when the save began arrived identical since, and only a re-enumeration found it.
       for (const [path, digest] of sources.matched) if (!before.has(path)) before.set(path, digest);
-      // The paths this save has yet to write. A retry after a collision looks only at these, so a source already written is not read again.
+      // A source this save already wrote and now finds missing was deleted by another program: stop rather than write it back.
+      const deleted = toCopy.filter((path) => watch.written.has(path));
+      if (deleted.length > 0) return partialDrift(deleted);
+      // The paths this save has yet to write. A retry after a collision looks only at these, and the final recheck covers the rest.
       let pending: readonly string[] = toCopy;
       for (let attempt = 0; pending.length > 0; attempt += 1) {
         const plan = await shelf.presentStoredSourceFiles(store, session.projectId, watch.fs, pending);
@@ -189,6 +192,7 @@ async function writeFolder(
           if (!(error instanceof FolderDriftError)) throw error;
           // A path appeared between the recheck and its write; the next pass compares it with the stored bytes, or reports the drift.
           if (attempt >= toCopy.length) return partialDrift(error.paths);
+          for (const [path, digest] of watch.written) if (toCopy.includes(path)) verifiedSources.set(path, digest);
         }
       }
       // A source artifact that matched at preflight (or arrived identical) but changed while the pictures or another source were copied

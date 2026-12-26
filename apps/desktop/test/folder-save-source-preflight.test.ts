@@ -168,7 +168,7 @@ function replacingPictureWrite(root: DirectoryHandleLike, path: string, bytes: U
 }
 
 /** A folder where `path` appears holding `bytes` once the file at `trigger` is written, as another program adding it during the source copy. */
-function arrivingAfterWrite(root: DirectoryHandleLike, trigger: string, path: string, bytes: Uint8Array): DirectoryHandleLike {
+function arrivingAfterWrite(root: DirectoryHandleLike, trigger: string, path: string, bytes: Uint8Array, also: () => unknown = () => {}): DirectoryHandleLike {
   const wrap = (dir: DirectoryHandleLike, at: string): DirectoryHandleLike => ({
     ...dir,
     async getDirectoryHandle(child, options) {
@@ -186,6 +186,7 @@ function arrivingAfterWrite(root: DirectoryHandleLike, trigger: string, path: st
             async close() {
               await writable.close();
               await folderArtifactFs(root).writeBytesAtomic(path, bytes);
+              await also();
             },
           };
         },
@@ -495,7 +496,33 @@ it('leaves an identical source a shelf re-enumeration finds as it is and saves',
   }
 });
 
-it('does not read the sources it already wrote again when a later one collides during the copy', async () => {
+it.each([
+  ['when a later one collides', () => {}],
+  ['when the shelf is enumerated again', (session: ProjectSession) => { session.state.sources = structuredClone(session.state.sources); }],
+] as const)('does not write back a source deleted after this save copied it %s', async (_when, change) => {
+  const h = await folderWithoutSource();
+  const second = 'sources/s_0123456789.text.json';
+  const secondBytes = new TextEncoder().encode('{"version":1}');
+  await writeSourceFile(h.store, h.projectId, second, secondBytes);
+  try {
+    const collides = _when === 'when a later one collides';
+    const trigger = collides ? SOURCE : second;
+    const root = arrivingAfterWrite(h.realRoot, trigger, second, secondBytes, async () => {
+      await h.fs.remove(SOURCE);
+      change(h.session);
+    });
+    holdFolderCopy(h.session, root, h.oldManifest, h.beforeDigests);
+    const outcome = await saveFolder(h.session, root);
+    expect(outcome).toMatchObject({ kind: 'refused', reason: 'files', partial: true });
+    expect(await h.fs.exists(SOURCE)).toBe(false);
+    expect(await h.fs.read('caotang.json')).toBe(h.oldManifest);
+    expect(await h.fs.read('sources.json')).toBe(h.oldShelf);
+  } finally {
+    await h.session.close();
+  }
+});
+
+it('rereads a source it already wrote only once after a collision, not on each retry pass', async () => {
   const h = await folderWithoutSource();
   const colliding = 'sources/s_0123456789.text.json';
   const later = 'sources/s_2123456789.pdf';
@@ -508,7 +535,8 @@ it('does not read the sources it already wrote again when a later one collides d
     holdFolderCopy(h.session, root, h.oldManifest, h.beforeDigests);
     const outcome = await saveFolder(h.session, root);
     expect(outcome.kind).toBe('saved');
-    expect(reads).toEqual({ [SOURCE]: 1, [later]: 1 });
+    // The source written before the collision is checked once more before the metadata, and once by the digest after the save.
+    expect(reads).toEqual({ [SOURCE]: 2, [later]: 1 });
     expect(Array.from(await h.fs.readBytes(colliding))).toEqual(Array.from(collidingBytes));
     expect(Array.from(await h.fs.readBytes(later))).toEqual(Array.from(laterBytes));
   } finally {
