@@ -592,6 +592,16 @@ export class TaskQueue {
       await this.failPlan(id, planWouldGoPast(cap));
       return undefined;
     }
+    // Wait for a foreground turn again right before the planner request: the agent may have taken a moment to load, and a turn the
+    // writer started in that time must finish first, as the staging loop waits before each item.
+    await this.waitForForeground(signal);
+    if (signal.aborted) return undefined;
+    // If the call limit was lowered while waiting, the session built with `remaining` would exceed it: send no request.
+    const capNow = Math.min(task.cap, this.options.callCap?.(task) ?? task.cap);
+    if (Math.max(0, capNow - task.used - prior) < remaining) {
+      await this.failPlan(id, planWouldGoPast(capNow));
+      return undefined;
+    }
     // The recurring consent rule: an uncertain interrupted call keeps the allowance reserved, so the remaining calls are saved first.
     if (task.recurringTaskId !== undefined) {
       try {

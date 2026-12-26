@@ -303,4 +303,39 @@ describe('a queued instruction plans first and stages the plan', () => {
     expect(task.items[0]?.error).toBe('This run could not stage the coherence review: it needs its own approved estimate each time. Automatic planning stays on for this task until you change the allowance.');
     expect(task.items[0]?.error).not.toContain('stays offered');
   });
+
+  it('waits again when a foreground turn starts while the planning agent loads', async () => {
+    let busy = false;
+    const order: string[] = [];
+    const entered = deferred();
+    const gate = deferred();
+    const planOnly = vi.fn<TaskAgent['planOnly']>(async () => PLAN);
+    const stageOnly = vi.fn<TaskAgent['stageOnly']>(async () => DRAFT);
+    const agent = agentForTest(planOnly, stageOnly, order);
+    const store = new TaskStore(memoryDb());
+    const queue = new TaskQueue({
+      projectId: PROJECT, store, locksAvailable: () => true, newId: () => 'task_TEST000006',
+      foregroundBusy: () => busy,
+      agentFor: () => {
+        order.push('agent');
+        busy = true; // The writer starts a foreground turn while the agent loads.
+        return agent;
+      },
+      sleep: async () => {
+        order.push('wait');
+        entered.resolve();
+        await gate.promise;
+        busy = false;
+      },
+    });
+    await queue.open();
+    await queue.enqueueIntent(INTENT, scheduled(2));
+    await entered.promise;
+    expect(planOnly).not.toHaveBeenCalled();
+    expect(order).toEqual(['agent', 'wait']);
+    gate.resolve();
+    await queue.idle();
+    expect(order).toEqual(['agent', 'wait', 'plan', 'stage']);
+    expect(queue.snapshot()[0]?.status).toBe('ready');
+  });
 });

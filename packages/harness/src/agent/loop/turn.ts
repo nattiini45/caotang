@@ -396,6 +396,20 @@ export function createTurn(ctx: LoopContext): TurnApi {
             turn.messages.push({ role: 'user', content: words });
             continue;
           }
+          if (reply.cut) {
+            // Every call parsed, but the reply was cut: the plan may be missing the steps after its last call, and there is no card
+            // here for the writer to accept a truncated plan. Answer the calls as not run and retry within the call bound, or end
+            // planning on the cut ask-back.
+            const cut = cutOf(turn, reply, cap);
+            const words = cutReplyWords(cut.atCap);
+            for (const call of calls) pending.results.set(call.id, { ok: false, body: words });
+            flushWire(turn);
+            refusals = [{ index: 0, tool: 'agent.plan', message: words }];
+            turn.messages.push({ role: 'user', content: words });
+            const ended = afterCut(turn, cut);
+            if (ended !== undefined) { refusals = []; askBack = ended.askBack; if (ended.status === 'cancelled') stopped = true; break; }
+            continue;
+          }
           refusals = [];
           plan = { steps };
           break;

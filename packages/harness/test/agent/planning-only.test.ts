@@ -221,4 +221,33 @@ describe('planning with no staging (planOnly)', () => {
     expect(nativeResult.askBack?.reason).toContain('cut off');
     expect(nativeResult.modelCalls).toBe(1);
   });
+
+  it('does not return a truncated native plan as complete: it answers the calls as not run and retries or ends on the cut ask-back', async () => {
+    const cutScript: MockScript = {
+      match: (req) => isNativePlanner(req),
+      respond: (req) => (req.messages.filter((message) => message.role === 'assistant').length === 0
+        ? { content: '', toolCalls: [{ id: 'call_cut', name: 'meta.set', argumentsJson: JSON.stringify({ targets: [], label: 'cut' }) }], finishReason: 'length' }
+        : { content: '', toolCalls: [{ id: 'call_whole', name: 'meta.set', argumentsJson: JSON.stringify({ targets: [], label: 'whole' }) }] }),
+    };
+    // One call: the cut reply cannot be retried, so it is not returned as a plan.
+    const single = await sessionOver([cutScript], { maxModelCalls: 1, caps: { tools: true } });
+    const ended = await single.session.planOnly(INTENT);
+    expect(ended.plan).toBeUndefined();
+    expect(ended.refusals).toEqual([]);
+    expect(ended.askBack?.reason).toContain('cut off');
+    expect(ended.modelCalls).toBe(1);
+
+    // Two calls: the cut reply's call is answered as not run, and the retry's whole plan is returned.
+    const retry = await sessionOver([cutScript], { maxModelCalls: 2, caps: { tools: true } });
+    const result = await retry.session.planOnly(INTENT);
+    expect(result.plan?.steps).toMatchObject([{ tool: 'meta.set', params: { targets: [], label: 'whole' } }]);
+    expect(result.modelCalls).toBe(2);
+    const second = retry.seen[1]!;
+    const at = second.messages.findIndex((message) => message.role === 'assistant');
+    const after = second.messages.slice(at + 1);
+    expect(after.map((message) => message.role)).toEqual(['tool', 'user']);
+    expect(after[0]).toMatchObject({ role: 'tool', toolCallId: 'call_cut', isError: true });
+    expect(textOf(after[0]?.content ?? '')).toContain('cut off');
+    expect(textOf(after[1]?.content ?? '')).toContain('was cut off');
+  });
 });

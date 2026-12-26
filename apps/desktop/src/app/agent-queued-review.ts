@@ -550,8 +550,12 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
       if (task?.recurringTaskId === undefined) return;
       const current = this.recurringNow(task.recurringTaskId);
       const planned = task.kind === 'intent';
-      if (current === undefined || !current.enabled || current.body.kind !== (planned ? 'intent' : 'plan') || bodyHash(current) !== task.recurringHash
-        || (!planned && bodyHash({ ...current, body: { kind: 'plan', steps: task.steps } }) !== task.recurringHash)
+      // A plan record is bound to the task's steps; an instruction record is bound to the task's instruction text, so a mismatched
+      // record can never spend the writer's allowance on a different instruction.
+      const bodyBound = current !== undefined && (planned
+        ? current.body.kind === 'intent' && current.body.text === task.intent
+        : current.body.kind === 'plan' && bodyHash({ ...current, body: { kind: 'plan', steps: task.steps } }) === task.recurringHash);
+      if (current === undefined || !current.enabled || !bodyBound || bodyHash(current) !== task.recurringHash
         || current.permission !== task.recurringPermission || (current.maxModelCalls ?? 1) !== task.cap
         || effectiveWhenDue(current, consent) !== 'run') {
         throw new Error(noLongerAllowed());
