@@ -94,6 +94,9 @@ export function readPath(value: unknown, path: string[]): unknown {
  */
 export function isKeyRange(query: unknown): query is IDBKeyRange {
   if (typeof query !== 'object' || query === null) return false;
+  // An IndexedDB key that happens to carry the four range members as properties (a decorated array, date, buffer or
+  // buffer view) is still a key: only its indexed elements count.
+  if (Array.isArray(query) || query instanceof Date || query instanceof ArrayBuffer || ArrayBuffer.isView(query)) return false;
   return 'lower' in query && 'upper' in query && 'lowerOpen' in query && 'upperOpen' in query;
 }
 
