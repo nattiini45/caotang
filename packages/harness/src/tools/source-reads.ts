@@ -25,54 +25,57 @@ export function pinnedSourceIds(overrides: ContextOverrides | undefined): Readon
  * ------------------------------------------------------------------ */
 
 export const sourceListParams: ObjectSpec = param.object(
-  'Map one pinned source: its pages in order with the first words each carries, so a later source.read can aim at the answer’s page.',
+  'Map one pinned source: its positions in reading order with the first words each carries, so a later source.read can aim at the answer’s position. A PDF’s positions are its pages, an imported kind’s its blocks.',
   {
     sourceId: param.string('The shelf id of a source pinned to this turn.', { nonBlank: true }),
   },
   ['sourceId'],
 );
 
-export const sourceListResult = param.object('The pinned source and its page map.', {
+export const sourceListResult = param.object('The pinned source and its position map.', {
   source: param.object('The source this map reads.', {
     id: param.string('The shelf id.'),
     title: param.string('The record title.'),
-    kind: param.string('pdf, or a later shelf kind.'),
+    kind: param.string('pdf, text, or a later shelf kind.'),
   }, ['id', 'title', 'kind']),
-  pages: param.list('Every page, in order, with the first words it carries.', param.object('One page of the projection.', {
-    page: param.integer('The page as the reader counts it, 1-based.'),
-    lead: param.string('The first words of the page, or empty for a figure page.'),
-  }, ['page', 'lead'])),
-  pageCount: param.integer('How many pages the projection carries.'),
+  positions: param.list('Every position in reading order, with the unit address and the first words it carries.', param.object('One position of the projection.', {
+    position: param.integer('The position in reading order, 1-based.'),
+    page: param.integer('The unit’s page as the reader counts it, 1-based — for a PDF the same number the position carries. Present for a PDF.'),
+    block: param.string('The unit’s block id as the anchor addresses it. Present for an imported kind.'),
+    lead: param.string('The first words of the unit, or empty for a figure page.'),
+  }, ['position', 'lead'])),
+  positionCount: param.integer('How many positions the projection carries.'),
   annotations: param.integer('How many highlights and notes the source carries.'),
-}, ['source', 'pages', 'pageCount', 'annotations']);
+}, ['source', 'positions', 'positionCount', 'annotations']);
 
 /* ------------------------------------------------------------------ *
  * source.read
  * ------------------------------------------------------------------ */
 
 export const sourceReadParams: ObjectSpec = param.object(
-  "Read a page range of one pinned source's text. At most 8,000 characters come back; a longer range continues at nextOffset.",
+  "Read a position range of one pinned source's text, as source.list numbers them. At most 8,000 characters come back; a longer range continues at nextOffset.",
   {
     sourceId: param.string('The shelf id of a source pinned to this turn.', { nonBlank: true }),
-    from: param.integer('The first page to read, at least 1.', { minimum: 1 }),
-    to: param.integer('The last page to read, at least from; omit for one page.', { minimum: 1 }),
-    offset: param.integer('The character offset into the first page, for a continuation. Omit for the page start.', { minimum: 0 }),
+    from: param.integer('The first position to read, at least 1.', { minimum: 1 }),
+    to: param.integer('The last position to read, at least from; omit for one position.', { minimum: 1 }),
+    offset: param.integer('The character offset into the first position, for a continuation. Omit for the start.', { minimum: 0 }),
   },
   ['sourceId', 'from'],
 );
 
-export const sourceReadResult = param.object('The page range text under the response cap.', {
+export const sourceReadResult = param.object('The position range text under the response cap.', {
   sourceId: param.string('The source read.'),
-  text: param.string("The pages' text in reading order, one blank line between pages."),
-  from: param.integer('The first page read, 1-based.'),
-  to: param.integer('The last page read, 1-based.'),
-  spans: param.list('The span of each page in this response: its page and the offsets into that page\u2019s joined projection text, so a citation can address what was read.', param.object('One page\u2019s observed span.', {
-    page: param.integer('The page, 1-based.'),
-    from: param.integer('The first character observed in the page\u2019s joined projection text.'),
+  text: param.string("The positions' text in reading order, one blank line between positions."),
+  from: param.integer('The first position read, 1-based.'),
+  to: param.integer('The last position read, 1-based.'),
+  spans: param.list('The span of each position in this response: its unit address and the offsets into that unit\u2019s joined projection text, so a citation can address what was read.', param.object('One unit\u2019s observed span.', {
+    page: param.integer('The unit’s page as the reader counts it, 1-based — the same number the position carries for a PDF. Present for a PDF.'),
+    block: param.string('The unit’s block id as the anchor addresses it. Present for an imported kind.'),
+    from: param.integer('The first character observed in the unit\u2019s joined projection text.'),
     to: param.integer('One past the last character observed.'),
-  }, ['page', 'from', 'to'])),
+  }, ['from', 'to'])),
   nextOffset: param.object('Where a continuation starts when the cap cut the range short; absent when the range is fully read.', {
-    page: param.integer('The page the continuation starts on, 1-based.'),
-    offset: param.integer('The character offset into that page.'),
-  }, ['page', 'offset']),
+    position: param.integer('The position the continuation starts on, 1-based.'),
+    offset: param.integer('The character offset into that position.'),
+  }, ['position', 'offset']),
 }, ['sourceId', 'text', 'from', 'to', 'spans']);
