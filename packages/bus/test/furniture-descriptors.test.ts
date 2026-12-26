@@ -143,14 +143,14 @@ describe('project.saveGoal', () => {
     expect(codeOf(validateGoal({ goal: { nodeId: 'n_NOSUCHNODE', comparator: 'at-least', target: 500 } }))).toBe('invalid-params');
   });
 
-  it('refuses a zero or fractional target, an unknown comparator, and a metric that is neither words nor characters', () => {
+  it('refuses a zero or fractional target, an unknown comparator, and a metric that is neither words, characters nor pages', () => {
     expect(codeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'at-least', target: 0 } }))).toBe('invalid-params');
     expect(codeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'at-least', target: 1.5 } }))).toBe('invalid-params');
     expect(codeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'roughly', target: 500 } }))).toBe('invalid-params');
-    expect(codeOf(validateGoal({ goal: { nodeId: 'manuscript', metric: 'pages', comparator: 'at-least', target: 500 } }))).toBe('invalid-params');
+    expect(codeOf(validateGoal({ goal: { nodeId: 'manuscript', metric: 'sentences', comparator: 'at-least', target: 500 } }))).toBe('invalid-params');
   });
 
-  // goals-progress §9.2: `chars` is a metric a project goal may take. The validator takes words or characters.
+  // goals-progress §9.2 and §11: `chars` and `pages` are metrics a project goal may take. The validator takes words, characters or pages.
   it('takes characters as well as words, and returns the metric only when it is characters', () => {
     const chars = validateGoal({ goal: { id: GOAL_ID, nodeId: 'manuscript', metric: 'chars', comparator: 'at-least', target: 90_000 } });
     expect(chars).toEqual({
