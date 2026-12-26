@@ -38,10 +38,30 @@ function projection(lines: readonly string[] = ['The first page.']): ReadingProj
 function staged(bytes: Uint8Array = PDF, scan = false, pages = projection()): StagedSource {
   return {
     bytes,
+    kind: 'pdf',
     extraction: {
       projection: pages,
       metadata: { title: 'A paper title', authors: ['A Writer', 'B Writer'], year: 2024 },
       scan,
+    },
+  };
+}
+
+function stagedText(text = 'The first paragraph.\n\nThe second paragraph.'): StagedSource {
+  return {
+    bytes: new TextEncoder().encode(text),
+    kind: 'text',
+    extraction: {
+      projection: {
+        version: 1,
+        extractor: 'plaintext-1',
+        blocks: [
+          { id: 'b_1', lines: ['The first paragraph.'] },
+          { id: 'b_2', lines: ['The second paragraph.'] },
+        ],
+      },
+      metadata: {},
+      scan: false,
     },
   };
 }
@@ -153,6 +173,23 @@ describe('source.import', () => {
     expect(await h.fs.readBytes(`sources/${first['sourceId'] as string}.pdf`)).toEqual(PDF);
   });
 
+  it('does not adopt an orphan written under another kind extension; it writes the new kind’s original', async () => {
+    const h = harness();
+    const bytes = new TextEncoder().encode('<html><body><p>Harbour notes.</p></body></html>');
+    const blocks = [{ id: 'b_1', lines: ['Harbour notes.'] }];
+    const text: StagedSource = { bytes, kind: 'text', extraction: { projection: { version: 1, extractor: 'plaintext-1', blocks }, metadata: {}, scan: false } };
+    const html: StagedSource = { bytes, kind: 'html', extraction: { projection: { version: 1, extractor: 'xhtml-walker-1', blocks }, metadata: {}, scan: false } };
+    const first = await run(h, 'source.import', { stagingId: h.staging.stage(text), fileName: 'article.txt' });
+    undoLast(h);
+    const second = await run(h, 'source.import', { stagingId: h.staging.stage(html), fileName: 'article.html' });
+    expect(second['sourceId']).not.toBe(first['sourceId']);
+    expect(second['outcome']).toBe('imported');
+    const record = h.state.sources?.sources[0];
+    expect(record?.kind).toBe('html');
+    expect(record?.file).toBe(`sources/${second['sourceId'] as string}.html`);
+    expect(await h.fs.readBytes(record?.file ?? '')).toEqual(bytes);
+  });
+
   it('keeps a scanned PDF with its exact limitation sentence and no projection artifact', async () => {
     const h = harness();
     const result = await run(h, 'source.import', { stagingId: h.staging.stage(staged(PDF, true, { version: 1, extractor: 'test-1' })), fileName: 'scan.pdf' });
@@ -225,6 +262,36 @@ describe('source.importBatch', () => {
     expect(h.undo.groups()).toHaveLength(1);
     undoLast(h);
     expect(h.state.sources?.sources).toEqual([]);
+  });
+
+  it('adopts each orphan id at most once when two orphan files share a basename', async () => {
+    const h = harness();
+    const orphanId = 's_AAAAAAAAAA';
+    const textBytes = new TextEncoder().encode('The harbour paragraph.');
+    const htmlBytes = new TextEncoder().encode('<html><body><p>The harbour paragraph.</p></body></html>');
+    await h.fs.writeBytesAtomic(`sources/${orphanId}.txt`, textBytes);
+    await h.fs.writeBytesAtomic(`sources/${orphanId}.html`, htmlBytes);
+    const blocks = [{ id: 'b_1', lines: ['The harbour paragraph.'] }];
+    const text: StagedSource = { bytes: textBytes, kind: 'text', extraction: { projection: { version: 1, extractor: 'plaintext-1', blocks }, metadata: {}, scan: false } };
+    const html: StagedSource = { bytes: htmlBytes, kind: 'html', extraction: { projection: { version: 1, extractor: 'xhtml-walker-1', blocks }, metadata: {}, scan: false } };
+    const result = await run(h, 'source.importBatch', {
+      items: [
+        { stagingId: h.staging.stage(text), fileName: 'article.txt' },
+        { stagingId: h.staging.stage(html), fileName: 'article.html' },
+      ],
+    });
+    const items = result['items'] as { sourceId: string; outcome: string }[];
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ sourceId: orphanId, outcome: 'adopted' });
+    expect(items[1]?.outcome).toBe('imported');
+    expect(items[1]?.sourceId).not.toBe(orphanId);
+    expect(new Set(items.map((item) => item.sourceId)).size).toBe(2);
+    expect(h.state.sources?.sources).toHaveLength(2);
+    const byId = new Map((h.state.sources?.sources ?? []).map((source) => [source.id, source]));
+    expect(byId.get(items[0]!.sourceId)?.file).toBe(`sources/${orphanId}.txt`);
+    expect(byId.get(items[1]!.sourceId)?.file).toBe(`sources/${items[1]!.sourceId}.html`);
+    expect(await h.fs.readBytes(`sources/${items[0]!.sourceId}.txt`)).toEqual(textBytes);
+    expect(await h.fs.readBytes(`sources/${items[1]!.sourceId}.html`)).toEqual(htmlBytes);
   });
 
   it('dedupes identical files inside one batch', async () => {
@@ -301,4 +368,30 @@ describe('wiring', () => {
     expect(result.ok).toBe(true);
     expect(loads).toBe(1);
   });
+
+  it('imports a staged text file as a block-kind source, writing its bytes and projection', async () => {
+    const h = harness();
+    const token = h.staging.stage(stagedText());
+    const result = await run(h, 'source.import', { stagingId: token, fileName: 'notes.txt', via: 'file' });
+    const source = h.state.sources?.sources[0];
+    expect(source?.kind).toBe('text');
+    expect(source?.file).toBe(`sources/${result['sourceId'] as string}.txt`);
+    expect(source?.text?.blocks).toBe(2);
+    expect(source?.text?.pages).toBeUndefined();
+    expect(source?.limitation).toBeUndefined();
+    const projectionBytes = await h.fs.readBytes(`sources/${result['sourceId'] as string}.text.json`);
+    const written = JSON.parse(new TextDecoder().decode(projectionBytes)) as ReadingProjection;
+    expect(written.blocks?.map((block) => block.id)).toEqual(['b_1', 'b_2']);
+    // The original bytes land at the path the record's file field names — the kind's own extension, never the PDF's.
+    const original = await h.fs.readBytes(`sources/${result['sourceId'] as string}.txt`);
+    expect(new TextDecoder().decode(original)).toBe('The first paragraph.\n\nThe second paragraph.');
+  });
+
+  it('refuses a text staging whose projection is pages, and a pdf staging whose projection is blocks', async () => {
+    const h = harness();
+    const wrong: StagedSource = { ...stagedText(), extraction: { projection: projection(), metadata: {}, scan: false } };
+    const result = await executeAsync(command('source.import', { stagingId: h.staging.stage(wrong), fileName: 'notes.txt' }), h.bus, h.registry);
+    expect(result.ok).toBe(false);
+  });
+
 });

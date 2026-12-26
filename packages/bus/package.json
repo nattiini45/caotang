@@ -11,6 +11,7 @@
     ".": "./src/index.ts",
     "./descriptors-sources-validate": "./src/descriptors-sources-validate.ts",
     "./descriptors-sources-import-validate": "./src/descriptors-sources-import-validate.ts",
+    "./source-url": "./src/source-url.ts",
     "./testing": "./src/testing.ts"
   },
   "dependencies": {

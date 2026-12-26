@@ -33,25 +33,24 @@ export type CitationDisplay =
   | { readonly state: 'ambiguous' }
   | { readonly state: 'drifted'; readonly nearest?: string };
 
-/** Where a citation the writer settled actually sits (§5.3): the passage the choice annotation verified at, in the citation's own 1-based page counting. */
-export interface ResolvedSpan {
-  readonly page: number;
+/** Where a citation the writer settled actually sits (§5.3): the passage the choice annotation verified at, as its page (1-based) or block id. */
+export type ResolvedSpan = ({ readonly page: number } | { readonly block: string }) & {
   readonly start: number;
   readonly end: number;
-}
+};
 
-interface CitationShape {
-  readonly page: number;
+type CitationShape = {
   readonly start: number;
   readonly end: number;
   readonly quote: string;
-}
+} & ({ readonly page: number } | { readonly block: string });
 
 function anchorOf(citation: CitationShape): SourceAnchor {
   return {
     // Citation pages count as the reader counts them, 1-based; the ladder's addresses are the projection's
-    // own 0-based page indexes, the form the shelf's annotations already store.
-    address: { page: citation.page - 1 },
+    // own 0-based page indexes, the form the shelf's annotations already store. A block citation already
+    // carries the block id the anchor addresses.
+    address: 'page' in citation ? { page: citation.page - 1 } : { block: citation.block },
     from: citation.start,
     to: citation.end,
     exact: citation.quote,
@@ -72,10 +71,12 @@ function anchorOf(citation: CitationShape): SourceAnchor {
 export function resolutionOf(quote: string, sourceId: string, annotations: readonly SourceAnnotation[], projection: ReadingProjection): ResolvedSpan | undefined {
   for (const annotation of annotations) {
     if (annotation.kind !== 'citation' || annotation.sourceId !== sourceId || annotation.anchor.exact !== quote) continue;
-    if (!('page' in annotation.anchor.address)) continue;
     const check = verifyAnchor(annotation.anchor, projection);
-    if (check.status !== 'verified' || check.anchor === undefined || !('page' in check.anchor.address)) continue;
-    return { page: check.anchor.address.page + 1, start: check.anchor.from, end: check.anchor.to };
+    if (check.status !== 'verified' || check.anchor === undefined) continue;
+    const address = check.anchor.address;
+    return 'page' in address
+      ? { page: address.page + 1, start: check.anchor.from, end: check.anchor.to }
+      : { block: address.block, start: check.anchor.from, end: check.anchor.to };
   }
   return undefined;
 }
@@ -108,9 +109,9 @@ interface SourceLike {
   readonly file?: unknown;
 }
 
-interface CitationKey extends CitationShape {
+type CitationKey = CitationShape & {
   readonly sourceId: string;
-}
+};
 
 /**
  * Derives the display state of every citation the panel shows, keyed by the citation record object itself.

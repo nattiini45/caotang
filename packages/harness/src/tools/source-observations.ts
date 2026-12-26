@@ -15,13 +15,13 @@
 
 import type { ChatMessage } from '@caotang/gateway';
 
-/** One observed passage: the span of one page's joined projection text the turn was shown, 1-based page as the reader counts it. */
-export interface SourceObservation {
+/** One observed passage: the span of one unit's joined projection text the turn was shown, addressed as the anchor addresses it —
+ * the 0-based page index of a PDF or the block id of an imported kind (sources-and-evidence.md §4.2, §5.1). */
+export type SourceObservation = {
   readonly sourceId: string;
-  readonly page: number;
   readonly from: number;
   readonly to: number;
-}
+} & ({ readonly page: number } | { readonly block: string });
 
 export interface ObservationTable {
   /** Records observations of a turn. Duplicates collapse: a second read of the same span changes nothing. */
@@ -37,7 +37,7 @@ export function createObservationTable(): ObservationTable {
       if (observations.length === 0) return;
       const rows = byTurn.get(turnId) ?? [];
       for (const observation of observations) {
-        if (!rows.some((row) => row.sourceId === observation.sourceId && row.page === observation.page && row.from === observation.from && row.to === observation.to)) {
+        if (!rows.some((row) => row.sourceId === observation.sourceId && addressKey(row) === addressKey(observation) && row.from === observation.from && row.to === observation.to)) {
           rows.push(observation);
         }
       }
@@ -50,9 +50,14 @@ export function createObservationTable(): ObservationTable {
   };
 }
 
-/** Whether an observation of the turn covers the whole of `[from, to)` on that page of that source. */
-export function covers(observations: readonly SourceObservation[], sourceId: string, page: number, from: number, to: number): boolean {
-  return observations.some((row) => row.sourceId === sourceId && row.page === page && row.from <= from && row.to >= to);
+function addressKey(row: SourceObservation): string {
+  return 'page' in row ? `p:${row.page}` : `b:${row.block}`;
+}
+
+/** Whether an observation of the turn covers the whole of `[from, to)` at that address of that source. */
+export function covers(observations: readonly SourceObservation[], sourceId: string, address: { readonly page: number } | { readonly block: string }, from: number, to: number): boolean {
+  const key = 'page' in address ? `p:${address.page}` : `b:${address.block}`;
+  return observations.some((row) => row.sourceId === sourceId && addressKey(row) === key && row.from <= from && row.to >= to);
 }
 
 /* ------------------------------------------------------------------ *
@@ -63,9 +68,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 function spanOf(value: unknown): SourceObservation | undefined {
   if (!isRecord(value)) return undefined;
-  const { sourceId, page, from, to } = value;
-  if (typeof sourceId !== 'string' || typeof page !== 'number' || typeof from !== 'number' || typeof to !== 'number') return undefined;
-  return { sourceId, page, from, to };
+  const { sourceId, page, block, from, to } = value;
+  if (typeof sourceId !== 'string' || typeof from !== 'number' || typeof to !== 'number') return undefined;
+  if (typeof page === 'number') return { sourceId, page, from, to };
+  if (typeof block === 'string') return { sourceId, block, from, to };
+  return undefined;
 }
 
 /**
