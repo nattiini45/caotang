@@ -158,4 +158,86 @@ describe('research.json reading and writing (sources-and-evidence.md §2.2, §6.
     expect(stripped.every((item) => item.citations.length === 0)).toBe(true);
     expect(stripped[0]?.title).toBe('Which instrument?');
   });
+
+  it('keeps a record with duplicate citation ids unreadable and reported, and still opens the file', async () => {
+    const fs = new MemoryFs();
+    const first = record().citations[0]!;
+    const ambiguous = record({ citations: [first, { ...first, start: 6, end: 11, quote: 'second' }] });
+    const readable = record({ id: GAP_ID, kind: 'gap', title: 'Which instrument?', status: 'open', citations: [] });
+    fs.files.set(RESEARCH_FILE, fileText([ambiguous, readable]));
+    const load = await loadResearch(fs);
+    expect(load.status).toBe('loaded');
+    expect(load.writable).toBe(true);
+    expect(load.file.records.map((item) => item.id)).toEqual([GAP_ID]);
+    expect(load.notices).toHaveLength(1);
+    expect(load.notices[0]?.code).toBe('unreadable-record');
+    expect(load.notices[0]?.message).toContain('c_1');
+    expect(load.notices[0]?.message).toContain('kept unchanged');
+    await saveResearch(fs, load, { ...load.file, records: [...load.file.records, record({ id: 'r_BBBBBBBBBB' })] }, { now: new Date(STAMP) });
+    const saved = JSON.parse(fs.files.get(RESEARCH_FILE) as string) as { records: { id?: string; citations?: { id: string }[] }[] };
+    expect(saved.records.map((item) => item.id)).toEqual([RECORD_ID, GAP_ID, 'r_BBBBBBBBBB']);
+    expect(saved.records[0]?.citations?.map((citation) => citation.id)).toEqual(['c_1', 'c_1']);
+  });
+
+  it('accepts the same citation id in two different records', () => {
+    const parsed = parseResearchFile(fileText([record(), record({ id: GAP_ID, kind: 'gap', title: 'Which instrument?', status: 'open' })]));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.records.map((item) => item.id)).toEqual([RECORD_ID, GAP_ID]);
+    expect(parsed.unreadableRecords).toEqual([]);
+  });
+
+  it('keeps a gap whose supersede link is itself, another gap or missing unreadable, and reads a valid link', () => {
+    const GAP_TWO = 'r_BBBBBBBBBB';
+    const selfLinked = record({ id: GAP_ID, kind: 'gap', title: 'Self', status: 'resolved', citations: [], supersededBy: GAP_ID });
+    const parsedSelf = parseResearchFile(fileText([selfLinked, record()]));
+    expect(parsedSelf.ok).toBe(true);
+    if (!parsedSelf.ok) return;
+    expect(parsedSelf.records.map((item) => item.id)).toEqual([RECORD_ID]);
+    expect(parsedSelf.unreadableRecords.map((entry) => entry.index)).toEqual([0]);
+
+    const byGap = record({ id: GAP_ID, kind: 'gap', title: 'By a gap', status: 'resolved', citations: [], supersededBy: GAP_TWO });
+    const targetGap = record({ id: GAP_TWO, kind: 'gap', title: 'Another gap', status: 'open', citations: [] });
+    const parsedByGap = parseResearchFile(fileText([byGap, targetGap]));
+    expect(parsedByGap.ok).toBe(true);
+    if (!parsedByGap.ok) return;
+    expect(parsedByGap.records.map((item) => item.id)).toEqual([GAP_TWO]);
+    expect(parsedByGap.unreadableRecords.map((entry) => entry.index)).toEqual([0]);
+
+    const missing = record({ id: GAP_ID, kind: 'gap', title: 'Missing', status: 'resolved', citations: [], supersededBy: 'r_ZZZZZZZZZZ' });
+    const parsedMissing = parseResearchFile(fileText([missing, record()]));
+    expect(parsedMissing.ok).toBe(true);
+    if (!parsedMissing.ok) return;
+    expect(parsedMissing.records.map((item) => item.id)).toEqual([RECORD_ID]);
+    expect(parsedMissing.unreadableRecords.map((entry) => entry.index)).toEqual([0]);
+
+    const nonGapLink = parseResearchFile(fileText([record({ supersededBy: GAP_ID }), record({ id: GAP_ID, kind: 'gap', title: 'Open', status: 'open', citations: [] })]));
+    expect(nonGapLink.ok).toBe(true);
+    if (!nonGapLink.ok) return;
+    expect(nonGapLink.records.map((item) => item.id)).toEqual([GAP_ID]);
+    expect(nonGapLink.unreadableRecords.map((entry) => entry.index)).toEqual([0]);
+
+    const valid = record({ id: GAP_ID, kind: 'gap', title: 'Answered', status: 'resolved', citations: [], supersededBy: RECORD_ID });
+    const parsedValid = parseResearchFile(fileText([valid, record()]));
+    expect(parsedValid.ok).toBe(true);
+    if (!parsedValid.ok) return;
+    expect(parsedValid.records.map((item) => item.id)).toEqual([GAP_ID, RECORD_ID]);
+    expect(parsedValid.unreadableRecords).toEqual([]);
+  });
+
+  it('reports a bad supersede link in the load notices and keeps the entry unchanged through a save', async () => {
+    const fs = new MemoryFs();
+    const selfLinked = record({ id: GAP_ID, kind: 'gap', title: 'Self', status: 'resolved', citations: [], supersededBy: GAP_ID });
+    fs.files.set(RESEARCH_FILE, fileText([selfLinked, record()]));
+    const load = await loadResearch(fs);
+    expect(load.status).toBe('loaded');
+    expect(load.file.records.map((item) => item.id)).toEqual([RECORD_ID]);
+    expect(load.notices).toHaveLength(1);
+    expect(load.notices[0]?.code).toBe('unreadable-record');
+    expect(load.notices[0]?.message).toContain('supersede');
+    await saveResearch(fs, load, { ...load.file, records: [{ ...load.file.records[0]!, title: 'Edited' }] }, { now: new Date(STAMP) });
+    const saved = JSON.parse(fs.files.get(RESEARCH_FILE) as string) as { records: { id: string; supersededBy?: string }[] };
+    expect(saved.records.map((item) => item.id)).toEqual([GAP_ID, RECORD_ID]);
+    expect(saved.records[0]?.supersededBy).toBe(GAP_ID);
+  });
 });

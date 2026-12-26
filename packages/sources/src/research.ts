@@ -139,17 +139,65 @@ function validRecord(value: unknown): value is ResearchRecord {
   return recordFields(value)
     && [...value.title].length <= RESEARCH_LIMITS.titleChars
     && [...value.body].length <= RESEARCH_LIMITS.bodyChars
-    && (value.status === undefined || value.kind === 'gap');
+    && (value.status === undefined || value.kind === 'gap')
+    // §6.1: one citation per id within a record, so a marker resolves to one passage; ids stay reusable across records.
+    && new Set(value.citations.map((citation) => citation.id)).size === value.citations.length;
 }
 
-function readEntries<T>(value: unknown, valid: (entry: unknown) => entry is T): { entries: T[]; unreadable: UnreadableRecord[] } {
-  const entries: T[] = [];
+function duplicateCitationId(value: unknown): string | undefined {
+  if (!isRecord(value) || !Array.isArray(value['citations'])) return undefined;
+  const seen = new Set<string>();
+  for (const citation of value['citations']) {
+    if (!isRecord(citation) || typeof citation['id'] !== 'string') continue;
+    if (seen.has(citation['id'])) return citation['id'];
+    seen.add(citation['id']);
+  }
+  return undefined;
+}
+
+/**
+ * The readable records and the entries kept unchanged. A record that breaks a write rule is not shown: duplicate citation ids
+ * and a supersede link that does not name another record's answer or finding stay in the file as unreadable entries, so an
+ * older build's file still opens and no contradictory link or ambiguous marker is ever shown.
+ */
+function readRecords(value: unknown): { entries: ResearchRecord[]; unreadable: UnreadableRecord[] } {
   const unreadable: UnreadableRecord[] = [];
   if (value !== undefined && !Array.isArray(value)) unreadable.push({ index: -1, value, reason: 'the entries are not a list' });
-  (Array.isArray(value) ? value : []).forEach((entry, index) => {
-    if (valid(entry)) entries.push(entry);
-    else unreadable.push({ index, value: entry, reason: 'the entry is not one this build can read' });
+  const raw: readonly unknown[] = Array.isArray(value) ? value : [];
+  const candidates: { readonly index: number; readonly record: ResearchRecord }[] = [];
+  raw.forEach((entry, index) => {
+    if (validRecord(entry)) {
+      candidates.push({ index, record: entry });
+      return;
+    }
+    const duplicate = duplicateCitationId(entry);
+    unreadable.push({
+      index,
+      value: entry,
+      reason: duplicate === undefined
+        ? 'is not one this build can read'
+        : `has two citations with the id "${duplicate}", so one marker could point at two passages`,
+    });
   });
+  const byId = new Map(candidates.map((item) => [item.record.id, item.record]));
+  const entries: ResearchRecord[] = [];
+  for (const item of candidates) {
+    const { record } = item;
+    if (record.supersededBy !== undefined) {
+      const target = byId.get(record.supersededBy);
+      const linked = record.kind === 'gap' && record.supersededBy !== record.id && target !== undefined && target.kind !== 'gap';
+      if (!linked) {
+        unreadable.push({
+          index: item.index,
+          value: raw[item.index],
+          reason: `has a supersede link to "${record.supersededBy}", which is not another record's answer or finding`,
+        });
+        continue;
+      }
+    }
+    entries.push(record);
+  }
+  unreadable.sort((a, b) => a.index - b.index);
   return { entries, unreadable };
 }
 
@@ -175,7 +223,7 @@ export function parseResearchFile(text: string): ParseResearchResult {
       formatVersion: value['version'],
     };
   }
-  const records = readEntries(value['records'], validRecord);
+  const records = readRecords(value['records']);
   return {
     ok: true,
     declined: false,

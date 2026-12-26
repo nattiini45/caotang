@@ -104,7 +104,7 @@ const REPLACED_WHILE_OPEN: Readonly<Record<'foreign' | 'newer-format', string>> 
 function entryNotices(entries: readonly UnreadableRecord[]): ResearchLoadNotice[] {
   return entries.map((entry) => entry.index < 0
     ? { code: 'unpreservable-field', message: 'The records field is not a list. This build still shows the entries it can read, but it cannot save research.json without dropping that value, so saving is refused until the field is a list again.' }
-    : { code: 'unreadable-record', message: `Record entry ${entry.index + 1} is not one this build can read. It is kept unchanged.` });
+    : { code: 'unreadable-record', message: `Record entry ${entry.index + 1} ${entry.reason}. It is not shown, and it is kept unchanged.` });
 }
 
 function unreadableNotices(parsed: ParsedResearch): readonly ResearchLoadNotice[] {

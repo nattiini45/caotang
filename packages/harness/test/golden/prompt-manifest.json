@@ -17,7 +17,7 @@
   },
   {
     "id": "planner.tools.native.all",
-    "sha256": "a5d94cc58e4f27ffed502862aaf9cbe9e87dc786cd8e9b4c6914a2ca1c6fdf47"
+    "sha256": "10479e58f470c9c202cbe41c5d6de1c1a15f895904f8c812a9cc706bd30ddaa5"
   },
   {
     "id": "compaction.system",
@@ -292,8 +292,8 @@
   },
   {
     "id": "tool.research.read",
-    "sha256": "8fbcd064b290134866fcf7cfb00ebe9455a9e0d0ef293669c8024ebab846a270",
-    "descriptionVersion": 2
+    "sha256": "74b0b4bb06da2925ff33e6c8260bd3b0a32704317debde6fd082be1a2175e46e",
+    "descriptionVersion": 3
   },
   {
     "id": "tool.research.save",
@@ -302,8 +302,8 @@
   },
   {
     "id": "tool.research.gap",
-    "sha256": "e0289982e82c13ba0bec77a54a36c8caa29718ae94a74657863152118e68cd06",
-    "descriptionVersion": 1
+    "sha256": "444b798e6bd598fe5924aa81481ddd3c41ae2acfae9b6c7974b8f7139121ca8f",
+    "descriptionVersion": 2
   },
   {
     "id": "tool.timeline.read",

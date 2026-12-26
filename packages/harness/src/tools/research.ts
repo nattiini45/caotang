@@ -7,7 +7,7 @@
 import { ok, type CommandError, type Result } from '@caotang/bus';
 import { gapStatusOf, recordsSupersededBy, type ResearchRecord } from '@caotang/sources';
 
-import { failure, invalidParams, notFound } from '../errors.js';
+import { failure, invalidParams, limitExceeded, notFound } from '../errors.js';
 import { capOf } from '../metadata.js';
 import { param, type ObjectSpec } from '../schema.js';
 import { fitsCap } from '../tokens.js';
@@ -39,6 +39,7 @@ export const researchReadParams: ObjectSpec = param.object(
   {
     id: param.string('The id of one record (r_…) to read. Leave it out to list records.', { nonBlank: true }),
     offset: param.integer('The character offset into a record body to start reading from, for a continuation. Omit to start at the beginning.', { minimum: 0 }),
+    cursor: param.string('The id of the last record on the previous page; the list continues with older records. Omit to start at the newest.', { nonBlank: true }),
     kind: param.choice('List only records of this kind.', ['answer', 'finding', 'gap']),
     status: param.choice('List only gaps with this status.', ['open', 'resolved', 'dropped']),
   },
@@ -67,7 +68,7 @@ export const researchGapParams: ObjectSpec = param.object(
     body: param.string('The Markdown body, at most 20,000 characters.', { maxLength: 20_000 }),
     citations: param.list('The citations of evidence so far, often with stance counter.', researchCitationParams),
     status: param.choice('The gap’s status.', ['open', 'resolved', 'dropped']),
-    supersededBy: param.string('The id of the record that answered this gap.', { nonBlank: true }),
+    supersededBy: param.nullable(param.string('The id of the answer or finding that answered this gap, or null to clear the link.', { nonBlank: true })),
     sessionId: param.string('The conversation the gap came from.', { nonBlank: true, maxLength: 200 }),
     turnId: param.string('The turn the gap came from.', { nonBlank: true, maxLength: 200 }),
   },
@@ -105,6 +106,7 @@ export const researchReadResult = param.object('The records read.', {
   }, ['id', 'kind', 'title', 'origin', 'citations', 'excerpt'])),
   total: param.integer('How many records matched before the response cap.'),
   note: param.string('A note when the list was cut to fit the response cap.'),
+  nextCursor: param.string('The id of the last record listed when more records match; pass it back as cursor to read older ones. Absent when the list is complete.'),
   nextOffset: param.integer('Where a continuation starts when the response cap cut the record body short; pass it back as offset. Absent when the body is fully read.'),
 }, ['records', 'total']);
 
@@ -146,41 +148,75 @@ export function prepareResearchRead(params: CallParams, context: PrepareContext)
       return failure(invalidParams(`params.offset (${offset}) is past the end of the record body (${chars.length} characters).`, 'continue from the nextOffset the previous read returned', 'offset')) as Result<PreparedCall, CommandError>;
     }
     const rest = chars.slice(offset);
-    const bodyRead = (count: number, nextOffset: number | undefined): Record<string, unknown> => ({
-      records: [{ ...recordRow(record, all, true), body: rest.slice(0, count).join('') }],
+    const base = recordRow(record, all, true);
+    // The record's derived supersedes list and its session ids are left out when the full row would fill the cap, so a large
+    // record body still comes back; every read returns the full row whenever it fits.
+    const rowOf = (trimmed: boolean, body: string): Record<string, unknown> => {
+      const row: Record<string, unknown> = { ...base, body };
+      if (trimmed) {
+        delete row['supersedes'];
+        delete row['sessionId'];
+        delete row['turnId'];
+      }
+      return row;
+    };
+    const bodyRead = (trimmed: boolean, count: number, nextOffset: number | undefined): Record<string, unknown> => ({
+      records: [rowOf(trimmed, rest.slice(0, count).join(''))],
       total: 1,
       ...(nextOffset === undefined ? {} : { nextOffset }),
     });
     const summary = `read the research ${record.kind} “${record.title}”`;
-    if (fitsCap(bodyRead(rest.length, undefined), cap)) return ok(readOnly(readAnswer(bodyRead(rest.length, undefined), summary)));
-    // The whole body is over the cap: return the longest leading range that fits beside the offset that continues it.
-    let low = 0;
-    let high = rest.length - 1;
-    while (low < high) {
-      const middle = Math.ceil((low + high) / 2);
-      if (fitsCap(bodyRead(middle, offset + middle), cap)) low = middle;
-      else high = middle - 1;
+    for (const trimmed of [false, true]) {
+      if (fitsCap(bodyRead(trimmed, rest.length, undefined), cap)) return ok(readOnly(readAnswer(bodyRead(trimmed, rest.length, undefined), summary)));
+      // The whole body is over the cap: return the longest leading range that fits beside the offset that continues it.
+      let low = 0;
+      let high = rest.length - 1;
+      while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        if (fitsCap(bodyRead(trimmed, middle, offset + middle), cap)) low = middle;
+        else high = middle - 1;
+      }
+      // A range has to make progress: a full row that leaves no room for a single character falls back to the trimmed row.
+      if (rest.length > 0 && low === 0) continue;
+      const nextOffset = low < rest.length ? offset + low : undefined;
+      if (!fitsCap(bodyRead(trimmed, low, nextOffset), cap)) continue;
+      return ok(readOnly(readAnswer(bodyRead(trimmed, low, nextOffset), summary)));
     }
-    return ok(readOnly(readAnswer(bodyRead(low, offset + low), summary)));
+    return failure(limitExceeded(`the research record "${id}" cannot be returned within the ${cap}-token cap`, 'read the record from the research pane, or shorten the records that supersede it', 'id')) as Result<PreparedCall, CommandError>;
   }
   const kind = typeof params['kind'] === 'string' ? params['kind'] : undefined;
   const status = typeof params['status'] === 'string' ? params['status'] : undefined;
+  const cursor = typeof params['cursor'] === 'string' ? params['cursor'] : undefined;
   let matched = all;
+  if (cursor !== undefined) {
+    const at = all.findIndex((record) => record.id === cursor);
+    if (at < 0) {
+      return failure(invalidParams(`params.cursor "${cursor}" is not a record in the research record`, 'pass the nextCursor the previous list returned', 'cursor')) as Result<PreparedCall, CommandError>;
+    }
+    matched = all.slice(at + 1);
+  }
   if (kind !== undefined) matched = matched.filter((record) => record.kind === kind);
   if (status !== undefined) matched = matched.filter((record) => record.kind === 'gap' && gapStatusOf(record) === status);
   const rows = matched.map((record) => recordRow(record, all, false));
   const data: Record<string, unknown> = { records: rows, total: matched.length };
   const notes: string[] = [];
   if (!fitsCap(data, cap)) {
-    // The note is part of the response, so it is measured too and its row count is restated as rows are dropped.
-    const truncationNote = (count: number) => `The list is longer than the ${cap}-token cap, so it stops at ${count} records. Read one by its id.`;
-    let note = truncationNote(rows.length);
-    while (rows.length > 0 && !fitsCap({ ...data, note }, cap)) {
-      rows.pop();
-      note = truncationNote(rows.length);
-    }
-    data['note'] = note;
-    notes.push(note);
+    // The note and the continuation cursor are part of the response, so both are measured too and restated as rows are dropped.
+    const page = (): { readonly note: string; readonly nextCursor?: string } => {
+      const last = rows.length === 0 ? undefined : rows[rows.length - 1]?.['id'];
+      const lastId = typeof last === 'string' ? last : undefined;
+      return {
+        note: lastId === undefined
+          ? `The list is longer than the ${cap}-token cap.`
+          : `The list is longer than the ${cap}-token cap, so it stops at ${rows.length} records. Continue with cursor “${lastId}”.`,
+        ...(lastId === undefined ? {} : { nextCursor: lastId }),
+      };
+    };
+    while (rows.length > 0 && !fitsCap({ records: rows, total: matched.length, ...page() }, cap)) rows.pop();
+    const fitted = page();
+    data['note'] = fitted.note;
+    if (fitted.nextCursor !== undefined) data['nextCursor'] = fitted.nextCursor;
+    notes.push(fitted.note);
   }
   const summary = matched.length === 0 ? 'the research record has no matching records' : `listed ${matched.length} research ${matched.length === 1 ? 'record' : 'records'}`;
   return ok(readOnly(readAnswer(data, summary, notes)));

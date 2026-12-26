@@ -1724,6 +1724,11 @@
         "description": "The character offset into a record body to start reading from, for a continuation. Omit to start at the beginning.",
         "minimum": 0
       },
+      "cursor": {
+        "type": "string",
+        "description": "The id of the last record on the previous page; the list continues with older records. Omit to start at the newest.",
+        "minLength": 1
+      },
       "kind": {
         "type": "string",
         "enum": [
@@ -2001,8 +2006,11 @@
         "description": "The gap’s status."
       },
       "supersededBy": {
-        "type": "string",
-        "description": "The id of the record that answered this gap.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "The id of the answer or finding that answered this gap, or null to clear the link.",
         "minLength": 1
       },
       "sessionId": {

@@ -194,9 +194,10 @@ describe('the research record rows', () => {
       };
       const outcome = run(harness, 'research.read', {});
       expect(outcome.ok).toBe(true);
-      const data = valueOf(outcome).data as { records: unknown[]; total: number; note?: string };
+      const data = valueOf(outcome).data as { records: { id: string }[]; total: number; note?: string; nextCursor?: string };
       expect(data.records.length).toBeLessThan(120);
-      expect(data.note).toBe(`The list is longer than the ${cap}-token cap, so it stops at ${data.records.length} records. Read one by its id.`);
+      expect(data.nextCursor).toBe(data.records[data.records.length - 1]?.id);
+      expect(data.note).toBe(`The list is longer than the ${cap}-token cap, so it stops at ${data.records.length} records. Continue with cursor “${String(data.nextCursor)}”.`);
       expect(fitsCap(data, cap)).toBe(true);
     }
   });
@@ -224,5 +225,91 @@ describe('the research record rows', () => {
   it('research.read refuses an offset past the end of the body', () => {
     const harness = readHarness([record({ body: 'short' })]);
     expect(refusalOf(run(harness, 'research.read', { id: 'r_0123456789', offset: 6 })).code).toBe('invalid-params');
+  });
+
+  it('research.read lists every record across cursor pages, newest first, within the cap', () => {
+    const cap = capOf('research.read');
+    const records = Array.from({ length: 120 }, (_, index) => record({ id: `r_${String(index).padStart(10, '0')}`, title: 'T'.repeat(180), body: 'B'.repeat(180) }));
+    const harness = readHarness(records);
+    const expected = [...records].reverse().map((item) => item.id);
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    let pages = 0;
+    for (; pages < 10; pages += 1) {
+      const outcome = run(harness, 'research.read', cursor === undefined ? {} : { cursor });
+      expect(outcome.ok).toBe(true);
+      const data = valueOf(outcome).data as { records: { id: string }[]; total: number; note?: string; nextCursor?: string };
+      expect(fitsCap(data, cap)).toBe(true);
+      expect(data.records.length).toBeGreaterThan(0);
+      seen.push(...data.records.map((item) => item.id));
+      if (data.nextCursor === undefined) break;
+      expect(data.nextCursor).toBe(data.records[data.records.length - 1]?.id);
+      expect(data.note).toBeDefined();
+      cursor = data.nextCursor;
+    }
+    expect(pages).toBeLessThan(10);
+    expect(seen).toEqual(expected);
+  });
+
+  it('research.read refuses a cursor that is not a record of the project', () => {
+    const harness = readHarness([record()]);
+    expect(refusalOf(run(harness, 'research.read', { cursor: 'r_ZZZZZZZZZZ' })).code).toBe('invalid-params');
+  });
+
+  it('research.read reads a body back by id when the record’s own derived fields would fill the cap', () => {
+    const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+    const idOf = (n: number): string => {
+      let rest = n;
+      let out = '';
+      for (let i = 0; i < 10; i += 1) {
+        out = alphabet[rest % 32]! + out;
+        rest = Math.floor(rest / 32);
+      }
+      return `r_${out}`;
+    };
+    const answer = record({
+      id: 'r_0000000000',
+      title: '\u0000'.repeat(200),
+      body: '\u0000'.repeat(5_000),
+      sessionId: '\u0000'.repeat(200),
+      turnId: '\u0000'.repeat(200),
+    });
+    const gaps = Array.from({ length: 1999 }, (_, index) => record({
+      id: idOf(index + 1),
+      kind: 'gap',
+      title: 'A gap',
+      status: 'resolved',
+      body: 'x',
+      citations: [],
+      supersededBy: 'r_0000000000',
+    }));
+    const harness = readHarness([answer, ...gaps]);
+    let offset: number | undefined;
+    let assembled = '';
+    let reads = 0;
+    for (; reads < 20; reads += 1) {
+      const outcome = run(harness, 'research.read', offset === undefined ? { id: 'r_0000000000' } : { id: 'r_0000000000', offset });
+      expect(outcome.ok).toBe(true);
+      const data = valueOf(outcome).data as { records: { body?: string }[]; total: number; nextOffset?: number };
+      expect(fitsCap(data, capOf('research.read'))).toBe(true);
+      assembled += data.records[0]?.body ?? '';
+      if (data.nextOffset === undefined) break;
+      expect(data.nextOffset).toBeGreaterThan(offset ?? 0);
+      offset = data.nextOffset;
+    }
+    expect(reads).toBeLessThan(20);
+    expect(assembled).toBe(answer.body);
+  });
+
+  it('research.gap clears a gap’s supersededBy link when null is passed', async () => {
+    const harness = writeHarness();
+    const linked = await runAsync(harness, 'research.gap', { id: 'r_AAAAAAAAAA', status: 'resolved', supersededBy: 'r_0123456789' }, { permission: { confirmed: true } });
+    expect(valueOf(linked).data).toMatchObject({ recordId: 'r_AAAAAAAAAA', status: 'resolved' });
+    expect(harness.state.research?.records.find((item) => item.id === 'r_AAAAAAAAAA')?.supersededBy).toBe('r_0123456789');
+    const cleared = await runAsync(harness, 'research.gap', { id: 'r_AAAAAAAAAA', supersededBy: null }, { permission: { confirmed: true } });
+    expect(valueOf(cleared).data).toMatchObject({ recordId: 'r_AAAAAAAAAA', created: false });
+    expect(harness.state.research?.records.find((item) => item.id === 'r_AAAAAAAAAA')).not.toHaveProperty('supersededBy');
+    const read = valueOf(run(harness, 'research.read', { id: 'r_AAAAAAAAAA' })).data as { records: { supersededBy?: string }[] };
+    expect(read.records[0]?.supersededBy).toBeUndefined();
   });
 });

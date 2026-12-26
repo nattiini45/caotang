@@ -339,7 +339,7 @@ Citation {
 
 An answer's citations are the records the turn's `source.cite` calls wrote; the writer's highlight (`annotationId`) is set when the passage was already on the shelf, which is how a highlight becomes evidence without being copied.
 
-A citation's id is `c_` followed by digits — the form the answer's inline markers resolve — and it is unique within its record: a second citation reusing an id is refused, so one marker cannot show one passage and open another. `research.read` lists records with an excerpt, or reads one record by id with its whole body; when that body is longer than the response cap the read comes back as a range that continues at `nextOffset`, with no character repeated or skipped.
+A citation's id is `c_` followed by digits — the form the answer's inline markers resolve — and it is unique within its record (ids stay reusable across records): a second citation reusing an id is refused on a write, so one marker cannot show one passage and open another. Opening a file applies the same rule and the supersede rule: a record whose citations repeat an id, or whose `supersededBy` does not name another record's answer or finding (only a gap carries that link), is kept unchanged as an unreadable entry and named in the project's load notices, never shown with a marker that could open the wrong passage or a contradictory link. `research.read` lists records with an excerpt, newest first, paging a list cut by the response cap from `nextCursor`; by id it reads one record's Markdown body and citation count, and when the body is longer than the response cap the read comes back as a range that continues at `nextOffset`, with no character repeated or skipped.
 
 ```ts
 ResearchRecord {
