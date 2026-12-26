@@ -181,7 +181,8 @@ export function createCallRunner(core: GatewayCore, parts: CallRunnerParts): Tar
             ...(sendGuard === undefined ? {} : { beforeSend: sendGuard }),
           }, stats);
         }
-        const restorer = pseudonyms === undefined ? undefined : createRestoreStream(pseudonyms);
+        // A structured reply (one the request asked for as a JSON schema) is restored inside its JSON string values.
+        const restorer = pseudonyms === undefined ? undefined : createRestoreStream(pseudonyms, { structured: typeof sent.responseFormat === 'object' });
         for await (const chunk of source) {
           if (chunk.finishReason !== undefined) finished = chunk.finishReason;
           trace?.chunk(chunk, stats, signal);

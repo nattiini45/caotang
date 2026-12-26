@@ -199,13 +199,22 @@ interface Rewritten {
   readonly emitEnd: number;
 }
 
+/** A forward match that starts or ends inside one cluster cannot be replaced safely: refuse rather than let it through. */
+function refuseUncuttableMatch(): never {
+  throw new EgressDeniedError(
+    'Confidentiality mode cannot send this text: a protected name matches inside a character whose case-folded form has several characters, so the match cannot be cut at character boundaries. Change the party map or rephrase the text; it was not sent.',
+  );
+}
+
 /**
  * Rewrites the matches whose original start lies in [startOriginal, limitOriginal), cutting from the original text so
  * unmatched text is passed through unchanged. A match may extend past the limit (its whole original span is emitted).
  * The characters before startOriginal are left context only: they are never emitted or rewritten, but a match at
- * startOriginal sees its left neighbour there (the stream restorer passes the preceding character this way).
+ * startOriginal sees its left neighbour there (the stream restorer passes the preceding character this way). With
+ * `refuseUncuttable`, a whole-word match that begins or ends inside one cluster (a fold expansion such as ŉ → ʼn)
+ * refuses the text instead of skipping the match, so a protected name can never pass unreplaced.
  */
-function rewritePrepared(prepared: Prepared, rules: readonly MatchRule[], limitOriginal: number, startOriginal = 0): Rewritten {
+function rewritePrepared(prepared: Prepared, rules: readonly MatchRule[], limitOriginal: number, startOriginal = 0, refuseUncuttable = false): Rewritten {
   const { original, search, segments } = prepared;
   const limit = Math.min(limitOriginal, original.length);
   const start = Math.min(startOriginal, original.length);
@@ -227,12 +236,14 @@ function rewritePrepared(prepared: Prepared, rules: readonly MatchRule[], limitO
     const end = at + hit.needle.length;
     // A replacement replaces whole clusters: a match that starts or ends inside one cannot be cut safely.
     if (at !== first.searchStart) {
+      if (refuseUncuttable) refuseUncuttableMatch();
       at += 1;
       continue;
     }
     let last = cursor;
     while (last < segments.length && segments[last]!.searchEnd < end) last += 1;
     if (last >= segments.length || segments[last]!.searchEnd !== end) {
+      if (refuseUncuttable) refuseUncuttableMatch();
       at += 1;
       continue;
     }
@@ -250,7 +261,7 @@ function rewritePrepared(prepared: Prepared, rules: readonly MatchRule[], limitO
 }
 
 /** Applies `rules` across a whole text in one pass; what a replacement writes is never looked at again. */
-function rewriteAll(text: string, rules: readonly MatchRule[]): string {
+function rewriteAll(text: string, rules: readonly MatchRule[], refuseUncuttable = false): string {
   if (text === '' || rules.length === 0) return text;
   const prepared = prepare(text);
   let possible = false;
@@ -261,7 +272,7 @@ function rewriteAll(text: string, rules: readonly MatchRule[]): string {
     }
   }
   if (!possible) return text;
-  return rewritePrepared(prepared, rules, text.length).emit;
+  return rewritePrepared(prepared, rules, text.length, 0, refuseUncuttable).emit;
 }
 
 /**
@@ -280,7 +291,8 @@ function assertNoProtectedName(text: string, pairs: readonly PseudonymPair[]): v
 
 /** `text` with every party name replaced by its pseudonym, case- and composition-insensitively; other text is untouched. */
 export function pseudonymiseText(text: string, pairs: readonly PseudonymPair[]): string {
-  const out = rewriteAll(text, rulesOf(pairs, 'forward'));
+  // Forward matching refuses a protected match it cannot cut at cluster boundaries, rather than skipping it.
+  const out = rewriteAll(text, rulesOf(pairs, 'forward'), true);
   // Checked after a forward substitution only; reverse restoration is never guarded (a real name may contain an alias).
   if (out !== text) assertNoProtectedName(out, pairs);
   return out;
@@ -497,46 +509,176 @@ function restoreReasoning(reasoning: readonly ReasoningBlock[], pairs: readonly 
   return reasoning.map((block) => ({ ...block, text: restoreText(block.text, pairs) }));
 }
 
-function mapContent(content: string | readonly ContentPart[], pairs: readonly PseudonymPair[]): string | readonly ContentPart[] {
-  if (typeof content === 'string') return pseudonymiseText(content, pairs);
+type JsonLineMode = 'any' | 'tool-results';
+
+/** Whether `text` is one complete JSON value (object, array or other), as JSON.parse reads it. */
+function isJsonText(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Rewrites a JSON value in a tool result or a JSON-mode message through the token walker: decoded string values are
+ * pseudonymised (so a name after an escaped newline matches), keys that carry a party name are refused, a repeated
+ * member is refused, and every other token — numbers, whitespace, keys, true/false/null — is preserved verbatim.
+ */
+function mapJsonResult(text: string, pairs: readonly PseudonymPair[], site: string): string {
+  return rewriteJsonTokens(text, {
+    value: (decoded) => pseudonymiseText(decoded, pairs),
+    key: (key) => {
+      if (identifierHoldsName(key, pairs) || pseudonymiseText(key, pairs) !== key) {
+        throw new EgressDeniedError(
+          `Confidentiality mode cannot send ${site}: one of its keys carries a party name (or would collide with another key after replacement). Rename the key or remove that name from the party map.`,
+        );
+      }
+    },
+    duplicate: () => {
+      throw new EgressDeniedError(
+        `Confidentiality mode cannot send ${site}: the recorded JSON text repeats a member name, so it cannot be checked and rewritten safely.`,
+      );
+    },
+  });
+}
+
+/** An untrusted envelope opens with `<<untrusted …>>` and closes with `<</untrusted …>>` (context/untrusted.ts). */
+function isEnvelopeOpen(line: string): boolean {
+  const trimmed = line.trim();
+  return trimmed.startsWith('<<untrusted ') && trimmed.endsWith('>>');
+}
+
+function isEnvelopeClose(line: string): boolean {
+  const trimmed = line.trim();
+  return trimmed.startsWith('<</untrusted') && trimmed.endsWith('>>');
+}
+
+/**
+ * A line that ends in a serialized JSON Schema (`params: {…}`, as loadedToolsMessage and the JSON wire's tool lines
+ * write it) is decoded too, so a name after an escaped newline in the schema is matched.
+ */
+function schemaSuffixOf(line: string): { readonly prefix: string; readonly json: string } | undefined {
+  const marker = 'params: ';
+  const at = line.indexOf(marker);
+  if (at < 0) return undefined;
+  const json = line.slice(at + marker.length);
+  const trimmed = json.trim();
+  if (!(trimmed.startsWith('{') || trimmed.startsWith('[')) || !isJsonText(json)) return undefined;
+  return { prefix: line.slice(0, at + marker.length), json };
+}
+
+/**
+ * The text inside an untrusted envelope: serialized MCP content blocks (a whole JSON array or object) are rewritten
+ * through the token walker so decoded strings match; a descriptor's `params:` schema is decoded the same way; any
+ * other envelope text (a hook note, an external server's plain reply) is ordinary prose.
+ */
+function mapEnvelopeContent(inner: string, pairs: readonly PseudonymPair[], site: string): string {
+  const trimmed = inner.trim();
+  if ((trimmed.startsWith('{') || trimmed.startsWith('[')) && isJsonText(inner)) return mapJsonResult(inner, pairs, site);
+  const lines = inner.split('\n');
+  if (!lines.some((line) => schemaSuffixOf(line) !== undefined)) return pseudonymiseText(inner, pairs);
+  return lines
+    .map((line) => {
+      const schema = schemaSuffixOf(line);
+      if (schema === undefined) return pseudonymiseText(line, pairs);
+      return `${pseudonymiseText(schema.prefix, pairs)}${mapJsonResult(schema.json, pairs, site)}`;
+    })
+    .join('\n');
+}
+
+/** A tool-result JSON line on the JSON wire (`modelResult` with `named` on): an object with a tool name and an ok flag. */
+function isToolResultLine(line: string): boolean {
+  if (!isJsonText(line)) return false;
+  const parsed = JSON.parse(line) as unknown;
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+  const record = parsed as Record<string, unknown>;
+  return typeof record['tool'] === 'string' && typeof record['ok'] === 'boolean';
+}
+
+/**
+ * Text that mixes ordinary prose with structured tool results: a tool message's JSON result and any appended
+ * envelope, or a JSON-mode message. An untrusted envelope's content is decoded when it is serialized JSON (MCP
+ * content blocks) and rewritten as prose otherwise; a JSON result line is rewritten through the token walker, so a
+ * name after an escaped newline still matches (any JSON line for a tool result or an assistant/system message; a JSON
+ * wire result line with a tool name and ok flag for a user message); a `params:` schema suffix is decoded the same
+ * way; every other line is ordinary prose. Unmatched text passes through byte for byte.
+ */
+function mapMixedText(text: string, pairs: readonly PseudonymPair[], site: string, mode: JsonLineMode): string {
+  if (text === '') return text;
+  const lines = text.split('\n');
+  const out: string[] = [];
+  let prose: string[] = [];
+  const flushProse = (): void => {
+    if (prose.length === 0) return;
+    out.push(pseudonymiseText(prose.join('\n'), pairs));
+    prose = [];
+  };
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    if (isEnvelopeOpen(line)) {
+      let close = i + 1;
+      while (close < lines.length && !isEnvelopeClose(lines[close]!)) close += 1;
+      if (close < lines.length) {
+        flushProse();
+        out.push(line);
+        out.push(mapEnvelopeContent(lines.slice(i + 1, close).join('\n'), pairs, site));
+        out.push(lines[close]!);
+        i = close + 1;
+        continue;
+      }
+    }
+    const schema = schemaSuffixOf(line);
+    const trimmed = line.trimStart();
+    const looksJson = trimmed.startsWith('{') || trimmed.startsWith('[');
+    const jsonLine = mode === 'any' ? looksJson && isJsonText(line) : looksJson && isToolResultLine(line);
+    if (jsonLine) {
+      flushProse();
+      out.push(mapJsonResult(line, pairs, site));
+      i += 1;
+      continue;
+    }
+    if (schema !== undefined) {
+      flushProse();
+      out.push(`${pseudonymiseText(schema.prefix, pairs)}${mapJsonResult(schema.json, pairs, site)}`);
+      i += 1;
+      continue;
+    }
+    prose.push(line);
+    i += 1;
+  }
+  flushProse();
+  return out.join('\n');
+}
+
+/**
+ * A tool message's text: one serialized JSON result (compact or pretty-printed) through the token walker; otherwise a
+ * JSON result line followed by envelopes or prose, or plain prose, through the mixed-text mapper.
+ */
+function mapToolResultText(content: string, pairs: readonly PseudonymPair[]): string {
+  const trimmed = content.trim();
+  if ((trimmed.startsWith('{') || trimmed.startsWith('[')) && isJsonText(content)) return mapJsonResult(content, pairs, 'a tool result');
+  return mapMixedText(content, pairs, 'a tool result', 'any');
+}
+
+function mapToolContent(content: string | readonly ContentPart[], pairs: readonly PseudonymPair[]): string | readonly ContentPart[] {
+  if (typeof content === 'string') return mapToolResultText(content, pairs);
   return content.map((part) => {
-    if (part.type === 'text') return { ...part, text: pseudonymiseText(part.text, pairs) };
+    if (part.type === 'text') return { ...part, text: mapToolResultText(part.text, pairs) };
     return part.caption === undefined ? part : { ...part, caption: pseudonymiseText(part.caption, pairs) };
   });
 }
 
-/**
- * A tool message's string content: native tool results are serialized JSON, sometimes with an appended envelope after
- * its first line. A JSON header is rewritten through the token walker so decoded string values match (a newline in a
- * value is `\n` on the wire, not a boundary for prose matching); anything after the header, and any plain-text result,
- * is rewritten as ordinary prose.
- */
-function mapToolResultContent(content: string, pairs: readonly PseudonymPair[]): string {
-  if (content.startsWith('{') || content.startsWith('[')) {
-    const newline = content.indexOf('\n');
-    const header = newline < 0 ? content : content.slice(0, newline);
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(header);
-    } catch {
-      parsed = undefined;
-    }
-    if (parsed !== null && typeof parsed === 'object') {
-      const rewrittenHeader = rewriteJsonTokens(header, {
-        value: (decoded) => pseudonymiseText(decoded, pairs),
-        key: (key) => {
-          if (identifierHoldsName(key, pairs) || pseudonymiseText(key, pairs) !== key) {
-            throw new EgressDeniedError(
-              'Confidentiality mode cannot send a tool result: one of its keys carries a party name (or would collide with another key after replacement). Rename the key or remove that name from the party map.',
-            );
-          }
-        },
-      });
-      if (newline < 0) return rewrittenHeader;
-      return `${rewrittenHeader}\n${pseudonymiseText(content.slice(newline + 1), pairs)}`;
-    }
-  }
-  return pseudonymiseText(content, pairs);
+function mapContent(content: string | readonly ContentPart[], pairs: readonly PseudonymPair[], role: ChatMessage['role']): string | readonly ContentPart[] {
+  const mode: JsonLineMode = role === 'user' ? 'tool-results' : 'any';
+  const map = (text: string): string => mapMixedText(text, pairs, 'a conversation message', mode);
+  if (typeof content === 'string') return map(content);
+  return content.map((part) => {
+    if (part.type === 'text') return { ...part, text: map(part.text) };
+    return part.caption === undefined ? part : { ...part, caption: pseudonymiseText(part.caption, pairs) };
+  });
 }
 
 /**
@@ -559,9 +701,9 @@ function checkToolName(name: string, pairs: readonly PseudonymPair[], where: 'to
 export function pseudonymiseMessages(messages: readonly ChatMessage[], pairs: readonly PseudonymPair[]): ChatMessage[] {
   if (pairs.length === 0) return [...messages];
   return messages.map((message) => {
-    const content = message.role === 'tool' && typeof message.content === 'string'
-      ? mapToolResultContent(message.content, pairs)
-      : mapContent(message.content, pairs);
+    const content = message.role === 'tool'
+      ? mapToolContent(message.content, pairs)
+      : mapContent(message.content, pairs, message.role);
     const parts = message.parts?.map((part) => ({ ...part, text: pseudonymiseText(part.text, pairs) }));
     const toolCalls = message.toolCalls?.map((call) => {
       checkToolName(call.name, pairs, 'history');
@@ -706,26 +848,57 @@ export interface RestoreStream {
   end(): ChatChunk | undefined;
 }
 
-export function createRestoreStream(pairs: readonly PseudonymPair[]): RestoreStream {
+/** Options for restoring a provider's reply. */
+export interface RestoreStreamOptions {
+  /**
+   * The reply is a structured JSON document (the request named a `responseFormat` schema). Its text is then held to
+   * the terminal chunk and restored inside its JSON string values, so a restored name holding quotes, backslashes or
+   * line breaks stays validly escaped and a pseudonym the provider escaped (`Party \"B\"`) still matches.
+   */
+  readonly structured?: boolean;
+}
+
+export function createRestoreStream(pairs: readonly PseudonymPair[], options: RestoreStreamOptions = {}): RestoreStream {
   const text = createRestorer(pairs);
   const reasoning = createRestorer(pairs);
+  const structured = options.structured === true;
+  let heldStructured = '';
+  /** The structured reply's whole text restored as JSON string values (or as prose when the reply is not valid JSON). */
+  const restoreStructuredTail = (): string => {
+    const whole = heldStructured;
+    heldStructured = '';
+    if (whole === '') return '';
+    return isJsonText(whole) ? restoreJsonText(whole, pairs) : restoreText(whole, pairs);
+  };
   return {
     step(chunk: ChatChunk): ChatChunk {
       const out: ChatChunk = { ...chunk };
-      if (chunk.delta !== undefined) out.delta = text.push(chunk.delta);
+      if (structured) {
+        // Held to the terminal chunk: restoring inside streamed JSON text would insert unescaped names.
+        delete out.delta;
+        if (chunk.delta !== undefined) heldStructured += chunk.delta;
+        if (chunk.finishReason !== undefined) {
+          const restored = restoreStructuredTail();
+          if (restored !== '') out.delta = restored;
+        }
+      } else if (chunk.delta !== undefined) {
+        out.delta = text.push(chunk.delta);
+      }
       if (chunk.reasoningDelta !== undefined) out.reasoningDelta = reasoning.push(chunk.reasoningDelta);
       if (chunk.toolCalls !== undefined) out.toolCalls = restoreToolCalls(chunk.toolCalls, pairs);
       if (chunk.reasoning !== undefined) out.reasoning = restoreReasoning(chunk.reasoning, pairs);
       if (chunk.finishReason !== undefined) {
-        const tail = text.flush();
-        if (tail !== '') out.delta = (out.delta ?? '') + tail;
+        if (!structured) {
+          const tail = text.flush();
+          if (tail !== '') out.delta = (out.delta ?? '') + tail;
+        }
         const other = reasoning.flush();
         if (other !== '') out.reasoningDelta = (out.reasoningDelta ?? '') + other;
       }
       return out;
     },
     end(): ChatChunk | undefined {
-      const tail = text.flush();
+      const tail = structured ? restoreStructuredTail() : text.flush();
       const other = reasoning.flush();
       if (tail === '' && other === '') return undefined;
       return { ...(tail === '' ? {} : { delta: tail }), ...(other === '' ? {} : { reasoningDelta: other }) };

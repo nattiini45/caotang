@@ -232,6 +232,72 @@ describe('the pseudonym map', () => {
     expect(JSON.parse(wire.slice(0, wire.indexOf('\n')))).toEqual({ ok: true, data: { content: 'in the untrusted block below' } });
     const prose = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: 'First line\nElena arrived' }] }, pairs);
     expect(prose.messages[0]?.content).toBe('First line\nParty A arrived');
+    // F17: a pretty-printed JSON result and a result carried as content parts are decoded the same way.
+    const pretty = JSON.stringify({ ok: true, data: { text: 'First line\nElena arrived' } }, null, 2);
+    expect(pretty).toContain('\\nElena');
+    const prettyOut = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: pretty }] }, pairs);
+    expect(prettyOut.messages[0]?.content).not.toContain('Elena');
+    expect(JSON.parse(prettyOut.messages[0]?.content as string)).toEqual({ ok: true, data: { text: 'First line\nParty A arrived' } });
+    const parts = [{ type: 'text' as const, text: JSON.stringify({ ok: true, data: { text: 'First line\nElena arrived' } }) }];
+    const partsOut = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: parts }] }, pairs);
+    const partText = (partsOut.messages[0]?.content as readonly { text?: string }[])[0]?.text ?? '';
+    expect(partText).not.toContain('Elena');
+    expect(JSON.parse(partText)).toEqual({ ok: true, data: { text: 'First line\nParty A arrived' } });
+  });
+
+  it('rewrites decoded tool results carried as JSON lines in a JSON-mode user message (F20)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const one = { tool: 'scene.read', ok: true, data: { text: 'First line\nElena arrived' } };
+    const content = 'Tool results:\n' + JSON.stringify(one) + '\n' + JSON.stringify({ tool: 'note.list', ok: false, error: 'Elena was not found' });
+    const out = pseudonymiseRequest({ messages: [{ role: 'user' as const, content }] }, pairs);
+    const wire = out.messages[0]?.content as string;
+    expect(wire).not.toContain('Elena');
+    const [header, first, second] = wire.split('\n');
+    expect(header).toBe('Tool results:');
+    expect(JSON.parse(first ?? '')).toEqual({ tool: 'scene.read', ok: true, data: { text: 'First line\nParty A arrived' } });
+    expect(JSON.parse(second ?? '')).toEqual({ tool: 'note.list', ok: false, error: 'Party A was not found' });
+    // The JSON wire's assistant reply is a JSON document too: its decoded strings are rewritten on replay.
+    const reply = JSON.stringify({ reply: 'Elena wrote this\nsecond line' });
+    expect(reply).toContain('\\nsecond');
+    const assistant = pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: reply }] }, pairs);
+    expect(assistant.messages[0]?.content).not.toContain('Elena');
+    expect(JSON.parse(assistant.messages[0]?.content as string)).toEqual({ reply: 'Party A wrote this\nsecond line' });
+  });
+
+  it('decodes serialized MCP content inside a result envelope (F21)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const resultHeader = JSON.stringify({ tool: 'mcp__srv__read', ok: true, data: { untrusted: true, isError: false, content: 'in the untrusted block below' } });
+    const inner = JSON.stringify([{ type: 'text', text: 'First line\nElena arrived' }]);
+    expect(inner).toContain('\\nElena');
+    const envelope = resultHeader + '\n<<untrusted source="mcp-result:srv › read" id="ABC">>\n' + inner + '\n<</untrusted id="ABC">>';
+    for (const message of [
+      { role: 'tool' as const, toolCallId: 'c1', content: envelope },
+      { role: 'user' as const, content: 'Tool results:\n' + envelope },
+    ]) {
+      const out = pseudonymiseRequest({ messages: [message] }, pairs);
+      const wire = out.messages[0]?.content as string;
+      expect(wire).not.toContain('Elena');
+      const lines = wire.split('\n');
+      const open = lines.findIndex((line) => line.startsWith('<<untrusted '));
+      expect(JSON.parse(lines[open + 1] ?? '')).toEqual([{ type: 'text', text: 'First line\nParty A arrived' }]);
+    }
+  });
+
+  it('refuses a protected match that cannot be cut at cluster boundaries, without naming the party (F22)', () => {
+    const pairs = [{ from: 'N', to: 'Party A' }];
+    let error: unknown;
+    try {
+      pseudonymiseText('ŉ arrived', pairs);
+    } catch (thrown) {
+      error = thrown;
+    }
+    expect(error).toBeInstanceOf(EgressDeniedError);
+    const message = String((error as Error).message);
+    expect(message).not.toContain('Party A');
+    expect(message).not.toContain('ŉ');
+    expect(message).not.toMatch(/\bN\b/);
+    // Reverse restoration is not guarded: the provider's own text is not refused.
+    expect(restoreText('ŉ arrived', [{ from: 'Elena', to: 'N' }])).toBe('ŉ arrived');
   });
 
   it('refuses a substitution that forms another protected name with adjacent text', () => {
@@ -415,6 +481,32 @@ describe('the pseudonym map', () => {
     expect(parts.join('')).toBe(decomposed);
     expect(parts.join('')).not.toBe(decomposed.normalize('NFC'));
   });
+
+  it('restores a structured reply inside its JSON string values, so escaping stays valid (F23)', () => {
+    const quoted = [{ from: 'Acme "West"', to: 'Party A' }];
+    const raw = JSON.stringify({ reply: 'Party A said' });
+    const stream = createRestoreStream(quoted, { structured: true });
+    const out: string[] = [];
+    for (const chunk of [{ delta: raw.slice(0, 12) }, { delta: raw.slice(12), finishReason: 'stop' as const }]) {
+      const step = stream.step(chunk);
+      if (step.delta !== undefined) out.push(step.delta);
+    }
+    const tail = stream.end();
+    if (tail?.delta !== undefined) out.push(tail.delta);
+    const text = out.join('');
+    expect(() => JSON.parse(text)).not.toThrow();
+    expect(JSON.parse(text)).toEqual({ reply: 'Acme "West" said' });
+    // A pseudonym holding a quote reaches the wire escaped; it is matched from the decoded JSON string.
+    const escaped = [{ from: 'Elena', to: 'Party "B"' }];
+    const wire = JSON.stringify({ reply: 'Party "B" said' });
+    const second = createRestoreStream(escaped, { structured: true });
+    let restored = '';
+    for (const chunk of [{ delta: wire.slice(0, 14) }, { delta: wire.slice(14), finishReason: 'stop' as const }]) {
+      restored += second.step(chunk).delta ?? '';
+    }
+    restored += second.end()?.delta ?? '';
+    expect(JSON.parse(restored)).toEqual({ reply: 'Elena said' });
+  });
 });
 
 describe('the gateway under confidentiality mode', () => {
@@ -469,6 +561,18 @@ describe('the gateway under confidentiality mode', () => {
     const trace = JSON.stringify(events);
     expect(trace).toContain('Party A');
     expect(trace).not.toContain('Acme');
+  });
+
+  it('restores a structured reply inside its JSON strings through the gateway (F23)', async () => {
+    const reply = JSON.stringify({ reply: 'Party A said' });
+    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([delta(reply.slice(0, 12)), delta(reply.slice(12)), finish('stop'), '[DONE]'])) });
+    const cloud = await addEndpoint(h, { name: 'Cloud' });
+    h.gateway.setConfidentiality(() => ({ localOnly: false, pseudonyms: [{ from: 'Acme "West"', to: 'Party A' }] }));
+    const { chunks, error } = await collect(h.gateway.complete({ ...userMessage('write'), responseFormat: { jsonSchemaHint: { type: 'object' } }, profileId: cloud.id }));
+    expect(error).toBeUndefined();
+    const text = chunks.map((c) => c.delta ?? '').join('');
+    expect(() => JSON.parse(text)).not.toThrow();
+    expect(JSON.parse(text)).toEqual({ reply: 'Acme "West" said' });
   });
 
   it('refuses a cloud call whose request carries a name in a tool name or opaque reasoning, with no request sent', async () => {
