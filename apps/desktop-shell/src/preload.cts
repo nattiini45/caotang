@@ -55,7 +55,7 @@ const bridge: DesktopBridge = {
     onEnd: listen<EgressEnd>('net:end'),
   },
   stdio: {
-    ...invokeAll('stdio', 'approve', 'connect', 'send', 'close', 'revoke', 'status'),
+    ...invokeAll('stdio', 'approve', 'connect', 'send', 'close', 'revoke', 'status', 'claim'),
     onMessage: listen<StdioMessage>('stdio:message'),
     onStatus: listen<StdioProcessStatus>('stdio:status'),
   } satisfies NativeStdioBridge,

@@ -22,6 +22,8 @@ export interface StdioLaunchSpec {
   readonly args: readonly string[];
   readonly env: Readonly<Record<string, string>>;
   readonly cwd?: string;
+  /** The page document that asked for this start; a connect outliving its document is refused or stopped. */
+  readonly documentId?: string;
 }
 
 export type StdioProcessState = 'stopped' | 'running' | 'failed';
@@ -51,6 +53,11 @@ export interface NativeStdioBridge {
   approve(spec: StdioLaunchSpec): Promise<StdioReply<{ readonly approved: boolean }>>;
   /** Starts an approved command, and answers its running status with its process id. */
   connect(spec: StdioLaunchSpec): Promise<StdioReply<StdioProcessStatus>>;
+  /**
+   * Binds local processes to this page document: a previous document is invalidated, its pending starts are refused
+   * at their next step, and its running children are ended before this call answers.
+   */
+  claim(documentId: string): Promise<StdioReply<null>>;
   /** Sends one JSON-RPC message to the child's standard input, only while that connection is still the running one. */
   send(serverKey: string, message: unknown, connectionId?: string): Promise<StdioReply<null>>;
   /** Ends the connection and kills the child process; with a connection id, only if that start is still the running one. */

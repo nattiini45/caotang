@@ -18,6 +18,9 @@ function bridge(): NativeStdioBridge | undefined {
   return desktop !== undefined && desktop.version >= 9 ? desktop.stdio : undefined;
 }
 
+/** One id per page document: a new document claims ownership in the shell, replacing the previous one. */
+const DOCUMENT_ID = `doc-${globalThis.crypto.randomUUID()}`;
+
 type StatusListener = (status: StdioProcessStatus) => void;
 
 const statuses = new Map<string, StdioProcessStatus>();
@@ -33,6 +36,9 @@ let subscribed: (() => void) | undefined;
  */
 async function clearStaleProcesses(api: NativeStdioBridge): Promise<void> {
   try {
+    // Claim this page document: the shell invalidates the previous page, refuses its pending starts at their next step
+    // and ends its children before answering, so a start left pending during a reload cannot outlive its page.
+    if (typeof api.claim === 'function') await api.claim(DOCUMENT_ID);
     const reply = await api.status();
     if (!reply.ok) return;
     for (const status of reply.value) {
@@ -130,6 +136,7 @@ function toLaunch(spec: StdioConnectSpec): StdioLaunchSpec {
     args: [...spec.args],
     env: { ...spec.env },
     ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
+    documentId: DOCUMENT_ID,
   };
 }
 

@@ -4,7 +4,7 @@
  * a server revokes the approval, the child's messages reach the page, its running status shows its pid, closing and
  * quitting kill it, a crash is reported as failed, and another frame is refused.
  */
-import { mkdirSync, mkdtempSync, renameSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -369,6 +369,42 @@ describe('stdio host', () => {
     expect(refused).toMatchObject({ ok: false, error: 'save-failed' });
     expect(refused.detail).toContain('could not be read');
     await second.closeAll();
+  });
+
+  it('drains a previous page start whose old child is still closing when the page reloads', async () => {
+    const host = start(freshDir());
+    mock.state.response = 0;
+    const oldPage = spec({ documentId: 'doc-old' });
+    expect((await call<Status>('connect', oldPage)).ok).toBe(true);
+    slow.delayNextClose = true;
+    // The old page starts a replacement while its old child is still closing.
+    const oldReplacing = call<Status>('connect', oldPage);
+    await vi.waitFor(() => expect(slow.releaseClose).not.toBeNull());
+    // Reload: the new page claims ownership before the old start resumes.
+    const claiming = call<null>('claim', 'doc-new');
+    slow.releaseClose!();
+    slow.releaseClose = null;
+    const [started, claimed] = await Promise.all([oldReplacing, claiming]);
+    expect(claimed).toEqual({ ok: true, value: null });
+    // The old page's start is refused at its ownership check, so no process is left running without a page.
+    expect(started).toMatchObject({ ok: false, error: 'not-running' });
+    expect((await call<Status[]>('status')).value).toEqual([]);
+    await host.closeAll();
+  });
+
+  it('rejects an approval file whose root is not a map of approvals', async () => {
+    const dir = freshDir();
+    writeFileSync(join(dir, 'stdio-approvals.json'), 'null');
+    const host = start(dir);
+    mock.state.response = 0;
+    const refused = await call<null>('revoke', KEY);
+    expect(refused).toMatchObject({ ok: false, error: 'save-failed' });
+    expect(refused.detail).toContain('could not be read');
+    const approval = await call<{ approved: boolean }>('approve', spec());
+    expect(approval).toMatchObject({ ok: false, error: 'save-failed' });
+    // Neither the revocation nor the refused approval rewrote the malformed file.
+    expect(readFileSync(join(dir, 'stdio-approvals.json'), 'utf8')).toBe('null');
+    await host.closeAll();
   });
 
   it('refuses a call from another frame', async () => {

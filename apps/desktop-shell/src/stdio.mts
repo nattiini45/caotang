@@ -72,7 +72,14 @@ function checkSpec(raw: unknown): { readonly ok: true; readonly spec: StdioLaunc
     return { ok: false, reason: 'The working folder is not a valid path.' };
   }
   const cwd = typeof cwdRaw === 'string' && cwdRaw.trim() !== '' ? cwdRaw : undefined;
-  return { ok: true, spec: { serverKey: key, command: command.trim(), args, env, ...(cwd === undefined ? {} : { cwd }) } };
+  const documentRaw = raw['documentId'];
+  if (documentRaw !== undefined && (typeof documentRaw !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(documentRaw))) {
+    return { ok: false, reason: 'The page identity for this local server is not valid.' };
+  }
+  return {
+    ok: true,
+    spec: { serverKey: key, command: command.trim(), args, env, ...(cwd === undefined ? {} : { cwd }), ...(documentRaw === undefined ? {} : { documentId: documentRaw }) },
+  };
 }
 
 /**
@@ -105,6 +112,8 @@ export function describeLaunch(spec: StdioLaunchSpec): { readonly ok: true; read
 
 interface Running {
   readonly connectionId: string;
+  /** The page document that started this child; a reload or renderer loss invalidates it. */
+  readonly owner: string | undefined;
   readonly transport: StdioClientTransport;
   /** True while this module is closing the child itself (a close, a removal, the app quitting), so its exit is told as `stopped`. */
   closing: boolean;
@@ -168,15 +177,19 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
       storeLoaded = false;
       return { ok: false, detail: `The saved local-server approvals could not be read: ${messageOf(error)}` };
     }
+    if (!isRecord(stored)) {
+      // Valid JSON that is not an object of approvals is a malformed store, not an empty one: reporting it as empty
+      // would let a revocation claim a missing grant and let the next approval overwrite the file without a word.
+      storeLoaded = false;
+      return { ok: false, detail: 'The saved local-server approvals could not be read: the file does not hold a map of approvals.' };
+    }
     const next = new Map<string, string>();
-    if (isRecord(stored)) {
-      let kept = 0;
-      for (const [key, hash] of Object.entries(stored)) {
-        if (kept >= APPROVAL_LIMIT) break;
-        if (/^s_[0-9A-HJKMNP-TV-Z]{10}$/.test(key) && typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash)) {
-          next.set(key, hash);
-          kept += 1;
-        }
+    let kept = 0;
+    for (const [key, hash] of Object.entries(stored)) {
+      if (kept >= APPROVAL_LIMIT) break;
+      if (/^s_[0-9A-HJKMNP-TV-Z]{10}$/.test(key) && typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash)) {
+        next.set(key, hash);
+        kept += 1;
       }
     }
     replaceMap(approvals, next);
@@ -211,6 +224,26 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
   let shuttingDown = false;
   /** Every start gets its own id; closes and sends name the start they mean, so a stale one never touches a replacement. */
   let nextConnection = 0;
+  /** The page document that currently owns local starts; undefined until a page claims it (older shells and tests). */
+  let activeOwner: string | undefined;
+  /** Web contents whose renderer loss is already watched, so each one is hooked once. */
+  const watchedSenders = new WeakSet<object>();
+  /** A start may run only for the page that currently owns starts; once a reload happens the old page's owner is gone. */
+  const ownerAlive = (owner: string | undefined): boolean => activeOwner === undefined || (owner !== undefined && owner === activeOwner);
+
+  /**
+   * Drains every operation already admitted and ends each child that does not belong to `owner` (every child when
+   * `owner` is undefined, for renderer loss). Pending starts of the previous page are refused at their next ownership
+   * check, and any child they started before noticing is closed here, so a reload cannot leave a process with no page.
+   */
+  async function drainForeign(owner: string | undefined): Promise<void> {
+    for (;;) {
+      await Promise.all([...keyOps.values()]);
+      const foreign = [...running.entries()].filter(([, entry]) => owner === undefined || entry.owner !== owner).map(([serverKey]) => serverKey);
+      if (foreign.length === 0 && keyOps.size === 0) break;
+      if (foreign.length > 0) await Promise.all(foreign.map((serverKey) => serialize(serverKey, () => end(serverKey, 'stopped'))));
+    }
+  }
 
   const serialize = <T,>(serverKey: string, action: () => Promise<T>): Promise<T> => {
     const previous = keyOps.get(serverKey) ?? Promise.resolve();
@@ -230,10 +263,24 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
     if (window !== null && !window.isDestroyed()) window.webContents.send('stdio:status', status);
   };
 
+  /** Watches one web contents for renderer loss: its owner is invalidated and every child it owns is drained. */
+  const watchSender = (sender: unknown): void => {
+    if (sender === null || typeof sender !== 'object' || watchedSenders.has(sender)) return;
+    const emitter = sender as { once?: (event: string, listener: () => void) => void };
+    if (typeof emitter.once !== 'function') return;
+    watchedSenders.add(sender);
+    emitter.once('render-process-gone', () => {
+      activeOwner = `lost-${(nextConnection += 1)}`;
+      void drainForeign(undefined);
+    });
+  };
+
   const register = (channel: string, run: (event: IpcMainInvokeEvent, ...args: unknown[]) => Promise<unknown> | unknown): void => {
-    ipcMain.handle(`stdio:${channel}`, async (event, ...args) => (
-      fromStudioFrame(event, options.entryUrl) ? run(event, ...args) : refuse('invalid')
-    ));
+    ipcMain.handle(`stdio:${channel}`, async (event, ...args) => {
+      if (!fromStudioFrame(event, options.entryUrl)) return refuse('invalid');
+      watchSender(event.sender);
+      return run(event, ...args);
+    });
   };
 
   /** The writer's answer, asked in a native dialog that lists the executable and every argument in full. */
@@ -327,10 +374,13 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
     if (!checked.ok) return refuse<StdioProcessStatus>('invalid', checked.reason);
     const { spec } = checked;
     const quitRefusal = (): StdioReply<StdioProcessStatus> => refuse('not-running', 'Caotang is quitting, so the local tool server was not started.');
-    // Once shutdown has begun, no new start is accepted, queued or spawned.
+    const ownerRefusal = (): StdioReply<StdioProcessStatus> => refuse('not-running', 'The page that asked for this local server is no longer open, so the program was not started.');
+    // Once shutdown has begun, or once the page that asked has been replaced, no new start is accepted, queued or spawned.
     if (shuttingDown) return quitRefusal();
+    if (!ownerAlive(spec.documentId)) return ownerRefusal();
     return serialize(spec.serverKey, async (): Promise<StdioReply<StdioProcessStatus>> => {
       if (shuttingDown) return quitRefusal();
+      if (!ownerAlive(spec.documentId)) return ownerRefusal();
       const loaded = ensureStore();
       if (!loaded.ok) return refuse<StdioProcessStatus>('save-failed', loaded.detail);
       // A saved server whose spawn key is unchanged starts with no dialog; a new key asks the writer once, in the dialog.
@@ -339,12 +389,14 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
         if (!outcome.ok) return refuse<StdioProcessStatus>(outcome.error, outcome.detail);
         if (!outcome.approved) return refuse<StdioProcessStatus>('unapproved', 'The local server was not approved in the native dialog.');
       }
-      // A dialog can stay open while quitting begins: check again before anything is stopped or spawned.
+      // A dialog can stay open while quitting begins or the page reloads: check again before anything is stopped or spawned.
       if (shuttingDown) return quitRefusal();
+      if (!ownerAlive(spec.documentId)) return ownerRefusal();
       // One child per configured server: a connect while one runs ends the old one first.
       if (running.has(spec.serverKey)) await end(spec.serverKey, 'stopped', 'replaced by a new connection');
-      // Quitting can begin while the old child is closing: the replacement never starts once shutdown has begun.
+      // Quitting or a reload can begin while the old child is closing: the replacement never starts after that.
       if (shuttingDown) return quitRefusal();
+      if (!ownerAlive(spec.documentId)) return ownerRefusal();
       const transport = new StdioClientTransport({
         command: spec.command,
         args: [...spec.args],
@@ -355,6 +407,7 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
       const connectionId = `conn-${(nextConnection += 1)}`;
       const entry: Running = {
         connectionId,
+        owner: spec.documentId,
         transport,
         closing: false,
         started: false,
@@ -390,6 +443,14 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
         entry.closing = true;
         const detail = entry.stderrTail.trim() === '' ? messageOf(error) : entry.stderrTail.trim().split(/\r?\n/).slice(-3).join(' ');
         return refuse<StdioProcessStatus>('spawn-failed', detail);
+      }
+      // Quitting or the page leaving while the child was starting: close the child at once rather than leaving it
+      // running with no page holding its channel.
+      if (shuttingDown || !ownerAlive(spec.documentId)) {
+        if (running.get(spec.serverKey) === entry) running.delete(spec.serverKey);
+        entry.closing = true;
+        await transport.close().catch(() => undefined);
+        return shuttingDown ? quitRefusal() : ownerRefusal();
       }
       const pid = transport.pid ?? undefined;
       entry.started = true;
@@ -434,6 +495,15 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
       }
       return { ok: true, value: null };
     });
+  });
+
+  register('claim', async (_event, documentId) => {
+    if (typeof documentId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(documentId)) return refuse<null>('invalid');
+    // A new page document takes ownership; the previous document's pending starts are refused at their next step and
+    // its running children are ended before this claim answers, so reload cleanup waits for all of it.
+    activeOwner = documentId;
+    await drainForeign(documentId);
+    return { ok: true, value: null };
   });
 
   register('status', () => ({ ok: true, value: [...running.values()].filter((entry) => entry.started && !entry.closing).map((entry) => entry.status) }));
