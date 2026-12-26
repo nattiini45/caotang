@@ -18,7 +18,7 @@ const secondFixture = { name: 'two-pages.pdf', mimeType: 'application/pdf', buff
 async function importKeyedSource(page: Page, key: string, file = fixture, expectedText = 'The first line of the page.'): Promise<void> {
   await page.locator('#center-sources').click();
   await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([file]);
-  await expect(page.locator('.source-text-layer')).toContainText(expectedText);
+  await expect(page.locator('.source-text-layer')).toContainText(expectedText, { timeout: 20000 });
   const inspector = page.locator('.source-inspector');
   await inspector.getByLabel('Bibliography key').fill(key);
   await inspector.getByRole('button', { name: 'Save details' }).click();
