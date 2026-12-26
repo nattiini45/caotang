@@ -90,13 +90,19 @@ export function packageOpf(input: EpubInput, sections: readonly Section[], title
     manifest.push(`    <item id="titlepage" href="${TITLE_PAGE_FILE}" media-type="application/xhtml+xml"/>`);
     spine.push('    <itemref idref="titlepage"/>');
   }
+  // The endnotes file sits before the back matter, so the declaration stays the book's last page (exporter.md §2).
+  let endnotesPlaced = false;
   for (const section of sections) {
     manifest.push(`    <item id="${section.id}" href="${section.file}" media-type="application/xhtml+xml"/>`);
+    if (hasEndnotes && !endnotesPlaced && section.backMatter === true) {
+      spine.push('    <itemref idref="endnotes"/>');
+      endnotesPlaced = true;
+    }
     spine.push(`    <itemref idref="${section.id}"/>`);
   }
   if (hasEndnotes) {
     manifest.push(`    <item id="endnotes" href="${ENDNOTES_FILE}" media-type="application/xhtml+xml"/>`);
-    spine.push('    <itemref idref="endnotes"/>');
+    if (!endnotesPlaced) spine.push('    <itemref idref="endnotes"/>');
   }
   // The navigation document is an auxiliary spine item, so the `toc` landmark may point at it (EPUBCheck RSC-011 requires a
   // hyperlink's target to be in the spine). `linear="no"` keeps it out of the reading order a reader pages through.

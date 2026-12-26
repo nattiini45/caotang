@@ -105,6 +105,8 @@ export interface Section {
   readonly level: number;
   /** Whether the section is a part's, written as `epub:type="part"`. */
   readonly part: boolean;
+  /** Whether the section is a back-matter page (the endnotes' file sits before it in the spine). */
+  readonly backMatter?: boolean;
   readonly blocks: readonly FlatBlock[];
 }
 
@@ -185,9 +187,10 @@ export function sectionXhtml(input: EpubInput, section: Section, bookNotes: Book
         // A front- or back-matter page of its own (exporter.md §2): the section's heading is its own h1; the writer's
         // wording, a list's entries and the signature line print under it.
         const text = matterText(block);
-        for (const paragraph of text === '' ? [] : text.split(/\n{2,}/)) {
-          const parsed = parseProse(paragraph);
-          for (const prose of parsed.blocks) body.push(...indent(proseXhtml(prose, input.template.separator.plain, input.figures)));
+        if (text !== '') {
+          const parsed = parseProse(text);
+          const resolve = (noteId: string): string | undefined => noteref(parsed.notes, noteId);
+          for (const prose of parsed.blocks) body.push(...indent(proseXhtml(prose, input.template.separator.plain, input.figures, resolve)));
         }
         const entries = matterEntries(block);
         if (entries.length > 0) {

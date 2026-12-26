@@ -10,7 +10,7 @@
 import { placementCaptionOf } from '@caotang/pictures';
 
 import { matterWordsFor } from './boilerplate.js';
-import { parseProse, type ProseBlock } from './prose.js';
+import { parseProse, tableHeadersOf, type ProseBlock } from './prose.js';
 import { boilerplateOf, type RenderInput } from './render-input.js';
 import type { FlatBlock } from './types.js';
 
@@ -96,36 +96,12 @@ export function figureEntriesOf(blocks: readonly FlatBlock[]): string[] {
   return entries;
 }
 
-const FENCE = /^\s*(?:```|~~~)/;
-const DELIMITER_ROW = /^\s*\|?\s*:?-{1,}:?\s*(\|\s*:?-{1,}:?\s*)+\|?\s*$/;
-
-function tableCells(line: string): string[] {
-  let text = line.trim();
-  if (text.startsWith('|')) text = text.slice(1);
-  if (text.endsWith('|')) text = text.slice(0, -1);
-  return text.split('|').map((cell) => cell.trim()).filter((cell) => cell !== '');
-}
-
-/** Every GFM table in the compiled scenes, by its header row's cells. Fenced code is skipped. */
+/** Every GFM table in the compiled scenes, by its header row's cells, read from the shared GFM parse (one-column tables too). */
 export function tableEntriesOf(blocks: readonly FlatBlock[]): string[] {
   const entries: string[] = [];
   for (const block of blocks) {
     if (block.kind !== 'scene') continue;
-    const lines = block.body.split(/\r?\n/);
-    let fenced = false;
-    for (let i = 0; i + 1 < lines.length; i++) {
-      const line = lines[i] ?? '';
-      if (FENCE.test(line)) {
-        fenced = !fenced;
-        continue;
-      }
-      if (fenced) continue;
-      if (!line.includes('|') || !DELIMITER_ROW.test(lines[i + 1] ?? '')) continue;
-      const cells = tableCells(line);
-      if (cells.length === 0) continue;
-      entries.push(cells.join(' | '));
-      i += 1;
-    }
+    for (const cells of tableHeadersOf(block.body)) entries.push(cells.join(' | '));
   }
   return entries;
 }

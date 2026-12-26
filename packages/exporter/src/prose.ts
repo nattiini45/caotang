@@ -94,6 +94,39 @@ export interface ParsedProse {
 }
 
 /**
+ * The header row's cells of every GFM table in a body, taken from the same parse the prose model uses, so a one-column
+ * table and an inline-marked cell read as they do in the body. Fenced code is code, never a table.
+ */
+export function tableHeadersOf(body: string): string[][] {
+  const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as Root;
+  const out: string[][] = [];
+  const walk = (nodes: readonly Content[]): void => {
+    for (const node of nodes) {
+      if (node.type === 'table') {
+        const header = (node as { children?: { children?: { children?: PhrasingContent[] }[] }[] }).children?.[0];
+        if (header === undefined) continue;
+        const cells = (header.children ?? []).map((cell) => phrasingText(cell.children ?? []).trim());
+        if (cells.length > 0) out.push(cells);
+      } else if ('children' in node) {
+        walk(node.children as readonly Content[]);
+      }
+    }
+  };
+  walk(tree.children);
+  return out;
+}
+
+function phrasingText(nodes: readonly PhrasingContent[]): string {
+  return nodes
+    .map((node) => {
+      if ('value' in node && typeof (node as { value?: unknown }).value === 'string') return (node as unknown as { value: string }).value;
+      if ('children' in node) return phrasingText((node as { children: PhrasingContent[] }).children);
+      return '';
+    })
+    .join('');
+}
+
+/**
  * Parses one body (CommonMark + the GFM constructs the editor stores — front matter is the store's, already stripped)
  * into prose blocks and the body's footnotes.
  */

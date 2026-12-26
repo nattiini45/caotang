@@ -62,6 +62,7 @@ import {
   noteBookOf,
   noteLines,
   unprintable,
+  type Flow,
   type FlowLine,
 } from './prose-flow.js';
 import { boilerplateOf, type RenderInput } from './render-input.js';
@@ -99,42 +100,50 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
   const holdsRtl = hasRtlScript(allText);
   const neutral: Direction = holdsRtl ? languageDirection(opts.language) : 'ltr';
   const { book, number: noteNumber } = noteBookOf();
-  const { flows, bodyLines } = flowOf(input, neutral, noteNumber);
+  const { flows, backMatterFlows, bodyLines } = flowOf(input, neutral, noteNumber);
   const pageSize = opts.pageSize ?? 'Letter';
   const geometry = PAGE_GEOMETRY[pageSize];
   const pageHeight = geometry.pageHeight;
   const footRoom = (rows: number): number => pageHeight - geometry.marginBottom - PROSE_LAYOUT.marginTop - rows * PROSE_LAYOUT.leading;
 
-  // The flow into pages: a 'page' marker starts a new page, a 'blank' a skipped row, a line a
-  // row of the 27.
-  const pages: { rows: FlowLine[] }[] = [];
-  const openPage = (): { rows: FlowLine[] } => {
-    const page = { rows: [] };
-    pages.push(page);
-    return page;
+  // The flow into pages: a 'page' marker starts a new page, a 'blank' a skipped row, a line a row of the 27.
+  const pagesOf = (flowList: readonly Flow[]): { rows: FlowLine[] }[] => {
+    const pages: { rows: FlowLine[] }[] = [];
+    const open = (): { rows: FlowLine[] } => {
+      const page = { rows: [] };
+      pages.push(page);
+      return page;
+    };
+    let current = open();
+    for (const flow of flowList) {
+      if (flow.kind === 'page') {
+        current = open();
+        continue;
+      }
+      if (flow.kind === 'blank') {
+        if (current.rows.length < PROSE_LAYOUT.rows) current.rows.push({ kind: 'line', text: '', col: 0, notes: [] });
+        continue;
+      }
+      if (current.rows.length >= PROSE_LAYOUT.rows) current = open();
+      current.rows.push(flow);
+    }
+    return pages;
   };
-  let current = openPage();
-  for (const flow of flows) {
-    if (flow.kind === 'page') {
-      current = openPage();
-      continue;
-    }
-    if (flow.kind === 'blank') {
-      if (current.rows.length < PROSE_LAYOUT.rows) current.rows.push({ kind: 'line', text: '', col: 0, notes: [] });
-      continue;
-    }
-    if (current.rows.length >= PROSE_LAYOUT.rows) current = openPage();
-    current.rows.push(flow);
-  }
 
   // The footnote pass: a page's notes sit at its foot, single-spaced under a short rule. A note
   // that does not fit pushes the last body rows down to the next page — which may carry the
   // marker's own note with it — and what still does not fit on a page of notes alone continues
   // at the next page's foot.
-  if ((opts.notes ?? 'footnote') === 'footnote') {
+  const placeFootnotes = (pages: { rows: FlowLine[] }[]): void => {
+    if ((opts.notes ?? 'footnote') !== 'footnote') return;
     const carried = new Map<number, FlowLine[]>();
     // Rows pushed past a page's row limit move on to the page that follows, so no page is drawn
     // with more rows than it has. A page past the end is made when it is needed.
+    const openPage = (): { rows: FlowLine[] } => {
+      const page = { rows: [] };
+      pages.push(page);
+      return page;
+    };
     const pushForward = (index: number): void => {
       const over = pages[index];
       if (over === undefined || over.rows.length <= PROSE_LAYOUT.rows) return;
@@ -170,7 +179,7 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
       }
       page.rows.push(...placed);
     }
-  }
+  };
 
   // The drawn pages: the title page, then the script pages with their headers and footnotes.
   const layoutPages: LayoutPage[] = [];
@@ -270,7 +279,8 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
     }
   }
   let pageNum = 0;
-  for (const page of pages) {
+  const drawPages = (pages: readonly { rows: FlowLine[] }[]): void => {
+    for (const page of pages) {
     const body = page.rows.filter((row) => row.foot !== true);
     const foot = page.rows.filter((row) => row.foot === true);
     if (body.length === 0 && foot.length === 0) continue;
@@ -293,7 +303,11 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
       });
     }
     layoutPages.push({ number: pageNum, kind: 'script', lines: pageNum >= 2 ? [headerLine(pageNum), ...drawn] : drawn });
-  }
+    }
+  };
+  const mainPages = pagesOf(flows);
+  placeFootnotes(mainPages);
+  drawPages(mainPages);
 
   // Endnotes: pages of their own at the book's end, headed NOTES in the project's language.
   if (opts.notes === 'endnote' && book.bodies.length > 0) {
@@ -331,6 +345,11 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
       layoutPages.push({ number: pageNum, kind: 'script', lines: pageNum >= 2 ? [headerLine(pageNum), ...drawn] : drawn });
     }
   }
+
+  // The back-matter pages come after the endnotes, so the declaration stays the book's last page (exporter.md §2).
+  const backPages = pagesOf(backMatterFlows);
+  placeFootnotes(backPages);
+  drawPages(backPages);
 
   const allLines = layoutPages.flatMap((page) => page.lines);
   const outside = unprintable(allLines, colour);

@@ -120,6 +120,10 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
   const docx: DocxModule = await import('docx');
   const children: Block[] = [];
   const backMatter: BackMatterBlock[] = [];
+  /** Whether a front-matter page beyond the title page was emitted before the body began. */
+  let sawMatter = false;
+  /** Whether the first body block (a chapter, a scene or a separator) has been written. */
+  let bodyStarted = false;
   /** Where the front matter ends and the body begins, for the roman-then-arabic page numbering. */
   let frontCount: number | undefined;
 
@@ -175,10 +179,14 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
   for (const [index, block] of input.blocks.entries()) {
     switch (block.kind) {
       case 'frontmatter':
-        if (block.fmKind !== 'titlepage') children.push(...matterParagraphs(docx, input, block));
+        if (block.fmKind !== 'titlepage') {
+          sawMatter = true;
+          children.push(...matterParagraphs(docx, input, block, noteIdOf));
+        }
         break;
       case 'chapter':
         frontCount ??= children.length;
+        bodyStarted = true;
         depth = block.level;
         children.push(
           new docx.Paragraph({
@@ -190,12 +198,21 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
         break;
       case 'scene': {
         frontCount ??= children.length;
+        // A loose first scene after a front-matter page starts the body on a page of its own, unless the recipe's
+        // roman-arabic page numbering already puts the body in a new section (exporter.md §2, Front and back matter).
+        const breakBody = !bodyStarted && sawMatter && input.pageNumbering !== 'roman-arabic';
+        bodyStarted = true;
         const section = outline.sections.get(block);
         if (section !== undefined) {
           children.push(
-            new docx.Paragraph({ heading: headingLevel(docx, depth + 1), children: [new docx.TextRun(stripXmlIllegal(section.label))] }),
+            new docx.Paragraph({
+              heading: headingLevel(docx, depth + 1),
+              ...(breakBody ? { pageBreakBefore: true } : {}),
+              children: [new docx.TextRun(stripXmlIllegal(section.label))],
+            }),
           );
         }
+        const sceneStart = children.length;
         const parsed = parseProse(block.body);
         const numbers = input.template.paragraphNumbers ? outline.paragraphNumbers.get(block) : undefined;
         let ordinal = 0;
@@ -204,10 +221,15 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
           const lead = number === undefined ? undefined : `${number} `;
           children.push(...proseParagraphs(docx, prose, 0, input.figures, noteIdOf(parsed.notes), lead));
         }
+        if (breakBody && section === undefined && children.length > sceneStart) {
+          const first = children[sceneStart] as Docx.Paragraph | undefined;
+          if (first !== undefined) children[sceneStart] = new docx.Paragraph({ ...first.options, pageBreakBefore: true });
+        }
         break;
       }
       case 'separator':
         frontCount ??= children.length;
+        bodyStarted = true;
         children.push(centred(docx, input.template.separator.plain));
         break;
       case 'backmatter':
@@ -230,7 +252,7 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
   }
 
   // The back matter follows the bibliography, so the declaration stays the book's last page (exporter.md §2).
-  for (const block of backMatter) children.push(...matterParagraphs(docx, input, block));
+  for (const block of backMatter) children.push(...matterParagraphs(docx, input, block, noteIdOf));
 
   const notesRecord = (record: Map<number, Docx.Paragraph[]>): Record<string, { readonly children: readonly Docx.Paragraph[] }> | undefined =>
     record.size === 0 ? undefined : Object.fromEntries([...record].map(([id, children]) => [String(id), { children }]));
@@ -263,8 +285,11 @@ const DOCX_PAGE_SIZES = {
   Letter: { width: 12240, height: 15840 },
 } as const;
 
+/** The note resolver a body's parsed notes are given, as the DOCX main loop builds one per body. */
+type NoteIdOf = (defs: ParsedProse['notes']) => (noteId: string) => { readonly id: number; readonly endnote: boolean } | undefined;
+
 /** One front- or back-matter page: its heading on a page of its own, the writer's prose, a list's entries, the signature line. */
-function matterParagraphs(docx: DocxModule, input: RenderInput, block: MatterBlock): Docx.Paragraph[] {
+function matterParagraphs(docx: DocxModule, input: RenderInput, block: MatterBlock, noteIdOf: NoteIdOf): Docx.Paragraph[] {
   const out: Docx.Paragraph[] = [];
   const heading = matterHeading(input, block);
   if (heading !== '') {
@@ -272,10 +297,10 @@ function matterParagraphs(docx: DocxModule, input: RenderInput, block: MatterBlo
   }
   const text = matterText(block);
   if (text !== '') {
-    for (const paragraph of text.split(/\n{2,}/)) {
-      const parsed = parseProse(paragraph);
-      for (const prose of parsed.blocks) out.push(...proseParagraphs(docx, prose, 0, input.figures));
-    }
+    // The whole field is one Markdown document: blank lines inside a code block or before a reference definition keep their meaning.
+    const parsed = parseProse(text);
+    const resolve = noteIdOf(parsed.notes);
+    for (const prose of parsed.blocks) out.push(...proseParagraphs(docx, prose, 0, input.figures, resolve));
   }
   for (const entry of matterEntries(block)) {
     out.push(new docx.Paragraph({ children: [new docx.TextRun(stripXmlIllegal(`• ${entry}`))] }));

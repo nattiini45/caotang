@@ -11,6 +11,7 @@ import { strFromU8, unzipSync } from 'fflate/browser';
 
 import { boilerplateFor } from '../src/boilerplate.js';
 import { flatten } from '../src/flatten.js';
+import { figureSourcesOf, usedAssetFilesOf } from '../src/figures.js';
 import { SIGNATURE_LINE, figureEntriesOf, tableEntriesOf } from '../src/matter.js';
 import { renderDocx } from '../src/render-docx.js';
 import { renderEpub } from '../src/render-epub.js';
@@ -20,6 +21,7 @@ import { renderMarkdown, renderText } from '../src/render-text.js';
 import { ACADEMIC_TEMPLATE } from '../src/template.js';
 import type { FlatBlock } from '../src/types.js';
 import { makeProject, PROJECT_NAME } from './fixture.js';
+import { ID_A, pngFile, urlOf } from './figure-fixtures.js';
 
 const ACADEMIC_FIELDS = {
   author: 'M. Ortega',
@@ -77,6 +79,17 @@ async function docxParagraphs(renderInput: RenderInput): Promise<string[]> {
     .filter((text) => text !== '');
 }
 
+/** Each DOCX paragraph's text with whether the paragraph starts a page. */
+async function docxParagraphEntries(renderInput: RenderInput): Promise<{ text: string; breakBefore: boolean }[]> {
+  const { xml } = await docxParts(renderInput);
+  return [...xml.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)]
+    .map((match) => ({
+      text: [...match[0].matchAll(/<w:t(?: [^>]*)?>([\s\S]*?)<\/w:t>/g)].map((run) => run[1] ?? '').join(''),
+      breakBefore: /<w:pageBreakBefore\b/.test(match[0]),
+    }))
+    .filter((entry) => entry.text !== '');
+}
+
 describe('front and back matter blocks', () => {
   it('flatten adds the recipe’s pages around the manuscript, in reading order', () => {
     const state = makeProject();
@@ -118,11 +131,11 @@ describe('front and back matter blocks', () => {
         docId: 'n_1',
         title: 'Facts',
         number: 1,
-        body: ['![Map](map.png "The map")', '', '| Name | Value |', '| --- | --- |', '| a | 1 |', '', '```', '| Not | A table |', '| --- | --- |', '```'].join('\n'),
+        body: ['![Map](map.png "The map")', '', '| Name | Value |', '| --- | --- |', '| a | 1 |', '', '| Solo |', '| --- |', '| x |', '', '```', '| Not | A table |', '| --- | --- |', '```'].join('\n'),
       },
     ];
     expect(figureEntriesOf(blocks)).toEqual(['The map']);
-    expect(tableEntriesOf(blocks)).toEqual(['Name | Value']);
+    expect(tableEntriesOf(blocks)).toEqual(['Name | Value', 'Solo']);
   });
 
   it('prints the academic Deckblatt lines — Fachsemester, Modul, Semester, Matrikelnummer — under the title', () => {
@@ -247,5 +260,102 @@ describe('front and back matter blocks', () => {
       templateId: 'academic',
       options: { titlePage: true, toc: true, pageSize: 'A4', pageNumbering: 'roman-arabic', listOfFigures: true, listOfTables: true, declarationPage: true },
     });
+  });
+});
+
+describe('the review findings on the academic recipe', () => {
+  const cited = (): FlatBlock[] =>
+    matterBlocks().map((block) => (block.kind === 'scene' ? { ...block, body: 'The tide rose.[^1]\n\n[^1]: A note at the end.' } : block));
+
+  it('keeps the endnotes before the declaration in the prose PDF', () => {
+    const layout = layoutProsePdf(matterInput({ blocks: cited() }), { notes: 'endnote', pageSize: 'A4' });
+    const pages = layout.pages.map((page) => page.lines.map((line) => line.text).join('\n'));
+    const notesAt = pages.findIndex((text) => text.includes('NOTES') && text.includes('A note at the end.'));
+    const declarationAt = pages.findIndex((text) => text.includes('DECLARATION'));
+    expect(notesAt).toBeGreaterThanOrEqual(0);
+    expect(declarationAt).toBeGreaterThan(notesAt);
+    expect(pages.at(-1)).toContain('DECLARATION');
+    expect(pages.at(-1)).toContain(`Signature: ${SIGNATURE_LINE}`);
+  });
+
+  it('keeps the EPUB endnotes file before the declaration in the spine', async () => {
+    const files = unzipSync(await renderEpub({ ...matterInput({ blocks: cited() }), notes: 'endnote', ...EPUB_META }));
+    const opf = strFromU8(files['OEBPS/content.opf'] ?? new Uint8Array());
+    const spine = opf.slice(opf.indexOf('<spine'), opf.indexOf('</spine>'));
+    const ids = [...spine.matchAll(/<itemref idref="([^"]+)"/g)].map((match) => match[1] ?? '');
+    const chapters = ids.filter((id) => id.startsWith('chapter-'));
+    const lastChapter = chapters.at(-1) ?? '';
+    expect(ids.indexOf('endnotes')).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf('endnotes')).toBeLessThan(ids.indexOf(lastChapter));
+    const lastFile = `OEBPS/${lastChapter}.xhtml`;
+    expect(strFromU8(files[lastFile] ?? new Uint8Array())).toContain('<h1>Declaration</h1>');
+    expect(strFromU8(files[lastFile] ?? new Uint8Array())).toContain('I wrote this thesis myself.');
+    expect(strFromU8(files['OEBPS/endnotes.xhtml'] ?? new Uint8Array())).toContain('A note at the end.');
+  });
+
+  it('starts a loose first scene on a page of its own after the front matter in the prose PDF', () => {
+    const blocks: FlatBlock[] = [
+      { kind: 'frontmatter', fmKind: 'titlepage' },
+      { kind: 'frontmatter', fmKind: 'abstract', text: 'A short abstract.' },
+      { kind: 'scene', docId: 'n_1', title: 'Opening', number: 1, body: 'The tide rose.' },
+    ];
+    const layout = layoutProsePdf(matterInput({ blocks }), { pageSize: 'A4' });
+    const pages = layout.pages.map((page) => page.lines.map((line) => line.text).join('\n'));
+    const abstractAt = pages.findIndex((text) => text.includes('ABSTRACT'));
+    const sceneAt = pages.findIndex((text) => text.includes('The tide rose.'));
+    expect(abstractAt).toBeGreaterThanOrEqual(0);
+    expect(sceneAt).toBeGreaterThan(abstractAt);
+    expect(pages[abstractAt] ?? '').not.toContain('The tide rose.');
+  });
+
+  it('starts a loose first scene on a body page after the front matter in DOCX unless a section break does', async () => {
+    const front: FlatBlock[] = [
+      { kind: 'frontmatter', fmKind: 'titlepage' },
+      { kind: 'frontmatter', fmKind: 'abstract', text: 'A short abstract.' },
+    ];
+    const scene: FlatBlock = { kind: 'scene', docId: 'n_1', title: 'Opening', number: 1, body: 'The tide rose.' };
+    const entries = await docxParagraphEntries(matterInput({ blocks: [...front, scene] }));
+    expect(entries.find((entry) => entry.text === 'The tide rose.')?.breakBefore).toBe(true);
+    // A roman-then-arabic recipe already starts the body in a new section, so no second page break is needed.
+    const split = await docxParagraphEntries(matterInput({ blocks: [...front, scene], pageNumbering: 'roman-arabic' }));
+    expect(split.find((entry) => entry.text === 'The tide rose.')?.breakBefore).toBe(false);
+    // A chapter heading carries its own page break; the scene under it must not add another.
+    const chapter: FlatBlock = { kind: 'chapter', title: 'Claims', level: 1, number: 1 };
+    const withChapter = await docxParagraphEntries(matterInput({ blocks: [...front, chapter, scene] }));
+    expect(withChapter.find((entry) => entry.text === 'The tide rose.')?.breakBefore).toBe(false);
+  });
+
+  it('parses a matter field as one Markdown document in DOCX, keeping code blocks and reference definitions whole', async () => {
+    const appendix = [
+      '```',
+      '# alpha',
+      '',
+      '# beta',
+      '```',
+      '',
+      '![Chart][map]',
+      '',
+      `[map]: ${urlOf(pngFile(ID_A))}`,
+    ].join('\n');
+    const blocks = matterBlocks().map((block) => (block.kind === 'backmatter' && block.bmKind === 'appendix' ? { ...block, text: appendix } : block));
+    const paragraphs = await docxParagraphs(matterInput({ blocks }));
+    // A blank line inside the fenced code block keeps both code lines as code, with their `#` intact.
+    expect(paragraphs).toContain('# alpha');
+    expect(paragraphs).toContain('# beta');
+    // The reference definition after a blank line still resolves the picture above it.
+    expect(paragraphs).toContain('Chart');
+    expect(paragraphs).not.toContain('![Chart][map]');
+    expect(paragraphs.filter((text) => text.includes('```'))).toEqual([]);
+  });
+
+  it('applies the Markdown picture settings to matter text and discovers its pictures', () => {
+    const url = urlOf(pngFile(ID_A));
+    const blocks = matterBlocks().map((block) => (block.kind === 'backmatter' && block.bmKind === 'appendix' ? { ...block, text: `![Chart](${url})\n\nRaw readings.` } : block));
+    const markdown = renderMarkdown(matterInput({ blocks, pictures: 'drop' }));
+    expect(markdown).not.toContain(url);
+    expect(markdown).toContain('Raw readings.');
+    const matter: FlatBlock = { kind: 'backmatter', bmKind: 'appendix', text: `![Chart](${url})` };
+    expect(figureSourcesOf([matter]).map((ref) => ref.url)).toEqual([url]);
+    expect(usedAssetFilesOf([matter])).toEqual([pngFile(ID_A)]);
   });
 });

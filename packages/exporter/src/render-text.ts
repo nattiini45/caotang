@@ -64,11 +64,11 @@ function numberedParagraphs(body: string, numbers: readonly string[]): string {
 }
 
 /** One front- or back-matter page as Markdown: a bold heading, the writer's own words, a list's entries, the signature line. */
-function writeMarkdownMatter(input: RenderInput, block: MatterBlock, lines: string[]): void {
+function writeMarkdownMatter(input: RenderInput, block: MatterBlock, lines: string[], notes: string[]): void {
   const heading = matterHeading(input, block);
   if (heading !== '') lines.push(`**${heading}**`, '');
   const text = matterText(block);
-  if (text !== '') lines.push(text, '');
+  if (text !== '') lines.push(rewriteBody(input, text, notes), '');
   const entries = matterEntries(block);
   if (entries.length > 0) {
     for (const entry of entries) lines.push(`- ${entry}`);
@@ -83,11 +83,8 @@ function writeTextMatter(input: RenderInput, block: MatterBlock, lines: string[]
   if (heading !== '') lines.push(heading.toUpperCase(), '');
   const text = matterText(block);
   if (text !== '') {
-    for (const paragraph of text.split(/\n{2,}/)) {
-      const parsed = parseProse(paragraph);
-      const rendered = plainProse(parsed.blocks, separator, pictures).trim();
-      if (rendered !== '') lines.push(rendered, '');
-    }
+    const rendered = plainProse(parseProse(text).blocks, separator, pictures).trim();
+    if (rendered !== '') lines.push(rendered, '');
   }
   const entries = matterEntries(block);
   if (entries.length > 0) {
@@ -127,7 +124,7 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
           for (const line of titlePageLines(input)) lines.push(line, '');
           writeContents();
         } else {
-          writeMarkdownMatter(input, block, lines);
+          writeMarkdownMatter(input, block, lines, notes);
         }
         break;
       case 'chapter': {
@@ -164,7 +161,7 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
   if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
     lines.push(`# ${input.bibliography.heading}`, '', input.bibliography.markdown, '');
   }
-  for (const block of backMatter) writeMarkdownMatter(input, block, lines);
+  for (const block of backMatter) writeMarkdownMatter(input, block, lines, notes);
   return `${lines.join('\n').trimEnd()}\n`;
 }
 

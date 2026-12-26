@@ -413,8 +413,10 @@ export function noteLines(
  * dropped, as plain text drops them; a figure is the `[Picture: caption]` placeholder
  * (pictures.md §4) unless the recipe drops pictures.
  */
-export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbers['number']): { flows: Flow[]; bodyLines: number } {
+export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbers['number']): { flows: Flow[]; backMatterFlows: Flow[]; bodyLines: number } {
   const flows: Flow[] = [];
+  /** The back-matter pages, kept apart so the PDF draws the endnotes before them (exporter.md §2). */
+  const backMatterFlows: Flow[] = [];
   let bodyLines = 0;
   const line = (flow: FlowLine): void => {
     flows.push(flow);
@@ -517,6 +519,9 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
     ...input.blocks.filter((block) => block.kind === 'backmatter'),
   ];
 
+  let sawFrontMatter = false;
+  let bodyStarted = false;
+
   /** One front- or back-matter page: a page of its own with an uppercase heading, the writer's prose, a list and the signature line. */
   const matterPage = (block: MatterBlock): void => {
     page();
@@ -527,8 +532,9 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
       blank();
     }
     const text = matterText(block);
-    for (const paragraph of text === '' ? [] : text.split(/\n{2,}/)) {
-      const parsed = parseProse(paragraph);
+    if (text !== '') {
+      // The whole field is one Markdown document, so blank lines inside code blocks and reference definitions keep their meaning.
+      const parsed = parseProse(text);
       blocksFlow(parsed.blocks, parsed.notes, 0);
       blank();
     }
@@ -542,13 +548,20 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
   blocks.forEach((block) => {
     switch (block.kind) {
       case 'frontmatter':
-        if (block.fmKind !== 'titlepage') matterPage(block);
+        if (block.fmKind !== 'titlepage') {
+          sawFrontMatter = true;
+          matterPage(block);
+        }
         break;
-      case 'backmatter':
+      case 'backmatter': {
+        const start = flows.length;
         matterPage(block);
+        backMatterFlows.push(...flows.splice(start));
         break;
+      }
       case 'chapter': {
         page();
+        bodyStarted = true;
         for (let i = 0; i < PROSE_LAYOUT.chapterRow; i++) blank();
         const heading = headingOfBlock.get(block)?.label ?? block.title;
         const text = input.template.numberedHeadings || block.part === true || block.title.trim() === ''
@@ -559,6 +572,11 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
         break;
       }
       case 'scene': {
+        // A loose first scene after a front-matter page starts the body on a page of its own; a chapter already starts one.
+        if (!bodyStarted) {
+          if (sawFrontMatter) page();
+          bodyStarted = true;
+        }
         const section = outline.sections.get(block);
         if (section !== undefined) {
           blank();
@@ -590,7 +608,7 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
       }
     }
   });
-  return { flows, bodyLines };
+  return { flows, backMatterFlows, bodyLines };
 }
 
 /** The wrapped lines of every note a page's body calls, carried continuations first. */

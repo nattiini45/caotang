@@ -113,6 +113,11 @@ export function figureSourcesOf(blocks: readonly FlatBlock[]): ImageRef[] {
       const prose = parseProse(block.body);
       walk(prose.blocks);
       for (const note of prose.notes.values()) walk(note);
+    } else if ((block.kind === 'frontmatter' || block.kind === 'backmatter') && block.text !== undefined && block.text.trim() !== '') {
+      // A picture inside a matter page (an appendix chart, say) is a placement like any other, so asset discovery sees it.
+      const prose = parseProse(block.text);
+      walk(prose.blocks);
+      for (const note of prose.notes.values()) walk(note);
     }
   }
   return out;

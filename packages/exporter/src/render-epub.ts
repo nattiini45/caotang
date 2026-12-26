@@ -120,7 +120,7 @@ export async function renderEpub(input: EpubInput): Promise<Uint8Array> {
  * dropped nor given the book's title as a heading it does not have.
  */
 function buildSections(input: RenderInput, outline: Outline): Section[] {
-  type Draft = { heading: string; headedBy?: string; level: number; part: boolean; blocks: FlatBlock[] };
+  type Draft = { heading: string; headedBy?: string; level: number; part: boolean; backMatter?: boolean; blocks: FlatBlock[] };
   const sections: Draft[] = [];
   const headings = new Map(outline.headings.map((heading) => [heading.blockIndex, heading] as const));
   const words = boilerplateOf(input);
@@ -162,7 +162,7 @@ function buildSections(input: RenderInput, outline: Outline): Section[] {
   // The back matter follows the bibliography, so the declaration is the book's last page (exporter.md §2).
   for (const block of input.blocks) {
     if (block.kind !== 'backmatter') continue;
-    sections.push({ heading: matterHeading(input, block) || input.title, level: 1, part: false, blocks: [block] });
+    sections.push({ heading: matterHeading(input, block) || input.title, level: 1, part: false, backMatter: true, blocks: [block] });
   }
 
   return sections.map((section, index) => ({
@@ -172,6 +172,7 @@ function buildSections(input: RenderInput, outline: Outline): Section[] {
     ...(section.headedBy === undefined ? {} : { headedBy: section.headedBy }),
     level: section.level,
     part: section.part,
+    ...(section.backMatter === true ? { backMatter: true } : {}),
     blocks: section.blocks,
   }));
 }
