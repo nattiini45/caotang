@@ -114,11 +114,8 @@ export function TurnBlock({
   // §5.2's unverified states derive against the projection the shelf holds now: the report's records are immutable,
   // so a re-extraction or a machine without the file shows here, never in the record.
   const reportCitations = turn.report?.status === 'replied' ? (turn.report.citations ?? []) : [];
-  // The derivation and the picker are page-shaped (#1115's ladder); a block citation never enters the map and so
-  // renders unmarked — the map's own rule for a record nothing has answered — until the ladder's block rung lands.
-  const pageCitations = reportCitations.filter((citation): citation is ReportCitation & { readonly page: number } => 'page' in citation);
-  const citationStatuses = useCitationStatuses(session, session.state.sources?.sources ?? [], pageCitations, session.state.sources?.annotations ?? []);
-  const citationStatusOf = (citation: ReportCitation): CitationDisplay | undefined => 'page' in citation ? citationStatuses.get(citation) : undefined;
+  const citationStatuses = useCitationStatuses(session, session.state.sources?.sources ?? [], reportCitations, session.state.sources?.annotations ?? []);
+  const citationStatusOf = (citation: ReportCitation): CitationDisplay | undefined => citationStatuses.get(citation);
   // §5.3's picker: an ambiguous chip opens it rather than the reader. The choice is written as a citation
   // annotation — project data, so the derivation above settles the chip on the next render.
   const [evidenceCitation, setEvidenceCitation] = useState<ReportCitation | null>(null);
@@ -145,16 +142,21 @@ export function TurnBlock({
     }
   };
   const openCitationWithEvidence = (citation: ReportCitation): void => {
-    const display = 'page' in citation ? citationStatuses.get(citation) : undefined;
-    if (display?.state === 'ambiguous') {
+    const display = citationStatuses.get(citation);
+    // The evidence picker lists page occurrences only; an ambiguous block citation keeps its navigation until
+    // the picker's block occurrences land (sources-and-evidence.md §5.2).
+    if (display?.state === 'ambiguous' && 'page' in citation) {
       void openEvidence(citation);
       return;
     }
-    // A citation the writer settled navigates to the passage the choice verified at — at least its page, the
-    // span travelling once the reader's passage request carries one.
+    // A citation the writer settled navigates to the passage the choice verified at — at least its page or
+    // block, the span travelling once the reader's passage request carries one.
     if (display?.state === 'verified' && display.resolved !== undefined) {
       const { resolved } = display;
-      onOpenCitation?.({ ...citation, page: resolved.page, start: resolved.start, end: resolved.end });
+      const settled: ReportCitation = 'page' in resolved
+        ? { ...citation, page: resolved.page, start: resolved.start, end: resolved.end } as ReportCitation
+        : { ...citation, block: resolved.block, start: resolved.start, end: resolved.end } as ReportCitation;
+      onOpenCitation?.(settled);
       return;
     }
     onOpenCitation?.(citation);

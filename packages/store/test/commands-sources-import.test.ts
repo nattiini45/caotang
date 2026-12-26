@@ -173,6 +173,23 @@ describe('source.import', () => {
     expect(await h.fs.readBytes(`sources/${first['sourceId'] as string}.pdf`)).toEqual(PDF);
   });
 
+  it('does not adopt an orphan written under another kind extension; it writes the new kind’s original', async () => {
+    const h = harness();
+    const bytes = new TextEncoder().encode('<html><body><p>Harbour notes.</p></body></html>');
+    const blocks = [{ id: 'b_1', lines: ['Harbour notes.'] }];
+    const text: StagedSource = { bytes, kind: 'text', extraction: { projection: { version: 1, extractor: 'plaintext-1', blocks }, metadata: {}, scan: false } };
+    const html: StagedSource = { bytes, kind: 'html', extraction: { projection: { version: 1, extractor: 'xhtml-walker-1', blocks }, metadata: {}, scan: false } };
+    const first = await run(h, 'source.import', { stagingId: h.staging.stage(text), fileName: 'article.txt' });
+    undoLast(h);
+    const second = await run(h, 'source.import', { stagingId: h.staging.stage(html), fileName: 'article.html' });
+    expect(second['sourceId']).not.toBe(first['sourceId']);
+    expect(second['outcome']).toBe('imported');
+    const record = h.state.sources?.sources[0];
+    expect(record?.kind).toBe('html');
+    expect(record?.file).toBe(`sources/${second['sourceId'] as string}.html`);
+    expect(await h.fs.readBytes(record?.file ?? '')).toEqual(bytes);
+  });
+
   it('keeps a scanned PDF with its exact limitation sentence and no projection artifact', async () => {
     const h = harness();
     const result = await run(h, 'source.import', { stagingId: h.staging.stage(staged(PDF, true, { version: 1, extractor: 'test-1' })), fileName: 'scan.pdf' });

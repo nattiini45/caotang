@@ -4,6 +4,7 @@ import { CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
 import type { ValidationSnapshot } from './command.js';
 import { defineCommand, invalid, isRecord, limitExceeded, notFound, requireNonBlankString } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
+import { SOURCE_ADDRESS_MAX, validSourceAddress } from './source-url.js';
 import type { SourceAnchorParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceAnnotateParams, SourceDeleteParams, SourceMetaPatch, SourceReanchorParams, SourceRenameParams, SourceRetextParams, SourceSetMetaParams } from './descriptors-sources.js';
 
 const SOURCE_HINT = 'choose a source from the shelf';
@@ -239,7 +240,7 @@ const sourceSetMeta = defineCommand<SourceSetMetaParams>('source.setMeta', {
     }
     if (raw['url'] !== undefined) {
       const value = raw['url'];
-      if (value !== null && (typeof value !== 'string' || value.trim().length > 2000 || !/^https?:\/\//u.test(value.trim()))) return invalid('params.patch.url must be an http or https address of at most 2,000 characters, or null', 'pass the page’s address as the writer knows it, or null to remove it', 'url');
+      if (value !== null && (typeof value !== 'string' || !validSourceAddress(value))) return invalid(`params.patch.url must be an http or https address of at most ${SOURCE_ADDRESS_MAX.toLocaleString('en-US')} characters, or null`, 'pass the page’s address as the writer knows it, or null to remove it', 'url');
       patch['url'] = typeof value === 'string' ? value.trim() : null;
       if ((patch['url'] ?? null) !== (source.origin?.url ?? null)) changed.push('url');
     }

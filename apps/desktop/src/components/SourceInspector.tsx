@@ -15,6 +15,7 @@ import type { SourceMetaPatch } from '@caotang/bus';
 import type { Source, SourceAnnotation } from '@caotang/sources';
 
 import type { SourcePassageAttachment } from '@caotang/harness';
+import { validSourceAddress } from '@caotang/bus/source-url';
 
 import type { ProjectSession } from '../app/session.js';
 import { explain } from './actions.js';
@@ -79,7 +80,7 @@ export function SourceInspector({ session, source, annotations, onGoToPassage, o
   const yearRule = t`Use a whole year from 1 to 2200, or leave Year empty.`;
   const bibliographyKey = form.bibliographyKey.trim();
   const url = form.url.trim();
-  const urlInvalid = url !== '' && !/^https?:\/\//u.test(url);
+  const urlInvalid = url !== '' && !validSourceAddress(url);
   const urlRule = t`Use an http or https address, or leave Address empty.`;
   const titleChanged = title !== source.title;
   const patch: MutableSourceMetaPatch = {};

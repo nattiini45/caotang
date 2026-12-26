@@ -502,6 +502,11 @@ msgid "The stored text is missing."
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+msgid "The stored text is not in a form this build can read."
+msgstr ""
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx

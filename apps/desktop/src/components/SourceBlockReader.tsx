@@ -24,6 +24,7 @@ import { chooseOccurrence } from '../source-pdf/text-items.js';
 import { explain } from './actions.js';
 import { useReport } from './shared.js';
 import { countAnnotations, errorText, metadataLine } from './source-shelf-format.js';
+import { readableProjection } from './source-shelf-model.js';
 
 /* lingui-set comment="The Sources shelf and PDF reader. count is a number of sources, pages or annotations." */
 
@@ -77,9 +78,10 @@ export function SourceBlockReader({ session, source, annotations, passageRequest
         const path = sourceProjectionArtifactPath(source);
         const bytes = await readSourceFile(session.runtimeStore(), session.projectId, path);
         if (bytes === undefined) throw new Error(t`The stored text is missing.`);
-        const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { readonly blocks?: readonly ProjectionBlock[] };
+        const parsed = readableProjection(JSON.parse(new TextDecoder().decode(bytes)));
+        if (parsed?.blocks === undefined) throw new Error(t`The stored text is not in a form this build can read.`);
         if (cancelled) return;
-        setBlocks(parsed.blocks ?? []);
+        setBlocks(parsed.blocks);
         setLoading(false);
       } catch (error) {
         if (!cancelled) {

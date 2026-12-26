@@ -107,6 +107,13 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
     setSearchingPassages(true);
     try {
       const hits: ShelfPassageHit[] = [];
+      let total = 0;
+      const keep = (found: readonly ShelfPassageHit[]): void => {
+        for (const hit of found) {
+          total += 1;
+          if (hits.length < 100) hits.push(hit);
+        }
+      };
       for (const source of sources) {
         if (source.text === undefined || source.file === undefined) continue;
         const key = `${source.id}:${source.text.sha256}`;
@@ -116,17 +123,18 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
           if (bytes === undefined) continue;
           try {
             const parsed = readableProjection(JSON.parse(new TextDecoder().decode(bytes)));
-            projection = { pages: parsed?.pages ?? [], blocks: parsed?.blocks ?? [] };
+            if (parsed === null) continue;
+            projection = { pages: parsed.pages ?? [], blocks: parsed.blocks ?? [] };
             projectionCache.current.set(key, projection);
           } catch {
             continue;
           }
         }
-        hits.push(...searchProjectionPages(source.id, projection.pages ?? [], wanted));
-        hits.push(...searchProjectionBlocks(source.id, projection.blocks ?? [], wanted));
+        keep(searchProjectionPages(source.id, projection.pages ?? [], wanted));
+        keep(searchProjectionBlocks(source.id, projection.blocks ?? [], wanted));
       }
-      setPassageTotal(hits.length);
-      setPassageHits(hits.slice(0, 100));
+      setPassageTotal(total);
+      setPassageHits(hits);
     } catch (error) {
       report({ text: errorText(error), tone: 'error' });
     } finally {
