@@ -13,7 +13,7 @@
 #     sharded reports and also runs nightly/on demand.
 #   - `ime (chromium)` runs the CDP-driven input-method composition suite (#397) on its own: 500 scripted pinyin, kana and Hangul
 #     compositions through Input.imeSetComposition and Input.insertText, asserting no lost, doubled or stray character and a
-#     commit-to-paint p95 within 33 ms. It is deliberately not in `verify`'s needs: this repo makes a gate required by adding it
+#     commit-to-paint p95 within 33 ms. It is deliberately not in `verify`'s needs list: this repo makes a gate required by adding it
 #     there (as `e2e`, `e2e_modern`, `e2e_browsers` and `visual` are), and that choice belongs to the owner. The spec also runs
 #     inside the numbered Chromium shards as part of the ordinary suite.
 #   - `verify (Windows)` runs the same `pnpm verify` gate on windows-latest (#812) on pushes to main, on the nightly schedule and on
@@ -389,8 +389,8 @@ jobs:
 
   # The CDP-driven IME composition suite (#397): 500 scripted pinyin, kana and Hangul compositions driven through
   # Input.imeSetComposition and Input.insertText in the live editor, asserting no lost, doubled or stray character and a
-  # commit-to-paint p95 within 33 ms. Deliberately not in `verify`'s needs: a gate becomes required here by being added there,
-  # and that choice belongs to the owner. The numbered Chromium shards run the same spec as part of the ordinary suite.
+  # commit-to-paint p95 within 33 ms. Deliberately not in `verify`'s needs list — a gate becomes required here by being added
+  # there, and that choice belongs to the owner. The numbered Chromium shards run the same spec as part of the ordinary suite.
   ime:
     name: ime (chromium)
     runs-on: ubuntu-latest
