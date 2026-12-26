@@ -33,6 +33,7 @@ import {
   renameSync,
   rmdirSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -1390,6 +1391,7 @@ export function writeFixture(
     else throw error;
   }
   const replacing = entries !== null && entries.length > 0;
+  let validated: { dev: bigint; ino: bigint } | undefined;
   if (replacing) {
     if (options.force !== true) {
       throw new Error('refusing to write into the non-empty folder ' + out + '; choose an empty folder or pass --force');
@@ -1400,6 +1402,8 @@ export function writeFixture(
           ' marker, so make-fixture.ts did not write it. Remove it yourself or choose an empty folder.',
       );
     }
+    const info = statSync(out, { bigint: true });
+    validated = { dev: info.dev, ino: info.ino };
   }
   const { files, summary } = generateFixture(seed);
   const parent = dirname(out);
@@ -1417,13 +1421,18 @@ export function writeFixture(
     if (replacing) {
       renameSync(out, backup);
       movedOld = true;
+      if (validated === undefined) throw new Error('the fixture folder was not validated before staging');
+      const moved = statSync(backup, { bigint: true });
+      if (moved.dev !== validated.dev || moved.ino !== validated.ino || !isFixtureFolder(backup)) {
+        throw new Error('the folder moved aside for --force is not the validated fixture');
+      }
     } else if (entries !== null) {
       rmdirSync(out);
     }
     renameSync(staging, out);
   } catch (error) {
     const notes = ['could not publish the fixture to ' + out + ': ' + messageOf(error)];
-    if (movedOld) notes.push('the previous fixture is at ' + backup);
+    if (movedOld) notes.push('the folder moved aside is at ' + backup);
     notes.push('the written fixture files are at ' + staging);
     throw new Error(notes.join('; '));
   }
