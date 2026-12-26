@@ -87,6 +87,10 @@
           "hash": "b4891c6b",
           "anchor": "der-kodex"
         },
+        "findings": {
+          "hash": "601b1bd3",
+          "anchor": "feststellungen"
+        },
         "prologues-and-epilogues": {
           "hash": "b5f20e88",
           "anchor": "prologe-und-epiloge"
