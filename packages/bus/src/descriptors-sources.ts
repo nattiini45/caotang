@@ -115,4 +115,58 @@ const sourceReanchor = defineCommand<SourceReanchorParams>('source.reanchor', {
   validate: (params) => ok(params as unknown as SourceReanchorParams),
 });
 
+// The research record's two writing commands (sources-and-evidence.md §6.1). Both are write-confirm for an agent
+// because a record is the writer's evidence trail; the full validation runs in the lazy apply's validator.
+export type ResearchCitationAddress = { readonly page: number } | { readonly block: string };
+export type ResearchCitationParams = {
+  readonly id: string;
+  readonly sourceId: string;
+  readonly annotationId?: string;
+  readonly address: ResearchCitationAddress;
+  readonly start: number;
+  readonly end: number;
+  readonly quote: string;
+  readonly status?: 'verified' | 'moved' | 'ambiguous' | 'drifted' | 'missing';
+  readonly candidates?: readonly { readonly address: ResearchCitationAddress; readonly start: number; readonly end: number }[];
+  readonly stance?: 'support' | 'counter';
+  readonly verifiedAt?: string;
+};
+export type ResearchSaveParams = {
+  readonly id?: string;
+  readonly kind: 'answer' | 'finding';
+  readonly title: string;
+  readonly body: string;
+  /** Absent on an update keeps the record's citations; absent on a create means none. */
+  readonly citations?: readonly ResearchCitationParams[];
+  readonly origin?: 'writer' | 'agent';
+  readonly sessionId?: string;
+  readonly turnId?: string;
+};
+export type ResearchGapParams = {
+  readonly id?: string;
+  readonly title?: string;
+  readonly body?: string;
+  readonly citations?: readonly ResearchCitationParams[];
+  readonly origin?: 'writer' | 'agent';
+  readonly status?: 'open' | 'resolved' | 'dropped';
+  readonly supersededBy?: string | null;
+  readonly sessionId?: string;
+  readonly turnId?: string;
+};
+
+const researchShared = { mutates: 'project', agentRisk: 'write-confirm', undo: 'compensable', asyncApply: true } as const;
+
+const researchSave = defineCommand<ResearchSaveParams>('research.save', {
+  ...researchShared,
+  params: ['id', 'kind', 'title', 'body', 'citations', 'origin', 'sessionId', 'turnId'],
+  validate: (params) => ok(params as unknown as ResearchSaveParams),
+});
+
+const researchGap = defineCommand<ResearchGapParams>('research.gap', {
+  ...researchShared,
+  params: ['id', 'title', 'body', 'citations', 'origin', 'status', 'supersededBy', 'sessionId', 'turnId'],
+  validate: (params) => ok(params as unknown as ResearchGapParams),
+});
+
 export const sourceCommands = { sourceImport, sourceImportBatch, sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete, sourceRetext, sourceReanchor } as const;
+export const researchCommands = { researchSave, researchGap } as const;

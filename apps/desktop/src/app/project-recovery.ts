@@ -86,6 +86,7 @@ export type EncodingResume =
       readonly coherence: string | undefined;
       readonly tasks: string | undefined;
       readonly sourcesBytes: Uint8Array | undefined;
+      readonly researchBytes: Uint8Array | undefined;
       readonly sourceFiles: Readonly<Record<string, Uint8Array>>;
     }
   /** An accepted recovery: the write already ran, so the answers are applied and the result adopted. */

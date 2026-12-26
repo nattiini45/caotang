@@ -6,7 +6,7 @@
  * `components/AgentPanel.tsx`.
  */
 
-import type { ContextOverrides, ContextResourceAttachment, ManuscriptPassageAttachment, SourcePassageAttachment } from '@caotang/harness';
+import type { ContextOverrides, ContextResourceAttachment, ManuscriptPassageAttachment, RecordExcerptAttachment, SourcePassageAttachment } from '@caotang/harness';
 import type { ExternalResourceDescriptor } from '@caotang/mcp-client';
 import type { AgentController } from '../../app/agent.js';
 
@@ -21,7 +21,7 @@ export type ResourceChip =
 
 export interface PassageChip {
   readonly key: string;
-  readonly attachment: SourcePassageAttachment | ManuscriptPassageAttachment;
+  readonly attachment: SourcePassageAttachment | ManuscriptPassageAttachment | RecordExcerptAttachment;
 }
 
 export interface PanelMemory {
@@ -30,6 +30,7 @@ export interface PanelMemory {
   started: number;
   drafted: number;
   passaged: number;
+  continued: number;
   resources: readonly ResourceChip[];
   passages: readonly PassageChip[];
 }
@@ -39,6 +40,6 @@ const panelMemory = new WeakMap<AgentController, PanelMemory>();
 /** The memory record for one agent, created empty on first use. */
 export function memoryFor(agent: AgentController): PanelMemory {
   let memory = panelMemory.get(agent);
-  if (memory === undefined) panelMemory.set(agent, (memory = { intent: '', contextOverrides: {}, started: 0, drafted: 0, passaged: 0, resources: [], passages: [] }));
+  if (memory === undefined) panelMemory.set(agent, (memory = { intent: '', contextOverrides: {}, started: 0, drafted: 0, passaged: 0, continued: 0, resources: [], passages: [] }));
   return memory;
 }

@@ -322,7 +322,7 @@ That asymmetry is the decision worth stating: a citation's page lives in the man
 
 ```ts
 Citation {
-  id: 'c_…';
+  id: 'c_N';                        // c_ followed by digits, unique within the record
   sourceId: string;
   annotationId?: string;             // set when the writer highlighted the passage, §5.3
   address: { page: number } | { block: string };
@@ -339,6 +339,8 @@ Citation {
 
 An answer's citations are the records the turn's `source.cite` calls wrote; the writer's highlight (`annotationId`) is set when the passage was already on the shelf, which is how a highlight becomes evidence without being copied.
 
+A citation's id is `c_` followed by digits — the form the answer's inline markers resolve — and it is unique within its record: a second citation reusing an id is refused, so one marker cannot show one passage and open another. `research.read` lists records with an excerpt, or reads one record by id with its whole body; when that body is longer than the response cap the read comes back as a range that continues at `nextOffset`, with no character repeated or skipped.
+
 ```ts
 ResearchRecord {
   id: 'r_…';
@@ -354,7 +356,7 @@ ResearchRecord {
 }
 ```
 
-- **An answer** is saved from a turn: the panel's *Save to the research record* copies the turn's text and every citation the turn made, and the writer names it. The answer's prose is a copy — later edits to the conversation do not change the record — and the record names its `turnId`, so the AI-use log (#428) can say which of a project's 30 records a model wrote and which the writer did.
+- **An answer** is saved from a turn: the panel's *Save to the research record* copies the turn's text and every citation the turn made, and the writer names it. The answer's prose is a copy — later edits to the conversation do not change the record — and the record names its `turnId`, so the AI-use log (#428) can say which of a project's 30 records a model wrote and which the writer did. Its citations keep the ids the turn gave them (`c_1`, …), so the copied body's markers still resolve to them; `verifiedAt` is stamped when the record is saved or a citation is replaced. `supersededBy` is stored on the gap alone, and the superseding record's side of the link is derived from it. An agent's citations are verified against the stored source projection before they are written, and their status and timestamp are derived from that check rather than taken from the model; an update that leaves out `citations` keeps the record's existing citations.
 - **A finding** is the writer's or the agent's claim with the evidence that supports it: *"The 2019 cohort's dropout is measured on a different denominator."* A finding usually starts as an answer and is edited down; it is not a codex entry, because a finding is provisional and has a status, while a codex entry is a fact the project asserts.
 - **A gap** is an unresolved question: *"Which of the two survey instruments was used for the 2021 wave?"* It has a status and nothing else; `resolved` is the writer's statement that the question is closed, and it may name the record that answered it. A record that supersedes a gap links `supersededBy` both ways in the inspector.
 

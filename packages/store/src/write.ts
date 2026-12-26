@@ -432,6 +432,11 @@ export async function writeProject(
     await (await import('./project-source-shelf.js')).writeProjectSourceShelfFolder(fs, state.sources, guard, report);
   }
 
+  // 2g. The research record (sources-and-evidence.md §2.2, §6.1). Unknown fields and unreadable entries travel through its writer.
+  if (state.research !== undefined) {
+    await (await import('./project-research.js')).writeProjectResearchFolder(fs, state.research, guard, report);
+  }
+
   // 3. `.gitignore` — only in a folder that is already a git working tree (a `.git`
   //    directory or file at the root), and only when absent. A plain folder gets none.
   //    An existing one is the author's file, and silently replacing it is the one

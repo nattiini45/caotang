@@ -108,6 +108,10 @@ export const TOOL_NAMES = [
   'source.read',
   'source.search',
   'source.cite',
+  // The research record's three rows (sources-and-evidence.md §6): a read, and two write-confirm rows over bus commands.
+  'research.read',
+  'research.save',
+  'research.gap',
   // The story timeline's read (timeline.md §5.1); its write, `timeline.edit`, is one of the primitives below.
   'timeline.read',
   // The picture registry's native tools (pictures.md §8.1), each a deferred extension row.
@@ -339,6 +343,15 @@ const ROWS: readonly ToolRow[] = [
   toolRow('source.cite', 'read', 4500,
     "Cite a passage of a pinned source this turn read or found, with the page, span and exact quote. Read-only.",
     { keywords: ['source', 'cite', 'citation', 'quote', 'passage'] }),
+  toolRow('research.read', 'read', 8000,
+    "Read the research record: the saved answers, findings and gaps. With no id, list records newest first with kind, title, status and citation counts, filterable by kind or gap status; with an id, read one record with its Markdown body and citations, continuing a body longer than the cap from nextOffset. Read-only, no provider request beyond this turn's.",
+    { descriptionVersion: 2, keywords: ['research', 'record', 'answer', 'finding', 'gap', 'citation', 'note', 'saved'] }),
+  toolRow('research.save', 'write-confirm', 4000,
+    "Save an answer or finding to the research record, with its Markdown body and the citations that support it. Creates a record, or updates the title, body and citations of one named by id. Requires user confirmation. One undo removes or restores it.",
+    { keywords: ['research', 'record', 'save', 'finding', 'answer', 'citation', 'evidence'] }),
+  toolRow('research.gap', 'write-confirm', 4000,
+    "Open, change, resolve or drop a research gap — the writer's open question — with its citations and the record that superseded it. Creates a gap with a title and body, or updates the gap named by id with status (open, resolved or dropped), title, body, citations or supersededBy. Requires user confirmation. One undo restores the record.",
+    { keywords: ['research', 'record', 'gap', 'question', 'open', 'resolve', 'dropped', 'supersede'] }),
   toolRow('session.history', 'read', SESSION_HISTORY_CAP,
     'Read earlier settled turns from this role’s current conversation, newest first, as intent/outcome lines and undo/restore metadata. Never returns plans, draft bodies, hidden or rewound turns, or another role’s history. Use before from nextBefore to page further back; limit defaults to 10, at most 50. Read its result before planning writes. Available only inside this role’s agent turn, not to delegated children or external callers.',
     { keywords: ['session', 'history', 'earlier', 'previous', 'conversation', 'remember', 'past'] }),

@@ -13,7 +13,7 @@ import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { SOURCE_LIMITS, type SourceAnnotation, sourceProjectionArtifactPath } from '@caotang/sources';
+import { SOURCE_LIMITS, type SourceAnnotation, sourceProjectionArtifactPath, type ResearchRecord } from '@caotang/sources';
 import { readSourceFile } from '@caotang/store';
 
 import type { SourcePassageAttachment } from '@caotang/harness';
@@ -25,6 +25,8 @@ import { EmptyState, useReport, useSession } from './shared.js';
 import { countAnnotations, countPages, errorText, importOutcomeText, metadataLine, pageCount } from './source-shelf-format.js';
 import { importedSourceRows, readableProjection, searchProjectionPages, sourceShelfRows, type ShelfPassageHit, type SourceShelfFilter } from './source-shelf-model.js';
 import type { SourcePassageRequest } from './SourceReader.js';
+import type { RecordCitationView } from '../app/research-model.js';
+import { ResearchRecordPane } from './ResearchRecordPane.js';
 
 import './source-shelf.css';
 
@@ -52,9 +54,13 @@ export interface SourceShelfProps {
    * page. Each activation is a fresh object, so repeating the same citation still navigates; a target of a source no longer shelved is dropped.
    */
   readonly passageTarget?: { readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number } } | null;
+  /** Opens the Research record pane at one record (sources-and-evidence.md §6.3). */
+  readonly recordTarget?: { readonly recordId: string; readonly serial: number } | null;
+  /** *Continue from here*: hands a record to the agent panel without sending anything (§6.2). */
+  readonly onContinueFromRecord?: (record: ResearchRecord) => void;
 }
 
-export function SourceShelf({ session, onDiscussPassage, passageTarget }: SourceShelfProps): ReactNode {
+export function SourceShelf({ session, onDiscussPassage, passageTarget, recordTarget = null, onContinueFromRecord }: SourceShelfProps): ReactNode {
   useLingui();
   useSession(session);
   const report = useReport();
@@ -123,6 +129,13 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
     } finally {
       setSearchingPassages(false);
     }
+  };
+  // A record's citation opens the same reader at its passage (sources-and-evidence.md §6.1, §6.3).
+  const openRecordCitation = (citation: RecordCitationView): void => {
+    if (!sources.some((source) => source.id === citation.sourceId)) return;
+    setSelectedId(citation.sourceId);
+    passageSerial.current += 1;
+    setPassageRequest({ serial: passageSerial.current, sourceId: citation.sourceId, page: citation.page, span: { from: citation.start, to: citation.end } });
   };
   const openPassageHit = (hit: ShelfPassageHit): void => {
     if (!sources.some((source) => source.id === hit.sourceId)) return;
@@ -309,6 +322,12 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
         )}
         {selected === undefined ? null : <SourceInspector session={session} source={selected} annotations={selectedAnnotations} onGoToPassage={goToPassage} onDiscussPassage={onDiscussPassage} />}
       </div>
+      <ResearchRecordPane
+        session={session}
+        recordTarget={recordTarget}
+        onOpenPassage={openRecordCitation}
+        {...(onContinueFromRecord === undefined ? {} : { onContinueFromRecord })}
+      />
     </section>
   );
 }

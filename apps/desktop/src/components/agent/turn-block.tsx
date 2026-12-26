@@ -31,6 +31,7 @@ import { MODE_LABELS } from './mode-labels.js';
 import { AskBackCard, type WindowRecovery } from './ask-back.js';
 import { StatusCards } from './status-cards.js';
 import { CheckpointRow, FindingsList, HeldPlan, ReportLine } from './turn-summary.js';
+import { SaveAnswerRecord } from './save-answer-record.js';
 
 /** Fetched when a turn has suggestions pending, which only an editor in review mode makes. */
 const TurnReview = lazy(() => import('../TurnReview.js').then((module) => ({ default: module.TurnReview })));
@@ -74,6 +75,7 @@ export function TurnBlock({
   onResolveReview,
   windowRecovery,
   onOpenCitation,
+  onOpenRecord,
 }: {
   turn: TurnView;
   snapshot: AgentSnapshot;
@@ -104,6 +106,8 @@ export function TurnBlock({
   windowRecovery: WindowRecovery;
   /** Opens a citation's passage in its reader (sources-and-evidence.md §5.2); the workspace wires the navigation. */
   onOpenCitation?: (citation: ReportCitation) => void;
+  /** Opens a saved answer's record in the Sources view (sources-and-evidence.md §6.3). */
+  onOpenRecord?: (recordId: string) => void;
 }): ReactNode {
   useLingui();
   const live = snapshot.pending !== null && snapshot.pending.turnId === turn.turnId;
@@ -113,7 +117,7 @@ export function TurnBlock({
   const shelfHasSources = (session.state.sources?.sources.length ?? 0) > 0;
   // §5.2's unverified states derive against the projection the shelf holds now: the report's records are immutable,
   // so a re-extraction or a machine without the file shows here, never in the record.
-  const reportCitations = turn.report?.status === 'replied' ? (turn.report.citations ?? []) : [];
+  const reportCitations: readonly ReportCitation[] = turn.report?.status === 'replied' ? (turn.report.citations ?? []) : [];
   const citationStatuses = useCitationStatuses(session, session.state.sources?.sources ?? [], reportCitations, session.state.sources?.annotations ?? []);
   const citationStatusOf = (citation: ReportCitation): CitationDisplay | undefined => citationStatuses.get(citation);
   // §5.3's picker: an ambiguous chip opens it rather than the reader. The choice is written as a citation
@@ -338,6 +342,9 @@ export function TurnBlock({
       {turn.report !== null ? <ReportLine report={turn.report} profiles={snapshot.usageProfiles} accountingUnavailable={turn.accountingUnavailable}
         restoration={turn.restoredAt === null ? null : turn.restoredFromStep === null ? 'whole' : 'partial'}
         citationTitleOf={citationTitleOf} onOpenCitation={openCitationWithEvidence} showCitesNothing={shelfHasSources} citationStatusOf={citationStatusOf} /> : null}
+      {turn.report?.status === 'replied' ? (
+        <SaveAnswerRecord session={session} report={turn.report} sessionId={snapshot.sessionId} intent={turn.intent} {...(onOpenRecord === undefined ? {} : { onOpenRecord })} />
+      ) : null}
       {evidenceCitation === null ? null : (
         <CitationEvidencePicker
           sourceTitle={citationTitleOf(evidenceCitation.sourceId)}

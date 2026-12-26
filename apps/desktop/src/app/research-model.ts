@@ -1,0 +1,115 @@
+/** The research record's app-side helpers — sources-and-evidence.md §6. */
+
+import { RESEARCH_LIMITS, gapStatusOf, recordsSupersededBy, type Citation, type CitationStatus, type ResearchRecord } from '@caotang/sources';
+import type { ResearchCitationParams } from '@caotang/bus';
+
+/** A citation as the cited-answer component renders it: the stored Citation with its page as the reader counts it (1-based). */
+export interface RecordCitationView {
+  readonly id: string;
+  readonly sourceId: string;
+  readonly page: number;
+  readonly start: number;
+  readonly end: number;
+  readonly quote: string;
+  readonly status: CitationStatus;
+}
+
+/** A turn report's citation as the `research.save` command takes it: the page back to its 0-based projection address. */
+export function recordCitationInputOf(citation: { readonly id: string; readonly sourceId: string; readonly page: number; readonly start: number; readonly end: number; readonly quote: string; readonly status: CitationStatus }): ResearchCitationParams {
+  return {
+    id: citation.id,
+    sourceId: citation.sourceId,
+    address: { page: Math.max(0, citation.page - 1) },
+    start: citation.start,
+    end: citation.end,
+    quote: citation.quote,
+    status: citation.status,
+  };
+}
+
+/** A stored citation as the cited-answer component shows it. */
+export function citationViewOf(citation: Citation): RecordCitationView {
+  return {
+    id: citation.id,
+    sourceId: citation.sourceId,
+    page: 'page' in citation.address ? citation.address.page + 1 : 1,
+    start: citation.start,
+    end: citation.end,
+    quote: citation.quote,
+    status: citation.status,
+  };
+}
+
+function clip(text: string, max: number): string {
+  const points = [...text];
+  return points.length <= max ? text : points.slice(0, max).join('');
+}
+
+/** The title the save form proposes: the answer's first line, clipped to a record title's length. */
+export function defaultRecordTitle(intent: string, summary: string): string {
+  const line = summary.split('\n').find((candidate) => candidate.trim() !== '') ?? intent;
+  const flat = line.replace(/\s+/gu, ' ').trim();
+  return clip(flat, 120);
+}
+
+/**
+ * The record's excerpt for *Continue from here* (sources-and-evidence.md §6.2): its title, its body and its citations' quotes, at most
+ * 2,000 characters — the bound the context layer enforces on a record-excerpt attachment.
+ */
+export function recordExcerpt(record: Pick<ResearchRecord, 'title' | 'body' | 'citations'>): string {
+  const max = RESEARCH_LIMITS.excerptChars;
+  let out = `${clip(record.title, 120)}\n\n`;
+  const room = Math.max(0, max - out.length - 1);
+  const body = record.body.trim();
+  out += body.length <= room ? body : `${clip(body, Math.max(0, room - 1))}…`;
+  for (const citation of record.citations) {
+    const quote = citation.quote.replace(/\s+/gu, ' ').trim();
+    if (quote === '') continue;
+    const line = `\n- “${clip(quote, 400)}”`;
+    if (out.length + line.length > max) break;
+    out += line;
+  }
+  return clip(out, max);
+}
+
+/** The record's cited sources, once each in citation order: the pins *Continue from here* attaches. */
+export function recordSourceIds(record: Pick<ResearchRecord, 'citations'>): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const citation of record.citations) {
+    if (seen.has(citation.sourceId)) continue;
+    seen.add(citation.sourceId);
+    out.push(citation.sourceId);
+  }
+  return out;
+}
+
+export type RecordKindFilter = 'all' | 'gap' | 'finding' | 'answer';
+
+/** The three lists the record pane shows: gaps (open first), findings and answers, never sharing a list. */
+export interface RecordGroups {
+  readonly gaps: readonly ResearchRecord[];
+  readonly findings: readonly ResearchRecord[];
+  readonly answers: readonly ResearchRecord[];
+}
+
+const GAP_ORDER: Readonly<Record<string, number>> = { open: 0, resolved: 1, dropped: 2 };
+
+export function groupRecords(records: readonly ResearchRecord[], filter: RecordKindFilter = 'all'): RecordGroups {
+  const byUpdated = (left: ResearchRecord, right: ResearchRecord): number => right.updatedAt.localeCompare(left.updatedAt);
+  const gaps = records
+    .filter((record) => record.kind === 'gap')
+    .sort((left, right) => (GAP_ORDER[gapStatusOf(left) ?? 'open'] ?? 0) - (GAP_ORDER[gapStatusOf(right) ?? 'open'] ?? 0) || byUpdated(left, right));
+  const findings = records.filter((record) => record.kind === 'finding').sort(byUpdated);
+  const answers = records.filter((record) => record.kind === 'answer').sort(byUpdated);
+  return {
+    gaps: filter === 'all' || filter === 'gap' ? gaps : [],
+    findings: filter === 'all' || filter === 'finding' ? findings : [],
+    answers: filter === 'all' || filter === 'answer' ? answers : [],
+  };
+}
+
+/** The gaps a record supersedes: the reverse side of the gap's one stored `supersededBy` link (§6.1, §6.3). */
+export function supersedesOf(records: readonly ResearchRecord[], recordId: string): readonly ResearchRecord[] {
+  return recordsSupersededBy(records, recordId);
+}

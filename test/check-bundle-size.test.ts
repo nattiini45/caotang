@@ -190,6 +190,7 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
     expect(BUDGET.lazy?.['window-manager']).toBe(67_400);
     expect(BUDGET.lazy?.['hall-chooser-lazy']).toBe(6_840);
     expect(BUDGET.lazy?.csl).toBe(55_200);
+    expect(BUDGET.lazy?.['SourceShelf']).toBe(22_000);
     expect(BUDGET.css?.caps['modern-shell']).toBe(98_300);
     expect(BUDGET.css?.entryMargin).toBe(0.01);
     expect(BUDGET.modernFirstLoadDelta).toBe(37_000);
@@ -202,7 +203,7 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
     expect(BUDGET.allow['app-shared']).toBe(812_000);
     expect(BUDGET.allow['pdf.worker.min']).toBe(1_173_000);
     expect(BUDGET.allow['package-shared']).toBe(535_000);
-    expect(BUDGET.allow['vendor-store']).toBe(745_000);
+    expect(BUDGET.allow['vendor-store']).toBe(760_000);
     expect(BUDGET.initialGzip).toBe(1_127_000);
   });
 });

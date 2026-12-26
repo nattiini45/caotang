@@ -61,7 +61,7 @@ import type { unzipSync as UnzipSync, zipSync as ZipSync } from 'fflate/browser'
 import { skillPathProblem } from '@caotang/skills';
 import { MemoryArtifactFs } from './artifact-fs.js';
 import { EXPORTS_DIR, MANIFEST_FILE, SESSIONS_FILE, SKILLS_DIR, bodyFile, isBodyType } from './paths.js';
-import { isSourceArtifactPath, SOURCES_FILE_NAME } from './source-paths.js';
+import { isSourceArtifactPath, RESEARCH_FILE_NAME, SOURCES_FILE_NAME } from './source-paths.js';
 import { writeProject } from './write.js';
 import { parseSessionsLog, writeSessionsFile, type SessionRecord } from './sessions.js';
 import { cloneProjectState, type ProjectState } from './state.js';
@@ -200,6 +200,13 @@ export interface ExportZipOptions {
    * byte identity matters even for a damaged file, because the shelf recovery path decides what it is after import.
    */
   sourcesBytes?: Uint8Array;
+  /**
+   * The research record, as text (sources-and-evidence.md §2.2, §6.1): `research.json` at the zip root. Its `.bak.N` generations
+   * and kept corrupt copies stay out of the bundle, as the shelf's do.
+   */
+  research?: string;
+  /** The research record's exact bytes when they are not text this build can decode. Mutually exclusive with `research`. */
+  researchBytes?: Uint8Array;
   /**
    * The saved source originals and reading projections, keyed by their project-relative path under `sources/`, carried
    * byte-for-byte. Only the flat opaque-id artifact names of §2.2 are accepted.
@@ -415,12 +422,18 @@ export async function exportProjectZip(
   if (options.sources !== undefined && options.sourcesBytes !== undefined) {
     throw new Error('a bundle cannot carry sources.json as both text and bytes');
   }
-  const rootFiles = { [COHERENCE_FILE_NAME]: options.coherence, [TASKS_FILE_NAME]: options.tasks, [SOURCES_FILE_NAME]: options.sources };
+  if (options.research !== undefined && options.researchBytes !== undefined) {
+    throw new Error('a bundle cannot carry research.json as both text and bytes');
+  }
+  const rootFiles = { [COHERENCE_FILE_NAME]: options.coherence, [TASKS_FILE_NAME]: options.tasks, [SOURCES_FILE_NAME]: options.sources, [RESEARCH_FILE_NAME]: options.research };
   for (const [path, text] of Object.entries(rootFiles)) {
     if (text !== undefined) await fs.writeAtomic(path, text);
   }
   if (options.sourcesBytes !== undefined) {
     await fs.writeBytesAtomic(SOURCES_FILE_NAME, new Uint8Array(options.sourcesBytes));
+  }
+  if (options.researchBytes !== undefined) {
+    await fs.writeBytesAtomic(RESEARCH_FILE_NAME, new Uint8Array(options.researchBytes));
   }
 
   // Text and binary are read apart, because the text view is typed as strings and a binary file is carried as its bytes.
@@ -528,6 +541,8 @@ export interface ImportZipResult {
   sourcesBytes?: Uint8Array;
   /** The bundle's saved source originals and reading projections, by project-relative path, byte-for-byte. */
   sourceFiles: Record<string, Uint8Array>;
+  /** The bundle's `research.json` byte-for-byte, whether or not it is UTF-8 text. */
+  researchBytes?: Uint8Array;
 }
 
 /**
@@ -596,6 +611,7 @@ export async function importProjectZip(bytes: Uint8Array): Promise<ImportZipResu
   const sourceFiles: Record<string, Uint8Array> = {};
   let sources: string | undefined;
   let sourcesBytes: Uint8Array | undefined;
+  let researchBytes: Uint8Array | undefined;
   for (const name of names) {
     if (name.endsWith('/')) continue; // directory entry: the files carry the shape
     const contents = entries[name];
@@ -611,6 +627,7 @@ export async function importProjectZip(bytes: Uint8Array): Promise<ImportZipResu
       sourcesBytes = contents.slice();
       sources = textOf(contents);
     }
+    if (name === RESEARCH_FILE_NAME) researchBytes = contents.slice();
     if (text !== undefined) await fs.writeAtomic(name, text);
     else await fs.writeBytesAtomic(name, contents);
   }
@@ -645,5 +662,6 @@ export async function importProjectZip(bytes: Uint8Array): Promise<ImportZipResu
     sources,
     sourcesBytes,
     sourceFiles,
+    researchBytes,
   };
 }

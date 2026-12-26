@@ -175,6 +175,10 @@ export const COMMAND_NAMES = [
   'source.delete',
   'source.retext',
   'source.reanchor',
+  // The research record's two writes (sources-and-evidence.md §6.1): an answer or finding saved, and a gap opened, changed,
+  // resolved or superseded. Write-confirm for an agent, compensable; descriptors in descriptors-sources.ts, applies in the store's.
+  'research.save',
+  'research.gap',
   // The comic track's seven commands (comics.md §3.2): a book, its settings, a page's whole value, the optional script link,
   // the script written from the pages, and the script-to-pages derive and lettering writes. Their descriptors are
   // descriptors-comic.ts, the applies the store's (commands-comic.ts).
@@ -412,6 +416,17 @@ export interface ValidationSnapshot {
       readonly kind: string;
       readonly note?: string;
       readonly tags?: readonly string[];
+    }[];
+  };
+  /** The research record, when the project holds one. Kept structural so the bus need not depend on the shelf package. */
+  readonly research?: {
+    readonly records: readonly {
+      readonly id: string;
+      readonly kind: string;
+      readonly title: string;
+      readonly status?: string;
+      readonly supersededBy?: string;
+      readonly citations: readonly { readonly sourceId: string }[];
     }[];
   };
 }

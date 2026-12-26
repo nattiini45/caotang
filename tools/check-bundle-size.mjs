@@ -109,7 +109,12 @@ export const BUDGET = {
     // rejected: the applies and the staging already live in the app's lazy host chunk (they never were here), and no store module of the
     // feature remains that could move. The cap is the measurement plus about 1%, rounded up to the thousand. The first-load ceiling is
     // untouched at 1,118.7 kB gzip measured. [bundle-raise rule 2026-12-08]
-    'vendor-store': 745_000,
+    // The research record (#836) adds the record's own file reader (`project-research.ts`, `runtime-research.ts`), the two commands'
+    // descriptors and lazy validator, and the zip's root-file additions: 751.7 kB raw measured. Tried first: the store applies, the
+    // runtime writer and the research commands load on use behind dynamic imports; what remains is the entry's command table and
+    // store wiring every project carries. The first-load ceiling is untouched at 1,122.6 kB gzip measured. The cap is that measurement
+    // plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-25]
+    'vendor-store': 760_000,
     // H-11c (csl.md §14) adds the citation style a recipe names and the `citation` block a codex `source` entry carries — the recipe
     // option's validation and serializer, five new `codex.upsert` citation fields with their refusals, and the load's tolerant read of
     // the line. Measured at 733.6 kB raw (733,566 bytes) on the rebase onto main after H-3 and H-6, inside H-3's 736.0 kB cap with
@@ -535,7 +540,11 @@ export const BUDGET = {
   // `React.lazy` and a dynamic import, so what remains here is the section's English catalogue text, which i18n.md §3.3 lays statically
   // into the feature chunk's own catalogue, and the lazy glue; splitting the catalogue below the centre view is not a seam the catalogue
   // architecture has. The cap is the measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-08]
-  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200, SourceShelf: 14_000 },
+  // The research record pane (#836) adds the record list, body and citation strip, gap status and supersede controls and
+  // *Continue from here* to the same lazy view: 21.7 kB raw measured (the pane, its own catalogue texts, and the cited-answer
+  // component now shared by the agent and sources chunks). The pane's CSS is its own on-use file. The cap is that measurement plus
+  // about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-25]
+  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200, SourceShelf: 22_000 },
   css: {
     /**
      * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox

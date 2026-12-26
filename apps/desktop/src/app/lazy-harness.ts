@@ -7,7 +7,7 @@
 import type { SkillState } from '@caotang/skills';
 
 import type { ActivityLog, CommandRegistry, UndoStore } from '@caotang/bus';
-import { createCitationStore, createObservationTable, createPictureOutbox, createProductHarness, createSourceCitePort, createSourceReadPorts, createSourceSearchPort, picturePorts, withReviewLanguages, type Harness, type HarnessOptions, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule } from '@caotang/harness';
+import { createCitationStore, createObservationTable, createPictureOutbox, createProductHarness, createResearchWritePorts, createSourceCitePort, createSourceReadPorts, createSourceSearchPort, picturePorts, withReviewLanguages, type Harness, type HarnessOptions, type McpReadHook, type ModelHook, type PictureOutbox, type SourcedRule } from '@caotang/harness';
 import { createImageStager, type ImageStager, type McpClient } from '@caotang/mcp-client';
 import type { ProjectState, RetryableAssetStaging } from '@caotang/store';
 
@@ -132,6 +132,8 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
       // reads returned, so it shares their byte path — and their observation table, so a passage never read
       // in the turn is refused with the read named.
       'source.cite': createSourceCitePort({ readProjection: readSourceProjection }, sourceObservations, sourceCitations),
+      // The research record's two write ports (sources-and-evidence.md §6.1): write-confirm over the bus's commands.
+      ...createResearchWritePorts({ readProjection: readSourceProjection }),
       ...(host.extraAsyncPorts ?? {}),
     },
     transcription: {

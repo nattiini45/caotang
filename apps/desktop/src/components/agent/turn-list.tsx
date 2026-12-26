@@ -19,7 +19,7 @@ import type { WindowRecovery } from './ask-back.js';
 import { restoreOf, type PendingRestore } from './restore.js';
 import { TurnBlock, runsOf } from './turn-block.js';
 
-export function TurnList({ turns, snapshot, project, session, transcriptionRoutes, pictureNames, windowRecovery, agent, report, openRestore, rewind, onOpenCitation }: {
+export function TurnList({ turns, snapshot, project, session, transcriptionRoutes, pictureNames, windowRecovery, agent, report, openRestore, rewind, onOpenCitation, onOpenRecord }: {
   readonly turns: readonly TurnView[];
   readonly snapshot: AgentSnapshot;
   readonly project: ProjectState;
@@ -32,6 +32,7 @@ export function TurnList({ turns, snapshot, project, session, transcriptionRoute
   readonly openRestore: (next: PendingRestore) => void;
   readonly rewind: (turnId: string) => void;
   readonly onOpenCitation?: (citation: ReportCitation) => void;
+  readonly onOpenRecord?: (recordId: string) => void;
 }): ReactNode {
   useLingui();
   return (
@@ -58,6 +59,7 @@ export function TurnList({ turns, snapshot, project, session, transcriptionRoute
             onRunHeld={(turnId) => void agent.runHeldPlan(turnId)}
             windowRecovery={windowRecovery}
             onOpenCitation={onOpenCitation}
+            {...(onOpenRecord === undefined ? {} : { onOpenRecord })}
             onResolveReview={(turnId, mode) => {
               // The card offers this only while it shows a pending count, so nothing settled means the marks are still there.
               if (agent.resolveReview(turnId, mode) === 0) report({ text: unresolvedNotice(), tone: 'info' });

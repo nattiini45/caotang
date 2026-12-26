@@ -69,6 +69,7 @@ import { restoreOf } from './agent/restore.js';
 import { PanelHeader } from './agent/panel-header.js';
 import { RestoreDialog } from './agent/restore-dialog.js';
 import { TurnList } from './agent/turn-list.js';
+import type { ResearchRecord } from '@caotang/sources';
 import { CommandNoteView } from './agent/command-note.js';
 import type { WindowRecovery } from './agent/ask-back.js';
 import { usePanelContext } from './agent/use-panel-context.js';
@@ -130,6 +131,10 @@ export interface AgentPanelProps {
   readonly beforeTurns?: ReactNode;
   /** Opens a citation's passage in its source reader (sources-and-evidence.md §5.2); the workspace switches to the shelf for it. */
   readonly onOpenCitation?: (citation: ReportCitation) => void;
+  /** *Continue from here* (sources-and-evidence.md §6.2): a record to pin and seed a follow-up with; nothing is sent. */
+  readonly recordContinue?: { readonly record: ResearchRecord; readonly serial: number } | null;
+  /** Opens the saved answer's record in the Sources view (§6.3). */
+  readonly onOpenRecord?: (recordId: string) => void;
   readonly onOpenTaskFindings?: (taskId: string, runId: string) => void | Promise<void>;
   readonly inboxFocus?: { readonly taskId: string; readonly serial: number } | null;
   readonly onInboxFocused?: () => void;
@@ -154,6 +159,8 @@ export function AgentPanel({
   allowGoals = true,
   beforeTurns,
   onOpenCitation,
+  recordContinue = null,
+  onOpenRecord,
   onOpenTaskFindings,
   inboxFocus = null,
   onInboxFocused,
@@ -209,7 +216,7 @@ export function AgentPanel({
   // The form's own Enter path: its implicit submit does not pass through resolveKey (ui-modules §2.5).
   const intentIme = useComposingEnter();
 
-  const { oldInstruction, setOldInstruction, passageRefusal, setPassageRefusal } = usePanelDrafts({ agent, startIntent, draft, passage, setIntent, intentRef, contextOverrides, updateContext, passages, setPassages });
+  const { oldInstruction, setOldInstruction, passageRefusal, setPassageRefusal } = usePanelDrafts({ agent, startIntent, draft, passage, recordContinue, setIntent, intentRef, contextOverrides, updateContext, passages, setPassages });
 
   useEffect(() => {
     if (snapshot.message !== null) report({ text: snapshot.message, tone: 'error' });
@@ -365,19 +372,21 @@ export function AgentPanel({
       const attached = chip.attachment;
       const title = attached.kind === 'source-passage'
         ? session.state.sources?.sources.find((source) => source.id === attached.sourceId)?.title ?? attached.sourceId
-        : session.state.manifest.tree.find((node) => node.id === attached.docId)?.title ?? attached.docId;
+        : attached.kind === 'record-excerpt'
+          ? session.state.research?.records.find((record) => record.id === attached.recordId)?.title ?? attached.recordId
+          : session.state.manifest.tree.find((node) => node.id === attached.docId)?.title ?? attached.docId;
       const locator = attached.kind === 'source-passage'
         ? ('page' in attached.address ? t`page ${{ page: formatCount(attached.address.page) }}` : t`block ${{ block: attached.address.block }}`)
-        : t`manuscript`;
+        : attached.kind === 'record-excerpt' ? t`research record` : t`manuscript`;
       // A manuscript passage's locator is its document alone, so two passages of one document would read the same: the
       // first words of the quote tell them apart (the source passage's page already does).
-      const firstLine = attached.quote.split('\n', 1)[0]?.replace(/\s+/g, ' ').trim() ?? '';
+      const firstLine = attached.kind === 'record-excerpt' ? '' : attached.quote.split('\n', 1)[0]?.replace(/\s+/g, ' ').trim() ?? '';
       const excerpt = attached.kind === 'manuscript-passage' && firstLine !== ''
         ? `“${firstLine.length > 40 ? `${firstLine.slice(0, 39)}…` : firstLine}”`
         : null;
       return <li key={chip.key}>
         <button type="button" className="button is-quiet" onClick={remove} aria-label={t`Remove attached passage ${{ name: isolate(title) }}`}>
-          <Trans>Attached passage</Trans>: <UserText value={title} /> · {locator}{excerpt === null ? null : <> · <UserText value={excerpt} /></>} · <Trans>Remove</Trans>
+          {attached.kind === 'record-excerpt' ? <Trans>Attached record</Trans> : <Trans>Attached passage</Trans>}: <UserText value={title} /> · {locator}{excerpt === null ? null : <> · <UserText value={excerpt} /></>} · <Trans>Remove</Trans>
         </button>
       </li>;
     })}
@@ -635,6 +644,7 @@ export function AgentPanel({
               openRestore={openRestore}
               rewind={rewind}
               onOpenCitation={onOpenCitation}
+              {...(onOpenRecord === undefined ? {} : { onOpenRecord })}
             />
           )}
           {/* The demo answers its three intents with a tool call or a plan; a last turn with neither is its refusal (#363). */}

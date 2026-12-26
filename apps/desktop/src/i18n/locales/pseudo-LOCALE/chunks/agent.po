@@ -363,12 +363,6 @@ msgstr ""
 msgid "Allow write access to the project folder, then retry the folder copy."
 msgstr ""
 
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#: apps/desktop/src/components/cited-answer.tsx
-msgid "ambiguous"
-msgstr ""
-
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent-turns.ts
 msgid "An earlier summary was removed because its covered turns changed. The original turns remain. Compact again to make a new summary."
@@ -502,6 +496,11 @@ msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
+msgid "Attached record"
+msgstr ""
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
 msgid "Attached resource"
 msgstr ""
 
@@ -564,7 +563,9 @@ msgstr ""
 #. Interpolated values: calls
 #. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#. Save to the research record. title is a record title.
 #: apps/desktop/src/components/agent/plan/plan-actions.tsx
+#: apps/desktop/src/components/agent/save-answer-record.tsx
 #: apps/desktop/src/components/OvernightRuns.tsx
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx
 msgid "Cancel"
@@ -616,16 +617,6 @@ msgstr ""
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent-commands.ts
 msgid "Choose a provider in Settings, then run /context again. No request was sent."
-msgstr ""
-
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#: apps/desktop/src/components/cited-answer.tsx
-msgid "Citation {number}: {title}, page {page}"
-msgstr ""
-
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#: apps/desktop/src/components/cited-answer.tsx
-msgid "Citation {number}: {title}, page {page} — {state}"
 msgstr ""
 
 #. The citation evidence picker: number is a page number, shown and total are occurrence counts.
@@ -746,6 +737,11 @@ msgstr ""
 msgid "Context preview is unavailable."
 msgstr ""
 
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/agent/use-panel-drafts.ts
+msgid "Continue from this record: what is still open, and what would settle it?"
+msgstr ""
+
 #. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/ReviewDialog.tsx
 msgid "Continues"
@@ -846,12 +842,6 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/step-row.tsx
 msgid "Drafted against an earlier text"
-msgstr ""
-
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#: apps/desktop/src/components/cited-answer.tsx
-msgid "drifted"
 msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
@@ -1105,12 +1095,6 @@ msgstr ""
 msgid "Messages from {serverName}, not written by you"
 msgstr ""
 
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#: apps/desktop/src/components/cited-answer.tsx
-msgid "missing"
-msgstr ""
-
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/panel-header.tsx
@@ -1163,12 +1147,6 @@ msgstr ""
 msgid "Move step {number} up"
 msgstr ""
 
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#: apps/desktop/src/components/cited-answer.tsx
-msgid "moved"
-msgstr ""
-
 #. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/ReviewDialog.tsx
 msgid "Moves"
@@ -1177,11 +1155,6 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/previews/timeline-preview.tsx
 msgid "Must follow"
-msgstr ""
-
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#: apps/desktop/src/components/cited-answer.tsx
-msgid "Nearest match in the current text:"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -1371,6 +1344,11 @@ msgstr ""
 msgid "Only a saved, settled turn can be forked."
 msgstr ""
 
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Open in the research record"
+msgstr ""
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/ask-back.tsx
 msgid "Open provider settings"
@@ -1413,9 +1391,7 @@ msgid "Page {number}: covered lines {before} → {after}"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
 #: apps/desktop/src/components/AgentPanel.tsx
-#: apps/desktop/src/components/cited-answer.tsx
 msgid "page {page}"
 msgstr ""
 
@@ -1594,6 +1570,12 @@ msgstr ""
 msgid "Ready"
 msgstr ""
 
+#. Save to the research record. title is a record title.
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Record title"
+msgstr ""
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/step-row.tsx
 msgid "Refused"
@@ -1637,6 +1619,11 @@ msgstr ""
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Report"
+msgstr ""
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "research record"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -1840,6 +1827,21 @@ msgstr ""
 msgid "Save or open this project in a folder and allow write access first."
 msgstr ""
 
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Save record"
+msgstr ""
+
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Save to the research record"
+msgstr ""
+
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Saved to the research record:"
+msgstr ""
+
 #. Interpolated values: calls
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx
 msgid "Saving…"
@@ -1943,11 +1945,6 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/previews/transcription-preview.tsx
 msgid "Some pages already point to an approved transcription document. This run is a new ghost and will not rewrite that document."
-msgstr ""
-
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#: apps/desktop/src/components/cited-answer.tsx
-msgid "Sources cited in this answer"
 msgstr ""
 
 #. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
@@ -2686,11 +2683,6 @@ msgstr ""
 #. Interpolated values: calls
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx
 msgid "This allowance stays in this browser. Drafts wait in the Inbox for your review. Nothing is applied automatically."
-msgstr ""
-
-#. Interpolated values: number is a citation chip number, title a source title, page a source page.
-#: apps/desktop/src/components/cited-answer.tsx
-msgid "This answer cites nothing on the shelf."
 msgstr ""
 
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting

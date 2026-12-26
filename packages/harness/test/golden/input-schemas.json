@@ -1710,6 +1710,317 @@
     ],
     "additionalProperties": false
   },
+  "research.read": {
+    "type": "object",
+    "description": "The research record to read, or nothing to list it.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The id of one record (r_…) to read. Leave it out to list records.",
+        "minLength": 1
+      },
+      "offset": {
+        "type": "integer",
+        "description": "The character offset into a record body to start reading from, for a continuation. Omit to start at the beginning.",
+        "minimum": 0
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "answer",
+          "finding",
+          "gap"
+        ],
+        "description": "List only records of this kind."
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "open",
+          "resolved",
+          "dropped"
+        ],
+        "description": "List only gaps with this status."
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "research.save": {
+    "type": "object",
+    "description": "An answer or finding to save to the research record.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The id of the record to update; leave it out to create one.",
+        "minLength": 1
+      },
+      "kind": {
+        "type": "string",
+        "enum": [
+          "answer",
+          "finding"
+        ],
+        "description": "The kind of record."
+      },
+      "title": {
+        "type": "string",
+        "description": "The record title, at most 200 characters.",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "body": {
+        "type": "string",
+        "description": "The Markdown body, at most 20,000 characters.",
+        "minLength": 1,
+        "maxLength": 20000
+      },
+      "citations": {
+        "type": "array",
+        "description": "The citations that support the record. On an update, leave it out to keep the record’s citations.",
+        "items": {
+          "type": "object",
+          "description": "One citation of a stored passage.",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The citation id, c_1, c_2, …: c_ followed by digits, unique within the record.",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "sourceId": {
+              "type": "string",
+              "description": "The shelf id of the source cited.",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "annotationId": {
+              "type": "string",
+              "description": "The shelf annotation that settles this passage, when there is one.",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "address": {
+              "type": "object",
+              "description": "The passage address: {page} is 0-based, or {block} is the block id."
+            },
+            "start": {
+              "type": "integer",
+              "description": "The first character of the quote in the address’s projection text.",
+              "minimum": 0
+            },
+            "end": {
+              "type": "integer",
+              "description": "One past the last character.",
+              "minimum": 1
+            },
+            "quote": {
+              "type": "string",
+              "description": "The stored text, at most 4,000 characters.",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "verified",
+                "moved",
+                "ambiguous",
+                "drifted",
+                "missing"
+              ],
+              "description": "The verification state."
+            },
+            "candidates": {
+              "type": "array",
+              "description": "The other occurrences when ambiguous.",
+              "items": {
+                "type": "object",
+                "description": "One occurrence: address, start and end."
+              }
+            },
+            "stance": {
+              "type": "string",
+              "enum": [
+                "support",
+                "counter"
+              ],
+              "description": "What the citation does for this record."
+            },
+            "verifiedAt": {
+              "type": "string",
+              "description": "When the citation was last checked."
+            }
+          },
+          "required": [
+            "id",
+            "sourceId",
+            "address",
+            "start",
+            "end",
+            "quote"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "sessionId": {
+        "type": "string",
+        "description": "The conversation the answer came from.",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "turnId": {
+        "type": "string",
+        "description": "The turn the answer came from.",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    },
+    "required": [
+      "kind",
+      "title",
+      "body"
+    ],
+    "additionalProperties": false
+  },
+  "research.gap": {
+    "type": "object",
+    "description": "A gap to open or change in the research record.",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": "The gap to change; leave it out to open a new gap.",
+        "minLength": 1
+      },
+      "title": {
+        "type": "string",
+        "description": "The open question, at most 200 characters.",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "body": {
+        "type": "string",
+        "description": "The Markdown body, at most 20,000 characters.",
+        "maxLength": 20000
+      },
+      "citations": {
+        "type": "array",
+        "description": "The citations of evidence so far, often with stance counter.",
+        "items": {
+          "type": "object",
+          "description": "One citation of a stored passage.",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The citation id, c_1, c_2, …: c_ followed by digits, unique within the record.",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "sourceId": {
+              "type": "string",
+              "description": "The shelf id of the source cited.",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "annotationId": {
+              "type": "string",
+              "description": "The shelf annotation that settles this passage, when there is one.",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "address": {
+              "type": "object",
+              "description": "The passage address: {page} is 0-based, or {block} is the block id."
+            },
+            "start": {
+              "type": "integer",
+              "description": "The first character of the quote in the address’s projection text.",
+              "minimum": 0
+            },
+            "end": {
+              "type": "integer",
+              "description": "One past the last character.",
+              "minimum": 1
+            },
+            "quote": {
+              "type": "string",
+              "description": "The stored text, at most 4,000 characters.",
+              "minLength": 1,
+              "maxLength": 4000
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "verified",
+                "moved",
+                "ambiguous",
+                "drifted",
+                "missing"
+              ],
+              "description": "The verification state."
+            },
+            "candidates": {
+              "type": "array",
+              "description": "The other occurrences when ambiguous.",
+              "items": {
+                "type": "object",
+                "description": "One occurrence: address, start and end."
+              }
+            },
+            "stance": {
+              "type": "string",
+              "enum": [
+                "support",
+                "counter"
+              ],
+              "description": "What the citation does for this record."
+            },
+            "verifiedAt": {
+              "type": "string",
+              "description": "When the citation was last checked."
+            }
+          },
+          "required": [
+            "id",
+            "sourceId",
+            "address",
+            "start",
+            "end",
+            "quote"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "open",
+          "resolved",
+          "dropped"
+        ],
+        "description": "The gap’s status."
+      },
+      "supersededBy": {
+        "type": "string",
+        "description": "The id of the record that answered this gap.",
+        "minLength": 1
+      },
+      "sessionId": {
+        "type": "string",
+        "description": "The conversation the gap came from.",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "turnId": {
+        "type": "string",
+        "description": "The turn the gap came from.",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
   "timeline.read": {
     "type": "object",
     "description": "Which part of the timeline to read, and how to arrange it. Every parameter is optional.",
