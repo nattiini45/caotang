@@ -4,7 +4,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
 
 import { openAppearance } from './modern-walk.js';
-import { composeAndConfirm, createProject, newScene, waitForSaved } from './support.js';
+import { composeAndConfirm, createProject, newScene, waitForSaved, waitForShell } from './support.js';
 
 /**
  * Modern's palette (M9, #310; modern-interface.md §8.9, §8.11, §9.1, §9.2): Ctrl+K (Cmd+K) opens a modal dialog "Search and
@@ -20,6 +20,8 @@ import { composeAndConfirm, createProject, newScene, waitForSaved } from './supp
 async function switchTo(page: Page, name: 'Classic' | 'Modern'): Promise<void> {
   const settings = await openAppearance(page);
   await settings.getByRole('group', { name: 'Interface', exact: true }).getByRole('radio', { name }).check();
+  // Modern's code and styles load behind the choice; until they are in, the dialog's own geometry is still Classic's.
+  await waitForShell(page, name === 'Modern' ? 'modern' : 'classic');
   await settings.getByRole('button', { name: 'Close' }).click();
   await expect(settings).toHaveCount(0);
 }
