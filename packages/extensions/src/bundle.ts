@@ -141,10 +141,13 @@ export function readBundle(files: ReadonlyMap<string, Uint8Array>, options: Read
   let manifest: ExtensionManifest | undefined;
   if (manifestText === undefined) {
     // A manifest.json that is not text is already counted as not_text.
-    if (!files.has('manifest.json')) errors.push({ code: 'bad_manifest', message: 'the bundle has no manifest.json' });
+    if (!files.has('manifest.json')) errors.push({ code: 'bad_manifest', message: 'the bundle has no manifest.json', problem: { id: 'missing_manifest' } });
   } else {
     const read = readManifest(manifestText);
-    for (const message of read.errors) errors.push({ code: 'bad_manifest', message });
+    read.errors.forEach((message, index) => {
+      const problem = read.problems[index];
+      errors.push({ code: 'bad_manifest', message, ...(problem === undefined ? {} : { problem }) });
+    });
     manifest = read.manifest;
     if (manifest !== undefined) {
       for (const permission of manifest.permissions) {

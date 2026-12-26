@@ -96,21 +96,28 @@ export class MemoryIndexedDb implements IDBFactory {
     for (const resume of this.waiting) resume();
   }
 
+  /**
+   * An upgrade waits for every connection to close and for their transactions to finish. As Chromium and Firefox do, it
+   * reports `blocked` only for a connection still open after its `versionchange`, or one already closing before it: a
+   * connection that closes in that handler is waited for in silence, however long its transactions run.
+   */
   waitForConnections(name: string, newVersion: number, blocked: () => void, ready: () => void): void {
-    const connections = [...this.connections].filter((db) => db.name === name);
+    const open = (): FakeDatabase[] => [...this.connections].filter((db) => db.name === name);
+    const busy = (): boolean => open().length > 0 || this.running.some((tx) => tx.db.name === name);
+    const connections = open();
+    const closing = this.running.some((tx) => tx.db.name === name && !connections.includes(tx.db));
     for (const db of connections) db.notifyVersionChange(newVersion);
-    const hasConnections = (): boolean => [...this.connections].some((db) => db.name === name) || this.running.some((tx) => tx.db.name === name);
-    if (!hasConnections()) {
+    if (!busy()) {
       queueMicrotask(ready);
       return;
     }
     const resume = (): void => {
-      if (hasConnections()) return;
+      if (busy()) return;
       this.waiting.delete(resume);
       queueMicrotask(ready);
     };
     this.waiting.add(resume);
-    blocked();
+    if (closing || open().length > 0) blocked();
   }
 
   dataFor(name: string): FactoryData | undefined {
