@@ -4,7 +4,17 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { DETERMINISTIC_CHECK_IDS, assembleInput, emptyCoherenceFile, runChecks, type CoherenceFile } from '../src/index.js';
+import {
+  DETERMINISTIC_CHECK_IDS,
+  assembleInput,
+  emptyCoherenceFile,
+  excludedRanges,
+  firstMatchOf,
+  matchesOf,
+  PLACEHOLDER_MARKERS,
+  runChecks,
+  type CoherenceFile,
+} from '../src/index.js';
 
 import { buildState, detect } from './fixtures.js';
 
@@ -130,5 +140,46 @@ describe('the placeholder sweep', () => {
     const drafts = draftsOf([{ id: 'one', title: 'Long', body }]);
     expect(drafts.map((draft) => draft.factGroup)).toEqual(['one|placeholder:tbd']);
     expect(drafts[0]?.evidence[0]?.quote).toContain('Prose TBD 0');
+  });
+  it('ends an inline code span at a heading, so a stray backtick above it never hides the heading’s placeholder', () => {
+    const body = ['A `stray opener before a heading', '## TODO in the heading', 'and a ` closer after it.'].join('\n');
+    const drafts = draftsOf([{ id: 'one', title: 'Heading', body }]);
+    expect(drafts.map((draft) => draft.factGroup)).toEqual(['one|placeholder:todo']);
+    expect(drafts[0]?.evidence[0]?.quote).toBe('## TODO in the heading');
+    // Code inside a heading line is still code, and a span still crosses a soft line break within one paragraph.
+    expect(draftsOf([{ id: 'code', title: 'Code', body: '## The `TODO` form' }])).toEqual([]);
+    expect(draftsOf([{ id: 'soft', title: 'Soft', body: 'Type `TODO\nlater` here.' }])).toEqual([]);
+  });
+
+  it('stops a web address at its Markdown destination, so the next link label is still swept', () => {
+    const body = '[First](https://example.com/a)[TODO](https://other.test/b)';
+    const drafts = draftsOf([{ id: 'one', title: 'Notes', body }]);
+    expect(drafts.map((draft) => draft.factGroup)).toEqual(['one|placeholder:todo']);
+    expect(drafts[0]?.evidence[0]?.quote).toContain('TODO');
+  });
+
+  it('keeps balanced and escaped parentheses inside a Markdown destination inside the web address', () => {
+    const body = 'See [Doc](https://example.com/Foo_(bar)/TODO) and [q](https://example.com/a\\)b/TODO) for details.';
+    expect(draftsOf([{ id: 'one', title: 'Notes', body }])).toEqual([]);
+  });
+
+  it('looks each marker’s matches up against the exclusion list with one cursor, never one range scan per match', () => {
+    const todo = PLACEHOLDER_MARKERS.find((marker) => marker.id === 'todo');
+    if (todo === undefined) throw new Error('fixture: the TODO marker');
+    const urls = 400;
+    const body = `${Array.from({ length: urls }, (_, index) => `See https://example.test/TODO/${index} here.`).join(' ')} Tail TODO.`;
+    const ranges = excludedRanges(body);
+    expect(ranges.length).toBe(urls);
+    let reads = 0;
+    const counted = new Proxy(ranges as readonly (readonly [number, number])[], {
+      get(target, property, receiver) {
+        if (typeof property === 'string' && /^(0|[1-9]\d*)$/.test(property)) reads += 1;
+        return Reflect.get(target, property, receiver);
+      },
+    });
+    expect(matchesOf(body, todo, counted)).toHaveLength(1);
+    expect(firstMatchOf(body, todo, counted)).toBe(matchesOf(body, todo, counted)[0]);
+    // 401 candidate matches against 400 ranges: a linear walk reads each range about once; per-match scans read tens of thousands.
+    expect(reads).toBeLessThanOrEqual(12 * (urls + 400));
   });
 });

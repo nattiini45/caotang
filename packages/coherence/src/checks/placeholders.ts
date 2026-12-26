@@ -9,7 +9,7 @@
  */
 
 import { EVIDENCE_QUOTE_LIMIT, type Evidence } from '../model.js';
-import { excludedRanges, matchesOf, PLACEHOLDER_MARKERS, type PlaceholderMarker } from '../placeholders.js';
+import { excludedRanges, firstMatchOf, PLACEHOLDER_MARKERS, type PlaceholderMarker } from '../placeholders.js';
 import { codePointPrefix } from '../text.js';
 
 import { groupKey, stated, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
@@ -68,7 +68,7 @@ export function checkPlaceholders(input: CheckInput): CheckOutput {
     if (scene.body === '') continue;
     const excluded = excludedRanges(scene.body);
     for (const marker of PLACEHOLDER_MARKERS) {
-      const first = matchesOf(scene.body, marker, excluded)[0];
+      const first = firstMatchOf(scene.body, marker, excluded);
       if (first === undefined) continue;
       drafts.push(draftOf(scene, marker, first));
     }

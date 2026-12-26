@@ -10,8 +10,8 @@
  * `PLACEHOLDER_MARKERS` here.
  *
  * Fenced code blocks, inline code spans and web addresses are not read: a literal there is not prose the document leaves
- * with. An inline code span ends with its paragraph and a scheme may be written in any capitals. A heading is read, so
- * `## Chapter XX` is still a placeholder where it stands.
+ * with. An inline code span ends with its paragraph or heading, a web address stops at its Markdown destination, and a
+ * scheme may be written in any capitals. A heading is read, so `## Chapter XX` is still a placeholder where it stands.
  */
 
 import type { HookDraft } from '@caotang/bus';
@@ -84,10 +84,6 @@ function isWord(part: string): boolean {
 /** A half-open range of the body, in body offsets, that the sweep does not read. */
 export type ExcludedRange = readonly [from: number, to: number];
 
-function covered(ranges: readonly ExcludedRange[], index: number): boolean {
-  return ranges.some(([from, to]) => index >= from && index < to);
-}
-
 /** A blank line: the newline at `index` ends a paragraph when the next line holds only spaces or tabs. */
 function endsParagraph(body: string, index: number): boolean {
   let j = index + 1;
@@ -96,10 +92,55 @@ function endsParagraph(body: string, index: number): boolean {
   return j < body.length && body.charAt(j) === '\n';
 }
 
+const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+
+/** The line that starts at `index`, without its line ending. */
+function lineAt(body: string, index: number): string {
+  const newline = body.indexOf('\n', index);
+  return body.slice(index, newline < 0 ? body.length : newline).replace(/\r$/, '');
+}
+
+/**
+ * Whether an inline code span must not cross the newline at `index`: the next line is blank or opens an ATX heading, or
+ * the line that just ended is itself an ATX heading. A heading is its own block, with or without a blank line around it.
+ */
+function endsBlock(body: string, index: number): boolean {
+  const current = body.lastIndexOf('\n', Math.max(0, index - 1)) + 1;
+  return HEADING.test(lineAt(body, current)) || HEADING.test(lineAt(body, index + 1)) || endsParagraph(body, index);
+}
+
 /** Whether an `http://` or `https://` address starts at `index`, whatever capitals its scheme uses. */
 function startsWebAddress(body: string, index: number): boolean {
   const probe = body.slice(index, index + 8).toLowerCase();
   return probe.startsWith('http://') || probe.startsWith('https://');
+}
+
+/**
+ * Where the web address that starts at `index` ends: at whitespace, at the closing parenthesis of a Markdown destination
+ * (parentheses balanced inside the address, and backslash escapes skipped), or at the `>` of an angle-bracket
+ * destination. Text after that delimiter is prose again and is scanned like any other.
+ */
+function webAddressEnd(body: string, index: number, limit: number): number {
+  let depth = 0;
+  let at = index;
+  while (at < limit) {
+    const char = body.charAt(at);
+    if (/\s/.test(char)) break;
+    if (char === '\\' && at + 1 < limit) {
+      at += 2;
+      continue;
+    }
+    if (char === '(') {
+      depth += 1;
+    } else if (char === ')') {
+      if (depth === 0) break;
+      depth -= 1;
+    } else if (char === '>' && depth === 0) {
+      break;
+    }
+    at += 1;
+  }
+  return at;
 }
 
 /**
@@ -136,12 +177,13 @@ function fencedRanges(body: string): [number, number][] {
 /**
  * The parts of a body the sweep does not read: fenced code blocks (a line opening with three backticks or tildes, up to
  * three spaces in, to its closing fence or the end), inline code spans (a run of backticks to the next run of the same
- * length, ending at the paragraph's end at the latest) and web addresses (`http://` or `https://` in any capitals, to
- * the next whitespace). Read once per document in one linear pass, so every marker is held to the same exclusions.
+ * length, ending at the end of its paragraph or heading at the latest) and web addresses (`http://` or `https://` in any
+ * capitals, to whitespace or the closing delimiter of a Markdown destination). Read once per document in one linear
+ * pass; the ranges come out in document order and do not overlap, so a match lookup walks them with one cursor.
  */
 export function excludedRanges(body: string): ExcludedRange[] {
   const fences = fencedRanges(body);
-  const ranges: [number, number][] = [...fences];
+  const ranges: [number, number][] = [];
   let i = 0;
   let f = 0;
   while (i < body.length) {
@@ -151,6 +193,7 @@ export function excludedRanges(body: string): ExcludedRange[] {
       current = fences[f];
     }
     if (current !== undefined && i >= current[0]) {
+      ranges.push([i, current[1]]);
       i = current[1];
       continue;
     }
@@ -163,7 +206,7 @@ export function excludedRanges(body: string): ExcludedRange[] {
       let closed = -1;
       while (j < limit) {
         const char = body.charAt(j);
-        if (char === '\n' && endsParagraph(body, j)) break;
+        if (char === '\n' && endsBlock(body, j)) break;
         if (char === '`') {
           let close = 1;
           while (j + close < limit && body.charAt(j + close) === '`') close += 1;
@@ -185,8 +228,7 @@ export function excludedRanges(body: string): ExcludedRange[] {
       continue;
     }
     if (startsWebAddress(body, i)) {
-      let end = i;
-      while (end < limit && !/\s/.test(body.charAt(end))) end += 1;
+      const end = webAddressEnd(body, i, limit);
       ranges.push([i, end]);
       i = end;
       continue;
@@ -197,27 +239,63 @@ export function excludedRanges(body: string): ExcludedRange[] {
 }
 
 /**
- * Every occurrence of a marker in `body`: literal, any capitals, at a word edge where the literal starts or ends with a
- * letter or digit, and outside `excluded` (computed from the body when it is left out).
+ * The offsets of a marker's valid matches in `body`, in order: literal, any capitals, at a word edge where the literal
+ * starts or ends with a letter or digit, and outside `excluded`. `excluded` is sorted and disjoint (what
+ * `excludedRanges` returns) and a cursor walks it once as the match offsets rise, so the work is linear in the matches
+ * and the ranges, never one range scan per match.
  */
+function* hitsOf(
+  body: string,
+  marker: PlaceholderMarker,
+  excluded: readonly ExcludedRange[],
+  needsLeft: boolean,
+  needsRight: boolean,
+): Generator<number> {
+  const pattern = new RegExp(escapeLiteral(marker.match), 'giu');
+  let cursor = 0;
+  const isCovered = (offset: number): boolean => {
+    let range = excluded[cursor];
+    while (range !== undefined && range[1] <= offset) {
+      cursor += 1;
+      range = excluded[cursor];
+    }
+    return range !== undefined && offset >= range[0] && offset < range[1];
+  };
+  for (const match of body.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    const last = index + match[0].length - 1;
+    if (isCovered(index) || isCovered(last)) continue;
+    if (needsLeft && isWord(codePointBefore(body, index))) continue;
+    if (needsRight && isWord(codePointAt(body, index + marker.match.length))) continue;
+    yield index;
+  }
+}
+
+/**
+ * The first occurrence of a marker in `body` outside `excluded` (computed from the body when it is left out), or
+ * `undefined`: the scan stops at that match, so a document whose candidates are all inside code or a web address is
+ * walked once.
+ */
+export function firstMatchOf(
+  body: string,
+  marker: PlaceholderMarker,
+  excluded: readonly ExcludedRange[] = excludedRanges(body),
+): number | undefined {
+  const needsLeft = WORD.test(codePointAt(marker.match, 0));
+  const needsRight = WORD.test(codePointBefore(marker.match, marker.match.length));
+  for (const index of hitsOf(body, marker, excluded, needsLeft, needsRight)) return index;
+  return undefined;
+}
+
+/** Every occurrence of a marker in `body`, under the same rules as `firstMatchOf`. */
 export function matchesOf(
   body: string,
   marker: PlaceholderMarker,
   excluded: readonly ExcludedRange[] = excludedRanges(body),
 ): number[] {
-  const pattern = new RegExp(escapeLiteral(marker.match), 'giu');
   const needsLeft = WORD.test(codePointAt(marker.match, 0));
   const needsRight = WORD.test(codePointBefore(marker.match, marker.match.length));
-  const found: number[] = [];
-  for (const match of body.matchAll(pattern)) {
-    const index = match.index ?? 0;
-    const last = index + match[0].length - 1;
-    if (covered(excluded, index) || covered(excluded, last)) continue;
-    if (needsLeft && isWord(codePointBefore(body, index))) continue;
-    if (needsRight && isWord(codePointAt(body, index + marker.match.length))) continue;
-    found.push(index);
-  }
-  return found;
+  return [...hitsOf(body, marker, excluded, needsLeft, needsRight)];
 }
 
 /**
