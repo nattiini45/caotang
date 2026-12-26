@@ -125,7 +125,10 @@ describe('sources.json artifact storage', () => {
     fs.files.set('sources.json', JSON.stringify({ version: 2, sources: [], annotations: [] }));
     const result = await loadSources(fs);
     expect(result).toMatchObject({ status: 'read-only', writable: false });
-    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({ code: 'read-only' });
+    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({
+      code: 'read-only',
+      message: 'sources.json was written by a newer Caotang and cannot be saved by this one.',
+    });
   });
 
   it('does not write anything when a read-only load meets a non-UTF-8 shelf', async () => {
@@ -157,7 +160,10 @@ describe('sources.json artifact storage', () => {
     expect(result).toMatchObject({ status: 'read-only', writable: false });
     expect(result.notices[0]?.code).toBe('foreign-file');
     expect([...fs.files.keys()]).toEqual(before);
-    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({ code: 'read-only' });
+    await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({
+      code: 'read-only',
+      message: 'sources.json is read-only because it is not a Caotang sources file, and it cannot be saved by this one.',
+    });
     expect(fs.files.get('sources.json')).toBe(foreign);
   });
 
@@ -167,7 +173,10 @@ describe('sources.json artifact storage', () => {
     const loaded = await loadSources(fs);
     const newer = JSON.stringify({ version: 2, sources: [], annotations: [] });
     fs.files.set('sources.json', newer);
-    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toMatchObject({ code: 'read-only' });
+    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toMatchObject({
+      code: 'read-only',
+      message: 'sources.json was written by a newer Caotang while this one was open, and it cannot be saved over.',
+    });
     expect(fs.files.get('sources.json')).toBe(newer);
   });
 
@@ -209,7 +218,7 @@ describe('sources.json artifact storage', () => {
     const result = await loadSources(fs);
     await expect(saveSources(fs, result, result.file)).rejects.toMatchObject({
       code: 'unpreservable',
-      message: expect.stringMatching(/sources field is not a list[\s\S]*annotations field is not a list/),
+      message: 'The sources and annotations fields are not lists. This build still shows the entries it can read, but it cannot save sources.json without dropping those values, so saving is refused until the fields are lists again.',
     });
   });
 
@@ -230,7 +239,21 @@ describe('sources.json artifact storage', () => {
     fs.files.set('sources.json', nonList);
     await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toMatchObject({
       code: 'unpreservable',
-      message: expect.stringMatching(/^(?!.*read-only).*annotations field is not a list/),
+      message: 'sources.json was replaced while this one was open by a shelf whose annotations field is not a list. This build cannot save over it without dropping that value, so the save is refused until the field is a list again.',
+    });
+    expect(fs.files.get('sources.json')).toBe(nonList);
+    expect(fs.files.has('sources.json.bak.1')).toBe(false);
+  });
+
+  it('names both non-list fields when a shelf became non-list while open and states the shared clause once', async () => {
+    const fs = new MemoryFs();
+    fs.files.set('sources.json', JSON.stringify({ version: 1, sources: [], annotations: [] }));
+    const loaded = await loadSources(fs);
+    const nonList = JSON.stringify({ version: 1, sources: { future: true }, annotations: { future: true } });
+    fs.files.set('sources.json', nonList);
+    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toMatchObject({
+      code: 'unpreservable',
+      message: 'sources.json was replaced while this one was open by a shelf whose sources and annotations fields are not lists. This build cannot save over it without dropping those values, so the save is refused until the fields are lists again.',
     });
     expect(fs.files.get('sources.json')).toBe(nonList);
     expect(fs.files.has('sources.json.bak.1')).toBe(false);
@@ -252,9 +275,26 @@ describe('sources.json artifact storage', () => {
     const loaded = await loadSources(fs);
     const foreign = JSON.stringify({ version: 1, findings: [] });
     fs.files.set('sources.json', foreign);
-    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toMatchObject({ code: 'read-only' });
+    await expect(saveSources(fs, loaded, { version: 1, sources: [validSource], annotations: [] })).rejects.toMatchObject({
+      code: 'read-only',
+      message: 'sources.json is read-only because it was replaced by a file that is not a Caotang sources file while this one was open, and it cannot be saved over.',
+    });
     expect(fs.files.get('sources.json')).toBe(foreign);
     expect(fs.files.has('sources.json.bak.1')).toBe(false);
+  });
+
+  it('refuses a non-writable load with an unknown notice in a sentence, never an empty message', async () => {
+    const fs = new MemoryFs();
+    const loaded = {
+      status: 'read-only' as const,
+      file: { version: 1 as const, sources: [], annotations: [] },
+      notices: [{ code: 'future-notice', message: 'A reason a later build adds.' }],
+      writable: false,
+    };
+    await expect(saveSources(fs, loaded, loaded.file)).rejects.toMatchObject({
+      code: 'read-only',
+      message: 'sources.json is read-only in this load, and it cannot be saved by this one.',
+    });
   });
 
   it('keeps the readable entries of a shelf whose other field is not a list', async () => {

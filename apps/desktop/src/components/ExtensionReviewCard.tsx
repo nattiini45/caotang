@@ -29,11 +29,6 @@ export type Pending = {
   readonly plugin?: boolean;
 };
 
-/** A refusal or a reason, as a sentence. */
-export function sentenceOf(text: string): string {
-  return /[.!?]$/u.test(text) ? text : `${text}.`;
-}
-
 /** The card the writer reads before an install or an update lands: the summary, the whole bundle as plain text, and for an update what changed. */
 export function ReviewCard({ pending, busy, origin, onApprove, onCancel }: {
   readonly pending: Pending;

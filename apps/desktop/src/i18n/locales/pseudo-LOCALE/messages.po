@@ -3970,6 +3970,11 @@ msgstr ""
 msgid "A selected check is off in Settings. Deselect it here, or enable it there."
 msgstr ""
 
+#. Interpolated values: key
+#: apps/desktop/src/app/mcp/app.ts
+msgid "a server with this command is already configured"
+msgstr ""
+
 #. Prompt pack rows and checks. Interpolated values: name, shot and problem are a codex entry name, a shot label and a record problem; vendor is a video model's name; reason and failure are failure messages; where and the reasons come from the pack engine; the count is a number.
 #: apps/desktop/src/media/prompt-pack-model.ts
 msgid "A shot"

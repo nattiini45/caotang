@@ -37,6 +37,16 @@ msgstr ": {answer} for the answer ({capWords}) and {thinking} for the thinking t
 msgid "“{line}” is not a NAME=value line."
 msgstr "“{line}” is not a NAME=value line."
 
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion and reason are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "“{path}” is not a safe path inside a bundle: {why}"
+msgstr "“{path}” is not a safe path inside a bundle: {why}"
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion and reason are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "“{path}” is not a UTF-8 text file"
+msgstr "“{path}” is not a UTF-8 text file"
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/settings/providers-section.tsx
 msgid "“{profile}” is now the active profile."
@@ -3310,6 +3320,16 @@ msgstr "The agent starts each request with a short list of tools and finds the o
 msgid "The bearer token is missing. Enter it on this card, save it, then choose Connect again."
 msgstr "The bearer token is missing. Enter it on this card, save it, then choose Connect again."
 
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion and reason are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "the bundle asks for “{permission}”, which this build does not support"
+msgstr "the bundle asks for “{permission}”, which this build does not support"
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion and reason are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "the bundle carries {part} but does not declare the “{permission}” permission"
+msgstr "the bundle carries {part} but does not declare the “{permission}” permission"
+
 #. Interpolated values: name is an extension's lowercase name, version its semver, count the whole-number cap of installed extensions
 #: apps/desktop/src/app/extensions-commands.ts
 msgid "the bundle could not be read"
@@ -3325,6 +3345,16 @@ msgstr "The bundle could not be read: {reason}"
 #: apps/desktop/src/app/extensions-commands.ts
 msgid "the bundle is no longer held, so nothing was installed"
 msgstr "the bundle is no longer held, so nothing was installed"
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion and reason are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "the bundle is over the {limit} limit"
+msgstr "the bundle is over the {limit} limit"
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion and reason are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "the bundle needs Caotang {minVersion} or newer"
+msgstr "the bundle needs Caotang {minVersion} or newer"
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
@@ -3440,6 +3470,11 @@ msgstr "The list holds names, addresses and enabled tools. It never holds a toke
 msgid "The local tool server could not be started or has stopped. Check its details on this card, then choose Connect again."
 msgstr "The local tool server could not be started or has stopped. Check its details on this card, then choose Connect again."
 
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion and reason are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "the manifest is not a bundle manifest: {message}"
+msgstr "the manifest is not a bundle manifest: {message}"
+
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
 msgid "The MCP connector could not be loaded. Check your internet connection, then choose Connect again."
@@ -3551,10 +3586,20 @@ msgstr "The server’s program is missing from this copy of the app. Install Cao
 msgid "The session and log size could not be read: {reason}. Try again."
 msgstr "The session and log size could not be read: {reason}. Try again."
 
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion and reason are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "the skill “{folder}” is not a readable skill: {message}"
+msgstr "the skill “{folder}” is not a readable skill: {message}"
+
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
 msgid "The steps it will run"
 msgstr "The steps it will run"
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion and reason are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "the suggested servers are not readable: {message}"
+msgstr "the suggested servers are not readable: {message}"
 
 #: apps/desktop/src/components/ProjectServer.tsx
 msgid "The token the address takes"
@@ -3658,6 +3703,11 @@ msgstr "This browser has not promised to keep these pictures. Attach a folder, o
 #: apps/desktop/src/components/ExtensionReviewCard.tsx
 msgid "This bundle travels with the project “{project}”. Approving installs it for every project on this machine, not just this one."
 msgstr "This bundle travels with the project “{project}”. Approving installs it for every project on this machine, not just this one."
+
+#. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion and reason are the bundle reader's own refusal details.
+#: apps/desktop/src/app/extensions-refusal.ts
+msgid "this bundle was withdrawn: {reason}"
+msgstr "this bundle was withdrawn: {reason}"
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
