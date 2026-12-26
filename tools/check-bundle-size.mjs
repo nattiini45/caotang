@@ -286,7 +286,12 @@ export const BUDGET = {
   // Import activity summaries in the interface language (#951) measure 1,126,150 bytes gzip on main 6de650b5 (#921/#927/#928), +302 over that
   // main's 1,125,848. Named: the compiled English catalogue's four plural import digests, which must precede first paint (i18n.md §3.3);
   // the bus keeps only a reference object, and the panel and export render it through the existing ref path. [delegated 2026-12-01]
-  initialGzip: 1_127_000,
+  // Merging main e43bf569b into the research record (#836) measures 1,130,367 bytes gzip on 2026-12-26: main's work since the branch's base
+  // (#1098 projection sweep, #1169 overnight goals, #424 export templates, #397 IME suite, #447 placeholder sweep, #104 review,
+  // #1176 golden checkout) together with the record's own file reader and commands in the entry. Tried first: the record pane is
+  // already the lazy view's code and the store's research reader and commands already load on use behind dynamic imports; what is left
+  // is the feature's entry share plus main's growth. The ceiling is the measurement rounded up to the thousand. [bundle-raise rule 2026-12-26]
+  initialGzip: 1_131_000,
   /** All JS, raw. */
   // 5,168.5 kB measured with upstream fontkit 2.0.4 (browser-module, 356 kB, loaded on use for Devanagari text) and the Indic shaper, which is
   // about 280 kB of it; the ceiling is that plus about 5%. 5,824.3 kB measured with Cousine Regular (396 kB, loaded on use for the screenplay PDF font choice, #19).
