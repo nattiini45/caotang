@@ -18,7 +18,7 @@
  * text, so text with no match passes through unchanged. The map itself is never sent, logged or attached to an error.
  */
 
-import { foldForMatch } from '@caotang/i18n';
+import { containsIdentifierName, foldForMatch, wholeWordInFolded } from '@caotang/i18n';
 import { hostOf, isLocalBase } from './base-url.js';
 import { EgressDeniedError } from './errors.js';
 import { presetForProfile } from './presets/index.js';
@@ -78,13 +78,7 @@ export function assertPolicyUsable(policy: ConfidentialityPolicy | undefined, pr
  * Matching: canonical form, case fold, word boundaries
  * ------------------------------------------------------------------ */
 
-/**
- * The pattern hook's word characters (hooks.md §5, `hooks/words.ts`): letters, numbers of any kind, marks and
- * underscore. Kept identical so a name matches the same way in a pattern hook and in the party map.
- */
-const WORD_CHAR = /^[\p{L}\p{N}\p{M}_]$/u;
-/** Scripts written without spaces: a name in one has no word boundary to look for. */
-const UNSEGMENTED = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]$/u;
+/** A combining mark; kept with its base character in one cluster. */
 const MARK = /^\p{M}$/u;
 /** Hangul jamo take part in NFC composition with one another; keep a run of them in one cluster. */
 const HANGUL_JAMO = /^[\u1100-\u11FF\uA960-\uA97F\uD7B0-\uD7FF]$/u;
@@ -96,10 +90,7 @@ function isHangulLvSyllable(cp: number): boolean {
   return cp >= 0xac00 && cp <= 0xd7a3 && (cp - 0xac00) % 28 === 0;
 }
 
-/**
- * Folds one NFC-normalised term or cluster the way hook validation does (`foldForMatch` from @caotang/i18n): full
- * Unicode case folding, so ß and ẞ become "ss" (WEISS matches Weiß), İ becomes i + combining dot and ligatures expand.
- */
+/** Folds one term or cluster with the shared complete Unicode case fold and NFC normalisation. */
 function foldSearch(text: string): string {
   return foldForMatch(text);
 }
@@ -167,38 +158,9 @@ function prepare(text: string): Prepared {
   return { original: text, search, segments };
 }
 
-function pointBefore(text: string, at: number): number | undefined {
-  if (at <= 0) return undefined;
-  const unit = text.charCodeAt(at - 1);
-  if (isLow(unit) && at >= 2 && isHigh(text.charCodeAt(at - 2))) return text.codePointAt(at - 2);
-  return unit;
-}
-
-function pointAt(text: string, at: number): number | undefined {
-  if (at >= text.length) return undefined;
-  return text.codePointAt(at);
-}
-
-function edgeOpen(inside: number, outside: number | undefined): boolean {
-  if (outside === undefined) return true;
-  const outward = String.fromCodePoint(outside);
-  const inward = String.fromCodePoint(inside);
-  if (!WORD_CHAR.test(outward) || !WORD_CHAR.test(inward)) return true;
-  return UNSEGMENTED.test(outward) || UNSEGMENTED.test(inward);
-}
-
-/**
- * Whether a match of `needle` at `at` in the folded text is a whole word: both edges sit on a boundary, or beside a
- * character of a script written without spaces (so "Elena在" matches, while "Ann" does not match inside "Annabel",
- * "X" does not match inside "XML" or "X_1", and "Иван" does not match inside "Иванов").
- */
+/** Whether a match of `needle` at `at` in the folded search text is a whole word (shared folded matcher). */
 function wholeWordAt(text: string, at: number, needle: string): boolean {
-  if (isLow(text.charCodeAt(at)) && at > 0 && isHigh(text.charCodeAt(at - 1))) return false;
-  const end = at + needle.length;
-  if (end < text.length && isLow(text.charCodeAt(end)) && isHigh(text.charCodeAt(end - 1))) return false;
-  const first = needle.codePointAt(0) as number;
-  const last = pointBefore(needle, needle.length) as number;
-  return edgeOpen(first, pointBefore(text, at)) && edgeOpen(last, pointAt(text, end));
+  return wholeWordInFolded(text, at, needle);
 }
 
 interface MatchRule {
@@ -321,12 +283,12 @@ export function restoreText(text: string, pairs: readonly PseudonymPair[]): stri
  * changing a key drops or merges properties (and a case- or pseudonym-collision would do so silently).
  */
 /**
- * Whether an identifier (a tool name, a schema or argument key) carries a party name. Underscores count as separators
- * here so `mcp__Acme__read` and `Elena_1` are caught; the rewrite itself still follows the whole-word rule.
+ * Whether an identifier (a tool name, a schema or argument key) carries a party name. Underscores outside the candidate
+ * are boundaries (so `mcp__Acme__read` and `Elena_1` are caught) while underscores inside a protected name stay literal
+ * (so `Acme_Corp` is caught in `mcp__Acme_Corp__read`). Applies to tool names and JSON keys alike.
  */
 function identifierHoldsName(identifier: string, pairs: readonly PseudonymPair[]): boolean {
-  const spaced = identifier.replace(/_/g, ' ');
-  return pseudonymiseText(spaced, pairs) !== spaced;
+  return pairs.some((pair) => containsIdentifierName(identifier, pair.from));
 }
 
 function rewriteJsonValue(value: unknown, pairs: readonly PseudonymPair[], site: string): unknown {
@@ -349,20 +311,26 @@ function rewriteJsonValue(value: unknown, pairs: readonly PseudonymPair[], site:
   return value;
 }
 
-/**
- * Whether valid JSON text has an object with a repeated member name. JSON.parse keeps only the last member, so an
- * earlier one would be checked by nothing if the original text were forwarded.
- */
-function hasDuplicateMembers(text: string): boolean {
+interface JsonTextRewrite {
+  readonly value: (decoded: string) => string;
+  readonly key?: (decoded: string) => void;
+  readonly duplicate?: (key: string) => void;
+}
+
+/** Walks valid JSON text, rewriting decoded string values and preserving every other token (numbers included) verbatim. */
+function rewriteJsonTokens(text: string, rewrite: JsonTextRewrite): string {
+  const out: string[] = [];
   let i = 0;
   const skipSpace = (): void => {
     while (i < text.length) {
       const ch = text[i];
-      if (ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t') i += 1;
-      else break;
+      if (ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t') {
+        out.push(ch);
+        i += 1;
+      } else break;
     }
   };
-  const readString = (): string => {
+  const readRawString = (): string => {
     const start = i;
     i += 1;
     while (i < text.length) {
@@ -373,122 +341,135 @@ function hasDuplicateMembers(text: string): boolean {
       }
       if (ch === '"') {
         i += 1;
-        return JSON.parse(text.slice(start, i)) as string;
+        return text.slice(start, i);
       }
       i += 1;
     }
-    return '';
+    return text.slice(start);
   };
-  const value = (): boolean => {
+  const value = (): void => {
     skipSpace();
     const ch = text[i];
-    if (ch === '"') {
-      readString();
-      return false;
-    }
     if (ch === '{') {
       i += 1;
-      const keys = new Set<string>();
+      out.push('{');
       skipSpace();
       if (text[i] === '}') {
         i += 1;
-        return false;
+        out.push('}');
+        return;
       }
+      const keys = new Set<string>();
       for (;;) {
         skipSpace();
-        const key = readString();
-        if (keys.has(key)) return true;
-        keys.add(key);
+        const rawKey = readRawString();
+        const key = JSON.parse(rawKey) as string;
+        if (keys.has(key)) rewrite.duplicate?.(key);
+        else keys.add(key);
+        rewrite.key?.(key);
+        out.push(rawKey);
         skipSpace();
-        i += 1;
-        if (value()) return true;
+        if (text[i] === ':') {
+          out.push(':');
+          i += 1;
+        }
+        value();
         skipSpace();
         if (text[i] === ',') {
+          out.push(',');
           i += 1;
           continue;
         }
         if (text[i] === '}') {
           i += 1;
-          return false;
+          out.push('}');
         }
-        return false;
+        return;
       }
     }
     if (ch === '[') {
       i += 1;
+      out.push('[');
       skipSpace();
       if (text[i] === ']') {
         i += 1;
-        return false;
+        out.push(']');
+        return;
       }
       for (;;) {
-        if (value()) return true;
+        value();
         skipSpace();
         if (text[i] === ',') {
+          out.push(',');
           i += 1;
           continue;
         }
         if (text[i] === ']') {
           i += 1;
-          return false;
+          out.push(']');
         }
-        return false;
+        return;
       }
     }
+    if (ch === '"') {
+      const raw = readRawString();
+      const decoded = JSON.parse(raw) as string;
+      const next = rewrite.value(decoded);
+      out.push(next === decoded ? raw : JSON.stringify(next));
+      return;
+    }
+    // Number, true, false or null: copied verbatim so numeric literals keep their exact value and spelling.
+    const start = i;
     while (i < text.length) {
       const c = text[i];
       if (c === ',' || c === '}' || c === ']' || c === ' ' || c === '\n' || c === '\r' || c === '\t') break;
       i += 1;
     }
-    return false;
+    out.push(text.slice(start, i));
   };
-  return value();
+  value();
+  skipSpace();
+  return out.join('');
 }
 
 /**
- * Escape-aware rewrite of JSON text (tool-call arguments): parse, reject duplicate members, rewrite string values and
- * send only the rewritten serialization; refuse if unparseable or an identifier carries a party name.
+ * Escape-aware rewrite of JSON text (tool-call arguments): validate JSON and repeated members, rewrite only decoded
+ * string values (object keys must not carry a party name), and preserve every other token — numeric literals,
+ * whitespace, true/false/null and object keys — verbatim.
  */
 function pseudonymiseJsonText(text: string, pairs: readonly PseudonymPair[], site: string): string {
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    JSON.parse(text);
   } catch {
     throw new EgressDeniedError(
       `Confidentiality mode cannot send ${site}: the recorded JSON text cannot be parsed, so it cannot be rewritten safely.`,
     );
   }
-  if (hasDuplicateMembers(text)) {
-    throw new EgressDeniedError(
-      `Confidentiality mode cannot send ${site}: the recorded JSON text repeats a member name, so it cannot be checked and rewritten safely.`,
-    );
-  }
-  return JSON.stringify(rewriteJsonValue(parsed, pairs, site));
+  return rewriteJsonTokens(text, {
+    value: (decoded) => pseudonymiseText(decoded, pairs),
+    key: (key) => {
+      if (identifierHoldsName(key, pairs) || pseudonymiseText(key, pairs) !== key) {
+        throw new EgressDeniedError(
+          `Confidentiality mode cannot send ${site}: one of its keys carries a party name (or would collide with another key after replacement), and rewriting a key would drop data. Rename the key or remove that name from the party map.`,
+        );
+      }
+    },
+    duplicate: () => {
+      throw new EgressDeniedError(
+        `Confidentiality mode cannot send ${site}: the recorded JSON text repeats a member name, so it cannot be checked and rewritten safely.`,
+      );
+    },
+  });
 }
 
-/** Restores string values inside JSON text; text that is not valid JSON is left as the provider sent it. */
-function restoreJsonValue(value: unknown, pairs: readonly PseudonymPair[]): unknown {
-  if (typeof value === 'string') return restoreText(value, pairs);
-  if (Array.isArray(value)) return value.map((item) => restoreJsonValue(item, pairs));
-  if (value !== null && typeof value === 'object') {
-    // Null prototype so a member literally named __proto__ stays an own data property.
-    const out: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
-    for (const [key, item] of Object.entries(value as Record<string, unknown>)) out[key] = restoreJsonValue(item, pairs);
-    return out;
-  }
-  return value;
-}
-
+/** Restores string values inside JSON text with every other token (numbers, keys, literals) preserved verbatim. */
 function restoreJsonText(text: string, pairs: readonly PseudonymPair[]): string {
-  let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    JSON.parse(text);
   } catch {
     return text;
   }
-  const before = JSON.stringify(parsed);
-  const restored = JSON.stringify(restoreJsonValue(parsed, pairs));
-  return restored === before ? text : restored;
+  return rewriteJsonTokens(text, { value: (decoded) => restoreText(decoded, pairs) });
 }
 
 function restoreToolCalls(toolCalls: readonly ToolCall[], pairs: readonly PseudonymPair[]): ToolCall[] {
@@ -534,6 +515,16 @@ export function pseudonymiseMessages(messages: readonly ChatMessage[], pairs: re
       return { ...call, argumentsJson: pseudonymiseJsonText(call.argumentsJson, pairs, "a recorded tool call's arguments") };
     });
     const reasoning = message.reasoning?.map((block) => ({ ...block, text: pseudonymiseText(block.text, pairs) }));
+    if (reasoning !== undefined && reasoning.length > 1) {
+      // Concatenating replay styles join block texts with nothing between them: joining the rewritten blocks must not
+      // reassemble a protected name that no single block contained.
+      const joined = reasoning.map((block) => block.text).join('');
+      if (pseudonymiseText(joined, pairs) !== joined) {
+        throw new EgressDeniedError(
+          'Confidentiality mode cannot send the recorded reasoning in this conversation: joining its blocks would expose a party that no single block contained. Start a new conversation or turn the party map off.',
+        );
+      }
+    }
     return {
       ...message,
       content,

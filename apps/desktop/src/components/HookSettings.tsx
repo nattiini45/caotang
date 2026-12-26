@@ -7,7 +7,7 @@ import { DETERMINISTIC_CHECK_IDS } from '@caotang/coherence';
 import { createHookRunner, TOOL_NAMES, type HookInput } from '@caotang/harness';
 import { getBody } from '@caotang/store';
 import { isolate } from '@caotang/i18n';
-import { parsePartyMapText, type PartyMapProblem } from '../app/party-map-text.js';
+import { escapePartyMapField, parsePartyMapText, type PartyMapProblem } from '../app/party-map-text.js';
 import type { ProjectSession } from '../app/session.js';
 import type { AppServices } from '../app/services.js';
 import { explain } from './actions.js';
@@ -89,7 +89,7 @@ function HookForm({ session, initial, onSave, onCancel }: { session: ProjectSess
   const [tested, setTested] = useState(false);
   const check = hook.handler.check;
   // The party map is kept as the raw textarea text, so a malformed line is never silently dropped from the draft.
-  const [partyText, setPartyText] = useState(() => (check.kind === 'confidentiality' ? (check.pseudonyms ?? []).map((pair) => `${pair.from} = ${pair.to}`).join('\n') : ''));
+  const [partyText, setPartyText] = useState(() => (check.kind === 'confidentiality' ? (check.pseudonyms ?? []).map((pair) => `${escapePartyMapField(pair.from)} = ${escapePartyMapField(pair.to)}`).join('\n') : ''));
   const partyProblemText = (party: PartyMapProblem): string =>
     party.kind === 'separator'
       ? t`Line ${{ line: party.line }}: enter both sides of the party map as “real name = pseudonym”.`

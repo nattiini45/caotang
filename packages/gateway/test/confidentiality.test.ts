@@ -16,6 +16,7 @@ import {
   type ChatChunk,
   type ProfileView,
 } from '../src/index.js';
+import { wireMessages } from '../src/adapters/openai-chat.js';
 import { addEndpoint, collect, delta, finish, harness, ScriptedFetch, sseResponse, userMessage } from './helpers.js';
 
 const PAIRS = [
@@ -106,6 +107,15 @@ describe('the pseudonym map', () => {
     expect(restoreText('party d and party e arrive.', pairs)).toBe('\u00B5 and \u0149 arrive.');
   });
 
+  it('normalises the completed fold to NFC so ΐ matches its uppercase spelling in both directions', () => {
+    const pairs = [{ from: '\u0390', to: 'Party A' }];
+    const upper = '\u0390'.toUpperCase();
+    expect(upper).not.toBe('\u0390');
+    expect(pseudonymiseText(`${upper} arrives.`, pairs)).toBe('Party A arrives.');
+    expect(pseudonymiseText('\u0390 arrives.', pairs)).toBe('Party A arrives.');
+    expect(restoreText('party a arrives.', pairs)).toBe('\u0390 arrives.');
+  });
+
   it('normalises an LV Hangul syllable with a following trailing jamo as one cluster (가 + ᆨ = 각)', () => {
     const pairs = [{ from: '\uAC01', to: 'Party A' }];
     expect(pseudonymiseText('\uAC00\u11A8 and \uAC01 agree.', pairs)).toBe('Party A and Party A agree.');
@@ -174,6 +184,46 @@ describe('the pseudonym map', () => {
     });
     expect(JSON.parse(restored.toolCalls?.[0]?.argumentsJson ?? '')).toEqual({ note: 'Elena said' });
     expect(() => pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: '{not json' }] }] }, west)).toThrow(EgressDeniedError);
+  });
+
+  it('catches a protected name with underscores in tool names, history calls and JSON or schema keys', () => {
+    const pairs = [{ from: 'Acme_Corp', to: 'Party A' }];
+    expect(() => pseudonymiseRequest({ ...userMessage('x'), tools: [{ name: 'mcp__Acme_Corp__read', description: 'd', parameters: {} }] }, pairs)).toThrow(EgressDeniedError);
+    const schema = JSON.parse('{"properties":{"mcp__Acme_Corp":{"type":"string"}}}') as object;
+    expect(() => pseudonymiseRequest({ ...userMessage('x'), tools: [{ name: 'notes.append', description: 'd', parameters: schema }] }, pairs)).toThrow(EgressDeniedError);
+    expect(() => pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'mcp__Acme_Corp__read', argumentsJson: '{}' }] }] }, pairs)).toThrow(EgressDeniedError);
+    expect(() => pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: '{"Acme_Corp":"x"}' }] }] }, pairs)).toThrow(EgressDeniedError);
+    expect(pseudonymiseText('Acme_Corp signed', pairs)).toBe('Party A signed');
+  });
+
+  it('preserves numeric literals and untouched text when rewriting and restoring tool-call arguments', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const raw = '{"id":9007199254740993,"ratio":1.0,"exp":1e3,"flag":true,"nil":null,"note":"Elena"}';
+    const out = pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: raw }] }] }, pairs);
+    const text = out.messages[0]?.toolCalls?.[0]?.argumentsJson ?? '';
+    expect(text).toContain('"id":9007199254740993');
+    expect(text).toContain('"ratio":1.0');
+    expect(text).toContain('"exp":1e3');
+    expect(text).toContain('"note":"Party A"');
+    const untouched = '{"id":9007199254740993,"ratio":1.0,"note":"nothing to redact"}';
+    const same = pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: untouched }] }] }, pairs);
+    expect(same.messages[0]?.toolCalls?.[0]?.argumentsJson).toBe(untouched);
+    const restored = createRestoreStream(pairs).step({ finishReason: 'tool_calls', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: '{"id":9007199254740993,"ratio":1.0,"note":"Party A"}' }] });
+    const back = restored.toolCalls?.[0]?.argumentsJson ?? '';
+    expect(back).toContain('"id":9007199254740993');
+    expect(back).toContain('"ratio":1.0');
+    expect(back).toContain('"note":"Elena"');
+  });
+
+  it('refuses joined reasoning blocks that would reassemble a protected name, and redacts a single block on the wire', () => {
+    expect(() => pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', reasoning: [{ text: 'Ac' }, { text: 'me GmbH' }] }] }, PAIRS)).toThrow(EgressDeniedError);
+    const safe = pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', reasoning: [{ text: 'Acme GmbH thinks' }] }] }, PAIRS);
+    const contentField = wireMessages(safe, { replayStyle: 'content-field' });
+    expect(contentField[0]?.reasoning_content).toBe('Party A thinks');
+    expect(JSON.stringify(contentField)).not.toContain('Acme');
+    const thinkTags = wireMessages(safe, { replayStyle: 'think-tags' });
+    expect(thinkTags[0]?.content).toBe('<think>Party A thinks</think>');
+    expect(JSON.stringify(thinkTags)).not.toContain('Acme');
   });
 
   it('preserves JSON and schema members literally named __proto__ during rewriting and restoring', () => {

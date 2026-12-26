@@ -9,7 +9,7 @@
  * exists) and the project (that a status is in the vocabulary) are the harness's, at the time the hook runs.
  */
 
-import { foldForMatch } from '@caotang/i18n';
+import { containsWholeWord, foldForMatch } from '@caotang/i18n';
 
 import { codePoints, invalid } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
@@ -130,6 +130,15 @@ export function confidentialityPolicyOf(
       seenFrom.add(fromKey);
       seenTo.add(toKey);
       pseudonyms.push({ from: pair.from, to: pair.to });
+    }
+  }
+  if (!conflict) {
+    // An alias (pseudonym) must not contain a protected name as a whole word: the wire text would carry that name.
+    for (const pair of pseudonyms) {
+      if (pseudonyms.some((other) => containsWholeWord(pair.to, other.from))) {
+        conflict = true;
+        break;
+      }
     }
   }
   if (!localOnly && pseudonyms.length === 0 && !conflict) return undefined;
@@ -311,6 +320,13 @@ function readCheck(raw: unknown): Result<HookCheck, CommandError> {
           seenFrom.add(fromKey);
           seenTo.add(toKey);
           pseudonyms.push({ from: from.value, to: to.value });
+        }
+      }
+      // An alias (pseudonym) must not contain any protected name as a whole word (its own included): the cloud would
+      // receive that name inside the pseudonym. Checked after all names are known, against the shared folded matcher.
+      for (const [index, pair] of pseudonyms.entries()) {
+        if (pseudonyms.some((other) => containsWholeWord(pair.to, other.from))) {
+          return invalid(`check.pseudonyms[${index}].to contains a protected name`, 'a pseudonym must not contain any protected name as a whole word; choose an alias that repeats no name in the map', `check.pseudonyms[${index}].to`);
         }
       }
       if (localOnly !== true && pseudonyms.length === 0) {

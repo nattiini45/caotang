@@ -45,7 +45,18 @@ describe('reading a confidentiality hook', () => {
     expect(map({ from: 'Elena', to: 'Party A' }, { from: 'ELENA', to: 'Party B' }).ok).toBe(false);
     expect(map({ from: 'Jos\u00E9', to: 'Party A' }, { from: 'Jose\u0301', to: 'Party B' }).ok).toBe(false);
     expect(map({ from: 'Wei\u00DF', to: 'Party A' }, { from: 'WEISS', to: 'Party B' }).ok).toBe(false);
+    expect(map({ from: '\u0390', to: 'Party A' }, { from: '\u0390'.toUpperCase(), to: 'Party B' }).ok).toBe(false);
     expect(map({ from: 'Elena', to: 'Party A' }, { from: 'Robert', to: 'Party B' }).ok).toBe(true);
+  });
+
+  it('refuses an alias that contains a protected name as a whole word', () => {
+    const map = (...pairs: { from: string; to: string }[]) => readHook(raw({ kind: 'confidentiality', pseudonyms: pairs }), true);
+    expect(map({ from: 'Elena', to: 'Team Elena' }).ok).toBe(false);
+    expect(map({ from: 'Elena', to: 'ELENA Ltd' }).ok).toBe(false);
+    expect(map({ from: 'Elena', to: 'Party A' }, { from: 'Robert', to: 'Elena Ltd' }).ok).toBe(false);
+    expect(map({ from: 'Elena', to: 'Party A' }, { from: 'Robert', to: 'Party B' }).ok).toBe(true);
+    // A larger word is not the protected name itself.
+    expect(map({ from: 'Elena', to: 'Party A' }, { from: 'Robert', to: 'Elena2' }).ok).toBe(true);
   });
 
   it('refuses a pseudonym that is itself a protected name, or a pair that maps a side to itself', () => {
@@ -113,5 +124,11 @@ describe('running the confidentiality check at provider.before', () => {
     ]);
     expect(cross?.refusal).toContain('party map');
     expect(cross?.refusal).not.toContain('Elena');
+    // An alias from one hook that contains another hook’s protected name is refused after merging too.
+    const alias = confidentialityPolicyOf([
+      hook({ handler: { kind: 'check', check: { kind: 'confidentiality', pseudonyms: [{ from: 'Elena', to: 'Party A' }] } } }),
+      hook({ id: 'h_1111111111', handler: { kind: 'check', check: { kind: 'confidentiality', pseudonyms: [{ from: 'Robert', to: 'Team ELENA' }] } } }),
+    ]);
+    expect(alias?.refusal).toContain('party map');
   });
 });

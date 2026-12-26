@@ -198,9 +198,81 @@ const FULL_FOLD: Readonly<Record<string, string>> = {
   "\ufb17": "\u0574\u056d",
 };
 
-/** Canonical matching fold: NFC, full lower case, the complete full-fold table, then the apostrophe fold. */
+/** Canonical matching fold: NFC, full lower case, the complete full-fold table, the apostrophe fold, then NFC again. */
 export function foldForMatch(text: string): string {
   let out = '';
   for (const ch of text.normalize('NFC').toLowerCase()) out += FULL_FOLD[ch] ?? ch;
-  return out.replace(APOSTROPHES, "'");
+  // Normalise the completed fold: expansions are decomposed (ΐ → ι + marks), so equal spellings must recompose alike.
+  return out.replace(APOSTROPHES, "'").normalize('NFC');
+}
+
+/* ------------------------------------------------------------------ *
+ * Shared folded whole-word matching (hooks validation and gateway identifiers)
+ * ------------------------------------------------------------------ */
+
+/** Word characters for text matching: letters, every kind of number, marks and underscore (the pattern hook's class). */
+const WORD_CHAR = /^[\p{L}\p{N}\p{M}_]$/u;
+/** Word characters for identifiers: the same class without underscore, so an underscore outside a name is a boundary. */
+const IDENT_WORD_CHAR = /^[\p{L}\p{N}\p{M}]$/u;
+/** Scripts written without spaces: a word in them has no boundary to look for. */
+const UNSEGMENTED = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]$/u;
+
+const isLow = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff;
+const isHigh = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
+
+function pointBefore(text: string, at: number): number | undefined {
+  if (at <= 0) return undefined;
+  const unit = text.charCodeAt(at - 1);
+  if (isLow(unit) && at >= 2 && isHigh(text.charCodeAt(at - 2))) return text.codePointAt(at - 2);
+  return unit;
+}
+
+function pointAt(text: string, at: number): number | undefined {
+  if (at >= text.length) return undefined;
+  return text.codePointAt(at);
+}
+
+function edgeOpen(wordChar: RegExp, inside: number, outside: number | undefined): boolean {
+  if (outside === undefined) return true;
+  const outward = String.fromCodePoint(outside);
+  const inward = String.fromCodePoint(inside);
+  if (!wordChar.test(outward) || !wordChar.test(inward)) return true;
+  return UNSEGMENTED.test(outward) || UNSEGMENTED.test(inward);
+}
+
+function wholeWordAtWith(wordChar: RegExp, text: string, at: number, needle: string): boolean {
+  if (isLow(text.charCodeAt(at)) && at > 0 && isHigh(text.charCodeAt(at - 1))) return false;
+  const end = at + needle.length;
+  if (end < text.length && isLow(text.charCodeAt(end)) && isHigh(text.charCodeAt(end - 1))) return false;
+  const first = needle.codePointAt(0) as number;
+  const last = pointBefore(needle, needle.length) as number;
+  return edgeOpen(wordChar, first, pointBefore(text, at)) && edgeOpen(wordChar, last, pointAt(text, end));
+}
+
+/** Whether a match of `needle` at `at` in an already-folded text sits on whole-word boundaries. */
+export function wholeWordInFolded(text: string, at: number, needle: string): boolean {
+  return wholeWordAtWith(WORD_CHAR, text, at, needle);
+}
+
+function containsWord(haystack: string, needle: string, wordChar: RegExp): boolean {
+  const text = foldForMatch(haystack);
+  const target = foldForMatch(needle);
+  if (target === '') return false;
+  for (let at = text.indexOf(target); at !== -1; at = text.indexOf(target, at + 1)) {
+    if (wholeWordAtWith(wordChar, text, at, target)) return true;
+  }
+  return false;
+}
+
+/** Whether folded `text` contains `needle` as a whole word (shared by hook alias validation). */
+export function containsWholeWord(text: string, needle: string): boolean {
+  return containsWord(text, needle, WORD_CHAR);
+}
+
+/**
+ * Whether an identifier (a tool name, a schema or argument key) contains `name` as a whole word, with underscores
+ * outside the candidate treated as boundaries while underscores inside the protected name stay literal.
+ */
+export function containsIdentifierName(identifier: string, name: string): boolean {
+  return containsWord(identifier, name, IDENT_WORD_CHAR);
 }

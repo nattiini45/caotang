@@ -21,9 +21,9 @@ const initialHook = {
   enabled: true,
 };
 
-function fixture() {
+function fixture(hook: typeof initialHook = initialHook) {
   const manifest = createEmptyManifest('Hooks');
-  manifest.agent = { hooks: [initialHook] };
+  manifest.agent = { hooks: [hook] };
   const state = createProjectState(manifest);
   const dispatched: { name: string; params: unknown }[] = [];
   const session = {
@@ -113,6 +113,41 @@ describe('the confidentiality party map in Settings › Hooks', () => {
       const saved = dispatched[0]?.params as { hook: { handler: { check: { localOnly?: boolean; pseudonyms?: unknown[] } } } };
       expect(saved.hook.handler.check.pseudonyms).toEqual([{ from: 'Elena', to: 'Party A' }]);
       expect(saved.hook.handler.check.localOnly).toBe(true);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it('round-trips a protected name containing = or \\ through an unrelated rename', async () => {
+    activateEnglish();
+    const special = {
+      ...initialHook,
+      handler: {
+        ...initialHook.handler,
+        check: { ...initialHook.handler.check, pseudonyms: [{ from: 'A = B', to: 'Party X' }, { from: 'C\\D', to: 'Party Y' }] },
+      },
+    };
+    const { session, services, dispatched } = fixture(special);
+    const view = mount({ stubs: ['resizeObserver', 'layout'] });
+    try {
+      await view.render(<HookSettings session={session} services={services} />);
+      const edit = [...view.host.querySelectorAll('button')].find((button) => button.textContent?.startsWith('Edit'));
+      await act(async () => { edit?.click(); });
+      const textarea = view.host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Party pseudonyms"]');
+      expect(textarea?.value).toBe('A \\= B = Party X\nC\\\\D = Party Y');
+      const nameInput = view.host.querySelector<HTMLInputElement>('form input');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      await act(async () => {
+        setter?.call(nameInput, 'Renamed hook');
+        nameInput?.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        view.host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      expect(dispatched).toHaveLength(1);
+      const saved = dispatched[0]?.params as { hook: { name: string; handler: { check: { pseudonyms: unknown[] } } } };
+      expect(saved.hook.name).toBe('Renamed hook');
+      expect(saved.hook.handler.check.pseudonyms).toEqual([{ from: 'A = B', to: 'Party X' }, { from: 'C\\D', to: 'Party Y' }]);
     } finally {
       await view.unmount();
     }
