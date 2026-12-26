@@ -27,6 +27,7 @@ export type ManuscriptCitationLookup =
   | { readonly kind: 'no-projection'; readonly sourceId: string }
   | { readonly kind: 'out-of-range'; readonly sourceId: string }
   | { readonly kind: 'no-locator'; readonly sourceId: string }
+  | { readonly kind: 'ambiguous-key' }
   | { readonly kind: 'unknown-key' };
 
 /** The 1-based page a locator names: its first number, however the writer labelled it (`42`, `p. 42`, `S. 42`). */
@@ -52,18 +53,22 @@ export function citationMarkAt(body: string, selection: { readonly from: number;
 }
 
 /**
- * The lookup itself: key to source by `bibliographyKey`, locator number to the 1-based page, the page to its
- * annotations in reading order — one opens the reader at it, several go to the picker (§5.3's one surface), none
- * opens the page with its "nothing highlighted" note. A page number that is not a safe integer or lies past the
- * source's page count is out of range and opens nothing. Annotations count whatever their kind, because the note speaks
- * of what is highlighted, and a citation-kind annotation is a highlight the picker wrote.
+ * The lookup itself: key to source by `bibliographyKey` — a key two sources share is ambiguous and opens nothing —
+ * locator number to the 1-based page, the page to its annotations in reading order — one opens the reader at it,
+ * several go to the picker (§5.3's one surface), none opens the page with its "nothing highlighted" note. A page number
+ * that is not a safe integer or lies past the source's page count is out of range and opens nothing. Annotations count
+ * whatever their kind, because the note speaks of what is highlighted, and a citation-kind annotation is a highlight
+ * the picker wrote.
  */
 export function lookupManuscriptCitation(
   mark: { readonly key: string; readonly locator?: string },
   sources: readonly Source[],
   annotations: readonly SourceAnnotation[],
 ): ManuscriptCitationLookup {
-  const source = sources.find((entry) => entry.bibliographyKey === mark.key);
+  const matches = sources.filter((entry) => entry.bibliographyKey === mark.key);
+  if (matches.length === 0) return { kind: 'unknown-key' };
+  if (matches.length > 1) return { kind: 'ambiguous-key' };
+  const source = matches[0];
   if (source === undefined) return { kind: 'unknown-key' };
   if (source.text === undefined) return { kind: 'no-projection', sourceId: source.id };
   const page = pageNumberOfLocator(mark.locator);

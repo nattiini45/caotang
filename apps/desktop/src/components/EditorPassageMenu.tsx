@@ -22,8 +22,8 @@ import { Modal, useModalDialog } from './modal.js';
  * `findCitations` over the body's plain text — never new syntax. The activation is a lookup, not a check: the key resolves
  * to the shelf source, the locator's number to the 1-based page, and the page to its annotations — one opens the reader at
  * it at the passage's span, several open §5.3's one picker (choosing only opens; nothing is written), none opens the page
- * with its note. A key no source carries, a source without a projection, a page past the end of the source and a citation
- * without a number open nothing and say why.
+ * with its note. A key no source carries, a key two sources share, a source without a projection, a page past the end of
+ * the source and a citation without a number open nothing and say why.
  */
 export default function EditorPassageMenu({
   open,
@@ -54,7 +54,7 @@ export default function EditorPassageMenu({
 }): ReactNode {
   useLingui();
   const [picking, setPicking] = useState<{ readonly sourceId: string; readonly page: number; readonly quote: string; readonly occurrences: readonly EvidenceOccurrence[] } | null>(null);
-  const [refusal, setRefusal] = useState<'unknown-key' | 'no-projection' | 'out-of-range' | 'no-locator' | null>(null);
+  const [refusal, setRefusal] = useState<'unknown-key' | 'ambiguous-key' | 'no-projection' | 'out-of-range' | 'no-locator' | null>(null);
 
   const mark = body !== undefined && selection !== undefined && onOpenPassage !== undefined
     ? citationMarkAt(body, selection)
@@ -65,7 +65,7 @@ export default function EditorPassageMenu({
   const goToSource = (): void => {
     if (mark === undefined || onOpenPassage === undefined) return;
     const outcome = lookupManuscriptCitation(mark, sources, annotations);
-    if (outcome.kind === 'unknown-key' || outcome.kind === 'no-projection' || outcome.kind === 'out-of-range' || outcome.kind === 'no-locator') {
+    if (outcome.kind === 'unknown-key' || outcome.kind === 'ambiguous-key' || outcome.kind === 'no-projection' || outcome.kind === 'out-of-range' || outcome.kind === 'no-locator') {
       setRefusal(outcome.kind);
       return;
     }
@@ -130,7 +130,7 @@ export default function EditorPassageMenu({
 }
 
 /** The lookup's refusal, its own component so the dialog opens as it mounts: `useModalDialog` reads the ref once, in its mount effect. */
-function CitationRefusal({ kind, onClose }: { readonly kind: 'unknown-key' | 'no-projection' | 'out-of-range' | 'no-locator'; readonly onClose: () => void }): ReactNode {
+function CitationRefusal({ kind, onClose }: { readonly kind: 'unknown-key' | 'ambiguous-key' | 'no-projection' | 'out-of-range' | 'no-locator'; readonly onClose: () => void }): ReactNode {
   useLingui();
   const dialog = useRef<HTMLDialogElement>(null);
   useModalDialog(dialog);
@@ -143,6 +143,8 @@ function CitationRefusal({ kind, onClose }: { readonly kind: 'unknown-key' | 'no
       <p>
         {kind === 'unknown-key' ? (
           <Trans>No source on the shelf carries this citation's key. The key is the source's bibliography key, edited in the source's inspector.</Trans>
+        ) : kind === 'ambiguous-key' ? (
+          <Trans>More than one source on the shelf carries this citation's key. Give each source its own bibliography key in the source's inspector.</Trans>
         ) : kind === 'no-projection' ? (
           <Trans>This source has no extracted text to look the passage up in.</Trans>
         ) : kind === 'out-of-range' ? (

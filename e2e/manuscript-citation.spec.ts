@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { sourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
+import { longSourcePdfFixtureBytes, sourcePdfFixtureBytes, twoPageSourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
 
 import { createProject, waitForSaved } from './support.js';
 
@@ -12,11 +12,13 @@ import { createProject, waitForSaved } from './support.js';
  */
 
 const fixture = { name: 'study.pdf', mimeType: 'application/pdf', buffer: Buffer.from(sourcePdfFixtureBytes()) };
+const longFixture = { name: 'long.pdf', mimeType: 'application/pdf', buffer: Buffer.from(longSourcePdfFixtureBytes()) };
+const secondFixture = { name: 'two-pages.pdf', mimeType: 'application/pdf', buffer: Buffer.from(twoPageSourcePdfFixtureBytes()) };
 
-async function importKeyedSource(page: Page, key: string): Promise<void> {
+async function importKeyedSource(page: Page, key: string, file = fixture, expectedText = 'The first line of the page.'): Promise<void> {
   await page.locator('#center-sources').click();
-  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([fixture]);
-  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([file]);
+  await expect(page.locator('.source-text-layer')).toContainText(expectedText);
   const inspector = page.locator('.source-inspector');
   await inspector.getByLabel('Bibliography key').fill(key);
   await inspector.getByRole('button', { name: 'Save details' }).click();
@@ -202,6 +204,58 @@ test('reopening the shelf does not replay a citation landing', async ({ page }) 
   await expect(page.locator('.source-reader-pane')).toHaveCount(0);
   await page.locator('#center-sources').click();
   await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await page.waitForTimeout(500);
+  await expect(page.locator('.status-line')).toHaveCount(0);
+});
+
+test('a below-fold passage is scrolled into view and focuses the page on arrival', async ({ page }) => {
+  await createProject(page, 'Manuscript Below Fold Book');
+  await importKeyedSource(page, 'long2020', longFixture, 'word0');
+  const spans = page.locator('.source-text-layer span');
+  const last = (await spans.count()) - 1;
+  // Select the last line of the tall page and highlight it with the toolbar button: a highlight can live below the fold.
+  await spans.nth(last).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  const highlight = page.getByRole('button', { name: 'Highlight' });
+  await expect(highlight).toBeEnabled();
+  await highlight.click();
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true }).getByRole('listitem')).toHaveCount(1);
+
+  await writeSceneWithCitation(page, '[@long2020, S. 1]');
+  await selectCitationAndOpenMenu(page);
+  await page.getByRole('menuitem', { name: 'Go to source' }).click();
+  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  // A fresh reader draws the page in stages: the passage is brought into view and the text layer focused once the viewport is ready.
+  await expect(page.locator('.source-text-layer [data-focus-passage]').first()).toBeInViewport();
+  await expect(page.locator('.source-text-layer')).toBeFocused();
+});
+
+test('switching sources manually clears an empty-page landing', async ({ page }) => {
+  await createProject(page, 'Manuscript Switch Sources Book');
+  await importKeyedSource(page, 'doe2020');
+  await importKeyedSource(page, 'other2021', secondFixture, 'Shared passage on every page.');
+  await writeSceneWithCitation(page, '[@doe2020, S. 1]');
+  await selectCitationAndOpenMenu(page);
+  await page.getByRole('menuitem', { name: 'Go to source' }).click();
+  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.status-line')).toContainText('Nothing is highlighted on this page yet.');
+  await page.locator('.status-line').getByRole('button', { name: 'Dismiss' }).click();
+  await expect(page.locator('.status-line')).toHaveCount(0);
+
+  // Highlight the page that had no annotation; the old empty-page request no longer describes it.
+  await highlightSpan(page, 0);
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true }).getByRole('listitem')).toHaveCount(1);
+
+  const shelf = page.getByRole('listbox', { name: 'Sources', exact: true });
+  await shelf.getByRole('option', { name: /two-pages/ }).click();
+  await expect(page.locator('.source-text-layer')).toContainText('Shared passage on every page.');
+  await shelf.getByRole('option', { name: /A Study/ }).click();
+  await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.');
   await page.waitForTimeout(500);
   await expect(page.locator('.status-line')).toHaveCount(0);
 });

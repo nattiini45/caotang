@@ -1160,6 +1160,10 @@ msgstr ""
 msgid "More than 20 pages are selected. Review them in smaller batches if the request budget is tight."
 msgstr ""
 
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "More than one source on the shelf carries this citation's key. Give each source its own bibliography key in the source's inspector."
+msgstr ""
+
 #. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
 #: apps/desktop/src/components/AgentQueue.tsx
 msgid "Move queued message {number} down"
