@@ -262,6 +262,9 @@ test("the windowed desktop's short home agent keeps Send inside the window with 
   // At this height the window is about 320 px tall.
   await page.setViewportSize({ width: 1440, height: 420 });
   await expect(send).toBeInViewport({ ratio: 1 });
+  const places = await watchControls(page);
+  await estimateComesAndGoes(agent, agent.getByRole('combobox', { name: 'Intent' }));
+  expect(await places()).toHaveLength(1);
 });
 
 for (const host of ['home agent', 'project agent'] as const) {
