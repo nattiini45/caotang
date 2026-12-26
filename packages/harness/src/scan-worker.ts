@@ -25,6 +25,7 @@ export interface ScanWorkerInput {
   readonly approvedLargeScope?: boolean;
   readonly excludedDocIds?: readonly string[];
   readonly termDefinitionSites?: VerifiedDefinitionSites;
+  readonly policyRestricted?: boolean;
 }
 
 function kindOf(node: TreeNode): string | undefined {
@@ -290,6 +291,7 @@ export function projectScanInput(
   readonly file: CoherenceCheckFile;
   readonly termDefinitionSites: VerifiedDefinitionSites;
   readonly excludedDocIds?: readonly string[];
+  readonly policyRestricted?: boolean;
 } {
   const hidden = withheld ?? new Set<string>();
   const visible = new Set(state.manifest.tree.filter((node) => !hidden.has(node.id)).map((node) => node.id));
@@ -304,6 +306,7 @@ export function projectScanInput(
     file: { sceneMeta, reviewState, knowledge: file.knowledge.map(projectKnowledge) },
     termDefinitionSites: projected.termDefinitionSites,
     ...defined({ excludedDocIds: excludedDocIds.length === 0 ? undefined : excludedDocIds }),
+    ...defined({ policyRestricted: hidden.size > 0 ? true : undefined }),
   };
 }
 
@@ -318,6 +321,7 @@ export async function computeScanWorker(input: ScanWorkerInput): Promise<ScanCom
       approvedLargeScope: input.approvedLargeScope,
       excludedDocIds: input.excludedDocIds,
       termDefinitionSites: input.termDefinitionSites,
+      policyRestricted: input.policyRestricted,
     }),
     detector: countIn,
     ...defined({ dialogue }),

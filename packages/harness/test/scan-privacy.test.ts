@@ -313,6 +313,65 @@ describe('the worker scan computes what the synchronous scan computes', () => {
     expect(worker.compute.drafts.map((draft) => draft.message)).toEqual(sync.file.findings.map((finding) => finding.message));
   });
 
+  it('keeps a manuscript-wide term finding when read policy withholds the codex entry', () => {
+    const state = createProjectState(createEmptyManifest('Hidden Codex'));
+    const visible = 'n_VISIBLE001';
+    const research = 'n_RESEARCH01';
+    addDocument(state, { parentId: 'manuscript', title: 'Visible', id: visible, body: 'The Fee is due.' });
+    addDocument(state, { parentId: 'research', title: 'Held', id: research, body: 'Nothing here.' });
+    state.manifest.codex = [
+      {
+        id: 'c_FEE0000001',
+        name: 'Fee',
+        aliases: [],
+        type: 'term',
+        description: '',
+        includePolicy: 'detected',
+        caseSensitive: false,
+        exclude: [],
+        attachments: [research],
+        keywords: [],
+        origin: 'manual',
+        sources: [],
+      },
+    ];
+    const first = agentScan(state, undefined, { mode: 'full' }).run(['term.used-not-defined'], new Date(0));
+    expect(first.file.findings.filter((finding) => finding.checkId === 'term.used-not-defined')).toHaveLength(1);
+    state.coherence = first.file;
+    const second = agentScan(state, new Set([research]), { mode: 'full' }).run(['term.used-not-defined'], new Date(1));
+    expect(second.file.findings.filter((finding) => finding.checkId === 'term.used-not-defined')).toHaveLength(1);
+  });
+
+  it('keeps a used-before-definition warning when the definition document is withheld', () => {
+    const state = createProjectState(createEmptyManifest('Withheld Definition'));
+    const use = 'n_USEFIRST01';
+    const definition = 'n_DEFINE0001';
+    addDocument(state, { parentId: 'manuscript', title: 'Use', id: use, body: 'Flux is useful.' });
+    addDocument(state, { parentId: 'manuscript', title: 'Definition', id: definition, body: 'Flux means flow.' });
+    state.manifest.codex = [
+      {
+        id: 'c_FLUX000001',
+        name: 'Flux',
+        aliases: [],
+        type: 'term',
+        description: '',
+        includePolicy: 'detected',
+        caseSensitive: false,
+        exclude: [],
+        attachments: [],
+        keywords: [],
+        origin: 'manual',
+        details: { definition: 'A flowing quantity.' },
+        sources: [{ docId: definition, quote: 'Flux means flow.' }],
+      },
+    ];
+    const first = agentScan(state, undefined, { mode: 'full' }).run(['term.used-before-definition'], new Date(0));
+    expect(first.file.findings.filter((finding) => finding.checkId === 'term.used-before-definition')).toHaveLength(1);
+    state.coherence = first.file;
+    const second = agentScan(state, new Set([definition]), { mode: 'full' }).run(['term.used-before-definition'], new Date(1));
+    expect(second.file.findings.filter((finding) => finding.checkId === 'term.used-before-definition')).toHaveLength(1);
+  });
+
   it('a full scan with a dialogue container matches, carrying the container body', async () => {
     await loadInkCompiler();
     const state = makeState();

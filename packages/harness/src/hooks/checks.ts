@@ -125,7 +125,7 @@ function coherenceCheck(check: Extract<HookCheck, { kind: 'coherence' }>, input:
   const excluded = excludedBy(hidden);
   const outcome = scanTool(
     { scope, checks: [...check.checks] as DeterministicCheckId[] },
-    { state: view, file, excludedDocIds: projected?.excludedDocIds, termDefinitionSites: projected?.termDefinitionSites, now: new Date(0), detector: countIn, ...defined({ isExcluded: excluded }) },
+    { state: view, file, excludedDocIds: projected?.excludedDocIds, termDefinitionSites: projected?.termDefinitionSites, policyRestricted: projected?.policyRestricted, now: new Date(0), detector: countIn, ...defined({ isExcluded: excluded }) },
   );
   if (!outcome.ok) throw new Error(outcome.message);
   const run = outcome.file?.runs.find((candidate) => candidate.id === outcome.data.runId);

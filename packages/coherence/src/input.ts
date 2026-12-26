@@ -20,6 +20,8 @@ export interface AssembleOptions extends SnapshotOptions {
   readonly dialogue?: DialogueFacts;
   /** Definition sites the worker scan verified before projection, passed through to the term checks (§5.1). */
   readonly termDefinitionSites?: VerifiedDefinitionSites;
+  /** True when a read rule withheld project content, so absence of a manuscript-wide finding proves nothing. */
+  readonly policyRestricted?: boolean;
 }
 
 export interface AssembledInput {

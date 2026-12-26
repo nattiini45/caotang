@@ -278,6 +278,8 @@ export interface CoherenceToolContext {
   readonly isExcluded?: (node: TreeNode) => boolean;
   /** Definition sites the worker scan verified before projection, passed through to the term checks (§5.1). */
   readonly termDefinitionSites?: VerifiedDefinitionSites;
+  /** A read rule withheld project content, so manuscript-wide term findings must not be cleared by absence. */
+  readonly policyRestricted?: boolean;
 }
 
 export interface ToolSuccess<T> {
@@ -356,6 +358,8 @@ export interface ScanComputeContext {
   readonly dialogue?: DialogueFacts;
   /** Definition sites the worker scan verified before projection, passed through to the term checks (§5.1). */
   readonly termDefinitionSites?: VerifiedDefinitionSites;
+  /** A read rule withheld project content, so manuscript-wide term findings must not be cleared by absence. */
+  readonly policyRestricted?: boolean;
   readonly isExcluded?: (node: TreeNode) => boolean;
 }
 
@@ -388,6 +392,7 @@ export function scanCompute(params: Readonly<Record<string, unknown>>, context: 
       detector: context.detector,
       dialogue: context.dialogue,
       ...(context.termDefinitionSites === undefined ? {} : { termDefinitionSites: context.termDefinitionSites }),
+      ...(context.policyRestricted === undefined ? {} : { policyRestricted: context.policyRestricted }),
     });
     return { ok: true, compute, count };
   } catch (error) {

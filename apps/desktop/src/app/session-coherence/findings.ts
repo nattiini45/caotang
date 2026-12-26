@@ -171,6 +171,7 @@ export class SessionFindings {
       file,
       excludedDocIds: projected?.excludedDocIds,
       termDefinitionSites: projected?.termDefinitionSites,
+      policyRestricted: projected?.policyRestricted,
       now: new Date(),
       detector: countInEntries,
       approvedLargeScope: options.approvedLargeScope,
