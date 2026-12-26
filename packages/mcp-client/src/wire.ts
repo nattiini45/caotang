@@ -183,6 +183,12 @@ export interface WireDeps {
   readonly elicit?: (ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer>;
   /** The desktop shell's stdio port. Absent, a stdio server is refused with a clear message (STDIO_DESKTOP_ONLY). */
   readonly stdio?: StdioHost;
+  /**
+   * Told when a connection opened by this wire ends while it is still the live connection the client holds (a local
+   * server that exited on its own): the client demotes the matching wire and clears its cached tools. Intentional
+   * closes and connections already superseded are not reported.
+   */
+  readonly onUnexpectedClose?: (wire: McpWire, serverKey: string, detail: string) => void;
 }
 
 export type WireFactory = (server: McpServerConfig, deps: WireDeps) => McpWire;
@@ -202,6 +208,12 @@ class StreamableHttpWire implements McpWire {
   private localFailure: string | undefined;
   /** Stops hearing from the stdio channel the current connection holds. */
   private stopChannel: (() => void) | undefined;
+  /** True once close() has begun: the transport teardown that follows is intentional, never an unexpected exit. */
+  private closing = false;
+  /** Moves on at every teardown. A connection that started under an earlier value belongs to a closed wire. */
+  private generation = 0;
+  /** The stdio channel of a connection still being initialised, so a close during the handshake can end it. */
+  private pendingStdio: StdioChannel | undefined;
 
   constructor(server: McpServerConfig, deps: WireDeps) {
     this.server = server;
@@ -337,13 +349,21 @@ class StreamableHttpWire implements McpWire {
   }
 
   async close(): Promise<void> {
+    // Mark the wire closed before any teardown starts, so a connection that is still starting cannot install itself
+    // and a channel that arrives after this point is closed instead of kept running.
+    this.closing = true;
+    this.generation += 1;
     const client = this.client;
     this.client = undefined;
+    const pending = this.pendingStdio;
+    this.pendingStdio = undefined;
+    const stop = this.stopChannel;
+    this.stopChannel = undefined;
+    stop?.();
     try {
       if (client !== undefined) await client.close();
     } finally {
-      this.stopChannel?.();
-      this.stopChannel = undefined;
+      if (pending !== undefined) await pending.close().catch(() => undefined);
     }
   }
 
@@ -367,6 +387,8 @@ class StreamableHttpWire implements McpWire {
 
   private async open(timeoutMs: number, signal?: AbortSignal): Promise<Client> {
     if (this.client !== undefined) return this.client;
+    const generation = this.generation;
+    this.closing = false;
     // `auto`, not a pin: a pin refuses every 2025-era server (D17's amendment). The probe is the same either way.
     const client = new Client(
       { name: CLIENT_NAME, version: CLIENT_VERSION },
@@ -379,8 +401,12 @@ class StreamableHttpWire implements McpWire {
       },
     );
     let transport: SdkTransport;
+    let channel: StdioChannel | undefined;
     if (this.server.transport === 'stdio') {
-      transport = await this.stdioTransport();
+      const opened = await this.stdioTransport(generation);
+      transport = opened.transport;
+      channel = opened.channel;
+      this.pendingStdio = channel;
     } else {
       this.localFailure = undefined;
       const auth = this.server.auth;
@@ -393,11 +419,29 @@ class StreamableHttpWire implements McpWire {
     try {
       await client.connect(transport, { timeout: timeoutMs, ...(signal === undefined ? {} : { signal }) });
     } catch (error) {
-      await client.close().catch(() => undefined);
+      // This attempt is over: ignore the transport's close, and make sure a channel that is still open ends here.
+      this.generation += 1;
+      this.closing = true;
+      this.pendingStdio = undefined;
       this.stopChannel?.();
       this.stopChannel = undefined;
+      await client.close().catch(() => undefined);
+      if (channel !== undefined) await channel.close().catch(() => undefined);
       throw error;
     }
+    if (this.closing || this.generation !== generation) {
+      // A teardown (disabling tools, disconnect, removal) or a replacement happened while the handshake ran. This
+      // connection belongs to a wire that is no longer anyone's: close it, install nothing, keep no tool list.
+      this.closing = true;
+      this.generation += 1;
+      this.pendingStdio = undefined;
+      this.stopChannel?.();
+      this.stopChannel = undefined;
+      await client.close().catch(() => undefined);
+      if (channel !== undefined) await channel.close().catch(() => undefined);
+      throw new WireError('local', 'the connection was closed while the local tool server was starting');
+    }
+    this.pendingStdio = undefined;
     if (this.deps.elicit !== undefined) this.answerElicitation(client);
     this.client = client;
     return client;
@@ -408,7 +452,7 @@ class StreamableHttpWire implements McpWire {
    * messages over the channel the shell returns. Approval in the native dialog and the process's life stay with the shell;
    * nothing here names a URL, so no egress entry and no fetch is involved.
    */
-  private async stdioTransport(): Promise<SdkTransport> {
+  private async stdioTransport(generation: number): Promise<{ readonly transport: SdkTransport; readonly channel: StdioChannel }> {
     const server = this.server;
     if (server.transport !== 'stdio') throw new Error('stdioTransport is for a stdio server only');
     const stdio = this.deps.stdio;
@@ -424,6 +468,11 @@ class StreamableHttpWire implements McpWire {
       });
     } catch (error) {
       throw new WireError('local', messageOf(error));
+    }
+    if (this.closing || this.generation !== generation) {
+      // The wire was closed or replaced while the shell was starting the program: end it at once, never keep it running.
+      await channel.close().catch(() => undefined);
+      throw new WireError('local', 'the connection was closed while the local tool server was starting');
     }
     this.localFailure = undefined;
     const markFailed = (detail: string): void => { this.localFailure = detail; };
@@ -445,10 +494,17 @@ class StreamableHttpWire implements McpWire {
         await channel.close();
       },
     };
-    const offMessage = channel.onMessage((message) => bridge.onmessage?.(message));
+    const offMessage = channel.onMessage((message) => {
+      if (this.closing || this.generation !== generation) return;
+      bridge.onmessage?.(message);
+    });
     const offClose = channel.onClose(({ detail }) => {
+      // An intentional close, or a connection already replaced by a newer one, says nothing: only a live connection
+      // that ends on its own is reported to the client, which demotes this wire and clears its tool list.
+      if (this.closing || this.generation !== generation) return;
       this.localFailure = detail ?? 'the local tool server stopped';
       bridge.onclose?.();
+      this.deps.onUnexpectedClose?.(this, server.key, this.localFailure);
     });
     const previous = this.stopChannel;
     this.stopChannel = () => {
@@ -456,7 +512,7 @@ class StreamableHttpWire implements McpWire {
       offMessage();
       offClose();
     };
-    return bridge as unknown as SdkTransport;
+    return { transport: bridge as unknown as SdkTransport, channel };
   }
 
   /**

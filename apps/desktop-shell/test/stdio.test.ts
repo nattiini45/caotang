@@ -4,7 +4,7 @@
  * a server revokes the approval, the child's messages reach the page, its running status shows its pid, closing and
  * quitting kill it, a crash is reported as failed, and another frame is refused.
  */
-import { mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +15,13 @@ const mock = vi.hoisted(() => {
   type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
   const handlers = new Map<string, Handler>();
   const sent: { channel: string; payload: unknown }[] = [];
-  const state = { response: 1, dialogCalls: 0 };
+  const state = {
+    response: 1,
+    dialogCalls: 0,
+    details: [] as string[],
+    holdNext: false,
+    release: null as null | (() => void),
+  };
   const window = { isDestroyed: () => false, webContents: { send: (channel: string, payload: unknown) => { sent.push({ channel, payload }); } } };
   return { handlers, sent, state, window };
 });
@@ -24,8 +30,15 @@ vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => Promise<unknown>) => { mock.handlers.set(channel, handler); } },
   BrowserWindow: { fromWebContents: () => mock.window },
   dialog: {
-    showMessageBox: async () => {
+    showMessageBox: async (_window: unknown, options: { detail?: string }) => {
       mock.state.dialogCalls += 1;
+      mock.state.details.push(options?.detail ?? '');
+      if (mock.state.holdNext) {
+        mock.state.holdNext = false;
+        return new Promise((resolve) => {
+          mock.state.release = () => resolve({ response: mock.state.response });
+        });
+      }
       return { response: mock.state.response };
     },
   },
@@ -51,6 +64,9 @@ afterEach(() => {
   mock.sent.length = 0;
   mock.state.response = 1;
   mock.state.dialogCalls = 0;
+  mock.state.details.length = 0;
+  mock.state.holdNext = false;
+  mock.state.release = null;
 });
 
 describe('stdio host', () => {
@@ -187,6 +203,75 @@ describe('stdio host', () => {
     expect(await call<Status>('connect', spec())).toMatchObject({ ok: false, error: 'unapproved' });
     expect(mock.state.dialogCalls).toBe(1);
     await second.closeAll();
+  });
+
+  it('shows every argument separately and quoted in the dialog, and refuses a command too long to show completely', async () => {
+    start(freshDir());
+    mock.state.response = 1;
+    const args = ['plain', 'two words', 'line\nbreak', '"quoted"', '--flag=value'];
+    await call('approve', spec({ args }));
+    const detail = mock.state.details.at(-1) ?? '';
+    expect(detail).toContain(`Command: ${JSON.stringify(process.execPath)}`);
+    args.forEach((arg, index) => expect(detail).toContain(`  [${index}] ${JSON.stringify(arg)}`));
+    expect(detail).not.toContain('…');
+
+    mock.state.dialogCalls = 0;
+    const huge = spec({ args: Array.from({ length: 3 }, () => 'x'.repeat(3000)) });
+    const refused = await call<{ approved: boolean }>('approve', huge);
+    expect(refused).toMatchObject({ ok: false, error: 'invalid' });
+    expect(refused.detail).toContain('too long to show completely');
+    expect(mock.state.dialogCalls).toBe(0);
+  });
+
+  it('serializes two starts for one key: the dialog is asked once and one child runs', async () => {
+    const host = start(freshDir());
+    mock.state.response = 0;
+    mock.state.holdNext = true;
+    const first = call<Status>('connect', spec());
+    await vi.waitFor(() => expect(mock.state.release).not.toBeNull());
+    const second = call<Status>('connect', spec());
+    mock.state.release!();
+    const [a, b] = await Promise.all([first, second]);
+    expect(a.ok).toBe(true);
+    expect(b.ok).toBe(true);
+    expect(mock.state.dialogCalls).toBe(1);
+    expect((await call<Status[]>('status')).value).toHaveLength(1);
+    await host.closeAll();
+  });
+
+  it('serializes close behind a start still waiting for approval and leaves no child running', async () => {
+    const host = start(freshDir());
+    mock.state.response = 0;
+    mock.state.holdNext = true;
+    const connecting = call<Status>('connect', spec());
+    await vi.waitFor(() => expect(mock.state.release).not.toBeNull());
+    const closing = call<null>('close', KEY);
+    mock.state.release!();
+    const [started, closed] = await Promise.all([connecting, closing]);
+    expect(started.ok).toBe(true);
+    expect(closed.ok).toBe(true);
+    expect((await call<Status[]>('status')).value).toEqual([]);
+    await host.closeAll();
+  });
+
+  it('does not acknowledge revocation when the saved approval cannot be updated', async () => {
+    const dir = freshDir();
+    const host = start(dir);
+    mock.state.response = 0;
+    await call('approve', spec());
+    await call('close', KEY);
+    // The next atomic save writes this temporary name first; a directory there makes that write fail.
+    mkdirSync(join(dir, `stdio-approvals.json.${process.pid}.tmp`));
+    const refused = await call<null>('revoke', KEY);
+    expect(refused).toMatchObject({ ok: false, error: 'save-failed' });
+    expect(refused.detail).toContain('could not be removed');
+    // The approval is still in force: the same spec starts without another dialog.
+    mock.state.response = 1;
+    mock.state.dialogCalls = 0;
+    const still = await call<Status>('connect', spec());
+    expect(still.ok).toBe(true);
+    expect(mock.state.dialogCalls).toBe(0);
+    await host.closeAll();
   });
 
   it('refuses a call from another frame', async () => {

@@ -9,7 +9,7 @@
  */
 
 /** Why a stdio call did not happen. */
-export type StdioError = 'invalid' | 'unapproved' | 'spawn-failed' | 'not-running';
+export type StdioError = 'invalid' | 'unapproved' | 'spawn-failed' | 'not-running' | 'save-failed';
 
 export type StdioReply<T> =
   | { readonly ok: true; readonly value: T }

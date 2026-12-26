@@ -131,6 +131,9 @@ class McpClientImpl implements McpClient {
       fetch: fetchImpl,
       probe: options.probe ?? corsProbe(fetchImpl),
       ...defined({ elicit: options.elicit, stdio: options.stdio }),
+      onUnexpectedClose: (wire, serverKey, detail) => {
+        this.unexpectedWireClose(wire, serverKey, detail);
+      },
     };
     this.allowStdio = options.stdio !== undefined;
     this.clock = options.now ?? (() => new Date().toISOString());
@@ -513,6 +516,17 @@ class McpClientImpl implements McpClient {
       this.runtimes.set(key, rt);
     }
     return rt;
+  }
+
+  /**
+   * A live connection ended on its own (a local server exited while idle). Only the wire the client still holds is
+   * acted on: the matching server is demoted to `failed` with the shell's sentence, its listing and catalog are
+   * cleared at once, and the next Connect starts a fresh wire. A wire already replaced, or closed on purpose, is ignored.
+   */
+  private unexpectedWireClose(wire: McpWire, serverKey: string, detail: string): void {
+    const rt = this.runtimes.get(serverKey);
+    if (rt === undefined || rt.wire !== wire) return;
+    void this.demote(serverKey, detail, 'local');
   }
 
   /** One step on an open connection. A failure that ends the connection demotes the server first; every failure is thrown as the step's error. */

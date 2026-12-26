@@ -103,17 +103,39 @@ export class McpApp {
       return { ok: false, message: messageOf(error) };
     }
     if (!approved) return { ok: false, message: t`The local server was not approved, so nothing was added.` };
-    const result = await this.client.addServer({
-      name: input.name,
-      transport: 'stdio',
-      key,
-      command: input.command,
-      ...(input.args === undefined ? {} : { args: [...input.args] }),
-      ...(input.env === undefined ? {} : { env: { ...input.env } }),
-      ...(cwd === undefined ? {} : { cwd }),
-      ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
-    });
-    return result.ok ? { ok: true, server: result.value } : { ok: false, message: result.error };
+    let result;
+    try {
+      result = await this.client.addServer({
+        name: input.name,
+        transport: 'stdio',
+        key,
+        command: input.command,
+        ...(input.args === undefined ? {} : { args: [...input.args] }),
+        ...(input.env === undefined ? {} : { env: { ...input.env } }),
+        ...(cwd === undefined ? {} : { cwd }),
+        ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
+      });
+    } catch (error) {
+      // The approval was granted for a server that was never saved: take it back before rethrowing, so no grant is left
+      // behind with no settings entry through which the writer could remove it.
+      await this.rollbackStdioApproval(key);
+      throw error;
+    }
+    if (!result.ok) {
+      await this.rollbackStdioApproval(key);
+      return { ok: false, message: result.error };
+    }
+    return { ok: true, server: result.value };
+  }
+
+  /** Takes back an approval granted for a local server that could not be saved. Best effort: the add already failed. */
+  private async rollbackStdioApproval(key: string): Promise<void> {
+    try {
+      await this.stdio?.revoke?.(key);
+    } catch {
+      // The approval record is unreachable or could not be written; the writer is told about the failed add, and the same
+      // command added again asks in the dialog before it can run.
+    }
   }
 
   /** Replaces a server's bearer token. The reference stays the same; the server must connect again to check the tool list. */
@@ -158,19 +180,14 @@ export class McpApp {
   }
 
   /**
-   * Removes a server, its tools and its token. The client hands the token back when the server is gone, and a local
-   * server's saved approval is revoked with it so the process can only start again after the writer allows it anew.
+   * Removes a server, its tools and its token. A local server's saved approval is revoked first: if the shell cannot
+   * remove the record, the server stays in the settings and the writer sees why, so a removal that was refused is never
+   * reported as done. The client hands the token back when the server is gone.
    */
   async removeServer(key: string): Promise<void> {
     const server = this.client.serverFor(key);
+    if (server?.transport === 'stdio') await this.stdio?.revoke?.(key);
     await this.client.removeServer(key);
-    if (server?.transport === 'stdio') {
-      try {
-        await this.stdio?.revoke?.(key);
-      } catch {
-        // The server is already gone from the settings; a bridge that cannot be reached keeps its approval record for the next save.
-      }
-    }
   }
 
   /** Whether a server's bearer token is in the vault. A server with no bearer auth never needs one, so it reports true. */

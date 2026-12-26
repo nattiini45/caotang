@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { BrowserWindow as ElectronWindow, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
@@ -17,9 +17,12 @@ import type { StdioError, StdioLaunchSpec, StdioProcessStatus, StdioReply } from
  * own user-data store (`stdio-approvals.json`), one record per server key, hashed over that key and the exact command,
  * arguments, sorted environment and working folder; it never lives in a project, a bundle, an export or a log. A saved
  * server connects again after a restart with no second dialog; connecting asks again only when that spawn key changed,
- * and removing a server revokes its record. The child is spawned with the MCP SDK's StdioClientTransport (no shell,
- * host-safe environment plus the server's own variables), its stderr is kept only as a bounded tail for a failure
- * sentence, and it is killed when the server is closed, removed or disconnected, and when the app quits.
+ * and removing a server revokes its record. The dialog shows the executable and every argument separately, quoted and
+ * complete, or refuses a command too long to show completely. Operations on one server key run one at a time, and a key
+ * is reserved before its child starts so two starts can never leave a child no longer reachable for cleanup. The child
+ * is spawned with the MCP SDK's StdioClientTransport (no shell, host-safe environment plus the server's own variables),
+ * its stderr is kept only as a bounded tail for a failure sentence, and it is killed when the server is closed, removed
+ * or disconnected, and when the app quits.
  */
 
 /** The largest stderr tail kept for a failure sentence. */
@@ -28,6 +31,8 @@ const STDERR_TAIL = 2000;
 const APPROVAL_LIMIT = 64;
 /** The file this shell keeps its approvals in, inside the app's user-data folder. */
 const APPROVAL_FILE = 'stdio-approvals.json';
+/** The most text the native approval dialog is shown with; a command that needs more is refused rather than truncated. */
+const APPROVAL_TEXT_LIMIT = 6000;
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -80,10 +85,30 @@ export function specHash(spec: StdioLaunchSpec): string {
   return createHash('sha256').update(JSON.stringify({ serverKey: spec.serverKey, command: spec.command, args: spec.args, env, cwd: spec.cwd ?? '' })).digest('hex');
 }
 
+/**
+ * Everything the writer authorizes, in full: the executable and each argument quoted as JSON on its own line (so spaces,
+ * quotes and control characters cannot make two argument lists look alike), the working folder, and only the names of
+ * the added environment variables. A command too long to show completely is refused, never cut off or partly shown.
+ */
+export function describeLaunch(spec: StdioLaunchSpec): { readonly ok: true; readonly detail: string } | { readonly ok: false; readonly reason: string } {
+  const lines = [`Command: ${JSON.stringify(spec.command)}`, `Arguments (${spec.args.length}):`];
+  for (const [index, arg] of spec.args.entries()) lines.push(`  [${index}] ${JSON.stringify(arg)}`);
+  if (spec.cwd !== undefined) lines.push(`Working folder: ${JSON.stringify(spec.cwd)}`);
+  const envNames = Object.keys(spec.env).sort();
+  lines.push(envNames.length === 0 ? 'Environment: none added' : `Environment (names only): ${envNames.join(', ')}`);
+  const detail = lines.join('\n');
+  if (detail.length > APPROVAL_TEXT_LIMIT) {
+    return { ok: false, reason: 'The command and its arguments are too long to show completely in the approval dialog, so they cannot be approved.' };
+  }
+  return { ok: true, detail };
+}
+
 interface Running {
   readonly transport: StdioClientTransport;
   /** True while this module is closing the child itself (a close, a removal, the app quitting), so its exit is told as `stopped`. */
   closing: boolean;
+  /** True once the spawn has succeeded and the process is counted as running by `status`. */
+  started: boolean;
   status: StdioProcessStatus;
   stderrTail: string;
 }
@@ -99,6 +124,15 @@ export interface StdioHostOptions {
 export interface StdioHost {
   /** Kills every running child: called when the app quits. */
   closeAll(): Promise<void>;
+}
+
+type Asked = { readonly kind: 'allow' | 'cancel' } | { readonly kind: 'refused'; readonly detail: string };
+type ApproveResult = { readonly ok: true; readonly approved: boolean } | { readonly ok: false; readonly error: 'invalid' | 'save-failed'; readonly detail: string };
+
+/** Replaces a map's contents with another one, keeping the same Map instance. */
+function replaceMap(target: Map<string, string>, next: Map<string, string>): void {
+  target.clear();
+  for (const [key, hash] of next) target.set(key, hash);
 }
 
 /** Registers the `stdio` channels for the studio's own top frame. */
@@ -121,16 +155,37 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
   } catch {
     // No record yet, or one that cannot be read: nothing is approved until the writer allows a command in a dialog.
   }
-  const saveApprovals = (): void => {
+  /** Writes the approval file atomically: a temporary file in the same folder, then one rename over the old copy. */
+  const writeApprovals = (next: Map<string, string>): void => {
+    mkdirSync(options.userDataDir, { recursive: true });
+    const body = Object.fromEntries([...next.entries()].slice(-APPROVAL_LIMIT));
+    const temporary = `${approvalPath}.${process.pid}.tmp`;
     try {
-      mkdirSync(options.userDataDir, { recursive: true });
-      const body = Object.fromEntries([...approvals.entries()].slice(-APPROVAL_LIMIT));
-      writeFileSync(approvalPath, `${JSON.stringify(body, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+      writeFileSync(temporary, `${JSON.stringify(body, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+      renameSync(temporary, approvalPath);
     } catch (error) {
-      console.warn('Caotang could not save the local-server approval.', error);
+      try {
+        rmSync(temporary, { force: true });
+      } catch {
+        // The write failed; the temporary name is best-effort cleanup only.
+      }
+      throw error;
     }
   };
   const running = new Map<string, Running>();
+  /** One promise chain per server key, so starts, closes and revocations for one key never overlap. */
+  const keyOps = new Map<string, Promise<void>>();
+
+  const serialize = <T,>(serverKey: string, action: () => Promise<T>): Promise<T> => {
+    const previous = keyOps.get(serverKey) ?? Promise.resolve();
+    const next = previous.then(action, action);
+    const settled = next.then(() => undefined, () => undefined);
+    keyOps.set(serverKey, settled);
+    void settled.then(() => {
+      if (keyOps.get(serverKey) === settled) keyOps.delete(serverKey);
+    });
+    return next;
+  };
 
   const refuse = <T,>(error: StdioError, detail?: string): StdioReply<T> => ({ ok: false, error, ...(detail === undefined ? {} : { detail }) });
 
@@ -145,56 +200,68 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
     ));
   };
 
-  /** The writer's answer, asked in a native dialog that shows the exact command. 'error' when the dialog cannot open. */
-  const ask = async (event: IpcMainInvokeEvent, spec: StdioLaunchSpec): Promise<'allow' | 'cancel' | 'error'> => {
+  /** The writer's answer, asked in a native dialog that lists the executable and every argument in full. */
+  const ask = async (event: IpcMainInvokeEvent, spec: StdioLaunchSpec): Promise<Asked> => {
+    const described = describeLaunch(spec);
+    if (!described.ok) return { kind: 'refused', detail: described.reason };
     const window = ElectronWindow.fromWebContents(event.sender);
-    if (window === null) return 'error';
-    const commandLine = [spec.command, ...spec.args].join(' ');
-    const envNames = Object.keys(spec.env).sort();
-    const detail = [
-      commandLine.length > 800 ? `${commandLine.slice(0, 800)}…` : commandLine,
-      ...(spec.cwd === undefined ? [] : [`Working folder: ${spec.cwd}`]),
-      ...(envNames.length === 0 ? [] : [`Environment: ${envNames.join(', ')}`]),
-    ].join('\n');
+    if (window === null) return { kind: 'refused', detail: 'The approval dialog could not be opened.' };
     try {
       const result = await dialog.showMessageBox(window, {
         type: 'warning',
         title: 'Caotang',
         message: 'Allow Caotang to start this local tool server?',
-        detail: `${detail}\n\nThe program runs on this computer with your user account. Allow it only if you trust it.`,
+        detail: `${described.detail}\n\nThe program runs on this computer with your user account. Allow it only if you trust it.`,
         buttons: ['Allow', 'Cancel'],
         defaultId: 1,
         cancelId: 1,
         noLink: true,
       });
-      return result.response === 0 ? 'allow' : 'cancel';
+      return result.response === 0 ? { kind: 'allow' } : { kind: 'cancel' };
     } catch (error) {
       console.warn('Caotang could not open the approval dialog.', error);
-      return 'error';
+      return { kind: 'refused', detail: 'The approval dialog could not be opened.' };
     }
   };
 
-  /** The writer's answer to a new spawn key: stored for this server key, and written to the shell's own store. */
-  const approve = async (event: IpcMainInvokeEvent, spec: StdioLaunchSpec): Promise<'allow' | 'cancel' | 'error'> => {
-    const answer = await ask(event, spec);
-    if (answer !== 'allow') return answer;
-    approvals.delete(spec.serverKey);
-    approvals.set(spec.serverKey, specHash(spec));
-    saveApprovals();
-    return 'allow';
+  /** The writer's answer to a new spawn key: written to the shell's own store before the approval counts here. */
+  const approve = async (event: IpcMainInvokeEvent, spec: StdioLaunchSpec): Promise<ApproveResult> => {
+    const asked = await ask(event, spec);
+    if (asked.kind === 'refused') return { ok: false, error: 'invalid', detail: asked.detail };
+    if (asked.kind === 'cancel') return { ok: true, approved: false };
+    const next = new Map(approvals);
+    next.delete(spec.serverKey);
+    next.set(spec.serverKey, specHash(spec));
+    const kept = new Map([...next.entries()].slice(-APPROVAL_LIMIT));
+    try {
+      writeApprovals(kept);
+    } catch (error) {
+      return { ok: false, error: 'save-failed', detail: `The approval could not be saved: ${messageOf(error)}` };
+    }
+    replaceMap(approvals, kept);
+    return { ok: true, approved: true };
   };
 
   register('approve', async (event, raw) => {
     const checked = checkSpec(raw);
     if (!checked.ok) return refuse<{ readonly approved: boolean }>('invalid', checked.reason);
-    const answer = await approve(event, checked.spec);
-    if (answer === 'error') return refuse<{ readonly approved: boolean }>('invalid', 'The approval dialog could not be opened.');
-    return { ok: true, value: { approved: answer === 'allow' } };
+    const outcome = await approve(event, checked.spec);
+    if (!outcome.ok) return refuse<{ readonly approved: boolean }>(outcome.error, outcome.detail);
+    return { ok: true, value: { approved: outcome.approved } };
   });
 
-  /** Forgets one server's saved approval, so the next start asks in the dialog again. */
-  const revoke = (serverKey: string): void => {
-    if (approvals.delete(serverKey)) saveApprovals();
+  /** Removes one server's saved approval: the file is written before memory changes, and a write failure leaves it approved. */
+  const removeApproval = (serverKey: string): { readonly ok: true } | { readonly ok: false; readonly detail: string } => {
+    if (!approvals.has(serverKey)) return { ok: true };
+    const next = new Map(approvals);
+    next.delete(serverKey);
+    try {
+      writeApprovals(next);
+    } catch (error) {
+      return { ok: false, detail: messageOf(error) };
+    }
+    replaceMap(approvals, next);
+    return { ok: true };
   };
 
   const end = async (serverKey: string, state: 'stopped' | 'failed', detail?: string): Promise<void> => {
@@ -215,62 +282,70 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
     const checked = checkSpec(raw);
     if (!checked.ok) return refuse<StdioProcessStatus>('invalid', checked.reason);
     const { spec } = checked;
-    // A saved server whose spawn key is unchanged starts with no dialog; a new key asks the writer once, in the native dialog.
-    if (approvals.get(spec.serverKey) !== specHash(spec)) {
-      const answer = await approve(event, spec);
-      if (answer !== 'allow') {
-        return refuse<StdioProcessStatus>('unapproved', 'The local server was not approved in the native dialog.');
+    return serialize(spec.serverKey, async (): Promise<StdioReply<StdioProcessStatus>> => {
+      // A saved server whose spawn key is unchanged starts with no dialog; a new key asks the writer once, in the dialog.
+      if (approvals.get(spec.serverKey) !== specHash(spec)) {
+        const outcome = await approve(event, spec);
+        if (!outcome.ok) return refuse<StdioProcessStatus>(outcome.error, outcome.detail);
+        if (!outcome.approved) return refuse<StdioProcessStatus>('unapproved', 'The local server was not approved in the native dialog.');
       }
-    }
-    // One child per configured server: a connect while one runs ends the old one first.
-    if (running.has(spec.serverKey)) await end(spec.serverKey, 'stopped', 'replaced by a new connection');
-    const transport = new StdioClientTransport({
-      command: spec.command,
-      args: [...spec.args],
-      env: { ...getDefaultEnvironment(), ...spec.env },
-      ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
-      stderr: 'pipe',
+      // One child per configured server: a connect while one runs ends the old one first.
+      if (running.has(spec.serverKey)) await end(spec.serverKey, 'stopped', 'replaced by a new connection');
+      const transport = new StdioClientTransport({
+        command: spec.command,
+        args: [...spec.args],
+        env: { ...getDefaultEnvironment(), ...spec.env },
+        ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
+        stderr: 'pipe',
+      });
+      const entry: Running = {
+        transport,
+        closing: false,
+        started: false,
+        status: { serverKey: spec.serverKey, state: 'stopped' },
+        stderrTail: '',
+      };
+      // Reserve the key before the spawn is awaited: no other operation for this key can begin, and a crash handler
+      // knows which entry is current, so a superseded child can never forward messages under this key.
+      running.set(spec.serverKey, entry);
+      const stderr = transport.stderr;
+      stderr?.on('data', (chunk: Buffer | string) => {
+        entry.stderrTail = `${entry.stderrTail}${String(chunk)}`.slice(-STDERR_TAIL);
+      });
+      transport.onmessage = (message: unknown) => {
+        if (entry.closing || running.get(spec.serverKey) !== entry) return;
+        const window = options.window();
+        if (window !== null && !window.isDestroyed()) window.webContents.send('stdio:message', { serverKey: spec.serverKey, message });
+      };
+      transport.onerror = (error: Error) => {
+        entry.stderrTail = `${entry.stderrTail}\n${messageOf(error)}`.trim().slice(-STDERR_TAIL);
+      };
+      transport.onclose = () => {
+        if (entry.closing || running.get(spec.serverKey) !== entry) return;
+        // The child exited on its own: a crash or a program that ended. The writer sees it stopped with the last error output.
+        running.delete(spec.serverKey);
+        const detail = entry.stderrTail.trim() === '' ? 'The local tool server stopped.' : entry.stderrTail.trim().split(/\r?\n/).slice(-3).join(' ');
+        broadcastStatus({ serverKey: spec.serverKey, state: 'failed', ...(entry.status.pid === undefined ? {} : { pid: entry.status.pid }), detail });
+      };
+      try {
+        await transport.start();
+      } catch (error) {
+        if (running.get(spec.serverKey) === entry) running.delete(spec.serverKey);
+        entry.closing = true;
+        const detail = entry.stderrTail.trim() === '' ? messageOf(error) : entry.stderrTail.trim().split(/\r?\n/).slice(-3).join(' ');
+        return refuse<StdioProcessStatus>('spawn-failed', detail);
+      }
+      const pid = transport.pid ?? undefined;
+      entry.started = true;
+      entry.status = { serverKey: spec.serverKey, state: 'running', ...(pid === undefined ? {} : { pid }) };
+      broadcastStatus(entry.status);
+      return { ok: true, value: entry.status };
     });
-    const entry: Running = {
-      transport,
-      closing: false,
-      status: { serverKey: spec.serverKey, state: 'running' },
-      stderrTail: '',
-    };
-    const stderr = transport.stderr;
-    stderr?.on('data', (chunk: Buffer | string) => {
-      entry.stderrTail = `${entry.stderrTail}${String(chunk)}`.slice(-STDERR_TAIL);
-    });
-    transport.onmessage = (message: unknown) => {
-      const window = options.window();
-      if (window !== null && !window.isDestroyed()) window.webContents.send('stdio:message', { serverKey: spec.serverKey, message });
-    };
-    transport.onerror = (error: Error) => {
-      entry.stderrTail = `${entry.stderrTail}\n${messageOf(error)}`.trim().slice(-STDERR_TAIL);
-    };
-    transport.onclose = () => {
-      if (entry.closing || running.get(spec.serverKey) !== entry) return;
-      // The child exited on its own: a crash or a program that ended. The writer sees it stopped with the last error output.
-      running.delete(spec.serverKey);
-      const detail = entry.stderrTail.trim() === '' ? 'The local tool server stopped.' : entry.stderrTail.trim().split(/\r?\n/).slice(-3).join(' ');
-      broadcastStatus({ serverKey: spec.serverKey, state: 'failed', ...(entry.status.pid === undefined ? {} : { pid: entry.status.pid }), detail });
-    };
-    try {
-      await transport.start();
-    } catch (error) {
-      const detail = entry.stderrTail.trim() === '' ? messageOf(error) : entry.stderrTail.trim().split(/\r?\n/).slice(-3).join(' ');
-      return refuse<StdioProcessStatus>('spawn-failed', detail);
-    }
-    const pid = transport.pid ?? undefined;
-    entry.status = { serverKey: spec.serverKey, state: 'running', ...(pid === undefined ? {} : { pid }) };
-    running.set(spec.serverKey, entry);
-    broadcastStatus(entry.status);
-    return { ok: true, value: entry.status };
   });
 
   register('send', async (_event, serverKey, message) => {
     const entry = typeof serverKey === 'string' ? running.get(serverKey) : undefined;
-    if (entry === undefined) return refuse<null>('not-running', 'The local tool server is not running.');
+    if (entry === undefined || !entry.started || entry.closing) return refuse<null>('not-running', 'The local tool server is not running.');
     try {
       await entry.transport.send(message as Parameters<StdioClientTransport['send']>[0]);
       return { ok: true, value: null };
@@ -281,22 +356,32 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
 
   register('close', async (_event, serverKey) => {
     if (typeof serverKey !== 'string') return refuse<null>('invalid');
-    await end(serverKey, 'stopped');
-    return { ok: true, value: null };
+    return serialize(serverKey, async () => {
+      await end(serverKey, 'stopped');
+      return { ok: true as const, value: null };
+    });
   });
 
   register('revoke', async (_event, serverKey) => {
     if (typeof serverKey !== 'string') return refuse<null>('invalid');
-    await end(serverKey, 'stopped');
-    revoke(serverKey);
-    return { ok: true, value: null };
+    return serialize(serverKey, async (): Promise<StdioReply<null>> => {
+      await end(serverKey, 'stopped');
+      const removed = removeApproval(serverKey);
+      if (!removed.ok) {
+        return refuse<null>('save-failed', `The local server was stopped, but its saved approval could not be removed: ${removed.detail}`);
+      }
+      return { ok: true, value: null };
+    });
   });
 
-  register('status', () => ({ ok: true, value: [...running.values()].map((entry) => entry.status) }));
+  register('status', () => ({ ok: true, value: [...running.values()].filter((entry) => entry.started && !entry.closing).map((entry) => entry.status) }));
 
   return {
     async closeAll(): Promise<void> {
-      await Promise.all([...running.keys()].map((serverKey) => end(serverKey, 'stopped')));
+      // Drain every operation already in progress (including a start still waiting for its dialog), then stop each child.
+      await Promise.all([...keyOps.values()]);
+      await Promise.all([...running.keys()].map((serverKey) => serialize(serverKey, () => end(serverKey, 'stopped'))));
+      await Promise.all([...keyOps.values()]);
     },
   };
 }

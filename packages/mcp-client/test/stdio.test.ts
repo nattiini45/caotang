@@ -2,10 +2,10 @@
  * Local-process (stdio) MCP servers in the client (extensibility §3.2, §4 rule 6): config load, the browser build's
  * refusal, import/export rules, and a real SDK connection over a stdio host's JSON-RPC channel.
  */
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   STDIO_DESKTOP_ONLY,
@@ -56,14 +56,17 @@ function stdioConfig(): McpServerConfig {
 }
 
 /** A stdio host that really spawns the fixture script, so the SDK wire is tested over a real child process. */
-function nodeHost(): StdioHost & { readonly started: StdioConnectSpec[] } {
+function nodeHost(): StdioHost & { readonly started: StdioConnectSpec[]; readonly children: ChildProcess[] } {
   const started: StdioConnectSpec[] = [];
+  const children: ChildProcess[] = [];
   return {
     started,
+    children,
     approve: async () => true,
     connect: async (spec) => {
       started.push(spec);
       const child = spawn(spec.command, [...spec.args], { env: { ...process.env, ...spec.env }, ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }) });
+      children.push(child);
       const messages = new Set<(message: unknown) => void>();
       const closes = new Set<(info: { readonly detail?: string }) => void>();
       let buffer = '';
@@ -80,7 +83,7 @@ function nodeHost(): StdioHost & { readonly started: StdioConnectSpec[] } {
           for (const listener of messages) listener(parsed);
         }
       });
-      child.on('close', () => {
+      child.on('exit', () => {
         for (const listener of closes) listener({ detail: 'the fixture server exited' });
       });
       const channel: StdioChannel = {
@@ -193,6 +196,85 @@ describe('stdio on the client', () => {
     expect(called.isError).toBe(false);
     expect(called.content).toEqual([{ type: 'text', text: 'pong:{"note":"hi"}' }]);
     expect(host.started[0]).toMatchObject({ serverKey: KEY, command: process.execPath });
+    await client.close();
+  });
+
+  it('closes a stdio channel that arrives after tools were turned off', async () => {
+    let resolveConnect: ((channel: StdioChannel) => void) | undefined;
+    let closeCalls = 0;
+    const host: StdioHost = {
+      approve: async () => true,
+      connect: () => new Promise<StdioChannel>((resolve) => { resolveConnect = resolve; }),
+    };
+    const client = createMcpClient({ settings: { enabled: true, servers: [stdioConfig()] }, stdio: host });
+    const connecting = client.connect(KEY);
+    await vi.waitFor(() => expect(resolveConnect).toBeDefined());
+    await client.setMasterEnabled(false);
+    const channel: StdioChannel = {
+      send: () => new Promise<void>(() => undefined),
+      close: async () => { closeCalls += 1; },
+      onMessage: () => () => undefined,
+      onClose: () => () => undefined,
+    };
+    resolveConnect!(channel);
+    await connecting;
+    expect(closeCalls).toBe(1);
+    expect(client.healthOf(KEY)).toMatchObject({ state: 'configured' });
+    expect(client.listTools(KEY)).toEqual([]);
+  });
+
+  it('closes a local channel still initialising when tools are turned off', async () => {
+    let closeCalls = 0;
+    let sendCalled = false;
+    const closes = new Set<() => void>();
+    const channel: StdioChannel = {
+      send: () => { sendCalled = true; return new Promise<void>(() => undefined); },
+      close: async () => { closeCalls += 1; for (const listener of [...closes]) listener(); },
+      onMessage: () => () => undefined,
+      onClose: (listener) => {
+        const wrapped = (): void => listener({ detail: 'closed' });
+        closes.add(wrapped);
+        return () => closes.delete(wrapped);
+      },
+    };
+    const host: StdioHost = { approve: async () => true, connect: async () => channel };
+    const client = createMcpClient({ settings: { enabled: true, servers: [stdioConfig()] }, stdio: host, listTimeoutMs: 2_000 });
+    const connecting = client.connect(KEY);
+    await vi.waitFor(() => expect(sendCalled).toBe(true));
+    await client.setMasterEnabled(false);
+    // The channel is closed by the teardown itself, without waiting for the handshake to time out.
+    expect(closeCalls).toBeGreaterThanOrEqual(1);
+    await connecting;
+    expect(client.healthOf(KEY)).toMatchObject({ state: 'configured' });
+  });
+
+  it('demotes a healthy local server and clears its tools when the idle process exits', async () => {
+    const host = nodeHost();
+    const client = createMcpClient({ settings: { enabled: true, servers: [stdioConfig()] }, stdio: host });
+    await client.connect(KEY);
+    const review = client.review(KEY);
+    expect((await client.approveReview(KEY, review!.fingerprint)).ok).toBe(true);
+    expect(client.healthOf(KEY)?.state).toBe('healthy');
+    expect(client.listTools(KEY)).toHaveLength(1);
+    host.children[0]!.kill();
+    await vi.waitFor(() => expect(client.healthOf(KEY)?.state).toBe('failed'), { timeout: 5000 });
+    expect(client.healthOf(KEY)).toMatchObject({ state: 'failed', reason: 'local' });
+    expect(client.listTools(KEY)).toEqual([]);
+    expect(client.indexedTools().tools).toEqual([]);
+    const again = await client.connect(KEY);
+    expect(again.state).toBe('healthy');
+    expect(host.started).toHaveLength(2);
+    await client.close();
+  });
+
+  it('does not report an intentional disconnect as a failed process', async () => {
+    const host = nodeHost();
+    const client = createMcpClient({ settings: { enabled: true, servers: [stdioConfig()] }, stdio: host });
+    await client.connect(KEY);
+    await client.approveReview(KEY, client.review(KEY)!.fingerprint);
+    await client.disconnect(KEY);
+    expect(client.healthOf(KEY)).toMatchObject({ state: 'configured' });
+    expect(client.listTools(KEY)).toEqual([]);
     await client.close();
   });
 

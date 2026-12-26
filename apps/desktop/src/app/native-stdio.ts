@@ -98,6 +98,8 @@ function failure(reply: Extract<StdioReply<unknown>, { ok: false }>): Error {
       return new Error(reply.detail ?? 'The local tool server is not running.');
     case 'invalid':
       return new Error(reply.detail ?? 'Caotang for desktop refused this local server request.');
+    case 'save-failed':
+      return new Error(reply.detail ?? 'Caotang for desktop could not save the change to its local-server approvals.');
   }
 }
 
