@@ -13,6 +13,8 @@ import { boilerplateFor } from '../src/boilerplate.js';
 import { flatten } from '../src/flatten.js';
 import { SIGNATURE_LINE, figureEntriesOf, tableEntriesOf } from '../src/matter.js';
 import { renderDocx } from '../src/render-docx.js';
+import { renderEpub } from '../src/render-epub.js';
+import { layoutProsePdf } from '../src/render-prose-pdf.js';
 import type { RenderInput } from '../src/render-input.js';
 import { renderMarkdown, renderText } from '../src/render-text.js';
 import { ACADEMIC_TEMPLATE } from '../src/template.js';
@@ -28,6 +30,13 @@ const ACADEMIC_FIELDS = {
   module: 'MA-TIDE-01',
   semester: 'WS 2026/27',
   matriculationNumber: '1234567',
+};
+
+const EPUB_META = {
+  language: 'en',
+  identifier: 'urn:uuid:00000000-0000-4000-8000-000000000444',
+  modified: '2026-10-08T09:30:00Z',
+  mtime: new Date('2026-10-08T09:30:00Z'),
 };
 
 function matterBlocks(): FlatBlock[] {
@@ -172,6 +181,52 @@ describe('front and back matter blocks', () => {
     const footers = Object.keys(files).filter((name) => /^word\/footer\d+\.xml$/.test(name));
     expect(footers.length).toBeGreaterThanOrEqual(2);
     expect(footers.some((name) => strFromU8(files[name] ?? new Uint8Array()).includes('PAGE'))).toBe(true);
+  });
+
+  it('writes the EPUB matter pages as sections of their own in order, with the declaration last', async () => {
+    const files = unzipSync(await renderEpub({ ...matterInput(), ...EPUB_META }));
+    const names = Object.keys(files).filter((name) => /^OEBPS\/chapter-\d+\.xhtml$/.test(name)).sort();
+    expect(names).toEqual([
+      'OEBPS/chapter-001.xhtml',
+      'OEBPS/chapter-002.xhtml',
+      'OEBPS/chapter-003.xhtml',
+      'OEBPS/chapter-004.xhtml',
+      'OEBPS/chapter-005.xhtml',
+      'OEBPS/chapter-006.xhtml',
+      'OEBPS/chapter-007.xhtml',
+    ]);
+    const textOf = (name: string): string => strFromU8(files[name] ?? new Uint8Array());
+    expect(textOf(names[0] ?? '')).toContain('<h1>Abstract</h1>');
+    expect(textOf(names[0] ?? '')).toContain('This thesis studies the tide.');
+    expect(textOf(names[1] ?? '')).toContain('<h1>List of Figures</h1>');
+    expect(textOf(names[1] ?? '')).toContain('<li>The map</li>');
+    expect(textOf(names[2] ?? '')).toContain('<li>Name | Value</li>');
+    expect(textOf(names[3] ?? '')).toContain('<h1>Abbreviations</h1>');
+    expect(textOf(names[4] ?? '')).toContain('1. Claims');
+    expect(textOf(names[5] ?? '')).toContain('<h1>Appendix</h1>');
+    expect(textOf(names[6] ?? '')).toContain('<h1>Declaration</h1>');
+    expect(textOf(names[6] ?? '')).toContain('I wrote this thesis myself.');
+    expect(textOf(names[6] ?? '')).toContain(`Signature: ${SIGNATURE_LINE}`);
+  });
+
+  it('writes the prose PDF’s matter pages on A4 before the body, with the declaration on the last page', () => {
+    const layout = layoutProsePdf(matterInput(), { pageSize: 'A4' });
+    expect(layout.pageSize).toBe('A4');
+    const pages = layout.pages.map((page) => page.lines.map((line) => line.text).join('\n'));
+    const all = pages.join('\n---\n');
+    expect(all).toContain('ABSTRACT');
+    expect(all).toContain('This thesis studies the tide.');
+    expect(all).toContain('LIST OF FIGURES');
+    expect(all).toContain('- The map');
+    expect(all).toContain('LIST OF TABLES');
+    expect(all).toContain('Name | Value');
+    expect(all).toContain('ABBREVIATIONS');
+    expect(all).toContain('APPENDIX');
+    expect(all).toContain('DECLARATION');
+    expect(all.indexOf('ABSTRACT')).toBeLessThan(all.indexOf('CHAPTER 1. CLAIMS'));
+    expect(all.indexOf('CHAPTER 1. CLAIMS')).toBeLessThan(all.indexOf('APPENDIX'));
+    expect(pages.at(-1)).toContain('DECLARATION');
+    expect(pages.at(-1)).toContain(`Signature: ${SIGNATURE_LINE}`);
   });
 
   it('keeps the default DOCX’s one section and adds no page number when the recipe asks for none', async () => {
