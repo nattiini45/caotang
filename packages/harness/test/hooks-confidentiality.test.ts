@@ -48,6 +48,17 @@ describe('reading a confidentiality hook', () => {
     expect(map({ from: 'Elena', to: 'Party A' }, { from: 'Robert', to: 'Party B' }).ok).toBe(true);
   });
 
+  it('refuses a pseudonym that is itself a protected name, or a pair that maps a side to itself', () => {
+    const map = (...pairs: { from: string; to: string }[]) => readHook(raw({ kind: 'confidentiality', pseudonyms: pairs }), true);
+    expect(map({ from: 'Elena', to: 'Elena' }).ok).toBe(false);
+    expect(map({ from: 'Elena', to: 'ELENA' }).ok).toBe(false);
+    expect(map({ from: 'Wei\u00DF', to: 'WEISS' }).ok).toBe(false);
+    // A later pseudonym that is an earlier name, and a later name that is an earlier pseudonym.
+    expect(map({ from: 'Elena', to: 'Robert' }, { from: 'Robert', to: 'Party A' }).ok).toBe(false);
+    expect(map({ from: 'Elena', to: 'Robert' }, { from: 'Other', to: 'ELENA' }).ok).toBe(false);
+    expect(map({ from: 'Elena', to: 'Party A' }, { from: 'Other', to: 'Party B' }).ok).toBe(true);
+  });
+
   it('needs localOnly: true or a party map, and pairs the event with the check kind', () => {
     expect(readHook(raw({ kind: 'confidentiality' }), true).ok).toBe(false);
     expect(readHook(raw({ kind: 'confidentiality', localOnly: false }), true).ok).toBe(false);
@@ -95,5 +106,12 @@ describe('running the confidentiality check at provider.before', () => {
     expect(conflicting?.refusal).not.toContain('Elena');
     expect(conflicting?.refusal).not.toContain('Robert');
     expect(conflicting?.refusal).not.toContain('PARTY A');
+    // A merged pseudonym that is another hook’s protected name is refused too.
+    const cross = confidentialityPolicyOf([
+      hook({ handler: { kind: 'check', check: { kind: 'confidentiality', pseudonyms: [{ from: 'Elena', to: 'Party A' }] } } }),
+      hook({ id: 'h_1111111111', handler: { kind: 'check', check: { kind: 'confidentiality', pseudonyms: [{ from: 'Robert', to: 'ELENA' }] } } }),
+    ]);
+    expect(cross?.refusal).toContain('party map');
+    expect(cross?.refusal).not.toContain('Elena');
   });
 });

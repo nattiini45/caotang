@@ -122,7 +122,8 @@ export function confidentialityPolicyOf(
     for (const pair of check.pseudonyms ?? []) {
       const fromKey = foldForMatch(pair.from);
       const toKey = foldForMatch(pair.to);
-      if (seenFrom.has(fromKey) || seenTo.has(toKey)) {
+      // A pseudonym may not be another protected name (in either direction), and a pair may not map a side to itself.
+      if (fromKey === toKey || seenFrom.has(fromKey) || seenTo.has(toKey) || seenTo.has(fromKey) || seenFrom.has(toKey)) {
         conflict = true;
         continue;
       }
@@ -303,7 +304,10 @@ function readCheck(raw: unknown): Result<HookCheck, CommandError> {
           // Compare the way the gateway matches: case- and composition-insensitively with full case folding.
           const fromKey = foldForMatch(from.value);
           const toKey = foldForMatch(to.value);
-          if (seenFrom.has(fromKey) || seenTo.has(toKey)) return invalid(`${at} repeats a name or a pseudonym`, 'each name and each pseudonym appears once, ignoring case and Unicode composition', at);
+          if (fromKey === toKey || seenFrom.has(fromKey) || seenTo.has(toKey)) return invalid(`${at} repeats a name or a pseudonym`, 'each name and each pseudonym appears once, ignoring case and Unicode composition', at);
+          // A pseudonym may not be another protected name, and a name may not be another entry’s pseudonym: either would disclose a name or silently replace an identity.
+          if (seenTo.has(fromKey)) return invalid(`${at}.from is already used as a pseudonym`, 'a pseudonym must not be another entry’s protected name', at);
+          if (seenFrom.has(toKey)) return invalid(`${at}.to is another protected name`, 'a pseudonym must not be another entry’s protected name', at);
           seenFrom.add(fromKey);
           seenTo.add(toKey);
           pseudonyms.push({ from: from.value, to: to.value });

@@ -88,6 +88,13 @@ const UNSEGMENTED = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Sc
 const MARK = /^\p{M}$/u;
 /** Hangul jamo take part in NFC composition with one another; keep a run of them in one cluster. */
 const HANGUL_JAMO = /^[\u1100-\u11FF\uA960-\uA97F\uD7B0-\uD7FF]$/u;
+/** A trailing-consonant jamo that composes onto a preceding LV Hangul syllable (가 + ᆨ = 각). */
+const HANGUL_TRAILING_JAMO = /^[\u11A8-\u11C2]$/u;
+
+/** Whether a code point is a precomposed Hangul LV syllable (a syllable with no trailing consonant). */
+function isHangulLvSyllable(cp: number): boolean {
+  return cp >= 0xac00 && cp <= 0xd7a3 && (cp - 0xac00) % 28 === 0;
+}
 
 /**
  * Folds one NFC-normalised term or cluster the way hook validation does (`foldForMatch` from @caotang/i18n): full
@@ -105,15 +112,27 @@ function foldTerm(term: string): string {
 const isLow = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff;
 const isHigh = (unit: number): boolean => unit >= 0xd800 && unit <= 0xdbff;
 
-/** The end of the cluster beginning at `start`: one base code point plus its combining marks (and Hangul jamo run). */
+/**
+ * The end of the cluster beginning at `start`: one base code point plus its combining marks, an LV Hangul syllable
+ * with its following composable trailing jamo (가 + ᆨ = 각), and a Hangul jamo run (L + V + T). Kept in one cluster so
+ * NFC composes canonically equivalent Korean the same way and the original span stays intact.
+ */
 function clusterEnd(text: string, start: number): number {
   const first = text.codePointAt(start) as number;
   let at = start + (first > 0xffff ? 2 : 1);
   const jamo = HANGUL_JAMO.test(String.fromCodePoint(first));
+  let canTakeTrailing = isHangulLvSyllable(first);
   while (at < text.length) {
     const cp = text.codePointAt(at) as number;
     const ch = String.fromCodePoint(cp);
-    if (!MARK.test(ch) && !(jamo && HANGUL_JAMO.test(ch))) break;
+    let join = false;
+    if (MARK.test(ch)) join = true;
+    else if (jamo && HANGUL_JAMO.test(ch)) join = true;
+    else if (canTakeTrailing && HANGUL_TRAILING_JAMO.test(ch)) {
+      join = true;
+      canTakeTrailing = false;
+    }
+    if (!join) break;
     at += cp > 0xffff ? 2 : 1;
   }
   return at;
@@ -314,7 +333,8 @@ function rewriteJsonValue(value: unknown, pairs: readonly PseudonymPair[], site:
   if (typeof value === 'string') return pseudonymiseText(value, pairs);
   if (Array.isArray(value)) return value.map((item) => rewriteJsonValue(item, pairs, site));
   if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
+    // Null prototype so a member literally named __proto__ stays an own data property (and is kept by JSON.stringify).
+    const out: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
       if (identifierHoldsName(key, pairs) || pseudonymiseText(key, pairs) !== key) {
         // Never echo the key or the name: this message is stored on the turn and rendered into a later request.
@@ -451,7 +471,8 @@ function restoreJsonValue(value: unknown, pairs: readonly PseudonymPair[]): unkn
   if (typeof value === 'string') return restoreText(value, pairs);
   if (Array.isArray(value)) return value.map((item) => restoreJsonValue(item, pairs));
   if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
+    // Null prototype so a member literally named __proto__ stays an own data property.
+    const out: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     for (const [key, item] of Object.entries(value as Record<string, unknown>)) out[key] = restoreJsonValue(item, pairs);
     return out;
   }
@@ -585,7 +606,7 @@ interface Restorer {
   flush(): string;
 }
 
-/** Original code units of already-emitted text kept only as left context for the held tail's first character. */
+/** Original code units of source text before the carry, kept only as left context for the held tail's first character. */
 const STREAM_CONTEXT_KEEP = 8;
 
 /**
@@ -615,8 +636,11 @@ function createRestorer(pairs: readonly PseudonymPair[]): Restorer {
       const prefixLength = context.length;
       const result = rewritePrepared(prepare(context + work), rules, prefixLength + safeStart, prefixLength);
       const emitted = result.emit;
-      carry = work.slice(result.emitEnd - prefixLength);
-      if (emitted !== '') context = (context + emitted).slice(-STREAM_CONTEXT_KEEP);
+      const carryStart = result.emitEnd - prefixLength;
+      // The left context is the provider's source text before the new carry, never the restored output: a replacement
+      // can end in a different kind of character than the pseudonym it replaced (e.g. "X." → "Elena").
+      context = (context + work.slice(0, carryStart)).slice(-STREAM_CONTEXT_KEEP);
+      carry = work.slice(carryStart);
       return emitted;
     },
     flush(): string {

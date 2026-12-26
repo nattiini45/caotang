@@ -96,12 +96,27 @@ function HookForm({ session, initial, onSave, onCancel }: { session: ProjectSess
       : t`Line ${{ line: party.line }}: both the real name and the pseudonym need text.`;
   const update = (next: HookDraft): void => { setHook(next); setTested(false); setProblem(null); };
   const changeCheck = (next: HookCheck): void => update({ ...hook, handler: { kind: 'check', check: next } });
+  /**
+   * The hook as it would be saved: for a confidentiality check the party map and localOnly come from what is displayed
+   * now (the textarea text and the checkbox), so switching check kinds cannot discard a valid map still on screen.
+   */
+  const draftHook = (): HookDraft => {
+    if (check.kind !== 'confidentiality') return hook;
+    const parsed = parsePartyMapText(partyText);
+    if (parsed.problem !== null) return hook;
+    const nextCheck: HookCheck = {
+      kind: 'confidentiality',
+      ...(check.localOnly === undefined ? {} : { localOnly: check.localOnly }),
+      ...(parsed.pairs.length === 0 ? {} : { pseudonyms: parsed.pairs }),
+    };
+    return { ...hook, handler: { kind: 'check', check: nextCheck } };
+  };
   const validated = (): HookDraft | null => {
     if (check.kind === 'confidentiality') {
       const parsed = parsePartyMapText(partyText);
       if (parsed.problem !== null) { setProblem(partyProblemText(parsed.problem)); return null; }
     }
-    const result = readHook(hook, false);
+    const result = readHook(draftHook(), false);
     if (!result.ok) { setProblem(explain(result.error)); return null; }
     setProblem(null);
     return result.value;
@@ -166,7 +181,7 @@ function HookForm({ session, initial, onSave, onCancel }: { session: ProjectSess
           <button type="button" className="button is-quiet" onClick={onCancel}><Trans>Cancel</Trans></button>
         </div>
       </form>
-      {tested ? <HookTest session={session} hook={hook} /> : null}
+      {tested ? <HookTest session={session} hook={draftHook()} /> : null}
     </>
   );
 }

@@ -99,6 +99,21 @@ describe('the pseudonym map', () => {
     expect(restoreText('party a and PARTY B arrive.', pairs)).toBe('Wei\u00DF and Stra\u00DFe arrive.');
   });
 
+  it('folds the rest of Unicode default case folding (µ → μ) and normalises apostrophes after expansions (ŉ)', () => {
+    const pairs = [{ from: 'µ', to: 'Party D' }, { from: '\u0149', to: 'Party E' }];
+    expect(pseudonymiseText('\u03BC and \u039C arrive.', pairs)).toBe('Party D and Party D arrive.');
+    expect(pseudonymiseText('\u0149 and \u02BCn and \u2019n arrive.', pairs)).toBe('Party E and Party E and Party E arrive.');
+    expect(restoreText('party d and party e arrive.', pairs)).toBe('\u00B5 and \u0149 arrive.');
+  });
+
+  it('normalises an LV Hangul syllable with a following trailing jamo as one cluster (가 + ᆨ = 각)', () => {
+    const pairs = [{ from: '\uAC01', to: 'Party A' }];
+    expect(pseudonymiseText('\uAC00\u11A8 and \uAC01 agree.', pairs)).toBe('Party A and Party A agree.');
+    expect(restoreText('\uAC01 and \uAC00\u11A8 arrive.', [{ from: 'Elena', to: '\uAC01' }])).toBe('Elena and Elena arrive.');
+    const other = [{ from: '\uAC00', to: 'Party B' }];
+    expect(pseudonymiseText('\uAC00\u11A8', other)).toBe('\uAC00\u11A8');
+  });
+
   it('treats a script written without spaces as a boundary, and matches inside one anywhere', () => {
     const latin = [{ from: 'Elena', to: 'Party A' }];
     expect(pseudonymiseText('Elena在 here', latin)).toBe('Party A在 here');
@@ -159,6 +174,25 @@ describe('the pseudonym map', () => {
     });
     expect(JSON.parse(restored.toolCalls?.[0]?.argumentsJson ?? '')).toEqual({ note: 'Elena said' });
     expect(() => pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: '{not json' }] }] }, west)).toThrow(EgressDeniedError);
+  });
+
+  it('preserves JSON and schema members literally named __proto__ during rewriting and restoring', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const args = '{"__proto__":{"name":"Elena"},"list":["Elena"]}';
+    const out = pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: args }] }] }, pairs);
+    const parsed = JSON.parse(out.messages[0]?.toolCalls?.[0]?.argumentsJson ?? '') as Record<string, unknown>;
+    expect(Object.prototype.hasOwnProperty.call(parsed, '__proto__')).toBe(true);
+    expect(parsed['__proto__']).toEqual({ name: 'Party A' });
+    expect(parsed['list']).toEqual(['Party A']);
+    const schema = JSON.parse('{"properties":{"__proto__":{"description":"Elena"}},"required":["__proto__"]}') as object;
+    const mapped = pseudonymiseRequest({ ...userMessage('x'), tools: [{ name: 'notes.append', description: 'd', parameters: schema }] }, pairs);
+    const schemaText = JSON.stringify(mapped.tools?.[0]?.parameters);
+    expect(schemaText).toContain('__proto__');
+    expect(schemaText).toContain('Party A');
+    const restored = createRestoreStream(pairs).step({ finishReason: 'tool_calls', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: '{"__proto__":"Party A"}' }] });
+    const back = JSON.parse(restored.toolCalls?.[0]?.argumentsJson ?? '') as Record<string, unknown>;
+    expect(Object.prototype.hasOwnProperty.call(back, '__proto__')).toBe(true);
+    expect(back['__proto__']).toBe('Elena');
   });
 
   it('refuses recorded tool-call arguments that repeat a JSON member instead of forwarding them unchecked', () => {
@@ -248,9 +282,24 @@ describe('the pseudonym map', () => {
     expect(parts.join('')).toBe(restoreText(text, pairs));
   });
 
+  it('takes the left word context from the provider’s source text, not from the restored text', () => {
+    const pairs = [{ from: 'Elena', to: 'X.' }];
+    const text = 'X.X.' + ' '.repeat(22);
+    const stream = createRestoreStream(pairs);
+    let out = '';
+    for (const chunk of [{ delta: text }, { finishReason: 'stop' as const }]) {
+      const step = stream.step(chunk);
+      if (step.delta !== undefined) out += step.delta;
+    }
+    const tail = stream.end();
+    if (tail?.delta !== undefined) out += tail.delta;
+    expect(out).toBe('ElenaElena' + ' '.repeat(22));
+    expect(out).toBe(restoreText(text, pairs));
+  });
+
   it('agrees with whole-text restoration at every split of a reply', () => {
-    const pairs = [{ from: 'Elena', to: 'X' }, { from: 'Acme GmbH', to: 'Party A' }];
-    const samples = ['AX' + ' '.repeat(25), 'X Party A X', 'AXParty AY Party A.', 'Party A meets Party AX'];
+    const pairs = [{ from: 'Elena', to: 'X' }, { from: 'Acme GmbH', to: 'Party A' }, { from: 'Acme.', to: 'X.' }];
+    const samples = ['AX' + ' '.repeat(25), 'X Party A X', 'AXParty AY Party A.', 'Party A meets Party AX', 'X.X.' + ' '.repeat(22), 'X. Party A X. X.']; 
     for (const sample of samples) {
       const expected = restoreText(sample, pairs);
       for (let cut = 0; cut <= sample.length; cut += 1) {

@@ -85,6 +85,39 @@ describe('the confidentiality party map in Settings › Hooks', () => {
     }
   });
 
+  it('saves the party map still shown after switching check kinds away and back', async () => {
+    activateEnglish();
+    const { session, services, dispatched } = fixture();
+    const view = mount({ stubs: ['resizeObserver', 'layout'] });
+    try {
+      await view.render(<HookSettings session={session} services={services} />);
+      const edit = [...view.host.querySelectorAll('button')].find((button) => button.textContent?.startsWith('Edit'));
+      await act(async () => { edit?.click(); });
+      const setCheck = async (value: string): Promise<void> => {
+        const select = view.host.querySelector<HTMLSelectElement>('select[aria-label="Check"]');
+        expect(select).toBeTruthy();
+        const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set;
+        await act(async () => {
+          setter?.call(select, value);
+          select?.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      };
+      await setCheck('pattern');
+      await setCheck('confidentiality');
+      const textarea = view.host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Party pseudonyms"]');
+      expect(textarea?.value).toBe('Elena = Party A');
+      await act(async () => {
+        view.host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      expect(dispatched).toHaveLength(1);
+      const saved = dispatched[0]?.params as { hook: { handler: { check: { localOnly?: boolean; pseudonyms?: unknown[] } } } };
+      expect(saved.hook.handler.check.pseudonyms).toEqual([{ from: 'Elena', to: 'Party A' }]);
+      expect(saved.hook.handler.check.localOnly).toBe(true);
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it('reports a line without a separator by its line number', async () => {
     activateEnglish();
     const { session, services, dispatched } = fixture();
