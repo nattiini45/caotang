@@ -207,6 +207,21 @@ describe('the text a limited goal counts (goals-progress §11)', () => {
     expect(limitBodyText(body, ['captions'])).toBe(body);
     expect(performance.now() - started).toBeLessThan(1000);
   });
+
+  it('keeps an invalid nested parenthesized reference title in the count', () => {
+    const continuation = '![Map][map]\n\n[map]: map.png\n(See the map (detail)';
+    expect(limitBodyText(continuation, ['captions'])).toBe(continuation);
+    const inline = '![Map][map]\n\n[map]: map.png (See the map (detail)';
+    expect(limitBodyText(inline, ['captions'])).toBe(inline);
+  });
+
+  it('rejects earlier parenthesized openers before scanning a shared invalid tail', () => {
+    const lines = ['![X][x]', '', ...Array.from({ length: 15_000 }, (_, index) => '[r' + index + ']: x (')];
+    const body = lines.join('\n') + ')' + ' '.repeat(120_000) + 'x';
+    const started = performance.now();
+    expect(limitBodyText(body, ['captions'])).toBe(body);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe('a section count with exclusions', () => {

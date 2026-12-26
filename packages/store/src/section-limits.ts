@@ -545,6 +545,7 @@ function parseReferenceDefinition(
   startLine: number,
   paragraphEnd: Int32Array,
   closers: Readonly<Record<string, Int32Array>>,
+  openParens: Int32Array,
 ): ReferenceDefinition | undefined {
   const text = layout.text;
   const lineEndAt = (index: number): number => (layout.starts[index] ?? 0) + (layout.lines[index]?.length ?? 0);
@@ -655,6 +656,12 @@ function parseReferenceDefinition(
       const titleLimit = lineEndAt(lastParagraphLine);
       const closerAt = closers[closer]?.[titleAt + 1] ?? -1;
       if (closerAt === -1 || closerAt >= titleLimit) return titleOnNextLine ? withoutTitle() : undefined;
+      // A parenthesized title holds no unescaped '(' of its own: another opener before the closer means this opener does
+      // not close here, so it is rejected at once and only the last opener before a shared tail looks past it.
+      if (opener === '(') {
+        const nested = openParens[titleAt + 1] ?? -1;
+        if (nested !== -1 && nested < closerAt) return titleOnNextLine ? withoutTitle() : undefined;
+      }
       const lastLine = lineOfOffset(layout, closerAt);
       let tail = closerAt + 1;
       const tailEnd = lineEndAt(lastLine);
@@ -698,6 +705,7 @@ function withoutReferenceTitles(body: string, labels: ReadonlySet<string>): stri
     '"': nextUnescaped(layout.text, escaped, '"'),
     "'": nextUnescaped(layout.text, escaped, "'"),
   };
+  const openParens = nextUnescaped(layout.text, escaped, '(');
   const seen = new Set<string>();
   const removals: Array<readonly [number, number]> = [];
   let index = 0;
@@ -707,7 +715,7 @@ function withoutReferenceTitles(body: string, labels: ReadonlySet<string>): stri
       index += 1;
       continue;
     }
-    const definition = parseReferenceDefinition(layout, index, paragraphEnd, closers);
+    const definition = parseReferenceDefinition(layout, index, paragraphEnd, closers, openParens);
     if (definition === undefined) {
       index += 1;
       continue;
