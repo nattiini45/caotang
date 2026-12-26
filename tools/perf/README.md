@@ -38,7 +38,8 @@ git) or an OS temp folder, and never commit the folder. `--seed` takes a string 
 `395`. The generator writes `.caotang-perf-fixture.json` in the folder it creates: `--force` replaces an
 existing non-empty folder only when that marker is a regular file with valid contents (a folder this tool
 wrote) and refuses any other non-empty folder, including one whose marker is a symbolic link, without deleting
-anything; without `--force` it refuses every non-empty folder. `--force` removes the old folder and
+anything; without `--force` it refuses every non-empty folder. A destination that is itself a symbolic link is
+refused; point `--out` at the folder instead. `--force` removes the old folder and
 everything in it once the new fixture is published. A replacement is staged beside the folder first, so an
 interrupted write leaves the previous fixture intact, and a failed publication leaves the staged files and
 the previous fixture where they are and reports both paths and the reason. Option values must be separate

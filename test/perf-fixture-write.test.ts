@@ -5,7 +5,7 @@
  */
 
 import type * as NodeFs from 'node:fs';
-import { constants, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { constants, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -176,6 +176,54 @@ describe('perf fixture publication', () => {
     }
   });
 
+  it('rejects a symlink destination instead of replacing the link', () => {
+    const parent = mkdtempSync(join(tmpdir(), 'caotang-perf-link-'));
+    const target = join(parent, 'target');
+    const link = join(parent, 'link');
+    try {
+      writeFixture(target, 395);
+      symlinkSync(target, link, 'dir');
+      expect(() => writeFixture(link, 396, { force: true })).toThrow(/symbolic link/);
+      expect(lstatSync(link).isSymbolicLink()).toBe(true);
+      expect(readFileSync(join(target, 'caotang.json'), 'utf8')).toContain('"app": "caotang"');
+      expect(readdirSync(join(target, 'docs')).length).toBeGreaterThan(0);
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves a marked replacement that is not the validated fixture', () => {
+    const parent = mkdtempSync(join(tmpdir(), 'caotang-perf-marked-swap-'));
+    const owned = join(parent, 'fixture');
+    const original = join(parent, 'original');
+    try {
+      writeFixture(owned, 395);
+      const marker = readFileSync(join(owned, FIXTURE_MARKER_FILE), 'utf8');
+      onStagedWrite = () => {
+        renameSync(owned, original);
+        mkdirSync(owned);
+        writeFileSync(join(owned, FIXTURE_MARKER_FILE), marker, 'utf8');
+        writeFileSync(join(owned, 'sentinel.txt'), 'keep me', 'utf8');
+      };
+      const failure = failureOf(() => writeFixture(owned, 396, { force: true }));
+      const entries = readdirSync(parent).sort();
+      const staging = entries.find((name) => name.startsWith('.make-fixture-') && !name.endsWith('-old'));
+      const backup = entries.find((name) => name.startsWith('.make-fixture-') && name.endsWith('-old'));
+      expect(staging).toBeDefined();
+      expect(backup).toBeDefined();
+      expect(readFileSync(join(parent, backup ?? '', 'sentinel.txt'), 'utf8')).toBe('keep me');
+      expect(readFileSync(join(parent, backup ?? '', FIXTURE_MARKER_FILE), 'utf8')).toBe(marker);
+      expect(readFileSync(join(original, 'caotang.json'), 'utf8')).toContain('"app": "caotang"');
+      expect(readFileSync(join(parent, staging ?? '', 'caotang.json'), 'utf8')).toContain('"app": "caotang"');
+      expect(failure).toContain('not the validated fixture');
+      expect(failure).toContain(join(parent, backup ?? ''));
+      expect(failure).toContain(join(parent, staging ?? ''));
+    } finally {
+      onStagedWrite = null;
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
   it('keeps the published fixture and reports the backup when removing the old one fails', () => {
     const parent = mkdtempSync(join(tmpdir(), 'caotang-perf-cleanup-'));
     const owned = join(parent, 'fixture');
@@ -211,7 +259,7 @@ describe('perf fixture publication', () => {
       const noFollow = constants.O_NOFOLLOW ?? 0;
       const nonBlock = constants.O_NONBLOCK ?? 0;
       for (const flags of openFlags) {
-        expect(flags & constants.O_RDONLY).toBe(constants.O_RDONLY);
+        expect(flags & (constants.O_WRONLY | constants.O_RDWR)).toBe(0);
         if (noFollow !== 0) expect(flags & noFollow).toBe(noFollow);
         if (nonBlock !== 0) expect(flags & nonBlock).toBe(nonBlock);
       }

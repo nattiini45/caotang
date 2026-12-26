@@ -33,7 +33,6 @@ import {
   renameSync,
   rmdirSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -1381,6 +1380,11 @@ export function writeFixture(
   options: WriteFixtureOptions = {},
 ): FixtureSummary {
   const out = resolve(outDir);
+  try {
+    if (lstatSync(out).isSymbolicLink()) throw new Error(out + ' is a symbolic link; choose the folder it points to');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
   let entries: string[] | null;
   try {
     entries = readdirSync(out);
@@ -1402,7 +1406,7 @@ export function writeFixture(
           ' marker, so make-fixture.ts did not write it. Remove it yourself or choose an empty folder.',
       );
     }
-    const info = statSync(out, { bigint: true });
+    const info = lstatSync(out, { bigint: true });
     validated = { dev: info.dev, ino: info.ino };
   }
   const { files, summary } = generateFixture(seed);
@@ -1422,7 +1426,7 @@ export function writeFixture(
       renameSync(out, backup);
       movedOld = true;
       if (validated === undefined) throw new Error('the fixture folder was not validated before staging');
-      const moved = statSync(backup, { bigint: true });
+      const moved = lstatSync(backup, { bigint: true });
       if (moved.dev !== validated.dev || moved.ino !== validated.ino || !isFixtureFolder(backup)) {
         throw new Error('the folder moved aside for --force is not the validated fixture');
       }
