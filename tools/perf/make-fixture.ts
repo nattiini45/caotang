@@ -31,6 +31,7 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -1199,9 +1200,10 @@ function buildCodex(rng: Rng, taken: Set<string>): { entries: FixtureCodexEntry[
 function isFixtureFolder(dir: string): boolean {
   const markerPath = join(dir, FIXTURE_MARKER_FILE);
   const noFollow = constants.O_NOFOLLOW ?? 0;
+  const nonBlock = constants.O_NONBLOCK ?? 0;
   let fd: number;
   try {
-    fd = openSync(markerPath, constants.O_RDONLY | noFollow);
+    fd = openSync(markerPath, constants.O_RDONLY | noFollow | nonBlock);
   } catch {
     return false;
   }
@@ -1403,27 +1405,34 @@ export function writeFixture(
   const parent = dirname(out);
   mkdirSync(parent, { recursive: true });
   const staging = mkdtempSync(join(parent, '.make-fixture-'));
-  const backup = staging + '-old';
   try {
     writeFixtureFiles(staging, files);
-    if (entries !== null && !replacing) rmSync(out, { recursive: true, force: true });
-    let movedOld = false;
-    try {
-      if (replacing) {
-        renameSync(out, backup);
-        movedOld = true;
-      }
-      renameSync(staging, out);
-    } catch (error) {
-      if (movedOld) {
-        rmSync(out, { recursive: true, force: true });
-        renameSync(backup, out);
-      }
-      throw error;
-    }
-    if (movedOld) rmSync(backup, { recursive: true, force: true });
-  } finally {
+  } catch (error) {
     rmSync(staging, { recursive: true, force: true });
+    throw error;
+  }
+  const backup = staging + '-old';
+  let movedOld = false;
+  try {
+    if (replacing) {
+      renameSync(out, backup);
+      movedOld = true;
+    } else if (entries !== null) {
+      rmdirSync(out);
+    }
+    renameSync(staging, out);
+  } catch (error) {
+    const notes = ['could not publish the fixture to ' + out + ': ' + messageOf(error)];
+    if (movedOld) notes.push('the previous fixture is at ' + backup);
+    notes.push('the written fixture files are at ' + staging);
+    throw new Error(notes.join('; '));
+  }
+  if (movedOld) {
+    try {
+      rmSync(backup, { recursive: true, force: true });
+    } catch (error) {
+      process.stderr.write('the previous fixture could not be removed and is at ' + backup + ': ' + messageOf(error) + '\n');
+    }
   }
   return summary;
 }
@@ -1437,7 +1446,7 @@ const USAGE =
   '  an Ink container, largest scene 12,000 words.\n\n' +
   '--out <folder>  where to write the project (required; generated data is never committed)\n' +
   '--seed <value>  seed string or number (default 395)\n' +
-  '--force         replace an existing non-empty folder only when it carries the fixture marker\n';
+  '--force         replace a folder carrying the fixture marker (the old folder and everything in it is removed)\n';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
