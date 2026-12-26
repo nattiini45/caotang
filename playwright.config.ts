@@ -44,8 +44,8 @@ const smoke = process.env['CAOTANG_SMOKE'] === '1';
 const modernGateSpecs = [/[\\/]e2e[\\/]modern-gate\.spec\.ts$/, /[\\/]e2e[\\/]modern-reachability\.spec\.ts$/];
 const withoutModernGate = process.env['CAOTANG_E2E_MODERN_GATE'] === 'skip' ? modernGateSpecs : [];
 
-/** What Firefox and WebKit leave to Chromium: pure model specs (the same in any browser), the build smoke, and the specs that call real provider endpoints. */
-const chromiumOnlySpecs = [/[\\/]e2e[\\/]visual[\\/]/, /[\\/]e2e[\\/]unit[\\/]/, /prod-smoke\.spec\.ts/, /providers-cors\.spec\.ts/, /provider-smoke\.spec\.ts/, /mobile-shell\.spec\.ts/];
+/** What Firefox and WebKit leave to Chromium: pure model specs (the same in any browser), the build smoke, the CDP-driven IME suite, and the specs that call real provider endpoints. */
+const chromiumOnlySpecs = [/[\\/]e2e[\\/]visual[\\/]/, /[\\/]e2e[\\/]unit[\\/]/, /prod-smoke\.spec\.ts/, /providers-cors\.spec\.ts/, /provider-smoke\.spec\.ts/, /mobile-shell\.spec\.ts/, /[\\/]e2e[\\/]ime-composition\.spec\.ts/];
 
 /**
  * E2E wiring. Browsers are installed on demand with
