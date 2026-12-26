@@ -202,18 +202,44 @@ export function prepareResearchRead(params: CallParams, context: PrepareContext)
   const notes: string[] = [];
   if (!fitsCap(data, cap)) {
     // The note and the continuation cursor are part of the response, so both are measured too and restated as rows are dropped.
-    const page = (): { readonly note: string; readonly nextCursor?: string } => {
-      const last = rows.length === 0 ? undefined : rows[rows.length - 1]?.['id'];
+    const page = (shown: readonly Record<string, unknown>[], trimmed: boolean): { readonly note: string; readonly nextCursor?: string } => {
+      const last = shown.length === matched.length ? undefined : shown[shown.length - 1]?.['id'];
       const lastId = typeof last === 'string' ? last : undefined;
+      if (lastId === undefined) {
+        return {
+          note: trimmed
+            ? `The list is longer than the ${cap}-token cap, so each record’s supersedes list was left out.`
+            : `The list is longer than the ${cap}-token cap.`,
+        };
+      }
       return {
-        note: lastId === undefined
-          ? `The list is longer than the ${cap}-token cap.`
-          : `The list is longer than the ${cap}-token cap, so it stops at ${rows.length} records. Continue with cursor “${lastId}”.`,
-        ...(lastId === undefined ? {} : { nextCursor: lastId }),
+        note: `The list is longer than the ${cap}-token cap, so it stops at ${shown.length} records. Continue with cursor “${lastId}”.`,
+        nextCursor: lastId,
       };
     };
-    while (rows.length > 0 && !fitsCap({ records: rows, total: matched.length, ...page() }, cap)) rows.pop();
-    const fitted = page();
+    let shown = rows;
+    let fitted = page(shown, false);
+    while (shown.length > 0 && !fitsCap({ records: shown, total: matched.length, ...fitted }, cap)) {
+      shown.pop();
+      fitted = page(shown, false);
+    }
+    if (shown.length === 0 && matched.length > 0) {
+      // A record whose derived supersedes list fills the cap by itself is still listed without its optional fields, so its
+      // id stays discoverable and paging keeps making progress.
+      shown = matched.map((record) => {
+        const row = recordRow(record, all, false);
+        delete row['supersedes'];
+        delete row['sessionId'];
+        delete row['turnId'];
+        return row;
+      });
+      fitted = page(shown, true);
+      while (shown.length > 0 && !fitsCap({ records: shown, total: matched.length, ...fitted }, cap)) {
+        shown.pop();
+        fitted = page(shown, true);
+      }
+    }
+    data['records'] = shown;
     data['note'] = fitted.note;
     if (fitted.nextCursor !== undefined) data['nextCursor'] = fitted.nextCursor;
     notes.push(fitted.note);

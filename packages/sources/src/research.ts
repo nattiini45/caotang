@@ -156,9 +156,10 @@ function duplicateCitationId(value: unknown): string | undefined {
 }
 
 /**
- * The readable records and the entries kept unchanged. A record that breaks a write rule is not shown: duplicate citation ids
- * and a supersede link that does not name another record's answer or finding stay in the file as unreadable entries, so an
- * older build's file still opens and no contradictory link or ambiguous marker is ever shown.
+ * The readable records and the entries kept unchanged. A record that breaks a write rule is not shown: duplicate citation ids,
+ * duplicate record ids and a supersede link that does not name another readable answer or finding stay in the file as
+ * unreadable entries, so an older build's file still opens and no read and update can address different records, no
+ * contradictory link or ambiguous marker is ever shown.
  */
 function readRecords(value: unknown): { entries: ResearchRecord[]; unreadable: UnreadableRecord[] } {
   const unreadable: UnreadableRecord[] = [];
@@ -179,18 +180,43 @@ function readRecords(value: unknown): { entries: ResearchRecord[]; unreadable: U
         : `has two citations with the id "${duplicate}", so one marker could point at two passages`,
     });
   });
-  const byId = new Map(candidates.map((item) => [item.record.id, item.record]));
-  const entries: ResearchRecord[] = [];
+  // §6.1: a record id addresses exactly one record; every entry sharing an id is kept unchanged rather than letting a read
+  // and an update land on different records.
+  const idCounts = new Map<string, number>();
+  for (const item of candidates) idCounts.set(item.record.id, (idCounts.get(item.record.id) ?? 0) + 1);
+  const unique: { readonly index: number; readonly record: ResearchRecord }[] = [];
   for (const item of candidates) {
+    if ((idCounts.get(item.record.id) ?? 0) > 1) {
+      unreadable.push({
+        index: item.index,
+        value: raw[item.index],
+        reason: `shares its record id "${item.record.id}" with another entry, so a read and an update could target different records`,
+      });
+      continue;
+    }
+    unique.push(item);
+  }
+  // A gap's link resolves only against a readable answer or finding that carries no link of its own, whatever the file order.
+  const targets = new Map(unique
+    .filter((item) => item.record.kind !== 'gap' && item.record.supersededBy === undefined)
+    .map((item) => [item.record.id, item.record]));
+  const entries: ResearchRecord[] = [];
+  for (const item of unique) {
     const { record } = item;
     if (record.supersededBy !== undefined) {
-      const target = byId.get(record.supersededBy);
-      const linked = record.kind === 'gap' && record.supersededBy !== record.id && target !== undefined && target.kind !== 'gap';
-      if (!linked) {
+      if (record.kind !== 'gap') {
         unreadable.push({
           index: item.index,
           value: raw[item.index],
-          reason: `has a supersede link to "${record.supersededBy}", which is not another record's answer or finding`,
+          reason: 'has a supersede link, which only a gap may carry',
+        });
+        continue;
+      }
+      if (record.supersededBy === record.id || !targets.has(record.supersededBy)) {
+        unreadable.push({
+          index: item.index,
+          value: raw[item.index],
+          reason: `has a supersede link to "${record.supersededBy}", which is not another readable answer or finding`,
         });
         continue;
       }

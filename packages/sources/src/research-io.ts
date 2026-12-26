@@ -70,14 +70,12 @@ function snapshotFile(n: number): string {
 
 async function readSnapshot(fs: ResearchArtifactFs, path: string): Promise<ParsedResearch | undefined> {
   if (!(await fs.exists(path))) return undefined;
-  try {
-    const text = researchText(await fs.readBytes(path));
-    if (text === undefined) return undefined;
-    const parsed = parseResearchFile(text);
-    return parsed.ok ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
+  // A read failure is storage trouble, not unreadable content: it propagates so recovery never mistakes it for an older or
+  // empty snapshot and replaces the live file. Successfully read bytes that fail decoding or parsing are still skipped.
+  const text = researchText(await fs.readBytes(path));
+  if (text === undefined) return undefined;
+  const parsed = parseResearchFile(text);
+  return parsed.ok ? parsed : undefined;
 }
 
 async function newestReadableSnapshot(fs: ResearchArtifactFs): Promise<{ path: string; parsed: ParsedResearch } | undefined> {

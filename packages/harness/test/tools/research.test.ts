@@ -74,6 +74,37 @@ function readHarness(records: ResearchRecord[]) {
   return makeHarness({ asyncPorts: createResearchWritePorts(host) }, state);
 }
 
+/** A valid answer whose derived fields (1,999 superseding gaps, an escaped title, session ids) plus its excerpt fill the read cap. */
+function bulkAnswerRecords(): { answer: ResearchRecord; gaps: ResearchRecord[] } {
+  const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  const idOf = (n: number): string => {
+    let rest = n;
+    let out = '';
+    for (let i = 0; i < 10; i += 1) {
+      out = alphabet[rest % 32]! + out;
+      rest = Math.floor(rest / 32);
+    }
+    return `r_${out}`;
+  };
+  const answer = record({
+    id: 'r_0000000000',
+    title: '\u0000'.repeat(200),
+    body: '\u0000'.repeat(5_000),
+    sessionId: '\u0000'.repeat(200),
+    turnId: '\u0000'.repeat(200),
+  });
+  const gaps = Array.from({ length: 1999 }, (_, index) => record({
+    id: idOf(index + 1),
+    kind: 'gap',
+    title: 'A gap',
+    status: 'resolved',
+    body: 'x',
+    citations: [],
+    supersededBy: 'r_0000000000',
+  }));
+  return { answer, gaps };
+}
+
 describe('the research record rows', () => {
   it('research.read lists records newest first, filters by kind, and reads one record whole by id', () => {
     const harness = writeHarness();
@@ -257,32 +288,7 @@ describe('the research record rows', () => {
   });
 
   it('research.read reads a body back by id when the record’s own derived fields would fill the cap', () => {
-    const alphabet = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-    const idOf = (n: number): string => {
-      let rest = n;
-      let out = '';
-      for (let i = 0; i < 10; i += 1) {
-        out = alphabet[rest % 32]! + out;
-        rest = Math.floor(rest / 32);
-      }
-      return `r_${out}`;
-    };
-    const answer = record({
-      id: 'r_0000000000',
-      title: '\u0000'.repeat(200),
-      body: '\u0000'.repeat(5_000),
-      sessionId: '\u0000'.repeat(200),
-      turnId: '\u0000'.repeat(200),
-    });
-    const gaps = Array.from({ length: 1999 }, (_, index) => record({
-      id: idOf(index + 1),
-      kind: 'gap',
-      title: 'A gap',
-      status: 'resolved',
-      body: 'x',
-      citations: [],
-      supersededBy: 'r_0000000000',
-    }));
+    const { answer, gaps } = bulkAnswerRecords();
     const harness = readHarness([answer, ...gaps]);
     let offset: number | undefined;
     let assembled = '';
@@ -299,6 +305,19 @@ describe('the research record rows', () => {
     }
     expect(reads).toBeLessThan(20);
     expect(assembled).toBe(answer.body);
+  });
+
+  it('research.read still lists a record whose supersedes list fills the cap, so its id stays discoverable', () => {
+    const cap = capOf('research.read');
+    const { answer, gaps } = bulkAnswerRecords();
+    const harness = readHarness([answer, ...gaps]);
+    const outcome = run(harness, 'research.read', { kind: 'answer' });
+    expect(outcome.ok).toBe(true);
+    const data = valueOf(outcome).data as { records: { id: string; supersedes?: string[] }[]; total: number; note?: string; nextCursor?: string };
+    expect(fitsCap(data, cap)).toBe(true);
+    expect(data.records.map((item) => item.id)).toEqual([answer.id]);
+    expect(data.note).toContain('left out');
+    expect(data.nextCursor).toBeUndefined();
   });
 
   it('research.gap clears a gap’s supersededBy link when null is passed', async () => {

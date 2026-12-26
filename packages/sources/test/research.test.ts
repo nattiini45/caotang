@@ -240,4 +240,71 @@ describe('research.json reading and writing (sources-and-evidence.md §2.2, §6.
     expect(saved.records.map((item) => item.id)).toEqual([GAP_ID, RECORD_ID]);
     expect(saved.records[0]?.supersededBy).toBe(GAP_ID);
   });
+
+  it('keeps every entry sharing a record id unreadable, so a read and an update cannot target different findings', async () => {
+    const fs = new MemoryFs();
+    const first = record({ kind: 'finding', title: 'First finding', body: 'First body.' });
+    const second = record({ kind: 'finding', title: 'Second finding', body: 'Second body.' });
+    const gap = record({ id: GAP_ID, kind: 'gap', title: 'Which instrument?', status: 'open', citations: [] });
+    fs.files.set(RESEARCH_FILE, fileText([first, second, gap]));
+    const load = await loadResearch(fs);
+    expect(load.status).toBe('loaded');
+    expect(load.writable).toBe(true);
+    expect(load.file.records.map((item) => item.id)).toEqual([GAP_ID]);
+    expect(load.notices.map((notice) => notice.code)).toEqual(['unreadable-record', 'unreadable-record']);
+    expect(load.notices[0]?.message).toContain(RECORD_ID);
+    await saveResearch(fs, load, { ...load.file, records: [{ ...load.file.records[0]!, status: 'resolved' }] }, { now: new Date(STAMP) });
+    const saved = JSON.parse(fs.files.get(RESEARCH_FILE) as string) as { records: { id: string; title?: string; body?: string }[] };
+    expect(saved.records.map((item) => item.id)).toEqual([RECORD_ID, RECORD_ID, GAP_ID]);
+    expect(saved.records[0]).toMatchObject({ title: 'First finding', body: 'First body.' });
+    expect(saved.records[1]).toMatchObject({ title: 'Second finding', body: 'Second body.' });
+  });
+
+  it('does not let a gap supersede a record rejected for a duplicate id', () => {
+    const gapLinked = record({ id: GAP_ID, kind: 'gap', title: 'Linked', status: 'resolved', citations: [], supersededBy: RECORD_ID });
+    const first = record({ kind: 'finding', title: 'First finding', body: 'First body.' });
+    const second = record({ kind: 'finding', title: 'Second finding', body: 'Second body.' });
+    const parsed = parseResearchFile(fileText([gapLinked, first, second]));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.records).toEqual([]);
+    expect(parsed.unreadableRecords.map((entry) => entry.index)).toEqual([0, 1, 2]);
+  });
+
+  it('keeps a gap from linking to a record rejected by the same load, in either input order', () => {
+    const gapLinked = record({ id: GAP_ID, kind: 'gap', title: 'Linked', status: 'resolved', citations: [], supersededBy: RECORD_ID });
+    // The answer carries a supersede link of its own, so it is rejected and cannot be the gap's target.
+    const rejectedAnswer = record({ supersededBy: GAP_ID });
+    for (const records of [[gapLinked, rejectedAnswer], [rejectedAnswer, gapLinked]]) {
+      const parsed = parseResearchFile(fileText(records));
+      expect(parsed.ok).toBe(true);
+      if (!parsed.ok) continue;
+      expect(parsed.records).toEqual([]);
+      expect(parsed.unreadableRecords.map((entry) => entry.index)).toEqual([0, 1]);
+    }
+  });
+
+  it('lets a snapshot read error propagate instead of replacing the research file with older or empty data', async () => {
+    class MissingSnapshotFs extends MemoryFs {
+      override async readBytes(path: string): Promise<Uint8Array> {
+        if (path === `${RESEARCH_FILE}.bak.1`) throw new Error('storage unavailable');
+        return super.readBytes(path);
+      }
+    }
+    const fs = new MissingSnapshotFs();
+    fs.files.set(RESEARCH_FILE, 'not json');
+    fs.files.set(`${RESEARCH_FILE}.bak.1`, fileText([record()]));
+    await expect(loadResearch(fs, { now: new Date(STAMP) })).rejects.toThrow('storage unavailable');
+    expect(fs.files.get(RESEARCH_FILE)).toBe('not json');
+  });
+
+  it('skips a snapshot whose bytes are unreadable content and uses the next one', async () => {
+    const fs = new MemoryFs();
+    fs.files.set(RESEARCH_FILE, 'not json');
+    fs.files.set(`${RESEARCH_FILE}.bak.1`, new Uint8Array([0xff, 0xfe]));
+    fs.files.set(`${RESEARCH_FILE}.bak.2`, fileText([record()]));
+    const load = await loadResearch(fs, { now: new Date(STAMP) });
+    expect(load.status).toBe('recovered');
+    expect(load.file.records[0]?.id).toBe(RECORD_ID);
+  });
 });
