@@ -73,6 +73,20 @@ async function sceneInModern(page: Page, name: string): Promise<Locator> {
   return page.getByRole('textbox', { name: 'Document text' });
 }
 
+test('a window with no conversation yet opens at its top, however late its sections are drawn', { tag: '@modern' }, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await modern(page);
+  await sceneInModern(page, 'Top Book');
+  await page.keyboard.press('ControlOrMeta+j');
+  const pane = companion(page);
+  await expect(pane.getByRole('button', { name: 'New task' })).toBeVisible();
+  await settled(pane);
+  const body = pane.locator('.agent-body');
+  // The sections reach past the window, so following their end would hide the first of them.
+  expect(await body.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
+  await expect(body).toHaveJSProperty('scrollTop', 0);
+});
+
 test('Ctrl+J opens the window from the editor while typing, with Agent, Mode and Close in its header, and closes it again', { tag: '@modern' }, async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await modern(page);
