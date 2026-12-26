@@ -493,7 +493,9 @@ export function AgentPanel({
     ? <ElicitationCard key={elicitStore.getSerial()} ask={elicitAsk} answer={(answer) => elicitStore.answer(answer)} />
     : null;
   const passageRefusalLine = passageRefusal === null ? null : <p role="status" className="passage-refusal">{passageRefusal}</p>;
-  const oneTurnComposer = <div className="agent-one-turn-composer" hidden={goalShowing}>{passageRefusalLine}{passageChips}{intentForm}{inWindow && snapshot.activeGoalId !== null ? null : contextControls}</div>;
+  // The window's foot is anchored at its bottom edge, so the context block sits above the Intent box there: it arrives and changes
+  // height after the writer has started, and below the box it moved Send from under the pointer (modern-interface.md §8.10).
+  const oneTurnComposer = <div className="agent-one-turn-composer" hidden={goalShowing}>{inWindow && snapshot.activeGoalId === null ? contextControls : null}{passageRefusalLine}{passageChips}{intentForm}{inWindow ? null : contextControls}</div>;
   // The drawer is a named region of its own; the window is inside Modern's `aside` "Agent", which names it.
   const Root = inWindow ? 'div' : 'section';
   const interrupted = <InterruptedRuns agent={agent} runs={snapshot.interrupted} busy={snapshot.busy} onResume={() => (open ? undefined : onToggle())} />;

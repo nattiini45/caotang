@@ -2,6 +2,7 @@ import { chooseInterfaceLanguage, closeSettings, openSettings } from './support.
 import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 import { fakeEndpoint, useFakeEndpoint } from './endpoint.js';
+import { discussPassage, FIRST_LINE, openShelf } from './source-shelf-flow.js';
 
 async function visibleTurnLines(page: Page): Promise<number> {
   return page.locator('.agent-body').evaluate((body) => {
@@ -111,5 +112,77 @@ for (const width of [390, 1440]) {
     await toggle.click();
     await menu.getByRole('button', { name: /^Restore both/ }).click();
     await expect(page.getByRole('dialog', { name: 'Restore the project and rewind the conversation?' })).toBeVisible();
+  });
+}
+
+/**
+ * Records every place the Intent box and the controls beside it take from now on. Layout offsets, less any scrolling, not
+ * screen boxes: the window grows open on a transform, which moves what is drawn and nothing in the layout.
+ */
+async function watchControls(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    (window as unknown as { controlPlaces: Set<string> }).controlPlaces = seen;
+    const place = (element: HTMLElement): string => {
+      let x = 0;
+      let y = 0;
+      for (let node: HTMLElement | null = element; node !== null; node = node.offsetParent as HTMLElement | null) {
+        x += node.offsetLeft;
+        y += node.offsetTop;
+      }
+      for (let node = element.parentElement; node !== null; node = node.parentElement) {
+        x -= node.scrollLeft;
+        y -= node.scrollTop;
+      }
+      return `${x},${y} ${element.offsetWidth}x${element.offsetHeight}`;
+    };
+    const sample = (): void => {
+      const form = document.querySelector<HTMLElement>('.agent-intent');
+      if (form !== null && form.offsetWidth > 0) seen.add(Array.from(form.querySelectorAll<HTMLElement>('input, button'), place).join(' | '));
+      requestAnimationFrame(sample);
+    };
+    sample();
+  });
+  return () => page.evaluate(() => [...(window as unknown as { controlPlaces: Set<string> }).controlPlaces]);
+}
+
+for (const variant of [
+  { shell: 'modern', language: 'en', width: 1600, height: 1000, entry: 'discuss' },
+  { shell: 'modern', language: 'de', width: 390, height: 844, entry: 'shortcut' },
+  { shell: 'classic', language: 'de', width: 1280, height: 900, entry: 'shortcut' },
+  { shell: 'classic', language: 'en', width: 390, height: 844, entry: 'discuss' },
+] as const) {
+  test(`${variant.shell} ${variant.language} at ${variant.width}px keeps Send in place while the estimate arrives, changes and goes (${variant.entry})`, { tag: variant.shell === 'modern' ? '@modern' : [] }, async ({ page }) => {
+    await page.addInitScript((shell) => localStorage.setItem('caotang.interface', shell), variant.shell);
+    await fakeEndpoint(page, () => JSON.stringify({ reply: 'Answered.' }));
+    await useFakeEndpoint(page);
+    await openShelf(page, 'Steady Send Book');
+    await expect(page.locator('.source-text-layer')).toContainText(FIRST_LINE, { timeout: 15000 });
+    if (variant.language === 'de') {
+      const settings = await openSettings(page, { shell: variant.shell, tab: 'appearance' });
+      await chooseInterfaceLanguage(page, settings, 'de');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+      await closeSettings(settings);
+    }
+    await page.setViewportSize({ width: variant.width, height: variant.height });
+    // Narrowed after load, Modern fetches its narrow layout and stylesheet; a phone has them before its first frame.
+    if (variant.shell === 'modern' && variant.width < 960) await expect(page.getByTestId('modern-narrow-scrim')).toBeAttached();
+    const places = await watchControls(page);
+    const panel = page.getByTestId('agent-panel');
+    const input = page.getByRole('combobox', { name: variant.language === 'de' ? 'Absicht' : 'Intent' });
+    if (variant.entry === 'discuss') await discussPassage(page);
+    else {
+      if (variant.shell === 'modern') await page.keyboard.press('Control+j');
+      else await panel.locator('.agent-toggle').click();
+      await input.fill('Cite the first line.');
+    }
+    const estimate = panel.getByTestId('request-context');
+    await expect(estimate).toHaveAttribute('aria-busy', 'false');
+    await input.fill('Cite the first line of the page, and say in a sentence or two what else supports it.');
+    await expect(estimate).toHaveAttribute('aria-busy', 'true');
+    await expect(estimate).toHaveAttribute('aria-busy', 'false');
+    await input.fill('');
+    await expect(estimate).toHaveCount(0);
+    expect(await places()).toHaveLength(1);
   });
 }
