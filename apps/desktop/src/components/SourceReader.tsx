@@ -86,15 +86,18 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     return () => document.removeEventListener('selectionchange', capture);
   }, [selectionModel]);
 
+  const viewportReady = viewport !== null;
   useEffect(() => {
-    if (focusedItems === undefined || focusedItems.size === 0) return;
+    // The viewport arriving can be the last stage of a fresh reader: the text layer exists only once it is ready, so
+    // focus runs again when the viewport becomes ready as well as when the passage's items change.
+    if (!viewportReady || focusedItems === undefined || focusedItems.size === 0) return;
     const layer = textLayer.current;
     if (layer === null) return;
     // Landing focus in the page is part of the navigation (sources-and-evidence.md §5.2): the writer's next
     // keystroke and the screen reader's next announcement start at the passage the citation named.
     layer.querySelector('[data-focus-passage]')?.scrollIntoView({ block: 'center' });
     layer.focus();
-  }, [focusedItems]);
+  }, [focusedItems, viewportReady]);
 
   const pages = pdfDocument?.numPages ?? pageCount(source) ?? 0;
   const matches = useMemo(() => {

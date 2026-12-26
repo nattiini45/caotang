@@ -128,6 +128,8 @@ export interface TurnReport {
   readonly stop?: TurnStop;
   /** Present when the turn ended on a run limit (agent-harness §7.1): the limit, and for a refused call what it would have needed. `status` is `failed`, never `cancelled`. */
   readonly budgetStop?: BudgetStop;
+  /** Present when the turn ended because a model call failed (auth, egress, 5xx/429 after the gateway's own retries, or a throw outside a step): `status` is `failed`, and the provider failed, not the plan. */
+  readonly providerFailure?: true;
   /** The run's spend after this turn, when the session has a meter. */
   readonly spend?: BudgetSpend;
   /** The notes the writer sent during the turn, in order. A note without `deliveredAtCall` was not delivered: the turn ended first. */

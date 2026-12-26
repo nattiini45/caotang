@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { addDocument, getBody, getRevision, setBody } from '@caotang/store';
+import { emptyCoherenceFile } from '@caotang/coherence';
 import { createBriefLedger } from '../src/index.js';
 import { coherenceBriefRefusal } from '../src/tools/coherence-external.js';
 import { callId, clock, ENTRY, LANDING, OPENED, refusalOf, STORM, valueOf } from './fixtures.js';
@@ -170,5 +171,34 @@ describe('coherence.brief and coherence.apply', () => {
     const refused = refusalOf(external(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams }, callId('coherence-stale')));
     expect(refused.code).toBe('revision-conflict');
     expect(refused.message).toContain('The Storm');
+  });
+
+  it('refuses an old brief when thread declarations change while the prompt text stays the same', () => {
+    const state = project();
+    const landing = state.manifest.tree.find((node) => node.id === LANDING)!;
+    const title = landing.title;
+    const declare = (thread: { readonly id: string; readonly payoff: string; readonly note?: string }): void => {
+      state.coherence = { ...emptyCoherenceFile(), sceneMeta: { [LANDING]: { threads: [thread] } } };
+    };
+    const params = { scope: { mode: 'doc', docIds: [STORM] }, categories: ['timeline-plot'] };
+
+    // These two declarations render the same prompt line: handle A with note C" set up in "T", and handle A" set up in "T": C with no note.
+    declare({ id: 'A', payoff: STORM, note: `C" set up in "${title}"` });
+    const { harness } = hostOf(state);
+    const first = valueOf(external(harness, 'coherence.brief', params, callId('coherence-shape-one'))).data as {
+      documents: { readonly prompt: { readonly system: string; readonly user: string } }[];
+      applyWith: Record<string, unknown>;
+    };
+    expect(first.documents[0]?.prompt.user).toContain(`- thread ${LANDING}#1 "A" set up in "${title}": C" set up in "${title}"`);
+
+    declare({ id: `A" set up in "${title}": C`, payoff: STORM });
+    const second = valueOf(external(harness, 'coherence.brief', params, callId('coherence-shape-two'))).data as {
+      documents: { readonly prompt: { readonly system: string; readonly user: string } }[];
+    };
+    expect(second.documents[0]?.prompt).toEqual(first.documents[0]?.prompt);
+
+    const refused = refusalOf(external(harness, 'coherence.apply', { ...first.applyWith, extraction: { [STORM]: '{"spans": []}' } }, callId('coherence-shape-apply')));
+    expect(refused.code).toBe('revision-conflict');
+    expect(refused.message).toContain('the context the coherence brief assembled has changed');
   });
 });

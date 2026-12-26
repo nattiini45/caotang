@@ -82,6 +82,7 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   'av.untimed-segment': 'An AV segment has no timing and is left out of the episode total',
   'av.speaker-unknown': 'An AV speaker matches no codex entry',
   'av.runtime-overrun': 'An AV episode runs over its target runtime',
+  'draft.placeholders': 'A placeholder such as TODO or XX is left in the text',
   'citation.unregistered': 'A citation key matches no source or authority in the register',
   'citation.uncited': 'A source or authority in the register is never cited',
   'citation.quote-mismatch': 'A linked quote does not match the stored text of its source',

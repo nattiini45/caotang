@@ -187,6 +187,12 @@ export interface AgentSessionOptions {
   /** Nobody is there to ask: a card the mode does not approve is cancelled, not forwarded to `decide`. */
   readonly noHuman?: boolean;
   /**
+   * Stage every write (agent-harness §14): no mode policy and no Settings allow rule approves a card without `decide`, and a single
+   * write-auto step shows a plan card instead of running at once. The unattended run sets it, because its staging decider must answer
+   * every write card. Default false: the modes and allow rules approve as they do for the writer.
+   */
+  readonly stageEveryWrite?: boolean;
+  /**
    * The limits a turn is held to while a mode decides its cards, over `DEFAULT_TURN_BUDGET`, read at the start of each turn. In `ask`
    * and `plan-only` the writer decides each card, and only the model-call bound applies.
    */

@@ -140,4 +140,18 @@ describe('lookupManuscriptCitation', () => {
   it('accepts the last page the source has', () => {
     expect(lookupManuscriptCitation({ key: 'doe2020', locator: 'S. 100' }, shelf, notes)).toEqual({ kind: 'none', sourceId: 's_doe', page: 100 });
   });
+
+  it('answers ambiguous-key when two sources share the bibliography key, in either shelf order', () => {
+    const first = source({ id: 's_first', bibliographyKey: 'doe2020', text: { pages: 100 } as never });
+    const second = source({ id: 's_second', bibliographyKey: 'doe2020', text: { pages: 100 } as never });
+    expect(lookupManuscriptCitation({ key: 'doe2020', locator: 'S. 42' }, [first, second], notes)).toEqual({ kind: 'ambiguous-key' });
+    expect(lookupManuscriptCitation({ key: 'doe2020', locator: 'S. 42' }, [second, first], notes)).toEqual({ kind: 'ambiguous-key' });
+  });
+
+  it('answers ambiguous-key before checking a projection when two sources share the key', () => {
+    const withText = source({ id: 's_a', bibliographyKey: 'dup', text: { pages: 100 } as never });
+    const noText = source({ id: 's_b', bibliographyKey: 'dup' });
+    expect(lookupManuscriptCitation({ key: 'dup', locator: 'S. 1' }, [withText, noText], notes)).toEqual({ kind: 'ambiguous-key' });
+    expect(lookupManuscriptCitation({ key: 'dup', locator: 'S. 1' }, [noText, withText], notes)).toEqual({ kind: 'ambiguous-key' });
+  });
 });

@@ -16,9 +16,11 @@
   flex: none;
 }
 
+/* The block sits above the Intent box here, so the space under it has to clear the box's focus ring. */
 :root[data-shell='modern'] .modern-companion .agent-foot .composer-context {
   flex: 0 1 auto;
   min-block-size: 0;
+  margin-block-end: var(--space-4);
 }
 
 :root[data-shell='modern'] .modern-companion .agent-foot .agent-intent input,
@@ -39,7 +41,7 @@
 }
 
 :root[data-shell='modern'] .modern-companion .agent:has(.agent-foot .composer-context:not(:empty)) .agent-body {
-  min-block-size: min(14rem, 27dvh);
+  min-block-size: min(6rem, 27dvh);
 }
 
 :root[data-shell='modern'] .modern-companion .agent.is-goal-running .agent-body {

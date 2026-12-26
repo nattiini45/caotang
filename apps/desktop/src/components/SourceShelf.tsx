@@ -300,7 +300,13 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget, onPassag
               aria-label={t`Sources`}
               activation="automatic"
               value={selected?.id ?? null}
-              onValueChange={(value) => setSelectedId(typeof value === 'string' ? value : null)}
+              onValueChange={(value) => {
+                const next = typeof value === 'string' ? value : null;
+                // A manual switch leaves the landing request with the source it opened, so returning to that source
+                // does not replay its empty-page note after the writer has annotated the page.
+                if (next !== selected?.id) setPassageRequest(null);
+                setSelectedId(next);
+              }}
               className="source-list"
             >
               {rows.map((row) => (

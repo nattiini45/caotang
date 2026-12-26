@@ -1,0 +1,5 @@
+---
+section: Distribution and licensing
+---
+
+- Both Windows gates, `verify (Windows)` in ci.yml and the Windows leg of desktop-release.yml, run `pnpm verify` with `TEMP` and `TMP` set to the runner's temporary directory, which is on the workspace drive (#1161). The sync-server Worker suites keep their D1, R2 and Durable Object databases under the temporary directory, and on the runner's system drive a 4 KB write and flush that usually takes a few milliseconds stalled for hundreds of them, for seconds at a time, which pushed cases of `storage.test.ts`, `project-lease.test.ts`, `presence.test.ts` and `quota.test.ts` past the five-second deadline. In a comparison on one commit, the slowest of 380 `storage` case runs fell from 4.7 s to 2.2 s. A re-deploy of the shared runtime starts a new workerd process, and sixty identical cases in one file showed no growth from first to last, so the stalls are not state left by earlier cases. `quota.test.ts` stays out of the Windows gates: it passed there on the workspace drive, but one of its five-second cases still took 4.9 s. No deadline is raised and no retry added. [delegated 2026-12-26]
