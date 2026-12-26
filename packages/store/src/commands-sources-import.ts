@@ -87,14 +87,14 @@ function pdf(bytes: Uint8Array): boolean {
   return bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d;
 }
 
-const SOURCE_ARTIFACT_EXTENSIONS = { pdf: 'pdf', text: 'txt', html: 'html', epub: 'epub', rtf: 'rtf' } as const;
+const SOURCE_ARTIFACT_EXTENSIONS = { pdf: 'pdf', text: 'txt', html: 'html', epub: 'epub', rtf: 'rtf', docx: 'docx', odt: 'odt' } as const;
 
 function extensionOf(kind: StagedSource['kind']): string {
   return SOURCE_ARTIFACT_EXTENSIONS[kind];
 }
 
 function sourceFileOf(name: string): { readonly id: string; readonly extension: string } | undefined {
-  const match = /^(s_[0-9A-HJKMNP-TV-Z]{10})\.(pdf|txt|html|epub|rtf)$/u.exec(name);
+  const match = /^(s_[0-9A-HJKMNP-TV-Z]{10})\.(pdf|txt|html|epub|rtf|docx|odt)$/u.exec(name);
   return match === null ? undefined : { id: match[1]!, extension: match[2]! };
 }
 

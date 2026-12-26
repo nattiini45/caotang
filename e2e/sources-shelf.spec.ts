@@ -8,6 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { CHAPTERS, countProviderPosts, FIRST_LINE, LONG, openShelf, pageMenu, SCAN, selectPassage, shelfInput, STUDY, TWO_PAGES } from './source-shelf-flow.js';
 import { sourceEpubFixtureBytes } from '../apps/desktop/test/source-epub/fixture.js';
 import { countOf, createProject } from './support.js';
+import { storedZip } from './zip-entries.js';
 
 const sources = (page: Page) => page.getByRole('listbox', { name: 'Sources' });
 const annotations = (page: Page) => page.getByRole('list', { name: 'Annotations', exact: true });
@@ -601,4 +602,72 @@ test('the shelf imports a plain-text file and its reader highlights a passage', 
   await expect(hits).toContainText('Block');
   await hits.getByRole('option').first().click();
   await expect(page.locator('.source-block-list')).toContainText('The second paragraph, with more to say.');
+});
+
+test('the shelf imports a Word file and its reader shows its paragraphs', async ({ page }) => {
+  // The docx kind (sources-and-evidence.md §2.5): the shared Word reader answers the blocks, the document's title names
+  // the source, and the blocks are the projection.
+  await createProject(page, 'Word Source Book');
+  await page.locator('#center-sources').click();
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const para = (text: string): string => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+  const body = para('The harbour letters began in spring.') + para('By winter the tin box was full.');
+  const zip = storedZip({
+    'word/document.xml': `<?xml version="1.0" encoding="UTF-8"?><w:document ${ns}><w:body>${body}</w:body></w:document>`,
+    'docProps/core.xml': '<?xml version="1.0"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>The Harbour Letters</dc:title></cp:coreProperties>',
+  });
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'letters.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: zip }]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('The Harbour Letters');
+  const blocks = page.locator('.source-block-list');
+  await expect(blocks).toContainText('The harbour letters began in spring.');
+  await expect(blocks).toContainText('By winter the tin box was full.');
+  await expect(page.locator('.source-page canvas')).toHaveCount(0);
+  await expect.poll(() => countOf(page, 'source.import')).toBe(1);
+
+  await page.getByLabel('Find in source').fill('the');
+  await page.getByLabel('Find in source').press('Enter');
+  await expect(page.locator('.source-reader-tools')).toContainText('2 blocks');
+
+  await page.locator('.source-block-list p', { hasText: 'began in spring' }).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
+});
+
+test('the shelf imports an OpenDocument file and its reader shows its paragraphs', async ({ page }) => {
+  // The odt kind (sources-and-evidence.md §2.5): the shared OpenDocument reader answers the blocks, the document's title
+  // names the source, and the blocks are the projection.
+  await createProject(page, 'ODT Source Book');
+  await page.locator('#center-sources').click();
+  const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/"';
+  const body = '<text:p>The harbour letters began in spring.</text:p><text:p>By winter the tin box was full.</text:p>';
+  const zip = storedZip({
+    mimetype: 'application/vnd.oasis.opendocument.text',
+    'content.xml': `<?xml version="1.0"?><office:document-content ${ns}><office:body><office:text>${body}</office:text></office:body></office:document-content>`,
+    'meta.xml': `<?xml version="1.0"?><office:document-meta ${ns}><office:meta><dc:title>The Harbour Notes</dc:title></office:meta></office:document-meta>`,
+  });
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'letters.odt', mimeType: 'application/vnd.oasis.opendocument.text', buffer: zip }]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('The Harbour Notes');
+  const blocks = page.locator('.source-block-list');
+  await expect(blocks).toContainText('The harbour letters began in spring.');
+  await expect(blocks).toContainText('By winter the tin box was full.');
+  await expect(page.locator('.source-page canvas')).toHaveCount(0);
+  await expect.poll(() => countOf(page, 'source.import')).toBe(1);
+
+  await page.getByLabel('Find in source').fill('the');
+  await page.getByLabel('Find in source').press('Enter');
+  await expect(page.locator('.source-reader-tools')).toContainText('2 blocks');
+
+  await page.locator('.source-block-list p', { hasText: 'began in spring' }).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
 });

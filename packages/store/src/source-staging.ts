@@ -18,7 +18,7 @@ export interface StagedSourceExtraction {
 export interface StagedSource {
   readonly bytes: Uint8Array;
   /** The kind the host read the bytes as; the command writes it to the record and names the artifact after it. */
-  readonly kind: 'pdf' | 'html' | 'epub' | 'rtf' | 'text';
+  readonly kind: 'pdf' | 'html' | 'epub' | 'rtf' | 'text' | 'docx' | 'odt';
   readonly extraction: StagedSourceExtraction;
 }
 

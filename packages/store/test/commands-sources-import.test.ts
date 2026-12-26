@@ -66,6 +66,25 @@ function stagedText(text = 'The first paragraph.\n\nThe second paragraph.'): Sta
   };
 }
 
+function stagedOffice(kind: 'docx' | 'odt'): StagedSource {
+  return {
+    bytes: new TextEncoder().encode(`the ${kind} bytes`),
+    kind,
+    extraction: {
+      projection: {
+        version: 1,
+        extractor: `${kind}-1`,
+        blocks: [
+          { id: 'b_1', lines: ['The first paragraph.'] },
+          { id: 'b_2', lines: ['The second paragraph.'] },
+        ],
+      },
+      metadata: { title: 'The Ninth Wave', authors: ['Mara Vale'] },
+      scan: false,
+    },
+  };
+}
+
 interface Harness {
   readonly state: ProjectState;
   readonly bus: BusContext<ProjectState>;
@@ -385,6 +404,27 @@ describe('wiring', () => {
     // The original bytes land at the path the record's file field names — the kind's own extension, never the PDF's.
     const original = await h.fs.readBytes(`sources/${result['sourceId'] as string}.txt`);
     expect(new TextDecoder().decode(original)).toBe('The first paragraph.\n\nThe second paragraph.');
+  });
+
+  it('imports a staged Word or OpenDocument file as its own kind, writing its bytes and projection', async () => {
+    for (const kind of ['docx', 'odt'] as const) {
+      const h = harness();
+      const token = h.staging.stage(stagedOffice(kind));
+      const result = await run(h, 'source.import', { stagingId: token, fileName: `manuscript.${kind}`, via: 'file' });
+      const source = h.state.sources?.sources[0];
+      expect(source?.kind).toBe(kind);
+      expect(source?.title).toBe('The Ninth Wave');
+      expect(source?.authors).toEqual(['Mara Vale']);
+      expect(source?.file).toBe(`sources/${result['sourceId'] as string}.${kind}`);
+      expect(source?.text?.blocks).toBe(2);
+      expect(source?.text?.pages).toBeUndefined();
+      const projectionBytes = await h.fs.readBytes(`sources/${result['sourceId'] as string}.text.json`);
+      const written = JSON.parse(new TextDecoder().decode(projectionBytes)) as ReadingProjection;
+      expect(written.blocks?.map((block) => block.id)).toEqual(['b_1', 'b_2']);
+      // The original bytes land at the path the record's file field names — the kind's own extension, never the PDF's.
+      const original = await h.fs.readBytes(`sources/${result['sourceId'] as string}.${kind}`);
+      expect(new TextDecoder().decode(original)).toBe(`the ${kind} bytes`);
+    }
   });
 
   it('refuses a text staging whose projection is pages, and a pdf staging whose projection is blocks', async () => {

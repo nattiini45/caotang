@@ -271,6 +271,56 @@ export class ProjectSession extends SessionCore {
     return this.sourceStaging.stage({ bytes, kind: 'rtf', extraction });
   }
 
+  /**
+   * Stages a Word file for the shelf (sources-and-evidence.md §2.5): the shared Word reader answers its blocks — the
+   * same reader the manuscript import uses — and they are the projection, so the block reader, the highlights and the
+   * agent's tools work as they do for any block source. The reader's title and author name the source. What the
+   * reader cannot parse is refused with its reason.
+   */
+  async stageSourceDocx(bytes: Uint8Array): Promise<string> {
+    const { readDocx } = await import('@caotang/import-docx');
+    const result = await readDocx(bytes);
+    if (!result.ok) {
+      if (result.error.kind === 'not-docx') throw new Error('This is not a Word .docx file. In Word, choose Save As and the .docx format; a .doc file cannot be read.');
+      if (result.error.kind === 'empty') throw new Error(result.error.message ?? 'This Word file has no text.');
+      throw new Error(result.error.message);
+    }
+    const { projectionFromBlocks } = await import('@caotang/sources');
+    const title = result.value.title.trim();
+    const author = result.value.author.trim();
+    const extraction: StagedSourceExtraction = {
+      projection: projectionFromBlocks(result.value.document.blocks, 'docx-1'),
+      metadata: { ...(title === '' ? {} : { title }), ...(author === '' ? {} : { authors: [author] }) },
+      scan: false,
+    };
+    return this.sourceStaging.stage({ bytes, kind: 'docx', extraction });
+  }
+
+  /**
+   * Stages an OpenDocument file for the shelf (sources-and-evidence.md §2.5): the shared OpenDocument reader answers
+   * its blocks — the same reader the manuscript import uses — and they are the projection, so the block reader, the
+   * highlights and the agent's tools work as they do for any block source. The reader's title and author name the
+   * source. What the reader cannot parse is refused with its reason.
+   */
+  async stageSourceOdt(bytes: Uint8Array): Promise<string> {
+    const { readOdt } = await import('@caotang/import-odt');
+    const result = await readOdt(bytes);
+    if (!result.ok) {
+      if (result.error.kind === 'not-odt') throw new Error('This is not an OpenDocument text file. In LibreOffice, choose Save As and the .odt format.');
+      if (result.error.kind === 'empty') throw new Error('This OpenDocument file has no text.');
+      throw new Error(result.error.message);
+    }
+    const { projectionFromBlocks } = await import('@caotang/sources');
+    const title = result.value.title.trim();
+    const author = result.value.author.trim();
+    const extraction: StagedSourceExtraction = {
+      projection: projectionFromBlocks(result.value.document.blocks, 'odt-1'),
+      metadata: { ...(title === '' ? {} : { title }), ...(author === '' ? {} : { authors: [author] }) },
+      scan: false,
+    };
+    return this.sourceStaging.stage({ bytes, kind: 'odt', extraction });
+  }
+
   /** Lets go of staged source PDFs: the writer cancelled, or the import was refused for good. Safe for an id already imported. */
   discardStagedSources(ids: readonly string[]): void {
     this.sourceStaging.discard(ids);
