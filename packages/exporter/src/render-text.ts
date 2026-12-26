@@ -11,11 +11,13 @@
  *   page holds the `#`: a chapter of a book without parts is `##`, and in a book with
  *   parts a part is `##` and its chapters `###`. The contents list is an anchor list
  *   after the title page (§2's TOC policy, default on), a chapter indented under its part.
+ *   The `professional` template (§2, Export templates) numbers its headings and prefixes each top-level paragraph with its number.
  * - **Plain text** reduces each body through the shared prose model, so emphasis
  *   markers are gone and a thematic break is the `* * *` the plain family uses. A
  *   figure is the `[Picture: caption]` line unless the recipe drops pictures.
  *   Chapters are uppercase lines, `CHAPTER 1. THE LANDING`, a part is its label in
- *   capitals (`PART ONE`), and there is no contents list (§3: "TXT = none").
+ *   capitals (`PART ONE`), and there is no contents list (§3: "TXT = none"). A numbered
+ *   template writes its heading labels in capitals instead of the house style, and numbers its paragraphs.
  *   A footnote marker prints `[1]` in the text, numbered by the chapter it sits in,
  *   and the notes print under a NOTES heading at the chapter's end — the recipe's
  *   `endnote` holds them to the book's end, numbered through it instead (§3).
@@ -23,26 +25,47 @@
 
 import { anchorOf } from './template.js';
 import { generatedChapterHeading } from './boilerplate.js';
-import { boilerplateOf, chapterHeadings, contentsHeading, hasTitlePage, headingsByBlock, sectionTitle, type RenderInput } from './render-input.js';
+import { boilerplateOf, contentsHeading, hasTitlePage, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
 import { parseProse, plainProse, type ParsedProse, type ProseBlock } from './prose.js';
 import { rewriteMarkdownImages, type MarkdownPicturesMode } from './markdown-pictures.js';
 
+/** A body with its leading blank lines dropped and its trailing whitespace trimmed: the Markdown a renderer works from. */
+function strippedBody(body: string): string {
+  return body.replace(/^\n+/, '').trimEnd();
+}
+
 /**
- * The Markdown a body exports as: the writer's own bytes, with only the image constructs rewritten
- * (pictures.md §4). With no `pictures` mode set — a direct renderer call without figures — the
- * body is written exactly as it stands.
+ * The writer's own bytes with only the image constructs rewritten (pictures.md §4). With no `pictures` mode set — a direct
+ * renderer call without figures — the body is written exactly as it stands.
  */
-function bodyOf(input: RenderInput, body: string, notes: string[]): string {
-  const stripped = body.replace(/^\n+/, '').trimEnd();
+function rewriteBody(input: RenderInput, body: string, notes: string[]): string {
   const mode = input.pictures;
-  if (mode === undefined || mode === 'placeholder') return stripped;
-  return rewriteMarkdownImages(stripped, mode as MarkdownPicturesMode, input.assetsDir, input.figures, notes);
+  if (mode === undefined || mode === 'placeholder') return body;
+  return rewriteMarkdownImages(body, mode as MarkdownPicturesMode, input.assetsDir, input.figures, notes);
+}
+
+/**
+ * The body with each paragraph the shared prose model numbers prefixed by its number at the paragraph's own source
+ * offset (`parseProse(...).paragraphStarts`), leaving the rest of the Markdown as written. Numbering runs before the picture
+ * rewrite, so it reads the same parsed paragraphs the outline numbered: a picture paragraph — direct, reference-style or
+ * linked — is a figure in that model and takes no number, even when the picture is later replaced by its alt text.
+ */
+function numberedParagraphs(body: string, numbers: readonly string[]): string {
+  const starts = parseProse(body).paragraphStarts;
+  let out = body;
+  for (let i = starts.length - 1; i >= 0; i--) {
+    const start = starts[i];
+    const number = numbers[i];
+    if (start === undefined || number === undefined) continue;
+    out = `${out.slice(0, start)}${number} ${out.slice(start)}`;
+  }
+  return out;
 }
 
 export function renderMarkdown(input: RenderInput, notes: string[] = []): string {
   const lines: string[] = [];
-  const headings = chapterHeadings(input);
-  const words = boilerplateOf(input);
+  const outline = outlineOf(input);
+  const headings = outline.headings;
   let contentsWritten = false;
 
   const writeContents = (): void => {
@@ -57,7 +80,7 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
 
   if (!hasTitlePage(input)) writeContents();
 
-  const byBlock = headingsByBlock(input);
+  const byBlock = new Map(headings.map((heading) => [heading.blockIndex, heading] as const));
   /** The depth of the heading the text is under, so a `section` scene's heading sits one level below it. */
   let depth = 1;
   input.blocks.forEach((block, index) => {
@@ -65,8 +88,7 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
       case 'frontmatter':
         if (block.fmKind === 'titlepage') {
           lines.push(`# ${input.title}`, '');
-          if (input.author !== '') lines.push(input.author, '');
-          lines.push(input.date, '');
+          for (const line of titlePageLines(input)) lines.push(line, '');
           writeContents();
         }
         break;
@@ -77,13 +99,17 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
         break;
       }
       case 'scene': {
-        const section = sectionTitle(block, words.untitled);
-        if (section !== undefined) lines.push(`${hashes(depth + 2)} ${section}`, '');
+        const section = outline.sections.get(block);
+        if (section !== undefined) lines.push(`${hashes(depth + 2)} ${section.label}`, '');
         // The body *is* Markdown, so it is written as the author wrote it. Only the blank lines that would leave a gap
         // under the heading are dropped and the file's own trailing newlines are trimmed; the leading indentation of the
         // first line is kept, because it is what makes an indented code block a code block. The one thing the export
-        // rewrites is the image construct (pictures.md §4): its destination and its title.
-        lines.push(bodyOf(input, block.body, notes), '');
+        // rewrites is the image construct (pictures.md §4): its destination and its title. A numbered template prefixes
+        // each top-level paragraph with its number (exporter.md §2, Export templates).
+        const stripped = strippedBody(block.body);
+        const numbers = input.template.paragraphNumbers ? outline.paragraphNumbers.get(block) : undefined;
+        const numbered = numbers === undefined ? stripped : numberedParagraphs(stripped, numbers);
+        lines.push(rewriteBody(input, numbered, notes), '');
         break;
       }
       case 'separator':
@@ -109,7 +135,8 @@ function hashes(level: number): string {
 export function renderText(input: RenderInput): string {
   const lines: string[] = [];
   const separator = input.template.separator.plain;
-  const byBlock = headingsByBlock(input);
+  const outline = outlineOf(input);
+  const byBlock = new Map(outline.headings.map((heading) => [heading.blockIndex, heading] as const));
   const words = boilerplateOf(input);
   const endnotes = input.notes === 'endnote';
   // The notes pending their section: footnotes flush before the next chapter (or at the end), endnotes at the end.
@@ -150,15 +177,15 @@ export function renderText(input: RenderInput): string {
       case 'frontmatter':
         if (block.fmKind === 'titlepage') {
           lines.push(input.title, '');
-          if (input.author !== '') lines.push(input.author, '');
-          lines.push(input.date, '');
+          for (const line of titlePageLines(input)) lines.push(line, '');
         }
         break;
       case 'chapter': {
         // The house style is capitals, and the chapter word is the project language's (i18n.md §7.1): "KAPITEL 1", "1章".
-        // A title the writer typed is only uppercased; a title left blank leaves the generated heading alone.
+        // A title the writer typed is only uppercased; a title left blank leaves the generated heading alone. A numbered
+        // template prints its own heading label instead, so its numbers reach the plain-text file.
         if (!endnotes) flushNotes();
-        if (block.part === true) {
+        if (block.part === true || input.template.numberedHeadings) {
           lines.push((byBlock.get(index)?.label ?? block.title).toUpperCase(), '');
           break;
         }
@@ -168,11 +195,13 @@ export function renderText(input: RenderInput): string {
         break;
       }
       case 'scene': {
-        const section = sectionTitle(block, words.untitled);
-        if (section !== undefined) lines.push(section.toUpperCase(), '');
+        const section = outline.sections.get(block);
+        if (section !== undefined) lines.push(section.label.toUpperCase(), '');
         // A figure is the `[Picture: caption]` line unless the recipe drops pictures (pictures.md §4).
         const parsed = parseProse(block.body);
-        const text = plainProse(parsed.blocks, separator, pictures, (noteId) => mark(parsed.notes, noteId)).trim();
+        const numbers = input.template.paragraphNumbers ? outline.paragraphNumbers.get(block) : undefined;
+        const lead = numbers === undefined ? undefined : (ordinal: number): string | undefined => numbers[ordinal - 1];
+        const text = plainProse(parsed.blocks, separator, pictures, (noteId) => mark(parsed.notes, noteId), lead).trim();
         if (text !== '') lines.push(text, '');
         break;
       }
