@@ -9,6 +9,7 @@ import { EgressDeniedError } from '../errors.js';
 import { checkRequestImages } from '../parts.js';
 import { CallerCancelled } from '../timing.js';
 import { assertEgress, streamChat, type StreamStats } from '../transport.js';
+import { assertLocalOnly, assertPolicyUsable, createRestoreStream, isLocalProvider, pseudonymiseRequest } from '../confidentiality.js';
 import { ZERO, type GatewayCore } from './core.js';
 import type { MovedFrom } from '../route.js';
 import type { CallBuilder } from './request.js';
@@ -88,9 +89,18 @@ export function createCallRunner(core: GatewayCore, parts: CallRunnerParts): Tar
       }
       assertRoleAllows(req.role, routed, req.step);
       const profile = targetOf(queuedProfile.id);
+      // §10: a local-only lock refuses a cloud target before the route check, the image gate, the key reveal or a socket.
+      const policy = core.confidentiality();
+      assertLocalOnly(policy, profile);
+      assertPolicyUsable(policy, profile);
       const model = req.model ?? routed?.model ?? profile.defaultModel;
-      const sent: ChatRequest =
+      const baseSent: ChatRequest =
         req.thinking === undefined && routed?.thinking !== undefined ? { ...req, thinking: routed.thinking } : req;
+      // §10: a cloud call carries pseudonyms instead of the parties' names, and the reply's pseudonyms are restored on
+      // their way to the caller. The trace and request log inside this boundary see the pseudonymised request and the
+      // provider's own pseudonyms; the map itself is never sent, logged or attached to an error.
+      const pseudonyms = policy !== undefined && policy.pseudonyms.length > 0 && !isLocalProvider(profile) ? policy.pseudonyms : undefined;
+      const sent: ChatRequest = pseudonyms === undefined ? baseSent : pseudonymiseRequest(baseSent, pseudonyms);
       const expected = req.expectedRoute;
       if (expected !== undefined && (expected.profileId !== profile.id || expected.model !== model
         || (expected.stamp !== undefined && expected.stamp !== requestRoute(profile, model, sent.thinking, sent).expected.stamp))) {
@@ -171,11 +181,14 @@ export function createCallRunner(core: GatewayCore, parts: CallRunnerParts): Tar
             ...(sendGuard === undefined ? {} : { beforeSend: sendGuard }),
           }, stats);
         }
+        const restorer = pseudonyms === undefined ? undefined : createRestoreStream(pseudonyms);
         for await (const chunk of source) {
           if (chunk.finishReason !== undefined) finished = chunk.finishReason;
           trace?.chunk(chunk, stats, signal);
-          yield chunk;
+          yield restorer === undefined ? chunk : restorer.step(chunk);
         }
+        const tail = restorer?.end();
+        if (tail !== undefined) yield tail;
         if (route !== undefined && !limited && finished !== undefined && finished !== 'error') limiter.succeeded(profile.id);
       } catch (error) {
         if (trace === undefined && traceReady !== undefined) trace = await traceReady;

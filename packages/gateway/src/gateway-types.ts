@@ -4,6 +4,7 @@
  */
 
 import type { Clock } from './clock.js';
+import type { ConfidentialityPolicy } from './confidentiality.js';
 import type { KeyStore } from './keys/key-store.js';
 import type { UsageLedger } from './ledger.js';
 import type { ConcurrencyPolicy } from './limiter.js';
@@ -79,6 +80,11 @@ export interface Gateway extends ProviderGateway {
    * observer gathers nothing: the app detaches it when the writer turns traces off.
    */
   setObserver(observe: ((event: GatewayTraceEvent) => void) | undefined): void;
+  /**
+   * §10: the open project's confidentiality policy, read before every provider call. The app hands the gateway a
+   * reader over the open project's hooks; `undefined` turns the mode off, as a project with no confidentiality hook has.
+   */
+  setConfidentiality(read: (() => ConfidentialityPolicy | undefined) | undefined): void;
   /**
    * §6's route for a role right now: its primary target and the fallbacks the writer authorised for it, in order. A caller that
    * pins a profile itself reads this to tell a pin that is the role's own primary, which may use the fallbacks, from one that is
@@ -157,4 +163,6 @@ export interface GatewayOptions {
    * same with or without it. Absent, nothing is gathered.
    */
   observe?: (event: GatewayTraceEvent) => void;
+  /** §10: the confidentiality policy to read before each provider call; `setConfidentiality` replaces it. */
+  confidentiality?: () => ConfidentialityPolicy | undefined;
 }

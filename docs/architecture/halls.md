@@ -538,7 +538,7 @@ Both are **reads in every mode**. Neither writes, neither calls a model, and nei
 | Placeholder and gaps sweep before compile | #447 | No; a *nice* one for Professional, and `export.before` is built |
 | Submission snapshot with a hash | #448 | No |
 | Defined-term checks | #423 | No; needs codex aliases, which are built |
-| Confidentiality mode / local-only lock | #438 | **No, but it is the one Professional writers will ask about first**; it needs a decisions amendment and is not hall work |
+| Confidentiality mode / local-only lock | #438 | No; a project hook (`provider.before`, `confidentiality` check) that the legal starters suggest (provider-gateway §10, hooks.md §5) |
 | Word tracked changes round trip | #439 | No |
 
 So the honest product statement is: **Creative Hall is complete the day it ships. Study and Professional ship as usable starting points marked *Preview*, and stop being Preview when the shelf and citations land.** That is where H9 lands: a Preview label that comes off at a named phase (**H-11d**) rather than a promise with no date.

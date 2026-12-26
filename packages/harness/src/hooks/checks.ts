@@ -144,6 +144,16 @@ function coherenceCheck(check: Extract<HookCheck, { kind: 'coherence' }>, input:
   };
 }
 
+function confidentialityCheck(check: Extract<HookCheck, { kind: 'confidentiality' }>, input: HookInput): Failure | undefined {
+  if (check.localOnly !== true) return undefined;
+  const provider = input.provider;
+  // A provider hook with no provider facts cannot be checked: a failure (a warning, or a block under failClosed), never a pass.
+  if (provider === undefined) throw new Error('a confidentiality check runs only before a provider call');
+  if (provider.local) return undefined;
+  const name = provider.product ?? provider.preset ?? 'a cloud provider';
+  return { reason: `Confidentiality mode is on, so Caotang does not send this text to ${quote(name)}. Use Ollama, LM Studio or llama.cpp on this computer, or turn the hook off.` };
+}
+
 type CheckFn<K extends HookCheck['kind']> = (
   check: Extract<HookCheck, { kind: K }>,
   input: HookInput,
@@ -157,6 +167,7 @@ const CHECKS: { readonly [K in HookCheck['kind']]: CheckFn<K> } = {
   words: wordsCheck,
   coherence: coherenceCheck,
   deny: (check) => ({ reason: check.reason }),
+  confidentiality: confidentialityCheck,
 };
 
 function checkOf<K extends HookCheck['kind']>(kind: K, check: HookCheck, input: HookInput, deps: HookDeps): Failure | undefined {

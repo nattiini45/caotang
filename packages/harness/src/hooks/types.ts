@@ -53,6 +53,8 @@ export interface HookInput {
   readonly affected: readonly string[];
   /** Set by a caller that knows whether the call writes, as it does for an external tool (its server's risk). Otherwise the tool's metadata says. */
   readonly write?: boolean;
+  /** Set for `provider.before`: the profile a provider call is about to go to, as the gateway resolved it. Never its key or the text. */
+  readonly provider?: { readonly preset?: string; readonly product?: string; readonly local: boolean };
 }
 
 export interface HookDeps {

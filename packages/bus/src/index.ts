@@ -182,11 +182,15 @@ export {
   HOOK_LIST_MAX,
   HOOK_NAME_MAX,
   HOOK_PATTERNS_MAX,
+  HOOK_PSEUDONYM_MAX,
+  HOOK_PSEUDONYMS_MAX,
   HOOK_SEVERITIES,
   HOOK_STATUS_MAX,
   HOOK_TEXT_MAX,
   HOOK_TOOLS_MAX,
   HOOK_WORDS_MAX,
+  CONFIDENTIALITY_MAP_CONFLICT,
+  confidentialityPolicyOf,
   isHookCheckId,
   isHookId,
   isHookOrigin,
@@ -196,6 +200,7 @@ export {
   type HookEvent,
   type HookMatcher,
   type ProjectHook,
+  type PseudonymPair,
 } from './hook-rules.js';
 // The agent-file commands (context-assembly.md §2, layer LI), by name, and the rules the store's file codec shares with them.
 export * as agentFileCommands from './descriptors-agent-files.js';

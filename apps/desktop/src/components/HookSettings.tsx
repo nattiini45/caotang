@@ -7,6 +7,7 @@ import { DETERMINISTIC_CHECK_IDS } from '@caotang/coherence';
 import { createHookRunner, TOOL_NAMES, type HookInput } from '@caotang/harness';
 import { getBody } from '@caotang/store';
 import { isolate } from '@caotang/i18n';
+import { escapePartyMapField, parsePartyMapText, type PartyMapProblem } from '../app/party-map-text.js';
 import type { ProjectSession } from '../app/session.js';
 import type { AppServices } from '../app/services.js';
 import { explain } from './actions.js';
@@ -21,6 +22,7 @@ const blankCheck = (kind: HookCheck['kind']): HookCheck => {
     case 'status': return { kind, allowed: [] };
     case 'words': return { kind, min: 1 };
     case 'deny': return { kind, reason: '' };
+    case 'confidentiality': return { kind, localOnly: true };
   }
 };
 const blankHook = (): HookDraft => ({ name: '', event: 'tool.before', enabled: true, handler: { kind: 'check', check: blankCheck('pattern') } });
@@ -86,15 +88,40 @@ function HookForm({ session, initial, onSave, onCancel }: { session: ProjectSess
   const [problem, setProblem] = useState<string | null>(null);
   const [tested, setTested] = useState(false);
   const check = hook.handler.check;
+  // The party map is kept as the raw textarea text, so a malformed line is never silently dropped from the draft.
+  const [partyText, setPartyText] = useState(() => (check.kind === 'confidentiality' ? (check.pseudonyms ?? []).map((pair) => `${escapePartyMapField(pair.from)} = ${escapePartyMapField(pair.to)}`).join('\n') : ''));
+  const partyProblemText = (party: PartyMapProblem): string =>
+    party.kind === 'separator'
+      ? t`Line ${{ line: party.line }}: enter both sides of the party map as “real name = pseudonym”.`
+      : t`Line ${{ line: party.line }}: both the real name and the pseudonym need text.`;
   const update = (next: HookDraft): void => { setHook(next); setTested(false); setProblem(null); };
   const changeCheck = (next: HookCheck): void => update({ ...hook, handler: { kind: 'check', check: next } });
+  /**
+   * The hook as it would be saved: for a confidentiality check the party map and localOnly come from what is displayed
+   * now (the textarea text and the checkbox), so switching check kinds cannot discard a valid map still on screen.
+   */
+  const draftHook = (): HookDraft => {
+    if (check.kind !== 'confidentiality') return hook;
+    const parsed = parsePartyMapText(partyText);
+    if (parsed.problem !== null) return hook;
+    const nextCheck: HookCheck = {
+      kind: 'confidentiality',
+      ...(check.localOnly === undefined ? {} : { localOnly: check.localOnly }),
+      ...(parsed.pairs.length === 0 ? {} : { pseudonyms: parsed.pairs }),
+    };
+    return { ...hook, handler: { kind: 'check', check: nextCheck } };
+  };
   const validated = (): HookDraft | null => {
-    const result = readHook(hook, false);
+    if (check.kind === 'confidentiality') {
+      const parsed = parsePartyMapText(partyText);
+      if (parsed.problem !== null) { setProblem(partyProblemText(parsed.problem)); return null; }
+    }
+    const result = readHook(draftHook(), false);
     if (!result.ok) { setProblem(explain(result.error)); return null; }
     setProblem(null);
     return result.value;
   };
-  const before = hook.event === 'tool.before' || hook.event === 'export.before' || hook.event === 'turn.submit';
+  const before = hook.event === 'tool.before' || hook.event === 'export.before' || hook.event === 'turn.submit' || hook.event === 'provider.before';
   const defaultIssuer = isToolEvent(hook.event) || hook.event === 'turn.submit' || hook.event === 'turn.end' ? 'agent' : 'any';
   return (
     <>
@@ -110,7 +137,7 @@ function HookForm({ session, initial, onSave, onCancel }: { session: ProjectSess
         <p className="settings-note"><Trans>Leave tools blank to match every tool. Use * for a wildcard. Export events use export.compile; save and turn events have no tool.</Trans></p>
         <datalist id="hook-tools">{TOOL_NAMES.map((tool) => <option key={tool} value={tool} />)}<option value="notes.append" /></datalist>
         <label><span><Trans>Check</Trans></span><select aria-label={t`Check`} value={check.kind} onChange={(event) => changeCheck(blankCheck(event.target.value as HookCheck['kind']))}>
-          <option value="pattern">{t`Words or phrases`}</option><option value="words">{t`Word count`}</option><option value="status">{t`Document status`}</option><option value="coherence">{t`Continuity checks`}</option><option value="deny">{t`Always refuse`}</option>
+          <option value="pattern">{t`Words or phrases`}</option><option value="words">{t`Word count`}</option><option value="status">{t`Document status`}</option><option value="coherence">{t`Continuity checks`}</option><option value="deny">{t`Always refuse`}</option><option value="confidentiality">{t`Confidentiality (local providers only, party pseudonyms)`}</option>
         </select></label>
         {check.kind === 'pattern' ? <>
           <p className="settings-note"><Trans>Patterns are literal whole words or phrases, not regular expressions.</Trans></p>
@@ -133,11 +160,17 @@ function HookForm({ session, initial, onSave, onCancel }: { session: ProjectSess
           <p className="settings-note"><Trans>Every call to the tools this hook names fails, with your reason as the message. Name the tools above.</Trans></p>
           <label><span><Trans>Reason</Trans></span><input required maxLength={HOOK_TEXT_MAX} value={check.reason} onChange={(event) => changeCheck({ kind: 'deny', reason: event.target.value })} /></label>
         </> : null}
+        {check.kind === 'confidentiality' ? <>
+          <p className="settings-note"><Trans>Confidentiality mode keeps this project's text off cloud providers. It only runs at the provider.before event. With the box ticked, every call to a provider that is not Ollama, LM Studio or llama.cpp on this computer is stopped, whatever the setting below says. A party map replaces each name with a pseudonym before a cloud call and restores it in the reply.</Trans></p>
+          <label className="settings-check"><input type="checkbox" checked={check.localOnly === true} onChange={(event) => changeCheck({ kind: 'confidentiality', ...(check.pseudonyms === undefined ? {} : { pseudonyms: check.pseudonyms }), ...(event.target.checked ? { localOnly: true } : {}) })} /><span><Trans>Only call Ollama, LM Studio and llama.cpp on this computer</Trans></span></label>
+          <label><span><Trans>Party pseudonyms (one per line: real name = pseudonym)</Trans></span><textarea aria-label={t`Party pseudonyms`} rows={3} value={partyText} onChange={(event) => { const text = event.target.value; setPartyText(text); setTested(false); const parsed = parsePartyMapText(text); if (parsed.problem !== null) { setProblem(partyProblemText(parsed.problem)); return; } setProblem(null); changeCheck({ kind: 'confidentiality', ...(check.localOnly === undefined ? {} : { localOnly: check.localOnly }), ...(parsed.pairs.length === 0 ? {} : { pseudonyms: parsed.pairs }) }); }} /></label>
+        </> : null}
         {check.kind === 'status' ? <label><span><Trans>Allowed statuses (comma-separated)</Trans></span><input required defaultValue={check.allowed.join(', ')} list="hook-statuses" onChange={(event) => changeCheck({ ...check, allowed: listOf(event.target.value) })} /><datalist id="hook-statuses">{session.state.manifest.vocabulary.statuses.map((status) => <option key={status.id} value={status.name} />)}</datalist></label> : null}
         {check.kind === 'coherence' ? <>
           <fieldset><legend><Trans>Continuity checks</Trans></legend>{[...new Set([...DETERMINISTIC_CHECK_IDS, ...check.checks])].map((id) => <label key={id} className="settings-check"><input type="checkbox" checked={check.checks.includes(id)} onChange={(event) => changeCheck({ ...check, checks: event.target.checked ? [...check.checks, id] : check.checks.filter((item) => item !== id) })} /><span>{id}</span></label>)}</fieldset>
           <label><span><Trans>Minimum finding severity</Trans></span><select aria-label={t`Minimum finding severity`} value={check.severityAtLeast ?? 'info'} onChange={(event) => changeCheck({ ...check, severityAtLeast: event.target.value as 'info' | 'warning' | 'error' })}><option value="info">{t`Info`}</option><option value="warning">{t`Warning`}</option><option value="error">{t`Error`}</option></select></label>
         </> : null}
+        {check.kind === 'confidentiality' ? <p className="settings-note"><Trans>This check always stops a call it refuses, so the setting below does not soften it.</Trans></p> : null}
         <label><span><Trans>When the check fails</Trans></span><select aria-label={t`When the check fails`} value={hook.onBlock ?? 'warn'} onChange={(event) => update({ ...hook, onBlock: event.target.value as 'warn' | 'block' })}><option value="warn">{t`Warn and continue`}</option><option value="block">{t`Block the action`}</option></select></label>
         {!before ? <p className="settings-note"><Trans>This event happens after the action. A hook can report a problem, but cannot undo or block it.</Trans></p> : null}
         <label className="settings-check"><input type="checkbox" checked={hook.failClosed === true} onChange={(event) => update({ ...hook, failClosed: event.target.checked })} /><span><Trans>Block if the check cannot run (before events only)</Trans></span></label>
@@ -148,7 +181,7 @@ function HookForm({ session, initial, onSave, onCancel }: { session: ProjectSess
           <button type="button" className="button is-quiet" onClick={onCancel}><Trans>Cancel</Trans></button>
         </div>
       </form>
-      {tested ? <HookTest session={session} hook={hook} /> : null}
+      {tested ? <HookTest session={session} hook={draftHook()} /> : null}
     </>
   );
 }
@@ -162,7 +195,7 @@ function HookTest({ session, hook }: { session: ProjectSession; hook: HookDraft 
   const [result, setResult] = useState<{ summary: string; input: string } | null>(null);
   const testTool = isToolEvent(hook.event) ? tool : isExportEvent(hook.event) ? 'export.compile' : '';
   const run = (): void => {
-    const input: HookInput = { event: hook.event, issuedBy: issuer, tool: testTool, params: { doc: target, text }, text, affected: [target], write: true };
+    const input: HookInput = { event: hook.event, issuedBy: issuer, tool: testTool, params: { doc: target, text }, text, affected: [target], write: true, ...(hook.event === 'provider.before' ? { provider: { local: false, preset: 'cloud' } } : {}) };
     const runs = createHookRunner([{ ...hook, id: hook.id ?? 'h_0000000000' }], { state: session.state }).run(input);
     const decision = runs[0]?.decision;
     const action = decision?.action === 'allow' ? t`Passed` : decision?.action === 'block' ? t`Blocked` : decision?.action === 'context' ? t`Note` : t`Warning`;

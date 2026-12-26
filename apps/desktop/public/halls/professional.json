@@ -259,6 +259,22 @@
           }
         }
       ],
+      "hooks": [
+        {
+          "name": "Confidentiality: on this computer only",
+          "event": "provider.before",
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "confidentiality",
+              "localOnly": true
+            }
+          },
+          "onBlock": "block",
+          "failClosed": true,
+          "enabled": true
+        }
+      ],
       "skeleton": [
         {
           "type": "folder",
@@ -309,6 +325,22 @@
         "character": "Party",
         "subplot": "Issue"
       },
+      "hooks": [
+        {
+          "name": "Confidentiality: on this computer only",
+          "event": "provider.before",
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "confidentiality",
+              "localOnly": true
+            }
+          },
+          "onBlock": "block",
+          "failClosed": true,
+          "enabled": true
+        }
+      ],
       "skeleton": [
         {
           "type": "folder",
@@ -357,6 +389,22 @@
       "codexTypeLabels": {
         "character": "Party"
       },
+      "hooks": [
+        {
+          "name": "Confidentiality: on this computer only",
+          "event": "provider.before",
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "confidentiality",
+              "localOnly": true
+            }
+          },
+          "onBlock": "block",
+          "failClosed": true,
+          "enabled": true
+        }
+      ],
       "skeleton": [
         {
           "type": "folder",
