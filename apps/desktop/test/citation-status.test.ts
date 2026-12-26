@@ -117,3 +117,49 @@ describe('resolutionOf — the writer’s settlement of an ambiguous citation', 
     expect(citationDisplayOf(citation, changed, annotations as never).state).not.toBe('verified');
   });
 });
+
+describe('citationDisplayOf — block citations', () => {
+  const blockCitation = {
+    id: 'c_2',
+    sourceId: 's_ABCDEFGHJK',
+    block: 'b_1',
+    start: 4,
+    end: 14,
+    quote: 'first line',
+    status: 'verified' as const,
+  };
+  const blocksOf = (blocks: readonly (readonly [string, readonly string[]])[]): ReadingProjection => ({
+    version: 1,
+    extractor: 'test-1',
+    blocks: blocks.map(([id, lines]) => ({ id, lines: [...lines] })),
+  }) as unknown as ReadingProjection;
+  const blockProjection = blocksOf([['b_1', [whole]], ['b_2', ['Another block entirely.']]]);
+
+  it('verifies a block citation against the current block projection and answers missing when the projection disappears', () => {
+    expect(citationDisplayOf(blockCitation, blockProjection)).toEqual({ state: 'verified' });
+    expect(citationDisplayOf(blockCitation, undefined)).toEqual({ state: 'missing' });
+    expect(citationDisplayOf(blockCitation, blocksOf([['b_2', [whole]]]))).toEqual({ state: 'missing' });
+  });
+
+  it('answers drifted when the cited block no longer carries the quote at its span', () => {
+    const changed = blocksOf([['b_1', ['The first liNe of the page.']]]);
+    const display = citationDisplayOf(blockCitation, changed);
+    expect(display.state).toBe('drifted');
+    if (display.state === 'drifted') expect(display.nearest).toBe('first liNe');
+  });
+
+  it('settles an ambiguous block citation with a verified block citation annotation', () => {
+    const changed = blocksOf([['b_1', ['first line and first line']]]);
+    const annotation = {
+      id: 'h_XXXXXXXXXX',
+      sourceId: 's_ABCDEFGHJK',
+      kind: 'citation' as const,
+      anchor: { address: { block: 'b_1' }, from: 0, to: 10, exact: 'first line', prefix: '', suffix: '', sourceSha: '', textSha: '' },
+      origin: 'writer' as const,
+      createdAt: '',
+      updatedAt: '',
+    };
+    const display = citationDisplayOf(blockCitation, changed, [annotation] as never);
+    expect(display).toEqual({ state: 'verified', resolved: { block: 'b_1', start: 0, end: 10 } });
+  });
+});
