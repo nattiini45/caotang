@@ -17,6 +17,7 @@ import { closeOpenedStores, openTestStore } from '@caotang/store/testing';
 import {
   copyStoredSourceFiles,
   preflightStoredSourceFiles,
+  presentStoredSourceFiles,
   readSourceBundleParts,
   recheckStoredSourceFiles,
   sweepFolderSourceProjections,
@@ -89,7 +90,7 @@ it('copies stored source artifacts byte-exact and leaves shelf metadata to the s
   await writeSourceFile(store, projectId, PROJECTION, projection);
   await writeSourceFile(store, projectId, 'sources.json', new TextEncoder().encode('{"version":1}'));
   const { missing, matched } = await preflightStoredSourceFiles(store, projectId, fs);
-  expect(missing.sort()).toEqual([PROJECTION, SOURCE].sort());
+  expect([...missing].sort()).toEqual([PROJECTION, SOURCE].sort());
   expect(matched.size).toBe(0);
   expect(await fs.exists(SOURCE)).toBe(false);
   await copyStoredSourceFiles(store, projectId, fs, missing);
@@ -362,6 +363,19 @@ it('rechecks a matching artifact against the bytes the preflight saw', async () 
   expect(await recheckStoredSourceFiles(fs, matched)).toEqual([SOURCE]);
   await fs.remove(SOURCE);
   expect(await recheckStoredSourceFiles(fs, matched)).toEqual([SOURCE]);
+});
+
+it('reports a source whose existence check fails as differing instead of copying it', async () => {
+  const { store, projectId } = await runtime();
+  class UnreadableExistsFs extends MemoryArtifactFs {
+    override async exists(path: string): Promise<boolean> {
+      if (path === SOURCE) throw new Error('access denied');
+      return super.exists(path);
+    }
+  }
+  await writeSourceFile(store, projectId, SOURCE, new Uint8Array([1, 2, 3]));
+  const plan = await presentStoredSourceFiles(store, projectId, new UnreadableExistsFs(), [SOURCE]);
+  expect(plan).toEqual({ copy: [], differing: [SOURCE], identical: [] });
 });
 
 it('preflight refuses a differing artifact before writing any missing artifact', async () => {
