@@ -21,6 +21,22 @@ export interface ShownOptions {
   readonly institution: string;
   readonly course: string;
   readonly supervisor: string;
+  /** The academic Deckblatt's further lines (exporter.md §2): Fachsemester, Modul, Semester, Matrikelnummer. Empty prints nothing. */
+  readonly subjectSemester: string;
+  readonly module: string;
+  readonly semester: string;
+  readonly matriculationNumber: string;
+  /** The front and back matter pages (exporter.md §2): the writer's own wording; empty adds no page. */
+  readonly abstract: string;
+  readonly abbreviations: string;
+  readonly appendix: string;
+  readonly declaration: string;
+  readonly declarationHeading: string;
+  readonly listOfFigures: boolean;
+  readonly listOfTables: boolean;
+  readonly declarationPage: boolean;
+  /** `roman-arabic` numbers the front matter in roman and restarts the body at 1 (exporter.md §2). Absent: the format's own. */
+  readonly pageNumbering: 'roman-arabic' | undefined;
   /** A heading for the contents list that overrides the project language's word; empty uses the project language's word (i18n.md §7.1). */
   readonly contentsLabel: string;
   /** The dialogue table's character limit; `undefined` is no limit (dialogue-narrative.md §4). */
@@ -183,6 +199,19 @@ export function shownOptionsOf(recipe: ExportRecipe | undefined): ShownOptions {
     institution: recipe?.options?.institution ?? '',
     course: recipe?.options?.course ?? '',
     supervisor: recipe?.options?.supervisor ?? '',
+    subjectSemester: recipe?.options?.subjectSemester ?? '',
+    module: recipe?.options?.module ?? '',
+    semester: recipe?.options?.semester ?? '',
+    matriculationNumber: recipe?.options?.matriculationNumber ?? '',
+    abstract: recipe?.options?.abstract ?? '',
+    abbreviations: recipe?.options?.abbreviations ?? '',
+    appendix: recipe?.options?.appendix ?? '',
+    declaration: recipe?.options?.declaration ?? '',
+    declarationHeading: recipe?.options?.declarationHeading ?? '',
+    listOfFigures: recipe?.options?.listOfFigures ?? false,
+    listOfTables: recipe?.options?.listOfTables ?? false,
+    declarationPage: recipe?.options?.declarationPage ?? false,
+    pageNumbering: recipe?.options?.pageNumbering,
     contentsLabel: recipe?.options?.contentsLabel ?? '',
     charLimit: recipe?.options?.charLimit,
     pageSize: recipe?.options?.pageSize,
@@ -216,6 +245,15 @@ export function recipeOptionsOf(shown: ShownOptions): NonNullable<ExportRecipe['
   const institution = shown.institution.trim();
   const course = shown.course.trim();
   const supervisor = shown.supervisor.trim();
+  const subjectSemester = shown.subjectSemester.trim();
+  const module = shown.module.trim();
+  const semester = shown.semester.trim();
+  const matriculationNumber = shown.matriculationNumber.trim();
+  const abstract = shown.abstract.trim();
+  const abbreviations = shown.abbreviations.trim();
+  const appendix = shown.appendix.trim();
+  const declaration = shown.declaration.trim();
+  const declarationHeading = shown.declarationHeading.trim();
   const contentsLabel = shown.contentsLabel.trim();
   return {
     titlePage: shown.titlePage,
@@ -224,6 +262,19 @@ export function recipeOptionsOf(shown: ShownOptions): NonNullable<ExportRecipe['
     ...(institution === '' ? {} : { institution }),
     ...(course === '' ? {} : { course }),
     ...(supervisor === '' ? {} : { supervisor }),
+    ...(subjectSemester === '' ? {} : { subjectSemester }),
+    ...(module === '' ? {} : { module }),
+    ...(semester === '' ? {} : { semester }),
+    ...(matriculationNumber === '' ? {} : { matriculationNumber }),
+    ...(abstract === '' ? {} : { abstract }),
+    ...(abbreviations === '' ? {} : { abbreviations }),
+    ...(appendix === '' ? {} : { appendix }),
+    ...(declaration === '' ? {} : { declaration }),
+    ...(declarationHeading === '' ? {} : { declarationHeading }),
+    ...(shown.listOfFigures ? { listOfFigures: true } : {}),
+    ...(shown.listOfTables ? { listOfTables: true } : {}),
+    ...(shown.declarationPage ? { declarationPage: true } : {}),
+    ...(shown.pageNumbering === undefined ? {} : { pageNumbering: shown.pageNumbering }),
     ...(contentsLabel === '' ? {} : { contentsLabel }),
     ...(shown.charLimit === undefined ? {} : { charLimit: shown.charLimit }),
     ...pdfOptionsOf(shown),

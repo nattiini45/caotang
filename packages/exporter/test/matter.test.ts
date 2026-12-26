@@ -1,0 +1,196 @@
+/**
+ * The academic recipe's front and back matter (exporter.md §2, Front and back matter; #444):
+ * the Deckblatt lines, abstract, lists, abbreviations, the appendix and the declaration page with
+ * its signature line, and DOCX's A4 paper and roman-then-arabic page numbers.
+ */
+
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { strFromU8, unzipSync } from 'fflate/browser';
+
+import { boilerplateFor } from '../src/boilerplate.js';
+import { flatten } from '../src/flatten.js';
+import { SIGNATURE_LINE, figureEntriesOf, tableEntriesOf } from '../src/matter.js';
+import { renderDocx } from '../src/render-docx.js';
+import type { RenderInput } from '../src/render-input.js';
+import { renderMarkdown, renderText } from '../src/render-text.js';
+import { ACADEMIC_TEMPLATE } from '../src/template.js';
+import type { FlatBlock } from '../src/types.js';
+import { makeProject, PROJECT_NAME } from './fixture.js';
+
+const ACADEMIC_FIELDS = {
+  author: 'M. Ortega',
+  institution: 'University of the Coast',
+  course: 'MA Creative Writing',
+  supervisor: 'Prof. A. Lind',
+  subjectSemester: '3. Fachsemester',
+  module: 'MA-TIDE-01',
+  semester: 'WS 2026/27',
+  matriculationNumber: '1234567',
+};
+
+function matterBlocks(): FlatBlock[] {
+  return [
+    { kind: 'frontmatter', fmKind: 'titlepage' },
+    { kind: 'frontmatter', fmKind: 'abstract', text: 'This thesis studies the tide.' },
+    { kind: 'frontmatter', fmKind: 'list-of-figures', entries: ['The map'] },
+    { kind: 'frontmatter', fmKind: 'list-of-tables', entries: ['Name | Value'] },
+    { kind: 'frontmatter', fmKind: 'abbreviations', text: 'MW — mean water' },
+    { kind: 'chapter', title: 'Claims', level: 1, number: 1 },
+    { kind: 'scene', docId: 'n_1', title: 'Facts', number: 1, body: 'The tide rose.' },
+    { kind: 'backmatter', bmKind: 'appendix', text: 'Raw readings.' },
+    { kind: 'backmatter', bmKind: 'declaration', text: 'I wrote this thesis myself.', signatureLine: true },
+  ];
+}
+
+function matterInput(extra: Partial<RenderInput> = {}): RenderInput {
+  return {
+    blocks: matterBlocks(),
+    title: PROJECT_NAME,
+    date: '2026-10-08',
+    template: ACADEMIC_TEMPLATE,
+    toc: true,
+    ...ACADEMIC_FIELDS,
+    ...extra,
+  };
+}
+
+async function docxParts(renderInput: RenderInput): Promise<{ xml: string; files: Record<string, Uint8Array> }> {
+  const files = unzipSync(await renderDocx(renderInput));
+  return { xml: strFromU8(files['word/document.xml'] ?? new Uint8Array()), files };
+}
+
+async function docxParagraphs(renderInput: RenderInput): Promise<string[]> {
+  const { xml } = await docxParts(renderInput);
+  return [...xml.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)]
+    .map((match) => [...match[0].matchAll(/<w:t(?: [^>]*)?>([\s\S]*?)<\/w:t>/g)].map((run) => run[1] ?? '').join(''))
+    .filter((text) => text !== '');
+}
+
+describe('front and back matter blocks', () => {
+  it('flatten adds the recipe’s pages around the manuscript, in reading order', () => {
+    const state = makeProject();
+    const blocks = flatten(state, { includeRootIds: ['manuscript'] }, {
+      titlePage: true,
+      matter: {
+        abstract: 'This thesis studies the tide.',
+        abbreviations: 'MW — mean water',
+        appendix: 'Raw readings.',
+        declaration: 'I wrote this thesis myself.',
+        listOfFigures: true,
+        listOfTables: true,
+        declarationPage: true,
+      },
+    }).blocks;
+    const shape = blocks
+      .filter((block) => block.kind === 'frontmatter' || block.kind === 'backmatter')
+      .map((block) => (block.kind === 'frontmatter' ? `front:${block.fmKind}` : `back:${block.bmKind}`));
+    expect(shape).toEqual([
+      'front:titlepage',
+      'front:abstract',
+      'front:list-of-figures',
+      'front:list-of-tables',
+      'front:abbreviations',
+      'back:appendix',
+      'back:declaration',
+    ]);
+    const declaration = blocks.at(-1);
+    expect(declaration).toMatchObject({ kind: 'backmatter', bmKind: 'declaration', text: 'I wrote this thesis myself.', signatureLine: true });
+    // A text left blank adds no page.
+    const noBlank = flatten(state, { includeRootIds: ['manuscript'] }, { titlePage: false, matter: { abstract: '   ', declarationPage: false } }).blocks;
+    expect(noBlank.some((block) => block.kind === 'frontmatter' || block.kind === 'backmatter')).toBe(false);
+  });
+
+  it('lists the pictures by caption and the tables by header row, skipping fenced code', () => {
+    const blocks: FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'n_1',
+        title: 'Facts',
+        number: 1,
+        body: ['![Map](map.png "The map")', '', '| Name | Value |', '| --- | --- |', '| a | 1 |', '', '```', '| Not | A table |', '| --- | --- |', '```'].join('\n'),
+      },
+    ];
+    expect(figureEntriesOf(blocks)).toEqual(['The map']);
+    expect(tableEntriesOf(blocks)).toEqual(['Name | Value']);
+  });
+
+  it('prints the academic Deckblatt lines — Fachsemester, Modul, Semester, Matrikelnummer — under the title', () => {
+    const markdown = renderMarkdown(matterInput());
+    expect(markdown).toContain([PROJECT_NAME, 'M. Ortega', 'University of the Coast', 'MA Creative Writing', '3. Fachsemester', 'Prof. A. Lind', 'MA-TIDE-01', 'WS 2026/27', '1234567', '2026-10-08'].join('\n\n'));
+  });
+
+  it('puts the contents, abstract, lists and abbreviations in the front matter and the appendix and declaration after the body', () => {
+    const markdown = renderMarkdown(matterInput());
+    const at = (needle: string) => markdown.indexOf(needle);
+    expect(at('**Contents**')).toBeGreaterThan(at('# The Lighthouse Keeper'));
+    expect(at('**Contents**')).toBeLessThan(at('**Abstract**'));
+    expect(at('**Abstract**')).toBeLessThan(at('**List of Figures**'));
+    expect(at('**List of Figures**')).toBeLessThan(at('**List of Tables**'));
+    expect(at('**List of Tables**')).toBeLessThan(at('**Abbreviations**'));
+    expect(at('**Abbreviations**')).toBeLessThan(at('## 1. Claims'));
+    expect(at('## 1. Claims')).toBeLessThan(at('**Appendix**'));
+    expect(at('**Appendix**')).toBeLessThan(at('**Declaration**'));
+    expect(markdown).toContain('- The map');
+    expect(markdown).toContain('- Name | Value');
+    expect(markdown.trimEnd().endsWith(`Signature: ${SIGNATURE_LINE}`)).toBe(true);
+  });
+
+  it('names the pages in the project language and lets a recipe name the declaration heading', () => {
+    const german = renderMarkdown(matterInput({ boilerplate: boilerplateFor('de'), author: '' }));
+    expect(german).toContain('**Zusammenfassung**');
+    expect(german).toContain('**Abbildungsverzeichnis**');
+    expect(german).toContain('**Tabellenverzeichnis**');
+    expect(german).toContain('**Abkürzungsverzeichnis**');
+    expect(german).toContain('**Anhang**');
+    expect(german).toContain('**Eigenständigkeitserklärung**');
+    expect(german).toContain(`Unterschrift: ${SIGNATURE_LINE}`);
+    const named = renderText(matterInput({
+      blocks: matterBlocks().map((block) => (block.kind === 'backmatter' && block.bmKind === 'declaration' ? { ...block, heading: 'Eidesstattliche Erklärung' } : block)),
+    }));
+    expect(named).toContain('EIDESSTATTLICHE ERKLÄRUNG');
+  });
+
+  it('writes the declaration as the last page in DOCX, with its heading, the writer’s words and the signature line', async () => {
+    const paragraphs = await docxParagraphs(matterInput());
+    const at = (needle: string) => paragraphs.indexOf(needle);
+    const chapter = paragraphs.lastIndexOf('1. Claims');
+    expect(chapter).toBeGreaterThan(at('Abbreviations'));
+    expect(at('Appendix')).toBeGreaterThan(chapter);
+    expect(at('Declaration')).toBeGreaterThan(at('Appendix'));
+    expect(at('I wrote this thesis myself.')).toBeGreaterThan(at('Declaration'));
+    expect(paragraphs.at(-1)).toBe(`Signature: ${SIGNATURE_LINE}`);
+  });
+
+  it('numbers the DOCX front matter in lower roman and the body in decimal from 1, on A4', async () => {
+    const { xml, files } = await docxParts(matterInput({ pageNumbering: 'roman-arabic', pageSize: 'A4' }));
+    expect((xml.match(/<w:sectPr/g) ?? []).length).toBe(2);
+    expect(xml).toContain('w:fmt="lowerRoman"');
+    expect(xml).toContain('w:fmt="decimal"');
+    expect(xml).toContain('w:w="11906" w:h="16838"');
+    const footers = Object.keys(files).filter((name) => /^word\/footer\d+\.xml$/.test(name));
+    expect(footers.length).toBeGreaterThanOrEqual(2);
+    expect(footers.some((name) => strFromU8(files[name] ?? new Uint8Array()).includes('PAGE'))).toBe(true);
+  });
+
+  it('keeps the default DOCX’s one section and adds no page number when the recipe asks for none', async () => {
+    const { xml, files } = await docxParts(matterInput());
+    expect((xml.match(/<w:sectPr/g) ?? []).length).toBe(1);
+    expect(xml).not.toContain('lowerRoman');
+    expect(Object.keys(files).filter((name) => name.startsWith('word/footer'))).toHaveLength(0);
+    const letter = await docxParts(matterInput({ pageSize: 'Letter' }));
+    expect(letter.xml).toContain('w:w="12240" w:h="15840"');
+  });
+
+  it('makes the Study › Thesis recipe the academic submission with the matter and A4 roman numbering', () => {
+    const raw = readFileSync(fileURLToPath(new URL('../../../apps/desktop/public/halls/study.json', import.meta.url)), 'utf8');
+    const study = JSON.parse(raw) as { starters: { id: string; recipes?: { format: string; templateId?: string; options?: Record<string, unknown> }[] }[] };
+    const thesis = study.starters.find((starter) => starter.id === 'thesis');
+    expect(thesis?.recipes?.[0]).toMatchObject({
+      format: 'docx',
+      templateId: 'academic',
+      options: { titlePage: true, toc: true, pageSize: 'A4', pageNumbering: 'roman-arabic', listOfFigures: true, listOfTables: true, declarationPage: true },
+    });
+  });
+});

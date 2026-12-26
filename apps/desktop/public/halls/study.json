@@ -192,7 +192,20 @@
           "format": "docx",
           "includeRootIds": [
             "manuscript"
-          ]
+          ],
+          "templateId": "academic",
+          "options": {
+            "titlePage": true,
+            "toc": true,
+            "pageSize": "A4",
+            "pageNumbering": "roman-arabic",
+            "abstract": "",
+            "abbreviations": "",
+            "listOfFigures": true,
+            "listOfTables": true,
+            "appendix": "",
+            "declarationPage": true
+          }
         }
       ],
       "instructions": {

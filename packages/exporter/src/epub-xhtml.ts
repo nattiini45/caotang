@@ -6,6 +6,7 @@
  */
 
 import { boilerplateOf, titlePageEntries, type Outline, type RenderInput } from './render-input.js';
+import { matterEntries, matterText, signatureLineText } from './matter.js';
 import { isNumberedParagraph, parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import type { FlatBlock } from './types.js';
 import type { FigurePack, ResolvedFigure } from './figures.js';
@@ -179,6 +180,26 @@ export function sectionXhtml(input: EpubInput, section: Section, bookNotes: Book
       case 'separator':
         body.push(`  <p class="scene-break">${escapeXml(input.template.separator.plain)}</p>`);
         break;
+      case 'frontmatter':
+      case 'backmatter': {
+        // A front- or back-matter page of its own (exporter.md §2): the section's heading is its own h1; the writer's
+        // wording, a list's entries and the signature line print under it.
+        const text = matterText(block);
+        for (const paragraph of text === '' ? [] : text.split(/\n{2,}/)) {
+          const parsed = parseProse(paragraph);
+          for (const prose of parsed.blocks) body.push(...indent(proseXhtml(prose, input.template.separator.plain, input.figures)));
+        }
+        const entries = matterEntries(block);
+        if (entries.length > 0) {
+          body.push('  <ul>');
+          for (const entry of entries) body.push(`    <li>${escapeXml(entry)}</li>`);
+          body.push('  </ul>');
+        }
+        if (block.kind === 'backmatter' && block.signatureLine === true) {
+          body.push(`  <p class="signature">${escapeXml(signatureLineText(input))}</p>`);
+        }
+        break;
+      }
       default:
         break;
     }

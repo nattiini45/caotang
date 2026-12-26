@@ -15,7 +15,7 @@ import { CITATION_STYLE_IDS, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, type Rec
 
 import { withPictureMode, type PictureControlsShown, type PictureMode } from '../../app/export-picture-options.js';
 import { ModernFold } from '../shared.js';
-import { AuthorField, CharLimitField, ColourEmojiControl, ContentsLabelField, SiteUrlField, TeleprompterWidthField, TitlePageLineField } from './fields.js';
+import { AuthorField, CharLimitField, ColourEmojiControl, ContentsLabelField, MatterTextField, SiteUrlField, TeleprompterWidthField, TitlePageLineField } from './fields.js';
 import { CITATION_STYLE_LABELS, NOTES_LABELS, PICTURE_MODE_LABELS, SCENE_NUMBER_LABELS, SCRIPT_FONT_LABELS, TEMPLATE_LABELS, type ShownOptions } from './recipe-options.js';
 
 export interface RecipeSettingsProps {
@@ -95,6 +95,109 @@ export function RecipeSettings({ format, templateId, onSaveTemplate, shown, reci
               value={shown.supervisor}
               onSave={(supervisor) => onSaveOptions({ ...shown, supervisor })}
             />
+            <TitlePageLineField
+              key={`subjectSemester:${recipeName ?? ''}`}
+              label={t`Subject semester`}
+              value={shown.subjectSemester}
+              onSave={(subjectSemester) => onSaveOptions({ ...shown, subjectSemester })}
+            />
+            <TitlePageLineField
+              key={`module:${recipeName ?? ''}`}
+              label={t`Module`}
+              value={shown.module}
+              onSave={(module) => onSaveOptions({ ...shown, module })}
+            />
+            <TitlePageLineField
+              key={`semester:${recipeName ?? ''}`}
+              label={t`Semester`}
+              value={shown.semester}
+              onSave={(semester) => onSaveOptions({ ...shown, semester })}
+            />
+            <TitlePageLineField
+              key={`matriculationNumber:${recipeName ?? ''}`}
+              label={t`Matriculation number`}
+              value={shown.matriculationNumber}
+              onSave={(matriculationNumber) => onSaveOptions({ ...shown, matriculationNumber })}
+            />
+          </>
+        ) : null}
+        {templatesOffered ? (
+          <>
+            <MatterTextField
+              key={`abstract:${recipeName ?? ''}`}
+              label={t`Abstract`}
+              value={shown.abstract}
+              onSave={(abstract) => onSaveOptions({ ...shown, abstract })}
+            />
+            <label className="export-option">
+              <input
+                type="checkbox"
+                checked={shown.listOfFigures}
+                onChange={(event) => onSaveOptions({ ...shown, listOfFigures: event.target.checked })}
+              />
+              <span className="export-option-label"><Trans>List of figures</Trans></span>
+            </label>
+            <label className="export-option">
+              <input
+                type="checkbox"
+                checked={shown.listOfTables}
+                onChange={(event) => onSaveOptions({ ...shown, listOfTables: event.target.checked })}
+              />
+              <span className="export-option-label"><Trans>List of tables</Trans></span>
+            </label>
+            <MatterTextField
+              key={`abbreviations:${recipeName ?? ''}`}
+              label={t`Abbreviations`}
+              value={shown.abbreviations}
+              onSave={(abbreviations) => onSaveOptions({ ...shown, abbreviations })}
+            />
+            <MatterTextField
+              key={`appendix:${recipeName ?? ''}`}
+              label={t`Appendix`}
+              value={shown.appendix}
+              onSave={(appendix) => onSaveOptions({ ...shown, appendix })}
+            />
+            <label className="export-option">
+              <input
+                type="checkbox"
+                checked={shown.declarationPage}
+                onChange={(event) => onSaveOptions({ ...shown, declarationPage: event.target.checked })}
+              />
+              <span className="export-option-label"><Trans>Declaration page at the end</Trans></span>
+            </label>
+            {shown.declarationPage ? (
+              <>
+                <TitlePageLineField
+                  key={`declarationHeading:${recipeName ?? ''}`}
+                  label={t`Declaration heading`}
+                  value={shown.declarationHeading}
+                  onSave={(declarationHeading) => onSaveOptions({ ...shown, declarationHeading })}
+                />
+                <MatterTextField
+                  key={`declaration:${recipeName ?? ''}`}
+                  label={t`Declaration wording`}
+                  value={shown.declaration}
+                  onSave={(declaration) => onSaveOptions({ ...shown, declaration })}
+                />
+                <p className="export-option-help">
+                  <Trans>Your own wording goes on the page above a signature line. Leave it empty and the page prints the heading and the signature line only.</Trans>
+                </p>
+              </>
+            ) : null}
+            {format === 'docx' ? (
+              <label className="export-field">
+                <span className="export-option-label"><Trans>Page numbers</Trans></span>
+                <select
+                  value={shown.pageNumbering ?? ''}
+                  onChange={(event) =>
+                    onSaveOptions({ ...shown, pageNumbering: event.target.value === 'roman-arabic' ? 'roman-arabic' : undefined })
+                  }
+                >
+                  <option value=""><Trans>Arabic, numbered from 1</Trans></option>
+                  <option value="roman-arabic"><Trans>Roman in the front matter, then Arabic from 1</Trans></option>
+                </select>
+              </label>
+            ) : null}
           </>
         ) : null}
         {shown.toc && (format === 'md' || format === 'docx' || format === 'epub') ? (

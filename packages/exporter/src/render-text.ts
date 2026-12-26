@@ -26,6 +26,7 @@
 import { anchorOf } from './template.js';
 import { generatedChapterHeading } from './boilerplate.js';
 import { boilerplateOf, contentsHeading, hasTitlePage, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
+import { matterEntries, matterHeading, matterText, signatureLineText, type BackMatterBlock, type MatterBlock } from './matter.js';
 import { parseProse, plainProse, type ParsedProse, type ProseBlock } from './prose.js';
 import { rewriteMarkdownImages, type MarkdownPicturesMode } from './markdown-pictures.js';
 
@@ -62,8 +63,43 @@ function numberedParagraphs(body: string, numbers: readonly string[]): string {
   return out;
 }
 
+/** One front- or back-matter page as Markdown: a bold heading, the writer's own words, a list's entries, the signature line. */
+function writeMarkdownMatter(input: RenderInput, block: MatterBlock, lines: string[]): void {
+  const heading = matterHeading(input, block);
+  if (heading !== '') lines.push(`**${heading}**`, '');
+  const text = matterText(block);
+  if (text !== '') lines.push(text, '');
+  const entries = matterEntries(block);
+  if (entries.length > 0) {
+    for (const entry of entries) lines.push(`- ${entry}`);
+    lines.push('');
+  }
+  if (block.kind === 'backmatter' && block.signatureLine === true) lines.push(signatureLineText(input), '');
+}
+
+/** One front- or back-matter page as plain text: an uppercase heading, the prose without marks, lists as `- ` lines. */
+function writeTextMatter(input: RenderInput, block: MatterBlock, lines: string[], separator: string, pictures: 'drop' | 'placeholder'): void {
+  const heading = matterHeading(input, block);
+  if (heading !== '') lines.push(heading.toUpperCase(), '');
+  const text = matterText(block);
+  if (text !== '') {
+    for (const paragraph of text.split(/\n{2,}/)) {
+      const parsed = parseProse(paragraph);
+      const rendered = plainProse(parsed.blocks, separator, pictures).trim();
+      if (rendered !== '') lines.push(rendered, '');
+    }
+  }
+  const entries = matterEntries(block);
+  if (entries.length > 0) {
+    for (const entry of entries) lines.push(`- ${entry}`);
+    lines.push('');
+  }
+  if (block.kind === 'backmatter' && block.signatureLine === true) lines.push(signatureLineText(input), '');
+}
+
 export function renderMarkdown(input: RenderInput, notes: string[] = []): string {
   const lines: string[] = [];
+  const backMatter: BackMatterBlock[] = [];
   const outline = outlineOf(input);
   const headings = outline.headings;
   let contentsWritten = false;
@@ -90,6 +126,8 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
           lines.push(`# ${input.title}`, '');
           for (const line of titlePageLines(input)) lines.push(line, '');
           writeContents();
+        } else {
+          writeMarkdownMatter(input, block, lines);
         }
         break;
       case 'chapter': {
@@ -116,14 +154,17 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
         lines.push(input.template.separator.md, '');
         break;
       case 'backmatter':
+        backMatter.push(block);
         break;
     }
   });
   // The bibliography the compile's citations produced (csl.md §14), at the book's end under its own heading. Empty when the recipe
-  // names no style or nothing was cited, which is every compile that shipped before citations.
+  // names no style or nothing was cited, which is every compile that shipped before citations. The back matter follows it, so the
+  // declaration stays the book's last page (exporter.md §2, Front and back matter).
   if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
     lines.push(`# ${input.bibliography.heading}`, '', input.bibliography.markdown, '');
   }
+  for (const block of backMatter) writeMarkdownMatter(input, block, lines);
   return `${lines.join('\n').trimEnd()}\n`;
 }
 
@@ -134,6 +175,7 @@ function hashes(level: number): string {
 
 export function renderText(input: RenderInput): string {
   const lines: string[] = [];
+  const backMatter: BackMatterBlock[] = [];
   const separator = input.template.separator.plain;
   const outline = outlineOf(input);
   const byBlock = new Map(outline.headings.map((heading) => [heading.blockIndex, heading] as const));
@@ -178,6 +220,8 @@ export function renderText(input: RenderInput): string {
         if (block.fmKind === 'titlepage') {
           lines.push(input.title, '');
           for (const line of titlePageLines(input)) lines.push(line, '');
+        } else {
+          writeTextMatter(input, block, lines, separator, pictures);
         }
         break;
       case 'chapter': {
@@ -209,6 +253,7 @@ export function renderText(input: RenderInput): string {
         lines.push(separator, '');
         break;
       case 'backmatter':
+        backMatter.push(block);
         break;
     }
   });
@@ -223,5 +268,6 @@ export function renderText(input: RenderInput): string {
       if (text !== '') lines.push(text, '');
     }
   }
+  for (const block of backMatter) writeTextMatter(input, block, lines, separator, pictures);
   return `${lines.join('\n').trimEnd()}\n`;
 }

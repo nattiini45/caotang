@@ -180,6 +180,10 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
       institution: input.institution ?? '',
       course: input.course ?? '',
       supervisor: input.supervisor ?? '',
+      subjectSemester: input.subjectSemester ?? '',
+      module: input.module ?? '',
+      semester: input.semester ?? '',
+      matriculationNumber: input.matriculationNumber ?? '',
       date: input.date,
     };
     const titleLine = (text: string, row: number, tag: 'Title' | 'P') => ({
@@ -198,7 +202,7 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
     if (legacyPositions) {
       // The default and professional templates keep the rows they always had: each field has its own row, so the rows
       // left for the title above it are the same as before templates (an empty author always took row 11).
-      const rowsByField: Readonly<Record<TitlePageField, number>> = { author: 11, institution: 12, course: 13, supervisor: 14, date: 15 };
+      const rowsByField: Readonly<Record<TitlePageField, number>> = { author: 11, institution: 12, course: 13, supervisor: 14, subjectSemester: 16, module: 17, semester: 18, matriculationNumber: 19, date: 15 };
       const fields: readonly { row: number; text: string }[] = [
         { row: 9, text: input.title },
         ...input.template.titlePageFields.map((field) => ({ row: rowsByField[field], text: values[field] })),

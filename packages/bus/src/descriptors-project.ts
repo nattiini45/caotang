@@ -70,7 +70,7 @@ export const METADATA_PATCH_KEYS = ['author', 'language', 'isbn', 'coverAssetId'
  * `teleprompterWidth` the teleprompter's wrap, av-script.md §5; `frontMatter`, `htmlMode` and `css` are the
  * HTML article's options, web-publishing.md §3).
  */
-const RECIPE_OPTION_KEYS = ['titlePage', 'toc', 'author', 'institution', 'course', 'supervisor', 'charLimit', 'sceneNumbers', 'continued', 'pageSize', 'scriptFont', 'paperFrames', 'colourEmoji', 'bleed', 'cropMarks', 'contentsLabel', 'pictures', 'epubImageMaxPx', 'epubKeepWebp', 'keepPictureMetadata', 'timelinePictures', 'notes', 'teleprompterWidth', 'frontMatter', 'htmlMode', 'css', 'siteUrl', 'pdfProfile', 'citationStyle'] as const;
+const RECIPE_OPTION_KEYS = ['titlePage', 'toc', 'author', 'institution', 'course', 'supervisor', 'subjectSemester', 'module', 'semester', 'matriculationNumber', 'abstract', 'abbreviations', 'appendix', 'declaration', 'declarationHeading', 'listOfFigures', 'listOfTables', 'declarationPage', 'pageNumbering', 'charLimit', 'sceneNumbers', 'continued', 'pageSize', 'scriptFont', 'paperFrames', 'colourEmoji', 'bleed', 'cropMarks', 'contentsLabel', 'pictures', 'epubImageMaxPx', 'epubKeepWebp', 'keepPictureMetadata', 'timelinePictures', 'notes', 'teleprompterWidth', 'frontMatter', 'htmlMode', 'css', 'siteUrl', 'pdfProfile', 'citationStyle'] as const;
 
 /** The HTML article's two shapes (web-publishing.md §3): a full document, or the fragment a site template hosts. */
 export const HTML_MODES = ['standalone', 'fragment'] as const;
@@ -182,7 +182,7 @@ const optionText = (max: number, hint: string): OptionCheck => (value, key) => {
   return ok(value.trim());
 };
 
-const RECIPE_BOOLEAN_OPTIONS = ['titlePage', 'toc', 'continued', 'paperFrames', 'colourEmoji', 'bleed', 'cropMarks', 'epubKeepWebp', 'keepPictureMetadata', 'timelinePictures', 'frontMatter'] as const;
+const RECIPE_BOOLEAN_OPTIONS = ['titlePage', 'toc', 'listOfFigures', 'listOfTables', 'declarationPage', 'continued', 'paperFrames', 'colourEmoji', 'bleed', 'cropMarks', 'epubKeepWebp', 'keepPictureMetadata', 'timelinePictures', 'frontMatter'] as const;
 
 const RECIPE_OPTION_CHECKS: readonly (readonly [string, OptionCheck])[] = [
   ...RECIPE_BOOLEAN_OPTIONS.map((key): readonly [string, OptionCheck] => [key, optionBoolean]),
@@ -208,6 +208,16 @@ const RECIPE_OPTION_CHECKS: readonly (readonly [string, OptionCheck])[] = [
   ['institution', optionText(AUTHOR_MAX, 'shorten the institution line')],
   ['course', optionText(AUTHOR_MAX, 'shorten the course line')],
   ['supervisor', optionText(AUTHOR_MAX, 'shorten the supervisor line')],
+  ['subjectSemester', optionText(AUTHOR_MAX, 'shorten the Fachsemester line')],
+  ['module', optionText(AUTHOR_MAX, 'shorten the module line')],
+  ['semester', optionText(AUTHOR_MAX, 'shorten the semester line')],
+  ['matriculationNumber', optionText(AUTHOR_MAX, 'shorten the matriculation number line')],
+  ['declarationHeading', optionText(AUTHOR_MAX, 'shorten the declaration heading')],
+  ['abstract', optionText(20_000, 'shorten the abstract')],
+  ['abbreviations', optionText(20_000, 'shorten the abbreviations list')],
+  ['appendix', optionText(20_000, 'shorten the appendix')],
+  ['declaration', optionText(20_000, 'shorten the declaration wording')],
+  ['pageNumbering', optionChoice('"roman-arabic"', (value) => value === 'roman-arabic', 'pass "roman-arabic" for roman front matter and a body restarted at 1, or leave it out')],
   ['contentsLabel', optionText(CONTENTS_LABEL_MAX, 'shorten the heading')],
   [
     'charLimit',

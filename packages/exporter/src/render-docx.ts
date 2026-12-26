@@ -76,6 +76,7 @@
 
 import type * as Docx from 'docx';
 import { chapterHeadings, contentsEntries, contentsHeading, hasTitlePage, headingsByBlock, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
+import { matterEntries, matterHeading, matterText, signatureLineText, type BackMatterBlock, type MatterBlock } from './matter.js';
 import { isNumberedParagraph, parseProse, plainRuns, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import type { FigurePack, ResolvedFigure } from './figures.js';
 import { DOCX_TEXT_WIDTH_TWIPS } from './picture-profile.js';
@@ -118,6 +119,9 @@ type Block = Docx.FileChild;
 export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
   const docx: DocxModule = await import('docx');
   const children: Block[] = [];
+  const backMatter: BackMatterBlock[] = [];
+  /** Where the front matter ends and the body begins, for the roman-then-arabic page numbering. */
+  let frontCount: number | undefined;
 
   if (hasTitlePage(input)) {
     children.push(new docx.Paragraph({ style: 'Title', children: [new docx.TextRun(stripXmlIllegal(input.title))] }));
@@ -171,8 +175,10 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
   for (const [index, block] of input.blocks.entries()) {
     switch (block.kind) {
       case 'frontmatter':
+        if (block.fmKind !== 'titlepage') children.push(...matterParagraphs(docx, input, block));
         break;
       case 'chapter':
+        frontCount ??= children.length;
         depth = block.level;
         children.push(
           new docx.Paragraph({
@@ -183,6 +189,7 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
         );
         break;
       case 'scene': {
+        frontCount ??= children.length;
         const section = outline.sections.get(block);
         if (section !== undefined) {
           children.push(
@@ -200,12 +207,15 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
         break;
       }
       case 'separator':
+        frontCount ??= children.length;
         children.push(centred(docx, input.template.separator.plain));
         break;
       case 'backmatter':
+        backMatter.push(block);
         break;
     }
   }
+  frontCount ??= children.length;
 
   // The bibliography the compile's citations produced (csl.md §14): a Heading 1 of its own and the entries under it. Each entry is a
   // paragraph of Markdown, so it goes through the same prose model the bodies do and keeps its italics.
@@ -219,8 +229,17 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
     }
   }
 
+  // The back matter follows the bibliography, so the declaration stays the book's last page (exporter.md §2).
+  for (const block of backMatter) children.push(...matterParagraphs(docx, input, block));
+
   const notesRecord = (record: Map<number, Docx.Paragraph[]>): Record<string, { readonly children: readonly Docx.Paragraph[] }> | undefined =>
     record.size === 0 ? undefined : Object.fromEntries([...record].map(([id, children]) => [String(id), { children }]));
+
+  const size = input.pageSize === undefined ? undefined : DOCX_PAGE_SIZES[input.pageSize];
+  const sections =
+    input.pageNumbering === 'roman-arabic'
+      ? romanArabicSections(docx, input, children, frontCount, size)
+      : [{ properties: size === undefined ? {} : { page: { size } }, children }];
 
   const document = new docx.Document({
     // The core properties are XML too (docProps/core.xml), so they get the same cleaning.
@@ -232,10 +251,89 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
     styles: styleDefinitions(docx, deepest),
     footnotes: notesRecord(footnotes),
     endnotes: notesRecord(endnotes),
-    sections: [{ properties: {}, children }],
+    sections,
   });
 
   return new Uint8Array(await docx.Packer.toArrayBuffer(document));
+}
+
+/** A4 and US Letter in twips, the sizes a recipe's `pageSize` picks from. DOCX's own default is A4. */
+const DOCX_PAGE_SIZES = {
+  A4: { width: 11906, height: 16838 },
+  Letter: { width: 12240, height: 15840 },
+} as const;
+
+/** One front- or back-matter page: its heading on a page of its own, the writer's prose, a list's entries, the signature line. */
+function matterParagraphs(docx: DocxModule, input: RenderInput, block: MatterBlock): Docx.Paragraph[] {
+  const out: Docx.Paragraph[] = [];
+  const heading = matterHeading(input, block);
+  if (heading !== '') {
+    out.push(new docx.Paragraph({ pageBreakBefore: true, children: [new docx.TextRun({ text: stripXmlIllegal(heading), bold: true })] }));
+  }
+  const text = matterText(block);
+  if (text !== '') {
+    for (const paragraph of text.split(/\n{2,}/)) {
+      const parsed = parseProse(paragraph);
+      for (const prose of parsed.blocks) out.push(...proseParagraphs(docx, prose, 0, input.figures));
+    }
+  }
+  for (const entry of matterEntries(block)) {
+    out.push(new docx.Paragraph({ children: [new docx.TextRun(stripXmlIllegal(`• ${entry}`))] }));
+  }
+  if (block.kind === 'backmatter' && block.signatureLine === true) {
+    out.push(new docx.Paragraph({ spacing: { before: 480 }, children: [new docx.TextRun(stripXmlIllegal(signatureLineText(input)))] }));
+  }
+  return out;
+}
+
+/** The footer every numbered page carries: the current page number, centred. */
+function pageNumberFooter(docx: DocxModule): Docx.Footer {
+  return new docx.Footer({
+    children: [new docx.Paragraph({ alignment: docx.AlignmentType.CENTER, children: [new docx.TextRun({ children: [docx.PageNumber.CURRENT] })] })],
+  });
+}
+
+/** The first page's footer: no page number shows on the title page. */
+function emptyFooter(docx: DocxModule): Docx.Footer {
+  return new docx.Footer({ children: [new docx.Paragraph({ children: [] })] });
+}
+
+/**
+ * The recipe's `roman-arabic` page numbering (exporter.md §2, Front and back matter): the front matter (title page,
+ * contents, abstract, lists, abbreviations) is lower roman from i, and the body is decimal from 1 again. Each section's
+ * footer prints its current page number; the title page's own number is not printed.
+ */
+function romanArabicSections(
+  docx: DocxModule,
+  input: RenderInput,
+  children: readonly Block[],
+  frontCount: number,
+  size: { readonly width: number; readonly height: number } | undefined,
+): Docx.ISectionOptions[] {
+  const front = children.slice(0, frontCount);
+  const body = children.slice(frontCount);
+  const sizeProps = size === undefined ? {} : { size };
+  const footer = pageNumberFooter(docx);
+  const sections: Docx.ISectionOptions[] = [];
+  if (front.length > 0) {
+    const titled = hasTitlePage(input);
+    sections.push({
+      properties: {
+        page: { ...sizeProps, pageNumbers: { start: 1, formatType: docx.NumberFormat.LOWER_ROMAN } },
+        ...(titled ? { titlePage: true } : {}),
+      },
+      footers: { default: footer, ...(titled ? { first: emptyFooter(docx) } : {}) },
+      children: front,
+    });
+  }
+  if (body.length > 0) {
+    sections.push({
+      properties: { page: { ...sizeProps, pageNumbers: { start: 1, formatType: docx.NumberFormat.DECIMAL } } },
+      footers: { default: footer },
+      children: body,
+    });
+  }
+  return sections.length > 0 ? sections : [{ properties: {}, children }];
 }
 
 /**
