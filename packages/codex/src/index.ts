@@ -30,6 +30,7 @@ export {
   type DetectionHit,
   type DetectionResult,
   type DocumentTerm,
+  type MentionMatch,
   type Phrase,
   type Term,
 } from './detect.js';

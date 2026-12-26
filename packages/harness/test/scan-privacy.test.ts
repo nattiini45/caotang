@@ -6,6 +6,7 @@ import { loadInkCompiler } from '@caotang/dialogue';
 import { withheldState } from '@caotang/context';
 import { addDocument, addFolder, createEmptyManifest, createProjectState, nodeById, type CodexEntry, type ProjectState } from '@caotang/store';
 
+import { agentScan } from '../src/agent/checks.js';
 import { computeScanWorker, countIn, projectScanInput } from '../src/index.js';
 import { dialogueFactsOf } from '../src/coherence-facts.js';
 
@@ -197,6 +198,59 @@ describe('the worker scan computes what the synchronous scan computes', () => {
     expect(outcome.ok && outcome.compute.drafts.some((draft) => draft.checkId === 'av.speaker-unknown')).toBe(false);
   });
 
+  it('runs the five defined-term checks on what the worker projection carries', async () => {
+    const state = createProjectState(createEmptyManifest('Terms'));
+    const definitions = 'In this agreement, the Effective Date means the day it is signed.';
+    addDocument(state, { parentId: 'manuscript', title: 'Opening', id: 'n_OPENING001', body: 'The company uses the Fee and the Effective Date. The Purchaser and the Buyer agree.' });
+    addDocument(state, { parentId: 'manuscript', title: 'Definitions', id: 'n_DEFS000001', body: definitions });
+    const makeTerm = (spec: {
+      readonly id: string;
+      readonly name: string;
+      readonly aliases?: readonly string[];
+      readonly details?: Record<string, unknown>;
+      readonly sources?: CodexEntry['sources'];
+    }): CodexEntry => ({
+      id: spec.id,
+      name: spec.name,
+      aliases: spec.aliases === undefined ? [] : [...spec.aliases],
+      type: 'term',
+      description: '',
+      includePolicy: 'detected',
+      caseSensitive: false,
+      exclude: [],
+      attachments: [],
+      keywords: [],
+      origin: 'manual',
+      ...(spec.details === undefined ? {} : { details: { ...spec.details } }),
+      sources: spec.sources === undefined ? [] : [...spec.sources],
+    });
+    state.manifest.codex = [
+      makeTerm({ id: 'c_COMPANY001', name: 'Company', details: { definition: 'The party bound by this contract.' } }),
+      makeTerm({ id: 'c_FEE0000001', name: 'Fee' }),
+      makeTerm({ id: 'c_INDEMN001', name: 'Indemnity', details: { definition: 'A promise to cover a loss.' } }),
+      makeTerm({ id: 'c_PURCHASE1', name: 'Purchaser', details: { definition: 'The party that buys.' } }),
+      makeTerm({ id: 'c_BUYER0001', name: 'Buyer', aliases: ['Purchaser'], details: { definition: 'The buyer.' } }),
+      makeTerm({
+        id: 'c_EFFECTIVE1',
+        name: 'Effective Date',
+        details: { definition: 'The day the agreement is signed.' },
+        sources: [{ docId: 'n_DEFS000001', quote: 'Effective Date' }],
+      }),
+    ];
+    const file = emptyFile();
+    const outcome = await workerCompute(state, file, undefined, { mode: 'full' });
+    expect(outcome).toEqual(syncCompute(state, file, { mode: 'full' }));
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const drafts = outcome.compute.drafts;
+    const groupsOf = (checkId: string): string[] => drafts.filter((draft) => draft.checkId === checkId).map((draft) => draft.factGroup);
+    expect(groupsOf('term.used-not-defined')).toEqual(['c_fee0000001|term:undefined']);
+    expect(groupsOf('term.defined-not-used')).toEqual(['c_indemn001|term:unused']);
+    expect(groupsOf('term.defined-twice')).toEqual(['c_buyer0001+c_purchase1|term:purchaser']);
+    expect(groupsOf('term.capitalisation')).toEqual(['c_company001|term:capitalisation']);
+    expect(groupsOf('term.used-before-definition')).toEqual(['c_effective1|term:before-definition']);
+  });
+
   it('a changed scan matches, using the review state it carries', async () => {
     const state = makeState();
     const file = emptyFile();
@@ -216,6 +270,106 @@ describe('the worker scan computes what the synchronous scan computes', () => {
     file.knowledge.push({ id: 'k_FACT000001', text: 'The light is kept.', entryId: ENTRY, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' });
     file.sceneMeta[DOC] = { learns: [{ entryId: ENTRY, factId: 'k_FACT000001' }] } as never;
     expect(await workerCompute(state, file, undefined, { mode: 'full' })).toEqual(syncCompute(state, file, { mode: 'full' }));
+  });
+
+  it('a projected synchronous scan keeps verified definition sites, matching the worker under a withholding policy', async () => {
+    const visible = 'n_VISIBLE001';
+    const hidden = 'n_HIDDEN0001';
+    const state = createProjectState(createEmptyManifest('Term Withheld'));
+    addDocument(state, { parentId: 'manuscript', title: 'Visible', id: visible, body: 'Flux is useful. Flux means flow.' });
+    addDocument(state, { parentId: 'manuscript', title: 'Hidden', id: hidden, body: 'Nothing here.' });
+    state.manifest.codex = [
+      {
+        id: 'c_FLUX000001',
+        name: 'Flux',
+        aliases: [],
+        type: 'term',
+        description: '',
+        includePolicy: 'detected',
+        caseSensitive: false,
+        exclude: [],
+        attachments: [],
+        keywords: [],
+        origin: 'manual',
+        details: { definition: 'A flowing quantity.' },
+        sources: [{ docId: visible, quote: 'Flux means flow.' }],
+      },
+    ];
+    const withheld = new Set([hidden]);
+    const file = emptyFile();
+    const scan = agentScan(state, withheld, { mode: 'full' });
+    const sync = scan.run(['term.used-before-definition'], new Date(0));
+    const projected = projectScanInput(state, file, withheld, { mode: 'full' });
+    const worker = await computeScanWorker({
+      ...projected,
+      params: { scope: { mode: 'full' }, checks: ['term.used-before-definition'] },
+      approvedLargeScope: true,
+    });
+    expect(sync.file.findings).toHaveLength(1);
+    expect(sync.file.findings[0]).toMatchObject({ checkId: 'term.used-before-definition' });
+    expect(sync.file.findings[0]?.evidence.map((passage) => passage.docId)).toEqual([visible]);
+    expect(worker.ok).toBe(true);
+    if (!worker.ok) return;
+    expect(worker.compute.drafts.map((draft) => draft.message)).toEqual(sync.file.findings.map((finding) => finding.message));
+  });
+
+  it('keeps a manuscript-wide term finding when read policy withholds the codex entry', () => {
+    const state = createProjectState(createEmptyManifest('Hidden Codex'));
+    const visible = 'n_VISIBLE001';
+    const research = 'n_RESEARCH01';
+    addDocument(state, { parentId: 'manuscript', title: 'Visible', id: visible, body: 'The Fee is due.' });
+    addDocument(state, { parentId: 'research', title: 'Held', id: research, body: 'Nothing here.' });
+    state.manifest.codex = [
+      {
+        id: 'c_FEE0000001',
+        name: 'Fee',
+        aliases: [],
+        type: 'term',
+        description: '',
+        includePolicy: 'detected',
+        caseSensitive: false,
+        exclude: [],
+        attachments: [research],
+        keywords: [],
+        origin: 'manual',
+        sources: [],
+      },
+    ];
+    const first = agentScan(state, undefined, { mode: 'full' }).run(['term.used-not-defined'], new Date(0));
+    expect(first.file.findings.filter((finding) => finding.checkId === 'term.used-not-defined')).toHaveLength(1);
+    state.coherence = first.file;
+    const second = agentScan(state, new Set([research]), { mode: 'full' }).run(['term.used-not-defined'], new Date(1));
+    expect(second.file.findings.filter((finding) => finding.checkId === 'term.used-not-defined')).toHaveLength(1);
+  });
+
+  it('keeps a used-before-definition warning when the definition document is withheld', () => {
+    const state = createProjectState(createEmptyManifest('Withheld Definition'));
+    const use = 'n_USEFIRST01';
+    const definition = 'n_DEFINE0001';
+    addDocument(state, { parentId: 'manuscript', title: 'Use', id: use, body: 'Flux is useful.' });
+    addDocument(state, { parentId: 'manuscript', title: 'Definition', id: definition, body: 'Flux means flow.' });
+    state.manifest.codex = [
+      {
+        id: 'c_FLUX000001',
+        name: 'Flux',
+        aliases: [],
+        type: 'term',
+        description: '',
+        includePolicy: 'detected',
+        caseSensitive: false,
+        exclude: [],
+        attachments: [],
+        keywords: [],
+        origin: 'manual',
+        details: { definition: 'A flowing quantity.' },
+        sources: [{ docId: definition, quote: 'Flux means flow.' }],
+      },
+    ];
+    const first = agentScan(state, undefined, { mode: 'full' }).run(['term.used-before-definition'], new Date(0));
+    expect(first.file.findings.filter((finding) => finding.checkId === 'term.used-before-definition')).toHaveLength(1);
+    state.coherence = first.file;
+    const second = agentScan(state, new Set([definition]), { mode: 'full' }).run(['term.used-before-definition'], new Date(1));
+    expect(second.file.findings.filter((finding) => finding.checkId === 'term.used-before-definition')).toHaveLength(1);
   });
 
   it('a full scan with a dialogue container matches, carrying the container body', async () => {
@@ -319,6 +473,48 @@ describe('the worker scan projection carries only what the checks read', () => {
     const projected = projectScanInput(state, file, undefined);
     expect(projected.file.knowledge[0]).toEqual({ id: 'k_FACT000001', text: 'A fact.', entryId: ENTRY, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' });
     expect(JSON.stringify(projected)).not.toContain('SECRET-KNOWLEDGE');
+  });
+
+  it('carries a term entry’s definition and declared definition sites, not its other details or provenance quote', () => {
+    const state = makeState();
+    const base = (state.manifest.codex as CodexEntry[])[0] as CodexEntry;
+    state.manifest.codex = [
+      {
+        ...base,
+        id: 'c_COMPANY001',
+        name: 'Company',
+        type: 'term',
+        description: 'SECRET-TERM-DESCRIPTION',
+        details: { definition: 'The party bound by this contract.', note: 'SECRET-TERM-DETAIL' },
+        sources: [
+          { docId: DOC, quote: 'DOC', from: 7, to: 10 },
+          { docId: DOC, quote: 'DOC' },
+          { docId: DOC, quote: 'SECRET-TERM-QUOTE', from: 2 },
+        ],
+      },
+    ];
+    const projected = projectScanInput(state, emptyFile(), undefined, { mode: 'full' });
+    const carried = projected.state.manifest.codex?.[0];
+    expect(carried?.details).toEqual({ definition: 'The party bound by this contract.' });
+    expect(carried?.sources).toEqual([
+      { docId: DOC, quote: '' },
+      { docId: DOC, quote: '' },
+      { docId: DOC, quote: '' },
+    ]);
+    expect(projected.termDefinitionSites.get('c_COMPANY001')).toEqual([
+      { docId: DOC, offset: 7 },
+      { docId: DOC, offset: 7 },
+      { docId: DOC },
+    ]);
+    const json = JSON.stringify(projected);
+    for (const secret of ['SECRET-TERM-DESCRIPTION', 'SECRET-TERM-DETAIL', 'SECRET-TERM-QUOTE']) expect(json).not.toContain(secret);
+  });
+
+  it('leaves details and sources off a non-term entry', () => {
+    const state = makeState();
+    const projected = projectScanInput(state, emptyFile(), undefined, { mode: 'full' });
+    expect(projected.state.manifest.codex?.[0]?.details).toBeUndefined();
+    expect(projected.state.manifest.codex?.[0]?.sources).toEqual([]);
   });
 });
 

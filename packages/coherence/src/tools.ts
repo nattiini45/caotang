@@ -25,6 +25,7 @@ import type { CoherenceModel } from './llm/port.js';
 import type { DialogueFacts } from './checks/common.js';
 import { resolveScope, snapshotManuscript, type ScopeSpec } from './scope.js';
 import { noteLengthProblem } from './text.js';
+import type { VerifiedDefinitionSites } from './term-sources.js';
 
 export const COHERENCE_TOOL_NAMES = ['coherence.scan', 'coherence.review', 'coherence.setFindingStatus'] as const;
 export type CoherenceToolName = (typeof COHERENCE_TOOL_NAMES)[number];
@@ -275,6 +276,10 @@ export interface CoherenceToolContext {
   readonly signal?: AbortSignal;
   /** Documents a read rule keeps from the agent (agent-harness §4): they are not scanned or reviewed. Absent, only archived documents are left out. */
   readonly isExcluded?: (node: TreeNode) => boolean;
+  /** Definition sites the worker scan verified before projection, passed through to the term checks (§5.1). */
+  readonly termDefinitionSites?: VerifiedDefinitionSites;
+  /** A read rule withheld project content, so manuscript-wide term findings must not be cleared by absence. */
+  readonly policyRestricted?: boolean;
 }
 
 export interface ToolSuccess<T> {
@@ -351,6 +356,10 @@ export interface ScanComputeContext {
   readonly mentions?: MentionCacheSource;
   readonly detector?: MentionDetector;
   readonly dialogue?: DialogueFacts;
+  /** Definition sites the worker scan verified before projection, passed through to the term checks (§5.1). */
+  readonly termDefinitionSites?: VerifiedDefinitionSites;
+  /** A read rule withheld project content, so manuscript-wide term findings must not be cleared by absence. */
+  readonly policyRestricted?: boolean;
   readonly isExcluded?: (node: TreeNode) => boolean;
 }
 
@@ -382,6 +391,8 @@ export function scanCompute(params: Readonly<Record<string, unknown>>, context: 
       mentions: context.mentions,
       detector: context.detector,
       dialogue: context.dialogue,
+      ...(context.termDefinitionSites === undefined ? {} : { termDefinitionSites: context.termDefinitionSites }),
+      ...(context.policyRestricted === undefined ? {} : { policyRestricted: context.policyRestricted }),
     });
     return { ok: true, compute, count };
   } catch (error) {

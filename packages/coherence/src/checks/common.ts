@@ -14,6 +14,7 @@ import type { CodexEntry } from '@caotang/store';
 import type { CueFacts } from '../cues.js';
 import { effectiveMode } from '../scene-meta.js';
 import type { DeterministicCheckId, Evidence, FindingSeverity, KnowledgeFact, TimelineMode } from '../model.js';
+import type { VerifiedDefinitionSites } from '../term-sources.js';
 import type { ManuscriptFolder, ScannedScene, ShotFact, ComicBookFact } from '../scope.js';
 
 /** One finding as a check produced it, before the lifecycle has placed it. */
@@ -101,6 +102,16 @@ export interface CheckInput {
   readonly treeDocuments?: ReadonlyMap<string, string>;
   /** The knowledge facts of the file (§4.4). `knowledge.leak` resolves each `knows` pair against them. Absent is the same as none. */
   readonly knowledge?: readonly KnowledgeFact[];
+  /**
+   * The documents the run's scope resolved to (§6.2), when the caller narrowed it. Absent means every scanned scene. The
+   * capitalisation check picks its example among these scenes so a document-scoped scan reports what is wrong in its scope.
+   */
+  readonly scopeDocIds?: ReadonlySet<string>;
+  /**
+   * Definition sites the worker scan verified against the current bodies before projection, keyed by term entry id. Absent
+   * in direct scans, where the checks resolve the persisted sources themselves.
+   */
+  readonly termDefinitionSites?: VerifiedDefinitionSites;
 }
 
 export interface CheckOutput {

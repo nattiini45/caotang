@@ -225,6 +225,8 @@ export function coherencePorts(clock: () => number, source: CoherenceSource = {}
       state: view,
       file,
       excludedDocIds: projected?.excludedDocIds,
+      termDefinitionSites: projected?.termDefinitionSites,
+      policyRestricted: projected?.policyRestricted,
       now: new Date(clock()),
       approvedLargeScope,
       detector: countIn,

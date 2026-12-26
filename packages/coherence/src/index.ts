@@ -25,6 +25,7 @@ export * from './codec.js';
 export * from './file.js';
 export * from './scope.js';
 export * from './mentions.js';
+export * from './term-sources.js';
 export * from './input.js';
 export * from './upsert.js';
 export * from './run.js';
