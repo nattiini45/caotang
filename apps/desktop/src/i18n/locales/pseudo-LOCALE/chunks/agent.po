@@ -218,7 +218,6 @@ msgid "A coherence review needs its approved estimate before it can be queued. R
 msgstr ""
 
 #. Interpolated values: calls, cap, error
-#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "A coherence review needs its own approved estimate each time, so this task stays offered when it is due."
 msgstr ""
@@ -2819,6 +2818,11 @@ msgstr ""
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "This restores the project to its state before this turn. Your edits since then are included in the restore."
+msgstr ""
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This run could not stage the coherence review: it needs its own approved estimate each time. Automatic planning stays on for this task until you change the allowance."
 msgstr ""
 
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting

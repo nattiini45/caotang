@@ -211,8 +211,12 @@ describe('a queued instruction plans first and stages the plan', () => {
     const agent = agentForTest(planOnly, stageOnly, order);
     const store = new TaskStore(memoryDb());
     const queue = new TaskQueue({
-      projectId: PROJECT, store, agentFor: () => agent, foregroundBusy: () => busy, locksAvailable: () => true,
+      projectId: PROJECT, store, foregroundBusy: () => busy, locksAvailable: () => true,
       newId: () => 'task_TEST000004',
+      agentFor: () => {
+        order.push('agent');
+        return agent;
+      },
       sleep: async () => {
         order.push('wait');
         entered.resolve();
@@ -228,7 +232,75 @@ describe('a queued instruction plans first and stages the plan', () => {
     busy = false;
     gate.resolve();
     await queue.idle();
-    expect(order).toEqual(['wait', 'plan', 'stage']);
+    expect(order).toEqual(['wait', 'agent', 'plan', 'stage']);
     expect(queue.snapshot()[0]?.status).toBe('ready');
+  });
+
+  it('bounds planning retries by the allowance read after the foreground wait, when the call limit drops meanwhile', async () => {
+    let busy = true;
+    let limit = 8;
+    const entered = deferred();
+    const gate = deferred();
+    const caps: number[] = [];
+    const saved: TaskRecord[] = [];
+    // A planning session retries once after a malformed reply, within the call bound the queue gave it.
+    const planOnly = vi.fn<TaskAgent['planOnly']>(async () => ((caps.at(-1) ?? 0) < 2
+      ? { refusals: [{ index: 0, tool: 'agent.plan', message: 'Your reply was not valid JSON.' }], askBack: { code: 'needs_input' as const, reason: 'the turn made 1 model calls without finishing, so it stopped', options: ['send the request again'] }, stopped: false, modelCalls: 1, tokens: { promptTokens: 10, completionTokens: 2, requests: 1 } }
+      : { plan: { steps: [step] }, refusals: [], stopped: false, modelCalls: 2, tokens: { promptTokens: 20, completionTokens: 4, requests: 2 } }));
+    const stageOnly = vi.fn<TaskAgent['stageOnly']>(async () => DRAFT);
+    const store = new TaskStore(memoryDb());
+    const save = store.save.bind(store);
+    vi.spyOn(store, 'save').mockImplementation(async (task) => {
+      saved.push(structuredClone(task));
+      await save(task);
+    });
+    const agent: TaskAgent = { planOnly, stageOnly };
+    const queue = new TaskQueue({
+      projectId: PROJECT, store, foregroundBusy: () => busy, locksAvailable: () => true, callCap: () => limit,
+      newId: () => 'task_TEST000005',
+      agentFor: (_task, _sessionId, maxModelCalls) => {
+        caps.push(maxModelCalls);
+        return agent;
+      },
+      sleep: async () => {
+        entered.resolve();
+        await gate.promise;
+        busy = false;
+      },
+    });
+    await queue.open();
+    await queue.enqueueIntent(INTENT, scheduled(8));
+    await entered.promise;
+    limit = 1; // The writer lowers the app's call limit while the queue waits for the foreground turn.
+    gate.resolve();
+    await queue.idle();
+    expect(caps).toEqual([1]);
+    expect(planOnly).toHaveBeenCalledTimes(1);
+    expect(stageOnly).not.toHaveBeenCalled();
+    // The durable reservation was the one call the planning session was given: no retry could be sent past it.
+    expect(saved.filter((task) => task.reservedCalls !== undefined).every((task) => (task.reservedCalls ?? 0) <= 1)).toBe(true);
+    expect(saved.some((task) => task.reservedCalls === 1)).toBe(true);
+    const task = queue.snapshot()[0]!;
+    expect(task).toMatchObject({ status: 'failed', used: 1, promptTokens: 10, completionTokens: 2, cap: 8 });
+    expect(task.reservedCalls ?? 0).toBe(0);
+    expect(task.items[0]?.error).toBe('Your reply was not valid JSON.');
+  });
+
+  it('says automatic planning stays on when a planned coherence review cannot be staged', async () => {
+    const review: PlanOnlyResult = {
+      plan: { steps: [{ tool: 'coherence.review', params: { scope: { mode: 'full' } }, expect: 'A review' }] },
+      refusals: [], stopped: false, modelCalls: 1, tokens: { promptTokens: 30, completionTokens: 6, requests: 1 },
+    };
+    const planOnly = vi.fn<TaskAgent['planOnly']>(async () => review);
+    const stageOnly = vi.fn<TaskAgent['stageOnly']>();
+    const h = setup(agentForTest(planOnly, stageOnly));
+    await h.queue.open();
+    await h.queue.enqueueIntent(INTENT, scheduled(2));
+    await h.queue.idle();
+    expect(stageOnly).not.toHaveBeenCalled();
+    const task = h.queue.snapshot()[0]!;
+    expect(task).toMatchObject({ status: 'failed', used: 1 });
+    expect(task.items[0]?.error).toBe('This run could not stage the coherence review: it needs its own approved estimate each time. Automatic planning stays on for this task until you change the allowance.');
+    expect(task.items[0]?.error).not.toContain('stays offered');
   });
 });

@@ -525,6 +525,12 @@ export class TaskQueue {
           return;
         }
       }
+      // Planning waits for a foreground turn before the allowance is read: the writer may lower the app's call limit while it waits,
+      // and the planning session and its saved reservation must both be the allowance that is left after the wait.
+      if (needsPlan) {
+        await this.waitForForeground(abort.signal);
+        if (abort.signal.aborted) return;
+      }
       // Outstanding reservations from an interrupted call stay charged against the effective cap, for planning too: the writer
       // approved a number of calls, and an uncertain earlier request may already have spent part of it.
       const cap = Math.min(started.cap, this.options.callCap?.(started) ?? started.cap);
@@ -546,10 +552,7 @@ export class TaskQueue {
           await this.failPlan(id, agent ?? t`The agent could not be started.`);
           return;
         }
-        // Planning waits for a foreground turn, as staging does; a planner request is never sent while the writer's turn is busy.
-        await this.waitForForeground(abort.signal);
-        if (abort.signal.aborted) return;
-        const planned = await this.planIntent(id, started, agent, abort.signal);
+        const planned = await this.planIntent(id, started, agent, abort.signal, cap, remaining);
         if (planned === undefined || abort.signal.aborted) return;
       }
       const current = this.find(id);
@@ -582,18 +585,18 @@ export class TaskQueue {
    * are and added as items for the ordinary staging loop. Resolves with the updated task, or `undefined` when a failed plan or a stop
    * already settled the record.
    */
-  private async planIntent(id: string, task: TaskRecord, agent: TaskAgent, signal: AbortSignal): Promise<TaskRecord | undefined> {
-    const cap = Math.min(task.cap, this.options.callCap?.(task) ?? task.cap);
+  private async planIntent(id: string, task: TaskRecord, agent: TaskAgent, signal: AbortSignal, cap: number, remaining: number): Promise<TaskRecord | undefined> {
     // A reservation still standing from an interrupted planning call may already have been charged; it is never planned over.
     const prior = task.reservedCalls ?? 0;
-    if (cap - task.used - prior < 1) {
+    if (remaining < 1 || cap - task.used - prior < 1) {
       await this.failPlan(id, planWouldGoPast(cap));
       return undefined;
     }
     // The recurring consent rule: an uncertain interrupted call keeps the allowance reserved, so the remaining calls are saved first.
     if (task.recurringTaskId !== undefined) {
       try {
-        await this.update(id, { reservedCalls: Math.max(0, cap - task.used) }, true);
+        // The durable reservation is the allowance the planning session was given, plus any prior uncertain reservation.
+        await this.update(id, { reservedCalls: prior + remaining }, true);
       } catch {
         await this.failPlan(id, t`The call allowance could not be saved, so no model request was sent. Try again after checking browser storage.`);
         return undefined;
@@ -624,7 +627,7 @@ export class TaskQueue {
     }
     const steps = result.plan.steps;
     if (task.recurringTaskId !== undefined && steps.some((step) => step.tool === 'coherence.review')) {
-      await this.failPlan(id, t`A coherence review needs its own approved estimate each time, so this task stays offered when it is due.`, spent);
+      await this.failPlan(id, t`This run could not stage the coherence review: it needs its own approved estimate each time. Automatic planning stays on for this task until you change the allowance.`, spent);
       return undefined;
     }
     const eligible = backgroundEligibility(steps, undefined, { allowNoModelStep: task.recurringTaskId !== undefined });

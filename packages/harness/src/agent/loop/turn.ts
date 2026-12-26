@@ -383,7 +383,7 @@ export function createTurn(ctx: LoopContext): TurnApi {
             turn.messages.push({ role: 'user', content: malformed.map((refused) => `Step ${refused.index + 1} (${refused.tool}) was refused: ${refused.message}`).join('\n') });
             if (cut !== undefined) {
               const ended = afterCut(turn, cut);
-              if (ended !== undefined) { askBack = ended.askBack; if (ended.status === 'cancelled') stopped = true; break; }
+              if (ended !== undefined) { refusals = []; askBack = ended.askBack; if (ended.status === 'cancelled') stopped = true; break; }
             }
             continue;
           }
@@ -408,7 +408,7 @@ export function createTurn(ctx: LoopContext): TurnApi {
           turn.messages.push({ role: 'user', content: cut === undefined ? parsed.error : cutReplyWords(cut.atCap) });
           if (cut !== undefined) {
             const ended = afterCut(turn, cut);
-            if (ended !== undefined) { askBack = ended.askBack; if (ended.status === 'cancelled') stopped = true; break; }
+            if (ended !== undefined) { refusals = []; askBack = ended.askBack; if (ended.status === 'cancelled') stopped = true; break; }
           }
           continue;
         }

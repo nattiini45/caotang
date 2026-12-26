@@ -197,4 +197,28 @@ describe('planning with no staging (planOnly)', () => {
     expect(failed.refusals).toEqual([]);
     expect(failed.askBack?.reason).toContain('the model call failed');
   });
+
+  it('explains a cut reply that ended planning instead of a parse error, on both wires', async () => {
+    const json: MockScript = {
+      match: (req) => isPlannerCall(req) && userTextOf(req).includes(`Request: ${INTENT}`),
+      respond: () => ({ content: '{"steps": [{"tool": "meta.set"', finishReason: 'length' }),
+    };
+    const onJson = await sessionOver([json], { maxModelCalls: 1 });
+    const jsonResult = await onJson.session.planOnly(INTENT);
+    expect(jsonResult.plan).toBeUndefined();
+    expect(jsonResult.refusals).toEqual([]);
+    expect(jsonResult.askBack?.reason).toContain('cut off');
+    expect(jsonResult.modelCalls).toBe(1);
+
+    const native: MockScript = {
+      match: (req) => isNativePlanner(req),
+      respond: () => ({ content: '', toolCalls: [{ id: 'call_cut', name: 'meta.set', argumentsJson: '{"targets":' }], finishReason: 'length' }),
+    };
+    const onNative = await sessionOver([native], { maxModelCalls: 1, caps: { tools: true } });
+    const nativeResult = await onNative.session.planOnly(INTENT);
+    expect(nativeResult.plan).toBeUndefined();
+    expect(nativeResult.refusals).toEqual([]);
+    expect(nativeResult.askBack?.reason).toContain('cut off');
+    expect(nativeResult.modelCalls).toBe(1);
+  });
 });
