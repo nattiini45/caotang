@@ -1,5 +1,5 @@
 import { request as httpRequest } from 'node:http';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { QuotaStore } from '../src/quota.js';
 import { payloadFingerprint } from '../src/fingerprint.js';
 import { BlobPreconditionFailedError } from '../../remote-store/src/blob-store.js';
@@ -32,8 +32,8 @@ async function runtime(bindings: Record<string, string> = {}, options: { store?:
   /** Reader one, invited with `limitBytes` and signed in, with its account id. */
   const readerOne = async (limitBytes?: number) => {
     await h.invite('reader-one', limitBytes);
-    const session = await signIn('reader-one');
-    return { session, account: await accountId(session) };
+    const { session, accountId } = await h.signInAccount('reader-one');
+    return { session, account: accountId };
   };
   /** The account's quota seam as the Worker's own writes use it, with a short lease at a pinned clock unless told otherwise. */
   const quota = (account: string, options: { leaseMs: number; now?: () => number } = { leaseMs: 100, now: () => 1_000 }) =>
@@ -54,9 +54,23 @@ async function runtime(bindings: Record<string, string> = {}, options: { store?:
   return { ...h, db, bucket, signIn, put, blob, bytesOf, usage, sweep, settleAll: sweep, accountId, readerOne, quota, writing, version, pointer, stateOf };
 }
 
+/** The two cases whose Worker configuration differs from the common storage deployment. */
+const CONFIGURED_CASES: Record<string, () => ReturnType<typeof runtime>> = {
+  'refuses storage with 503 when the deployment has no bucket': () => runtime({}, { store: false }),
+  'exposes no storage routes in allowlist mode': () => runtime({ AUTHENTICATION_MODE: 'allowlist', ALLOWED_GITHUB_LOGINS: 'reader-one' }),
+};
+
 describe('the Worker’s encrypted object storage', () => {
+  let h: Awaited<ReturnType<typeof runtime>>;
+
+  // The runtime boots in the hook, not inside the case: it starts a workerd instance, which on GitHub's Windows
+  // runner can take seconds, and the case's own deadline is five.
+  beforeEach(async ({ task }) => {
+    const configured = CONFIGURED_CASES[task.name];
+    h = configured ? await configured() : await runtime();
+  }, 30_000);
+
   it('creates, reads, replaces, lists and soft-deletes with ETag preconditions, retaining every version', async () => {
-    const h = await runtime();
     const { session, account } = await h.readerOne();
     const bytes = new Uint8Array([1, 2, 3, 4]);
     const created = await h.put(session, 'manifest', bytes, { 'If-None-Match': '*' });
@@ -98,7 +112,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('refuses missing, malformed and stale preconditions without writing or keeping a charge', async () => {
-    const h = await runtime();
     const { session, account } = await h.readerOne(10_000);
     const bytes = new Uint8Array([1]);
     const malformed: Record<string, string>[] = [{}, { 'If-None-Match': '*', 'If-Match': '"x"' }, { 'If-None-Match': '"x"' }, { 'If-Match': 'W/"x"' }];
@@ -118,7 +131,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('validates the route, the content type and the declared length', async () => {
-    const h = await runtime();
     const { session } = await h.readerOne();
     const bytes = new Uint8Array([1]);
     expect((await h.put(session, 'UPPER', bytes, { 'If-None-Match': '*' })).status).toBe(400);
@@ -147,7 +159,6 @@ describe('the Worker’s encrypted object storage', () => {
   }, 15_000);
 
   it('charges the minimum sealed size once and refuses one byte over the allowance', async () => {
-    const h = await runtime();
     const { session, account } = await h.readerOne(1_000);
     expect((await h.put(session, 'blob-one', new Uint8Array(285), { 'If-None-Match': '*' })).status).toBe(201);
     expect(await h.usage(session)).toEqual({ limitBytes: 1_000, usedBytes: 285, reservedBytes: 0 });
@@ -162,7 +173,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('replays a committed upload at the cap instead of refusing it, and refuses a fresh one', async () => {
-    const h = await runtime();
     const { session } = await h.readerOne(285);
     const bytes = new Uint8Array(285).fill(7);
     const first = await h.put(session, 'manifest', bytes, { 'If-None-Match': '*' }, 'cap-replay');
@@ -175,7 +185,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('replays an idempotent upload without a second charge and refuses a repurposed or superseded key', async () => {
-    const h = await runtime();
     const { session } = await h.readerOne();
     const bytes = new Uint8Array([4, 4, 4]);
     const first = await h.put(session, 'manifest', bytes, { 'If-None-Match': '*' }, 'upload-key-one');
@@ -194,7 +203,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('keeps two accounts’ objects apart under the same project id and name', async () => {
-    const h = await runtime();
     await h.invite('reader-two');
     const { session: one, account: oneId } = await h.readerOne();
     const two = await h.signIn('reader-two');
@@ -212,7 +220,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('exposes storage only to an account-mode session with a configured bucket', async () => {
-    const h = await runtime();
     const { session } = await h.readerOne();
     expect((await h.dispatch(`/v1/projects/${PROJECT}/blobs/manifest`)).status).toBe(401);
     expect((await h.put(session, 'manifest', new Uint8Array([1]), { 'If-None-Match': '*' })).status).toBe(201);
@@ -220,18 +227,21 @@ describe('the Worker’s encrypted object storage', () => {
       method: 'PUT', headers: { Cookie: session, Origin: 'https://elsewhere.example.invalid', 'Content-Type': 'application/octet-stream', 'If-None-Match': '*' }, body: new Uint8Array([2]),
     });
     expect(crossOrigin.status).toBe(403);
-    const noStore = await runtime({}, { store: false });
-    const { session: noStoreSession } = await noStore.readerOne();
-    expect((await noStore.put(noStoreSession, 'manifest', new Uint8Array([1]), { 'If-None-Match': '*' })).status).toBe(503);
-    const allowlist = await runtime({ AUTHENTICATION_MODE: 'allowlist', ALLOWED_GITHUB_LOGINS: 'reader-one' });
-    const legacy = await allowlist.signIn('reader-one');
-    expect((await allowlist.put(legacy, 'manifest', new Uint8Array([1]), { 'If-None-Match': '*' })).status).toBe(404);
-    expect((await allowlist.blob(legacy)).status).toBe(404);
-    expect((await allowlist.sweep()).status).toBe(200);
-  }, 20_000);
+  });
+
+  it('refuses storage with 503 when the deployment has no bucket', async () => {
+    const { session } = await h.readerOne();
+    expect((await h.put(session, 'manifest', new Uint8Array([1]), { 'If-None-Match': '*' })).status).toBe(503);
+  });
+
+  it('exposes no storage routes in allowlist mode', async () => {
+    const legacy = await h.signIn('reader-one');
+    expect((await h.put(legacy, 'manifest', new Uint8Array([1]), { 'If-None-Match': '*' })).status).toBe(404);
+    expect((await h.blob(legacy)).status).toBe(404);
+    expect((await h.sweep()).status).toBe(200);
+  });
 
   it('sweeps an expired uncommitted write, fences the old writer and releases its charge', async () => {
-    const h = await runtime();
     const { session, account } = await h.readerOne();
     const quota = h.quota(account);
     expect(await quota.reserve('orphan-op', 'orphan-op', 10)).toMatchObject({ ok: true });
@@ -247,7 +257,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('keeps the charge and the data when an uncommitted write already reached the live pointer', async () => {
-    const h = await runtime();
     const { session, account } = await h.readerOne();
     const quota = h.quota(account);
     await h.writing(quota, 'stuck-op', 10);
@@ -265,7 +274,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('retains the history and charge when a soft-deleted uncommitted version is swept', async () => {
-    const h = await runtime();
     const { session, account } = await h.readerOne();
     const quota = h.quota(account);
     await h.writing(quota, 'deleted-op', 285);
@@ -280,7 +288,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('defers settlement while the version is retained history and keeps its charge', async () => {
-    const h = await runtime();
     const { session, account } = await h.readerOne();
     const quota = h.quota(account);
     await h.writing(quota, 'retained-op', 285);
@@ -296,7 +303,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('refuses a mismatched in-flight retry without aborting the shared lease', async () => {
-    const h = await runtime();
     const { session, account } = await h.readerOne();
     const quota = h.quota(account, { leaseMs: 60_000 });
     await h.writing(quota, 'shared-op', 285);
@@ -310,7 +316,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('does not abort the shared lease when a same-key retry has a malformed body', async () => {
-    const h = await runtime();
     const { session, account } = await h.readerOne();
     const quota = h.quota(account, { leaseMs: 60_000 });
     await h.writing(quota, 'shared-body', 285);
@@ -335,7 +340,6 @@ describe('the Worker’s encrypted object storage', () => {
   }, 15_000);
 
   it('lets concurrent same-key uploads both succeed with one charge', async () => {
-    const h = await runtime();
     const { session } = await h.readerOne();
     const bytes = new Uint8Array(285).fill(3);
     const [one, two] = await Promise.all([
@@ -349,7 +353,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('prunes settled idempotency records past the retention window and allows key reuse', async () => {
-    const h = await runtime();
     const { session, account } = await h.readerOne();
     const quota = h.quota(account);
     await quota.reserve('old-released', 'old-released', 10);
@@ -388,7 +391,6 @@ describe('the Worker’s encrypted object storage', () => {
   });
 
   it('round-trips the HTTP blob client through the real Worker and surfaces its typed errors', async () => {
-    const h = await runtime();
     const { session } = await h.readerOne(2_048);
     const store = createHttpBlobStore({
       origin: ORIGIN,

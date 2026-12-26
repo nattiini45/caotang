@@ -117,10 +117,17 @@ async function harness(instance: Miniflare, address: string, options: WorkerOpti
     return { finish, session };
   };
   const account = async (session: string) => await (await dispatch('/v1/account', { headers: { Cookie: session } })).json() as { id: string; usage: Usage };
-  /** Signs in an invited login and reads its account id. */
+  /** The account id an account-mode session ticket names: its own server-side account, without another round trip. */
+  const sessionAccount = (session: string): string => {
+    const value = session.slice(session.indexOf('=') + 1);
+    const ticket = JSON.parse(Buffer.from(value.split('.')[0]!, 'base64url').toString()) as { account?: { id?: string } };
+    if (typeof ticket.account?.id !== 'string') throw new Error('The session ticket names no account.');
+    return ticket.account.id;
+  };
+  /** Signs in an invited login and reads its account id from the session ticket. */
   const signInAccount = async (login: string) => {
     const session = (await signIn(login)).session!;
-    return { session, accountId: (await account(session)).id };
+    return { session, accountId: sessionAccount(session) };
   };
   const connect = async (session: string, profile?: string) => {
     const url = new URL('/v1/live', address);
