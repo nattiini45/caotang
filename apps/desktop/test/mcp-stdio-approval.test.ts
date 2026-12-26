@@ -12,8 +12,9 @@ setupEnglish();
 
 function fixture(options: { refusal?: string } = {}) {
   let value = EMPTY_MCP_SETTINGS;
+  const state = { refusal: options.refusal as string | undefined };
   const update = vi.fn(async ({ mcp }: { readonly mcp: McpSettings }): Promise<string | null> => {
-    if (options.refusal !== undefined) return options.refusal;
+    if (state.refusal !== undefined) return state.refusal;
     value = mcp;
     return null;
   });
@@ -32,7 +33,7 @@ function fixture(options: { refusal?: string } = {}) {
     revoke,
   };
   const app = new McpApp({ settings, keys, stdio });
-  return { app, approve, revoke };
+  return { app, approve, revoke, state };
 }
 
 const localInput = { name: 'Local', transport: 'stdio' as const, command: 'node', args: ['server.js'] };
@@ -52,6 +53,32 @@ it('takes back the native approval when adding the local server throws', async (
   await expect(app.addServer(localInput)).rejects.toThrow('unexpected failure');
   expect(revoke).toHaveBeenCalledTimes(1);
   expect(app.client.settings().servers).toEqual([]);
+});
+
+it('reports a failed rollback as well as the failed add, and retries that key on the next add', async () => {
+  const { app, revoke, state } = fixture({ refusal: 'Settings storage is full.' });
+  revoke.mockRejectedValueOnce(new Error('approval store locked'));
+  const outcome = await app.addServer(localInput);
+  expect(outcome.ok).toBe(false);
+  if (outcome.ok) return;
+  expect(outcome.message).toContain('Settings storage is full.');
+  expect(outcome.message).toContain('approval store locked');
+  expect(revoke).toHaveBeenCalledTimes(1);
+  const retainedKey = revoke.mock.calls[0]?.[0] as string;
+
+  // The store answers again: the next add retries the retained key before approving and saving its own server.
+  state.refusal = undefined;
+  const second = await app.addServer(localInput);
+  expect(second.ok).toBe(true);
+  expect(revoke.mock.calls[1]?.[0]).toBe(retainedKey);
+  expect(app.client.settings().servers).toHaveLength(1);
+});
+
+it('includes a failed rollback in the thrown add error', async () => {
+  const { app, revoke } = fixture();
+  vi.spyOn(app.client, 'addServer').mockRejectedValueOnce(new Error('unexpected failure'));
+  revoke.mockRejectedValueOnce(new Error('approval store locked'));
+  await expect(app.addServer(localInput)).rejects.toThrow('unexpected failure The native approval also could not be taken back: approval store locked');
 });
 
 it('keeps the server and reports the failure when its approval cannot be revoked', async () => {

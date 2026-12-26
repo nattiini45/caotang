@@ -51,7 +51,7 @@ const KEY = 's_AAAAAAAAAA';
 const FIXTURE = fileURLToPath(new URL('./fixtures/stdio-mcp.mjs', import.meta.url));
 const event = { sender: {}, senderFrame: { parent: null, url: ENTRY } };
 
-interface Status { readonly state: string; readonly pid?: number }
+interface Status { readonly state: string; readonly pid?: number; readonly connectionId?: string }
 interface Reply<T> { readonly ok: boolean; readonly value?: T; readonly error?: string; readonly detail?: string }
 
 const start = (userDataDir: string) => registerStdioIpc({ entryUrl: ENTRY, window: () => mock.window as never, userDataDir });
@@ -272,6 +272,45 @@ describe('stdio host', () => {
     expect(still.ok).toBe(true);
     expect(mock.state.dialogCalls).toBe(0);
     await host.closeAll();
+  });
+
+  it('closes only the named connection, so a stale close or send leaves its replacement running', async () => {
+    const host = start(freshDir());
+    mock.state.response = 0;
+    const first = await call<Status>('connect', spec());
+    expect(first.ok).toBe(true);
+    const firstId = first.value?.connectionId;
+    expect(typeof firstId).toBe('string');
+    const second = await call<Status>('connect', spec());
+    expect(second.ok).toBe(true);
+    const secondId = second.value?.connectionId;
+    expect(secondId).not.toBe(firstId);
+    // A send or close naming the older start never reaches its replacement.
+    expect(await call('send', KEY, { jsonrpc: '2.0', id: 1, method: 'server/discover' }, firstId)).toMatchObject({ ok: false, error: 'not-running' });
+    await call('close', KEY, firstId);
+    expect((await call<Status[]>('status')).value?.map((status) => status.connectionId)).toEqual([secondId]);
+    expect((await call('send', KEY, { jsonrpc: '2.0', id: 2, method: 'server/discover' }, secondId)).ok).toBe(true);
+    await call('close', KEY, secondId);
+    expect((await call<Status[]>('status')).value).toEqual([]);
+    await host.closeAll();
+  });
+
+  it('refuses new starts once quitting has begun and drains the start in flight', async () => {
+    const host = start(freshDir());
+    mock.state.response = 0;
+    mock.state.holdNext = true;
+    const first = call<Status>('connect', spec());
+    await vi.waitFor(() => expect(mock.state.release).not.toBeNull());
+    const closing = host.closeAll();
+    // A start asked for after quit began is refused at once, with no dialog and no child.
+    const second = await call<Status>('connect', spec({ serverKey: 's_BBBBBBBBBB', args: ['-e', 'process.exit(0)'] }));
+    expect(second).toMatchObject({ ok: false, error: 'not-running' });
+    expect(mock.state.dialogCalls).toBe(1);
+    mock.state.release!();
+    const [started] = await Promise.all([first, closing]);
+    // The start that was waiting in its dialog when quit began is refused before it spawns anything.
+    expect(started).toMatchObject({ ok: false, error: 'not-running' });
+    expect((await call<Status[]>('status')).value).toEqual([]);
   });
 
   it('refuses a call from another frame', async () => {

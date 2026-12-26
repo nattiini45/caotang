@@ -104,6 +104,7 @@ export function describeLaunch(spec: StdioLaunchSpec): { readonly ok: true; read
 }
 
 interface Running {
+  readonly connectionId: string;
   readonly transport: StdioClientTransport;
   /** True while this module is closing the child itself (a close, a removal, the app quitting), so its exit is told as `stopped`. */
   closing: boolean;
@@ -175,6 +176,10 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
   const running = new Map<string, Running>();
   /** One promise chain per server key, so starts, closes and revocations for one key never overlap. */
   const keyOps = new Map<string, Promise<void>>();
+  /** Set at the start of closeAll: from then on no connect is admitted or spawns, and running children are drained. */
+  let shuttingDown = false;
+  /** Every start gets its own id; closes and sends name the start they mean, so a stale one never touches a replacement. */
+  let nextConnection = 0;
 
   const serialize = <T,>(serverKey: string, action: () => Promise<T>): Promise<T> => {
     const previous = keyOps.get(serverKey) ?? Promise.resolve();
@@ -274,7 +279,7 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
     } catch {
       // A child that already died is nothing to close; the status below is what the page hears.
     }
-    const status: StdioProcessStatus = { serverKey, state, ...(entry.status.pid === undefined ? {} : { pid: entry.status.pid }), ...(detail === undefined ? {} : { detail }) };
+    const status: StdioProcessStatus = { serverKey, state, connectionId: entry.connectionId, ...(entry.status.pid === undefined ? {} : { pid: entry.status.pid }), ...(detail === undefined ? {} : { detail }) };
     broadcastStatus(status);
   };
 
@@ -282,13 +287,19 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
     const checked = checkSpec(raw);
     if (!checked.ok) return refuse<StdioProcessStatus>('invalid', checked.reason);
     const { spec } = checked;
+    const quitRefusal = (): StdioReply<StdioProcessStatus> => refuse('not-running', 'Caotang is quitting, so the local tool server was not started.');
+    // Once shutdown has begun, no new start is accepted, queued or spawned.
+    if (shuttingDown) return quitRefusal();
     return serialize(spec.serverKey, async (): Promise<StdioReply<StdioProcessStatus>> => {
+      if (shuttingDown) return quitRefusal();
       // A saved server whose spawn key is unchanged starts with no dialog; a new key asks the writer once, in the dialog.
       if (approvals.get(spec.serverKey) !== specHash(spec)) {
         const outcome = await approve(event, spec);
         if (!outcome.ok) return refuse<StdioProcessStatus>(outcome.error, outcome.detail);
         if (!outcome.approved) return refuse<StdioProcessStatus>('unapproved', 'The local server was not approved in the native dialog.');
       }
+      // A dialog can stay open while quitting begins: check again before anything is stopped or spawned.
+      if (shuttingDown) return quitRefusal();
       // One child per configured server: a connect while one runs ends the old one first.
       if (running.has(spec.serverKey)) await end(spec.serverKey, 'stopped', 'replaced by a new connection');
       const transport = new StdioClientTransport({
@@ -298,11 +309,13 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
         ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
         stderr: 'pipe',
       });
+      const connectionId = `conn-${(nextConnection += 1)}`;
       const entry: Running = {
+        connectionId,
         transport,
         closing: false,
         started: false,
-        status: { serverKey: spec.serverKey, state: 'stopped' },
+        status: { serverKey: spec.serverKey, state: 'stopped', connectionId },
         stderrTail: '',
       };
       // Reserve the key before the spawn is awaited: no other operation for this key can begin, and a crash handler
@@ -315,7 +328,7 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
       transport.onmessage = (message: unknown) => {
         if (entry.closing || running.get(spec.serverKey) !== entry) return;
         const window = options.window();
-        if (window !== null && !window.isDestroyed()) window.webContents.send('stdio:message', { serverKey: spec.serverKey, message });
+        if (window !== null && !window.isDestroyed()) window.webContents.send('stdio:message', { serverKey: spec.serverKey, connectionId: entry.connectionId, message });
       };
       transport.onerror = (error: Error) => {
         entry.stderrTail = `${entry.stderrTail}\n${messageOf(error)}`.trim().slice(-STDERR_TAIL);
@@ -325,7 +338,7 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
         // The child exited on its own: a crash or a program that ended. The writer sees it stopped with the last error output.
         running.delete(spec.serverKey);
         const detail = entry.stderrTail.trim() === '' ? 'The local tool server stopped.' : entry.stderrTail.trim().split(/\r?\n/).slice(-3).join(' ');
-        broadcastStatus({ serverKey: spec.serverKey, state: 'failed', ...(entry.status.pid === undefined ? {} : { pid: entry.status.pid }), detail });
+        broadcastStatus({ serverKey: spec.serverKey, state: 'failed', connectionId: entry.connectionId, ...(entry.status.pid === undefined ? {} : { pid: entry.status.pid }), detail });
       };
       try {
         await transport.start();
@@ -337,15 +350,17 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
       }
       const pid = transport.pid ?? undefined;
       entry.started = true;
-      entry.status = { serverKey: spec.serverKey, state: 'running', ...(pid === undefined ? {} : { pid }) };
+      entry.status = { serverKey: spec.serverKey, state: 'running', connectionId: entry.connectionId, ...(pid === undefined ? {} : { pid }) };
       broadcastStatus(entry.status);
       return { ok: true, value: entry.status };
     });
   });
 
-  register('send', async (_event, serverKey, message) => {
+  register('send', async (_event, serverKey, message, connectionId) => {
     const entry = typeof serverKey === 'string' ? running.get(serverKey) : undefined;
     if (entry === undefined || !entry.started || entry.closing) return refuse<null>('not-running', 'The local tool server is not running.');
+    // A send from an older connection never reaches its replacement.
+    if (typeof connectionId === 'string' && entry.connectionId !== connectionId) return refuse<null>('not-running', 'The local tool server is not running.');
     try {
       await entry.transport.send(message as Parameters<StdioClientTransport['send']>[0]);
       return { ok: true, value: null };
@@ -354,11 +369,15 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
     }
   });
 
-  register('close', async (_event, serverKey) => {
+  register('close', async (_event, serverKey, connectionId) => {
     if (typeof serverKey !== 'string') return refuse<null>('invalid');
-    return serialize(serverKey, async () => {
+    if (connectionId !== undefined && typeof connectionId !== 'string') return refuse<null>('invalid');
+    return serialize(serverKey, async (): Promise<StdioReply<null>> => {
+      const entry = running.get(serverKey);
+      // A close naming an older start (a stale snapshot, an old page) never ends its replacement.
+      if (entry !== undefined && connectionId !== undefined && entry.connectionId !== connectionId) return { ok: true, value: null };
       await end(serverKey, 'stopped');
-      return { ok: true as const, value: null };
+      return { ok: true, value: null };
     });
   });
 
@@ -378,10 +397,16 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
 
   return {
     async closeAll(): Promise<void> {
-      // Drain every operation already in progress (including a start still waiting for its dialog), then stop each child.
+      // Stop accepting starts first (synchronously), then drain every operation already admitted (including a start
+      // waiting for its dialog), then stop each remaining child; queued connects see the flag and spawn nothing.
+      shuttingDown = true;
       await Promise.all([...keyOps.values()]);
-      await Promise.all([...running.keys()].map((serverKey) => serialize(serverKey, () => end(serverKey, 'stopped'))));
-      await Promise.all([...keyOps.values()]);
+      for (;;) {
+        const keys = [...running.keys()];
+        if (keys.length > 0) await Promise.all(keys.map((serverKey) => serialize(serverKey, () => end(serverKey, 'stopped'))));
+        await Promise.all([...keyOps.values()]);
+        if (running.size === 0 && keyOps.size === 0) break;
+      }
     },
   };
 }

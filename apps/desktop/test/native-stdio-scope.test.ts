@@ -1,0 +1,34 @@
+/**
+ * The page's stdio bridge scopes cleanup and channel calls to one connection id: a stale snapshot clears only the start it
+ * saw, and a channel's send and close name its own start, so neither can stop a replacement process.
+ */
+import { expect, it, vi } from 'vitest';
+
+it('clears a stale process by its connection id and binds channel calls to their own connection', async () => {
+  const bridge = {
+    status: vi.fn(async () => ({ ok: true as const, value: [{ serverKey: 's_AAAAAAAAAA', connectionId: 'conn-1', state: 'running' as const }] })),
+    close: vi.fn(async (..._args: unknown[]) => ({ ok: true as const, value: null })),
+    send: vi.fn(async (..._args: unknown[]) => ({ ok: true as const, value: null })),
+    connect: vi.fn(async () => ({ ok: true as const, value: { serverKey: 's_AAAAAAAAAA', connectionId: 'conn-2', state: 'running' as const, pid: 42 } })),
+    approve: vi.fn(async () => ({ ok: true as const, value: { approved: true } })),
+    revoke: vi.fn(async () => ({ ok: true as const, value: null })),
+    onMessage: () => () => undefined,
+    onStatus: () => () => undefined,
+  };
+  vi.stubGlobal('window', { caotangDesktop: { version: 9, stdio: bridge } });
+  vi.resetModules();
+  try {
+    const { desktopStdio } = await import('../src/app/native-stdio.js');
+    const host = desktopStdio();
+    expect(host).toBeDefined();
+    // The stale snapshot is cleared by the connection id it named, never by the key alone.
+    await vi.waitFor(() => expect(bridge.close).toHaveBeenCalledWith('s_AAAAAAAAAA', 'conn-1'));
+    const channel = await host!.connect({ serverKey: 's_AAAAAAAAAA', command: 'node', args: [], env: {} });
+    await channel.send({ jsonrpc: '2.0', id: 1, method: 'ping' });
+    expect(bridge.send).toHaveBeenCalledWith('s_AAAAAAAAAA', { jsonrpc: '2.0', id: 1, method: 'ping' }, 'conn-2');
+    await channel.close();
+    expect(bridge.close).toHaveBeenLastCalledWith('s_AAAAAAAAAA', 'conn-2');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

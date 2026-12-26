@@ -16,6 +16,8 @@ export class McpApp {
   private readonly keys: McpKeyPort;
   private readonly settings: McpSettingsPort;
   private readonly stdio: StdioHost | undefined;
+  /** Keys whose native approval could not be taken back after a failed add; retried before the next add or removal. */
+  private readonly pendingRevocations = new Set<string>();
   private tokenWrites: Promise<unknown> = Promise.resolve();
 
   constructor(options: McpAppOptions) {
@@ -81,6 +83,7 @@ export class McpApp {
    */
   private async addStdioServer(input: Extract<AddServerInput, { readonly transport: 'stdio' }>): Promise<AddServerOutcome> {
     if (this.stdio === undefined) return { ok: false, message: STDIO_DESKTOP_ONLY };
+    await this.retryPendingRevocations();
     const cwd = input.cwd === undefined || input.cwd.trim() === '' ? undefined : input.cwd;
     const args = [...(input.args ?? [])];
     // The key is minted here, before the dialog, so the saved approval is bound to this server's own key and survives a restart.
@@ -117,24 +120,44 @@ export class McpApp {
       });
     } catch (error) {
       // The approval was granted for a server that was never saved: take it back before rethrowing, so no grant is left
-      // behind with no settings entry through which the writer could remove it.
-      await this.rollbackStdioApproval(key);
-      throw error;
+      // behind with no settings entry through which the writer could remove it. A rollback that also fails is told too.
+      const message = await this.rollbackFailedStdioAdd(key, error);
+      throw new Error(message, error instanceof Error ? { cause: error } : undefined);
     }
     if (!result.ok) {
-      await this.rollbackStdioApproval(key);
-      return { ok: false, message: result.error };
+      return { ok: false, message: await this.rollbackFailedStdioAdd(key, result.error) };
     }
     return { ok: true, server: result.value };
   }
 
-  /** Takes back an approval granted for a local server that could not be saved. Best effort: the add already failed. */
-  private async rollbackStdioApproval(key: string): Promise<void> {
+  /**
+   * Builds the failure to report when adding a local server failed after the writer allowed it: the add error, and the
+   * shell's reason too when its approval could not be taken back. The key stays queued and its revocation is retried
+   * before the next add or removal, so the grant is not forgotten without the writer hearing about it.
+   */
+  private async rollbackFailedStdioAdd(key: string, addError: unknown): Promise<string> {
+    const original = addError instanceof Error ? addError.message : messageOf(addError);
+    let cleanup: string | undefined;
     try {
       await this.stdio?.revoke?.(key);
-    } catch {
-      // The approval record is unreachable or could not be written; the writer is told about the failed add, and the same
-      // command added again asks in the dialog before it can run.
+      this.pendingRevocations.delete(key);
+    } catch (error) {
+      cleanup = messageOf(error);
+      this.pendingRevocations.add(key);
+    }
+    if (cleanup === undefined) return original;
+    return t`${{ error: original }} The native approval also could not be taken back: ${{ cleanup }}`;
+  }
+
+  /** Retries approvals left behind by a failed rollback; a key that still cannot be revoked stays queued for next time. */
+  private async retryPendingRevocations(): Promise<void> {
+    for (const key of [...this.pendingRevocations]) {
+      try {
+        await this.stdio?.revoke?.(key);
+        this.pendingRevocations.delete(key);
+      } catch {
+        // Still unreachable: the key stays queued and the next add or removal tries again.
+      }
     }
   }
 
@@ -185,6 +208,7 @@ export class McpApp {
    * reported as done. The client hands the token back when the server is gone.
    */
   async removeServer(key: string): Promise<void> {
+    await this.retryPendingRevocations();
     const server = this.client.serverFor(key);
     if (server?.transport === 'stdio') await this.stdio?.revoke?.(key);
     await this.client.removeServer(key);

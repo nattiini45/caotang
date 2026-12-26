@@ -210,6 +210,8 @@ class StreamableHttpWire implements McpWire {
   private stopChannel: (() => void) | undefined;
   /** True once close() has begun: the transport teardown that follows is intentional, never an unexpected exit. */
   private closing = false;
+  /** A stdio wire ends in close() for good: catalog work or a late request never reopens it, a reconnect uses a fresh wire. */
+  private disposed = false;
   /** Moves on at every teardown. A connection that started under an earlier value belongs to a closed wire. */
   private generation = 0;
   /** The stdio channel of a connection still being initialised, so a close during the handshake can end it. */
@@ -350,8 +352,11 @@ class StreamableHttpWire implements McpWire {
 
   async close(): Promise<void> {
     // Mark the wire closed before any teardown starts, so a connection that is still starting cannot install itself
-    // and a channel that arrives after this point is closed instead of kept running.
+    // and a channel that arrives after this point is closed instead of kept running. A stdio wire that is closed is
+    // disposed for good: the client discards it and makes a fresh wire for a deliberate reconnect, so a request that
+    // outlives the teardown (a catalog list, say) can never start a second process through it.
     this.closing = true;
+    if (this.server.transport === 'stdio') this.disposed = true;
     this.generation += 1;
     const client = this.client;
     this.client = undefined;
@@ -359,11 +364,14 @@ class StreamableHttpWire implements McpWire {
     this.pendingStdio = undefined;
     const stop = this.stopChannel;
     this.stopChannel = undefined;
-    stop?.();
     try {
+      // The listeners stay until the transport is closed: the channel's close reaches the SDK as the transport's
+      // `onclose` (so pending requests reject now rather than at their timeout), while the wire's closing flag keeps
+      // it from being reported as an unexpected exit.
       if (client !== undefined) await client.close();
     } finally {
       if (pending !== undefined) await pending.close().catch(() => undefined);
+      stop?.();
     }
   }
 
@@ -387,6 +395,9 @@ class StreamableHttpWire implements McpWire {
 
   private async open(timeoutMs: number, signal?: AbortSignal): Promise<Client> {
     if (this.client !== undefined) return this.client;
+    if (this.server.transport === 'stdio' && this.disposed) {
+      throw new WireError('local', 'the connection was closed while the local tool server was starting');
+    }
     const generation = this.generation;
     this.closing = false;
     // `auto`, not a pin: a pin refuses every 2025-era server (D17's amendment). The probe is the same either way.
@@ -499,11 +510,12 @@ class StreamableHttpWire implements McpWire {
       bridge.onmessage?.(message);
     });
     const offClose = channel.onClose(({ detail }) => {
-      // An intentional close, or a connection already replaced by a newer one, says nothing: only a live connection
-      // that ends on its own is reported to the client, which demotes this wire and clears its tool list.
-      if (this.closing || this.generation !== generation) return;
+      // The transport always hears that it closed, so the SDK rejects pending requests at once. Only a live connection
+      // that ends on its own is reported to the client, which demotes this wire and clears its tool list; an intentional
+      // close or a superseded connection says nothing to the client.
       this.localFailure = detail ?? 'the local tool server stopped';
       bridge.onclose?.();
+      if (this.closing || this.generation !== generation) return;
       this.deps.onUnexpectedClose?.(this, server.key, this.localFailure);
     });
     const previous = this.stopChannel;

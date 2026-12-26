@@ -286,3 +286,68 @@ describe('stdio on the client', () => {
     expect(health.detail).toBe(STDIO_DESKTOP_ONLY);
   });
 });
+
+/** A scripted MCP server over a stdio channel: lists tools, resources and prompts, and can hold resources/list open. */
+function scriptedHost(options: { readonly holdResources?: boolean } = {}) {
+  let connects = 0;
+  let closes = 0;
+  let releaseResources: (() => void) | undefined;
+  const host: StdioHost = {
+    approve: async () => true,
+    connect: async () => {
+      connects += 1;
+      const messages = new Set<(message: unknown) => void>();
+      const closeListeners = new Set<(info: { readonly detail?: string }) => void>();
+      const deliver = (message: unknown): void => {
+        for (const listener of messages) listener(message);
+      };
+      const channel: StdioChannel = {
+        send: async (message) => {
+          const msg = message as { id?: number; method?: string; params?: { protocolVersion?: string } };
+          if (msg.id === undefined) return;
+          if (msg.method === 'server/discover') deliver({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Method not found' } });
+          else if (msg.method === 'initialize') {
+            deliver({ jsonrpc: '2.0', id: msg.id, result: { protocolVersion: msg.params?.protocolVersion ?? '2025-06-18', capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false }, prompts: { listChanged: false } }, serverInfo: { name: 'scripted', version: '1.0.0' } } });
+          } else if (msg.method === 'tools/list') {
+            deliver({ jsonrpc: '2.0', id: msg.id, result: { tools: [{ name: 'ping', description: 'Ping.', inputSchema: { type: 'object' } }] } });
+          } else if (msg.method === 'resources/list') {
+            if (options.holdResources) releaseResources = () => deliver({ jsonrpc: '2.0', id: msg.id, result: { resources: [] } });
+            else deliver({ jsonrpc: '2.0', id: msg.id, result: { resources: [] } });
+          } else if (msg.method === 'resources/templates/list') {
+            deliver({ jsonrpc: '2.0', id: msg.id, result: { resourceTemplates: [] } });
+          } else if (msg.method === 'prompts/list') {
+            deliver({ jsonrpc: '2.0', id: msg.id, result: { prompts: [] } });
+          } else {
+            deliver({ jsonrpc: '2.0', id: msg.id, error: { code: -32601, message: 'Method not found' } });
+          }
+        },
+        close: async () => {
+          closes += 1;
+          for (const listener of [...closeListeners]) listener({ detail: 'closed' });
+        },
+        onMessage: (listener) => { messages.add(listener); return () => messages.delete(listener); },
+        onClose: (listener) => { closeListeners.add(listener); return () => closeListeners.delete(listener); },
+      };
+      return channel;
+    },
+  };
+  return { host, stats: () => ({ connects, closes }), holding: () => releaseResources !== undefined, release: () => releaseResources?.() };
+}
+
+describe('stdio wire disposal', () => {
+  it('does not reopen a disposed stdio wire when catalog work continues after tools are turned off', async () => {
+    const scripted = scriptedHost({ holdResources: true });
+    const client = createMcpClient({ settings: { enabled: true, servers: [stdioConfig()] }, stdio: scripted.host, listTimeoutMs: 10_000 });
+    const connecting = client.connect(KEY);
+    await vi.waitFor(() => expect(scripted.holding()).toBe(true));
+    // Turning external tools off closes the wire while resources/list is still in flight; prompts/list comes after it.
+    const disabling = client.setMasterEnabled(false);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    scripted.release();
+    await Promise.all([disabling, connecting]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(scripted.stats()).toEqual({ connects: 1, closes: 1 });
+    expect(client.healthOf(KEY)).toMatchObject({ state: 'configured' });
+    expect(client.listTools(KEY)).toEqual([]);
+  });
+});

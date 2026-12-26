@@ -1551,6 +1551,11 @@ msgstr "{entries, plural, one {# entry} other {# entries}} with {links, plural, 
 msgid "{error} Findings are kept in this browser."
 msgstr "{error} Findings are kept in this browser."
 
+#. Interpolated values: key
+#: apps/desktop/src/app/mcp/app.ts
+msgid "{error} The native approval also could not be taken back: {cleanup}"
+msgstr "{error} The native approval also could not be taken back: {cleanup}"
+
 #. Interpolated values: cost, prompt, completion, requestsTotal, estimated, unpriced, provider
 #: apps/desktop/src/components/UsageBreakdown.tsx
 msgid "{estimated, plural, one {# request used estimated token counts.} other {# requests used estimated token counts.}}"

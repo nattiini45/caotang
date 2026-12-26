@@ -30,15 +30,18 @@ export type StdioProcessState = 'stopped' | 'running' | 'failed';
 export interface StdioProcessStatus {
   readonly serverKey: string;
   readonly state: StdioProcessState;
+  /** Identifies this start of this server: channel calls, stale cleanups and events match it, never a replacement. */
+  readonly connectionId?: string;
   /** The child's process id while it runs. */
   readonly pid?: number;
   /** One sentence from the child's own error output or the shell, when it failed or stopped. */
   readonly detail?: string;
 }
 
-/** One JSON-RPC message from the running program, already parsed. */
+/** One JSON-RPC message from the running program, already parsed, for the connection that produced it. */
 export interface StdioMessage {
   readonly serverKey: string;
+  readonly connectionId?: string;
   readonly message: unknown;
 }
 
@@ -48,10 +51,10 @@ export interface NativeStdioBridge {
   approve(spec: StdioLaunchSpec): Promise<StdioReply<{ readonly approved: boolean }>>;
   /** Starts an approved command, and answers its running status with its process id. */
   connect(spec: StdioLaunchSpec): Promise<StdioReply<StdioProcessStatus>>;
-  /** Sends one JSON-RPC message to the child's standard input. */
-  send(serverKey: string, message: unknown): Promise<StdioReply<null>>;
-  /** Ends the connection and kills the child process. */
-  close(serverKey: string): Promise<StdioReply<null>>;
+  /** Sends one JSON-RPC message to the child's standard input, only while that connection is still the running one. */
+  send(serverKey: string, message: unknown, connectionId?: string): Promise<StdioReply<null>>;
+  /** Ends the connection and kills the child process; with a connection id, only if that start is still the running one. */
+  close(serverKey: string, connectionId?: string): Promise<StdioReply<null>>;
   /** Forgets the saved approval for one server, so it must be allowed in the dialog again: called when it is removed. */
   revoke(serverKey: string): Promise<StdioReply<null>>;
   status(): Promise<StdioReply<readonly StdioProcessStatus[]>>;

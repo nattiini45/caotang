@@ -22,6 +22,7 @@ type StatusListener = (status: StdioProcessStatus) => void;
 
 const statuses = new Map<string, StdioProcessStatus>();
 const statusListeners = new Set<StatusListener>();
+/** Message and close listeners per connection id, so events of a replacement never reach an older channel. */
 const messageHandlers = new Map<string, Set<(message: unknown) => void>>();
 const closeHandlers = new Map<string, Set<(info: { readonly detail?: string }) => void>>();
 let subscribed: (() => void) | undefined;
@@ -36,7 +37,8 @@ async function clearStaleProcesses(api: NativeStdioBridge): Promise<void> {
     if (!reply.ok) return;
     for (const status of reply.value) {
       statuses.set(status.serverKey, { serverKey: status.serverKey, state: 'stopped' });
-      if (status.state === 'running') await api.close(status.serverKey);
+      // Name the start this snapshot saw: a replacement started since then has another connection id and is left alone.
+      if (status.state === 'running') await api.close(status.serverKey, status.connectionId);
     }
   } catch {
     // A shell that does not answer leaves nothing to clear.
@@ -53,13 +55,20 @@ function ensureSubscribed(): void {
     statuses.set(status.serverKey, status);
     for (const listener of statusListeners) listener(status);
     if (status.state !== 'running') {
-      for (const handler of closeHandlers.get(status.serverKey) ?? []) {
+      const connectionId = status.connectionId;
+      const handlers = connectionId === undefined
+        ? [...closeHandlers.values()].flatMap((set) => [...set])
+        : [...(closeHandlers.get(connectionId) ?? [])];
+      for (const handler of handlers) {
         handler({ ...(status.detail === undefined ? {} : { detail: status.detail }) });
       }
     }
   });
-  const offMessage = api.onMessage(({ serverKey, message }) => {
-    for (const handler of messageHandlers.get(serverKey) ?? []) handler(message);
+  const offMessage = api.onMessage(({ serverKey, connectionId, message }) => {
+    const handlers = connectionId === undefined
+      ? [...messageHandlers.entries()].filter(([key]) => key.startsWith(`${serverKey}\u0000`)).flatMap(([, set]) => [...set])
+      : [...(messageHandlers.get(connectionId) ?? [])];
+    for (const handler of handlers) handler(message);
   });
   subscribed = () => {
     offStatus();
@@ -132,18 +141,26 @@ export function desktopStdio(): StdioHost | undefined {
       const reply = await api.connect(toLaunch(spec));
       if (!reply.ok) throw failure(reply);
       const serverKey = spec.serverKey;
-      const messages = messageHandlers.get(serverKey) ?? new Set<(message: unknown) => void>();
-      messageHandlers.set(serverKey, messages);
-      const closes = closeHandlers.get(serverKey) ?? new Set<(info: { readonly detail?: string }) => void>();
-      closeHandlers.set(serverKey, closes);
+      const connectionId = reply.value.connectionId;
+      // One start of one server is one connection; its events and cleanup name it, never a replacement's.
+      const scope = connectionId ?? `${serverKey}\u0000legacy`;
+      const messages = new Set<(message: unknown) => void>();
+      const closes = new Set<(info: { readonly detail?: string }) => void>();
+      messageHandlers.set(scope, messages);
+      closeHandlers.set(scope, closes);
+      const forget = (): void => {
+        messageHandlers.delete(scope);
+        closeHandlers.delete(scope);
+      };
       return {
         ...(reply.value.pid === undefined ? {} : { pid: reply.value.pid }),
         async send(message: unknown): Promise<void> {
-          const sent = await api.send(serverKey, message);
+          const sent = await api.send(serverKey, message, connectionId);
           if (!sent.ok) throw failure(sent);
         },
         async close(): Promise<void> {
-          await api.close(serverKey);
+          await api.close(serverKey, connectionId);
+          forget();
         },
         onMessage(listener) {
           messages.add(listener);
@@ -154,8 +171,8 @@ export function desktopStdio(): StdioHost | undefined {
         onClose(listener) {
           closes.add(listener);
           const current = statuses.get(serverKey);
-          // A process that stopped just before the wire attached its close listener is still told, once.
-          if (current !== undefined && current.state !== 'running') {
+          // A process that stopped just before the wire attached its close listener is still told, once, for this start only.
+          if (current !== undefined && current.state !== 'running' && (connectionId === undefined || current.connectionId === undefined || current.connectionId === connectionId)) {
             listener({ ...(current.detail === undefined ? {} : { detail: current.detail }) });
           }
           return () => {
