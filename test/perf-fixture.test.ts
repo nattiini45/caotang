@@ -289,6 +289,20 @@ describe('the seeded perf fixture (#395)', () => {
     }
   });
 
+  it('runs the CLI when its path comes through a symlinked checkout', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'caotang-perf-link-'));
+    const perfDir = fileURLToPath(new URL('../tools/perf', import.meta.url));
+    const linked = join(cwd, 'linked-perf');
+    try {
+      symlinkSync(perfDir, linked, process.platform === 'win32' ? 'junction' : 'dir');
+      const run = spawnSync(process.execPath, [join(linked, 'make-fixture.ts'), '--help'], { cwd, encoding: 'utf8' });
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain('Usage:');
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
   it('rejects option tokens where --out or --seed needs a value', () => {
     const cwd = mkdtempSync(join(tmpdir(), 'caotang-perf-cli-'));
     const generator = fileURLToPath(new URL('../tools/perf/make-fixture.ts', import.meta.url));

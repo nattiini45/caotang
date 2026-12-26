@@ -182,7 +182,7 @@ describe('perf fixture publication', () => {
     const link = join(parent, 'link');
     try {
       writeFixture(target, 395);
-      symlinkSync(target, link, 'dir');
+      symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
       expect(() => writeFixture(link, 396, { force: true })).toThrow(/symbolic link/);
       expect(lstatSync(link).isSymbolicLink()).toBe(true);
       expect(readFileSync(join(target, 'caotang.json'), 'utf8')).toContain('"app": "caotang"');
