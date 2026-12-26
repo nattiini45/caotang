@@ -144,10 +144,16 @@ async function writeFolder(
     // A source artifact the preflight found missing can appear while the pictures are copied: one holding the stored bytes is left as it is
     // (its digest joins the baseline); one holding other bytes, or unreadable, stops the save as partial drift before metadata is written.
     const store = session.runtimeStore();
+    // The matched sources and any identical arrivals are rechecked before metadata is written: a file accepted as identical
+    // can change while another source is copied, which would leave the new shelf and manifest naming other bytes.
+    const verifiedSources = new Map(sources.matched);
     let sourceCopy: FolderSaveOutcome | null = null;
     for (let attempt = 0; attempt <= sources.missing.length && sourceCopy === null; attempt += 1) {
       const plan = await shelf.presentStoredSourceFiles(store, session.projectId, watch.fs, sources.missing);
-      for (const { path, digest } of plan.identical) before.set(path, digest);
+      for (const { path, digest } of plan.identical) {
+        before.set(path, digest);
+        verifiedSources.set(path, digest);
+      }
       if (plan.differing.length > 0) {
         sourceCopy = await partialDrift(plan.differing);
         break;
@@ -164,9 +170,9 @@ async function writeFolder(
       }
     }
     if (sourceCopy !== null) return sourceCopy;
-    // A source artifact that matched at preflight but changed while the pictures were copied would leave the new shelf and manifest naming
-    // other bytes, so the save stops before writing them, as it does for a project file changed during the write.
-    const changedSources = await shelf.recheckStoredSourceFiles(watch.fs, sources.matched);
+    // A source artifact that matched at preflight (or arrived identical) but changed while the pictures or another source were copied
+    // would leave the new shelf and manifest naming other bytes, so the save stops before writing them.
+    const changedSources = await shelf.recheckStoredSourceFiles(watch.fs, verifiedSources);
     if (changedSources.length > 0) return partialDrift(changedSources);
     const state = copyState(session.state);
     // As with documents, only the copy's own folder can hold skill files and memory notes this session removed. Any other folder keeps every file it has.

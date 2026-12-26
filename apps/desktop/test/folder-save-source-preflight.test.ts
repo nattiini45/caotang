@@ -71,6 +71,40 @@ function countingSourceReads(root: DirectoryHandleLike, paths: readonly string[]
   return { handle: wrap(root, ''), reads };
 }
 
+/** A folder where `arrival` appears holding `arrivalBytes` after the picture is written, then changes to `replacement` when `trigger` is written. */
+function arrivingPictureThenReplaced(root: DirectoryHandleLike, arrival: string, arrivalBytes: Uint8Array, trigger: string, replacement: Uint8Array): DirectoryHandleLike {
+  const wrap = (dir: DirectoryHandleLike, at: string): DirectoryHandleLike => ({
+    ...dir,
+    async getDirectoryHandle(child, options) {
+      return wrap(await dir.getDirectoryHandle(child, options), `${at}${child}/`);
+    },
+    async getFileHandle(child, options) {
+      const handle = await dir.getFileHandle(child, options);
+      const path = `${at}${child}`;
+      const afterClose = path === PICTURE
+        ? async () => { await folderArtifactFs(root).writeBytesAtomic(arrival, arrivalBytes); }
+        : path === trigger
+          ? async () => { await folderArtifactFs(root).writeBytesAtomic(arrival, replacement); }
+          : undefined;
+      if (afterClose === undefined) return handle;
+      return {
+        ...handle,
+        async createWritable() {
+          const writable = await handle.createWritable();
+          return {
+            ...writable,
+            async close() {
+              await writable.close();
+              await afterClose();
+            },
+          };
+        },
+      };
+    },
+  });
+  return wrap(root, '');
+}
+
 /** A folder where the source at `source` can no longer be read once the picture at `picture` has been written through it. */
 function breakingSourceAfterPicture(root: DirectoryHandleLike, source: string, picture: string): DirectoryHandleLike {
   let broken = false;
@@ -308,6 +342,25 @@ it('reports a differing source that appeared during picture copy as partial drif
     expect(await h.fs.read('caotang.json')).toBe(h.oldManifest);
     expect(await h.fs.read('sources.json')).toBe(h.oldShelf);
     expect(Array.from(await h.fs.readBytes(SOURCE))).toEqual([9]);
+  } finally {
+    await h.session.close();
+  }
+});
+
+it('rechecks an identical source that arrived after preflight before writing the shelf and manifest', async () => {
+  const h = await folderWithoutSource();
+  const arrival = 'sources/s_0123456789.text.json';
+  const arrivalBytes = new TextEncoder().encode('{"version":1}');
+  await writeSourceFile(h.store, h.projectId, arrival, arrivalBytes);
+  try {
+    const root = arrivingPictureThenReplaced(h.realRoot, arrival, arrivalBytes, SOURCE, new Uint8Array([9]));
+    holdFolderCopy(h.session, root, h.oldManifest, h.beforeDigests);
+    await h.session.assets.writeBytes(PICTURE, new Uint8Array([137, 80, 78, 71]));
+    const outcome = await saveFolder(h.session, root);
+    expect(outcome).toMatchObject({ kind: 'refused', reason: 'files', partial: true });
+    expect(await h.fs.read('caotang.json')).toBe(h.oldManifest);
+    expect(await h.fs.read('sources.json')).toBe(h.oldShelf);
+    expect(Array.from(await h.fs.readBytes(arrival))).toEqual([9]);
   } finally {
     await h.session.close();
   }
