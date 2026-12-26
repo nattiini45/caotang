@@ -1,0 +1,144 @@
+{
+  "issue": 396,
+  "schema": 1,
+  "updated": "2026-12-26",
+  "budgets": {
+    "typingP95Ms": {
+      "max": 16,
+      "unit": "ms",
+      "description": "Typing latency p95: Event Timing keydown duration (event start to next paint, reported in 8 ms steps), 190 keys typed at the end of a new paragraph in the 12,000-word scene, one key every 30 ms."
+    },
+    "typingP99Ms": {
+      "max": 33,
+      "unit": "ms",
+      "description": "Typing latency p99, same measurement."
+    },
+    "typingMaxTaskMs": {
+      "max": 50,
+      "unit": "ms",
+      "description": "Longest task while typing: the larger of any longtask and any long-animation-frame duration observed during the typing window; 0 when none reached the 50 ms threshold."
+    },
+    "coldStartP50Ms": {
+      "max": 1500,
+      "unit": "ms",
+      "description": "Cold start to interactive, median: process spawn to the projects screen's Open a folder button visible, each run a fresh profile (5 browser starts, 3 shell starts)."
+    },
+    "coldStartP95Ms": {
+      "max": 2000,
+      "unit": "ms",
+      "description": "Cold start to interactive, p95 (nearest-rank) over the same starts."
+    },
+    "memoryAt10MinMb": {
+      "max": 450,
+      "unit": "MB",
+      "description": "Memory after 10 minutes in the soak: web build JS heap (CDP Performance.getMetrics JSHeapUsedSize); desktop sum of memory.workingSetSize over every process in app.getAppMetrics()."
+    },
+    "memoryGrowthPct": {
+      "max": 5,
+      "unit": "%",
+      "strict": true,
+      "description": "Relative memory growth from the 10-minute checkpoint to the end of the 30-minute soak."
+    }
+  },
+  "ceilingFactor": 1.5,
+  "regressionTolerance": 0.1,
+  "machine": {
+    "label": "win32 10.0.26200 (x64), 32 logical CPUs (AMD Ryzen 9 3950X 16-Core), 63.9 GB RAM, Node v24.19.0, Chromium 153.0.8010.12 (headless, Playwright 1.63.0), Electron 45.4.1",
+    "platform": "win32",
+    "release": "10.0.26200",
+    "arch": "x64",
+    "cpus": 32,
+    "cpuModel": "AMD Ryzen 9 3950X 16-Core Processor",
+    "memoryGb": 63.9,
+    "node": "v24.19.0"
+  },
+  "method": {
+    "fixture": "tools/perf/make-fixture.ts --seed 395 writes the 300,000-word project into .local/perf-fixture-396 (ignored by git, never committed). The harness opens it through the app's own folder path (the browser build's showDirectoryPicker stubbed to an OPFS copy of the folder; the shell's native dialog stubbed to the folder path), filters the binder by title and opens Scene 151 (12,000 words, the largest) in the Classic interface.",
+    "typing": "190 characters are typed at the end of a new paragraph in Scene 151, one key every 30 ms (CAOTANG_PERF_KEY_DELAY). Event Timing entries are observed with durationThreshold 0; p50, p95 and p99 are nearest-rank percentiles over the keydown entries' durations. A CDP devtools.timeline,toplevel,blink.user_timing trace runs across the same typing as a cross-check (trace max RunTask: web 43 ms, desktop 38.8 ms).",
+    "coldStart": "Wall clock in the harness process from before chromium.launch() or _electron.launch() to the projects screen's Open a folder button visible, each start on a fresh profile; 5 browser starts and 3 Electron starts. The web build's in-page navigation time is recorded beside it (192.6-262.7 ms).",
+    "memory": "Web: CDP Performance.getMetrics JSHeapUsedSize. Desktop: sum of memory.workingSetSize over all processes in app.getAppMetrics() (browser, GPU, utility, renderer), which counts shared pages per process and is therefore conservative. memoryAfterTypingMb is informational; the gate is the soak.",
+    "soak": "The web build and the desktop shell stay open side by side in Scene 151 while a four-letter word is typed and deleted every interval; memory is sampled at the 10-minute checkpoint and at the end of the 30-minute soak (the web build's JS heap and the shell's summed working set). The committed local run was shortened to 45 seconds (CAOTANG_PERF_SOAK_MS, first checkpoint at a third) to exercise the loop; the nightly legs record the full 30-minute soak in perf/history.jsonl."
+  },
+  "measured": {
+    "measuredAt": "2026-12-26",
+    "commit": "working tree of perf/396-performance-harness (branch base a42b3e2f6)",
+    "note": "Measured with node perf/run.mjs on the machine above in the light profile plus a 45-second shortened soak. These are the starting numbers of the branch, not a pass: typing latency, the longest typing task and the shell's summed working set are above the epic's budgets on this host; the pull-request A/B fails on regressions against main and on new breaches of the 1.5x ceiling.",
+    "web": {
+      "metrics": {
+        "typingP95Ms": 40,
+        "typingP99Ms": 48,
+        "typingMaxTaskMs": 76.5,
+        "coldStartP50Ms": 431.8,
+        "coldStartP95Ms": 455.8,
+        "memoryAfterTypingMb": 68
+      },
+      "samples": {
+        "typingP50Ms": 32,
+        "typingEventMaxMs": 64,
+        "typingLongTaskMaxMs": 75,
+        "typingLoafMaxMs": 76.5,
+        "typingTraceMaxTaskMs": 43,
+        "typingTraceTasksOver50Ms": 0,
+        "typingWallMs": 12233.3,
+        "coldStartMs": [
+          446.6,
+          430.8,
+          377.9,
+          455.8,
+          431.8
+        ],
+        "coldStartNavigationMs": [
+          208.8,
+          231.8,
+          192.6,
+          262.7,
+          228.3
+        ]
+      }
+    },
+    "desktop": {
+      "metrics": {
+        "typingP95Ms": 48,
+        "typingP99Ms": 48,
+        "typingMaxTaskMs": 74.1,
+        "coldStartP50Ms": 550.2,
+        "coldStartP95Ms": 629.8,
+        "memoryAfterTypingMb": 753.6
+      },
+      "samples": {
+        "typingP50Ms": 32,
+        "typingEventMaxMs": 48,
+        "typingLongTaskMaxMs": 72,
+        "typingLoafMaxMs": 74.1,
+        "typingTraceMaxTaskMs": 38.8,
+        "typingTraceTasksOver50Ms": 0,
+        "typingWallMs": 12763.2,
+        "coldStartMs": [
+          629.8,
+          541,
+          550.2
+        ],
+        "memoryBreakdownMb": {
+          "browser": 138.1,
+          "gpu": 118.5,
+          "utility": 164.6,
+          "tab": 332.3
+        }
+      }
+    },
+    "soakShort": {
+      "soakMinutes": 0.75,
+      "firstCheckpointMinutes": 0.25,
+      "web": {
+        "memoryAt10MinMb": 62.4,
+        "memoryAt30MinMb": 36.1,
+        "memoryGrowthPct": -42.15
+      },
+      "desktop": {
+        "memoryAt10MinMb": 686.2,
+        "memoryAt30MinMb": 702.5,
+        "memoryGrowthPct": 2.38
+      }
+    }
+  }
+}

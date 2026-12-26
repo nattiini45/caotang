@@ -44,14 +44,21 @@ const smoke = process.env['CAOTANG_SMOKE'] === '1';
 const modernGateSpecs = [/[\\/]e2e[\\/]modern-gate\.spec\.ts$/, /[\\/]e2e[\\/]modern-reachability\.spec\.ts$/];
 const withoutModernGate = process.env['CAOTANG_E2E_MODERN_GATE'] === 'skip' ? modernGateSpecs : [];
 
-/** What Firefox and WebKit leave to Chromium: pure model specs (the same in any browser), the build smoke, the CDP-driven IME suite, and the specs that call real provider endpoints. */
-const chromiumOnlySpecs = [/[\\/]e2e[\\/]visual[\\/]/, /[\\/]e2e[\\/]unit[\\/]/, /prod-smoke\.spec\.ts/, /providers-cors\.spec\.ts/, /provider-smoke\.spec\.ts/, /mobile-shell\.spec\.ts/, /[\\/]e2e[\\/]ime-composition\.spec\.ts/];
+// CAOTANG_PERF=1 adds the `perf` project (#396): e2e/perf/ measures the 300k-word fixture's cold start, typing latency
+// (Event Timing, LoAF, CDP tracing) and memory on the built web app and the Electron shell. The scenarios launch their own
+// browser or app, and perf/run.mjs sets CAOTANG_E2E_NO_SERVER=1 and serves the build itself. Without it every other
+// project ignores e2e/perf/, so `pnpm test:e2e` never runs a benchmark.
+const perf = process.env['CAOTANG_PERF'] === '1';
+const perfSpecs = /[\\/]e2e[\\/]perf[\\/]/;
+
+/** What Firefox and WebKit leave to Chromium: pure model specs (the same in any browser), the build smoke, the CDP-driven IME suite, the perf scenarios, and the specs that call real provider endpoints. */
+const chromiumOnlySpecs = [/[\\/]e2e[\\/]visual[\\/]/, /[\\/]e2e[\\/]unit[\\/]/, /[\\/]e2e[\\/]perf[\\/]/, /prod-smoke\.spec\.ts/, /providers-cors\.spec\.ts/, /provider-smoke\.spec\.ts/, /mobile-shell\.spec\.ts/, /[\\/]e2e[\\/]ime-composition\.spec\.ts/];
 
 /**
  * E2E wiring. Browsers are installed on demand with
  * `pnpm exec playwright install chromium` (add `firefox webkit` for those projects), once per machine, not every run.
  *
- * Up to seven projects. `chromium` runs the suite against the dev server, less the production smoke, the real-key round and the narrow-layout spec. `smoke` runs only
+ * Up to eight projects (`perf`, the eighth, only with CAOTANG_PERF=1: the e2e/perf/ benchmarks, run by perf/run.mjs). `chromium` runs the suite against the dev server, less the production smoke, the real-key round and the narrow-layout spec. `smoke` runs only
  * e2e/provider-smoke.spec.ts, and exists only with CAOTANG_SMOKE=1. `firefox` and `webkit` run the suite too, minus the specs that are
  * browser-independent or need Chromium (e2e/unit, the production smoke, the provider specs), so a writer in those browsers meets the
  * bundle-only storage path tested (File System Access is Chromium-only). They exist only with CAOTANG_E2E_BROWSERS=all, which the
@@ -83,7 +90,7 @@ export default defineConfig({
     {
       name: 'chromium',
       // The real-key round is left out here as well as in the other browser projects: it runs only in `smoke`, which exists only with CAOTANG_SMOKE=1.
-      testIgnore: [/prod-smoke\.spec\.ts/, /mobile-shell\.spec\.ts/, /provider-smoke\.spec\.ts/, /[\\/]e2e[\\/]visual[\\/]/, ...withoutModernGate],
+      testIgnore: [/prod-smoke\.spec\.ts/, /mobile-shell\.spec\.ts/, /provider-smoke\.spec\.ts/, /[\\/]e2e[\\/]visual[\\/]/, perfSpecs, ...withoutModernGate],
       use: { ...devices['Desktop Chrome'] },
     },
     { name: 'mobile', testMatch: /mobile-shell\.spec\.ts/, use: { ...devices['Pixel 7'] } },
@@ -107,6 +114,8 @@ export default defineConfig({
     },
     // The only project that runs the real-key round, and only when asked for. It starts no page and no server of its own beyond the shared ones.
     ...(smoke ? [{ name: 'smoke', testMatch: /provider-smoke\.spec\.ts/, use: { ...devices['Desktop Chrome'] } }] : []),
+    // The performance scenarios, only with CAOTANG_PERF=1: they launch their own browser or the Electron shell (perf/run.mjs).
+    ...(perf ? [{ name: 'perf', testMatch: /[\\/]e2e[\\/]perf[\\/].*\.spec\.ts$/, use: { ...devices['Desktop Chrome'] } }] : []),
   ],
   webServer: noServer ? [] : [
     {
