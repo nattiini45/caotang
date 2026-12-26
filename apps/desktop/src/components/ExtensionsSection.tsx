@@ -15,15 +15,15 @@ import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
-import { loadErrorText } from '@caotang/extensions';
 
 import type { AppServices } from '../app/services.js';
 import { candidateClashes, extensionClashes, extensionCommandsOf, type ExtensionCommands } from '../app/extensions.js';
 import { extensionFilesFromFolder, extensionFilesFromZip, readPickedExtension } from '../app/extensions-import.js';
+import { loadErrorSentence } from '../app/extensions-refusal.js';
 import type { StoredExtension } from '../app/extensions-commands.js';
-import { ReviewCard, sentenceOf, type Pending } from './ExtensionReviewCard.js';
+import { ReviewCard, type Pending } from './ExtensionReviewCard.js';
 import { explain } from './actions.js';
-import { useReport } from './shared.js';
+import { FormMessage, useReport } from './shared.js';
 import './extensions.css';
 
 export interface ExtensionsSectionProps {
@@ -39,6 +39,7 @@ export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNo
   );
   const [installed, setInstalled] = useState<readonly StoredExtension[] | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
   const report = useReport();
   const zipInput = useRef<HTMLInputElement>(null);
   const folderInput = useRef<HTMLInputElement>(null);
@@ -57,6 +58,12 @@ export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNo
   }, [commands, version]);
 
   const say = (text: string, tone: 'info' | 'error'): void => report({ text, tone });
+  // A picked bundle the reader refused says why in the section, where the review card would have been (extensions.md §3
+  // step 2): the Settings dialog covers the status line, so that line alone leaves the writer with nothing.
+  const refuse = (text: string): void => {
+    setRefused(text);
+    say(text, 'error');
+  };
 
   const offer = async (picked: ReadonlyMap<string, Uint8Array>): Promise<void> => {
     // A folder or zip holding `.claude-plugin/plugin.json` is a Claude Code plugin and reads through the synthesis of §8:
@@ -65,13 +72,14 @@ export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNo
     const { bundle, errors } = read;
     if (bundle === undefined) {
       const first = errors[0];
-      say(first === undefined ? t`That bundle could not be read.` : sentenceOf(loadErrorText(first)), 'error');
+      refuse(first === undefined ? t`That bundle could not be read.` : loadErrorSentence(first));
       return;
     }
     const decoder = new TextDecoder();
     const texts = new Map<string, string>();
     for (const [path, bytes] of read.files) texts.set(path, decoder.decode(bytes));
     const rows = await commands.list();
+    setRefused(null);
     setPending({
       files: read.files,
       bundle,
@@ -88,10 +96,10 @@ export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNo
     setBusy(true);
     try {
       const picked = await extensionFilesFromZip(new Uint8Array(await file.arrayBuffer()));
-      if ('problem' in picked) say(picked.problem, 'error');
+      if ('problem' in picked) refuse(picked.problem);
       else await offer(picked.files);
     } catch (error) {
-      say(t`The bundle could not be read: ${{ reason: error instanceof Error ? error.message : String(error) }}`, 'error');
+      refuse(t`The bundle could not be read: ${{ reason: error instanceof Error ? error.message : String(error) }}`);
     } finally {
       setBusy(false);
     }
@@ -108,10 +116,10 @@ export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNo
           read: async () => new Uint8Array(await file.arrayBuffer()),
         })),
       );
-      if ('problem' in picked) say(picked.problem, 'error');
+      if ('problem' in picked) refuse(picked.problem);
       else await offer(picked.files);
     } catch (error) {
-      say(t`The bundle could not be read: ${{ reason: error instanceof Error ? error.message : String(error) }}`, 'error');
+      refuse(t`The bundle could not be read: ${{ reason: error instanceof Error ? error.message : String(error) }}`);
     } finally {
       setBusy(false);
     }
@@ -173,6 +181,11 @@ export function ExtensionsSection({ services }: ExtensionsSectionProps): ReactNo
           <Trans>Install a folder…</Trans>
         </button>
       </div>
+      {refused === null ? null : (
+        <div data-testid="extension-refusal">
+          <FormMessage message={{ text: refused, tone: 'error' }} />
+        </div>
+      )}
       <input
         ref={zipInput}
         type="file"

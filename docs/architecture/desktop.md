@@ -471,9 +471,9 @@ written into the executable, so a modified archive refuses to start. Electron's 
 
 Each build leg runs the repository's gate (`pnpm verify`) for the commit it packages, the same gate
 [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs, so a released commit is never gated by less than a merged one. The
-Windows leg leaves out the seven `packages/sync-server/test` suites whose cases run through a Worker runtime — `account-mode`,
-`storage`, `server`, `quota`, `accounts`, `project-lease` and `project-records` — with `CAOTANG_SKIP_WORKER_SUITES=1`, exactly as
-ci.yml's `verify (Windows)` job does while #815 moves those files onto one shared runtime and #820 tracks the later ones.
+`packages/sync-server/test` suites each share one Miniflare Worker runtime between their cases (#815); the Windows legs leave out only
+`quota.test.ts`, whose own concurrency cases reach the five-second case deadline there even without a runtime boot, with
+`CAOTANG_SKIP_WORKER_SUITES=1`, exactly as ci.yml's `verify (Windows)` job does.
 
 That ci.yml job and this Windows leg gate different moments: `verify (Windows)` runs on a push to main, on the nightly schedule and on
 demand, and on no pull request, so a red Windows run reports on main without blocking a contributor whose change has nothing to do
