@@ -1,8 +1,9 @@
 import { chooseInterfaceLanguage, closeSettings, openSettings } from './support.js';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
 import { fakeEndpoint, useFakeEndpoint } from './endpoint.js';
 import { discussPassage, FIRST_LINE, openShelf } from './source-shelf-flow.js';
+import { win } from './windows/windows-support.js';
 
 async function visibleTurnLines(page: Page): Promise<number> {
   return page.locator('.agent-body').evaluate((body) => {
@@ -115,6 +116,17 @@ for (const width of [390, 1440]) {
   });
 }
 
+/** Waits out the estimate's arrival, one update of it and its going, with \`input\` already holding a request. */
+async function estimateComesAndGoes(panel: Locator, input: Locator): Promise<void> {
+  const estimate = panel.getByTestId('request-context');
+  await expect(estimate).toHaveAttribute('aria-busy', 'false');
+  await input.fill('Cite the first line of the page, and say in a sentence or two what else supports it.');
+  await expect(estimate).toHaveAttribute('aria-busy', 'true');
+  await expect(estimate).toHaveAttribute('aria-busy', 'false');
+  await input.fill('');
+  await expect(estimate).toHaveCount(0);
+}
+
 /**
  * Records every place the Intent box and the controls beside it take from now on. Layout offsets, less any scrolling, not
  * screen boxes: the window grows open on a transform, which moves what is drawn and nothing in the layout.
@@ -176,13 +188,35 @@ for (const variant of [
       else await panel.locator('.agent-toggle').click();
       await input.fill('Cite the first line.');
     }
-    const estimate = panel.getByTestId('request-context');
-    await expect(estimate).toHaveAttribute('aria-busy', 'false');
-    await input.fill('Cite the first line of the page, and say in a sentence or two what else supports it.');
-    await expect(estimate).toHaveAttribute('aria-busy', 'true');
-    await expect(estimate).toHaveAttribute('aria-busy', 'false');
-    await input.fill('');
-    await expect(estimate).toHaveCount(0);
+    await estimateComesAndGoes(panel, input);
+    expect(await places()).toHaveLength(1);
+  });
+}
+
+for (const host of ['home agent', 'project agent'] as const) {
+  test(`the windowed desktop's ${host} keeps Send in place while the estimate arrives, changes and goes`, { tag: '@modern' }, async ({ page }) => {
+    await fakeEndpoint(page, () => JSON.stringify({ reply: 'Answered.' }));
+    await useFakeEndpoint(page);
+    await page.evaluate(() => {
+      localStorage.setItem('caotang.interface', 'modern');
+      localStorage.setItem('caotang.modern.windows', 'on');
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    if (host === 'project agent') {
+      await page.getByLabel('Project name').fill('Steady Send Book');
+      await page.getByRole('button', { name: 'Create project' }).click();
+      await expect(win(page, 'binder')).toBeVisible();
+      // The storage notice above the desktop, where a browser shows one, is taller than its loading line: it moves every window down.
+      await expect(page.getByText('Loading Browser storage…')).toHaveCount(0);
+      await page.keyboard.press('Control+j');
+    }
+    const agent = win(page, 'agent');
+    const input = agent.getByRole('combobox', { name: 'Intent' });
+    await expect(input).toBeEnabled();
+    const places = await watchControls(page);
+    await input.fill('Cite the first line.');
+    await estimateComesAndGoes(agent, input);
     expect(await places()).toHaveLength(1);
   });
 }

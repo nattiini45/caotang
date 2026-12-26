@@ -14,7 +14,7 @@
  * the mode names `agent/mode-labels.ts`.
  */
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import './request-context.css';
 import './confirm-div.css';
 // The Skills note in this panel's list is styled by the sheet the Skills dialog also uses.
@@ -64,6 +64,7 @@ import { UserText } from '../i18n/UserText.js';
 import { SessionUsage } from './UsageBreakdown.js';
 import { chooseContext, contextKey, droppedContextPins } from '../app/context-choices.js';
 import { RequestContext } from './RequestContext.js';
+import { AnchoredFoot } from './agent/anchored-foot.js';
 import { memoryFor } from './agent/panel-memory.js';
 import { restoreOf } from './agent/restore.js';
 import { PanelHeader } from './agent/panel-header.js';
@@ -159,6 +160,7 @@ export function AgentPanel({
   onInboxFocused,
 }: AgentPanelProps): ReactNode {
   const inWindow = placement === 'window';
+  const anchoredFoot = useContext(AnchoredFoot);
   const sectionHeading = inWindow ? 3 : 4;
   // A window is always open: only the drawer folds.
   const open = inWindow || drawerOpen;
@@ -493,9 +495,10 @@ export function AgentPanel({
     ? <ElicitationCard key={elicitStore.getSerial()} ask={elicitAsk} answer={(answer) => elicitStore.answer(answer)} />
     : null;
   const passageRefusalLine = passageRefusal === null ? null : <p role="status" className="passage-refusal">{passageRefusal}</p>;
-  // The window's foot is anchored at its bottom edge, so the context block sits above the Intent box there: it arrives and changes
-  // height after the writer has started, and below the box it moved Send from under the pointer (modern-interface.md §8.10).
-  const oneTurnComposer = <div className="agent-one-turn-composer" hidden={goalShowing}>{inWindow && snapshot.activeGoalId === null ? contextControls : null}{passageRefusalLine}{passageChips}{intentForm}{inWindow ? null : contextControls}</div>;
+  // The context block arrives and changes height after the writer has started. Where the foot is anchored at its bottom edge it
+  // sits above the Intent box, since below it moved Send from under the pointer (modern-interface.md §8.10).
+  const composerContext = inWindow && snapshot.activeGoalId !== null ? null : contextControls;
+  const oneTurnComposer = <div className="agent-one-turn-composer" hidden={goalShowing}>{anchoredFoot ? composerContext : null}{passageRefusalLine}{passageChips}{intentForm}{anchoredFoot ? null : composerContext}</div>;
   // The drawer is a named region of its own; the window is inside Modern's `aside` "Agent", which names it.
   const Root = inWindow ? 'div' : 'section';
   const interrupted = <InterruptedRuns agent={agent} runs={snapshot.interrupted} busy={snapshot.busy} onResume={() => (open ? undefined : onToggle())} />;
