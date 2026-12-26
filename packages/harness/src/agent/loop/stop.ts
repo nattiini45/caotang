@@ -1,5 +1,7 @@
 /** stop — the stop, refusal and ask-back types the loop throws and returns. Shared by the loop phase modules and `loop.ts`. */
 
+import { ProviderError } from '@caotang/gateway';
+
 import { askBackFor, type AskBack, type AskBackCode, type PlanPreflight } from '../../plan.js';
 import { isRecord } from '../../util.js';
 import { budgetStop } from '../mode.js';
@@ -104,7 +106,11 @@ export function stripCut(proposals: readonly unknown[]): readonly unknown[] {
   });
 }
 
-/** The settled outcome for a turn that stopped on a failure outside its steps: a model call, a stream, or the bound. */
+/**
+ * The settled outcome for a turn that stopped on a failure outside its steps: a provider error (the gateway marks one at its
+ * request or stream boundary with `ProviderError`), a local failure (a run log or store that refused, a guard that stopped the
+ * turn), or the bound. Only a provider error sets `providerFailure`, so a local failure never pauses an unattended run.
+ */
 export function stoppedBy(error: unknown): Settled {
   // The writer's Stop is a stop, not a provider failure (agent-harness §2): no ask-back, and the report says who stopped it.
   if (error instanceof TurnStopped) return { status: 'cancelled' };
@@ -119,7 +125,17 @@ export function stoppedBy(error: unknown): Settled {
       },
     };
   }
-  return { status: 'failed', providerFailure: true, askBack: { code: 'needs_input', reason: `the model call failed: ${messageOf(error)}`, options: PROVIDER_OPTIONS } };
+  if (error instanceof ProviderError) {
+    return { status: 'failed', providerFailure: true, askBack: { code: 'needs_input', reason: `the model call failed: ${messageOf(error)}`, options: PROVIDER_OPTIONS } };
+  }
+  return {
+    status: 'failed',
+    askBack: {
+      code: 'needs_input',
+      reason: `the turn stopped on a local failure: ${messageOf(error)}`,
+      options: ['fix the problem named above, then send the request again', 'stop here and keep what was applied'],
+    },
+  };
 }
 
 /** How each resume refusal reads: its ask-back code, the sentence after the detail, and the writer's next steps. */

@@ -94,10 +94,13 @@ export function unattendedPolicyProblem(policy: UnattendedPolicy): string | unde
   return undefined;
 }
 
-/** How one job ended, as the port reports it. `providerFailure` counts toward the run's pause. */
+/**
+ * How one job ended, as the port reports it. `providerFailure` counts toward the run's pause. A failed or cancelled job
+ * carries the `staged` and `applied` counts of the work it left behind, so the morning report names it (absent reads as zero).
+ */
 export type UnattendedJobOutcome =
   | { readonly ok: true; readonly report: TurnReport | GoalRun; readonly staged: number; readonly applied: number }
-  | { readonly ok: false; readonly reason: string; readonly providerFailure?: boolean };
+  | { readonly ok: false; readonly reason: string; readonly providerFailure?: boolean; readonly staged?: number; readonly applied?: number };
 
 /**
  * Runs one job to its end with the staging decider as its session's decider. The desktop wires real sessions; a test wires the mock.
@@ -151,7 +154,7 @@ export async function runUnattendedJobs(
   let stop: UnattendedStop | undefined;
 
   const intentOf = (job: UnattendedJob): string => (job.kind === 'intent' ? job.intent : job.goal.intent ?? 'the goal');
-  const unrun = (job: UnattendedJob, status: Row['status'], reason: string): Row => ({ id: job.id, intent: intentOf(job), status, staged: 0, applied: 0, reason });
+  const unrun = (job: UnattendedJob, status: Row['status'], reason: string, kept: { readonly staged?: number; readonly applied?: number } = {}): Row => ({ id: job.id, intent: intentOf(job), status, staged: kept.staged ?? 0, applied: kept.applied ?? 0, reason });
   const markRest = (from: number, status: Row['status'], reason: string): void => {
     for (const rest of jobs.slice(from)) rows.push(unrun(rest, status, reason));
   };
@@ -183,7 +186,8 @@ export async function runUnattendedJobs(
       continue;
     }
     consecutiveProviderFailures = outcome.providerFailure === true ? consecutiveProviderFailures + 1 : 0;
-    rows.push(unrun(job, 'failed', outcome.reason));
+    // A failed or cancelled job keeps the counts of what it left for the writer's review, so the report never hides it.
+    rows.push(unrun(job, 'failed', outcome.reason, outcome));
     if (consecutiveProviderFailures >= pauseAfter) {
       stop = { reason: 'provider' };
       markRest(index + 1, 'paused', `The provider failed ${pauseAfter} times in a row: ${outcome.reason}`);

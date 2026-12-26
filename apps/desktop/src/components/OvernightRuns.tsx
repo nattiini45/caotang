@@ -4,6 +4,7 @@ import { Trans } from '@lingui/react/macro';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
 
 import type { DeterministicCheckId } from '@caotang/coherence';
+import type { MorningReport } from '@caotang/harness';
 
 import type { AgentController } from '../app/agent.js';
 import { overnightJobs } from '../app/overnight-jobs.js';
@@ -48,13 +49,7 @@ export function OvernightRuns({ agent, headingLevel = 4, coherenceChecks = [] }:
               <ul className="overnight-report-rows">
                 {report.jobs.map((row) => (
                   <li key={row.id} data-status={row.status}>
-                    <q>{row.intent}</q> — {row.status === 'done'
-                      ? t`finished: ${{ staged: formatCount(row.staged) }} staged for review`
-                      : row.status === 'failed'
-                        ? t`failed: ${{ reason: row.reason ?? '' }}`
-                        : row.status === 'paused'
-                          ? t`paused: ${{ reason: row.reason ?? '' }}`
-                          : t`not run: ${{ reason: row.reason ?? '' }}`}
+                    <q>{row.intent}</q> — {reportRowWords(row)}
                   </li>
                 ))}
               </ul>
@@ -82,6 +77,25 @@ export function OvernightRuns({ agent, headingLevel = 4, coherenceChecks = [] }:
       </Dialog>
     </section>
   );
+}
+
+/** One job's line in the morning report. A failed job that left work behind names its counts beside the failure reason. */
+function reportRowWords(row: MorningReport['jobs'][number]): string {
+  switch (row.status) {
+    case 'done':
+      return t`finished: ${{ staged: formatCount(row.staged) }} staged for review`;
+    case 'paused':
+      return t`paused: ${{ reason: row.reason ?? '' }}`;
+    case 'skipped':
+      return t`not run: ${{ reason: row.reason ?? '' }}`;
+    case 'failed': {
+      const reason = row.reason ?? '';
+      if (row.staged === 0 && row.applied === 0) return t`failed: ${{ reason }}`;
+      if (row.applied === 0) return t`failed: ${{ reason }} — ${{ staged: formatCount(row.staged) }} staged for review`;
+      if (row.staged === 0) return t`failed: ${{ reason }} — ${{ applied: formatCount(row.applied) }} applied`;
+      return t`failed: ${{ reason }} — ${{ staged: formatCount(row.staged) }} staged for review, ${{ applied: formatCount(row.applied) }} applied`;
+    }
+  }
 }
 
 function OvernightSpend({ agent, report = false }: { readonly agent: AgentController; readonly report?: boolean }): ReactNode {

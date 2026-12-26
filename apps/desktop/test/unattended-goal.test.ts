@@ -2,13 +2,13 @@ import { expect, it, vi } from 'vitest';
 
 import { addDocument } from '@caotang/store';
 import type { ChatChunk } from '@caotang/gateway';
-import { fail, isPlannerCall, userTextOf, type MockScript } from '@caotang/gateway/mock';
+import { fail, isDraftCall, isPlannerCall, userTextOf, type MockScript } from '@caotang/gateway/mock';
 import type { Goal, UnattendedJob, UnattendedPolicy } from '@caotang/harness';
 
 import { AgentController } from '../src/app/agent.js';
 import { sampleProjectState } from '../src/app/demo.js';
 import { overnightJobs } from '../src/app/overnight-jobs.js';
-import { controllerFixture, heldDeferred, setupAgentTeardown } from './support/agent.js';
+import { controllerFixture, heldDeferred, setupAgentTeardown, when } from './support/agent.js';
 
 setupAgentTeardown();
 
@@ -197,7 +197,7 @@ function backgroundPrototype(): BackgroundPrototype {
   throw new Error('the controller has no backgroundSession');
 }
 
-it('counts a goal iteration whose submit threw as a provider failure, pausing after three in a row', async () => {
+it('keeps the run going after repeated local failures instead of pausing it as a provider outage', async () => {
   const { state, id } = storm();
   const intent = 'Make The Storm final.';
   const f = await controllerFixture({ state, scripts: [], background: { locks: true } });
@@ -210,19 +210,19 @@ it('counts a goal iteration whose submit threw as a provider failure, pausing af
   vi.spyOn(proto, 'backgroundSession').mockImplementation(async function (this: unknown, sessionId: string, own: unknown) {
     const session = await original.call(this, sessionId, own);
     if (typeof session === 'string') return session;
-    return { ...session, submit: async () => { throw new Error('the provider is unreachable'); } };
+    return { ...session, submit: async () => { throw new Error('the local store refused'); } };
   });
 
+  // Continue on failure is the dialog's policy: a local failure is not a provider outage, so every job runs and the queue does not pause.
   const jobs: readonly UnattendedJob[] = [1, 2, 3, 4].map((n) => ({ kind: 'goal' as const, id: `goal-${n}`, goal: goalFor(id, intent) }));
   const started = await f.controller.startUnattended(jobs, policy(false));
   expect(started.ok).toBe(true);
   if (!started.ok) return;
   const report = await started.handle.report;
 
-  expect(report.jobs.map((row) => row.status)).toEqual(['failed', 'failed', 'failed', 'paused']);
-  expect(report.jobs[0]?.reason).toContain('the provider is unreachable');
-  expect(report.jobs[3]?.reason).toContain('The provider failed 3 times in a row');
-  expect(report.stop).toEqual({ reason: 'provider' });
+  expect(report.jobs.map((row) => row.status)).toEqual(['failed', 'failed', 'failed', 'failed']);
+  expect(report.jobs.every((row) => row.reason?.includes('the local store refused'))).toBe(true);
+  expect(report.stop).toBeUndefined();
   expect(projectOf(state)).toBe(before);
 });
 
@@ -339,4 +339,87 @@ it('runs a dialog goal over a manuscript larger than the scan guard, under the l
   expect(report.jobs[0]?.reason).toBeUndefined();
   expect(report.jobs[0]?.result).toMatchObject({ status: 'stalled' });
   expect(f.controller.taskViews()).toMatchObject([{ status: 'ready', kind: 'unattended', total: 1 }]);
+});
+
+
+/** The planner's first request proposes one synopsis fill; the request after staging does what `afterStaging` returns. */
+function stagedThen(intent: string, afterStaging: () => ReturnType<MockScript['respond']>): MockScript {
+  let calls = 0;
+  return {
+    match: (req) => isPlannerCall(req) && userTextOf(req).includes(intent),
+    respond: () => {
+      calls += 1;
+      return calls === 1
+        ? { content: JSON.stringify({ steps: [{ tool: 'synopsis.fill', params: { docs: ['The Storm'], source: 'text', max_words: 20 }, expect: 'The Storm has a synopsis' }] }) }
+        : afterStaging();
+    },
+  };
+}
+const SYNOPSIS_DRAFT: MockScript = { match: isDraftCall, respond: () => ({ content: 'A quiet synopsis.' }) };
+
+it('keeps the staged count of a goal that staged a card and then failed on the planner call', async () => {
+  const { state, id } = storm();
+  const intent = 'Fill The Storm’s synopsis.';
+  const f = await controllerFixture({
+    state,
+    scripts: [stagedThen(intent, () => ({ content: '', error: { kind: 'network', detail: 'simulated' } })), SYNOPSIS_DRAFT],
+    background: { locks: true },
+  });
+  f.controller.attach();
+  await new Promise((resolve) => setImmediate(resolve));
+  await f.controller.tasksIdle();
+  const before = projectOf(state);
+
+  const goal: Goal = { id: 'goal-overnight', intent, checks: [{ kind: 'synopsis.filled', scope: { mode: 'doc', docIds: [id] } }], limits: LIMITS };
+  const started = await f.controller.startUnattended([{ kind: 'goal', id: 'goal-1', goal }], policy(false));
+  expect(started.ok).toBe(true);
+  if (!started.ok) return;
+  const report = await started.handle.report;
+
+  // The card was staged before the planner call failed: the report row counts it, and the Inbox still holds it for review.
+  expect(report.stop).toBeUndefined();
+  expect(report.jobs).toMatchObject([{ id: 'goal-1', status: 'failed', staged: 1, applied: 0 }]);
+  expect(report.jobs[0]?.reason).toContain('the model call failed');
+  expect(projectOf(state)).toBe(before);
+  expect(f.controller.taskViews()).toMatchObject([{ status: 'ready', kind: 'unattended', total: 1, done: 1 }]);
+});
+
+it('keeps the staged count of a cancelled goal, with its card still waiting in the Inbox', async () => {
+  const { state, id } = storm();
+  const intent = 'Fill The Storm’s synopsis.';
+  const release = heldDeferred();
+  const f = await controllerFixture({
+    state,
+    scripts: [
+      stagedThen(intent, () => (async function* (): AsyncGenerator<ChatChunk> {
+        await release.promise;
+        yield { delta: JSON.stringify({ reply: 'Understood.' }) };
+        yield { finishReason: 'stop' };
+      })()),
+      SYNOPSIS_DRAFT,
+    ],
+    background: { locks: true },
+  });
+  f.controller.attach();
+  await new Promise((resolve) => setImmediate(resolve));
+  await f.controller.tasksIdle();
+  const before = projectOf(state);
+
+  const goal: Goal = { id: 'goal-overnight', intent, checks: [{ kind: 'synopsis.filled', scope: { mode: 'doc', docIds: [id] } }], limits: LIMITS };
+  const started = await f.controller.startUnattended([{ kind: 'goal', id: 'goal-1', goal }, { kind: 'goal', id: 'goal-2', goal }], policy(false));
+  expect(started.ok).toBe(true);
+  if (!started.ok) return;
+  // Wait until the first card is staged and durable, then stop the run while the rest of the turn waits on the planner.
+  await when(f.controller, (snapshot) => snapshot.tasks.some((task) => task.done === 1));
+  f.controller.stopUnattended();
+  release.resolve();
+  const report = await started.handle.report;
+
+  expect(report.stop).toEqual({ reason: 'writer' });
+  expect(report.jobs.map((row) => row.status)).toEqual(['failed', 'skipped']);
+  expect(report.jobs[0]).toMatchObject({ id: 'goal-1', status: 'failed', staged: 1, applied: 0 });
+  expect(report.jobs[0]?.reason).toContain('stopped the run');
+  expect(projectOf(state)).toBe(before);
+  // What it staged stays reviewable in the Inbox, and the report row counts it.
+  expect(f.controller.taskViews()).toMatchObject([{ status: 'ready', kind: 'unattended', total: 1, done: 1 }]);
 });

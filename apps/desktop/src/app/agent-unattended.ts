@@ -108,19 +108,8 @@ export abstract class AgentUnattended extends AgentCommands {
           // manuscript as the goal's scope, so it carries the consent the composer asks for (`approvedLargeScope`) over the
           // document guard; scope that is over the guard is a large scope the line already consented to.
           const loop = await this.harnessLoop();
-          let submitThrew = false;
           const runGoal: GoalRun = await loop.createGoalRunner().start(job.goal, {
-            session: {
-              ...agent,
-              submit: async (intent, submitOptions) => {
-                try {
-                  return await agent.submit(intent, submitOptions);
-                } catch (error) {
-                  submitThrew = true;
-                  throw error;
-                }
-              },
-            },
+            session: agent,
             state: this.session.state,
             meter,
             ...(signal === undefined ? {} : { signal }),
@@ -131,20 +120,23 @@ export abstract class AgentUnattended extends AgentCommands {
           });
           const persistError = await settleStaged();
           if (persistError !== null) return { ok: false, reason: persistError };
+          // Counts are computed after the staged items are durable and before branching on how the goal ended: a failed or
+          // cancelled goal still leaves its staged items (and any opted-in applied writes) for the morning report.
+          const staged = stagedKeys.size;
+          const applied = runGoal.iterations.reduce((count, iteration) => count + appliedWrites(iteration.report.steps), 0);
           if (runGoal.status === 'cancelled') {
             await advance('cancel');
             await advance('settle');
-            return { ok: false, reason: runGoal.reason };
+            return { ok: false, reason: runGoal.reason, staged, applied };
           }
           if (runGoal.status !== 'passed' && runGoal.status !== 'stalled') {
             await advance('fail');
-            // A model call that failed, or a submit that threw, is the provider failing and counts toward the run's pause.
-            const providerFailure = submitThrew || runGoal.iterations.some((iteration) => iteration.report.providerFailure === true);
-            return { ok: false, reason: runGoal.reason, ...(providerFailure ? { providerFailure: true } : {}) };
+            // Only a model call the gateway reported as a provider error counts toward the run's pause: a local failure does not.
+            const providerFailure = runGoal.iterations.some((iteration) => iteration.report.providerFailure === true);
+            return { ok: false, reason: runGoal.reason, staged, applied, ...(providerFailure ? { providerFailure: true } : {}) };
           }
-          if (stagedKeys.size === 0) await advance('complete');
-          const applied = runGoal.iterations.reduce((count, iteration) => count + appliedWrites(iteration.report.steps), 0);
-          return { ok: true, report: runGoal, staged: stagedKeys.size, applied };
+          if (staged === 0) await advance('complete');
+          return { ok: true, report: runGoal, staged, applied };
         }
         const report = await agent.submit(job.intent, signal === undefined ? {} : { signal });
         const persistError = await settleStaged();
@@ -154,18 +146,21 @@ export abstract class AgentUnattended extends AgentCommands {
         if (report.status === 'cancelled') {
           await advance('cancel');
           await advance('settle');
-          return { ok: false, reason: report.summary };
+          return { ok: false, reason: report.summary, staged, applied };
         }
         if (report.status === 'failed') {
           await advance('fail');
-          return { ok: false, reason: report.summary, ...(report.providerFailure === true ? { providerFailure: true } : {}) };
+          return { ok: false, reason: report.summary, staged, applied, ...(report.providerFailure === true ? { providerFailure: true } : {}) };
         }
         if (stagedKeys.size === 0) await advance('complete');
         return { ok: true, report, staged, applied };
       } catch (error) {
         await Promise.all(persistStaged);
         await advance('fail');
-        return { ok: false, reason: error instanceof Error ? error.message : jobFailed(), providerFailure: true };
+        // An exception outside the turn's own report is a local failure, not a provider one: it never counts toward the pause,
+        // and the staged items already saved stay counted for the morning report.
+        const kept = stagedPersistError === null && stagedKeys.size > 0 ? { staged: stagedKeys.size } : {};
+        return { ok: false, reason: error instanceof Error ? error.message : jobFailed(), ...kept };
       } finally {
         if (this.unattendedRun !== null) {
           this.unattendedRun.done += 1;

@@ -930,6 +930,21 @@ msgstr "Fehlgeschlagen"
 msgid "failed: {reason}"
 msgstr "fehlgeschlagen: {reason}"
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "failed: {reason} — {applied} applied"
+msgstr "fehlgeschlagen: {reason} — {applied} angewendet"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "failed: {reason} — {staged} staged for review"
+msgstr "fehlgeschlagen: {reason} — {staged} zur Prüfung vorgemerkt"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "failed: {reason} — {staged} staged for review, {applied} applied"
+msgstr "fehlgeschlagen: {reason} — {staged} zur Prüfung vorgemerkt, {applied} angewendet"
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/previews/timeline-preview.tsx
 msgid "Field"

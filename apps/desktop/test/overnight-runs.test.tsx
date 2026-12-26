@@ -108,3 +108,24 @@ it('refuses a goal line with no words after the prefix, and an empty list, befor
   expect(document.body.querySelector('[role="alert"]')?.textContent).toBe('Write at least one job, one per line.');
   expect(startUnattended).not.toHaveBeenCalled();
 });
+
+
+it('shows the work a failed job left beside its failure reason, and nothing extra when it left none', async () => {
+  const report = {
+    runId: 'unattended-1',
+    startedAt: 1,
+    endedAt: 2,
+    jobs: [
+      { id: 'job-1', intent: 'Fill the synopsis.', status: 'failed' as const, staged: 2, applied: 0, reason: 'the model call failed' },
+      { id: 'job-2', intent: 'Plain failure.', status: 'failed' as const, staged: 0, applied: 0, reason: 'the plan was empty' },
+    ],
+    spend: { modelCalls: 1, promptTokens: 10, completionTokens: 5, estimatedTokens: 0, steps: 0, activeMs: 0 },
+  };
+  const agent = { unattendedState: () => ({ running: false, done: 2, total: 2, report }), startUnattended: vi.fn() } as unknown as AgentController;
+  await view.render(<OvernightRuns agent={agent} />);
+  const rows = [...document.body.querySelectorAll('[data-testid="overnight-report"] li')].map((row) => row.textContent);
+  expect(rows).toEqual([
+    'Fill the synopsis. — failed: the model call failed — 2 staged for review',
+    'Plain failure. — failed: the plan was empty',
+  ]);
+});

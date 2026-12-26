@@ -224,6 +224,13 @@ describe('runUnattendedJobs (agent-harness §14)', () => {
     expect(report.jobs.map((row) => row.status)).toEqual(['failed', 'skipped']);
     expect(report.jobs.map((row) => row.reason)).toEqual(['the plan was empty', 'The run stops on a failed job.']);
   });
+
+  it('keeps the staged and applied counts a failed job left in its report row, and zero when it left none', async () => {
+    const kept = await runJobs(['a'], { runJob: async () => ({ ok: false as const, reason: 'the plan was cut short', staged: 2, applied: 1 }) });
+    expect(kept.jobs).toEqual([{ id: 'a', intent: 'job a', status: 'failed', staged: 2, applied: 1, reason: 'the plan was cut short' }]);
+    const empty = await runJobs(['a'], { runJob: async () => ({ ok: false as const, reason: 'nothing was staged' }) });
+    expect(empty.jobs).toEqual([{ id: 'a', intent: 'job a', status: 'failed', staged: 0, applied: 0, reason: 'nothing was staged' }]);
+  });
 });
 
 const EVAL_INTENT_SCENES = 'Draft The Storm and Scene 1.';
