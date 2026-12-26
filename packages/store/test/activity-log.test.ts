@@ -743,6 +743,18 @@ const CASES: readonly Case[] = [
     digestMentions: 're-anchored a source annotation',
     seed: 'source',
   },
+  {
+    name: 'research.save',
+    params: { kind: 'finding', title: 'A finding', body: 'Provisional claim.' },
+    titles: [],
+    digestMentions: 'saved the research finding "A finding"',
+  },
+  {
+    name: 'research.gap',
+    params: { title: 'Which instrument?', body: 'Which survey instruments were used?' },
+    titles: [],
+    digestMentions: 'opened the gap "Which instrument?" (open)',
+  },
 ];
 
 describe('§8 — the activity row for every shipped store apply', () => {

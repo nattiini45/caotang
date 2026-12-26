@@ -40,7 +40,7 @@
  */
 
 import type { ZipOptions } from 'fflate/browser';
-import { boilerplateOf, hasTitlePage, headingsByBlock, type RenderInput } from './render-input.js';
+import { boilerplateOf, hasTitlePage, outlineOf, type Outline, type RenderInput } from './render-input.js';
 import type { FlatBlock } from './types.js';
 
 /** The MIME type an EPUB is served as, and the first entry of the container. */
@@ -68,7 +68,10 @@ export type { EpubCover, EpubInput } from './epub-xhtml.js';
 /** Renders the EPUB and returns the ZIP's bytes. */
 export async function renderEpub(input: EpubInput): Promise<Uint8Array> {
   const { zipSync, strToU8 } = await import('fflate/browser');
-  const sections = buildSections(input);
+  // One outline for the whole book: the sections read its headings, and every section file its section labels and
+  // paragraph numbers, instead of recomputing (and re-parsing every scene for) the same maps once per section.
+  const outline = outlineOf(input);
+  const sections = buildSections(input, outline);
   const titlePage = hasTitlePage(input);
   const mtime = input.mtime;
 
@@ -76,7 +79,7 @@ export async function renderEpub(input: EpubInput): Promise<Uint8Array> {
   const bookNotes = new BookNotes(endnotes);
   // The sections render before the package document: their noterefs are what fills `bookNotes`, whose count decides
   // whether the manifest and spine carry an endnotes file.
-  const rendered = sections.map((section) => [section, sectionXhtml(input, section, bookNotes)] as const);
+  const rendered = sections.map((section) => [section, sectionXhtml(input, section, bookNotes, outline)] as const);
 
   const files: Record<string, [Uint8Array, ZipOptions]> = {};
   // Insertion order is the archive order, and the spec's one hard ordering rule is
@@ -115,10 +118,10 @@ export async function renderEpub(input: EpubInput): Promise<Uint8Array> {
  * leading one, headed by the first such scene's title, so a loose scene is neither
  * dropped nor given the book's title as a heading it does not have.
  */
-function buildSections(input: RenderInput): Section[] {
+function buildSections(input: RenderInput, outline: Outline): Section[] {
   type Draft = { heading: string; headedBy?: string; level: number; part: boolean; blocks: FlatBlock[] };
   const sections: Draft[] = [];
-  const headings = headingsByBlock(input);
+  const headings = new Map(outline.headings.map((heading) => [heading.blockIndex, heading] as const));
   const words = boilerplateOf(input);
   const headingOf = (title: string): string => (title.trim() === '' ? words.untitled : title);
   let current: Draft | undefined;

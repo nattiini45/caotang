@@ -18,7 +18,7 @@
 #     runs it again for the released commit, Windows included, matching its ci.yml counterpart: the macOS and Linux legs run the
 #     whole gate, and the Windows leg leaves out only `packages/sync-server/test/quota.test.ts`, whose own concurrency cases sit at
 #     the five-second case deadline on GitHub's Windows runner, with `CAOTANG_SKIP_WORKER_SUITES=1`, exactly as ci.yml's
-#     `verify (Windows)` job does.
+#     `verify (Windows)` job does. It takes that job's temporary directory too, on the workspace drive (#1161).
 #   - Tags are desktop-v<version>, never v<version>: release.yml owns v* tags for the MCP and command-line bundles, and the two
 #     releases must not start each other. The version must equal apps/desktop-shell/package.json's, because SignPath enforces it as
 #     every signed file's product version (.signpath/artifact-configuration.xml).
@@ -106,6 +106,8 @@ jobs:
         env:
           CAOTANG_SKIP_WORKER_SUITES: '1'
           CAOTANG_VERIFY_WORKERS: '2'
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
         run: pnpm verify
 
       # Packages the app without an installer (--dir), and applies the electron fuses and the ASAR integrity data to the binary,

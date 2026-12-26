@@ -412,7 +412,7 @@ function lazyApplies(clock: CommandClock, options: ProjectCommandOptions): Apply
   const applies: Partial<Record<CommandName, ProjectApply<Record<string, unknown>>>> = {};
   for (const name of SOURCE_EDITS) {
     applies[name] = (state, params, context) =>
-      import('./commands-sources.js').then((module) => module.apply(name, clock, state, params, context));
+      import('./commands-sources.js').then((module) => module.apply(name, clock, state, params, context, options.undoRetention));
   }
   for (const name of RESEARCH_EDITS) {
     applies[name] = (state, params, context) =>
@@ -423,7 +423,7 @@ function lazyApplies(clock: CommandClock, options: ProjectCommandOptions): Apply
   if (sources !== undefined) {
     for (const name of SOURCE_IMPORTS) {
       applies[name] = (state, params, context) =>
-        import('./commands-sources-import.js').then((module) => module.sourceImportApplies(clock, sources)[name](state, params, context));
+        import('./commands-sources-import.js').then((module) => module.sourceImportApplies(clock, sources, options.undoRetention)[name](state, params, context));
     }
   }
   const assets = options.assets;

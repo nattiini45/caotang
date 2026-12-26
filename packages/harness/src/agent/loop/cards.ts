@@ -306,6 +306,8 @@ export function createCards(ctx: LoopContext): CardsApi {
       });
       // A rule that asks makes the card the writer's in every mode.
       const auto =
+        // A session that stages every write answers every card through its decider alone, whatever the mode or an allow rule says.
+        options.stageEveryWrite !== true &&
         start.humanOnly !== true &&
         !editable.origins.some((origin, index) => index >= start.from && !ranAt(editable, index) && editable.hookRewrites?.[origin] !== undefined) &&
         state.kind === 'shown' &&
