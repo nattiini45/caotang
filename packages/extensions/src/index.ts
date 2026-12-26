@@ -3,6 +3,7 @@ export type {
   ExtensionLoadError,
   ExtensionManifest,
   ExtensionPermission,
+  ManifestProblem,
   SkippedPart,
   SuggestedServer,
 } from './types.js';
