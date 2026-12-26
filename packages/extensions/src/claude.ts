@@ -9,7 +9,7 @@ import { isRecord } from '@caotang/ids';
 import { FrontMatterError, isSkillName, readFrontMatter } from '@caotang/skills';
 
 import { isHttpUrl, jsonOf, readBundle, utf8, type ReadBundleOptions } from './bundle.js';
-import type { ExtensionBundle, ExtensionLoadError, SkippedPart, SuggestedServer } from './types.js';
+import type { ExtensionBundle, ExtensionLoadError, ManifestProblem, SkippedPart, SuggestedServer } from './types.js';
 
 /** Claude Code runs the text inside `` !`…` `` as a shell command when the command is used; a skill is never a shell, so a command holding one is skipped whole. */
 const SHELL_INJECTION = /!`[^`\n]*`/;
@@ -47,12 +47,17 @@ interface ClaudePluginManifest {
 }
 
 /** The plugin's own manifest: only what the import carries over. `author` may be a string or Claude's `{ name, url }` object; the url is never carried. */
-function readPluginManifest(text: string): { readonly manifest?: ClaudePluginManifest; readonly error?: string } {
+interface ClaudePluginManifestFailure {
+  readonly message: string;
+  readonly problem: ManifestProblem;
+}
+
+function readPluginManifest(text: string): { readonly manifest?: ClaudePluginManifest; readonly failure?: ClaudePluginManifestFailure } {
   const parsed = jsonOf(text);
-  if (parsed === undefined) return { error: '.claude-plugin/plugin.json is not JSON' };
-  if (!isRecord(parsed)) return { error: '.claude-plugin/plugin.json is not an object' };
+  if (parsed === undefined) return { failure: { message: '.claude-plugin/plugin.json is not JSON', problem: { id: 'plugin_manifest_not_json' } } };
+  if (!isRecord(parsed)) return { failure: { message: '.claude-plugin/plugin.json is not an object', problem: { id: 'plugin_manifest_not_object' } } };
   const { name, version, description, author } = parsed;
-  if (typeof name !== 'string' || name.length === 0) return { error: '.claude-plugin/plugin.json has no name' };
+  if (typeof name !== 'string' || name.length === 0) return { failure: { message: '.claude-plugin/plugin.json has no name', problem: { id: 'plugin_manifest_no_name' } } };
   const authorName = typeof author === 'string' ? author : isRecord(author) && typeof author.name === 'string' ? author.name : undefined;
   return {
     manifest: {
@@ -146,11 +151,14 @@ export function readClaudePlugin(
 ): { readonly bundle?: ExtensionBundle; readonly errors: readonly ExtensionLoadError[]; readonly files?: ReadonlyMap<string, Uint8Array> } {
   // The plugin's own manifest. Without it the folder is not a plugin at all.
   const manifestBytes = files.get(PLUGIN_MANIFEST);
-  if (manifestBytes === undefined) return { errors: [{ code: 'bad_manifest', message: 'the folder has no .claude-plugin/plugin.json' }] };
+  if (manifestBytes === undefined) return { errors: [{ code: 'bad_manifest', message: 'the folder has no .claude-plugin/plugin.json', problem: { id: 'missing_plugin_manifest' } }] };
   const manifestText = utf8(manifestBytes);
   if (manifestText === undefined) return { errors: [{ code: 'not_text', path: PLUGIN_MANIFEST }] };
   const plugin = readPluginManifest(manifestText);
-  if (plugin.error !== undefined || plugin.manifest === undefined) return { errors: [{ code: 'bad_manifest', message: plugin.error ?? 'the plugin manifest does not read' }] };
+  if (plugin.failure !== undefined || plugin.manifest === undefined) {
+    const failure = plugin.failure ?? { message: 'the plugin manifest does not read', problem: { id: 'plugin_manifest_unreadable' } as const };
+    return { errors: [{ code: 'bad_manifest', message: failure.message, problem: failure.problem }] };
+  }
 
   // The synthesised bundle: manifest, skills, the converted commands and the server suggestions, nothing else.
   const synthesised = new Map<string, Uint8Array>();
