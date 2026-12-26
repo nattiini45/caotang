@@ -18,6 +18,7 @@ overrides:
   'cross-spawn@>=7.0.0 <7.1.1': ^7.1.1
 
 patchedDependencies:
+  '@handlewithcare/remark-prosemirror@0.1.5': patches/@handlewithcare__remark-prosemirror@0.1.5.patch
   eslint-visitor-keys@5.0.1: patches/eslint-visitor-keys@5.0.1.patch
   pdfjs-dist@6.4.299: patches/pdfjs-dist@6.4.299.patch
   pseudolocale@3.1.0: patches/pseudolocale@3.1.0.patch
