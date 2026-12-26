@@ -74,6 +74,13 @@ export interface ResolvedFigure {
   readonly alt: string;
   /** The decoded caption; for an unknown suffix version, the whole title as written. */
   readonly caption: string;
+  /**
+   * The registry record's caption: the fallback when a placement names no caption of its own. Never another placement's
+   * caption, so a picture placed twice with different titles keeps each placement's text.
+   */
+  readonly recordCaption: string;
+  /** The registry record's alt text: the fallback when a placement names no alt of its own (never another placement's). */
+  readonly recordAlt: string;
   readonly decorative: boolean;
   /** Set when the title carried a suffix version this build cannot decode: the title is kept verbatim. */
   readonly opaqueTitle?: string | undefined;
@@ -197,17 +204,34 @@ export async function resolveFigures(
         fileName: '',
         alt: source.alt,
         caption: placementTextOf(source, undefined).caption,
+        recordCaption: '',
+        recordAlt: '',
         decorative: placementTextOf(source, undefined).decorative,
         missing: true,
       });
       continue;
     }
+    const record = host.records.get(ref.assetId);
     const cached = byAsset.get(ref.assetId);
     if (cached !== undefined) {
-      figures.set(source.url, cached);
+      // The bytes and payload are shared by asset; the caption and alt text are this placement's own, so a picture
+      // placed twice keeps each placement's caption (the registry record is the fallback).
+      const text = placementTextOf(source, record);
+      figures.set(source.url, {
+        source,
+        assetId: cached.assetId,
+        fileName: cached.fileName,
+        alt: text.alt,
+        caption: text.caption,
+        recordCaption: cached.recordCaption,
+        recordAlt: cached.recordAlt,
+        decorative: text.decorative,
+        ...(text.opaqueTitle === undefined ? {} : { opaqueTitle: text.opaqueTitle }),
+        ...(cached.image === undefined ? {} : { image: cached.image }),
+        missing: cached.missing,
+      });
       continue;
     }
-    const record = host.records.get(ref.assetId);
     const file = record?.file ?? ref.file;
     const text = placementTextOf(source, record);
     const figure: ResolvedFigure = {
@@ -216,6 +240,8 @@ export async function resolveFigures(
       fileName: file,
       alt: text.alt,
       caption: text.caption,
+      recordCaption: record?.caption ?? '',
+      recordAlt: record?.alt ?? '',
       decorative: text.decorative,
       ...(text.opaqueTitle === undefined ? {} : { opaqueTitle: text.opaqueTitle }),
       missing: false,

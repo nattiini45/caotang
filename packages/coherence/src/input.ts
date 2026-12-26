@@ -7,6 +7,7 @@
 import type { ProjectState } from '@caotang/store';
 
 import { avScriptsOf } from './av.js';
+import { labelsOfBody } from './crossref.js';
 import type { CheckInput, DialogueFacts } from './checks/common.js';
 import { resolveMentions, type MentionCacheSource, type MentionDetector } from './mentions.js';
 import { entriesOf, snapshotManuscript, type ManuscriptSnapshot, type SnapshotOptions } from './scope.js';
@@ -28,6 +29,15 @@ export interface AssembledInput {
   readonly rebuilt: readonly string[];
 }
 
+/** Every label any document body of the project declares: the names a reference may resolve to. */
+function crossrefLabelsOf(state: ProjectState): ReadonlySet<string> {
+  const names = new Set<string>();
+  for (const doc of state.documents.values()) {
+    for (const label of labelsOfBody(doc.body)) names.add(label.name);
+  }
+  return names;
+}
+
 export function assembleInput(state: ProjectState, file: CoherenceFile, options: AssembleOptions = {}): AssembledInput {
   const snapshot = snapshotManuscript(state, file, options);
   const entries = entriesOf(state);
@@ -43,6 +53,8 @@ export function assembleInput(state: ProjectState, file: CoherenceFile, options:
       shots: snapshot.shots,
       comics: snapshot.comics,
       avScripts: avScriptsOf(state, entries, new Set(snapshot.scanned.map((scene) => scene.docId))),
+      // Every label the project declares, whichever scope a run names: a reference may point at a label outside the scope.
+      crossrefLabels: crossrefLabelsOf(state),
       ...(state.manifest.project.language !== undefined ? { language: state.manifest.project.language } : {}),
       knowledge: file.knowledge,
       treeDocuments: new Map(state.manifest.tree.filter((node) => node.type === 'document').map((node) => [node.id, node.title || node.id])),

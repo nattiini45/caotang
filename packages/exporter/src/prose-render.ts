@@ -7,8 +7,9 @@ import type { StyleFileReader } from '@caotang/csl';
 import { extensionOfMime, finishPassthrough, mimeOfExtension, PictureRefusal, planPicture, sniffPicture, type PictureBytes } from '@caotang/pictures';
 import { bibliographyHeading, boilerplateFor } from './boilerplate.js';
 import { renderCompileCitations, rewriteInputBlocks } from './citations.js';
+import { resolveCrossReferences } from './crossref.js';
 import type { RenderedContents } from './emit.js';
-import { formatBytes, resolveFigures, usedAssetFilesOf, type FigurePack } from './figures.js';
+import { figureSourcesOf, formatBytes, resolveFigures, usedAssetFilesOf, type FigurePack } from './figures.js';
 import { EXPORT_MIME } from './format-registry.js';
 import { imageSizeOf } from './image-size.js';
 import { epubCoverSpec, profileForSource } from './picture-profile.js';
@@ -122,10 +123,31 @@ async function renderProse(compiled: ProsePlan, readCitationStyle: StyleFileRead
   const renderer = PROSE_RENDERERS[compiled.format];
   if (renderer === undefined) throw new Error(`"${compiled.format}" is not a prose format, so it has no prose renderer`);
   const notes: string[] = [];
+  // Cross-references first: a format that numbers a caption in the text changes the body title the figure pack reads.
+  const crossed = crossReferenceInput(compiled, notes);
   const pack = await ensureFigurePack(compiled);
   notes.push(...pack.notes);
-  const cited = await citedInput(compiled, notes, readCitationStyle);
+  const cited = await citedInput(compiled, crossed, notes, readCitationStyle);
   return renderer(compiled, { ...cited, figures: pack }, notes);
+}
+
+/**
+ * The compile's cross-references (exporter.md §2): labels numbered in document order, every `@kind:name` reference rewritten to
+ * the label's text, and the plan the renderers format captions and lists with. A compile whose bodies write no label and no
+ * reference is handed back unchanged, so it compiles to the file it always did. The DOCX keeps the labels in its bodies, whose
+ * SEQ fields number the captions; every other format has the number written into the text here.
+ */
+function crossReferenceInput(compiled: ProsePlan, notes: string[]): RenderInput {
+  const input = compiled.input;
+  const words = input.boilerplate ?? boilerplateFor(undefined);
+  const result = resolveCrossReferences({ blocks: input.blocks, words, keepsLabels: compiled.format === 'docx' });
+  notes.push(...result.notes);
+  if (!result.used) return input;
+  const rewritten = rewriteInputBlocks(input, result.bodies);
+  // The Markdown and EPUB renderers take a figure's caption from the resolved pack, so when the rewrite numbered a caption
+  // in the placement title the pack is rebuilt from the rewritten bodies.
+  if (rewritten.blocks !== input.blocks && compiled.pictures !== undefined) compiled.pictures.refs = figureSourcesOf(rewritten.blocks);
+  return { ...rewritten, crossref: result.plan };
 }
 
 /**
@@ -136,19 +158,19 @@ async function renderProse(compiled: ProsePlan, readCitationStyle: StyleFileRead
  * A compile with no citation style, or whose bodies write no citation, is handed back unchanged and the `csl` package is never
  * loaded.
  */
-async function citedInput(compiled: ProsePlan, notes: string[], readCitationStyle: StyleFileReader): Promise<RenderInput> {
+async function citedInput(compiled: ProsePlan, base: RenderInput, notes: string[], readCitationStyle: StyleFileReader): Promise<RenderInput> {
   const plan = compiled.citations;
-  if (plan === undefined) return compiled.input;
-  const rendered = await renderCompileCitations(compiled.input.blocks, {
+  if (plan === undefined) return base;
+  const rendered = await renderCompileCitations(base.blocks, {
     plan,
     read: readCitationStyle,
     // A note style's markers number through the book, and the notes the bodies already carry come first.
     firstNote: 1,
   });
   notes.push(...rendered.notes);
-  if (rendered.bibliography === '') return rewriteInputBlocks(compiled.input, rendered.bodies);
-  const boilerplate = compiled.input.boilerplate ?? boilerplateFor(undefined);
-  return rewriteInputBlocks(compiled.input, rendered.bodies, {
+  if (rendered.bibliography === '') return rewriteInputBlocks(base, rendered.bodies);
+  const boilerplate = base.boilerplate ?? boilerplateFor(undefined);
+  return rewriteInputBlocks(base, rendered.bodies, {
     heading: bibliographyHeading(boilerplate),
     markdown: rendered.bibliography,
   });

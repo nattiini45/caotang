@@ -9,7 +9,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./anchors": "./src/anchors.ts"
+    "./anchors": "./src/anchors.ts",
+    "./crossref": "./src/crossref.ts"
   },
   "dependencies": {
     "@caotang/bus": "workspace:*",

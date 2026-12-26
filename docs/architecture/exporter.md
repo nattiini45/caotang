@@ -62,6 +62,60 @@ not apply are each named in the compile log's `notes[]`, and the export is still
 into a thesis gets the rest of the chapter, and the unresolved key is told in their words rather than dropped. `csl.md` §13
 is the syntax and the resolution, §14 the seam.
 
+### Cross-references, numbered captions and lists of figures and tables (#440, built)
+
+A writer labels the things they will point at, and writes a reference by name; the compile numbers the labels and puts the
+number where the reference stands. The syntax is plain body text — `packages/coherence/src/crossref.ts` is the one scanner —
+and a body that writes neither form compiles to the file it always did.
+
+- **A label** is `{#<kind>:<name>}` at the end of the thing it labels. The kinds are closed and the prefix is part of the
+  name, so a reference's kind must match its label's: `fig` a figure, `tbl` a table, `clause` a clause heading and `sec` a
+  section heading. A name starts with a letter or digit and continues with letters, digits, `_` and `-`. Where each stands:
+  - figure: directly after the placement, `![alt](../assets/a_….png "Caption"){#fig:map}`;
+  - table: a caption line directly above a GFM table, `Table: Composition {#tbl:committee}`;
+  - clause or section: at the end of a heading in a scene body, `## Scope {#clause:scope}`.
+  A marker that does not stand on its construct — a lone `{#fig:x}` in a sentence, a `Table:` line with no table under
+  it, a heading label in the middle of a line — is ordinary text: it is not a label, nothing is numbered for it, and a
+  reference to it is unresolved. A marker written in code or escaped (`\{#fig:x\}`) is such an example, never a label.
+  DOCX decides attachment through the same scanner, matching each run to its raw source span, so Word never strips text
+  the other formats keep and never misses a label the scanner accepted.
+- **A reference** is `@<kind>:<name>` inline — `see @clause:scope`, `as @fig:map shows`. It resolves to the label's display
+  text: `Figure 3`, `Table 2`, `Clause 14.2`, `Section 14.2`. A reference whose kind prefix differs from its label's
+  resolves to nothing. It never matches inside a citation bracket (`[@key]`), an email address, a URL, an inline code
+  span, a fenced or indented code block or an HTML comment; code (a span that crosses a soft line break within one block
+  included), HTML comments and URLs are masked before the scan and every offset stays the body's. The mask is UTF-16 like
+  the body, so a character outside the Basic Multilingual Plane shifts nothing.
+- **Numbering** follows the document order of the compile. Figures count 1, 2, 3 … and tables 1, 2, 3 … across the book; a
+  clause or section heading is `<chapter>.<n>`, n counting labelled headings inside that chapter from 1 (a heading in a
+  scene filed under no chapter takes `0.n`). Only a labelled construct is numbered: an unlabelled figure keeps its plain
+  caption, as pictures.md §4 writes it. A picture placed twice is two placements: each takes its own number and caption,
+  while the image payload is still packed once; a placement with no title falls back to the registry record's caption and
+  alt text, never to another placement's. A reference inside a caption, an alt text or a heading title resolves in the
+  caption text and in the list line alike. A labelled clause heading prints its number ahead of its title (`## 14.2 Scope`); a
+  labelled figure's caption prints `Figure N: <caption>` and a labelled table's caption `Table N: <caption>`. The words —
+  `Figure`, `Table`, `Clause`, `Section`, `List of Figures`, `List of Tables` — are boilerplate in the project language
+  (`boilerplate.ts`).
+- **The lists** are appended at the book's end, before the bibliography: the list of figures and the list of tables, each only
+  when the compile holds at least one labelled item of that kind, one line per item (`Figure 1: <caption>`). In DOCX the list
+  is Word's own index — a `TOC \h \z \c "<word>"` field in the contents field's literal-XML multi-run shape, cached with those
+  lines, with `updateFields` written when any field is. Markdown and plain text write the heading and the lines as text. EPUB
+  and the prose PDF number captions and resolve references but write no lists yet.
+- **Which formats keep the label.** DOCX keeps the label in the body: `parseProse` strips the attribute and tags the figure or
+  the table-caption paragraph with it, and the renderer writes the number as a `SEQ <word> \* ARABIC` field cached with the
+  compile's number (a viewer that never updates a field still reads `Figure 1`; Word recounts it when it updates) in the
+  `Caption` style; a labelled picture whose file is missing still writes its numbered caption, so the fields count every
+  labelled figure. Every other prose format has the number written into the text by the compile's rewrite: the figure's
+  placement title becomes `Figure N: <caption>` (so the Markdown title, the EPUB `figcaption`, the plain-text and PDF
+  `[Picture: …]` line all read it), a table caption line becomes `Table N: <caption>`, and the label attribute is removed.
+  A reference is replaced by its display text in every prose format.
+- **Nothing here refuses a compile.** A reference naming no label in the compile is left as written and named in the compile
+  log's `notes[]` (`cross-reference: "@fig:map" in "The Landing" names no label in this compile, so it is written as it
+  stands`); a label written twice resolves to the first and is named there too. The coherence check `reference.unresolved`
+  (coherence.md §5.4) reports a reference no document of the project answers, which is the writer's finding, so a subset
+  compile may leave a note where the whole project has the label. The label table is the foundation a later exhibit register
+  (#441) and requirements matrix (#442) read. The fixture's Markdown is pinned whole in
+  `packages/exporter/test/golden/crossrefs.md`.
+
 ### Per-scene styling
 
 A chapter has a heading and a scene has none: below the chapter the body is one undifferentiated run. A writer can say what a scene *is*, and each format decides how that looks.

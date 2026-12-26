@@ -46,6 +46,7 @@ const CHECK_LABELS: Readonly<Record<DeterministicCheckId, MessageDescriptor>> = 
   'av.untimed-segment': msg`An AV segment has no timing and is left out of the episode total`,
   'av.speaker-unknown': msg`An AV speaker matches no codex entry`,
   'av.runtime-overrun': msg`An AV episode runs over its target runtime`,
+  'reference.unresolved': msg`A cross-reference names a label the project does not define`,
 };
 
 export const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
@@ -80,6 +81,7 @@ export const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
   staleDocument: msg`Lettered from another script`,
   'untimed-segment': msg`Segment without a timing`,
   'runtime-overrun': msg`Over the target runtime`,
+  'broken-reference': msg`Broken cross-reference`,
 };
 
 const REASON_LABELS: Readonly<Record<(typeof DISMISSAL_REASONS)[number]['id'], MessageDescriptor>> = {

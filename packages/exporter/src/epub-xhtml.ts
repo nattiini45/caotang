@@ -8,6 +8,7 @@
 import { boilerplateOf, sectionTitle, type RenderInput } from './render-input.js';
 import { parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import type { FlatBlock } from './types.js';
+import { placementCaptionOf } from '@caotang/pictures';
 import type { FigurePack, ResolvedFigure } from './figures.js';
 import { stripXmlIllegal } from './xml-text.js';
 
@@ -279,13 +280,18 @@ function proseXhtml(
  */
 function figureXhtml(block: Extract<ProseBlock, { kind: 'figure' }>, figures: FigurePack | undefined): string[] {
   const figure: ResolvedFigure | undefined = figures?.figures.get(block.image.url);
+  // The placement's own title first, then the registry record's caption: never another placement's, since the pack keeps
+  // one entry per asset and url.
+  const placement = placementCaptionOf(block.image.title);
+  const captionText = placement !== '' ? placement : (figure?.recordCaption ?? '');
   if (figure === undefined || figure.image === undefined) {
-    const text = figure !== undefined && figure.caption !== '' ? figure.caption : block.image.alt;
+    const text = captionText !== '' ? captionText : block.image.alt;
     return text === '' ? [] : [`<p>${escapeXml(text)}</p>`];
   }
-  const alt = figure.decorative ? '' : figure.alt;
+  const altText = block.image.alt !== '' ? block.image.alt : figure.recordAlt !== '' ? figure.recordAlt : captionText;
+  const alt = figure.decorative ? '' : altText;
   const img = `<img src="images/${escapeXml(figure.image.name)}" alt="${escapeXml(alt)}"/>`;
-  const caption = figure.caption === '' ? '' : `<figcaption>${escapeXml(figure.caption)}</figcaption>`;
+  const caption = captionText === '' ? '' : `<figcaption>${escapeXml(captionText)}</figcaption>`;
   return [`<figure>${img}${caption}</figure>`];
 }
 

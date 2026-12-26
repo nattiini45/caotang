@@ -3491,6 +3491,11 @@ msgstr "A comment was not kept."
 msgid "A container that is missing"
 msgstr "A container that is missing"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A cross-reference names a label the project does not define"
+msgstr "A cross-reference names a label the project does not define"
+
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-losses.ts
 msgid "A date could not be read in row {line}: {value}. Choose the date format it uses."
@@ -5577,6 +5582,11 @@ msgstr "Bring a project in"
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 msgid "British spelling. Past tense, close third person on Mara. No semicolons in dialogue."
 msgstr "British spelling. Past tense, close third person on Mara. No semicolons in dialogue."
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Broken cross-reference"
+msgstr "Broken cross-reference"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: storageSentence.
@@ -19100,6 +19110,12 @@ msgstr "The cover came in as a picture; setting it as the project’s cover is n
 #: apps/desktop/src/app/project-bundle.ts
 msgid "the cover image is not available in this browser, so the bundle has no cover. A project kept in a folder has its cover there: open that folder, or choose the cover again in the project panel"
 msgstr "the cover image is not available in this browser, so the bundle has no cover. A project kept in a folder has its cover there: open that folder, or choose the cover again in the project panel"
+
+#. Interpolated values: reference, sceneTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/reference.ts
+msgid "coherence.reference.unresolved"
+msgstr "The cross-reference \"{reference}\" in \"{sceneTitle}\" names no label in the project, so nothing answers it"
 
 #. Interpolated values: cue, sceneTitle
 #. js-lingui-explicit-id
