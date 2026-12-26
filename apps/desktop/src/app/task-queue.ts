@@ -526,7 +526,10 @@ export class TaskQueue {
       }
       let agent: TaskAgent | string | undefined;
       try {
-        if (needsAgent) agent = await this.options.agentFor(started, sessionId, Math.max(0, started.cap - started.used - (started.reservedCalls ?? 0)));
+        // A resume before an instruction was planned plans again with every call the task has left: the interrupted planning call's
+        // reservation is replaced by the spend that planning attempt records, not subtracted again.
+        const remaining = Math.max(0, started.cap - started.used - (needsPlan ? 0 : (started.reservedCalls ?? 0)));
+        if (needsAgent) agent = await this.options.agentFor(started, sessionId, remaining);
       } catch (error) {
         agent = t`The agent could not be started: ${{ error: messageOf(error) }}`;
       }

@@ -103,7 +103,7 @@ describe('planning with no staging (planOnly)', () => {
 
   it('reads a native reply’s tool calls as the plan', async () => {
     const { session } = await sessionOver(
-      [nativeTranscript(INTENT, { tool: 'meta.set', params: { targets: [] }, expect: 'x' }, 'Done.')],
+      [nativeTranscript(INTENT, { tool: 'meta.set', params: { targets: [] } }, 'Done.')],
       { caps: { tools: true } },
     );
     const result = await session.planOnly(INTENT);

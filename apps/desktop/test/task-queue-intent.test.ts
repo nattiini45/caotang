@@ -3,7 +3,7 @@ import type { PlanOnlyResult, PlanStep, StageOnlyResult } from '@caotang/harness
 import type { ProjectState } from '@caotang/store';
 
 import { TaskQueue, type ScheduledQueueTask, type TaskAgent } from '../src/app/task-queue.js';
-import { TaskStore } from '../src/app/task-store.js';
+import { TaskStore, type TaskRecord } from '../src/app/task-store.js';
 import { viewOf } from '../src/app/task-model.js';
 import { memoryDb } from './support/session.js';
 
@@ -133,5 +133,41 @@ describe('a queued instruction plans first and stages the plan', () => {
     expect(planOnly).not.toHaveBeenCalled();
     expect(h.queue.snapshot()).toEqual([]);
     h.store.save = saved;
+  });
+
+  it('plans again with the calls left when a resume finds the task before its plan was saved', async () => {
+    const caps: number[] = [];
+    const planOnly = vi.fn<TaskAgent['planOnly']>(async () => (caps.at(-1) ?? 0) < 1
+      ? { refusals: [], askBack: { code: 'needs_input' as const, reason: 'the turn made 0 model calls without finishing, so it stopped', options: ['send the request again'] }, stopped: false, modelCalls: 0, tokens: NO_TOKENS }
+      : PLAN);
+    const stageOnly = vi.fn<TaskAgent['stageOnly']>(async () => DRAFT);
+    const store = new TaskStore(memoryDb());
+    const agent = agentForTest(planOnly, stageOnly);
+    const queue = new TaskQueue({
+      projectId: PROJECT, store, foregroundBusy: () => false, locksAvailable: () => true, newId: () => 'task_TEST000003',
+      agentFor: (_task, _sessionId, maxModelCalls) => {
+        caps.push(maxModelCalls);
+        return agent;
+      },
+    });
+    // The tab closed after the interrupted planning call reserved the allowance and before a plan was saved.
+    const at = Date.now();
+    const interrupted: TaskRecord = {
+      id: 'task_TEST000003', projectId: PROJECT, intent: INTENT, steps: [], status: 'interrupted', items: [],
+      cap: 3, used: 1, promptTokens: 40, completionTokens: 8, runs: 1, createdAt: at, updatedAt: at, kind: 'intent',
+      skills: 'independent', recurringTaskId: 't_TESTTASK01', recurringHash: 'a'.repeat(64), recurringPermission: 'ask', reservedCalls: 2,
+    };
+    await store.save(interrupted);
+    await queue.open();
+    expect(queue.snapshot()[0]).toMatchObject({ status: 'interrupted', used: 1, reservedCalls: 2, steps: [] });
+    await queue.resume(interrupted.id);
+    await queue.idle();
+    expect(caps).toEqual([2]);
+    expect(planOnly).toHaveBeenCalledTimes(1);
+    expect(stageOnly).toHaveBeenCalledTimes(1);
+    expect(queue.snapshot()[0]).toMatchObject({
+      status: 'ready', kind: 'intent', cap: 3, used: 3, reservedCalls: 0, steps: [step],
+      items: [{ key: '0', step: 0, state: 'staged' }],
+    });
   });
 });
