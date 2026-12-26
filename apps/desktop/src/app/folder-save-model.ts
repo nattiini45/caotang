@@ -6,7 +6,7 @@ import type { FolderFileChange, FolderFilePreview, FolderOverwriteSnapshot, Fold
 export interface FolderOffer {
   readonly folder: DirectoryHandleLike;
   readonly reason: 'locked' | 'changed' | 'unknown' | 'earlier' | 'files';
-  readonly overwriteSnapshot: FolderOverwriteSnapshot;
+  readonly overwriteSnapshot?: FolderOverwriteSnapshot;
   readonly files: readonly FolderFileChange[];
   readonly previews: readonly FolderFilePreview[];
   readonly omittedPreviews: number;

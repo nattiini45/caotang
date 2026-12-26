@@ -32,8 +32,8 @@ export type FolderSaveAnswers =
   | {
       readonly lockConfirmed?: boolean;
       readonly overwriteConfirmed: true;
-      /** The unchanged folder state the writer saw in the overwrite question. */
-      readonly overwriteSnapshot: FolderOverwriteSnapshot;
+      /** The unchanged folder state the writer saw in the overwrite question, when the folder could be read in full. */
+      readonly overwriteSnapshot?: FolderOverwriteSnapshot;
     };
 
 /**
@@ -71,7 +71,7 @@ type FolderSaveRefusal = Extract<FolderSaveOutcome, { readonly kind: 'refused' }
 
 const folderOverwriteSnapshots = new WeakMap<object, FolderOverwriteSnapshot>();
 
-/** The exact folder state a save refusal associates with its overwrite question. */
+/** The exact folder state a save refusal associates with its overwrite question, or undefined when the folder could not be read in full. */
 export function folderOverwriteSnapshotFor(outcome: FolderSaveOutcome): FolderOverwriteSnapshot | undefined {
   return folderOverwriteSnapshots.get(outcome);
 }
@@ -87,7 +87,7 @@ export function refusal(
   drift: FolderDrift,
   state: ProjectState,
   heldTitles: ReadonlyMap<string, string>,
-  snapshot: FolderOverwriteSnapshot,
+  snapshot: FolderOverwriteSnapshot | undefined,
   marks: Pick<FolderSaveRefusal, 'partial' | 'after' | 'removed'> = {},
 ): FolderSaveRefusal {
   const { targets, omitted } = folderFilePreviewTargets(drift, state, heldTitles);
@@ -98,7 +98,7 @@ export function refusal(
     ...marks,
     ...(targets.length === 0 ? {} : { previewFiles: targets, ...(omitted === 0 ? {} : { omittedPreviewFiles: omitted }) }),
   };
-  folderOverwriteSnapshots.set(outcome, snapshot);
+  if (snapshot !== undefined) folderOverwriteSnapshots.set(outcome, snapshot);
   return outcome;
 }
 

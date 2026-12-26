@@ -17,7 +17,7 @@ import { linesNotHeld, sourceShelf } from '../project-bundle.js';
 import { folderSessionsOf, type Opened } from '../project-list.js';
 import type { ProjectSession } from '../session.js';
 import { deletedSince, emptyReport, holdFolderCopy, projectIdOf, readManifestText, rememberHeldCopy, rememberedCopyFor } from './copy.js';
-import { NO_DRIFT, copyCannotSaveIntoFolder, folderOverwriteSnapshotMatches, refusal, type FolderSaveAnswers, type FolderSaveOutcome } from './outcome.js';
+import { NO_DRIFT, copyCannotSaveIntoFolder, folderOverwriteSnapshotMatches, refusal, type FolderOverwriteSnapshot, type FolderSaveAnswers, type FolderSaveOutcome } from './outcome.js';
 
 /* lingui-set comment="Interpolated values: count, path, reason" */
 
@@ -75,7 +75,7 @@ async function writeFolder(
   if (!nativeAutosave && held === null && route === 'own') held = await rememberedCopyFor(session.projectId, root);
   const heldTitles = held?.titles ?? new Map<string, string>();
   // What the folder holds now, digested before anything is compared or written, so the check and the write see the same files.
-  const before = await projectFileDigests(fs);
+  const before = new Map(await projectFileDigests(fs));
   const beforeSnapshot = { manifestText: onDisk, digests: before };
   const drift = held === null ? NO_DRIFT : driftOf(held.digests, before);
   // The lock a folder holds is another writer's, except the one this app's own MCP server took: that server serves this folder and the
@@ -117,17 +117,49 @@ async function writeFolder(
     const sources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
     // The session log is written first, so a log the folder cannot take refuses the save before any project file is written (writeFolderLog).
     if (!nativeAutosave) await writeFolderLog(session, fs);
+    // What a save returns when another program changed a project file after the check above, before the file or metadata it would replace:
+    // the write stopped partly, the copy keeps the digests of what this save did write and of no other, and nothing it changed is overwritten.
+    // A folder that cannot be read in full after the partial write gives the refusal without an overwrite snapshot: overwriting then needs a
+    // fresh comparison that reads the whole folder.
+    const partialDrift = async (paths: readonly string[]): Promise<FolderSaveOutcome> => {
+      if (held !== null) {
+        try {
+          session.setFolderBaseline(root, held.manifestText, held.documentIds, await digestsAfterWrite(fs, before, report), held.titles);
+        } catch {
+          // The digests cannot be read now; the copy keeps the baseline it held and the next comparison sees the change.
+        }
+      }
+      let snapshot: FolderOverwriteSnapshot | undefined;
+      try {
+        const manifestText = await readManifestText(fs);
+        snapshot = { manifestText, digests: await projectFileDigests(fs) };
+      } catch {
+        snapshot = undefined;
+      }
+      return refusal('files', { changed: [...paths], removed: [], added: [] }, session.state, heldTitles, snapshot, { partial: true });
+    };
     // The pictures are copied before the manifest names them, so the folder never holds a manifest without the files it names. A folder
     // holding a different file under one of those names is refused here, before anything is written (project-assets.ts).
     await session.assets.copyTo(root);
-    await shelf.copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs, sources.missing);
-    // What a save returns when another program changed a project file after the check above, before the file or metadata it would replace:
-    // the write stopped partly, the copy keeps the digests of what this save did write and of no other, and nothing it changed is overwritten.
-    const partialDrift = async (paths: readonly string[]): Promise<FolderSaveOutcome> => {
-      if (held !== null) session.setFolderBaseline(root, held.manifestText, held.documentIds, await digestsAfterWrite(fs, before, report), held.titles);
-      const snapshot = { manifestText: await readManifestText(fs), digests: await projectFileDigests(fs) };
-      return refusal('files', { changed: [...paths], removed: [], added: [] }, session.state, heldTitles, snapshot, { partial: true });
-    };
+    // A source artifact the preflight found missing can appear while the pictures are copied: one holding the stored bytes is left as it is
+    // (its digest joins the baseline); one holding other bytes, or unreadable, stops the save as partial drift before metadata is written.
+    const store = session.runtimeStore();
+    let sourceCopy: FolderSaveOutcome | null = null;
+    for (let attempt = 0; attempt <= sources.missing.length && sourceCopy === null; attempt += 1) {
+      const plan = await shelf.presentStoredSourceFiles(store, session.projectId, watch.fs, sources.missing);
+      for (const { path, digest } of plan.identical) before.set(path, digest);
+      if (plan.differing.length > 0) sourceCopy = await partialDrift(plan.differing);
+      else if (plan.copy.length > 0) {
+        try {
+          await shelf.copyStoredSourceFiles(store, session.projectId, watch.fs, plan.copy);
+        } catch (error) {
+          if (!(error instanceof FolderDriftError)) throw error;
+          // A path appeared between the recheck and its write; the next pass compares it with the stored bytes, or reports the drift.
+          if (attempt === sources.missing.length) sourceCopy = await partialDrift(error.paths);
+        }
+      }
+    }
+    if (sourceCopy !== null) return sourceCopy;
     // A source artifact that matched at preflight but changed while the pictures were copied would leave the new shelf and manifest naming
     // other bytes, so the save stops before writing them, as it does for a project file changed during the write.
     const changedSources = await shelf.recheckStoredSourceFiles(watch.fs, sources.matched);

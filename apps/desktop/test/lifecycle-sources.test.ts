@@ -25,7 +25,7 @@ it('copies stored source artifacts byte-exact and leaves shelf metadata to the s
   await writeSourceFile(store, projectId, PROJECTION, projection);
   await writeSourceFile(store, projectId, 'sources.json', new TextEncoder().encode('{"version":1}'));
   const { missing, matched } = await preflightStoredSourceFiles(store, projectId, fs);
-  expect(missing.sort()).toEqual([PROJECTION, SOURCE].sort());
+  expect([...missing].sort()).toEqual([PROJECTION, SOURCE].sort());
   expect(matched.size).toBe(0);
   expect(await fs.exists(SOURCE)).toBe(false);
   await copyStoredSourceFiles(store, projectId, fs, missing);
