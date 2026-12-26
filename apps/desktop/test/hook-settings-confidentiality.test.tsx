@@ -153,6 +153,46 @@ describe('the confidentiality party map in Settings › Hooks', () => {
     }
   });
 
+  it('preserves edge whitespace and embedded newlines in stored party names through an unrelated edit', async () => {
+    activateEnglish();
+    const special = {
+      ...initialHook,
+      handler: {
+        ...initialHook.handler,
+        check: {
+          ...initialHook.handler.check,
+          pseudonyms: [{ from: ' Acme ', to: ' Party X ' }, { from: 'Line\nBreak', to: 'Tab\tName ' }],
+        },
+      },
+    };
+    const { session, services, dispatched } = fixture(special);
+    const view = mount({ stubs: ['resizeObserver', 'layout'] });
+    try {
+      await view.render(<HookSettings session={session} services={services} />);
+      const edit = [...view.host.querySelectorAll('button')].find((button) => button.textContent?.startsWith('Edit'));
+      await act(async () => { edit?.click(); });
+      const textarea = view.host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Party pseudonyms"]');
+      expect(textarea?.value.split('\n')).toHaveLength(2);
+      const nameInput = view.host.querySelector<HTMLInputElement>('form input');
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+      await act(async () => {
+        setter?.call(nameInput, 'Renamed hook');
+        nameInput?.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => {
+        view.host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      expect(dispatched).toHaveLength(1);
+      const saved = dispatched[0]?.params as { hook: { handler: { check: { pseudonyms: unknown[] } } } };
+      expect(saved.hook.handler.check.pseudonyms).toEqual([
+        { from: ' Acme ', to: ' Party X ' },
+        { from: 'Line\nBreak', to: 'Tab\tName ' },
+      ]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
   it('reports a line without a separator by its line number', async () => {
     activateEnglish();
     const { session, services, dispatched } = fixture();

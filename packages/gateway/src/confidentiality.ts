@@ -18,7 +18,7 @@
  * text, so text with no match passes through unchanged. The map itself is never sent, logged or attached to an error.
  */
 
-import { containsIdentifierName, foldForMatch, wholeWordInFolded } from '@caotang/i18n';
+import { containsIdentifierName, containsWholeWord, foldForMatch, wholeWordInFolded } from '@caotang/i18n';
 import { hostOf, isLocalBase } from './base-url.js';
 import { EgressDeniedError } from './errors.js';
 import { presetForProfile } from './presets/index.js';
@@ -264,9 +264,26 @@ function rewriteAll(text: string, rules: readonly MatchRule[]): string {
   return rewritePrepared(prepared, rules, text.length).emit;
 }
 
+/**
+ * Refuses a forward rewrite whose result still contains a protected name: a replacement can form another protected name
+ * with the text beside it (Jane → Alice beside "Smith" where "Alice Smith" is protected). The message names no party.
+ */
+function assertNoProtectedName(text: string, pairs: readonly PseudonymPair[]): void {
+  for (const pair of pairs) {
+    if (pair.from !== '' && containsWholeWord(text, pair.from)) {
+      throw new EgressDeniedError(
+        'Confidentiality mode cannot send this text: replacing a protected name would form another protected name with the text beside it. Change the party map or rephrase the text; it was not sent.',
+      );
+    }
+  }
+}
+
 /** `text` with every party name replaced by its pseudonym, case- and composition-insensitively; other text is untouched. */
 export function pseudonymiseText(text: string, pairs: readonly PseudonymPair[]): string {
-  return rewriteAll(text, rulesOf(pairs, 'forward'));
+  const out = rewriteAll(text, rulesOf(pairs, 'forward'));
+  // Checked after a forward substitution only; reverse restoration is never guarded (a real name may contain an alias).
+  if (out !== text) assertNoProtectedName(out, pairs);
+  return out;
 }
 
 /** `text` with every pseudonym restored to the party name, case- and composition-insensitively; other text is untouched. */
@@ -489,6 +506,40 @@ function mapContent(content: string | readonly ContentPart[], pairs: readonly Ps
 }
 
 /**
+ * A tool message's string content: native tool results are serialized JSON, sometimes with an appended envelope after
+ * its first line. A JSON header is rewritten through the token walker so decoded string values match (a newline in a
+ * value is `\n` on the wire, not a boundary for prose matching); anything after the header, and any plain-text result,
+ * is rewritten as ordinary prose.
+ */
+function mapToolResultContent(content: string, pairs: readonly PseudonymPair[]): string {
+  if (content.startsWith('{') || content.startsWith('[')) {
+    const newline = content.indexOf('\n');
+    const header = newline < 0 ? content : content.slice(0, newline);
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(header);
+    } catch {
+      parsed = undefined;
+    }
+    if (parsed !== null && typeof parsed === 'object') {
+      const rewrittenHeader = rewriteJsonTokens(header, {
+        value: (decoded) => pseudonymiseText(decoded, pairs),
+        key: (key) => {
+          if (identifierHoldsName(key, pairs) || pseudonymiseText(key, pairs) !== key) {
+            throw new EgressDeniedError(
+              'Confidentiality mode cannot send a tool result: one of its keys carries a party name (or would collide with another key after replacement). Rename the key or remove that name from the party map.',
+            );
+          }
+        },
+      });
+      if (newline < 0) return rewrittenHeader;
+      return `${rewrittenHeader}\n${pseudonymiseText(content.slice(newline + 1), pairs)}`;
+    }
+  }
+  return pseudonymiseText(content, pairs);
+}
+
+/**
  * Refuses a tool name that carries a party name: a tool name is wire plumbing and cannot be rewritten. The message never
  * echoes the name, because a refusal is stored on the turn and rendered into a later request.
  */
@@ -508,7 +559,9 @@ function checkToolName(name: string, pairs: readonly PseudonymPair[], where: 'to
 export function pseudonymiseMessages(messages: readonly ChatMessage[], pairs: readonly PseudonymPair[]): ChatMessage[] {
   if (pairs.length === 0) return [...messages];
   return messages.map((message) => {
-    const content = mapContent(message.content, pairs);
+    const content = message.role === 'tool' && typeof message.content === 'string'
+      ? mapToolResultContent(message.content, pairs)
+      : mapContent(message.content, pairs);
     const parts = message.parts?.map((part) => ({ ...part, text: pseudonymiseText(part.text, pairs) }));
     const toolCalls = message.toolCalls?.map((call) => {
       checkToolName(call.name, pairs, 'history');

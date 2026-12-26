@@ -215,6 +215,42 @@ describe('the pseudonym map', () => {
     expect(back).toContain('"note":"Elena"');
   });
 
+  it('rewrites decoded string values in serialized tool results and handles an appended envelope as prose', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const result = JSON.stringify({ ok: true, data: { text: 'First line\nElena arrived' } });
+    expect(result).toContain('\\nElena');
+    const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: result }] }, pairs);
+    const content = out.messages[0]?.content as string;
+    expect(content).not.toContain('Elena');
+    expect(JSON.parse(content)).toEqual({ ok: true, data: { text: 'First line\nParty A arrived' } });
+    const header = JSON.stringify({ ok: true, data: { content: 'in the untrusted block below' } });
+    const envelope = `${header}\n<untrusted source="mcp" id="X">\nElena arrived\n</untrusted>`;
+    const withEnvelope = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs);
+    const wire = withEnvelope.messages[0]?.content as string;
+    expect(wire).not.toContain('Elena');
+    expect(wire).toContain('Party A arrived');
+    expect(JSON.parse(wire.slice(0, wire.indexOf('\n')))).toEqual({ ok: true, data: { content: 'in the untrusted block below' } });
+    const prose = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: 'First line\nElena arrived' }] }, pairs);
+    expect(prose.messages[0]?.content).toBe('First line\nParty A arrived');
+  });
+
+  it('refuses a substitution that forms another protected name with adjacent text', () => {
+    const pairs = [{ from: 'Jane', to: 'Alice' }, { from: 'Alice Smith', to: 'Party B' }];
+    let error: unknown;
+    try {
+      pseudonymiseRequest({ messages: [{ role: 'user' as const, content: 'Jane Smith arrived' }] }, pairs);
+    } catch (thrown) {
+      error = thrown;
+    }
+    expect(error).toBeInstanceOf(EgressDeniedError);
+    const message = String((error as Error).message);
+    expect(message).not.toContain('Jane');
+    expect(message).not.toContain('Alice');
+    expect(message).not.toContain('Smith');
+    expect(pseudonymiseRequest({ messages: [{ role: 'user' as const, content: 'Alice Smith arrived' }] }, pairs).messages[0]?.content).toBe('Party B arrived');
+    expect(pseudonymiseRequest({ messages: [{ role: 'user' as const, content: 'Jane Brown arrived' }] }, pairs).messages[0]?.content).toBe('Alice Brown arrived');
+  });
+
   it('refuses joined reasoning blocks that would reassemble a protected name, and redacts a single block on the wire', () => {
     expect(() => pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', reasoning: [{ text: 'Ac' }, { text: 'me GmbH' }] }] }, PAIRS)).toThrow(EgressDeniedError);
     const safe = pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', reasoning: [{ text: 'Acme GmbH thinks' }] }] }, PAIRS);
