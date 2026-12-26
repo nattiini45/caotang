@@ -6,8 +6,9 @@
  * `appendix`. The counted text is only read here; no function writes anything, and the same rule serves a goal's progress
  * and the hooks `words` check's enforcement.
  *
- * Markdown is read, not counted away: fenced code blocks, inline code spans and backslash escapes are literal text, so
- * footnote syntax inside them is not a footnote, and a reference-style image's caption is the title of its definition.
+ * Markdown is read, not counted away: fenced code blocks and inline code spans (also across a soft line break) and
+ * backslash escapes are literal text, so footnote syntax inside them is not a footnote, and a reference-style image's
+ * caption is the title of the first definition its label resolves to, on the same line or a continuation line.
  *
  * Pages are an estimate: one page for each 250 counted words (the double-spaced manuscript page), so the count never
  * depends on fonts, paper or a layout pass.
@@ -29,7 +30,6 @@ export const LIMIT_WORDS_PER_PAGE = 250;
 
 const FOOTNOTE_DEFINITION = /^ {0,3}\[\^[^\]\s]+\]:/;
 const INDENTED = /^(?: {4}|\t)/;
-const REFERENCE_DEFINITION = /^( {0,3}\[([^\]]+)\]:[ \t]*)(<[^>\n]*>|\S+)([ \t]+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?[ \t]*$/;
 
 interface Fence {
   readonly char: string;
@@ -74,92 +74,178 @@ function fencedLines(lines: readonly string[]): boolean[] {
   return mask;
 }
 
-/** A line with `transform` applied outside its inline code spans, which are copied verbatim. */
-function outsideCodeSpans(line: string, transform: (chunk: string) => string): string {
-  let out = '';
-  let start = 0;
-  let index = 0;
-  const flush = (end: number): void => {
-    if (end > start) out += transform(line.slice(start, end));
-  };
-  while (index < line.length) {
-    if (line[index] === '\\' && index + 1 < line.length) {
-      index += 2;
+/**
+ * A body laid out for reading: its lines and the absolute start of each, which lines are fenced code, and the absolute
+ * [start, end) ranges of its inline code spans. A code span may cross a soft line break inside one paragraph (contiguous
+ * non-fenced, non-blank lines), but never a blank line or a fence.
+ */
+interface BodyLayout {
+  readonly text: string;
+  readonly lines: readonly string[];
+  readonly starts: readonly number[];
+  readonly fenced: readonly boolean[];
+  readonly code: ReadonlyArray<readonly [number, number]>;
+}
+
+/** The matched backtick code spans of one paragraph, as absolute ranges. */
+function findCodeSpans(text: string, from: number, to: number, out: Array<[number, number]>): void {
+  let at = from;
+  while (at < to) {
+    const ch = text[at];
+    if (ch === '\\' && at + 1 < to) {
+      at += 2;
       continue;
     }
-    if (line[index] === '`') {
-      let run = 1;
-      while (line[index + run] === '`') run += 1;
-      let at = line.indexOf('`', index + run);
-      let end = -1;
-      while (at !== -1) {
-        let length = 0;
-        while (line[at + length] === '`') length += 1;
+    if (ch !== '`') {
+      at += 1;
+      continue;
+    }
+    let run = 1;
+    while (at + run < to && text[at + run] === '`') run += 1;
+    let search = at + run;
+    let close = -1;
+    while (search < to) {
+      if (text[search] === '`') {
+        let length = 1;
+        while (search + length < to && text[search + length] === '`') length += 1;
         if (length === run) {
-          end = at + length;
+          close = search;
           break;
         }
-        at = line.indexOf('`', at + length);
-      }
-      if (end !== -1) {
-        flush(index);
-        out += line.slice(index, end);
-        index = end;
-        start = index;
+        search += length;
         continue;
       }
-      index += run;
+      search += 1;
+    }
+    if (close === -1) {
+      at += run;
       continue;
     }
-    index += 1;
+    out.push([at, close + run]);
+    at = close + run;
   }
-  flush(line.length);
+}
+
+function layoutBody(body: string): BodyLayout {
+  const lines = body.split(/\r?\n/);
+  const fenced = fencedLines(lines);
+  const starts: number[] = [];
+  let offset = 0;
+  for (const line of lines) {
+    starts.push(offset);
+    offset += line.length + 1;
+  }
+  const code: Array<[number, number]> = [];
+  let index = 0;
+  while (index < lines.length) {
+    if (fenced[index] === true || (lines[index] ?? '').trim() === '') {
+      index += 1;
+      continue;
+    }
+    let end = index;
+    while (end + 1 < lines.length && fenced[end + 1] !== true && (lines[end + 1] ?? '').trim() !== '') end += 1;
+    const from = starts[index] ?? 0;
+    const to = (starts[end] ?? 0) + (lines[end]?.length ?? 0);
+    findCodeSpans(body, from, to, code);
+    index = end + 1;
+  }
+  return { text: body, lines, starts, fenced, code };
+}
+
+/** The line-relative [start, end) ranges of a line that sit inside an inline code span. */
+function protectedRanges(layout: BodyLayout, lineIndex: number): Array<[number, number]> {
+  const lineStart = layout.starts[lineIndex] ?? 0;
+  const lineEnd = lineStart + (layout.lines[lineIndex]?.length ?? 0);
+  let low = 0;
+  let high = layout.code.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if ((layout.code[mid]?.[1] ?? 0) <= lineStart) low = mid + 1;
+    else high = mid;
+  }
+  const ranges: Array<[number, number]> = [];
+  for (let at = low; at < layout.code.length; at += 1) {
+    const span = layout.code[at];
+    if (span === undefined) continue;
+    if (span[0] >= lineEnd) break;
+    const from = Math.max(span[0], lineStart) - lineStart;
+    const to = Math.min(span[1], lineEnd) - lineStart;
+    if (to > from) ranges.push([from, to]);
+  }
+  return ranges;
+}
+
+/** Whether `index` lies in one of the sorted, non-overlapping protected ranges. */
+function inProtectedRange(ranges: readonly (readonly [number, number])[], index: number): boolean {
+  let low = 0;
+  let high = ranges.length - 1;
+  while (low <= high) {
+    const mid = (low + high) >> 1;
+    const range = ranges[mid];
+    if (range === undefined) return false;
+    if (index < range[0]) high = mid - 1;
+    else if (index >= range[1]) low = mid + 1;
+    else return true;
+  }
+  return false;
+}
+
+/** A line with `transform` applied outside its protected inline code ranges, which are copied verbatim. */
+function outsideCodeRanges(line: string, ranges: readonly (readonly [number, number])[], transform: (chunk: string) => string): string {
+  if (ranges.length === 0) return transform(line);
+  let out = '';
+  let at = 0;
+  for (const [start, end] of ranges) {
+    if (start > at) out += transform(line.slice(at, start));
+    out += line.slice(start, end);
+    at = end;
+  }
+  if (at < line.length) out += transform(line.slice(at));
   return out;
 }
 
 /**
- * A line without its GFM footnote markers: `[^label]` is dropped (with an empty replacement, so `word[^1].` stays one
- * word), while an escaped `\[^label]` and a marker inside an inline code span stay as written.
+ * A chunk of prose without its GFM footnote markers: `[^label]` is dropped (with an empty replacement, so `word[^1].`
+ * stays one word), while an escaped `\[^label]` stays as written.
  */
-function stripFootnoteMarkers(line: string): string {
-  return outsideCodeSpans(line, (chunk) => {
-    let out = '';
-    for (let index = 0; index < chunk.length; index += 1) {
-      const ch = chunk[index] ?? '';
-      if (ch === '\\' && index + 1 < chunk.length) {
-        out += ch + (chunk[index + 1] ?? '');
-        index += 1;
-        continue;
-      }
-      if (ch === '[' && chunk[index + 1] === '^') {
-        const close = chunk.indexOf(']', index + 2);
-        if (close !== -1) {
-          const label = chunk.slice(index + 2, close);
-          if (label !== '' && !/\s/.test(label)) {
-            index = close;
-            continue;
-          }
+function stripMarkersInChunk(chunk: string): string {
+  let out = '';
+  for (let index = 0; index < chunk.length; index += 1) {
+    const ch = chunk[index] ?? '';
+    if (ch === '\\' && index + 1 < chunk.length) {
+      out += ch + (chunk[index + 1] ?? '');
+      index += 1;
+      continue;
+    }
+    if (ch === '[' && chunk[index + 1] === '^') {
+      const close = chunk.indexOf(']', index + 2);
+      if (close !== -1) {
+        const label = chunk.slice(index + 2, close);
+        if (label !== '' && !/\s/.test(label)) {
+          index = close;
+          continue;
         }
       }
-      out += ch;
     }
-    return out;
-  });
+    out += ch;
+  }
+  return out;
 }
 
-/** A body without its footnote definitions and markers; fenced and inline code and escaped markers are left alone. */
+/** A body without its footnote definitions and markers; fenced and inline code (across line breaks) and escapes are kept. */
 function withoutFootnotes(body: string): string {
-  const lines = body.split(/\r?\n/);
-  const fenced = fencedLines(lines);
+  const layout = layoutBody(body);
   const kept: string[] = [];
   let inDefinition = false;
-  lines.forEach((line, index) => {
-    if (fenced[index] === true) {
+  layout.lines.forEach((line, index) => {
+    if (layout.fenced[index] === true) {
       inDefinition = false;
       kept.push(line);
       return;
     }
-    if (FOOTNOTE_DEFINITION.test(line)) {
+    const ranges = protectedRanges(layout, index);
+    const startsProtected = ranges.length > 0 && ranges[0]?.[0] === 0;
+    if (!startsProtected && FOOTNOTE_DEFINITION.test(line)) {
       inDefinition = true;
       return;
     }
@@ -168,7 +254,7 @@ function withoutFootnotes(body: string): string {
       if (line.trim() === '' || INDENTED.test(line)) return;
       inDefinition = false;
     }
-    kept.push(stripFootnoteMarkers(line));
+    kept.push(outsideCodeRanges(line, ranges, stripMarkersInChunk));
   });
   return kept.join('\n');
 }
@@ -185,22 +271,27 @@ function escapedAt(text: string, index: number): boolean {
   return backslashes % 2 === 1;
 }
 
-/** The index of the `]` that closes the `[` before `from`, allowing nested brackets in the text. */
-function findClosingBracket(text: string, from: number): number {
-  let depth = 0;
-  for (let at = from; at < text.length; at += 1) {
+/**
+ * Every bracket pair of a line in one pass: each unescaped `[` outside the protected code ranges maps to the `]` that
+ * closes it. Unmatched openers are left out, so looking one up costs nothing beyond the single pass.
+ */
+function bracketPairs(text: string, ranges: readonly (readonly [number, number])[]): Map<number, number> {
+  const pairs = new Map<number, number>();
+  const open: number[] = [];
+  for (let at = 0; at < text.length; at += 1) {
+    if (ranges.length > 0 && inProtectedRange(ranges, at)) continue;
     const ch = text[at];
     if (ch === '\\' && at + 1 < text.length) {
       at += 1;
       continue;
     }
-    if (ch === '[') depth += 1;
+    if (ch === '[') open.push(at);
     else if (ch === ']') {
-      if (depth === 0) return at;
-      depth -= 1;
+      const start = open.pop();
+      if (start !== undefined) pairs.set(start, at);
     }
   }
-  return -1;
+  return pairs;
 }
 
 interface InlineImage {
@@ -210,13 +301,18 @@ interface InlineImage {
 }
 
 /**
- * An inline image `![alt](destination "title")` starting at `start`, or undefined. The destination may hold balanced
- * parentheses and backslash escapes, and is either `<…>` or bare; the optional title is quoted or parenthesized.
+ * An inline image `![alt](destination "title")` starting at `start`, or undefined. The alt text may hold inline code
+ * (whose brackets are not paired in `pairs`); the destination may hold balanced parentheses and backslash escapes, and is
+ * either `<…>` or bare; the optional title is quoted or parenthesized.
  */
-function parseInlineImage(text: string, start: number): InlineImage | undefined {
+function parseInlineImage(
+  text: string,
+  start: number,
+  pairs: ReadonlyMap<number, number>,
+): InlineImage | undefined {
   if (text[start] !== '!' || text[start + 1] !== '[') return undefined;
-  const closeAlt = findClosingBracket(text, start + 2);
-  if (closeAlt === -1 || text[closeAlt + 1] !== '(') return undefined;
+  const closeAlt = pairs.get(start + 1);
+  if (closeAlt === undefined || text[closeAlt + 1] !== '(') return undefined;
   const alt = text.slice(start + 2, closeAlt);
   let cursor = closeAlt + 2;
   while (cursor < text.length && /\s/.test(text[cursor] ?? '')) cursor += 1;
@@ -270,47 +366,48 @@ function parseInlineImage(text: string, start: number): InlineImage | undefined 
 }
 
 /**
- * A chunk of prose with its inline images reduced to alt text and destination and its image reference labels collected:
- * inline `![alt](destination "title")`, full `![alt][label]`, collapsed `![alt][]` and shortcut `![label]`. Escaped
- * openers (an odd number of backslashes before `!`) are literal, the brackets of a full or collapsed reference must be
- * adjacent, and a shortcut image before a separate link (`![Map] [guide]`) is the image's own label only.
+ * A line with its inline images reduced to alt text and destination and its image reference labels collected: inline
+ * `![alt](destination "title")`, full `![alt][label]`, collapsed `![alt][]` and shortcut `![label]`. Escaped openers
+ * (an odd number of backslashes before `!`) and code ranges are literal, the brackets of a full or collapsed reference
+ * must be adjacent, and a shortcut image before a separate link (`![Map] [guide]`) is the image's own label only.
  */
-function rewriteImages(chunk: string, labels: Set<string>): string {
+function rewriteImages(line: string, ranges: readonly (readonly [number, number])[], labels: Set<string>): string {
+  const pairs = bracketPairs(line, ranges);
   let out = '';
   let index = 0;
-  while (index < chunk.length) {
-    const ch = chunk[index] ?? '';
-    if (ch !== '!' || escapedAt(chunk, index)) {
+  while (index < line.length) {
+    const ch = line[index] ?? '';
+    if (ch !== '!' || escapedAt(line, index) || (ranges.length > 0 && inProtectedRange(ranges, index))) {
       out += ch;
       index += 1;
       continue;
     }
-    const inline = parseInlineImage(chunk, index);
+    const inline = parseInlineImage(line, index, pairs);
     if (inline !== undefined) {
       out += `![${inline.alt}](${inline.destination})`;
       index = inline.end;
       continue;
     }
-    if (chunk[index + 1] === '[') {
-      const closeAlt = findClosingBracket(chunk, index + 2);
-      if (closeAlt !== -1) {
-        const alt = chunk.slice(index + 2, closeAlt);
+    if (line[index + 1] === '[') {
+      const closeAlt = pairs.get(index + 1);
+      if (closeAlt !== undefined) {
+        const alt = line.slice(index + 2, closeAlt);
         let label: string | undefined;
         let end = closeAlt + 1;
-        if (chunk[closeAlt + 1] === '[') {
-          const closeLabel = findClosingBracket(chunk, closeAlt + 2);
-          if (closeLabel !== -1) {
-            const raw = chunk.slice(closeAlt + 2, closeLabel);
+        if (line[closeAlt + 1] === '[') {
+          const closeLabel = pairs.get(closeAlt + 1);
+          if (closeLabel !== undefined) {
+            const raw = line.slice(closeAlt + 2, closeLabel);
             label = raw.trim() === '' ? alt : raw;
             end = closeLabel + 1;
           }
         }
-        if (label === undefined && chunk[closeAlt + 1] !== '(' && chunk[closeAlt + 1] !== '[') {
+        if (label === undefined && line[closeAlt + 1] !== '(' && line[closeAlt + 1] !== '[') {
           label = alt;
         }
         if (label !== undefined) {
           if (label.trim() !== '') labels.add(normalizeLabel(label));
-          out += chunk.slice(index, end);
+          out += line.slice(index, end);
           index = end;
           continue;
         }
@@ -322,31 +419,215 @@ function rewriteImages(chunk: string, labels: Set<string>): string {
   return out;
 }
 
+interface ReferenceDefinition {
+  readonly label: string;
+  readonly title?: readonly [number, number];
+  readonly endLine: number;
+}
+
 /**
- * A body without image captions: an inline image keeps its alt text and destination and loses its title, and the
- * definition a reference-style image (`![alt][label]`) resolves to loses its title while its label and destination stay,
- * as do link definitions no image uses. Fenced code, inline code and escapes stay as written.
+ * The reference definition that starts on `startLine`, with its label, its title's absolute span when it has one (on the
+ * same line or a continuation line) and the line it ends on, or undefined when the line does not begin a valid definition.
+ * The destination may hold escapes and either angle brackets or balanced parentheses; a title may span lines but not a
+ * blank line or a fence.
+ */
+function parseReferenceDefinition(layout: BodyLayout, startLine: number): ReferenceDefinition | undefined {
+  const text = layout.text;
+  const lineEndAt = (index: number): number => (layout.starts[index] ?? 0) + (layout.lines[index]?.length ?? 0);
+  let line = startLine;
+  let at = layout.starts[startLine] ?? 0;
+  let spaces = 0;
+  while (spaces < 3 && text[at] === ' ') {
+    at += 1;
+    spaces += 1;
+  }
+  if (text[at] !== '[') return undefined;
+  at += 1;
+  const labelStart = at;
+  const labelEnd = lineEndAt(line);
+  while (at < labelEnd) {
+    const ch = text[at];
+    if (ch === '\\' && at + 1 < labelEnd) {
+      at += 2;
+      continue;
+    }
+    if (ch === ']') break;
+    at += 1;
+  }
+  if (text[at] !== ']') return undefined;
+  const label = text.slice(labelStart, at);
+  if (label.trim() === '') return undefined;
+  at += 1;
+  if (text[at] !== ':') return undefined;
+  at += 1;
+  while (at < lineEndAt(line) && (text[at] === ' ' || text[at] === '\t')) at += 1;
+  if (at >= lineEndAt(line)) {
+    // The destination may sit on the next line.
+    const next = line + 1;
+    if (next >= layout.lines.length || layout.fenced[next] === true || (layout.lines[next] ?? '').trim() === '') return undefined;
+    line = next;
+    at = layout.starts[line] ?? 0;
+    let indent = 0;
+    while (indent < 3 && text[at] === ' ') {
+      at += 1;
+      indent += 1;
+    }
+  }
+  const destinationStart = at;
+  const destinationEnd = lineEndAt(line);
+  if (text[at] === '<') {
+    at += 1;
+    while (at < destinationEnd && text[at] !== '>') {
+      if (text[at] === '\\' && at + 1 < destinationEnd) at += 2;
+      else at += 1;
+    }
+    if (text[at] !== '>') return undefined;
+    at += 1;
+  } else {
+    let depth = 0;
+    while (at < destinationEnd) {
+      const ch = text[at] ?? '';
+      if (ch === '\\' && at + 1 < destinationEnd) {
+        at += 2;
+        continue;
+      }
+      if (ch === ' ' || ch === '\t') break;
+      if (ch === '(') depth += 1;
+      else if (ch === ')') {
+        if (depth === 0) return undefined;
+        depth -= 1;
+      }
+      at += 1;
+    }
+    if (depth !== 0 || at === destinationStart) return undefined;
+  }
+  const afterDestination = at;
+  while (at < destinationEnd && (text[at] === ' ' || text[at] === '\t')) at += 1;
+  let titleLine = line;
+  let titleAt = at;
+  let titleOnNextLine = false;
+  if (at >= destinationEnd) {
+    const next = line + 1;
+    if (next < layout.lines.length && layout.fenced[next] !== true) {
+      const nextLine = layout.lines[next] ?? '';
+      if (nextLine.trim() !== '') {
+        let probe = layout.starts[next] ?? 0;
+        let indent = 0;
+        while (indent < 3 && text[probe] === ' ') {
+          probe += 1;
+          indent += 1;
+        }
+        const ch = text[probe];
+        if (ch === '"' || ch === "'" || ch === '(') {
+          titleLine = next;
+          titleAt = probe;
+          titleOnNextLine = true;
+        }
+      }
+    }
+  }
+  const endOfTitleLine = lineEndAt(titleLine);
+  if (titleAt < endOfTitleLine) {
+    const opener = text[titleAt];
+    if (opener === '"' || opener === "'" || opener === '(') {
+      // A title on the same line needs whitespace after the destination.
+      if (!titleOnNextLine && titleAt === afterDestination) return undefined;
+      const closer = opener === '(' ? ')' : opener;
+      const titleStart = titleAt;
+      let cursor = titleAt + 1;
+      let lastLine = titleLine;
+      let closed = false;
+      while (lastLine < layout.lines.length) {
+        const end = lineEndAt(lastLine);
+        while (cursor < end) {
+          if (text[cursor] === '\\' && cursor + 1 < end) {
+            cursor += 2;
+            continue;
+          }
+          if (text[cursor] === closer) {
+            closed = true;
+            break;
+          }
+          cursor += 1;
+        }
+        if (closed) break;
+        const next = lastLine + 1;
+        if (next >= layout.lines.length || layout.fenced[next] === true || (layout.lines[next] ?? '').trim() === '') return undefined;
+        lastLine = next;
+        cursor = layout.starts[lastLine] ?? 0;
+      }
+      if (!closed || cursor >= lineEndAt(lastLine)) return undefined;
+      let tail = cursor + 1;
+      const tailEnd = lineEndAt(lastLine);
+      while (tail < tailEnd && (text[tail] === ' ' || text[tail] === '\t')) tail += 1;
+      if (tail < tailEnd) return undefined;
+      return { label: normalizeLabel(label), title: [titleStart, cursor + 1], endLine: lastLine };
+    }
+  }
+  if (at < destinationEnd) return undefined;
+  return { label: normalizeLabel(label), endLine: line };
+}
+
+/** The text with every given [start, end) range cut out. */
+function cutRanges(text: string, ranges: readonly (readonly [number, number])[]): string {
+  const sorted = [...ranges].sort((a, b) => a[0] - b[0]);
+  let out = '';
+  let at = 0;
+  for (const [from, to] of sorted) {
+    if (from < at) continue;
+    out += text.slice(at, from);
+    at = to;
+  }
+  return out + text.slice(at);
+}
+
+/**
+ * The body without the caption titles of the reference definitions its images resolve to. The first valid definition of a
+ * label wins — including a titleless one — and later definitions with the same label are unused and stay as written; a
+ * title may sit on the definition line or continue on the lines after it.
+ */
+function withoutReferenceTitles(body: string, labels: ReadonlySet<string>): string {
+  const layout = layoutBody(body);
+  const seen = new Set<string>();
+  const removals: Array<readonly [number, number]> = [];
+  let index = 0;
+  while (index < layout.lines.length) {
+    const ranges = protectedRanges(layout, index);
+    if (layout.fenced[index] === true || (ranges.length > 0 && ranges[0]?.[0] === 0)) {
+      index += 1;
+      continue;
+    }
+    const definition = parseReferenceDefinition(layout, index);
+    if (definition === undefined) {
+      index += 1;
+      continue;
+    }
+    if (!seen.has(definition.label)) {
+      seen.add(definition.label);
+      if (labels.has(definition.label) && definition.title !== undefined) removals.push(definition.title);
+    }
+    index = definition.endLine + 1;
+  }
+  return removals.length === 0 ? body : cutRanges(body, removals);
+}
+
+/**
+ * A body without image captions: an inline image keeps its alt text (inline code included) and destination and loses its
+ * title, and the first definition a reference-style image (`![alt][label]`) resolves to loses its title — on its own or a
+ * continuation line — while its label and destination stay, as do unused definitions and link definitions no image uses.
+ * Fenced code, inline code (across line breaks) and escapes stay as written.
  */
 function withoutCaptions(body: string): string {
-  const lines = body.split(/\r?\n/);
-  const fenced = fencedLines(lines);
+  const layout = layoutBody(body);
   const labels = new Set<string>();
-  const inline = lines.map((line, index) => {
-    if (fenced[index] === true) return line;
-    return outsideCodeSpans(line, (chunk) => rewriteImages(chunk, labels));
-  });
-  if (labels.size === 0) return inline.join('\n');
-  return inline
+  const inline = layout.lines
     .map((line, index) => {
-      if (fenced[index] === true) return line;
-      return outsideCodeSpans(line, (chunk) => {
-        const definition = REFERENCE_DEFINITION.exec(chunk);
-        if (definition === null || definition[4] === undefined) return chunk;
-        if (!labels.has(normalizeLabel(definition[2] ?? ''))) return chunk;
-        return `${definition[1] ?? ''}${definition[3] ?? ''}`;
-      });
+      if (layout.fenced[index] === true) return line;
+      return rewriteImages(line, protectedRanges(layout, index), labels);
     })
     .join('\n');
+  if (labels.size === 0) return inline;
+  return withoutReferenceTitles(inline, labels);
 }
 
 /**
@@ -378,6 +659,20 @@ export interface SectionLimitOptions {
   readonly skip?: ReadonlySet<string>;
   /** Refuse a section whose bodies are longer than this many characters, as a hook's prose cap does. */
   readonly cap?: number;
+}
+
+/**
+ * Thrown when a section's bodies pass the read cap (goals-progress §11). `count` is the section's metric over the documents
+ * completed before the cap was reached, so a caller can tell an overrun that the rest of the section cannot lower.
+ */
+export class SectionLimitCapError extends Error {
+  readonly count: number;
+
+  constructor(cap: number, count: number) {
+    super(`the text is over ${cap} characters`);
+    this.name = 'SectionLimitCapError';
+    this.count = count;
+  }
 }
 
 /** Whether a node carries one of the keyword exclusions (`references`, `appendix`). */
@@ -414,7 +709,8 @@ function sectionDocuments(state: ProjectState, rootId: string, exclude: readonly
 /**
  * A section's count for one limit (goals-progress §11): the subtree of `nodeId` in every metric the goals use, with the
  * exclusions applied and, optionally, the body a call would leave a document holding. A node that is not a folder (or the
- * manuscript root) counts 0.
+ * manuscript root) counts 0. When the read cap is passed, the thrown {@link SectionLimitCapError} carries the metric over
+ * the documents completed so far.
  */
 export function sectionLimitCount(
   state: ProjectState,
@@ -429,15 +725,18 @@ export function sectionLimitCount(
   let words = 0;
   let chars = 0;
   let read = 0;
+  const total = (): number => {
+    if (metric === 'pages') return words === 0 ? 0 : Math.ceil(words / LIMIT_WORDS_PER_PAGE);
+    return metric === 'chars' ? chars : words;
+  };
   for (const id of sectionDocuments(state, nodeId, exclusions)) {
     if (options.skip?.has(id) === true) continue;
     const body = options.replace?.get(id) ?? getBody(state, id);
     read += body.length + 1;
-    if (options.cap !== undefined && read > options.cap) throw new Error(`the text is over ${options.cap} characters`);
+    if (options.cap !== undefined && read > options.cap) throw new SectionLimitCapError(options.cap, total());
     const text = limitBodyText(body, exclusions);
     words += countBody(text).words;
     if (metric === 'chars') chars += nonWhitespace(text);
   }
-  if (metric === 'pages') return words === 0 ? 0 : Math.ceil(words / LIMIT_WORDS_PER_PAGE);
-  return metric === 'chars' ? chars : words;
+  return total();
 }

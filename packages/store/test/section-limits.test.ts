@@ -103,6 +103,59 @@ describe('the text a limited goal counts (goals-progress §11)', () => {
     expect(counted).toContain('[map]: map.png');
     expect(counted).toContain('[guide]: guide.html "Guide title"');
   });
+
+  it('protects an inline code span across a soft line break', () => {
+    const body = 'Example \u0060[^1] is literal\nand so is [^2]\u0060 end.';
+    expect(limitBodyText(body, ['footnotes'])).toBe(body);
+  });
+
+  it('recognizes an image whose alt text contains an inline code span', () => {
+    const body = 'See ![the \u0060map\u0060](map.png "A long caption") here.';
+    const counted = limitBodyText(body, ['captions']);
+    expect(counted).not.toContain('A long caption');
+    expect(counted).toContain('![the \u0060map\u0060](map.png)');
+  });
+
+  it('leaves out a reference caption on a continuation line', () => {
+    const body = '![Map][map]\n\n[map]: map.png\n  "A continuation caption"';
+    const counted = limitBodyText(body, ['captions']);
+    expect(counted).not.toContain('continuation caption');
+    expect(counted).toContain('[map]: map.png');
+    const spanning = '![Map][map]\n\n[map]: map.png "A long\n  caption over lines"';
+    const countedSpanning = limitBodyText(spanning, ['captions']);
+    expect(countedSpanning).not.toContain('caption over lines');
+    expect(countedSpanning).toContain('[map]: map.png');
+  });
+
+  it('strips only the first matching reference definition title', () => {
+    const duplicate = '![Map][map]\n\n[map]: first.png "First caption"\n[map]: second.png "Second caption"';
+    const counted = limitBodyText(duplicate, ['captions']);
+    expect(counted).not.toContain('First caption');
+    expect(counted).toContain('second.png "Second caption"');
+    const titleless = '![Map][map]\n\n[map]: first.png\n[map]: second.png "Second caption"';
+    expect(limitBodyText(titleless, ['captions'])).toContain('second.png "Second caption"');
+  });
+
+  it('reads malformed unmatched image openers in one pass', () => {
+    const body = '!['.repeat(40_000);
+    const started = performance.now();
+    expect(limitBodyText(body, ['captions'])).toBe(body);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('reports the count of completed documents when a section passes the read cap', () => {
+    const state = createProjectState(createEmptyManifest('Limits', T));
+    addFolder(state, { parentId: 'manuscript', title: 'Capped', now: T, id: CHAPTER });
+    addDocument(state, { parentId: CHAPTER, title: 'First', body: 'one two three', now: T, id: BODY });
+    addDocument(state, { parentId: CHAPTER, title: 'Huge', body: 'x'.repeat(120), now: T, id: 'n_HUGE000001' });
+    let caught: unknown;
+    try {
+      sectionLimitCount(state, CHAPTER, 'words', [], { cap: 100 });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toMatchObject({ name: 'SectionLimitCapError', count: 3 });
+  });
 });
 
 describe('a section count with exclusions', () => {

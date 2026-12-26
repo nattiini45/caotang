@@ -226,7 +226,12 @@ describe('the words check with section limits (hooks.md §5)', () => {
     // The outer goal is listed first and raises while scanning; the inner goal's violation is already proven.
     state.manifest.goals = [limit({ nodeId: CHAPTER_ONE, target: 5 }), limit({ id: 'g_HGFEDCBJKM', nodeId: INNER, target: 3 })];
     const [run] = createHookRunner([hook()], { state }).run(input({ affected: [SMALL] }));
-    expect(run?.decision).toEqual({ action: 'context', text: '“Inner” is 4 words, over the 3-word limit.' });
+    // The outer goal's completed documents (LANDING 6, STORM 5, SMALL 4) already pass its target of 5: an at-least overrun,
+    // followed by the inner goal's proven violation.
+    expect(run?.decision).toEqual({
+      action: 'context',
+      text: '“Chapter 1” is at least 15 words, over the 5-word limit; “Inner” is 4 words, over the 3-word limit.',
+    });
   });
 
   it('counts a call that names several documents or appends to notes as the project stands', () => {
@@ -244,6 +249,22 @@ describe('the words check with section limits (hooks.md §5)', () => {
       input({ event: 'tool.before', tool: 'notes.append', affected: [LANDING], text: prose }),
     );
     expect(notes[0]?.decision.action).toBe('allow');
+  });
+
+  it('reports a proven overrun inside one capped goal as an at-least violation', () => {
+    const state = makeState();
+    state.manifest.goals = [limit({ target: 5 })];
+    addDocument(state, { id: 'n_HUGE000001', parentId: CHAPTER_ONE, title: 'Huge', body: 'x'.repeat(2_000_001), now: OPENED });
+    const [run] = createHookRunner([hook()], { state }).run(input());
+    expect(run?.decision).toEqual({ action: 'context', text: '“Chapter 1” is at least 11 words, over the 5-word limit.' });
+  });
+
+  it('keeps the scan error when the completed documents are within the target', () => {
+    const state = makeState();
+    state.manifest.goals = [limit({ target: 1000 })];
+    addDocument(state, { id: 'n_HUGE000001', parentId: CHAPTER_ONE, title: 'Huge', body: 'x'.repeat(2_000_001), now: OPENED });
+    const [run] = createHookRunner([hook()], { state }).run(input());
+    expect(run?.decision).toMatchObject({ action: 'warn', reason: expect.stringContaining('The hook could not run') });
   });
 
   it('leaves a section that has no at-most goal or does not contain the touched document alone', () => {

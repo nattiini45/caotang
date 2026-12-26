@@ -147,6 +147,7 @@ export { countBody, WORD_RULE_VERSION, wordRuleInUse } from './word-count.js';
 export {
   LIMIT_EXCLUSIONS,
   LIMIT_WORDS_PER_PAGE,
+  SectionLimitCapError,
   limitBodyText,
   sectionLimitCount,
   type LimitExclusion,

@@ -7,7 +7,7 @@
 import { HOOK_PATTERNS_MAX, HOOK_TEXT_MAX, type HookCheck } from '@caotang/bus';
 import { DETERMINISTIC_CHECK_IDS, SCAN_DOC_GUARD, scanTool, type DeterministicCheckId } from '@caotang/coherence';
 import { dialogueDraftTool } from '@caotang/dialogue';
-import { countBody, getBody, getRevision, nodeById, sectionLimitCount, type LimitExclusion, type LimitMetric, type ProjectState, type TreeNode } from '@caotang/store';
+import { SectionLimitCapError, countBody, getBody, getRevision, nodeById, sectionLimitCount, type LimitExclusion, type LimitMetric, type ProjectState, type TreeNode } from '@caotang/store';
 
 import { placement } from '../agent/ports/preflights.js';
 
@@ -169,11 +169,14 @@ function limitsCheck(input: HookInput, deps: HookDeps): string | undefined {
   const skip = deps.withheld?.(input.tool);
   const problems: string[] = [];
   // A proven violation is kept when another goal's scan raises (for instance a section over the prose cap): a section that
-  // cannot be read must not erase a limit this project is already known to exceed.
+  // cannot be read must not erase a limit this project is already known to exceed. A section over the cap whose completed
+  // documents already pass its target can only grow, so it is reported as an overrun of at least that count.
   let failure: { readonly error: unknown } | undefined;
   for (const goal of goals) {
     if (!docs.some((node) => inside(goal.nodeId, node.id, state))) continue;
     const metric = goal.metric as LimitMetric;
+    const title = nodeById(state, goal.nodeId)?.title ?? goal.nodeId;
+    const [singular, plural] = LIMIT_UNIT[metric] ?? LIMIT_UNIT.words;
     let count: number;
     try {
       count = sectionLimitCount(state, goal.nodeId, metric, (goal.exclude ?? []) as readonly LimitExclusion[], {
@@ -182,12 +185,16 @@ function limitsCheck(input: HookInput, deps: HookDeps): string | undefined {
         cap: HOOK_TEXT_CAP,
       });
     } catch (error) {
-      failure ??= { error };
+      if (error instanceof SectionLimitCapError && error.count > goal.target) {
+        problems.push(
+          `${quote(title)} is at least ${error.count} ${error.count === 1 ? singular : plural}, over the ${goal.target}-${singular} limit`,
+        );
+      } else {
+        failure ??= { error };
+      }
       continue;
     }
     if (count <= goal.target) continue;
-    const title = nodeById(state, goal.nodeId)?.title ?? goal.nodeId;
-    const [singular, plural] = LIMIT_UNIT[metric] ?? LIMIT_UNIT.words;
     problems.push(`${quote(title)} is ${count} ${count === 1 ? singular : plural}, over the ${goal.target}-${singular} limit`);
   }
   if (problems.length > 0) return `${problems.slice(0, 3).join('; ')}.`;
