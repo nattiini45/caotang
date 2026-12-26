@@ -1,4 +1,4 @@
-import type { ProjectionBlock, Source, SourceAnnotation } from '@caotang/sources';
+import { joined, type ProjectionBlock, type Source, type SourceAnnotation } from '@caotang/sources';
 
 export interface SourceShelfRow {
   readonly source: Source;
@@ -130,9 +130,12 @@ export function searchProjectionPages(sourceId: string, pages: readonly Projecti
   return pages.flatMap((page, index) => matches(page, wanted) ? [{ sourceId, address: { page: index }, snippet: snippetOf(page, wanted) }] : []);
 }
 
-/** One hit per matching block of a block projection, addressed by the block's id so the reader can scroll to it. */
+/** One hit per matching block of a block projection, addressed by the block's id so the reader can scroll to it. Matching and snippets use the same joined form the reader displays, with the query normalized the same way. */
 export function searchProjectionBlocks(sourceId: string, blocks: readonly { readonly id: string; readonly lines: readonly string[] }[], query: string): readonly ShelfPassageHit[] {
-  const wanted = query.trim().toLocaleLowerCase();
+  const wanted = joined([query.trim()]).toLocaleLowerCase();
   if (wanted === '') return [];
-  return blocks.flatMap((block) => matches(block, wanted) ? [{ sourceId, address: { block: block.id }, snippet: snippetOf(block, wanted) }] : []);
+  return blocks.flatMap((block) => {
+    const text = joined(block.lines);
+    return text.toLocaleLowerCase().includes(wanted) ? [{ sourceId, address: { block: block.id }, snippet: text.trim() }] : [];
+  });
 }

@@ -203,7 +203,8 @@ async function prepare(
         }
         projectionSha = await sha256Hex(encoder.encode(projectionText));
       }
-      const adoptedId = unrecorded.get(`${item.sha256}:${item.extension}`);
+      const candidateId = unrecorded.get(`${item.sha256}:${item.extension}`);
+      const adoptedId = candidateId !== undefined && !taken.has(candidateId) ? candidateId : undefined;
       const id = adoptedId ?? newId('s', { taken, ...(port.randomBytes === undefined ? {} : { randomBytes: port.randomBytes }) });
       taken.add(id);
       const stamp = now.toISOString();

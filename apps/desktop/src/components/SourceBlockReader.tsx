@@ -15,6 +15,7 @@ import { useLingui } from '@lingui/react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { joined, sourceProjectionArtifactPath, type ProjectionBlock, type Source, type SourceAnnotation } from '@caotang/sources';
+import { validSourceAddress } from '@caotang/bus/source-url';
 import { readSourceFile } from '@caotang/store';
 
 import type { ProjectSession } from '../app/session.js';
@@ -56,6 +57,14 @@ function offsetInBlock(holder: HTMLElement, container: Node, offset: number): nu
   probe.selectNodeContents(holder);
   probe.setEnd(container, offset);
   return probe.toString().length;
+}
+
+/** A CSS attribute selector for a stored block id; the id is project data, so it is escaped rather than interpolated raw. */
+function blockSelector(blockId: string): string {
+  const escaped = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+    ? CSS.escape(blockId)
+    : blockId.replace(/["\\]/gu, '\\$&');
+  return `[data-block-id="${escaped}"]`;
 }
 
 export function SourceBlockReader({ session, source, annotations, passageRequest, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest; readonly onDiscussPassage?: (attachment: { readonly kind: 'source-passage'; readonly sourceId: string; readonly address: { readonly block: string }; readonly quote: string }) => void }): ReactNode {
@@ -135,7 +144,7 @@ export function SourceBlockReader({ session, source, annotations, passageRequest
   }, [blocks, find, texts]);
 
   const scrollToBlock = (blockId: string): void => {
-    scrollRef.current?.querySelector(`[data-block-id="${blockId}"]`)?.scrollIntoView({ block: 'center' });
+    scrollRef.current?.querySelector(blockSelector(blockId))?.scrollIntoView({ block: 'center' });
   };
 
   useEffect(() => {
@@ -211,7 +220,7 @@ export function SourceBlockReader({ session, source, annotations, passageRequest
 
   const passageAnchor = useMemo(() => passage === null ? undefined : ({
     // The ref reads happen inside the closure, at menu-layout time — never during render.
-    getBoundingClientRect: () => scrollRef.current?.querySelector(`[data-block-id="${passage.blockId}"]`)?.getBoundingClientRect() ?? new DOMRect(),
+    getBoundingClientRect: () => scrollRef.current?.querySelector(blockSelector(passage.blockId))?.getBoundingClientRect() ?? new DOMRect(),
   }), [passage]);
 
   return (
@@ -224,7 +233,7 @@ export function SourceBlockReader({ session, source, annotations, passageRequest
         <div className="source-reader-counts">
           {annotations.length === 0 ? null : <span>{countAnnotations(annotations.length)}</span>}
           <span>{source.origin.fileName}</span>
-          {source.origin.url === undefined ? null : (
+          {source.origin.url === undefined || !validSourceAddress(source.origin.url) ? null : (
             <a className="source-origin-link" href={source.origin.url} target="_blank" rel="noreferrer" title={t`Caotang keeps the file you imported; it does not open the address later.`}><Trans>Open the saved address</Trans></a>
           )}
         </div>

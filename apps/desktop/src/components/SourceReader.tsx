@@ -8,6 +8,7 @@ import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
 import { Menu, MenuContent, MenuContextTrigger, MenuItem } from '@ui-sdk/react/menu';
 import type { SourcePassageAttachment } from '@caotang/harness';
+import { validSourceAddress } from '@caotang/bus/source-url';
 import { Textarea } from '@ui-sdk/react/textarea';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -201,7 +202,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
         <div className="source-reader-counts">
           {annotations.length === 0 ? null : <span>{countAnnotations(annotations.length)}</span>}
           <span>{source.origin.fileName}</span>
-          {source.origin.url === undefined ? null : (
+          {source.origin.url === undefined || !validSourceAddress(source.origin.url) ? null : (
             <a className="source-origin-link" href={source.origin.url} target="_blank" rel="noreferrer" title={t`Caotang keeps the file you imported; it does not open the address later.`}><Trans>Open the saved address</Trans></a>
           )}
         </div>

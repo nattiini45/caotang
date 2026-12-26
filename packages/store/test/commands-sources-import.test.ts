@@ -264,6 +264,36 @@ describe('source.importBatch', () => {
     expect(h.state.sources?.sources).toEqual([]);
   });
 
+  it('adopts each orphan id at most once when two orphan files share a basename', async () => {
+    const h = harness();
+    const orphanId = 's_AAAAAAAAAA';
+    const textBytes = new TextEncoder().encode('The harbour paragraph.');
+    const htmlBytes = new TextEncoder().encode('<html><body><p>The harbour paragraph.</p></body></html>');
+    await h.fs.writeBytesAtomic(`sources/${orphanId}.txt`, textBytes);
+    await h.fs.writeBytesAtomic(`sources/${orphanId}.html`, htmlBytes);
+    const blocks = [{ id: 'b_1', lines: ['The harbour paragraph.'] }];
+    const text: StagedSource = { bytes: textBytes, kind: 'text', extraction: { projection: { version: 1, extractor: 'plaintext-1', blocks }, metadata: {}, scan: false } };
+    const html: StagedSource = { bytes: htmlBytes, kind: 'html', extraction: { projection: { version: 1, extractor: 'xhtml-walker-1', blocks }, metadata: {}, scan: false } };
+    const result = await run(h, 'source.importBatch', {
+      items: [
+        { stagingId: h.staging.stage(text), fileName: 'article.txt' },
+        { stagingId: h.staging.stage(html), fileName: 'article.html' },
+      ],
+    });
+    const items = result['items'] as { sourceId: string; outcome: string }[];
+    expect(items).toHaveLength(2);
+    expect(items[0]).toMatchObject({ sourceId: orphanId, outcome: 'adopted' });
+    expect(items[1]?.outcome).toBe('imported');
+    expect(items[1]?.sourceId).not.toBe(orphanId);
+    expect(new Set(items.map((item) => item.sourceId)).size).toBe(2);
+    expect(h.state.sources?.sources).toHaveLength(2);
+    const byId = new Map((h.state.sources?.sources ?? []).map((source) => [source.id, source]));
+    expect(byId.get(items[0]!.sourceId)?.file).toBe(`sources/${orphanId}.txt`);
+    expect(byId.get(items[1]!.sourceId)?.file).toBe(`sources/${items[1]!.sourceId}.html`);
+    expect(await h.fs.readBytes(`sources/${items[0]!.sourceId}.txt`)).toEqual(textBytes);
+    expect(await h.fs.readBytes(`sources/${items[1]!.sourceId}.html`)).toEqual(htmlBytes);
+  });
+
   it('dedupes identical files inside one batch', async () => {
     const h = harness();
     const one = h.staging.stage(staged());

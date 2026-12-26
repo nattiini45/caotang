@@ -46,4 +46,11 @@ describe('searchProjectionBlocks', () => {
     expect(searchProjectionBlocks('s_XXXXXXXXXX', blocks, '')).toEqual([]);
     expect(searchProjectionBlocks('s_XXXXXXXXXX', blocks, 'nowhere')).toEqual([]);
   });
+
+  it('matches the normalized block text the reader displays, with the query normalized the same way', () => {
+    const spaced = [{ id: 'b_3', lines: ['red   tide'] }];
+    const expected = [{ sourceId: 's_XXXXXXXXXX', address: { block: 'b_3' }, snippet: 'red tide' }];
+    expect(searchProjectionBlocks('s_XXXXXXXXXX', spaced, 'red tide')).toEqual(expected);
+    expect(searchProjectionBlocks('s_XXXXXXXXXX', spaced, '  red   tide  ')).toEqual(expected);
+  });
 });
