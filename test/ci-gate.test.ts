@@ -401,6 +401,13 @@ describe('the packaging legs run the gate', () => {
     }
   });
 
+  it('keeps the temporary directory of both Windows gates on the workspace drive', () => {
+    for (const job of [windows, jobBlock(ci, 'verify_windows')]) {
+      expect(job).toContain('TEMP: ${{ runner.temp }}');
+      expect(job).toContain('TMP: ${{ runner.temp }}');
+    }
+  });
+
   it('limits Intel macOS test workers without changing the other matrix legs', () => {
     expect(macAndLinux).toContain("CAOTANG_VERIFY_WORKERS: ${{ matrix.target == 'mac-x64' && '2' || '' }}");
   });

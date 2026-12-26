@@ -474,6 +474,9 @@ Each build leg runs the repository's gate (`pnpm verify`) for the commit it pack
 `packages/sync-server/test` suites each share one Miniflare Worker runtime between their cases (#815); the Windows legs leave out only
 `quota.test.ts`, whose own concurrency cases reach the five-second case deadline there even without a runtime boot, with
 `CAOTANG_SKIP_WORKER_SUITES=1`, exactly as ci.yml's `verify (Windows)` job does.
+Both Windows gates also set `TEMP` and `TMP` to the runner's temporary directory, which is on the workspace drive (#1161): those
+suites keep their databases in the temporary directory, and on the system drive a flush can stall long enough to pass a case
+deadline.
 
 That ci.yml job and this Windows leg gate different moments: `verify (Windows)` runs on a push to main, on the nightly schedule and on
 demand, and on no pull request, so a red Windows run reports on main without blocking a contributor whose change has nothing to do
