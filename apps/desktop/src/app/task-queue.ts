@@ -510,7 +510,14 @@ export class TaskQueue {
       if (started === undefined || abort.signal.aborted) return;
       const sessionId = started.runs === 1 ? started.id : started.id + '.run' + started.runs;
       // An intent task has no steps until it is planned; the planning call and the staging below use the one agent session.
-      const needsPlan = (started.kind ?? 'draft') === 'intent' && started.steps.length === 0;
+      const kind = started.kind ?? 'draft';
+      // An instruction record is a recurring task's run: one without its recurring identity (a recovered record from an older store, or
+      // one edited by hand) is refused before any agent is built, so it can send no request and incur no charge.
+      if (kind === 'intent' && (started.recurringTaskId === undefined || started.recurringHash === undefined || started.recurringPermission === undefined)) {
+        await this.failPlan(id, t`This instruction has no recurring task behind it, so nothing was sent. Run its task when it is offered.`);
+        return;
+      }
+      const needsPlan = kind === 'intent' && started.steps.length === 0;
       const pendingBefore = started.items.filter((item) => item.state === 'pending');
       const hasDrafts = pendingBefore.some((item) => started.steps[item.step]?.tool !== 'coherence.review');
       const needsAgent = needsPlan || hasDrafts || started.recurringTaskId !== undefined;
@@ -592,6 +599,8 @@ export class TaskQueue {
       await this.failPlan(id, planWouldGoPast(cap));
       return undefined;
     }
+    // What the record's reservation was before this attempt: restored when no request is sent, so no allowance is stranded.
+    const restore: Partial<TaskRecord> = task.recurringTaskId === undefined ? {} : { reservedCalls: task.reservedCalls ?? 0 };
     // Wait for a foreground turn again right before the planner request: the agent may have taken a moment to load, and a turn the
     // writer started in that time must finish first, as the staging loop waits before each item.
     await this.waitForForeground(signal);
@@ -611,6 +620,18 @@ export class TaskQueue {
         await this.failPlan(id, t`The call allowance could not be saved, so no model request was sent. Try again after checking browser storage.`);
         return undefined;
       }
+    }
+    // After the reservation is saved, wait once more and read the limit again: a foreground turn or a lowered call limit that arrives
+    // while the save is in flight must be handled before the planner request goes out.
+    await this.waitForForeground(signal);
+    if (signal.aborted) {
+      if (task.recurringTaskId !== undefined) await this.update(id, restore);
+      return undefined;
+    }
+    const capAfter = Math.min(task.cap, this.options.callCap?.(task) ?? task.cap);
+    if (Math.max(0, capAfter - task.used - prior) < remaining) {
+      await this.failPlan(id, planWouldGoPast(capAfter), restore);
+      return undefined;
     }
     let result: PlanOnlyResult;
     try {

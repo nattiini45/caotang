@@ -352,6 +352,17 @@ export function createTurn(ctx: LoopContext): TurnApi {
         if (turn.native) {
           const calls = reply.toolCalls ?? [];
           if (calls.length === 0) {
+            if (reply.cut) {
+              // A reply cut before it asked for any tool is incomplete, not an answer: retry within the call bound, or end on the cut
+              // ask-back, as for a cut reply whose calls parsed.
+              const cut = cutOf(turn, reply, cap);
+              const words = cutReplyWords(cut.atCap);
+              refusals = [{ index: 0, tool: 'agent.plan', message: words }];
+              turn.messages.push({ role: 'user', content: words });
+              const ended = afterCut(turn, cut);
+              if (ended !== undefined) { refusals = []; askBack = ended.askBack; if (ended.status === 'cancelled') stopped = true; break; }
+              continue;
+            }
             refusals = [];
             askBack = noPlan(reply.text.trim() === '' ? 'the model returned no plan' : reply.text);
             break;

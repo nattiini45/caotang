@@ -223,6 +223,8 @@ const OPTIONAL_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = {
 function reviewMetadataOk(value: Record<string, unknown>): boolean {
   const kind = value['kind'];
   if (!Object.entries(OPTIONAL_FIELDS).every(([field, ok]) => value[field] === undefined || ok(value[field]))) return false;
+  // An instruction record is a recurring task's run: without its recurring identity it could spend a writer's key with no consent.
+  if (kind === 'intent' && (value['recurringTaskId'] === undefined || value['recurringHash'] === undefined || value['recurringPermission'] === undefined)) return false;
   if (value['recurringTaskId'] !== undefined) {
     if (typeof value['recurringTaskId'] !== 'string' || !isIdWithPrefix('t', value['recurringTaskId'])) return false;
     if (typeof value['recurringHash'] !== 'string' || !/^[a-f0-9]{64}$/.test(value['recurringHash'])) return false;

@@ -62,3 +62,33 @@ it('refuses a resumed instruction whose recorded text differs from the consented
   expect(view?.status).toBe('failed');
   expect(view?.errors.join(' ')).toContain('no longer allowed to start by itself');
 });
+
+it('drops a recovered intent record whose recurring identity was removed, with no provider request', async () => {
+  const state = sampleProjectState();
+  const requests: ChatRequest[] = [];
+  const scripts: MockScript[] = [
+    { match: isPlannerCall, respond: (request) => { requests.push(request); return { content: PLAN_REPLY }; } },
+    { match: isDraftCall, respond: (request) => { requests.push(request); return { content: 'A quiet synopsis.' }; } },
+  ];
+  const { providers } = await mockProviders({ roles: true, scripts });
+  const { session, store } = await openSession(state, { written: true });
+  session.attachTasks(await openTasksHome(session.projectId, store));
+  const db = memoryDb({ taskTables: true });
+  setActiveAppDb(db);
+  // A recovered instruction record with all its recurring fields removed: no task, hash or permission behind it.
+  const at = Date.now();
+  const unbound: TaskRecord = {
+    id: 'task_UNBOUND001', projectId: session.projectId, intent: OTHER, steps: [], status: 'interrupted', items: [],
+    cap: 3, used: 0, promptTokens: 0, completionTokens: 0, runs: 1, createdAt: at, updatedAt: at, kind: 'intent', skills: 'independent',
+  };
+  await new TaskStore(db).save(unbound);
+  const agent = new AgentController(session, providers, () => ({}), () => false, { store: new TaskStore(db), locksAvailable: () => true }, () => ({ ...DEFAULT_AGENT_SETTINGS }));
+  track(session, agent);
+  await session.harnessReady();
+  agent.attach();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(agent.taskViews().find((entry) => entry.id === unbound.id)).toBeUndefined();
+  await agent.resumeTask(unbound.id);
+  await agent.tasksIdle();
+  expect(requests).toHaveLength(0);
+});

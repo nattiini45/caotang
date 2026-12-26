@@ -2783,6 +2783,11 @@ msgstr "This derivation links the script to the book."
 msgid "This draft was written against text that has since changed, so it does not count as read here. Draft it again before approving."
 msgstr "This draft was written against text that has since changed, so it does not count as read here. Draft it again before approving."
 
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This instruction has no recurring task behind it, so nothing was sent. Run its task when it is offered."
+msgstr "This instruction has no recurring task behind it, so nothing was sent. Run its task when it is offered."
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/command-note.tsx
 msgid "This is the active turn’s request. No additional request was sent."

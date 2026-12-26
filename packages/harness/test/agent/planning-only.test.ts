@@ -250,4 +250,25 @@ describe('planning with no staging (planOnly)', () => {
     expect(textOf(after[0]?.content ?? '')).toContain('cut off');
     expect(textOf(after[1]?.content ?? '')).toContain('was cut off');
   });
+
+  it('treats a native reply cut before any tool call as incomplete, retrying or ending on the cut ask-back', async () => {
+    const script: MockScript = {
+      match: (req) => isNativePlanner(req),
+      respond: (req) => (req.messages.filter((message) => message.role === 'assistant').length === 0
+        ? { content: '{"steps": [', finishReason: 'length' }
+        : { content: '', toolCalls: [{ id: 'call_ok', name: 'meta.set', argumentsJson: JSON.stringify({ targets: [] }) }] }),
+    };
+    const single = await sessionOver([script], { maxModelCalls: 1, caps: { tools: true } });
+    const ended = await single.session.planOnly(INTENT);
+    expect(ended.plan).toBeUndefined();
+    expect(ended.refusals).toEqual([]);
+    expect(ended.askBack?.reason).toContain('cut off');
+    expect(ended.modelCalls).toBe(1);
+
+    const retry = await sessionOver([script], { maxModelCalls: 2, caps: { tools: true } });
+    const result = await retry.session.planOnly(INTENT);
+    expect(result.plan?.steps).toMatchObject([{ tool: 'meta.set', params: { targets: [] } }]);
+    expect(result.modelCalls).toBe(2);
+    expect(textOf(retry.seen[1]!.messages.at(-1)!.content)).toContain('cut off');
+  });
 });

@@ -3,7 +3,7 @@ import type { PlanOnlyResult, PlanStep, StageOnlyResult } from '@caotang/harness
 import type { ProjectState } from '@caotang/store';
 
 import { TaskQueue, type ScheduledQueueTask, type TaskAgent } from '../src/app/task-queue.js';
-import { TaskStore, type TaskRecord } from '../src/app/task-store.js';
+import { TaskStore, asTaskRecord, type TaskRecord } from '../src/app/task-store.js';
 import { viewOf } from '../src/app/task-model.js';
 import { deferred } from './support/async.js';
 import { memoryDb } from './support/session.js';
@@ -335,6 +335,111 @@ describe('a queued instruction plans first and stages the plan', () => {
     expect(order).toEqual(['agent', 'wait']);
     gate.resolve();
     await queue.idle();
+    expect(order).toEqual(['agent', 'wait', 'plan', 'stage']);
+    expect(queue.snapshot()[0]?.status).toBe('ready');
+  });
+
+  it('rechecks the app call limit after the reservation save and sends no request when it was lowered meanwhile', async () => {
+    let limit = 8;
+    const entered = deferred();
+    const gate = deferred();
+    let held = false;
+    const planOnly = vi.fn<TaskAgent['planOnly']>(async () => PLAN);
+    const stageOnly = vi.fn<TaskAgent['stageOnly']>(async () => DRAFT);
+    const store = new TaskStore(memoryDb());
+    const save = store.save.bind(store);
+    vi.spyOn(store, 'save').mockImplementation(async (task) => {
+      if (task.reservedCalls !== undefined && task.status === 'running' && !held) {
+        held = true;
+        entered.resolve();
+        await gate.promise;
+      }
+      await save(task);
+    });
+    const agent = agentForTest(planOnly, stageOnly);
+    const queue = new TaskQueue({
+      projectId: PROJECT, store, foregroundBusy: () => false, locksAvailable: () => true, callCap: () => limit,
+      agentFor: () => agent, newId: () => 'task_TEST000007',
+    });
+    await queue.open();
+    await queue.enqueueIntent(INTENT, scheduled(8));
+    await entered.promise;
+    expect(planOnly).not.toHaveBeenCalled();
+    limit = 1; // The writer lowers the app's call limit while the reservation is being saved.
+    gate.resolve();
+    await queue.idle();
+    expect(planOnly).not.toHaveBeenCalled();
+    expect(stageOnly).not.toHaveBeenCalled();
+    const task = queue.snapshot()[0]!;
+    expect(task).toMatchObject({ status: 'failed', used: 0, cap: 8 });
+    expect(task.reservedCalls ?? 0).toBe(0);
+    expect(task.items[0]?.error).toBe("Planning needs a model call, which would go past the task's limit of 1.");
+  });
+
+  it('requires the recurring identity on an intent record at deserialization and refuses an unbound record before any agent', async () => {
+    const at = Date.now();
+    const unbound = {
+      id: 'task_UNBOUND001', projectId: PROJECT, intent: INTENT, steps: [], status: 'interrupted', items: [],
+      cap: 3, used: 0, promptTokens: 0, completionTokens: 0, runs: 1, createdAt: at, updatedAt: at, kind: 'intent', skills: 'independent',
+    };
+    expect(asTaskRecord(unbound, PROJECT)).toBeUndefined();
+    expect(asTaskRecord({ ...unbound, recurringTaskId: 't_TESTTASK01', recurringHash: 'a'.repeat(64), recurringPermission: 'ask' }, PROJECT)).toMatchObject({ kind: 'intent' });
+    // Even an in-memory unbound record the store would have rejected is refused before the background agent is built.
+    const store = new TaskStore(memoryDb());
+    vi.spyOn(store, 'list').mockResolvedValue([unbound as unknown as TaskRecord]);
+    const planOnly = vi.fn<TaskAgent['planOnly']>(async () => PLAN);
+    const stageOnly = vi.fn<TaskAgent['stageOnly']>(async () => DRAFT);
+    const agentFor = vi.fn(() => agentForTest(planOnly, stageOnly));
+    const queue = new TaskQueue({ projectId: PROJECT, store, agentFor, foregroundBusy: () => false, locksAvailable: () => true, newId: () => 'task_TEST000008' });
+    await queue.open();
+    await queue.resume(unbound.id);
+    await queue.idle();
+    expect(agentFor).not.toHaveBeenCalled();
+    expect(planOnly).not.toHaveBeenCalled();
+    expect(queue.snapshot()[0]).toMatchObject({
+      status: 'failed', used: 0,
+      items: [{ key: 'plan', step: 0, state: 'failed', error: 'This instruction has no recurring task behind it, so nothing was sent. Run its task when it is offered.' }],
+    });
+  });
+
+  it('waits for a foreground turn that starts while the reservation is being saved before calling the planner', async () => {
+    let busy = false;
+    const order: string[] = [];
+    const entered = deferred();
+    const gate = deferred();
+    let held = false;
+    const planOnly = vi.fn<TaskAgent['planOnly']>(async () => PLAN);
+    const stageOnly = vi.fn<TaskAgent['stageOnly']>(async () => DRAFT);
+    const store = new TaskStore(memoryDb());
+    const save = store.save.bind(store);
+    vi.spyOn(store, 'save').mockImplementation(async (task) => {
+      if (task.reservedCalls !== undefined && task.status === 'running' && !held) {
+        held = true;
+        entered.resolve();
+        await gate.promise;
+      }
+      await save(task);
+    });
+    const agent = agentForTest(planOnly, stageOnly, order);
+    const queue = new TaskQueue({
+      projectId: PROJECT, store, foregroundBusy: () => busy, locksAvailable: () => true, newId: () => 'task_TEST000009',
+      agentFor: () => {
+        order.push('agent');
+        return agent;
+      },
+      sleep: async () => {
+        order.push('wait');
+        busy = false;
+      },
+    });
+    await queue.open();
+    await queue.enqueueIntent(INTENT, scheduled(2));
+    await entered.promise;
+    expect(order).toEqual(['agent']);
+    busy = true; // The writer starts a foreground turn while the reservation is being saved.
+    gate.resolve();
+    await queue.idle();
+    expect(planOnly).toHaveBeenCalledTimes(1);
     expect(order).toEqual(['agent', 'wait', 'plan', 'stage']);
     expect(queue.snapshot()[0]?.status).toBe('ready');
   });
