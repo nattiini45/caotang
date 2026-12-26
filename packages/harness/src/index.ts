@@ -170,7 +170,7 @@ export {
 } from './agent/goal.js';
 export { recoverGoalVerifierCheckpoint, type GoalVerifierPort, type GoalVerifierUnavailableCode } from './agent/goal-verification.js';
 export { createGoalVerifierPort, GoalVerifierPersistenceError } from './agent/goal-verifier-call.js';
-// Unattended runs (agent-harness §11): the one decider a run nobody watches may have, its job and policy types, and the morning report.
+// Unattended runs (agent-harness §14): the one decider a run nobody watches may have, its job and policy types, and the morning report.
 export {
   runUnattendedJobs,
   unattendedPolicyProblem,

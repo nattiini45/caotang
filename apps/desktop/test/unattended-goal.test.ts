@@ -1,11 +1,13 @@
 import { expect, it, vi } from 'vitest';
 
+import { addDocument } from '@caotang/store';
 import type { ChatChunk } from '@caotang/gateway';
 import { fail, isPlannerCall, userTextOf, type MockScript } from '@caotang/gateway/mock';
 import type { Goal, UnattendedJob, UnattendedPolicy } from '@caotang/harness';
 
 import { AgentController } from '../src/app/agent.js';
 import { sampleProjectState } from '../src/app/demo.js';
+import { overnightJobs } from '../src/app/overnight-jobs.js';
 import { controllerFixture, heldDeferred, setupAgentTeardown } from './support/agent.js';
 
 setupAgentTeardown();
@@ -274,4 +276,67 @@ it('stages a single write-auto step in both an intent job and a goal job instead
     { kind: 'unattended', status: 'ready', total: 1, done: 1 },
     { kind: 'unattended', status: 'ready', total: 1, done: 1 },
   ]);
+});
+
+
+it('stages a goal job’s write that a Settings allow rule covers, instead of auto-approving it without the decider', async () => {
+  const { state, id } = storm();
+  const intent = 'Make The Storm final.';
+  const f = await controllerFixture({
+    state,
+    scripts: [goalPlanner(intent, planFor(id))],
+    // The writer's own Settings › Agent allow rule covers the metadata tool the goal's plan uses; mode ask, tick off.
+    session: { appRules: () => [{ effect: 'allow', tool: 'meta.set', note: 'My reviewed metadata workflow' }] },
+    background: { locks: true },
+  });
+  f.controller.attach();
+  await new Promise((resolve) => setImmediate(resolve));
+  await f.controller.tasksIdle();
+  const before = projectOf(state);
+
+  const started = await f.controller.startUnattended([{ kind: 'goal', id: 'goal-1', goal: goalFor(id, intent) }], policy(false));
+  expect(started.ok).toBe(true);
+  if (!started.ok) return;
+  const report = await started.handle.report;
+
+  expect(report.stop).toBeUndefined();
+  expect(report.jobs).toMatchObject([{ id: 'goal-1', status: 'done', staged: 2, applied: 0 }]);
+  expect(report.jobs[0]?.result).toMatchObject({ status: 'stalled' });
+  expect(projectOf(state)).toBe(before);
+  expect(state.manifest.tree.find((entry) => entry.id === id)?.status).toBeNull();
+  expect(f.controller.taskViews()).toMatchObject([{ status: 'ready', kind: 'unattended', total: 2 }]);
+});
+
+it('runs a dialog goal over a manuscript larger than the scan guard, under the line’s whole-manuscript consent', async () => {
+  const state = sampleProjectState();
+  for (let index = 1; index <= 19; index += 1) {
+    addDocument(state, { parentId: 'manuscript', title: `Extra ${index}`, body: `Extra ${index} text.`, now: new Date() });
+  }
+  expect(state.manifest.tree.filter((node) => node.type === 'document').length).toBeGreaterThan(20);
+  const target = state.manifest.tree.find((node) => node.type === 'document')!.id;
+  const intent = 'Keep the codex mentioned.';
+  const parsed = overnightJobs(`goal: ${intent}`, LIMITS, ['codex.never-mentioned']);
+  expect(parsed.ok).toBe(true);
+  if (!parsed.ok) return;
+  expect(parsed.jobs[0]).toMatchObject({ kind: 'goal', id: 'job-1', goal: { intent, checks: [{ kind: 'coherence.clean', scope: { mode: 'full' }, checks: ['codex.never-mentioned'] }] } });
+  const f = await controllerFixture({
+    state,
+    scripts: [goalPlanner(intent, [{ tool: 'meta.set', params: { targets: [target], keywords_add: ['mentioned'] }, expect: 'the document is tagged' }])],
+    background: { locks: true },
+  });
+  f.controller.attach();
+  await new Promise((resolve) => setImmediate(resolve));
+  await f.controller.tasksIdle();
+
+  const started = await f.controller.startUnattended(parsed.jobs, policy(false));
+  expect(started.ok).toBe(true);
+  if (!started.ok) return;
+  const report = await started.handle.report;
+
+  // Admission admitted the over-guard scope the goal: line consented to: the iteration ran and staged its card.
+  expect(report.stop).toBeUndefined();
+  expect(report.jobs).toMatchObject([{ id: 'job-1', status: 'done', staged: 1, applied: 0 }]);
+  expect(report.jobs[0]?.reason).toBeUndefined();
+  expect(report.jobs[0]?.result).toMatchObject({ status: 'stalled' });
+  expect(f.controller.taskViews()).toMatchObject([{ status: 'ready', kind: 'unattended', total: 1 }]);
 });

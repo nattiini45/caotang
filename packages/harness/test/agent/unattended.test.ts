@@ -8,10 +8,11 @@ import type { AgentEvent, Decision, PendingCard } from '../../src/agent/events.j
 import { runUnattendedJobs, stagingDecider, unattendedGoal, unattendedPolicyProblem, type UnattendedJob, type UnattendedJobRunner, type UnattendedPolicy, type UnattendedRunnerOptions } from '../../src/agent/unattended.js';
 import { createBudgetMeter, type BudgetMeter } from '../../src/agent/budget.js';
 import type { PlanStepView } from '../../src/agent/cards.js';
+import type { SourcedRule } from '../../src/rules.js';
 import type { Goal } from '../../src/agent/goal.js';
 import type { PlanStep } from '../../src/plan.js';
-import { createAgentPorts, createAgentSession, createContextPort, createGoalRunner, createHarness, proposalShapeOk } from '../../src/index.js';
-import { CHAPTER_TWO, OPENED, clock, makeState, snapshotOf } from '../fixtures.js';
+import { createAgentPorts, createAgentSession, createContextPort, createGoalRunner, createHarness, createMemoryRunLog, proposalShapeOk } from '../../src/index.js';
+import { CHAPTER_TWO, FRIEND, OPENED, clock, makeState, snapshotOf } from '../fixtures.js';
 import { mockGateway } from './gateway.js';
 import { answer, prose, steps, transcript } from './scripts.js';
 
@@ -52,7 +53,7 @@ function card(steps: readonly PlanStepView[]): PendingCard {
 const RISKS = ['read', 'read-auto', 'write-auto', 'write-confirm'] as const;
 const STATUSES: readonly PlanStepView['status'][] = ['ready', 'deferred', 'refused', 'done'];
 
-describe('stagingDecider (agent-harness §11)', () => {
+describe('stagingDecider (agent-harness §14)', () => {
   it('never answers approve for a card holding a write step, over generated cards', async () => {
     const decide = stagingDecider();
     // The property: for every combination of risk, status and count, a card with any write step is never approved.
@@ -98,7 +99,7 @@ const POLICY: UnattendedPolicy = {
   role: 'background',
 };
 
-describe('unattendedPolicyProblem (agent-harness §11)', () => {
+describe('unattendedPolicyProblem (agent-harness §14)', () => {
   const base = POLICY;
 
   it.each([
@@ -114,7 +115,7 @@ describe('unattendedPolicyProblem (agent-harness §11)', () => {
   });
 });
 
-describe('runUnattendedJobs (agent-harness §11)', () => {
+describe('runUnattendedJobs (agent-harness §14)', () => {
   const job = (id: string): UnattendedJob => ({ kind: 'intent', id, intent: `job ${id}` });
   const policy = POLICY;
   const okOutcome = { ok: true as const, report: {} as never, staged: 2, applied: 0 };
@@ -281,7 +282,7 @@ const evalGoal = (sceneTwo: string): Goal => ({
 async function evalSession(
   state: ReturnType<typeof makeState>,
   scripts: readonly MockScript[],
-  options: { readonly decide: (pending: PendingCard) => Promise<Decision>; readonly emit?: (event: AgentEvent) => void; readonly meter?: BudgetMeter; readonly sessionId: string },
+  options: { readonly decide: (pending: PendingCard) => Promise<Decision>; readonly emit?: (event: AgentEvent) => void; readonly meter?: BudgetMeter; readonly sessionId: string; readonly stageEveryWrite?: boolean },
 ) {
   const harness = createHarness({ state, ports: createAgentPorts(), clock: clock.now });
   const gateway = await mockGateway([...scripts]);
@@ -294,6 +295,7 @@ async function evalSession(
     ...(options.meter === undefined ? {} : { meter: options.meter }),
     sessionId: options.sessionId,
     maxModelCalls: 16,
+    ...(options.stageEveryWrite === true ? { stageEveryWrite: true } : {}),
   });
 }
 
@@ -360,6 +362,7 @@ describe('goal jobs in an unattended run (agent-harness §14)', () => {
       const session = await evalSession(overnight.state, evalScripts(job.id), {
         decide,
         meter,
+        stageEveryWrite: true,
         sessionId: `unattended.${job.id}`,
         emit: (event) => {
           if (event.type === 'staged') cards.push({ kind: event.kind, steps: event.steps });
@@ -431,5 +434,58 @@ describe('goal jobs in an unattended run (agent-harness §14)', () => {
       }
     }
     expect(snapshotOf(overnight.state)).toBe(snapshotOf(live.state));
+  });
+});
+
+
+describe('no automatic approval in a session that stages every write (agent-harness §14)', () => {
+  const RULE: SourcedRule = { effect: 'allow', tool: 'notes.replace', source: 'app', note: 'My reviewed notes workflow' };
+  const REPLACE: PlanStep = { tool: 'notes.replace', params: { doc: FRIEND, notes: 'The writer’s replacement.' }, expect: 'The notes are replaced.' };
+  const INTENT = 'Replace the notes.';
+
+  /** Mode ask, an app allow rule covering the tool, and one planner turn; the decider records every card it is asked. */
+  async function ruleSession(options: { readonly stageEveryWrite?: boolean }) {
+    const state = makeState();
+    const harness = createHarness({ state, ports: createAgentPorts(), clock: clock.now, rules: () => ({ rules: [RULE] }) });
+    const gateway = await mockGateway([transcript(INTENT, [steps(REPLACE), answer('Understood.')])]);
+    const asked: PendingCard[] = [];
+    const events: AgentEvent[] = [];
+    const session = createAgentSession({
+      harness,
+      gateway,
+      context: createContextPort({ state }),
+      mode: 'ask',
+      runLog: { port: createMemoryRunLog(), projectId: 'project' },
+      decide: async (pending) => {
+        asked.push(pending);
+        return options.stageEveryWrite === true ? stagingDecider({ applyWriteAuto: false })(pending) : { action: 'approve' };
+      },
+      emit: (event) => events.push(event),
+      ...(options.stageEveryWrite === true ? { stageEveryWrite: true } : {}),
+    });
+    const notes = (): string => state.manifest.tree.find((node) => node.id === FRIEND)?.notes ?? '';
+    return { session, harness, asked, events, notes };
+  }
+
+  it('keeps the foreground ask-mode allow rule approving the card, as before', async () => {
+    const r = await ruleSession({});
+    const report = await r.session.submit(INTENT);
+    expect(report.status).toBe('applied');
+    expect(r.asked).toHaveLength(0);
+    expect(report.cards).toMatchObject([{ kind: 'auto', decision: 'auto' }]);
+    expect(r.notes()).toBe('The writer’s replacement.');
+  });
+
+  it('stages the write an app allow rule covers instead of approving it without the decider', async () => {
+    const r = await ruleSession({ stageEveryWrite: true });
+    const report = await r.session.submit(INTENT);
+    // The staging decider is asked even though the mode is ask and a Settings allow covers the tool; it stages, so nothing applies.
+    expect(r.asked).toHaveLength(1);
+    expect(report.status).toBe('replied');
+    expect(report.cards.some((card) => card.decision === 'auto')).toBe(false);
+    expect(report.cards).toMatchObject([{ decision: 'staged' }]);
+    expect(report.staged).toHaveLength(1);
+    expect(r.events.filter((event) => event.type === 'staged')).toHaveLength(1);
+    expect(r.notes()).toBe('');
   });
 });

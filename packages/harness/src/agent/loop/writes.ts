@@ -18,7 +18,7 @@ export interface WritesApi {
 }
 
 export function createWrites(ctx: LoopContext): WritesApi {
-  const { asksWriter, callsLeft, cardOf, decideCard, emit, execute, flushWire, holdToBudget, hookReplacements, logCard, maxRetries, moveCard, nextCallPrefix, now, outsideOf, phase, plannerCall, policyOf, pushCard, pushRow, reconcileWire, redraft, refusedBeforeCard, rewrittenBy, riskOf, syncRun, trace, transferWire, wireResult, writesOf } = ctx;
+  const { asksWriter, callsLeft, cardOf, decideCard, emit, execute, flushWire, holdToBudget, hookReplacements, logCard, maxRetries, moveCard, nextCallPrefix, now, options, outsideOf, phase, plannerCall, policyOf, pushCard, pushRow, reconcileWire, redraft, refusedBeforeCard, rewrittenBy, riskOf, syncRun, trace, transferWire, wireResult, writesOf } = ctx;
 
   /** The adjusted step the model sends for a refused one. Anything other than one step of the same tool is not an adjustment. */
   async function adjustStep(turn: Turn, previous: PlanStep): Promise<PlanStep | undefined> {
@@ -58,7 +58,7 @@ export function createWrites(ctx: LoopContext): WritesApi {
     const kind: 'plan' | 'confirm' = restore?.kind ?? (single !== undefined && (riskOf(single.tool) === 'write-confirm' || asked) ? 'confirm' : 'plan');
     // A single write-auto call runs at once: a reversible op skips the plan (agent-harness §2), unless the writer asked for a plan card (`/plan`).
     // A card restored from a log is shown, not run.
-    const auto = restore === undefined && single !== undefined && !asked && !turn.forcePlan && !turn.replyCut && riskOf(single.tool) !== 'write-confirm' && staged.stale?.some(Boolean) !== true;
+    const auto = restore === undefined && single !== undefined && !asked && !turn.forcePlan && !turn.replyCut && options.stageEveryWrite !== true && riskOf(single.tool) !== 'write-confirm' && staged.stale?.some(Boolean) !== true;
     if (plan.steps.some((step) => step.params['selection'] !== undefined)) await preloadAnchorLibraries();
 
     let editable: EditableSteps = {
@@ -161,7 +161,7 @@ export function createWrites(ctx: LoopContext): WritesApi {
           stagedSteps.push({ step, proposal: editable.proposals[index] });
         }
         emit({ type: 'staged', turnId: turn.id, kind, steps: stagedSteps });
-        // The planner is told the truth about a deferred step and the turn continues (agent-harness §11).
+        // The planner is told the truth about a deferred step and the turn continues (agent-harness §14).
         if (turn.converses && turn.signal?.aborted !== true) {
           flushWire(turn);
           turn.messages.push({ role: 'user', content: STAGED_PLAN_MESSAGE });

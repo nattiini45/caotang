@@ -74,7 +74,8 @@ export abstract class AgentUnattended extends AgentCommands {
       };
       let agent: Awaited<ReturnType<typeof this.backgroundSession>>;
       try {
-        agent = await this.backgroundSession(`${this.sessionId}.unattended.${task.id}`, { decide, emit, meter: () => meter, maxModelCalls: Math.max(1, this.agentSettings().budget.maxModelCalls ?? 8) });
+        // `stageEveryWrite`: every write card is the staging decider's to answer, whatever the mode or an allow rule in Settings says.
+        agent = await this.backgroundSession(`${this.sessionId}.unattended.${task.id}`, { decide, emit, meter: () => meter, maxModelCalls: Math.max(1, this.agentSettings().budget.maxModelCalls ?? 8), stageEveryWrite: true });
       } catch (error) {
         // A rejected initialization must not strand the persisted task in queued: it is terminal before the reason returns.
         await advance('fail');
@@ -99,11 +100,13 @@ export abstract class AgentUnattended extends AgentCommands {
       try {
         if (job.kind === 'goal') {
           // A goal job runs through the goal runner with the same staging decider, the run's meter and its Stop signal.
-          // Each iteration is an ordinary turn whose write cards are staged: `forcePlan` shows a card even for a single
-          // write-auto step, so the staging decider answers it, never the loop's at-once shortcut. The runner has already set
-          // the staging stop rule (unattendedGoal), so an iteration that brought no check closer ends the goal instead of
-          // staging it again. The goal's own limits must be the run's limits: admission refuses a goal the shared meter does
-          // not carry. The closing coherence scan stays read-only: an unattended run applies nothing before the morning review.
+          // Each iteration is an ordinary turn whose session stages every write (`stageEveryWrite`), so no mode or allow rule
+          // approves a card without the decider. The runner has already set the staging stop rule (unattendedGoal), so an
+          // iteration that brought no check closer ends the goal instead of staging it again. The goal's own limits must be
+          // the run's limits: admission refuses a goal the shared meter does not carry. The closing coherence scan stays
+          // read-only: an unattended run applies nothing before the morning review. The dialog's `goal:` line names the whole
+          // manuscript as the goal's scope, so it carries the consent the composer asks for (`approvedLargeScope`) over the
+          // document guard; scope that is over the guard is a large scope the line already consented to.
           const loop = await this.harnessLoop();
           let submitThrew = false;
           const runGoal: GoalRun = await loop.createGoalRunner().start(job.goal, {
@@ -111,7 +114,7 @@ export abstract class AgentUnattended extends AgentCommands {
               ...agent,
               submit: async (intent, submitOptions) => {
                 try {
-                  return await agent.submit(intent, { ...submitOptions, forcePlan: true });
+                  return await agent.submit(intent, submitOptions);
                 } catch (error) {
                   submitThrew = true;
                   throw error;
@@ -124,6 +127,7 @@ export abstract class AgentUnattended extends AgentCommands {
             withheld: () => this.session.harness.withheldAnywhere(),
             checks: this.session.goalChecks(),
             recordScan: false,
+            approvedLargeScope: true,
           });
           const persistError = await settleStaged();
           if (persistError !== null) return { ok: false, reason: persistError };
@@ -142,7 +146,7 @@ export abstract class AgentUnattended extends AgentCommands {
           const applied = runGoal.iterations.reduce((count, iteration) => count + appliedWrites(iteration.report.steps), 0);
           return { ok: true, report: runGoal, staged: stagedKeys.size, applied };
         }
-        const report = await agent.submit(job.intent, { forcePlan: true, ...(signal === undefined ? {} : { signal }) });
+        const report = await agent.submit(job.intent, signal === undefined ? {} : { signal });
         const persistError = await settleStaged();
         if (persistError !== null) return { ok: false, reason: persistError };
         const staged = report.staged?.length ?? stagedKeys.size;

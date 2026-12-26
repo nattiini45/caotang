@@ -1,5 +1,5 @@
 /**
- * Unattended runs — agent-harness §11. A run the writer starts and leaves alone: every write-confirm
+ * Unattended runs — agent-harness §14. A run the writer starts and leaves alone: every write-confirm
  * card is staged for the morning's review, never approved, and the planner is told the truth about the
  * deferred step so it can go on with what does not depend on it.
  *
