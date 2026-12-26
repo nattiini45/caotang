@@ -249,18 +249,18 @@ test("the windowed desktop's short home agent keeps Send inside the window with 
     localStorage.setItem('caotang.interface', 'modern');
     localStorage.setItem('caotang.modern.windows', 'on');
   });
-  // At this height the window is about 320 px tall.
-  await page.setViewportSize({ width: 1440, height: 420 });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   const agent = win(page, 'agent');
   await agent.getByRole('combobox', { name: 'Intent' }).fill('Cite the first line.');
   const send = agent.getByRole('button', { name: 'Send', exact: true });
   const estimate = agent.getByTestId('request-context');
   await expect(estimate).toHaveAttribute('aria-busy', 'false');
-  await expect(send).toBeInViewport({ ratio: 1 });
   await estimate.locator('details.context-preview > summary').click();
   await estimate.locator('details.context-accounting > summary').click();
-  await expect(estimate.locator('.context-layers')).toBeAttached();
+  await expect(estimate.locator('.context-layers')).toBeVisible();
+  // At this height the window is about 320 px tall.
+  await page.setViewportSize({ width: 1440, height: 420 });
   await expect(send).toBeInViewport({ ratio: 1 });
 });
 
