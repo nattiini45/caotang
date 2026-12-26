@@ -202,6 +202,33 @@ describe('the words check with section limits (hooks.md §5)', () => {
     expect(createHookRunner([hook()], { state }).run(input())[0]?.decision.action).toBe('allow');
   });
 
+  it('keeps a proven word-bound failure when a section exceeds the scan cap', () => {
+    const state = makeState();
+    setBody(state, STORM, '');
+    setBody(state, LANDING, '');
+    state.manifest.goals = [limit({ target: 3 })];
+    const combined = hook({ event: 'tool.before', onBlock: 'block', handler: { kind: 'check', check: { kind: 'words', max: 3, limits: true } } });
+    // A sibling document over the hook's 2,000,000-character cap makes the section scan raise.
+    addDocument(state, { id: 'n_HUGE000001', parentId: CHAPTER_ONE, title: 'Huge', body: 'x'.repeat(2_000_001), now: OPENED });
+    const outcome = createHookRunner([combined], { state }).run(
+      input({ event: 'tool.before', params: { doc: LANDING, mode: 'draft' }, text: 'one two three four' }),
+    );
+    expect(outcome[0]?.decision).toEqual({ action: 'block', reason: 'The text is 4 words, over the 3 this hook allows.' });
+  });
+
+  it('keeps a proven section violation when another goal exceeds the scan cap', () => {
+    const state = makeState();
+    const INNER = 'n_INNER00001';
+    const SMALL = 'n_SMALL00001';
+    addFolder(state, { parentId: CHAPTER_ONE, title: 'Inner', now: OPENED, id: INNER });
+    addDocument(state, { id: SMALL, parentId: INNER, title: 'Small', body: 'one two three four', now: OPENED });
+    addDocument(state, { id: 'n_HUGE000001', parentId: CHAPTER_ONE, title: 'Huge', body: 'x'.repeat(2_000_001), now: OPENED });
+    // The outer goal is listed first and raises while scanning; the inner goal's violation is already proven.
+    state.manifest.goals = [limit({ nodeId: CHAPTER_ONE, target: 5 }), limit({ id: 'g_HGFEDCBJKM', nodeId: INNER, target: 3 })];
+    const [run] = createHookRunner([hook()], { state }).run(input({ affected: [SMALL] }));
+    expect(run?.decision).toEqual({ action: 'context', text: '“Inner” is 4 words, over the 3-word limit.' });
+  });
+
   it('counts a call that names several documents or appends to notes as the project stands', () => {
     const state = makeState();
     state.manifest.goals = [limit({ target: 15 })];

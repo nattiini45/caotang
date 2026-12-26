@@ -80,6 +80,29 @@ describe('the text a limited goal counts (goals-progress §11)', () => {
     expect(limitBodyText(collapsed, ['captions'])).not.toContain('Short caption');
     expect(limitBodyText(collapsed, ['captions'])).toContain('[map]: map.png');
   });
+
+  it('keeps an escaped image opener literal and counts a real image after an escaped backslash', () => {
+    const escaped = 'Not an image \\![map](map.png "three ordinary words") here.';
+    expect(limitBodyText(escaped, ['captions'])).toBe(escaped);
+    const even = 'A real image \\\\![map](map.png "hidden caption") here.';
+    expect(limitBodyText(even, ['captions'])).toContain('![map](map.png)');
+    expect(limitBodyText(even, ['captions'])).not.toContain('hidden caption');
+  });
+
+  it('handles balanced parentheses in an inline image destination before its caption', () => {
+    const body = 'A map ![Map](map(1).png "A long caption") here.';
+    const counted = limitBodyText(body, ['captions']);
+    expect(counted).toContain('![Map](map(1).png)');
+    expect(counted).not.toContain('A long caption');
+  });
+
+  it('reads a shortcut image before a separate link as its own label', () => {
+    const body = '![Map] [guide]\n\n[map]: map.png "Map caption"\n[guide]: guide.html "Guide title"';
+    const counted = limitBodyText(body, ['captions']);
+    expect(counted).not.toContain('Map caption');
+    expect(counted).toContain('[map]: map.png');
+    expect(counted).toContain('[guide]: guide.html "Guide title"');
+  });
 });
 
 describe('a section count with exclusions', () => {

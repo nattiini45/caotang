@@ -168,20 +168,31 @@ function limitsCheck(input: HookInput, deps: HookDeps): string | undefined {
   }
   const skip = deps.withheld?.(input.tool);
   const problems: string[] = [];
+  // A proven violation is kept when another goal's scan raises (for instance a section over the prose cap): a section that
+  // cannot be read must not erase a limit this project is already known to exceed.
+  let failure: { readonly error: unknown } | undefined;
   for (const goal of goals) {
     if (!docs.some((node) => inside(goal.nodeId, node.id, state))) continue;
     const metric = goal.metric as LimitMetric;
-    const count = sectionLimitCount(state, goal.nodeId, metric, (goal.exclude ?? []) as readonly LimitExclusion[], {
-      replace,
-      ...(skip === undefined ? {} : { skip }),
-      cap: HOOK_TEXT_CAP,
-    });
+    let count: number;
+    try {
+      count = sectionLimitCount(state, goal.nodeId, metric, (goal.exclude ?? []) as readonly LimitExclusion[], {
+        replace,
+        ...(skip === undefined ? {} : { skip }),
+        cap: HOOK_TEXT_CAP,
+      });
+    } catch (error) {
+      failure ??= { error };
+      continue;
+    }
     if (count <= goal.target) continue;
     const title = nodeById(state, goal.nodeId)?.title ?? goal.nodeId;
     const [singular, plural] = LIMIT_UNIT[metric] ?? LIMIT_UNIT.words;
     problems.push(`${quote(title)} is ${count} ${count === 1 ? singular : plural}, over the ${goal.target}-${singular} limit`);
   }
-  return problems.length === 0 ? undefined : `${problems.slice(0, 3).join('; ')}.`;
+  if (problems.length > 0) return `${problems.slice(0, 3).join('; ')}.`;
+  if (failure !== undefined) throw failure.error;
+  return undefined;
 }
 
 function wordsCheck(check: Extract<HookCheck, { kind: 'words' }>, input: HookInput, deps: HookDeps): Failure | undefined {
@@ -207,11 +218,14 @@ function wordsCheck(check: Extract<HookCheck, { kind: 'words' }>, input: HookInp
     }
     if (problems.length > 0) reasons.push(`${problems.slice(0, 3).join('; ')}.`);
   }
+  // A failure the ordinary bounds already prove is returned before the section scan runs, so a section over the scan cap
+  // (which raises) cannot turn that proven violation into a warning.
+  if (reasons.length > 0) return { reason: reasons.join(' ') };
   if (check.limits === true) {
     const limit = limitsCheck(input, deps);
-    if (limit !== undefined) reasons.push(limit);
+    if (limit !== undefined) return { reason: limit };
   }
-  return reasons.length === 0 ? undefined : { reason: reasons.join(' ') };
+  return undefined;
 }
 
 const SEVERITY_RANK: Readonly<Record<string, number>> = { info: 0, warning: 1, error: 2 };

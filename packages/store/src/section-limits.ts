@@ -29,9 +29,6 @@ export const LIMIT_WORDS_PER_PAGE = 250;
 
 const FOOTNOTE_DEFINITION = /^ {0,3}\[\^[^\]\s]+\]:/;
 const INDENTED = /^(?: {4}|\t)/;
-const INLINE_IMAGE = /!\[([^\]]*)\]\(\s*([^\s)]+)(?:\s+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?\s*\)/g;
-const IMAGE_REFERENCE = /(?<!\\)!\[([^\]]*)\][ \t]*\[([^\]]*)\]/g;
-const IMAGE_SHORTCUT = /(?<!\\)!\[([^\]]+)\](?![([]|\s*\[)/g;
 const REFERENCE_DEFINITION = /^( {0,3}\[([^\]]+)\]:[ \t]*)(<[^>\n]*>|\S+)([ \t]+(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\)))?[ \t]*$/;
 
 interface Fence {
@@ -181,14 +178,148 @@ function normalizeLabel(label: string): string {
   return label.trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
-/** Every image reference label a chunk uses: full (`![alt][label]`), collapsed (`![alt][]`) and shortcut (`![alt]`). */
-function imageLabelsIn(chunk: string, labels: Set<string>): void {
-  for (const match of chunk.matchAll(IMAGE_REFERENCE)) {
-    const text = match[1] ?? '';
-    const label = (match[2] ?? '').trim() === '' ? text : (match[2] ?? '');
-    if (label.trim() !== '') labels.add(normalizeLabel(label));
+/** Whether the character at `index` is preceded by an odd number of backslashes, so it is escaped. */
+function escapedAt(text: string, index: number): boolean {
+  let backslashes = 0;
+  for (let at = index - 1; at >= 0 && text[at] === '\\'; at -= 1) backslashes += 1;
+  return backslashes % 2 === 1;
+}
+
+/** The index of the `]` that closes the `[` before `from`, allowing nested brackets in the text. */
+function findClosingBracket(text: string, from: number): number {
+  let depth = 0;
+  for (let at = from; at < text.length; at += 1) {
+    const ch = text[at];
+    if (ch === '\\' && at + 1 < text.length) {
+      at += 1;
+      continue;
+    }
+    if (ch === '[') depth += 1;
+    else if (ch === ']') {
+      if (depth === 0) return at;
+      depth -= 1;
+    }
   }
-  for (const match of chunk.matchAll(IMAGE_SHORTCUT)) labels.add(normalizeLabel(match[1] ?? ''));
+  return -1;
+}
+
+interface InlineImage {
+  readonly end: number;
+  readonly alt: string;
+  readonly destination: string;
+}
+
+/**
+ * An inline image `![alt](destination "title")` starting at `start`, or undefined. The destination may hold balanced
+ * parentheses and backslash escapes, and is either `<…>` or bare; the optional title is quoted or parenthesized.
+ */
+function parseInlineImage(text: string, start: number): InlineImage | undefined {
+  if (text[start] !== '!' || text[start + 1] !== '[') return undefined;
+  const closeAlt = findClosingBracket(text, start + 2);
+  if (closeAlt === -1 || text[closeAlt + 1] !== '(') return undefined;
+  const alt = text.slice(start + 2, closeAlt);
+  let cursor = closeAlt + 2;
+  while (cursor < text.length && /\s/.test(text[cursor] ?? '')) cursor += 1;
+  const destinationStart = cursor;
+  let destination: string;
+  if (text[cursor] === '<') {
+    cursor += 1;
+    while (cursor < text.length && text[cursor] !== '>' && text[cursor] !== '\n') {
+      if (text[cursor] === '\\' && cursor + 1 < text.length) cursor += 2;
+      else cursor += 1;
+    }
+    if (text[cursor] !== '>') return undefined;
+    destination = text.slice(destinationStart, cursor + 1);
+    cursor += 1;
+  } else {
+    let depth = 0;
+    while (cursor < text.length) {
+      const ch = text[cursor] ?? '';
+      if (ch === '\\' && cursor + 1 < text.length) {
+        cursor += 2;
+        continue;
+      }
+      if (/\s/.test(ch)) break;
+      if (ch === '(') depth += 1;
+      else if (ch === ')') {
+        if (depth === 0) break;
+        depth -= 1;
+      }
+      cursor += 1;
+    }
+    if (depth !== 0) return undefined;
+    destination = text.slice(destinationStart, cursor);
+  }
+  if (destination === '') return undefined;
+  const titleStart = cursor;
+  while (cursor < text.length && /\s/.test(text[cursor] ?? '')) cursor += 1;
+  const opener = text[cursor];
+  if (cursor > titleStart && (opener === '"' || opener === "'" || opener === '(')) {
+    const closer = opener === '(' ? ')' : opener;
+    cursor += 1;
+    while (cursor < text.length && text[cursor] !== closer) {
+      if (text[cursor] === '\\' && cursor + 1 < text.length) cursor += 2;
+      else cursor += 1;
+    }
+    if (text[cursor] !== closer) return undefined;
+    cursor += 1;
+  }
+  while (cursor < text.length && /\s/.test(text[cursor] ?? '')) cursor += 1;
+  if (text[cursor] !== ')') return undefined;
+  return { end: cursor + 1, alt, destination };
+}
+
+/**
+ * A chunk of prose with its inline images reduced to alt text and destination and its image reference labels collected:
+ * inline `![alt](destination "title")`, full `![alt][label]`, collapsed `![alt][]` and shortcut `![label]`. Escaped
+ * openers (an odd number of backslashes before `!`) are literal, the brackets of a full or collapsed reference must be
+ * adjacent, and a shortcut image before a separate link (`![Map] [guide]`) is the image's own label only.
+ */
+function rewriteImages(chunk: string, labels: Set<string>): string {
+  let out = '';
+  let index = 0;
+  while (index < chunk.length) {
+    const ch = chunk[index] ?? '';
+    if (ch !== '!' || escapedAt(chunk, index)) {
+      out += ch;
+      index += 1;
+      continue;
+    }
+    const inline = parseInlineImage(chunk, index);
+    if (inline !== undefined) {
+      out += `![${inline.alt}](${inline.destination})`;
+      index = inline.end;
+      continue;
+    }
+    if (chunk[index + 1] === '[') {
+      const closeAlt = findClosingBracket(chunk, index + 2);
+      if (closeAlt !== -1) {
+        const alt = chunk.slice(index + 2, closeAlt);
+        let label: string | undefined;
+        let end = closeAlt + 1;
+        if (chunk[closeAlt + 1] === '[') {
+          const closeLabel = findClosingBracket(chunk, closeAlt + 2);
+          if (closeLabel !== -1) {
+            const raw = chunk.slice(closeAlt + 2, closeLabel);
+            label = raw.trim() === '' ? alt : raw;
+            end = closeLabel + 1;
+          }
+        }
+        if (label === undefined && chunk[closeAlt + 1] !== '(' && chunk[closeAlt + 1] !== '[') {
+          label = alt;
+        }
+        if (label !== undefined) {
+          if (label.trim() !== '') labels.add(normalizeLabel(label));
+          out += chunk.slice(index, end);
+          index = end;
+          continue;
+        }
+      }
+    }
+    out += ch;
+    index += 1;
+  }
+  return out;
 }
 
 /**
@@ -202,10 +333,7 @@ function withoutCaptions(body: string): string {
   const labels = new Set<string>();
   const inline = lines.map((line, index) => {
     if (fenced[index] === true) return line;
-    return outsideCodeSpans(line, (chunk) => {
-      imageLabelsIn(chunk, labels);
-      return chunk.replace(INLINE_IMAGE, (_match: string, alt: string, destination: string) => `![${alt}](${destination})`);
-    });
+    return outsideCodeSpans(line, (chunk) => rewriteImages(chunk, labels));
   });
   if (labels.size === 0) return inline.join('\n');
   return inline
