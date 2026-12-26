@@ -65,6 +65,7 @@ import {
   type FlowLine,
 } from './prose-flow.js';
 import { boilerplateOf, type RenderInput } from './render-input.js';
+import type { TitlePageField } from './template.js';
 
 export type ProsePdfOptions = {
   /** The project's language (a BCP 47 tag), as the screenplay PDF's `language` reads it. */
@@ -174,38 +175,95 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
   // The drawn pages: the title page, then the script pages with their headers and footnotes.
   const layoutPages: LayoutPage[] = [];
   if (input.blocks.some((block) => block.kind === 'frontmatter' && block.fmKind === 'titlepage')) {
-    // A field wraps inside the rows before the next one's, never past the column width.
-    const fields: readonly { row: number; text: string }[] = [
-      { row: 9, text: input.title },
-      { row: 11, text: input.author },
-      { row: 15, text: input.date },
-    ];
-    const rows: { row: number; text: string }[] = fields.flatMap((field, i) => {
-      const room = (fields[i + 1]?.row ?? 25) - field.row;
-      const wrapped: string[] = [];
-      let rest = field.text;
-      while (rest !== '' && wrapped.length < room) {
-        const [head, tail] = splitColumns(rest, PROSE_LAYOUT.columns);
-        wrapped.push(head);
-        rest = tail;
+    const values: Readonly<Record<TitlePageField, string>> = {
+      author: input.author,
+      institution: input.institution ?? '',
+      course: input.course ?? '',
+      supervisor: input.supervisor ?? '',
+      date: input.date,
+    };
+    const titleLine = (text: string, row: number, tag: 'Title' | 'P') => ({
+      kind: 'action' as const,
+      text,
+      x: PROSE_LAYOUT.marginLeft + Math.max(0, Math.floor((PROSE_LAYOUT.columns - textColumns(text)) / 2)) * PROSE_LAYOUT.charWidth,
+      y: PROSE_LAYOUT.marginTop + row * PROSE_LAYOUT.leading + BODY_BASELINE,
+      row: null,
+      scene: null, source: null,
+      tag,
+    });
+    const legacyPositions =
+      input.template.titlePageFields.length === 2 &&
+      input.template.titlePageFields[0] === 'author' &&
+      input.template.titlePageFields[1] === 'date';
+    if (legacyPositions) {
+      // The default and professional templates keep the rows they always had: each field has its own row, so the rows
+      // left for the title above it are the same as before templates (an empty author always took row 11).
+      const rowsByField: Readonly<Record<TitlePageField, number>> = { author: 11, institution: 12, course: 13, supervisor: 14, date: 15 };
+      const fields: readonly { row: number; text: string }[] = [
+        { row: 9, text: input.title },
+        ...input.template.titlePageFields.map((field) => ({ row: rowsByField[field], text: values[field] })),
+      ];
+      const rows: { row: number; text: string }[] = fields.flatMap((field, i) => {
+        const room = (fields[i + 1]?.row ?? 25) - field.row;
+        const wrapped: string[] = [];
+        let rest = field.text;
+        while (rest !== '' && wrapped.length < room) {
+          const [head, tail] = splitColumns(rest, PROSE_LAYOUT.columns);
+          wrapped.push(head);
+          rest = tail;
+        }
+        return wrapped.map((text, j) => ({ row: field.row + j, text }));
+      });
+      layoutPages.push({
+        number: 0,
+        kind: 'title',
+        lines: rows.filter((row) => row.text !== '').map((row) => titleLine(row.text, row.row, row.row < 11 ? 'Title' : 'P')),
+      });
+    } else {
+      // The academic title page wraps each field in full and advances the next field by its actual height. Its rows
+      // are the traditional title 9, author 11, then institution, course, supervisor and date on consecutive rows when
+      // each fits; a field that wraps takes the rows it needs, and fields that run past the page continue on another
+      // title page rather than being cut off silently.
+      const TOP = 9;
+      const BOTTOM = 25;
+      const pages: { row: number; text: string }[][] = [];
+      let page: { row: number; text: string }[] = [];
+      let row = TOP;
+      const wrap = (text: string): string[] => {
+        const lines: string[] = [];
+        let rest = text;
+        while (rest !== '') {
+          const [head, tail] = splitColumns(rest, PROSE_LAYOUT.columns);
+          lines.push(head);
+          rest = tail;
+        }
+        return lines;
+      };
+      const place = (text: string): void => {
+        for (const line of wrap(text)) {
+          if (row >= BOTTOM) {
+            pages.push(page);
+            page = [];
+            row = TOP;
+          }
+          page.push({ row, text: line });
+          row += 1;
+        }
+      };
+      place(input.title);
+      row = row === TOP ? TOP : Math.max(11, row);
+      for (const field of input.template.titlePageFields) {
+        if (values[field] !== '') place(values[field]);
       }
-      return wrapped.map((text, j) => ({ row: field.row + j, text }));
-    });
-    layoutPages.push({
-      number: 0,
-      kind: 'title',
-      lines: rows
-        .filter((row) => row.text !== '')
-        .map((row) => ({
-          kind: 'action',
-          text: row.text,
-          x: PROSE_LAYOUT.marginLeft + Math.max(0, Math.floor((PROSE_LAYOUT.columns - textColumns(row.text)) / 2)) * PROSE_LAYOUT.charWidth,
-          y: PROSE_LAYOUT.marginTop + row.row * PROSE_LAYOUT.leading + BODY_BASELINE,
-          row: null,
-          scene: null, source: null,
-          tag: row.row < 11 ? ('Title' as const) : ('P' as const),
-        })),
-    });
+      if (page.length > 0) pages.push(page);
+      for (const [pageIndex, pageRows] of pages.entries()) {
+        layoutPages.push({
+          number: 0,
+          kind: 'title',
+          lines: pageRows.map(({ row: at, text }) => titleLine(text, at, pageIndex === 0 && at < 11 ? 'Title' : 'P')),
+        });
+      }
+    }
   }
   let pageNum = 0;
   for (const page of pages) {
