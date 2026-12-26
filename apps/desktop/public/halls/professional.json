@@ -125,6 +125,28 @@
             "manuscript"
           ]
         }
+      ],
+      "hooks": [
+        {
+          "name": "No placeholders before compile",
+          "event": "export.before",
+          "matcher": {
+            "issuedBy": "any"
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "coherence",
+              "checks": [
+                "draft.placeholders"
+              ],
+              "severityAtLeast": "warning"
+            }
+          },
+          "onBlock": "block",
+          "failClosed": true,
+          "enabled": true
+        }
       ]
     },
     {
@@ -178,6 +200,28 @@
             "de": "Budgetnotizen"
           }
         }
+      ],
+      "hooks": [
+        {
+          "name": "No placeholders before compile",
+          "event": "export.before",
+          "matcher": {
+            "issuedBy": "any"
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "coherence",
+              "checks": [
+                "draft.placeholders"
+              ],
+              "severityAtLeast": "warning"
+            }
+          },
+          "onBlock": "block",
+          "failClosed": true,
+          "enabled": true
+        }
       ]
     },
     {
@@ -224,6 +268,28 @@
               }
             }
           ]
+        }
+      ],
+      "hooks": [
+        {
+          "name": "No placeholders before compile",
+          "event": "export.before",
+          "matcher": {
+            "issuedBy": "any"
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "coherence",
+              "checks": [
+                "draft.placeholders"
+              ],
+              "severityAtLeast": "warning"
+            }
+          },
+          "onBlock": "block",
+          "failClosed": true,
+          "enabled": true
         }
       ]
     },
@@ -291,6 +357,28 @@
             "de": "Der Vertrag"
           }
         }
+      ],
+      "hooks": [
+        {
+          "name": "No placeholders before compile",
+          "event": "export.before",
+          "matcher": {
+            "issuedBy": "any"
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "coherence",
+              "checks": [
+                "draft.placeholders"
+              ],
+              "severityAtLeast": "warning"
+            }
+          },
+          "onBlock": "block",
+          "failClosed": true,
+          "enabled": true
+        }
       ]
     },
     {
@@ -340,6 +428,28 @@
             }
           ]
         }
+      ],
+      "hooks": [
+        {
+          "name": "No placeholders before compile",
+          "event": "export.before",
+          "matcher": {
+            "issuedBy": "any"
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "coherence",
+              "checks": [
+                "draft.placeholders"
+              ],
+              "severityAtLeast": "warning"
+            }
+          },
+          "onBlock": "block",
+          "failClosed": true,
+          "enabled": true
+        }
       ]
     },
     {
@@ -381,6 +491,28 @@
             "en": "Exhibits",
             "de": "Anlagen"
           }
+        }
+      ],
+      "hooks": [
+        {
+          "name": "No placeholders before compile",
+          "event": "export.before",
+          "matcher": {
+            "issuedBy": "any"
+          },
+          "handler": {
+            "kind": "check",
+            "check": {
+              "kind": "coherence",
+              "checks": [
+                "draft.placeholders"
+              ],
+              "severityAtLeast": "warning"
+            }
+          },
+          "onBlock": "block",
+          "failClosed": true,
+          "enabled": true
         }
       ]
     }
