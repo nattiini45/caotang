@@ -5,7 +5,7 @@
  * the package document and navigation, and `render-epub.ts` builds the sections and packs the ZIP.
  */
 
-import { boilerplateOf, outlineOf, titlePageEntries, type RenderInput } from './render-input.js';
+import { boilerplateOf, titlePageEntries, type Outline, type RenderInput } from './render-input.js';
 import { isNumberedParagraph, parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import type { FlatBlock } from './types.js';
 import type { FigurePack, ResolvedFigure } from './figures.js';
@@ -145,9 +145,8 @@ export function titlePageXhtml(input: EpubInput): string {
   return xhtmlPage(input, input.title, ['<section class="titlepage">', ...lines, '</section>']);
 }
 
-export function sectionXhtml(input: EpubInput, section: Section, bookNotes: BookNotes): string {
+export function sectionXhtml(input: EpubInput, section: Section, bookNotes: BookNotes, outline: Outline): string {
   const body: string[] = [`  <h1>${escapeXml(section.heading)}</h1>`];
-  const outline = outlineOf(input);
   // This file's footnotes in the order their markers are met; a nested marker adds its note while the asides drain.
   const sectionNotes: EpubNote[] = [];
   const noteref = (defs: ParsedProse['notes'], noteId: string): string | undefined =>

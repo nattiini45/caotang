@@ -183,10 +183,16 @@ export function outlineOf(input: RenderInput): Outline {
       while (openParts.length > 0 && (openParts[openParts.length - 1]?.level ?? 0) >= block.level) openParts.pop();
       const part = block.part === true;
       const untitled = block.title.trim() === '';
+      const fallback = part ? words.untitled : generatedChapterHeading(words, block.number);
+      // A numbered template (the professional layout) numbers an untitled heading through its label too, so the
+      // localized fallback reads "1.1 Chapter 1" rather than a bare "Chapter 1" beside paragraph 1.1.1. The default
+      // and academic templates keep the bare fallback.
       const label = untitled
-        ? part
-          ? words.untitled
-          : generatedChapterHeading(words, block.number)
+        ? input.template.numberedHeadings
+          ? part
+            ? partLabel(input.template, block.number, fallback, headingNumber)
+            : chapterLabel(input.template, block.number, fallback, openParts[openParts.length - 1], headingNumber)
+          : fallback
         : part
           ? partLabel(input.template, block.number, block.title, headingNumber)
           : chapterLabel(input.template, block.number, block.title, openParts[openParts.length - 1], headingNumber);

@@ -158,6 +158,37 @@ describe('the academic template — title page fields and prose goldens', () => 
     expect(titlePage).toContain('<p class="supervisor">Prof. A. Lind</p>');
     expect(titlePage).toContain('<p class="date">2026-10-08</p>');
   });
+
+  it('wraps every academic PDF title-page field in full and moves the next field down by its height', () => {
+    const author = 'B'.repeat(100);
+    const institution = 'University of the Coast '.repeat(4).trim();
+    const layout = layoutProsePdf(input(ACADEMIC_TEMPLATE, { ...ACADEMIC_FIELDS, author, institution }), {});
+    const pages = layout.pages.filter((page) => page.kind === 'title');
+    expect(pages).toHaveLength(1);
+    const texts = pages[0]?.lines.map((line) => line.text) ?? [];
+    expect(texts).toEqual([
+      PROJECT_NAME,
+      author.slice(0, 65),
+      author.slice(65),
+      institution.slice(0, 65),
+      institution.slice(65),
+      'MA Creative Writing',
+      'Prof. A. Lind',
+      '2026-10-08',
+    ]);
+  });
+
+  it('continues academic PDF title-page fields onto another title page instead of losing them', () => {
+    const author = 'C'.repeat(65 * 18);
+    const layout = layoutProsePdf(input(ACADEMIC_TEMPLATE, { ...ACADEMIC_FIELDS, author }), {});
+    const pages = layout.pages.filter((page) => page.kind === 'title');
+    expect(pages.length).toBeGreaterThan(1);
+    const texts = pages.flatMap((page) => page.lines.map((line) => line.text));
+    expect(texts.filter((text) => /^C+$/.test(text)).join('')).toBe(author);
+    expect(texts).toContain('MA Creative Writing');
+    expect(texts).toContain('Prof. A. Lind');
+    expect(texts).toContain('2026-10-08');
+  });
 });
 
 describe('the professional template — one numbering sequence for headings and paragraphs', () => {
@@ -180,6 +211,31 @@ describe('the professional template — one numbering sequence for headings and 
     expect(text).toContain('1.3 THE STORM');
     expect(text).toContain('1.3.1 He counted the ships, and the ships counted him.');
     expect(text).toContain('2.1 Light, at last.');
+  });
+
+  it('numbers an untitled heading through its localized fallback title, matching its paragraphs', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'Part One', level: 1, number: 1, part: true },
+      { kind: 'chapter', title: '', level: 2, number: 1 },
+      { kind: 'scene', docId: IDS.landing, title: 'Facts', body: 'A line.', number: 1 },
+    ];
+    const out = renderMarkdown(reportInput(blocks));
+    expect(out).toContain('## 1 Part One');
+    expect(out).toContain('### 1.1 Chapter 1');
+    expect(out).toContain('1.1.1 A line.');
+  });
+
+  it('keeps an untitled heading bare under the default template', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'Part One', level: 1, number: 1, part: true },
+      { kind: 'chapter', title: '', level: 2, number: 1 },
+      { kind: 'scene', docId: IDS.landing, title: 'Facts', body: 'A line.', number: 1 },
+    ];
+    const out = renderMarkdown(reportInput(blocks, DEFAULT_TEMPLATE));
+    expect(out).toContain('## Part One');
+    expect(out).toContain('### Chapter 1');
+    expect(out).not.toContain('## 1 Part One');
+    expect(out).toContain('A line.');
   });
 
   it('numbers headings and paragraphs from one counter, so no number means two things', () => {
