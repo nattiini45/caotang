@@ -2,8 +2,8 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 6396,
-      "translated": 6396,
+      "total": 6399,
+      "translated": 6399,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
@@ -47,8 +47,8 @@
     },
     "chunks/project-panel": {
       "de": {
-        "total": 53,
-        "translated": 53,
+        "total": 57,
+        "translated": 57,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
