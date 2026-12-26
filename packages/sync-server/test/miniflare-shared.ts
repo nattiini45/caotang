@@ -27,8 +27,12 @@ export function sharedRuntime(build: () => MiniflareOptions) {
   const sockets = new Set<ClosableSocket>();
 
   beforeAll(async () => {
-    instance = new Miniflare(build());
+    const options = build();
+    instance = new Miniflare(options);
     address = String(await instance.ready);
+    // Resolving a binding warms Miniflare's D1 service once for the whole file instead of inside the first case.
+    const databases = 'd1Databases' in options ? options.d1Databases : undefined;
+    for (const name of Object.keys(databases ?? {})) await instance.getD1Database(name);
   }, 60_000);
 
   afterAll(async () => {

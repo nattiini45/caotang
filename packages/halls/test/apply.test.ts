@@ -138,9 +138,22 @@ describe('hall.apply', () => {
     expectOk(apply(b, thesisPlan('en').params));
     const hooks = b.state.manifest.agent?.hooks ?? [];
     expect(hooks).toHaveLength(1);
-    expect([hooks[0]?.name, hooks[0]?.event, hooks[0]?.enabled, hooks[0]?.handler.check.kind]).toEqual(['Review the prose, never write it', 'tool.before', true, 'deny']);
+    expect([hooks[0]?.name, hooks[0]?.event, hooks[0]?.enabled, hooks[0]?.handler.check.kind, hooks[0]?.origin]).toEqual(['Review the prose, never write it', 'tool.before', true, 'deny', 'hall:study@1']);
     // A hook ships enabled and a rule is only ever offered (halls.md §10, H3): the hall writes no rule, so the writer's settings stay theirs.
     expect(b.state.manifest.agent?.rules).toBeUndefined();
+  });
+
+  it('stamps the hall and version it applies on each hook it writes, and refuses an origin passed in the plan', () => {
+    const b = bus('en-US');
+    const plan = thesisPlan('en');
+    expectOk(apply(b, { ...plan.params, hall: { ...plan.params.hall, version: 3 } }));
+    expect(b.state.manifest.agent?.hooks?.[0]?.origin).toBe('hall:study@3');
+
+    const c = bus('en-US');
+    const hook = { name: 'Mine', event: 'tool.before', enabled: true, origin: 'hall:creative@1', handler: { kind: 'check', check: { kind: 'deny', reason: 'No.' } } };
+    const refused = apply(c, { hall: { id: 'study', version: 1 }, hooks: [hook] });
+    expect(refusalOf(refused).target).toBe('hooks[0].origin');
+    expect(c.state.manifest.agent).toBeUndefined();
   });
 
   it('writes a starter’s skill folders as unreviewed skills, and one undo takes them away again', () => {
