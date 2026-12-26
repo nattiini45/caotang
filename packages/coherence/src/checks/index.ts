@@ -83,12 +83,14 @@ export function runChecks(input: CheckInput, ids: readonly DeterministicCheckId[
       : input;
   const drafts: DraftFinding[] = [];
   const notes: string[] = [];
+  const inconclusiveEntryIds: string[] = [];
   for (const id of DETERMINISTIC_CHECK_IDS) {
     if (!wanted.has(id)) continue;
     const output = DETERMINISTIC_CHECKS[id](shared);
     drafts.push(...output.drafts);
     // Two timeline checks count the same unscheduled scenes; a note a run already holds is not said twice.
     for (const note of output.notes) if (!notes.includes(note)) notes.push(note);
+    for (const entryId of output.inconclusiveEntryIds ?? []) if (!inconclusiveEntryIds.includes(entryId)) inconclusiveEntryIds.push(entryId);
   }
-  return { drafts, notes };
+  return { drafts, notes, ...(inconclusiveEntryIds.length === 0 ? {} : { inconclusiveEntryIds }) };
 }

@@ -253,6 +253,7 @@ export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
     return held;
   };
   const verifiedSites = input.termDefinitionSites;
+  const inconclusive: string[] = [];
   let unsourced = 0;
   let ambiguous = 0;
   for (const entry of termEntries(input)) {
@@ -282,6 +283,8 @@ export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
     }
     if (earliest === undefined) {
       unsourced += 1;
+      // No declared source was readable; only then is a term's ordering comparison inconclusive.
+      if (sources.length > 0) inconclusive.push(entry.id);
       continue;
     }
     const verifiedOffsets = offsets.filter((offset): offset is number => offset !== undefined);
@@ -301,6 +304,7 @@ export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
     const sameScene = used.scene.binderIndex === definition.scene.binderIndex;
     if (sameScene && definition.offset === undefined) {
       ambiguous += 1;
+      inconclusive.push(entry.id);
       continue;
     }
     const before =
@@ -326,5 +330,5 @@ export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
   if (ambiguous > 0) {
     notes.push(`${ambiguous} defined term(s) have no verified definition position in the scene that uses them; the order within that scene is not compared`);
   }
-  return { drafts, notes };
+  return { drafts, notes, ...(inconclusive.length === 0 ? {} : { inconclusiveEntryIds: inconclusive }) };
 }

@@ -71,8 +71,8 @@ export interface DeterministicComputeResult {
   readonly coverageComplete: boolean;
   /** A read-policy restriction applied to this scan (withheld documents, folders or codex entries). */
   readonly policyRestricted: boolean;
-  /** Defined term entry ids whose declared definition source this scan did not read (withheld, archived, empty or out of scope). */
-  readonly unreadDefinitionEntryIds: readonly string[];
+  /** Defined term entry ids whose ordering comparison was inconclusive (no readable definition source, or an unresolved same-document position). */
+  readonly inconclusiveOrderingEntryIds: readonly string[];
   /** Codex entries read policy withheld before projection, so the term checks did not evaluate them. */
   readonly withheldCodexIds: readonly string[];
   readonly drafts: readonly DraftFinding[];
@@ -130,15 +130,8 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
   const policyRestricted = options.policyRestricted === true || policyExcluded.size > 0;
   const coverageComplete =
     options.scope.mode === 'full' && assembled.snapshot.scanned.length > 0 && unavailable.size === 0 && !policyRestricted;
-  const scannedDocIds = new Set(assembled.snapshot.scanned.map((scene) => scene.docId));
   const withheldCodexIds = options.withheldCodexIds ?? [];
-  const unreadDefinitionEntryIds = assembled.input.entries
-    .filter(
-      (entry) =>
-        entry.type === 'term' &&
-        (entry.sources ?? []).some((source) => !scannedDocIds.has(source.docId) || policyExcluded.has(source.docId)),
-    )
-    .map((entry) => entry.id);
+  const inconclusiveOrderingEntryIds = output.inconclusiveEntryIds ?? [];
   const ranIds = requested.filter(
     (id) =>
       !(id === 'codex.never-mentioned' && neverEvaluated) &&
@@ -149,7 +142,7 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
   return {
     coverageComplete,
     policyRestricted,
-    unreadDefinitionEntryIds,
+    inconclusiveOrderingEntryIds,
     withheldCodexIds: [...withheldCodexIds],
     drafts,
     ranIds,
@@ -179,7 +172,7 @@ export function publishDeterministic(
   const clearCheckIds = new Set(compute.ranIds);
   if (!compute.coverageComplete) for (const id of COUNT_BASED_TERM_CHECKS) clearCheckIds.delete(id);
   const unevaluatedEntryIds = new Set(compute.withheldCodexIds.map((id) => id.toLowerCase()));
-  const unevaluatedDefinitionEntryIds = new Set(compute.unreadDefinitionEntryIds.map((id) => id.toLowerCase()));
+  const unevaluatedDefinitionEntryIds = new Set(compute.inconclusiveOrderingEntryIds.map((id) => id.toLowerCase()));
   const next = structuredClone(file);
   const runId = mintCoherenceId('r', new Set(next.runs.map((run) => run.id)), options.randomBytes);
   const at = options.now.toISOString();

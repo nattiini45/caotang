@@ -118,6 +118,11 @@ export interface CheckOutput {
   readonly drafts: DraftFinding[];
   /** Plain lines for the run report: what was skipped and why. */
   readonly notes: string[];
+  /**
+   * Entry ids a check could not conclusively evaluate (a term's ordering comparison with an unread source or an unresolved
+   * same-document position). An open finding naming one is not cleared by its absence.
+   */
+  readonly inconclusiveEntryIds?: readonly string[];
 }
 
 /** A draft's English `message` and its `messageRef` from one ref: the message is the template with each `{value}` put in. */

@@ -560,6 +560,47 @@ describe('term.used-before-definition (coherence.md §5.1)', () => {
       'c_beta000001|term:before-definition',
     ]);
   });
+
+  it('clears an ordering warning when a readable definition proves the use is not premature, even with an unread secondary source', () => {
+    const fluxDefOne = 'Flux means flow.';
+    const fluxDefTwo = 'Flux means motion.';
+    const flux = term('c_FLUX000001', 'Flux', {
+      sources: [
+        { docId: 'defOne', quote: fluxDefOne },
+        { docId: 'defTwo', quote: fluxDefTwo },
+      ],
+    });
+    const initial = buildState({
+      scenes: [
+        { id: 'use', title: 'Use', body: 'Flux is useful.' },
+        { id: 'defOne', title: 'Definition one', body: fluxDefOne },
+        { id: 'defTwo', title: 'Definition two', body: fluxDefTwo },
+      ],
+      entries: [flux],
+    });
+    const first = runDeterministic(initial, emptyCoherenceFile(), {
+      scope: { mode: 'full' },
+      now: NOW,
+      detector: detect,
+      checks: ['term.used-before-definition'],
+    });
+    expect(first.file.findings.filter((finding) => finding.checkId === 'term.used-before-definition')).toHaveLength(1);
+    const corrected = buildState({
+      scenes: [
+        { id: 'defTwo', title: 'Definition two', body: fluxDefTwo },
+        { id: 'use', title: 'Use', body: 'Flux is useful.' },
+        { id: 'defOne', title: 'Definition one', body: fluxDefOne, status: 'archived' },
+      ],
+      entries: [flux],
+    });
+    const second = runDeterministic(corrected, first.file, {
+      scope: { mode: 'full' },
+      now: LATER,
+      detector: detect,
+      checks: ['term.used-before-definition'],
+    });
+    expect(second.file.findings.filter((finding) => finding.checkId === 'term.used-before-definition')).toEqual([]);
+  });
 });
 
 describe('count-based term findings under incomplete coverage (coherence.md §6.1)', () => {
