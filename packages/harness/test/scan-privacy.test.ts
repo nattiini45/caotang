@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { scanCompute, scanTool, type CoherenceFile, type ScopeSpec } from '@caotang/coherence';
 import { loadInkCompiler } from '@caotang/dialogue';
-import { withheldState } from '@caotang/context';
+import { entryWithheld, withheldState } from '@caotang/context';
 import { addDocument, addFolder, createEmptyManifest, createProjectState, nodeById, type CodexEntry, type ProjectState } from '@caotang/store';
 
 import { agentScan } from '../src/agent/checks.js';
@@ -166,6 +166,9 @@ describe('the worker scan computes what the synchronous scan computes', () => {
       ...(dialogue === undefined ? {} : { dialogue }),
       ...(withheld === undefined ? {} : { isExcluded: (node) => withheld.has(node.id) }),
       ...(excludedDocIds === undefined ? {} : { excludedDocIds }),
+      ...(withheld === undefined
+        ? {}
+        : { withheldCodexIds: (state.manifest.codex ?? []).filter((entry) => entryWithheld(entry, withheld)).map((entry) => entry.id) }),
     });
   }
 
@@ -311,6 +314,40 @@ describe('the worker scan computes what the synchronous scan computes', () => {
     expect(worker.ok).toBe(true);
     if (!worker.ok) return;
     expect(worker.compute.drafts.map((draft) => draft.message)).toEqual(sync.file.findings.map((finding) => finding.message));
+  });
+
+  it('keeps duplicate and capitalisation findings when their term entries are withheld', () => {
+    const state = createProjectState(createEmptyManifest('Hidden Terms'));
+    const visible = 'n_VISIBLE001';
+    const research = 'n_RESEARCH01';
+    addDocument(state, { parentId: 'manuscript', title: 'Visible', id: visible, body: 'The flux applies.' });
+    addDocument(state, { parentId: 'research', title: 'Held', id: research, body: 'Nothing here.' });
+    const termEntry = (id: string, name: string, aliases: readonly string[]): CodexEntry => ({
+      id,
+      name,
+      aliases: [...aliases],
+      type: 'term',
+      description: '',
+      includePolicy: 'detected',
+      caseSensitive: false,
+      exclude: [],
+      attachments: [research],
+      keywords: [],
+      origin: 'manual',
+      details: { definition: 'A flowing quantity.' },
+      sources: [],
+    });
+    state.manifest.codex = [termEntry('c_FLUX000001', 'Flux', []), termEntry('c_FLUXTWO001', 'Flux Two', ['Flux'])];
+    const checks = ['term.capitalisation', 'term.defined-twice'] as const;
+    const first = agentScan(state, undefined, { mode: 'full' }).run(checks, new Date(0));
+    const capBefore = first.file.findings.filter((finding) => finding.checkId === 'term.capitalisation').map((finding) => finding.factGroup).sort();
+    const dupBefore = first.file.findings.filter((finding) => finding.checkId === 'term.defined-twice').map((finding) => finding.factGroup).sort();
+    expect(capBefore.length).toBeGreaterThan(0);
+    expect(dupBefore).toHaveLength(1);
+    state.coherence = first.file;
+    const second = agentScan(state, new Set([research]), { mode: 'full' }).run(checks, new Date(1));
+    expect(second.file.findings.filter((finding) => finding.checkId === 'term.capitalisation').map((finding) => finding.factGroup).sort()).toEqual(capBefore);
+    expect(second.file.findings.filter((finding) => finding.checkId === 'term.defined-twice').map((finding) => finding.factGroup).sort()).toEqual(dupBefore);
   });
 
   it('keeps a manuscript-wide term finding when read policy withholds the codex entry', () => {

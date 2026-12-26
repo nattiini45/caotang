@@ -172,6 +172,7 @@ export class SessionFindings {
       excludedDocIds: projected?.excludedDocIds,
       termDefinitionSites: projected?.termDefinitionSites,
       policyRestricted: projected?.policyRestricted,
+      withheldCodexIds: projected?.withheldCodexIds,
       now: new Date(),
       detector: countInEntries,
       approvedLargeScope: options.approvedLargeScope,

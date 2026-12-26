@@ -55,6 +55,11 @@ export interface ClearOptions {
   readonly scopeDocIds: ReadonlySet<string>;
   /** Documents whose counts were unavailable. Findings quoting them are not cleared, because they were not evaluated. */
   readonly unevaluatedDocIds?: ReadonlySet<string>;
+  /**
+   * Codex entry ids read policy withheld (lowercased). A term finding whose fact group names one of them is not cleared,
+   * because the term checks did not evaluate that entry.
+   */
+  readonly unevaluatedEntryIds?: ReadonlySet<string>;
 }
 
 export interface UpsertOptions {
@@ -162,6 +167,7 @@ export function upsertFindings(file: CoherenceFile, drafts: readonly UpsertDraft
       const quotesScope = finding.evidence.length === 0 || finding.evidence.some((passage) => clear.scopeDocIds.has(passage.docId));
       if (!quotesScope) return true;
       if (finding.evidence.some((passage) => clear.unevaluatedDocIds?.has(passage.docId) === true)) return true;
+      if (namesWithheldEntry(finding, clear.unevaluatedEntryIds)) return true;
       if (detected.has(identityOf(finding))) return true;
       cleared += 1;
       return false;
@@ -169,6 +175,14 @@ export function upsertFindings(file: CoherenceFile, drafts: readonly UpsertDraft
   }
 
   return { upserted, redetectedDismissed, redetectedFixed, cleared };
+}
+
+/** A term finding whose fact group names a withheld codex entry was not evaluated, so clearing it would be a guess. */
+function namesWithheldEntry(finding: Pick<Finding, 'checkId' | 'factGroup'>, ids: ReadonlySet<string> | undefined): boolean {
+  if (ids === undefined || ids.size === 0 || !finding.checkId.startsWith('term.')) return false;
+  const bar = finding.factGroup.indexOf('|');
+  const entity = bar === -1 ? finding.factGroup : finding.factGroup.slice(0, bar);
+  return entity.split('+').some((id) => ids.has(id));
 }
 
 /** How many recurred findings the run note names before it counts the rest. */

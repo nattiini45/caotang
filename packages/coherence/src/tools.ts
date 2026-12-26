@@ -280,6 +280,8 @@ export interface CoherenceToolContext {
   readonly termDefinitionSites?: VerifiedDefinitionSites;
   /** A read rule withheld project content, so manuscript-wide term findings must not be cleared by absence. */
   readonly policyRestricted?: boolean;
+  /** Codex entry ids read policy withheld before projection, so term findings naming them are not cleared. */
+  readonly withheldCodexIds?: readonly string[];
 }
 
 export interface ToolSuccess<T> {
@@ -360,6 +362,8 @@ export interface ScanComputeContext {
   readonly termDefinitionSites?: VerifiedDefinitionSites;
   /** A read rule withheld project content, so manuscript-wide term findings must not be cleared by absence. */
   readonly policyRestricted?: boolean;
+  /** Codex entry ids read policy withheld before projection, so term findings naming them are not cleared. */
+  readonly withheldCodexIds?: readonly string[];
   readonly isExcluded?: (node: TreeNode) => boolean;
 }
 
@@ -393,6 +397,7 @@ export function scanCompute(params: Readonly<Record<string, unknown>>, context: 
       dialogue: context.dialogue,
       ...(context.termDefinitionSites === undefined ? {} : { termDefinitionSites: context.termDefinitionSites }),
       ...(context.policyRestricted === undefined ? {} : { policyRestricted: context.policyRestricted }),
+      ...(context.withheldCodexIds === undefined ? {} : { withheldCodexIds: context.withheldCodexIds }),
     });
     return { ok: true, compute, count };
   } catch (error) {

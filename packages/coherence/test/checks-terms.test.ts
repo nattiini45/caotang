@@ -489,6 +489,33 @@ describe('term.used-before-definition (coherence.md §5.1)', () => {
     expect(out.drafts).toEqual([]);
     expect(out.notes.join(' ')).toContain('no verified definition position in the scene that uses them');
   });
+
+  it('keeps an ordering warning when a rescan no longer reads the definition document', () => {
+    const definition = 'Flux means flow.';
+    const flux = term('c_FLUX000001', 'Flux', { sources: [{ docId: 'definition', quote: definition }] });
+    const full = buildState({
+      scenes: [
+        { id: 'use', title: 'Use', body: 'Flux is useful.' },
+        { id: 'definition', title: 'Definition', body: definition },
+      ],
+      entries: [flux],
+    });
+    const first = runDeterministic(full, emptyCoherenceFile(), {
+      scope: { mode: 'full' },
+      now: NOW,
+      detector: detect,
+      checks: ['term.used-before-definition'],
+    });
+    expect(first.file.findings.filter((finding) => finding.checkId === 'term.used-before-definition')).toHaveLength(1);
+    const restricted = buildState({ scenes: [{ id: 'use', title: 'Use', body: 'Flux is useful.' }], entries: [flux] });
+    const second = runDeterministic(restricted, first.file, {
+      scope: { mode: 'full' },
+      now: LATER,
+      detector: detect,
+      checks: ['term.used-before-definition'],
+    });
+    expect(second.file.findings.filter((finding) => finding.checkId === 'term.used-before-definition')).toHaveLength(1);
+  });
 });
 
 describe('count-based term findings under incomplete coverage (coherence.md §6.1)', () => {

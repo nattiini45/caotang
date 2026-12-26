@@ -159,6 +159,71 @@ describe('coherence.clean', () => {
     expect(result.pass).toBe(false);
     expect(result.failures[0]?.detail).toContain('empty');
   });
+
+  it('redacts a retained ordering warning when the definition document is withheld', () => {
+    const state = makeState();
+    setBody(state, LANDING, 'Flux is useful.');
+    setBody(state, STORM, 'Flux means flow.');
+    state.manifest.codex?.push({
+      id: 'c_FLUX000001',
+      name: 'Flux',
+      aliases: [],
+      type: 'term',
+      description: '',
+      includePolicy: 'detected',
+      caseSensitive: false,
+      exclude: [],
+      attachments: [],
+      keywords: [],
+      origin: 'manual',
+      details: { definition: 'A flowing quantity.' },
+      sources: [{ docId: STORM, quote: 'Flux means flow.' }],
+    });
+    const first = runDeterministic(state, emptyCoherenceFile(), { scope: FULL, checks: ['term.used-before-definition'], now: options.now, detector: countIn });
+    expect(first.file.findings.filter((finding) => finding.checkId === 'term.used-before-definition')).toHaveLength(1);
+    state.coherence = first.file;
+    const result = evaluateCheck(
+      { kind: 'coherence.clean', scope: FULL, checks: ['term.used-before-definition'] },
+      state,
+      { ...options, withheld: new Set([STORM]) },
+    );
+    expect(result.pass).toBe(false);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]?.title).toBe('A withheld part of the project');
+    expect(result.failures[0]?.detail).not.toContain('The Storm');
+    expect(result.failures[0]?.detail).not.toContain('Flux');
+  });
+
+  it('redacts a retained unused-term note when the term entry is withheld with its sole attachment', () => {
+    const state = makeState();
+    state.manifest.codex?.push({
+      id: 'c_SECRET0001',
+      name: 'Secret',
+      aliases: [],
+      type: 'term',
+      description: '',
+      includePolicy: 'detected',
+      caseSensitive: false,
+      exclude: [],
+      attachments: [STORM],
+      keywords: [],
+      origin: 'manual',
+      details: { definition: 'Hidden.' },
+      sources: [],
+    });
+    const first = runDeterministic(state, emptyCoherenceFile(), { scope: FULL, checks: ['term.defined-not-used'], now: options.now, detector: countIn });
+    expect(first.file.findings.filter((finding) => finding.checkId === 'term.defined-not-used')).toHaveLength(1);
+    state.coherence = first.file;
+    const result = evaluateCheck(
+      { kind: 'coherence.clean', scope: FULL, checks: ['term.defined-not-used'] },
+      state,
+      { ...options, withheld: new Set([STORM]) },
+    );
+    expect(result.pass).toBe(false);
+    expect(result.failures).toHaveLength(1);
+    expect(result.failures[0]?.title).toBe('A withheld part of the project');
+    expect(result.failures[0]?.detail).not.toContain('Secret');
+  });
 });
 
 describe('an archived document', () => {

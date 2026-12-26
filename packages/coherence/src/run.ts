@@ -28,6 +28,8 @@ import { recurredAfterFixedNote, upsertFindings, type UpsertDraft } from './upse
 export interface DeterministicOptions extends AssembleOptions {
   readonly scope: ScopeSpec;
   readonly excludedDocIds?: readonly string[];
+  /** Codex entry ids read policy withheld before projection, so term findings naming them are not cleared. */
+  readonly withheldCodexIds?: readonly string[];
   /** Defaults to all eight checks (§7 tool 15). */
   readonly checks?: readonly DeterministicCheckId[];
   readonly now: Date;
@@ -67,8 +69,10 @@ export type DeterministicComputeOptions = Omit<DeterministicOptions, 'now' | 'ra
 export interface DeterministicComputeResult {
   /** Full-manuscript coverage with usable mention counts and no read-policy restriction: a count-based finding's absence means it is gone. */
   readonly coverageComplete: boolean;
-  /** A visible defined term names a definition document that read-policy restriction kept out of the scan. */
+  /** A visible defined term names a definition document that this scan did not read (withheld, archived, empty or out of scope). */
   readonly definitionSourceWithheld: boolean;
+  /** Codex entries read policy withheld before projection, so the term checks did not evaluate them. */
+  readonly withheldCodexIds: readonly string[];
   readonly drafts: readonly DraftFinding[];
   readonly ranIds: readonly DeterministicCheckId[];
   readonly scopeDocIds: readonly string[];
@@ -125,13 +129,12 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
   const coverageComplete =
     options.scope.mode === 'full' && assembled.snapshot.scanned.length > 0 && unavailable.size === 0 && !policyRestricted;
   const scannedDocIds = new Set(assembled.snapshot.scanned.map((scene) => scene.docId));
-  const definitionSourceWithheld =
-    policyRestricted &&
-    assembled.input.entries.some(
-      (entry) =>
-        entry.type === 'term' &&
-        (entry.sources ?? []).some((source) => policyExcluded.has(source.docId) || !scannedDocIds.has(source.docId)),
-    );
+  const withheldCodexIds = options.withheldCodexIds ?? [];
+  const definitionSourceWithheld = assembled.input.entries.some(
+    (entry) =>
+      entry.type === 'term' &&
+      (entry.sources ?? []).some((source) => !scannedDocIds.has(source.docId) || policyExcluded.has(source.docId)),
+  );
   const ranIds = requested.filter(
     (id) =>
       !(id === 'codex.never-mentioned' && neverEvaluated) &&
@@ -142,6 +145,7 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
   return {
     coverageComplete,
     definitionSourceWithheld,
+    withheldCodexIds: [...withheldCodexIds],
     drafts,
     ranIds,
     scopeDocIds: [...scopeDocIds],
@@ -170,6 +174,7 @@ export function publishDeterministic(
   const clearCheckIds = new Set(compute.ranIds);
   if (!compute.coverageComplete) for (const id of COUNT_BASED_TERM_CHECKS) clearCheckIds.delete(id);
   if (compute.definitionSourceWithheld) clearCheckIds.delete('term.used-before-definition');
+  const unevaluatedEntryIds = new Set(compute.withheldCodexIds.map((id) => id.toLowerCase()));
   const next = structuredClone(file);
   const runId = mintCoherenceId('r', new Set(next.runs.map((run) => run.id)), options.randomBytes);
   const at = options.now.toISOString();
@@ -184,6 +189,7 @@ export function publishDeterministic(
         checkIds: clearCheckIds,
         scopeDocIds,
         unevaluatedDocIds: unavailable,
+        ...(unevaluatedEntryIds.size === 0 ? {} : { unevaluatedEntryIds }),
       },
     },
   );

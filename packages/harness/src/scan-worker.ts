@@ -26,6 +26,7 @@ export interface ScanWorkerInput {
   readonly excludedDocIds?: readonly string[];
   readonly termDefinitionSites?: VerifiedDefinitionSites;
   readonly policyRestricted?: boolean;
+  readonly withheldCodexIds?: readonly string[];
 }
 
 function kindOf(node: TreeNode): string | undefined {
@@ -231,7 +232,7 @@ function projectScanState(
   state: ProjectState,
   hidden: ReadonlySet<string>,
   scope: ScopeSpec | undefined,
-): { readonly state: ProjectState; readonly termDefinitionSites: VerifiedDefinitionSites } {
+): { readonly state: ProjectState; readonly termDefinitionSites: VerifiedDefinitionSites; readonly withheldCodexIds: readonly string[] } {
   const tree = state.manifest.tree.filter((node) => !hidden.has(node.id)).map((node) => projectScanNode(node, hidden));
   const bodyIds = scanBodyIds(state, hidden, scope);
   const documents = new Map<string, DocumentRecord>();
@@ -239,7 +240,9 @@ function projectScanState(
     const record = state.documents.get(id);
     if (record !== undefined) documents.set(id, { id: record.id, body: record.body, revision: record.revision });
   }
-  const visibleCodex = (state.manifest.codex ?? []).filter((entry) => !entryWithheld(entry, hidden));
+  const allCodex = state.manifest.codex ?? [];
+  const visibleCodex = allCodex.filter((entry) => !entryWithheld(entry, hidden));
+  const withheldCodexIds = allCodex.filter((entry) => entryWithheld(entry, hidden)).map((entry) => entry.id);
   const termDefinitionSites = new Map<string, readonly VerifiedDefinitionSite[]>();
   for (const entry of visibleCodex) {
     if (entry.type === 'term' && (entry.sources?.length ?? 0) > 0) termDefinitionSites.set(entry.id, projectTermSites(entry, documents));
@@ -268,6 +271,7 @@ function projectScanState(
       removedAgentFiles: new Set(),
     },
     termDefinitionSites,
+    withheldCodexIds,
   };
 }
 
@@ -292,6 +296,7 @@ export function projectScanInput(
   readonly termDefinitionSites: VerifiedDefinitionSites;
   readonly excludedDocIds?: readonly string[];
   readonly policyRestricted?: boolean;
+  readonly withheldCodexIds?: readonly string[];
 } {
   const hidden = withheld ?? new Set<string>();
   const visible = new Set(state.manifest.tree.filter((node) => !hidden.has(node.id)).map((node) => node.id));
@@ -307,6 +312,7 @@ export function projectScanInput(
     termDefinitionSites: projected.termDefinitionSites,
     ...defined({ excludedDocIds: excludedDocIds.length === 0 ? undefined : excludedDocIds }),
     ...defined({ policyRestricted: hidden.size > 0 ? true : undefined }),
+    ...defined({ withheldCodexIds: projected.withheldCodexIds.length === 0 ? undefined : projected.withheldCodexIds }),
   };
 }
 
@@ -322,6 +328,7 @@ export async function computeScanWorker(input: ScanWorkerInput): Promise<ScanCom
       excludedDocIds: input.excludedDocIds,
       termDefinitionSites: input.termDefinitionSites,
       policyRestricted: input.policyRestricted,
+      withheldCodexIds: input.withheldCodexIds,
     }),
     detector: countIn,
     ...defined({ dialogue }),
