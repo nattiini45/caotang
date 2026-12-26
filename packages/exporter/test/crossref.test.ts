@@ -453,6 +453,14 @@ describe('parseProse — labels attach to their construct', () => {
     expect(caption?.kind === 'paragraph' ? caption.label : 'labelled').toBeUndefined();
     expect(caption?.kind === 'paragraph' ? caption.runs.map((run) => run.text).join('') : '').toBe('Table: c {#tbl:x}');
   });
+
+  it('splits a table caption that follows prose without a blank line into prose and the caption', () => {
+    const blocks = parseProse('Some prose\nTable: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |').blocks;
+    expect(blocks[0]).toMatchObject({ kind: 'paragraph' });
+    expect(blocks[0]?.kind === 'paragraph' ? blocks[0].runs.map((run) => run.text).join('') : '').toBe('Some prose');
+    expect(blocks[1]).toMatchObject({ kind: 'paragraph', label: 'tbl:votes' });
+    expect(blocks[1]?.kind === 'paragraph' ? blocks[1].runs.map((run) => run.text).join('') : '').toBe('Votes');
+  });
 });
 
 describe('a cross-referenced compile', () => {
@@ -683,6 +691,29 @@ describe('a cross-referenced compile', () => {
     const xml = docx.docx?.['word/document.xml'] ?? '';
     expect(xml).toContain('descr="First"');
     expect(xml).not.toContain('descr="Second"');
+  });
+
+  it('numbers a DOCX table caption that follows prose without a blank line', async () => {
+    const body = 'Some prose\nTable: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |\n\nSee @tbl:votes.';
+    const docx = await compile(rig(body), 'docx');
+    const xml = docx.docx?.['word/document.xml'] ?? '';
+    const caption = (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []).find((paragraph) => paragraph.includes('SEQ Table'));
+    expect(caption).toBeDefined();
+    expect(caption).toContain('Votes');
+    expect(xml).not.toContain('{#tbl:votes}');
+    expect(xml).toContain('Some prose');
+  });
+
+  it('keeps a picture in a labelled table caption in Word, with its alt text, and one numbered table caption', async () => {
+    const body = `Table: ![Chart](${urlOf(pngFile(ID_A))}) Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |`;
+    const docx = await compile(rig(body), 'docx');
+    const xml = docx.docx?.['word/document.xml'] ?? '';
+    const captions = (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []).filter((paragraph) => paragraph.includes('SEQ Table'));
+    expect(captions).toHaveLength(1);
+    expect(captions[0]).toContain('Votes');
+    expect(xml).toContain('<w:drawing');
+    expect(xml).toContain('descr="Chart"');
+    expect(xml).not.toContain('{#tbl:votes}');
   });
 
   it('compiles a project with no label to the file it always did (no cross-reference plan, no lists)', async () => {

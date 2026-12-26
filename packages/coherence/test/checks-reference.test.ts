@@ -163,6 +163,43 @@ describe('the label and reference scanner', () => {
     expect(referencesOfBody('[@fig:lamp]')).toEqual([]);
     expect(referencesOfBody('[see @fig:lamp]').map((ref) => ref.written)).toEqual(['@fig:lamp']);
   });
+
+  it('keeps a fence inside an HTML comment from hiding the rest of the document', () => {
+    const body = '<!--\n```\n-->\n\n## Scope {#clause:scope}\n\nSee @clause:scope and @fig:lamp.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(labelsOfBody(body).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@clause:scope', '@fig:lamp']);
+    // Comment markers inside a genuine fenced code block stay code, and open no comment.
+    const fenced = '```\n<!--\n```\n\n## Scope {#clause:scope}\n\nSee @clause:scope.';
+    expect(labelsOfBody(fenced).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(fenced).map((ref) => ref.written)).toEqual(['@clause:scope']);
+  });
+
+  it('masks balanced parentheses in a URL, and stops at an unmatched closing parenthesis', () => {
+    const body = 'See [the map](https://example.org/wiki/(@fig:coast)) and @fig:coast.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(referencesOfBody(body).map((ref) => ref.from)).toEqual([body.lastIndexOf('@fig:coast')]);
+    expect(referencesOfBody('See [x](https://example.org/(@fig:coast)) too.')).toEqual([]);
+    expect(referencesOfBody('See https://example.org/wiki/Foo_(bar) and @fig:coast.').map((ref) => ref.written)).toEqual(['@fig:coast']);
+  });
+
+  it('does not let an unclosed inline code span swallow a heading in the next block', () => {
+    const body = 'Open `code\n## Scope {#clause:scope}\ncontinues` end, see @clause:scope.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(labelsOfBody(body).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@clause:scope']);
+  });
+
+  it('does not let an escaped backtick open an inline code span over a prose reference', () => {
+    const body = 'Write \\`see @fig:coast\\` here.';
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@fig:coast']);
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+  });
+
+  it('does not number a table above pipe-prefixed prose whose pipes sit in inline code', () => {
+    expect(labelsOfBody('Table: Votes {#tbl:x}\n\n| The vote is `a | b` here |\n| --- |')).toEqual([]);
+    expect(labelsOfBody('Table: Votes {#tbl:x}\n\n|\n|')).toEqual([]);
+  });
 });
 
 describe('reference.unresolved (coherence.md §5.4)', () => {

@@ -427,7 +427,7 @@ function proseParagraphs(
     case 'paragraph': {
       // A labelled table caption (`Table: … {#tbl:name}`, exporter.md §2): the word, a SEQ field and the caption.
       if (block.label !== undefined && crossref?.items.has(block.label) === true) {
-        return [tableCaptionParagraph(docx, block, crossref, noteId)];
+        return tableCaptionParagraph(docx, block, crossref, noteId, figures);
       }
       return [paragraph(docx, lead === undefined ? block.runs : [{ text: lead }, ...block.runs], indent, noteId)];
     }
@@ -473,16 +473,27 @@ function numberedCaption(docx: DocxModule, item: CrossRefEntry, caption: readonl
   });
 }
 
-/** A labelled table's caption in the Caption style, its runs the caption's own marks. */
+/** A labelled table's caption in the Caption style, its runs the caption's own marks and any picture it holds embedded. */
 function tableCaptionParagraph(
   docx: DocxModule,
   block: Extract<ProseBlock, { kind: 'paragraph' }>,
   crossref: CrossRefPlan,
   noteId?: (noteId: string) => { readonly id: number; readonly endnote: boolean } | undefined,
-): Docx.Paragraph {
+  figures?: FigurePack,
+): Docx.Paragraph[] {
   const item = labelledEntry(crossref, block.label);
-  if (item === undefined) return paragraph(docx, block.runs, 0, noteId);
-  return numberedCaption(docx, item, block.runs.map((run) => textRun(docx, run, noteId)));
+  if (item === undefined) return [paragraph(docx, block.runs, 0, noteId)];
+  const images = block.runs.filter((run) => run.image !== undefined);
+  if (images.length === 0) return [numberedCaption(docx, item, block.runs.map((run) => textRun(docx, run, noteId)))];
+  // A picture in the caption is a picture: route each image run through the figure renderer (so it embeds with its
+  // alt text as the `docPr descr`), and keep the one numbered table caption beside it.
+  const out: Docx.Paragraph[] = [];
+  for (const run of images) {
+    if (run.image !== undefined) out.push(...figureParagraphs(docx, { kind: 'figure', image: run.image }, figures, crossref));
+  }
+  const textRuns = block.runs.filter((run) => run.image === undefined);
+  out.push(numberedCaption(docx, item, textRuns.map((run) => textRun(docx, run, noteId))));
+  return out;
 }
 
 /** A figure as an `ImageRun` sized by extent, then its caption in the Caption style; the alt text is the `docPr descr`. */

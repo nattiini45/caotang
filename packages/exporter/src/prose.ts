@@ -104,7 +104,7 @@ export interface ParsedProse {
  */
 interface ScannedLabels {
   readonly figs: ReadonlyMap<number, string>;
-  readonly trailing: ReadonlyMap<number, string>;
+  readonly trailing: ReadonlyMap<number, { readonly name: string; readonly lineStart: number }>;
 }
 
 /** Raw body offsets of each text run's mdast node, so a run's marker can be matched to a scanned label's span. */
@@ -112,10 +112,10 @@ const runRaw = new WeakMap<Run, { readonly from: number; readonly to: number }>(
 
 function scannedLabelsOf(body: string): ScannedLabels {
   const figs = new Map<number, string>();
-  const trailing = new Map<number, string>();
+  const trailing = new Map<number, { readonly name: string; readonly lineStart: number }>();
   for (const label of labelsOfBody(body)) {
     if (label.kind === 'fig') figs.set(label.from, label.name);
-    else trailing.set(label.to, label.name);
+    else trailing.set(label.to, { name: label.name, lineStart: body.lastIndexOf('\n', label.from - 1) + 1 });
   }
   return { figs, trailing };
 }
@@ -200,8 +200,16 @@ function blocksOf(
       case 'paragraph': {
         const runs = runsOf(node.children, {}, definitions, referenced);
         // A `Table: caption {#tbl:name}` line directly above a GFM table is that table's labelled caption (exporter.md §2).
-        const caption = nodes[nodeIndex + 1]?.type === 'table' ? tableCaptionOf(runs, labels) : undefined;
-        const produced = caption === undefined ? paragraphBlocks(runs, labels) : [caption];
+        // A caption that follows prose without a blank line shares the paragraph node: split its line off the prose.
+        const tableFollows = nodes[nodeIndex + 1]?.type === 'table';
+        const caption = tableFollows ? tableCaptionOf(runs, labels) : undefined;
+        const split = caption === undefined && tableFollows ? splitTableCaptionLine(runs, labels) : undefined;
+        const produced =
+          caption !== undefined
+            ? [caption]
+            : split !== undefined
+              ? [...paragraphBlocks(split.before, labels), split.caption]
+              : paragraphBlocks(runs, labels);
         out.push(...produced);
         // A top-level paragraph the shared model numbers contributes its source offset, for the Markdown renderer.
         if (starts !== undefined && produced.some(isNumberedParagraph)) {
@@ -334,7 +342,7 @@ function afterFigureLabel(run: Run): Run | undefined {
 function scannedTrailingLabel(run: Run, markerEndInRun: number, labels: ScannedLabels): string | undefined {
   const raw = runRaw.get(run);
   if (raw === undefined) return undefined;
-  return labels.trailing.get(raw.to - (run.text.length - markerEndInRun));
+  return labels.trailing.get(raw.to - (run.text.length - markerEndInRun))?.name;
 }
 
 /**
@@ -411,6 +419,70 @@ function tableCaptionOf(runs: readonly Run[], labels: ScannedLabels): ProseBlock
     at += len;
   }
   return { kind: 'paragraph', runs: out, label, numbered: false };
+}
+
+
+/**
+ * A table caption written directly under prose without a blank line shares the prose's paragraph node. When the scanner
+ * accepted a trailing `tbl` label on a later line of that paragraph, split the runs at the start of the label's source
+ * line: the runs before it are ordinary prose, the runs from its line are the caption the table above it numbers.
+ */
+function splitTableCaptionLine(
+  runs: readonly Run[],
+  labels: ScannedLabels,
+): { readonly before: Run[]; readonly caption: ProseBlock } | undefined {
+  const text = runs.map((run) => run.text).join('');
+  let at = 0;
+  for (const run of runs) {
+    const len = run.text.length;
+    if (len > 0) {
+      const marker = /\{#(tbl:[A-Za-z0-9][A-Za-z0-9_-]*)\}/g;
+      for (let match = marker.exec(run.text); match !== null; match = marker.exec(run.text)) {
+        if (scannedTrailingLabel(run, match.index + match[0].length, labels) !== match[1]) continue;
+        const newline = text.lastIndexOf('\n', at + match.index);
+        if (newline < 0) continue;
+        const captionStart = newline + 1;
+        const before: Run[] = [];
+        const captionRuns: Run[] = [];
+        let cursor = 0;
+        for (const item of runs) {
+          const itemLen = item.text.length;
+          const itemStart = cursor;
+          const itemEnd = cursor + itemLen;
+          cursor = itemEnd;
+          if (itemLen === 0) {
+            if (itemStart < captionStart) before.push(item);
+            else captionRuns.push(item);
+            continue;
+          }
+          if (itemStart < newline) {
+            const piece = item.text.slice(0, Math.min(itemEnd, newline) - itemStart);
+            if (piece.length > 0) {
+              const beforeRun: Run = { ...item, text: piece };
+              const raw = runRaw.get(item);
+              if (raw !== undefined) runRaw.set(beforeRun, { from: raw.from, to: raw.from + piece.length });
+              before.push(beforeRun);
+            }
+          }
+          if (itemEnd > captionStart) {
+            const sliceStart = Math.max(itemStart, captionStart);
+            const piece = item.text.slice(sliceStart - itemStart);
+            if (piece.length > 0) {
+              const captionRun: Run = { ...item, text: piece };
+              const raw = runRaw.get(item);
+              if (raw !== undefined) runRaw.set(captionRun, { from: raw.from + (sliceStart - itemStart), to: raw.to });
+              captionRuns.push(captionRun);
+            }
+          }
+        }
+        const caption = tableCaptionOf(captionRuns, labels);
+        if (caption === undefined) continue;
+        return { before, caption };
+      }
+    }
+    at += len;
+  }
+  return undefined;
 }
 
 /**

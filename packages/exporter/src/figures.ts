@@ -106,6 +106,11 @@ export function figureSourcesOf(blocks: readonly FlatBlock[]): ImageRef[] {
         case 'figure':
           out.push(block.image);
           break;
+        case 'paragraph':
+          // A table caption can hold a picture (`Table: ![chart](…) Votes {#tbl:votes}`), which the caption block keeps
+          // as an image run: it is a placement the compile embeds like any figure.
+          for (const run of block.runs) if (run.image !== undefined) out.push(run.image);
+          break;
         case 'quote':
           walk(block.blocks);
           break;

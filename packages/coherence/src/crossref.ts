@@ -74,112 +74,187 @@ export function maskedMarkdown(body: string): string {
   const blank = (from: number, to: number): void => {
     chars.fill(' ', from, to);
   };
-  // Where each line sits, and whether it is code: a fence line, a line inside a fence, or an indented code line.
-  const lines: { readonly start: number; readonly end: number; readonly text: string; readonly code: boolean }[] = [];
+  // Where each line sits, with its text (the line ending excluded).
+  const lines: { readonly start: number; readonly end: number; readonly text: string }[] = [];
   let offset = 0;
-  let fence: string | undefined;
-  let blankBefore = true;
-  let indentedCode = false;
   for (const rawLine of body.split('\n')) {
     const start = offset;
     const end = offset + rawLine.length;
-    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
-    const trimmed = line.trimStart();
-    const run = /^(`{3,}|~{3,})/.exec(trimmed)?.[1];
-    let code = false;
-    if (fence !== undefined) {
-      code = true;
-      if (run !== undefined && run[0] === fence[0] && run.length >= fence.length && trimmed.slice(run.length).trim() === '') fence = undefined;
-      blankBefore = false;
-      indentedCode = false;
-    } else if (run !== undefined) {
-      fence = run;
-      code = true;
-      blankBefore = false;
-      indentedCode = false;
-    } else if (line.trim() === '') {
-      // A blank line cannot interrupt a paragraph, and an indented code block can hold one before its next code line.
-      blankBefore = true;
-    } else if (/^(?: {4}|\t)/.test(line) && (blankBefore || indentedCode)) {
-      // An indented code block starts after a blank line (or a code line of its own) and cannot interrupt a paragraph.
-      code = true;
-      indentedCode = true;
-      blankBefore = false;
-    } else {
-      blankBefore = false;
-      indentedCode = false;
-    }
-    lines.push({ start, end, text: line, code });
+    const text = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
+    lines.push({ start, end, text });
     offset = end + 1;
   }
-  for (const line of lines) if (line.code) blank(line.start, line.end);
-
-  // HTML comments (`<!-- … -->`, one line or several) and inline code spans are read in source order, so whichever
-  // delimiter comes first wins: a literal `<!--` inside backticks is code, and a backtick inside a comment is comment
-  // text. Code lines are spaces already, so neither delimiter is seen there. An inline code span stays inside its block
-  // (it may cross a soft line break, never a blank line or a code line).
-  let lineIndex = 0;
-  let i = 0;
-  while (i < body.length) {
-    while (lineIndex < lines.length && i > (lines[lineIndex]?.end ?? 0)) lineIndex += 1;
-    const line = lines[lineIndex];
-    if (line === undefined) break;
-    if (line.code) {
-      i = line.end + 1;
-      continue;
+  const FENCE = /^(`{3,}|~{3,})/;
+  // A line that opens a new block, so an inline code span inside a paragraph cannot cross onto it: a fence, a heading,
+  // a blockquote, a list item, a thematic break or an HTML comment.
+  const BLOCK_START =
+    /^ {0,3}(?:`{3,}|~{3,}|#{1,6}(?:[ \t]|$)|>|<!--|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})[ \t]*$)/;
+  // The closing backtick run of an inline code span opened after `from` on line `lineIndex`, or undefined. The span
+  // stays in its block: it may cross a soft line break, never a blank line, a code line or a line that opens a block.
+  const findCodeEnd = (lineIndex: number, from: number, open: number): { readonly at: number; readonly lineIndex: number } | undefined => {
+    let last = lineIndex;
+    while (last + 1 < lines.length) {
+      const next = lines[last + 1];
+      if (next === undefined || next.text.trim() === '' || BLOCK_START.test(next.text)) break;
+      last += 1;
     }
-    if (body.startsWith('<!--', i)) {
-      const current = chars.join('');
-      const closeAt = current.indexOf('-->', i + 4);
-      const close = closeAt < 0 ? body.length : closeAt + 3;
-      blank(i, close);
-      i = close;
-      continue;
-    }
-    if (body[i] === '`') {
-      let open = 0;
-      while (body[i + open] === '`') open += 1;
-      let limit = line.end;
-      for (let next = lineIndex + 1; next < lines.length; next += 1) {
-        const nextLine = lines[next];
-        if (nextLine === undefined || nextLine.code || nextLine.text.trim() === '') break;
-        limit = nextLine.end;
-      }
-      let j = i + open;
-      let closed = false;
-      while (j < limit) {
+    for (let index = lineIndex; index <= last; index += 1) {
+      const line = lines[index];
+      if (line === undefined) continue;
+      let j = index === lineIndex ? from : line.start;
+      while (j < line.end) {
         if (body[j] === '`') {
           let close = 0;
-          while (j + close < limit && body[j + close] === '`') close += 1;
-          if (close === open) {
-            blank(i, j + close);
-            i = j + close;
-            closed = true;
-            break;
-          }
+          while (j + close < line.end && body[j + close] === '`') close += 1;
+          if (close === open) return { at: j, lineIndex: index };
           j += close;
         } else {
           j += 1;
         }
       }
-      if (closed) continue;
-      i += open;
+    }
+    return undefined;
+  };
+  let fence: string | undefined;
+  let blankBefore = true;
+  let indentedCode = false;
+  let inComment = false;
+  let lineIndex = 0;
+  while (lineIndex < lines.length) {
+    let line = lines[lineIndex];
+    if (line === undefined) break;
+    // A fenced code block: every line is code until the matching closing fence, so a comment marker or a backtick
+    // inside it is plain code and starts neither a comment nor a span.
+    if (fence !== undefined) {
+      blank(line.start, line.end);
+      const trimmed = line.text.trimStart();
+      const run = FENCE.exec(trimmed)?.[1];
+      if (run !== undefined && run[0] === fence[0] && run.length >= fence.length && trimmed.slice(run.length).trim() === '') fence = undefined;
+      blankBefore = false;
+      indentedCode = false;
+      lineIndex += 1;
+      continue;
+    }
+    // Outside a comment, a fence line or an indented code line is code from its first character. A fence line inside
+    // an HTML comment is comment text, not a fence: the comment state decides.
+    if (!inComment) {
+      const run = FENCE.exec(line.text.trimStart())?.[1];
+      if (run !== undefined) {
+        blank(line.start, line.end);
+        fence = run;
+        blankBefore = false;
+        indentedCode = false;
+        lineIndex += 1;
+        continue;
+      }
+      if (line.text.trim() === '') {
+        // A blank line cannot interrupt a paragraph, and an indented code block can hold one before its next code line.
+        blankBefore = true;
+        lineIndex += 1;
+        continue;
+      }
+      if (/^(?: {4}|\t)/.test(line.text) && (blankBefore || indentedCode)) {
+        // An indented code block starts after a blank line (or a code line of its own) and cannot interrupt a paragraph.
+        blank(line.start, line.end);
+        indentedCode = true;
+        blankBefore = false;
+        lineIndex += 1;
+        continue;
+      }
+      blankBefore = false;
+      indentedCode = false;
+    }
+    // HTML comments (`<!-- … -->`, one line or several) and inline code spans are read in source order, so whichever
+    // delimiter comes first wins: a literal `<!--` inside backticks is code, and a backtick inside a comment is comment
+    // text. A backslash-escaped backtick is literal text, not a span.
+    let pos = 0;
+    while (pos < line.end - line.start) {
+      const at = line.start + pos;
+      if (inComment) {
+        const closeAt = body.indexOf('-->', at);
+        if (closeAt < 0 || closeAt + 3 > line.end) {
+          // The comment runs on past this line; the rest is comment text, blanked, and the state carries over.
+          blank(at, line.end);
+          break;
+        }
+        blank(at, closeAt + 3);
+        pos = closeAt + 3 - line.start;
+        inComment = false;
+        continue;
+      }
+      if (body.startsWith('<!--', at) && at + 4 <= line.end) {
+        inComment = true;
+        blank(at, at + 4);
+        pos += 4;
+        continue;
+      }
+      if (body[at] === '`' && !isEscapedAt(body, at)) {
+        let open = 0;
+        while (at + open < line.end && body[at + open] === '`') open += 1;
+        const end = findCodeEnd(lineIndex, at + open, open);
+        if (end !== undefined) {
+          blank(at, end.at + open);
+          const closeLine = lines[end.lineIndex];
+          if (closeLine !== undefined) {
+            if (end.lineIndex !== lineIndex) {
+              lineIndex = end.lineIndex;
+              line = closeLine;
+              blankBefore = false;
+              indentedCode = false;
+            }
+            pos = end.at + open - closeLine.start;
+          }
+          continue;
+        }
+        // No closing run in this block: the run is literal text.
+        pos += open;
+        continue;
+      }
+      pos += 1;
+    }
+    lineIndex += 1;
+  }
+
+  // A label or a reference is never part of a URL (`https://example.com/@fig:coast`): mask each URL's span too. A URL
+  // may hold balanced parentheses (`https://example.org/wiki/Foo_(bar)`); an unmatched `)` ends it. The scan reads the
+  // line as masked so far, so a URL inside code, a comment or an inline code span is already spaces.
+  const URL_START = /https?:\/\//gi;
+  for (const line of lines) {
+    const maskedLine = chars.slice(line.start, line.end).join('');
+    URL_START.lastIndex = 0;
+    for (let match = URL_START.exec(maskedLine); match !== null; match = URL_START.exec(maskedLine)) {
+      const start = match.index;
+      const end = urlEnd(maskedLine, start + match[0].length);
+      if (end > start + match[0].length) blank(line.start + start, line.start + end);
+      URL_START.lastIndex = end > match.index ? end : match.index + match[0].length;
+    }
+  }
+  return chars.join('');
+}
+
+/** Where a URL destination ends in a masked line: balanced parentheses stay in it, an unmatched `)` ends it. */
+function urlEnd(text: string, from: number): number {
+  let i = from;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === undefined || ch === '<' || ch === '>' || ch === ')' || /\s/.test(ch)) break;
+    if (ch === '(') {
+      let depth = 1;
+      let j = i + 1;
+      while (j < text.length && depth > 0) {
+        const inner = text[j];
+        if (inner === undefined || inner === '<' || inner === '>' || /\s/.test(inner)) break;
+        if (inner === '(') depth += 1;
+        else if (inner === ')') depth -= 1;
+        j += 1;
+      }
+      if (depth !== 0) break;
+      i = j;
       continue;
     }
     i += 1;
   }
-
-  // A label or a reference is never part of a URL (`https://example.com/@fig:coast`): mask each URL's span too. The
-  // scan reads the line as masked so far, so a URL inside a code span is already spaces and masks nothing after the span.
-  for (const line of lines) {
-    if (line.code) continue;
-    const blanked = chars.slice(line.start, line.end).join('');
-    for (const url of blanked.matchAll(/https?:\/\/[^\s<>()]+/gi)) {
-      const at = url.index ?? 0;
-      blank(line.start + at, line.start + at + url[0].length);
-    }
-  }
-  return chars.join('');
+  return i;
 }
 
 /** The 1-based line an offset is on. */
@@ -232,7 +307,8 @@ function tableRowCells(line: string): string[] | undefined {
   cells.push(current);
   if (cells.length > 0 && (cells[0] ?? '').trim() === '') cells.shift();
   if (cells.length > 0 && (cells[cells.length - 1] ?? '').trim() === '') cells.pop();
-  return cells;
+  // A line of pipes alone is not a row of cells.
+  return cells.length === 0 ? undefined : cells;
 }
 
 const DELIMITER_CELL = /^\s*:?-+:?\s*$/;
@@ -241,22 +317,23 @@ const DELIMITER_CELL = /^\s*:?-+:?\s*$/;
  * Whether the first non-blank line after an offset opens a GFM table: a header row with a delimiter row of the same cell
  * count directly under it (`| A | B |` then `| --- | --- |`). Pipe-led prose is not a table.
  */
-function tableFollows(masked: string, offset: number): boolean {
+function tableFollows(body: string, masked: string, offset: number): boolean {
   let at = offset;
   while (at < masked.length) {
     const newline = masked.indexOf('\n', at);
     const end = newline < 0 ? masked.length : newline;
-    const headerLine = masked.slice(at, end).replace(/\r$/, '');
-    if (headerLine.trim() === '') {
+    const headerMasked = masked.slice(at, end).replace(/\r$/, '');
+    if (headerMasked.trim() === '') {
       at = end + 1;
       continue;
     }
-    const header = tableRowCells(headerLine);
+    // The cells are read from the source line: GFM splits on every unescaped pipe, including a pipe inside inline
+    // code or a comment, so a masked line would count fewer cells than the parser does.
+    const header = tableRowCells(body.slice(at, end).replace(/\r$/, ''));
     if (header === undefined || newline < 0) return false;
     const after = newline + 1;
     const nextEnd = masked.indexOf('\n', after);
-    const delimiterLine = masked.slice(after, nextEnd < 0 ? masked.length : nextEnd).replace(/\r$/, '');
-    const delimiter = tableRowCells(delimiterLine);
+    const delimiter = tableRowCells(body.slice(after, nextEnd < 0 ? masked.length : nextEnd).replace(/\r$/, ''));
     if (delimiter === undefined || delimiter.length !== header.length) return false;
     return delimiter.every((cell) => DELIMITER_CELL.test(cell));
   }
@@ -268,13 +345,13 @@ function tableFollows(masked: string, offset: number): boolean {
  * a `Table:` caption line directly above a table, a `clause` or `sec` closing a heading line. A marker anywhere else
  * is ordinary text, not a label.
  */
-function labelIsAttached(masked: string, label: { readonly kind: CrossRefKind; readonly from: number; readonly to: number }): boolean {
+function labelIsAttached(body: string, masked: string, label: { readonly kind: CrossRefKind; readonly from: number; readonly to: number }): boolean {
   const line = maskedLineOf(masked, label.from);
   const before = masked.slice(line.start, label.from);
   const after = masked.slice(label.to, line.end);
   if (label.kind === 'fig') return FIGURE_BEFORE.test(before);
   if (after.trim() !== '') return false;
-  if (label.kind === 'tbl') return /^\s*Table:[ \t]*/.test(before) && tableFollows(masked, line.end + 1);
+  if (label.kind === 'tbl') return /^\s*Table:[ \t]*/.test(before) && tableFollows(body, masked, line.end + 1);
   return HEADING_BEFORE.test(before);
 }
 
@@ -289,7 +366,7 @@ export function labelsOfBody(body: string): CrossRefLabel[] {
     const from = match.index ?? 0;
     if (isEscapedAt(masked, from)) continue;
     const to = from + match[0].length;
-    if (!labelIsAttached(masked, { kind, from, to })) continue;
+    if (!labelIsAttached(body, masked, { kind, from, to })) continue;
     out.push({ kind, local, name: crossRefName(kind, local), from, to, line: lineOfOffset(body, from) });
   }
   return out;
