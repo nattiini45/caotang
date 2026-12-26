@@ -200,6 +200,35 @@ describe('the label and reference scanner', () => {
     expect(labelsOfBody('Table: Votes {#tbl:x}\n\n| The vote is `a | b` here |\n| --- |')).toEqual([]);
     expect(labelsOfBody('Table: Votes {#tbl:x}\n\n|\n|')).toEqual([]);
   });
+
+  it('keeps URL masking inside its table cell, respecting escaped pipes', () => {
+    const body = '|https://example.org/a|@fig:map|';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(referencesOfBody(body).map((ref) => [ref.written, ref.from])).toEqual([['@fig:map', body.indexOf('@fig:map')]]);
+    // A missing target in the next cell is still read, so the unresolved check can report it.
+    expect(referencesOfBody('|https://example.org/a|@fig:missing|').map((ref) => ref.written)).toEqual(['@fig:missing']);
+    // An escaped pipe stays in the cell: the URL mask runs across it and the next cell's reference is still read.
+    const escaped = '|https://example.org/a\\|b|@fig:map|';
+    expect(referencesOfBody(escaped).map((ref) => ref.written)).toEqual(['@fig:map']);
+    // Outside a table, a URL in prose still masks its whole destination.
+    expect(referencesOfBody('See https://example.org/@fig:inside and @fig:ok.').map((ref) => ref.written)).toEqual(['@fig:ok']);
+  });
+
+  it('does not let an escaped comment opener open an HTML comment', () => {
+    const body = 'Write \\<!-- not a comment.\n\n## Scope {#clause:scope}\n\nSee @clause:scope.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(labelsOfBody(body).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@clause:scope']);
+    // A real comment opener still hides what it wraps.
+    expect(referencesOfBody('<!-- @fig:hidden --> @fig:seen').map((ref) => ref.written)).toEqual(['@fig:seen']);
+  });
+
+  it('does not attach a table caption across a code block to a table', () => {
+    expect(labelsOfBody('Table: Votes {#tbl:x}\n\n```\ncode\n```\n\n| A |\n| - |\n| 1 |')).toEqual([]);
+    expect(labelsOfBody('Table: Votes {#tbl:x}\n\n    code\n\n| A |\n| - |\n| 1 |')).toEqual([]);
+    // A genuinely blank line between the caption and its table is still allowed.
+    expect(labelsOfBody('Table: Votes {#tbl:x}\n\n| A |\n| - |\n| 1 |').map((label) => label.name)).toEqual(['tbl:x']);
+  });
 });
 
 describe('reference.unresolved (coherence.md §5.4)', () => {

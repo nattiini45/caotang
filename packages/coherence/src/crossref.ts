@@ -182,7 +182,7 @@ export function maskedMarkdown(body: string): string {
         inComment = false;
         continue;
       }
-      if (body.startsWith('<!--', at) && at + 4 <= line.end) {
+      if (body.startsWith('<!--', at) && at + 4 <= line.end && !isEscapedAt(body, at)) {
         inComment = true;
         blank(at, at + 4);
         pos += 4;
@@ -221,12 +221,22 @@ export function maskedMarkdown(body: string): string {
   const URL_START = /https?:\/\//gi;
   for (const line of lines) {
     const maskedLine = chars.slice(line.start, line.end).join('');
-    URL_START.lastIndex = 0;
-    for (let match = URL_START.exec(maskedLine); match !== null; match = URL_START.exec(maskedLine)) {
-      const start = match.index;
-      const end = urlEnd(maskedLine, start + match[0].length);
-      if (end > start + match[0].length) blank(line.start + start, line.start + end);
-      URL_START.lastIndex = end > match.index ? end : match.index + match[0].length;
+    // A table cell ends at an unescaped pipe, so a URL masks nothing in the next cell. An escaped pipe stays in its cell.
+    const bounds: number[] = [-1];
+    for (let at = 0; at < maskedLine.length; at += 1) {
+      if (maskedLine[at] === '|' && !isEscapedAt(maskedLine, at)) bounds.push(at);
+    }
+    bounds.push(maskedLine.length);
+    for (let cellIndex = 0; cellIndex + 1 < bounds.length; cellIndex += 1) {
+      const cellStart = (bounds[cellIndex] ?? -1) + 1;
+      const cell = maskedLine.slice(cellStart, bounds[cellIndex + 1] ?? maskedLine.length);
+      URL_START.lastIndex = 0;
+      for (let match = URL_START.exec(cell); match !== null; match = URL_START.exec(cell)) {
+        const start = cellStart + match.index;
+        const end = cellStart + urlEnd(cell, match.index + match[0].length);
+        if (end > start + match[0].length) blank(line.start + start, line.start + end);
+        URL_START.lastIndex = end > start ? end - cellStart : match.index + match[0].length;
+      }
     }
   }
   return chars.join('');
@@ -322,14 +332,16 @@ function tableFollows(body: string, masked: string, offset: number): boolean {
   while (at < masked.length) {
     const newline = masked.indexOf('\n', at);
     const end = newline < 0 ? masked.length : newline;
-    const headerMasked = masked.slice(at, end).replace(/\r$/, '');
-    if (headerMasked.trim() === '') {
+    const headerRaw = body.slice(at, end).replace(/\r$/, '');
+    if (headerRaw.trim() === '') {
       at = end + 1;
       continue;
     }
+    // A line masked because it is code or a comment is not a blank line: it breaks the caption from any table under it.
+    if (masked.slice(at, end).replace(/\r$/, '').trim() === '') return false;
     // The cells are read from the source line: GFM splits on every unescaped pipe, including a pipe inside inline
     // code or a comment, so a masked line would count fewer cells than the parser does.
-    const header = tableRowCells(body.slice(at, end).replace(/\r$/, ''));
+    const header = tableRowCells(headerRaw);
     if (header === undefined || newline < 0) return false;
     const after = newline + 1;
     const nextEnd = masked.indexOf('\n', after);

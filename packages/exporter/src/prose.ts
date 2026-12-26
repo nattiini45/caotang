@@ -431,32 +431,53 @@ function splitTableCaptionLine(
   runs: readonly Run[],
   labels: ScannedLabels,
 ): { readonly before: Run[]; readonly caption: ProseBlock } | undefined {
-  const text = runs.map((run) => run.text).join('');
-  let at = 0;
-  for (const run of runs) {
+  for (const [runIndex, run] of runs.entries()) {
     const len = run.text.length;
     if (len > 0) {
       const marker = /\{#(tbl:[A-Za-z0-9][A-Za-z0-9_-]*)\}/g;
       for (let match = marker.exec(run.text); match !== null; match = marker.exec(run.text)) {
         if (scannedTrailingLabel(run, match.index + match[0].length, labels) !== match[1]) continue;
-        const newline = text.lastIndexOf('\n', at + match.index);
-        if (newline < 0) continue;
-        const captionStart = newline + 1;
+        // The nearest separator before the marker starts the caption line: a newline inside a text run (a soft break)
+        // or a zero-width `break` run (a hard break, which carries no newline in its text).
+        let beforeEnd = -1;
+        let captionStart = -1;
+        let breakIndex = -1;
+        let cursor = 0;
+        for (let index = 0; index <= runIndex; index += 1) {
+          const item = runs[index];
+          if (item === undefined) continue;
+          if (item.br === true) {
+            beforeEnd = cursor;
+            captionStart = cursor;
+            breakIndex = index;
+            continue;
+          }
+          const limit = index === runIndex ? Math.min(item.text.length, match.index) : item.text.length;
+          const newline = item.text.slice(0, limit).lastIndexOf('\n');
+          if (newline >= 0) {
+            beforeEnd = cursor + newline;
+            captionStart = cursor + newline + 1;
+            breakIndex = -1;
+          }
+          cursor += item.text.length;
+        }
+        if (captionStart < 0) continue;
         const before: Run[] = [];
         const captionRuns: Run[] = [];
-        let cursor = 0;
-        for (const item of runs) {
+        cursor = 0;
+        for (const [index, item] of runs.entries()) {
           const itemLen = item.text.length;
           const itemStart = cursor;
           const itemEnd = cursor + itemLen;
           cursor = itemEnd;
+          if (index === breakIndex) continue;
           if (itemLen === 0) {
             if (itemStart < captionStart) before.push(item);
             else captionRuns.push(item);
             continue;
           }
-          if (itemStart < newline) {
-            const piece = item.text.slice(0, Math.min(itemEnd, newline) - itemStart);
+          if (itemStart < beforeEnd) {
+            const piece = item.text.slice(0, Math.min(itemEnd, beforeEnd) - itemStart);
             if (piece.length > 0) {
               const beforeRun: Run = { ...item, text: piece };
               const raw = runRaw.get(item);
@@ -480,7 +501,6 @@ function splitTableCaptionLine(
         return { before, caption };
       }
     }
-    at += len;
   }
   return undefined;
 }

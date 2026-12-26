@@ -461,6 +461,19 @@ describe('parseProse — labels attach to their construct', () => {
     expect(blocks[1]).toMatchObject({ kind: 'paragraph', label: 'tbl:votes' });
     expect(blocks[1]?.kind === 'paragraph' ? blocks[1].runs.map((run) => run.text).join('') : '').toBe('Votes');
   });
+
+  it('splits a table caption that follows a hard break from the prose line before it', () => {
+    for (const body of [
+      'Some prose  \nTable: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |',
+      'Some prose\\' + '\n' + 'Table: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |',
+    ]) {
+      const blocks = parseProse(body).blocks;
+      expect(blocks[0]).toMatchObject({ kind: 'paragraph' });
+      expect(blocks[0]?.kind === 'paragraph' ? blocks[0].runs.map((run) => run.text).join('') : '').toBe('Some prose');
+      expect(blocks[1]).toMatchObject({ kind: 'paragraph', label: 'tbl:votes' });
+      expect(blocks[1]?.kind === 'paragraph' ? blocks[1].runs.map((run) => run.text).join('') : '').toBe('Votes');
+    }
+  });
 });
 
 describe('a cross-referenced compile', () => {
@@ -695,6 +708,17 @@ describe('a cross-referenced compile', () => {
 
   it('numbers a DOCX table caption that follows prose without a blank line', async () => {
     const body = 'Some prose\nTable: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |\n\nSee @tbl:votes.';
+    const docx = await compile(rig(body), 'docx');
+    const xml = docx.docx?.['word/document.xml'] ?? '';
+    const caption = (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []).find((paragraph) => paragraph.includes('SEQ Table'));
+    expect(caption).toBeDefined();
+    expect(caption).toContain('Votes');
+    expect(xml).not.toContain('{#tbl:votes}');
+    expect(xml).toContain('Some prose');
+  });
+
+  it('numbers a DOCX table caption that follows a hard break from the prose', async () => {
+    const body = 'Some prose  \nTable: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |\n\nSee @tbl:votes.';
     const docx = await compile(rig(body), 'docx');
     const xml = docx.docx?.['word/document.xml'] ?? '';
     const caption = (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []).find((paragraph) => paragraph.includes('SEQ Table'));
