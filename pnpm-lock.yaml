@@ -167,6 +167,7 @@ overrides:
   cross-spawn@>=7.0.0 <7.1.1: ^7.1.1
 
 patchedDependencies:
+  '@handlewithcare/remark-prosemirror@0.1.5': f40e8bfc696a3a2fa3dc6279c2226174acd0dc8df4d7ee2357fe94f1a071989e
   eslint-visitor-keys@5.0.1: 7a4e40632279aafac0eb1b196599de1cacfcb3b70c7a9ebbee14e408c4d39133
   pdfjs-dist@6.4.299: 46b2a208bc95b4b52b8f2e8a528cae219ac55d4577ecb1adcbee6af7e1c1292c
   pseudolocale@3.1.0: 369b5110e2d2d86e622cb856a1fd110b33bac96dee6e8104deb587c6fce909cd
@@ -732,7 +733,7 @@ importers:
         version: 0.1.8(prosemirror-model@1.25.12)(prosemirror-state@1.4.4)(prosemirror-transform@1.12.2)(prosemirror-view@1.42.6)
       '@handlewithcare/remark-prosemirror':
         specifier: 0.1.5
-        version: 0.1.5(prosemirror-model@1.25.12)
+        version: 0.1.5(patch_hash=f40e8bfc696a3a2fa3dc6279c2226174acd0dc8df4d7ee2357fe94f1a071989e)(prosemirror-model@1.25.12)
       '@tiptap/core':
         specifier: 3.31.4
         version: 3.31.4(@tiptap/pm@3.31.4)
@@ -832,7 +833,7 @@ importers:
     dependencies:
       '@handlewithcare/remark-prosemirror':
         specifier: 0.1.5
-        version: 0.1.5(prosemirror-model@1.25.12)
+        version: 0.1.5(patch_hash=f40e8bfc696a3a2fa3dc6279c2226174acd0dc8df4d7ee2357fe94f1a071989e)(prosemirror-model@1.25.12)
       '@tiptap/core':
         specifier: 3.31.4
         version: 3.31.4(@tiptap/pm@3.31.4)
@@ -5859,7 +5860,7 @@ snapshots:
       prosemirror-transform: 1.12.2
       prosemirror-view: 1.42.6
 
-  '@handlewithcare/remark-prosemirror@0.1.5(prosemirror-model@1.25.12)':
+  '@handlewithcare/remark-prosemirror@0.1.5(patch_hash=f40e8bfc696a3a2fa3dc6279c2226174acd0dc8df4d7ee2357fe94f1a071989e)(prosemirror-model@1.25.12)':
     dependencies:
       '@types/hast': 3.0.5
       '@types/mdast': 4.0.4

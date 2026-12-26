@@ -119,6 +119,9 @@ export const BUDGET = {
     // renderer. [bundle-raise rule 2026-12-04]
   },
   /** The first load, gzip: the entry chunk and the chunks index.html loads with it. */
+  // 1,059,822 bytes gzip measured (1,118,085 before it, on main f421be82): remark-prosemirror's stock raw-HTML handler, which Caotang's
+  // own replaces, imported an HTML parser and its entity tables into the first load; the pinned package is patched to leave them out
+  // (patches/). All JS went from 11,582,420 to 11,391,243 bytes. The ceiling stays.
   // 772.4 kB measured with Colour emoji, against 769.1 kB before it; 779.3 kB with Colour emoji and Agent rules together (Wave 14); 786.4 kB with the agent run log and resume.
   // 810.0 kB measured with the instructions layer, the agent files and recurring tasks (Wave 17).
   // 831.2 kB measured with the restore planner and rewind menus (#53) and the host-model rows (#81) together; the ceiling is that plus about 1%.

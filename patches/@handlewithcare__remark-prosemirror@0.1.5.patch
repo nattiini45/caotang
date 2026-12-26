@@ -1,0 +1,41 @@
+diff --git a/lib/mdast-util-to-prosemirror.js b/lib/mdast-util-to-prosemirror.js
+index 8433f31fff4e82e5fbb0fae2bb8ba1f68cc30f35..e2a2dd66300a9bf2dee12d730b5ac8992ecfb193 100644
+--- a/lib/mdast-util-to-prosemirror.js
++++ b/lib/mdast-util-to-prosemirror.js
+@@ -1,4 +1,3 @@
+-import { fromHtml } from "hast-util-from-html";
+ import { Fragment } from "prosemirror-model";
+ import { trimLines } from "trim-lines";
+ import { visit } from "unist-util-visit";
+@@ -133,12 +132,6 @@ function ignore() {
+  */ function invalid(node) {
+     throw new Error("Expected node, not `" + JSON.stringify(node) + "`");
+ }
+-function hastElementHandle(handlers, node, parent, state) {
+-    const zwitcher = zwitch("tagName", {
+-        handlers
+-    });
+-    return zwitcher(node, parent, state);
+-}
+ function handle(schema, handlers, htmlHandlers, node, parent, state) {
+     const zwitcher = zwitch("type", {
+         invalid,
+@@ -154,17 +147,7 @@ function handle(schema, handlers, htmlHandlers, node, parent, state) {
+                 return result;
+             },
+             html (node) {
+-                const hastRoot = fromHtml(node.value);
+-                const html = hastRoot.children[0];
+-                if (html?.type !== "element") return null;
+-                const [, body] = html.children;
+-                if (body?.type !== "element") return null;
+-                const hastElement = body.children[0];
+-                if (hastElement?.type !== "element") return null;
+-                const result = hastElementHandle(htmlHandlers, hastElement, undefined, state);
+-                if (result) return result;
+-                if (!node.value) return null;
+-                return schema.text(node.value);
++                return /^<[a-zA-Z]/.test(node.value) ? schema.text(node.value) : null;
+             },
+             text (node) {
+                 const result = schema.text(replaceNewlines(trimLines(String(node.value))));
