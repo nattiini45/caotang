@@ -16,8 +16,8 @@ self.onmessage = ({ data }: MessageEvent<unknown>) => {
   if (isSourceSearchRequest(data)) {
     void sourceIndex().then((index) => {
       try {
-        for (const feed of data.index ?? []) index.indexSource(feed.sourceId, feed.pages, feed.revision);
-        const hits = index.search(data.sourceIds, data.sourceQuery, 8).map((hit) => ({ sourceId: hit.sourceId, page: hit.page, from: hit.from, to: hit.to, snippet: hit.snippet }));
+        for (const feed of data.index ?? []) index.indexSource(feed.sourceId, feed.units, feed.revision);
+        const hits = index.search(data.sourceIds, data.sourceQuery, 8).map((hit) => ({ sourceId: hit.sourceId, ...('page' in hit ? { page: hit.page } : { block: hit.block }), from: hit.from, to: hit.to, snippet: hit.snippet }));
         self.postMessage({ id: data.id, hits } satisfies SourceSearchReply);
       } catch {
         self.postMessage({ id: data.id, hits: null } satisfies SourceSearchReply);
