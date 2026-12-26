@@ -41,7 +41,7 @@
 }
 
 :root[data-shell='modern'] .modern-companion .agent:has(.agent-foot .composer-context:not(:empty)) .agent-body {
-  min-block-size: min(8rem, 27dvh);
+  min-block-size: min(6rem, 27dvh);
 }
 
 :root[data-shell='modern'] .modern-companion .agent.is-goal-running .agent-body {
