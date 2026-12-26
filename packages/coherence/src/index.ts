@@ -44,6 +44,7 @@ export * from './llm/port.js';
 export * from './llm/prompts.js';
 export * from './llm/parse.js';
 export * from './llm/pairs.js';
+export * from './llm/foreshadowing.js';
 export * from './llm/assemble.js';
 export {
   REVIEW_BUDGETS,
@@ -51,6 +52,9 @@ export {
   planReview,
   reviewExecutionPlanOf,
   reviewExtractionPrompt,
+  threadBindingOf,
+  threadsByPayoff,
+  threadsPaidOffIn,
   type ContextBlock,
   type ExtractionPromptPlan,
   type PlannedDocument,
