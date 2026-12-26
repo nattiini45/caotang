@@ -133,4 +133,11 @@ describe('buildMarkdown', () => {
     expect(markdown).toContain('OVER BUDGET');
     expect(markdown).not.toContain('FAIL');
   });
+
+  it('fails on missing measurements even in report-only mode, never filing them under OVER BUDGET', () => {
+    const web = { surface: 'web', rows: [{ key: 'typingP95Ms', label: 'Typing p95 (ms)', unit: 'ms', budgetText: '≤ 16 ms', base: null, head: 20, deltaPct: null, status: 'over' }] };
+    const markdown = buildMarkdown({ surfaces: [web], baseline: { budgets, ...rules }, mode: 'nightly', reportOnly: true, missing: ['web typingP95Ms'], title: 'nightly' });
+    expect(markdown).toContain('**FAIL** — missing measurements: web typingP95Ms.');
+    expect(markdown).not.toContain('OVER BUDGET');
+  });
 });

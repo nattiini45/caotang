@@ -19,7 +19,7 @@ node perf/compare.mjs --head-dir .local/perf-results --mode nightly --report-onl
 
 ## What is measured, and how
 
-- **Typing latency** — 190 characters typed at the end of a new paragraph in Scene 151 (12,000 words, the largest scene of the fixture), one key every 30 ms. A keydown probe in the page measures each key: a bubble-phase `keydown` listener on `window` (after the editor's handlers) takes the event's high-resolution `timeStamp` and queues a microtask recording `performance.now() - timeStamp` — the keystroke's processing time up to the microtask checkpoint, before any rendering step and without a vsync wait, at sub-millisecond resolution. p50/p95/p99 are nearest-rank over those samples, one per typed key. Event Timing (`durationThreshold: 0`, which Chromium clamps up to 16 ms, and whose duration is a next-paint that includes the frame wait) and a CDP `devtools.timeline,toplevel,blink.user_timing` trace (`typingTraceMaxTaskMs`, `typingTraceTasksOver50Ms`) run beside it as cross-checks only: neither can express a sub-16 ms keystroke.
+- **Typing latency** — 190 characters typed at the end of a new paragraph in Scene 151 (12,000 words, the largest scene of the fixture), one key every 30 ms. A keydown-to-input probe measures each key across its input handling: a capture-phase `keydown` listener on `window` takes the event's high-resolution `timeStamp`, and a bubble-phase `input` listener on `window` (after the editor's `keydown`, `beforeinput` and `input` handlers) queues a microtask recording `performance.now() - timeStamp` — from keydown through beforeinput and input handling to the microtask checkpoint right after the input dispatch, before any rendering step and without a vsync wait, at sub-millisecond resolution. p50/p95/p99 are nearest-rank over those samples, one per typed character; a run with fewer samples than characters fails. Asynchronous render work is outside this sample and is counted by the longest-task metric. Event Timing (`durationThreshold: 0`, which Chromium clamps up to 16 ms, and whose duration is a next-paint that includes the frame wait) and a CDP `devtools.timeline,toplevel,blink.user_timing` trace (`typingTraceMaxTaskMs`, `typingTraceTasksOver50Ms`) run beside it as cross-checks only: neither can express a sub-16 ms keystroke.
 - **Longest task** — the larger of any `longtask` and any `long-animation-frame` duration observed while typing (0 when none reached 50 ms).
 - **Cold start to interactive** — wall clock from before the browser or Electron process is spawned to the projects screen's **Open a folder** button visible, every run a fresh profile; 5 browser starts and 3 Electron starts. The web build's in-page navigation time is recorded beside it.
 - **Memory** — web: CDP `Performance.getMetrics` `JSHeapUsedSize`; desktop: the sum of `memory.workingSetSize` over every process in `app.getAppMetrics()`, with a per-type breakdown. `memoryAfterTypingMb` is informational; the gate is the soak.
@@ -43,7 +43,7 @@ Every measurement runs in the Classic interface with the interface language en-U
 
 - **Pull-request A/B** (`--mode ab`): main's build and the pull request's build are measured in the same Linux job. A metric fails on a regression over 10 % against main, or on a value over its 1.5× ceiling while main was inside the ceiling. When main is already over the ceiling the row reads `over` and only the regression fails. A non-zero value against a zero base is a regression shown as `from 0`; zero against zero is unchanged. The soak rows are left out of the A/B table, and main must have both surfaces' results. The table is posted as a pull-request comment for same-repository pull requests and written to the job summary.
 - **Nightly** (`--mode nightly --report-only`): each row reports `within`, `over`, `ceiling` or `regression` against the budgets; the soak is recorded to the history, and the leg fails only when a required measurement is missing. The pull-request A/B is the gate.
-- A gated metric that was not measured is a failure, and both surfaces must have results: a missing `web.json` or `desktop.json` fails the run (and so does a missing `desktop.json` of main in the A/B). The soak metrics are optional in the pull-request profile (it skips the 30-minute soak) and required in the nightly profile.
+- A gated metric that was not measured is a failure, and both surfaces must have results: a missing `web.json` or `desktop.json` fails the run (and so does a missing `desktop.json` of main in the A/B). In the A/B every gated metric must also be present on main's side; a gated metric missing from main fails and is named instead of dropping its regression check. A typing result whose probe sampled fewer characters than were typed fails. The soak metrics are optional in the pull-request profile (it skips the 30-minute soak) and required in the nightly profile.
 - Changing a budget is a decisions change (`docs/decisions.d/`): say why in the pull request and in the fragment.
 
 ## Committed baseline
@@ -52,24 +52,25 @@ Measured on 2026-12-26 with the working tree of this pull request (branch base `
 
 | Metric | Budget | Web (headless Chromium) | Desktop shell (Electron) |
 | --- | ---: | ---: | ---: |
-| Typing p50 (keydown probe) | — | 0.7 ms | 1.1 ms |
-| Typing p95 (keydown probe) | ≤ 16 ms | 1.1 ms — within | 1.8 ms — within |
-| Typing p99 (keydown probe) | ≤ 33 ms | 2.9 ms — within | 2.5 ms — within |
-| Longest task in typing (longtask / LoAF) | ≤ 50 ms | 111.4 ms (109 / 111.4) — over | 121.1 ms (118 / 121.1) — over |
-| Event Timing keydown p95 (next-paint, coarse cross-check) | — | 80 ms | 104 ms |
-| Trace max RunTask (cross-check) | — | 81.1 ms (65 tasks over 50 ms) | 90.3 ms (189) |
-| Cold start p50 | ≤ 1500 ms | 694.2 ms | 1074.8 ms |
-| Cold start p95 | ≤ 2000 ms | 821.3 ms | 1346.9 ms |
-| Memory after typing (info) | — | 47.3 MB JS heap | 761.8 MB working set (browser 131, GPU 119, utility 165, tab 347) |
+| Typing p50 (keydown-to-input probe) | — | 27.0 ms | 28.8 ms |
+| Typing p95 (keydown-to-input probe) | ≤ 16 ms | 32.5 ms — over budget and past the 1.5× ceiling | 34.9 ms — over budget and past the 1.5× ceiling |
+| Typing p99 (keydown-to-input probe) | ≤ 33 ms | 39.5 ms — over budget | 37.2 ms — over budget |
+| Longest task in typing (longtask / LoAF) | ≤ 50 ms | 76.5 ms (75 / 76.5) — over | 78.5 ms (77 / 78.5) — over |
+| Event Timing keydown p95 (next-paint, coarse cross-check) | — | 40 ms | 48 ms |
+| Trace max RunTask (cross-check) | — | 40 ms (0 tasks over 50 ms) | 44.1 ms (0) |
+| Cold start p50 | ≤ 1500 ms | 530.4 ms | 594.7 ms |
+| Cold start p95 | ≤ 2000 ms | 673.7 ms | 849.8 ms |
+| Memory after typing (info) | — | 64.7 MB JS heap | 754.2 MB working set (browser 141, GPU 113, utility 164, tab 337) |
 | Soak, 45 s shortened: first checkpoint → end | ≤ 450 MB; < 5 % | 62.4 → 36.1 MB (−42.2 %) | 686.2 → 702.5 MB (+2.4 %) |
 
-These are the branch's recorded numbers, not a pass: keystroke processing (the keydown probe) and cold start are within the epic's budgets on this host, while the longest typing task (over 50 ms in the 12,000-word scene) and the shell's summed working set are above budget. The host was shared while measuring, so cold start and long-task counts drift between runs; the probe's typing numbers (0.7–2.9 ms) stay well under 16 ms. The harness reports what it measures honestly; the pull-request A/B fails on a regression against main or a new breach of the 1.5× ceiling, and the nightly run records the trend. The full 30-minute soak runs in CI (`.github/workflows/perf.yml`) on ubuntu-latest, windows-latest and macos-14 and appends to `perf/history.jsonl`; the committed soak row above is the 45-second shortened run that exercised the same loop locally.
+These are the branch's recorded numbers, not a pass: the keydown-to-input typing latency (32.5 ms web, 34.9 ms desktop at p95 — the probe spans keydown, beforeinput and input handling, so it reads the real per-keystroke cost), the longest typing task and the shell's summed working set are above the epic's budgets on this host; cold start is within budget. Values drift with host load; the A/B compares head and main on the same runner. The full 30-minute soak runs in CI (`.github/workflows/perf.yml`) on ubuntu-latest, windows-latest and macos-14 and appends to `perf/history.jsonl`; the committed soak row above is the 45-second shortened run that exercised the same loop locally.
 
 ## CI jobs and what they cost
 
 - `pull-request` (every pull request, ubuntu-latest): installs and builds `main`'s tree and the pull request's tree (web app, MCP bundle, desktop shell), installs Chromium and Electron, and runs the web and desktop scenarios on both sides. About 12–15 minutes of runner time per pull request. Same-repository pull requests get the table as a comment; forks (whose token is read-only) get it in the job summary and the `perf-results-pull-request` artifact. An Electron upgrade is a pull request like any other and gets the same desktop A/B run.
 - `nightly` + `history` (schedule and manual dispatch): ubuntu-latest, windows-latest and macos-14, each building once, running the light profile and then the 30-minute soak (web and desktop together, so the 30 minutes is paid once per leg). About 45 minutes per leg plus a one-minute history job — roughly 2.25 runner-hours a night; at GitHub's private-repository multipliers (Linux 1×, Windows 2×, macOS 10×) that would be about 9.75 billable hours, while standard runners for public repositories are not billed.
-- The `history` job merges the three legs' `history-entry.jsonl` files into `perf/history.jsonl` on the `perf/history` branch and opens or updates a single rolling pull request for it; it never pushes to `main`.
+- The `history` job merges the three legs' `history-entry.jsonl` files into `perf/history.jsonl` on the `perf/history` branch and opens or updates a single rolling pull request for it; it never pushes to `main`. Opening that pull request with `GITHUB_TOKEN` needs the repository setting **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests**. When the setting is off, the push to `perf/history` still happens and the job then fails with an error annotation naming the setting.
+- The uploaded result artifacts hold the JSON results and report markdown only; Electron user-data profiles are created in the OS temp directory and removed after each run.
 
 ## Limits
 

@@ -17,9 +17,11 @@ function scratch(): string {
   return dir;
 }
 
-function writeResult(dir: string, name: string, metrics: Record<string, number>): void {
+function writeResult(dir: string, name: string, metrics: Record<string, number>, samples?: Record<string, unknown>): void {
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, name), JSON.stringify({ suite: name.replace('.json', ''), commit: null, runtime: 'test', metrics }), 'utf8');
+  const body: Record<string, unknown> = { suite: name.replace('.json', ''), commit: null, runtime: 'test', metrics };
+  if (samples !== undefined) body.samples = samples;
+  writeFileSync(join(dir, name), JSON.stringify(body), 'utf8');
 }
 
 const light = { typingP95Ms: 10, typingP99Ms: 16, typingMaxTaskMs: 0, coldStartP50Ms: 500, coldStartP95Ms: 700, memoryAfterTypingMb: 90 };
@@ -57,7 +59,7 @@ describe('perf compare CLI', () => {
     const result = run(['--head-dir', dir, '--mode', 'nightly', '--report-only']);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('desktop.json');
-    expect(result.stdout).toContain('desktop result: missing');
+    expect(result.stdout).toContain('**FAIL** — missing measurements: desktop result.');
   });
 
   it('fails the A/B when main is missing a surface', () => {
@@ -83,5 +85,29 @@ describe('perf compare CLI', () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toContain('| Longest task in typing (ms) | ≤ 50 ms | 0.0 | 74.0 | from 0 | regression |');
     expect(result.stdout).toContain('FAIL');
+  });
+
+  it('fails the A/B when main lacks a gated metric instead of dropping the regression check', () => {
+    const base = scratch();
+    const head = scratch();
+    writeResult(base, 'web.json', { typingP95Ms: 10, typingP99Ms: 16, typingMaxTaskMs: 0, coldStartP50Ms: 500 });
+    writeResult(base, 'desktop.json', light);
+    writeResult(head, 'web.json', light);
+    writeResult(head, 'desktop.json', light);
+    const result = run(['--base-dir', base, '--head-dir', head]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('coldStartP95Ms');
+    expect(result.stdout).toContain('web coldStartP95Ms on main: missing');
+  });
+
+  it('fails when the typing probe sampled fewer keys than were typed', () => {
+    const dir = scratch();
+    writeResult(dir, 'web.json', light, { typing: { typingKeystrokes: 190, typingLatencySamples: 120 } });
+    writeResult(dir, 'desktop.json', light, { typing: { typingKeystrokes: 190, typingLatencySamples: 190 } });
+    writeFileSync(join(dir, 'soak.json'), JSON.stringify(soak), 'utf8');
+    const result = run(['--head-dir', dir, '--mode', 'nightly', '--report-only']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('sampled 120 of 190');
+    expect(result.stdout).toContain('web typing probe samples (120 of 190)');
   });
 });

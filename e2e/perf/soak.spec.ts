@@ -1,7 +1,7 @@
 import { test } from '@playwright/test';
 
 import {
-  closeShell,
+  closeDesktop,
   commitOf,
   machineInfo,
   openElectronProject,
@@ -47,7 +47,7 @@ test('@perf soak: memory stays within 450 MB and flat between the 10-minute and 
       samples: soak.samples,
     });
   } finally {
-    if (desktop !== null) await closeShell(desktop.electron);
+    if (desktop !== null) await closeDesktop(desktop);
     await web.browser.close();
   }
 });

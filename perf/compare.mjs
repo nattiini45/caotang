@@ -6,8 +6,8 @@
  *   node perf/compare.mjs --head-dir .local/perf-results/head --base-dir .local/perf-results/base --markdown perf-comment.md
  *   node perf/compare.mjs --head-dir .local/perf-results --mode nightly --record .local/perf-results/history-entry.jsonl
  *
- * Exit code 1 when a metric regresses by more than the tolerance, exceeds its 1.5x absolute ceiling, or a required
- * measurement is missing.
+ * Exit code 1 when a metric regresses by more than the tolerance, exceeds its 1.5x absolute ceiling, a surface result or
+ * main's value for a gated metric is missing, or the typing probe sampled fewer keystrokes than were typed.
  */
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -41,6 +41,14 @@ function readResult(dir, name) {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
+/** The typing gate needs one probe sample per typed character; returns 'n of m' when a result fell short, else null. */
+function typingShortfall(result) {
+  const typing = result !== null && result !== undefined && result.samples !== undefined ? result.samples.typing : undefined;
+  if (typing === undefined || typing === null) return null;
+  if (typeof typing.typingLatencySamples !== 'number' || typeof typing.typingKeystrokes !== 'number') return null;
+  return typing.typingLatencySamples < typing.typingKeystrokes ? typing.typingLatencySamples + ' of ' + typing.typingKeystrokes : null;
+}
+
 const args = parseArgs(process.argv.slice(2));
 if (typeof args['head-dir'] !== 'string') {
   console.error('usage: node perf/compare.mjs --head-dir <dir> [--base-dir <dir>] [--mode ab|nightly] [--report-only] [--markdown <file>] [--record <file>] [--title <text>]');
@@ -64,6 +72,12 @@ for (const surface of ['web', 'desktop']) {
     missing.push(surface + ' result');
     continue;
   }
+  const shortfall = typingShortfall(head);
+  if (shortfall !== null) {
+    console.error(surface + ': the typing probe sampled ' + shortfall + ' keystrokes; every typed character must be sampled.');
+    process.exitCode = 1;
+    missing.push(surface + ' typing probe samples (' + shortfall + ')');
+  }
   if (mode === 'ab' && base === null) {
     console.error('Missing ' + surface + '.json in ' + baseDir + ' for the A/B comparison.');
     process.exitCode = 1;
@@ -71,7 +85,17 @@ for (const surface of ['web', 'desktop']) {
   }
   // The soak belongs to the nightly profile: a pull-request A/B compares the light-profile metrics only and leaves the soak rows out of its table.
   const evaluated = evaluateSurface({ surface, head, base, soak: mode === 'ab' ? null : headSoak, baseline });
-  if (mode === 'ab') evaluated.rows = evaluated.rows.filter((row) => !SOAK_METRICS.has(row.key));
+  if (mode === 'ab') {
+    evaluated.rows = evaluated.rows.filter((row) => !SOAK_METRICS.has(row.key));
+    // A gated metric main never reported cannot be checked for a regression; fail and name it instead of dropping the check.
+    for (const row of evaluated.rows) {
+      if (row.budgetText !== '—' && row.base === null) {
+        console.error('Missing ' + surface + ' ' + row.key + ' in ' + baseDir + " (main's value is needed for the regression check).");
+        process.exitCode = 1;
+        missing.push(surface + ' ' + row.key + ' on main');
+      }
+    }
+  }
   surfaces.push(evaluated);
 }
 if (surfaces.length === 0) {

@@ -1,7 +1,7 @@
 import { test } from '@playwright/test';
 
 import {
-  closeShell,
+  closeDesktop,
   commitOf,
   machineInfo,
   measureElectronColdStart,
@@ -56,6 +56,6 @@ test('@perf desktop: cold start, typing latency and memory on the 300k-word fixt
       },
     });
   } finally {
-    await closeShell(session.electron);
+    await closeDesktop(session);
   }
 });

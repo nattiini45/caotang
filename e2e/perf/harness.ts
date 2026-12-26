@@ -239,19 +239,36 @@ export async function launchShell(appDir: string, profileDir: string): Promise<E
   return electron;
 }
 
+/** Removes a scratch folder a just-closed process may still be releasing (EBUSY/EPERM on Windows is left for the next start or the OS). */
+export function removeQuietly(dir: string): void {
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch (error) {
+    trace('could not remove ' + dir + ': ' + String(error));
+  }
+}
+
 export async function closeShell(electron: ElectronApplication): Promise<void> {
   const proc = electron.process();
   // An app that has already exited is nothing to close.
   if (proc.exitCode !== null) return;
   const closed = electron.waitForEvent('close').then(() => true, () => true);
-  const exited = new Promise<void>((done) => {
-    if (proc.exitCode !== null) done();
-    else proc.once('exit', () => done());
+  const exited = new Promise<boolean>((done) => {
+    if (proc.exitCode !== null) done(true);
+    else proc.once('exit', () => done(true));
   });
   // Always ask the main process to exit, even when a probe would time out on a busy app: skipping the request left Electron
-  // processes behind. An app that never answers is still bounded by the wait below.
+  // processes behind. A main process that does not answer within the bound is killed, so nothing outlives the harness.
   void electron.evaluate(({ app }) => { app.exit(0); }).catch(() => undefined);
-  await Promise.race([Promise.all([closed, exited]), new Promise<void>((done) => { setTimeout(done, 8_000); })]);
+  const graceful = await Promise.race([
+    Promise.all([closed, exited]).then(() => true),
+    new Promise<boolean>((done) => { setTimeout(() => done(false), 8_000); }),
+  ]);
+  if (!graceful && proc.exitCode === null) {
+    trace('shell: the exit request went unanswered for 8 s; killing the Electron process');
+    proc.kill('SIGKILL');
+    await Promise.race([exited, new Promise<boolean>((done) => { setTimeout(() => done(true), 2_000); })]);
+  }
 }
 
 export async function chooseFolder(electron: ElectronApplication, folder: string): Promise<void> {
@@ -344,11 +361,13 @@ export interface DesktopSession {
   readonly page: Page;
   readonly cdp: Cdp;
   readonly version: string;
+  /** The temporary user-data folder in the OS temp directory, removed by closeDesktop. */
+  readonly profile: string;
 }
 
 export async function openElectronProject(ctx: PerfContext, name = 'desktop'): Promise<DesktopSession> {
-  const profile = join(ctx.outDir, name + '-profile');
-  rmSync(profile, { recursive: true, force: true });
+  // The profile lives in the OS temp directory, not under the results folder the workflow uploads as an artifact.
+  const profile = mkdtempSync(join(tmpdir(), 'caotang-perf-' + name + '-'));
   const electron = await launchShell(ctx.appDir, profile);
   try {
     const page = await electron.firstWindow();
@@ -362,16 +381,23 @@ export async function openElectronProject(ctx: PerfContext, name = 'desktop'): P
     await openLargestScene(page, ctx.summary.largestScene.title);
     const cdp = await electron.context().newCDPSession(page);
     const version = await electronVersion(electron);
-    return { electron, page, cdp, version };
+    return { electron, page, cdp, version, profile };
   } catch (error) {
     await closeShell(electron).catch(() => undefined);
+    removeQuietly(profile);
     throw error;
   }
 }
 
+/** Ends a shell session and removes its temporary profile folder (tolerating a brief lock on Windows). */
+export async function closeDesktop(session: DesktopSession): Promise<void> {
+  await closeShell(session.electron);
+  removeQuietly(session.profile);
+}
+
 /* ---------- cold start to interactive ---------- */
 
-/** Wall clock from before the browser process is spawned to the projects screen's name field being visible, each run a fresh profile. */
+/** Wall clock from before the browser process is spawned to the projects screen's Open a folder button being visible, each run a fresh profile. */
 export async function measureWebColdStart(url: string, runs: number): Promise<{ samplesMs: number[]; navSamplesMs: number[] }> {
   const samplesMs: number[] = [];
   const navSamplesMs: number[] = [];
@@ -396,7 +422,7 @@ export async function measureWebColdStart(url: string, runs: number): Promise<{ 
   return { samplesMs, navSamplesMs };
 }
 
-/** Wall clock from before the Electron process is spawned to the shell's projects screen being visible, each run a fresh profile. */
+/** Wall clock from before the Electron process is spawned to the shell's projects screen's Open a folder button being visible, each run a fresh profile. */
 export async function measureElectronColdStart(appDir: string, runs: number): Promise<{ samplesMs: number[] }> {
   const samplesMs: number[] = [];
   for (let index = 0; index < runs; index += 1) {
@@ -412,7 +438,7 @@ export async function measureElectronColdStart(appDir: string, runs: number): Pr
         await closeShell(electron);
       }
     } finally {
-      rmSync(profile, { recursive: true, force: true });
+      removeQuietly(profile);
     }
   }
   return { samplesMs };
@@ -440,9 +466,9 @@ interface PagePerfState {
 }
 
 /**
- * Installs the typing probe and the PerformanceObservers: the keydown latency probe (the primary typing metric, which sees
- * sub-16 ms events), Event Timing (coarse cross-check; Chromium clamps durationThreshold 0 up to 16 ms), longtask and
- * long-animation-frame.
+ * Installs the typing probe and the PerformanceObservers: the keydown-to-input latency probe (the primary typing metric,
+ * which sees sub-16 ms events and spans keydown, beforeinput and input handling), Event Timing (coarse cross-check;
+ * Chromium clamps durationThreshold 0 up to 16 ms), longtask and long-animation-frame.
  */
 export async function installTimingObservers(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -459,13 +485,23 @@ export async function installTimingObservers(page: Page): Promise<void> {
     host.__caotangPerf = state;
     // Chromium clamps Event Timing's durationThreshold 0 up to 16 ms, and Event Timing's duration is a next-paint duration
     // that waits for a frame, so it can neither show a sub-16 ms keystroke nor tell handler work from vsync wait. Typing
-    // latency is therefore measured here: from the keydown event's own high-resolution timestamp to the microtask queued
-    // after the event's handlers have run. The listener bubbles on window, so the editor's own handlers have run before
-    // it; the microtask checkpoint drains right after the dispatch returns to the event loop, before any rendering step.
-    // A fast keystroke therefore reads its own processing time (well under 16 ms), and a slow handler reads its duration.
+    // latency is therefore measured here across the keystroke's whole input handling: a capture-phase keydown listener on
+    // window records the keydown event's own high-resolution timestamp, and a bubble-phase input listener on window (so the
+    // editor's keydown, beforeinput and input handlers have all run) queues a microtask that records
+    // performance.now() - keydownTimestamp at the microtask checkpoint right after the input dispatch, before any rendering
+    // step and without a vsync wait. A keystroke is sampled when it produces an input event, and measureTyping checks the
+    // sample count against the number of typed characters. Slow work in keydown, beforeinput or input is therefore inside
+    // the sample, while a fast keystroke reads well under 16 ms.
+    let pendingKeydown: number | null = null;
     window.addEventListener('keydown', (event) => {
       if (!state.recording || !event.isTrusted) return;
-      const startedAt = event.timeStamp > 0 ? event.timeStamp : performance.now();
+      pendingKeydown = event.timeStamp > 0 ? event.timeStamp : performance.now();
+    }, true);
+    window.addEventListener('input', (event) => {
+      if (!state.recording || !event.isTrusted) return;
+      const startedAt = pendingKeydown;
+      if (startedAt === null) return;
+      pendingKeydown = null;
       queueMicrotask(() => {
         state.keyLatencies.push(performance.now() - startedAt);
       });
@@ -550,7 +586,10 @@ export async function measureTyping(page: Page, cdp: Cdp, text: string, delayMs:
     state.recording = false;
     return { keyLatencies: state.keyLatencies.slice(), events: state.events.slice(), longtasks: state.longtasks.slice(), loafs: state.loafs.slice() };
   });
-  trace('typing: keydown probe samples=' + collected.keyLatencies.length);
+  trace('typing: keydown-to-input probe samples=' + collected.keyLatencies.length);
+  if (collected.keyLatencies.length !== text.length) {
+    throw new Error('The typing probe sampled ' + collected.keyLatencies.length + ' of ' + text.length + ' keystrokes (keydown through input); every typed character must be sampled.');
+  }
   return {
     wallMs: round1(wallMs),
     keyLatencies: collected.keyLatencies,
@@ -583,11 +622,12 @@ export interface TypingSummary {
 }
 
 /**
- * Typing latency is the keydown probe: from the keydown event's timestamp to the microtask checkpoint right after its
- * handlers have run, at sub-millisecond resolution, without Event Timing's 16 ms clamp and without a vsync wait. Event
- * Timing keydown entries (next-paint durations of 16 ms or more) are kept as the coarse cross-check in
- * typingEventTimingP95Ms and typingEventTimingMaxMs. The longest task is the larger of the longtask and long-animation-frame durations seen while
- * recording (0 when none reached the 50 ms threshold), with the trace's longest RunTask reported beside it.
+ * Typing latency is the keydown-to-input probe: from the keydown event's timestamp to the microtask checkpoint right after
+ * the input event's handlers have run (keydown, beforeinput and input handling included), at sub-millisecond resolution,
+ * without Event Timing's 16 ms clamp and without a vsync wait. Event Timing keydown entries (next-paint durations of 16 ms
+ * or more) are kept as the coarse cross-check in typingEventTimingP95Ms and typingEventTimingMaxMs. The longest task is
+ * the larger of the longtask and long-animation-frame durations seen while recording (0 when none reached the 50 ms
+ * threshold), with the trace's longest RunTask reported beside it.
  */
 export function summarizeTyping(run: TypingRun, keystrokes: number): TypingSummary {
   const latencies = run.keyLatencies.filter((value) => Number.isFinite(value));

@@ -123,14 +123,16 @@ export function buildMarkdown({ surfaces, baseline, mode = 'ab', title = 'perfor
       else if (row.status === 'over') overBudget.push(name);
     }
   }
-  for (const name of missing) failing.push(name + ': missing');
   if (reportOnly) {
-    const off = [...failing, ...overBudget];
-    if (off.length === 0) lines.push('**PASS** — every measured value is within its budget.');
-    else lines.push('**OVER BUDGET** (reported, not failed in the nightly run) — ' + off.join(', ') + '.');
+    // Missing measurements fail the run (compare.mjs exits 1) even in the nightly report-only profile, so they are never
+    // filed under OVER BUDGET.
+    if (missing.length > 0) lines.push('**FAIL** — missing measurements: ' + missing.join(', ') + '.');
+    else if (failing.length > 0 || overBudget.length > 0) lines.push('**OVER BUDGET** (reported, not failed in the nightly run) — ' + [...failing, ...overBudget].join(', ') + '.');
+    else lines.push('**PASS** — every measured value is within its budget.');
     return lines.join('\n');
   }
-  if (failing.length === 0) lines.push('**PASS** — no regression over the tolerance and no value over the absolute ceiling.');
-  else lines.push('**FAIL** — ' + failing.join(', ') + '.');
+  const all = [...failing, ...missing.map((name) => name + ': missing')];
+  if (all.length === 0) lines.push('**PASS** — no regression over the tolerance and no value over the absolute ceiling.');
+  else lines.push('**FAIL** — ' + all.join(', ') + '.');
   return lines.join('\n');
 }

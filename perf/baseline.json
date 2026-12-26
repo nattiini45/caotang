@@ -6,12 +6,12 @@
     "typingP95Ms": {
       "max": 16,
       "unit": "ms",
-      "description": "Typing latency p95: keydown probe (bubble-phase keydown on window from the event's high-resolution timeStamp to the microtask queued after its handlers have run, sub-millisecond, before any rendering step and without a vsync wait), 190 keys typed at the end of a new paragraph in the 12,000-word scene, one key every 30 ms. Event Timing (clamped to 16 ms, next-paint) and the CDP trace are cross-checks only."
+      "description": "Typing latency p95: keydown-to-input probe (capture-phase keydown event timeStamp to the microtask right after the input event's handlers, so keydown, beforeinput and input handling are inside the sample), 190 keys typed at the end of a new paragraph in the 12,000-word scene, one key every 30 ms. Event Timing (clamped to 16 ms, next-paint) and the CDP trace are cross-checks only."
     },
     "typingP99Ms": {
       "max": 33,
       "unit": "ms",
-      "description": "Typing latency p99, same keydown probe measurement."
+      "description": "Typing latency p99, same keydown-to-input probe measurement."
     },
     "typingMaxTaskMs": {
       "max": 50,
@@ -54,81 +54,81 @@
   },
   "method": {
     "fixture": "tools/perf/make-fixture.ts --seed 395 writes the 300,000-word project into .local/perf-fixture-396 (ignored by git, never committed). The harness opens it through the app's own folder path (the browser build's showDirectoryPicker stubbed to an OPFS copy of the folder; the shell's native dialog stubbed to the folder path), filters the binder by title and opens Scene 151 (12,000 words, the largest) in the Classic interface.",
-    "typing": "190 characters are typed at the end of a new paragraph in Scene 151 (the 12,000-word scene), one key every 30 ms (CAOTANG_PERF_KEY_DELAY). Latency is the keydown probe: a bubble-phase keydown listener on window (after the editor's handlers) takes the event's high-resolution timeStamp and queues a queueMicrotask that records performance.now() - timeStamp, i.e. the keystroke's processing time through the app's handlers up to the microtask checkpoint, before any rendering step and without a vsync wait; p50/p95/p99 are nearest-rank over the 190 samples. Event Timing entries (durationThreshold 0, clamped up to 16 ms by Chromium, reporting next-paint durations) and a CDP devtools.timeline,toplevel,blink.user_timing trace run beside it as cross-checks only (trace max RunTask: web 81.1 ms, desktop 90.3 ms); neither can express a sub-16 ms keystroke. A probe (fast page vs a page with a 40 ms keydown handler) showed the probe reads p95 0.4 ms for the fast page (status within) and 40.4 ms for the slow handler (status ceiling, gate failed).",
-    "coldStart": "Wall clock in the harness process from before chromium.launch() or _electron.launch() to the projects screen's Open a folder button (data-testid open-folder-button) visible, each start on a fresh profile; 5 browser starts and 3 Electron starts. The web build's in-page navigation time is recorded beside it (332.1-410.1 ms).",
+    "typing": "190 characters are typed at the end of a new paragraph in Scene 151 (the 12,000-word scene), one key every 30 ms (CAOTANG_PERF_KEY_DELAY). Typing latency is the keydown-to-input probe: a capture-phase keydown listener on window records the keydown event's high-resolution timeStamp, and a bubble-phase input listener on window (after the editor's keydown, beforeinput and input handlers have run) queues a queueMicrotask that records performance.now() - keydownTimestamp; p50/p95/p99 are nearest-rank over the 190 samples, one per typed character (a run with fewer samples than characters fails). The span covers keydown, beforeinput and input handling up to the microtask checkpoint after the input dispatch, without waiting for the next vsync; asynchronous rendering work is counted separately in the longest-task metric (longtask + long-animation-frame). Event Timing keydown entries (clamped up to 16 ms by Chromium, next-paint durations) and a CDP devtools.timeline,toplevel,blink.user_timing trace remain cross-checks only (trace max RunTask: web 40 ms, desktop 44.1 ms). A probe showed the method reads p95 1.3 ms on a fast page (within), 20.8 ms with a 20 ms input handler (over the 16 ms budget, a regression against a fast main) and 45.9 ms with a 45 ms input handler (ceiling); the previous keydown-only probe read 0.3 ms for both slow handlers.",
+    "coldStart": "Wall clock in the harness process from before chromium.launch() or _electron.launch() to the projects screen's Open a folder button (data-testid open-folder-button) visible, each start on a fresh profile; 5 browser starts and 3 Electron starts. The web build's in-page navigation time is recorded beside it (271.1-371.8 ms).",
     "memory": "Web: CDP Performance.getMetrics JSHeapUsedSize. Desktop: sum of memory.workingSetSize over all processes in app.getAppMetrics() (browser, GPU, utility, renderer), which counts shared pages per process and is therefore conservative. memoryAfterTypingMb is informational; the gate is the soak.",
     "soak": "The web build and the desktop shell stay open side by side in Scene 151 while a four-letter word is typed and deleted every interval; memory is sampled at the 10-minute checkpoint and at the end of the 30-minute soak (the web build's JS heap and the shell's summed working set). The committed local run was shortened to 45 seconds (CAOTANG_PERF_SOAK_MS, first checkpoint at a third) to exercise the loop; the nightly legs record the full 30-minute soak in perf/history.jsonl."
   },
   "measured": {
     "measuredAt": "2026-12-26",
     "commit": "working tree of perf/396-performance-harness (branch base a42b3e2f6)",
-    "note": "Measured with node perf/run.mjs on the machine above in the light profile plus a 45-second shortened soak (the soak row was measured before the keydown probe change; the soak loop is unchanged). These are the branch's recorded numbers, not a pass: keystroke processing (keydown probe) and cold start are within the epic's budgets on this host, while the longest typing task and the shell's summed working set are above budget; the host was shared while measuring, so cold start and long-task values drift between runs. The pull-request A/B fails on regressions against main and on new breaches of the 1.5x ceiling.",
+    "note": "Measured with node perf/run.mjs on the machine above in the light profile plus a 45-second shortened soak (the soak row was measured before the keydown-to-input probe change; the soak loop is unchanged). These are the branch's recorded numbers, not a pass: the keydown-to-input typing latency (32.5 ms web, 34.9 ms desktop at p95), the longest typing task and the shell's summed working set are above the epic's budgets on this host, while cold start is within budget. Values drift with host load; the A/B compares head and main on the same runner.",
     "web": {
       "metrics": {
-        "typingP95Ms": 1.1,
-        "typingP99Ms": 2.9,
-        "typingMaxTaskMs": 111.4,
-        "coldStartP50Ms": 694.2,
-        "coldStartP95Ms": 821.3,
-        "memoryAfterTypingMb": 47.3
+        "typingP95Ms": 32.5,
+        "typingP99Ms": 39.5,
+        "typingMaxTaskMs": 76.5,
+        "coldStartP50Ms": 530.4,
+        "coldStartP95Ms": 673.7,
+        "memoryAfterTypingMb": 64.7
       },
       "samples": {
-        "typingP50Ms": 0.7,
-        "typingLatencyMaxMs": 5.8,
+        "typingP50Ms": 27,
+        "typingLatencyMaxMs": 39.9,
         "typingLatencySamples": 190,
-        "typingEventTimingP95Ms": 80,
-        "typingEventTimingMaxMs": 144,
-        "typingLongTaskMaxMs": 109,
-        "typingLoafMaxMs": 111.4,
-        "typingTraceMaxTaskMs": 81.1,
-        "typingTraceTasksOver50Ms": 65,
-        "typingWallMs": 16981.5,
+        "typingEventTimingP95Ms": 40,
+        "typingEventTimingMaxMs": 48,
+        "typingLongTaskMaxMs": 75,
+        "typingLoafMaxMs": 76.5,
+        "typingTraceMaxTaskMs": 40,
+        "typingTraceTasksOver50Ms": 0,
+        "typingWallMs": 12207.3,
         "coldStartMs": [
-          674.7,
-          630.5,
-          694.2,
-          821.3,
-          751.8
+          673.7,
+          575.2,
+          530.4,
+          520.9,
+          512
         ],
         "coldStartNavigationMs": [
-          332.1,
-          366.6,
-          360.3,
-          380.8,
-          410.1
+          371.8,
+          347.3,
+          283.3,
+          271.1,
+          289.4
         ]
       }
     },
     "desktop": {
       "metrics": {
-        "typingP95Ms": 1.8,
-        "typingP99Ms": 2.5,
-        "typingMaxTaskMs": 121.1,
-        "coldStartP50Ms": 1074.8,
-        "coldStartP95Ms": 1346.9,
-        "memoryAfterTypingMb": 761.8
+        "typingP95Ms": 34.9,
+        "typingP99Ms": 37.2,
+        "typingMaxTaskMs": 78.5,
+        "coldStartP50Ms": 594.7,
+        "coldStartP95Ms": 849.8,
+        "memoryAfterTypingMb": 754.2
       },
       "samples": {
-        "typingP50Ms": 1.1,
-        "typingLatencyMaxMs": 3.9,
+        "typingP50Ms": 28.8,
+        "typingLatencyMaxMs": 43.9,
         "typingLatencySamples": 190,
-        "typingEventTimingP95Ms": 104,
-        "typingEventTimingMaxMs": 120,
-        "typingLongTaskMaxMs": 118,
-        "typingLoafMaxMs": 121.1,
-        "typingTraceMaxTaskMs": 90.3,
-        "typingTraceTasksOver50Ms": 189,
-        "typingWallMs": 20810.7,
+        "typingEventTimingP95Ms": 48,
+        "typingEventTimingMaxMs": 64,
+        "typingLongTaskMaxMs": 77,
+        "typingLoafMaxMs": 78.5,
+        "typingTraceMaxTaskMs": 44.1,
+        "typingTraceTasksOver50Ms": 0,
+        "typingWallMs": 12892.7,
         "coldStartMs": [
-          1346.9,
-          974.4,
-          1074.8
+          849.8,
+          594.7,
+          550.2
         ],
         "memoryBreakdownMb": {
-          "browser": 131.1,
-          "gpu": 118.6,
-          "utility": 164.7,
-          "tab": 347.4
+          "browser": 140.6,
+          "gpu": 112.7,
+          "utility": 164,
+          "tab": 336.8
         }
       }
     },
