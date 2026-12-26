@@ -10,7 +10,6 @@
     },
     "rootDir": "src",
     "outDir": "dist",
-    "noEmit": true,
     "declaration": false,
     "declarationMap": false
   },

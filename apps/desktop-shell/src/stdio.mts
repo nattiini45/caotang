@@ -183,15 +183,20 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
       storeLoaded = false;
       return { ok: false, detail: 'The saved local-server approvals could not be read: the file does not hold a map of approvals.' };
     }
-    const next = new Map<string, string>();
-    let kept = 0;
-    for (const [key, hash] of Object.entries(stored)) {
-      if (kept >= APPROVAL_LIMIT) break;
-      if (/^s_[0-9A-HJKMNP-TV-Z]{10}$/.test(key) && typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash)) {
-        next.set(key, hash);
-        kept += 1;
+    // Every entry must be a valid approval: one malformed entry makes the whole store unknown, never a silently smaller
+    // map that the next approval would write over or a revocation would claim to have handled.
+    const entries = Object.entries(stored);
+    if (entries.length > APPROVAL_LIMIT) {
+      storeLoaded = false;
+      return { ok: false, detail: 'The saved local-server approvals could not be read: the file holds more approvals than Caotang keeps.' };
+    }
+    for (const [key, hash] of entries) {
+      if (!/^s_[0-9A-HJKMNP-TV-Z]{10}$/.test(key) || typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash)) {
+        storeLoaded = false;
+        return { ok: false, detail: 'The saved local-server approvals could not be read: an entry in the file is not a valid approval.' };
       }
     }
+    const next = new Map(entries as readonly (readonly [string, string])[]);
     replaceMap(approvals, next);
     storeLoaded = true;
     return { ok: true };
@@ -266,10 +271,12 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
   /** Watches one web contents for renderer loss: its owner is invalidated and every child it owns is drained. */
   const watchSender = (sender: unknown): void => {
     if (sender === null || typeof sender !== 'object' || watchedSenders.has(sender)) return;
-    const emitter = sender as { once?: (event: string, listener: () => void) => void };
-    if (typeof emitter.once !== 'function') return;
+    // A persistent listener: the same web contents can lose its renderer again after a reload or restart, and every
+    // loss must invalidate the owner and drain the children the lost renderer started.
+    const emitter = sender as { on?: (event: string, listener: () => void) => void };
+    if (typeof emitter.on !== 'function') return;
     watchedSenders.add(sender);
-    emitter.once('render-process-gone', () => {
+    emitter.on('render-process-gone', () => {
       activeOwner = `lost-${(nextConnection += 1)}`;
       void drainForeign(undefined);
     });

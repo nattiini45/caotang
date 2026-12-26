@@ -79,6 +79,31 @@ const freshDir = (): string => mkdtempSync(join(tmpdir(), 'caotang-stdio-'));
 const call = <T,>(name: string, ...args: unknown[]): Promise<Reply<T>> => mock.handlers.get(`stdio:${name}`)!(event, ...args) as Promise<Reply<T>>;
 const spec = (overrides: Record<string, unknown> = {}) => ({ serverKey: KEY, command: process.execPath, args: [FIXTURE], env: {}, ...overrides });
 
+/** A web contents stand-in with real on/once/emit listeners, for renderer-loss tests. */
+function contents() {
+  const listeners = new Map<string, Set<() => void>>();
+  const add = (event: string, listener: () => void): void => {
+    const set = listeners.get(event) ?? new Set();
+    set.add(listener);
+    listeners.set(event, set);
+  };
+  return {
+    on: (event: string, listener: () => void) => add(event, listener),
+    once: (event: string, listener: () => void) => {
+      const wrapped = () => {
+        listeners.get(event)?.delete(wrapped);
+        listener();
+      };
+      add(event, wrapped);
+    },
+    emit: (event: string): void => {
+      for (const listener of [...(listeners.get(event) ?? [])]) listener();
+    },
+  };
+}
+const callFrom = <T,>(from: unknown, name: string, ...args: unknown[]): Promise<Reply<T>> =>
+  mock.handlers.get(`stdio:${name}`)!({ sender: from, senderFrame: { parent: null, url: ENTRY } }, ...args) as Promise<Reply<T>>;
+
 afterEach(() => {
   mock.handlers.clear();
   mock.sent.length = 0;
@@ -404,6 +429,39 @@ describe('stdio host', () => {
     expect(approval).toMatchObject({ ok: false, error: 'save-failed' });
     // Neither the revocation nor the refused approval rewrote the malformed file.
     expect(readFileSync(join(dir, 'stdio-approvals.json'), 'utf8')).toBe('null');
+    await host.closeAll();
+  });
+
+  it('keeps renderer-loss cleanup active across repeated crashes of the same web contents', async () => {
+    const host = start(freshDir());
+    mock.state.response = 0;
+    const webContents = contents();
+    expect((await callFrom<Status>(webContents, 'connect', spec({ documentId: 'doc-1' }))).ok).toBe(true);
+    webContents.emit('render-process-gone');
+    await vi.waitFor(async () => expect((await callFrom<Status[]>(webContents, 'status')).value).toEqual([]));
+
+    // The recovered renderer claims the same web contents again and starts a server; a second loss must drain it too.
+    mock.sent.length = 0;
+    expect((await callFrom<null>(webContents, 'claim', 'doc-2')).ok).toBe(true);
+    expect((await callFrom<Status>(webContents, 'connect', spec({ documentId: 'doc-2' }))).ok).toBe(true);
+    webContents.emit('render-process-gone');
+    await vi.waitFor(async () => expect((await callFrom<Status[]>(webContents, 'status')).value).toEqual([]));
+    await host.closeAll();
+  });
+
+  it('rejects a mixed valid and invalid approval file without trusting or overwriting it', async () => {
+    const dir = freshDir();
+    const validHash = 'a'.repeat(64);
+    const body = { [KEY]: validHash, s_BBBBBBBBBB: 'not-a-hash' };
+    writeFileSync(join(dir, 'stdio-approvals.json'), JSON.stringify(body));
+    const host = start(dir);
+    mock.state.response = 0;
+    const refused = await call<null>('revoke', KEY);
+    expect(refused).toMatchObject({ ok: false, error: 'save-failed' });
+    expect(refused.detail).toContain('could not be read');
+    const approval = await call<{ approved: boolean }>('approve', spec());
+    expect(approval).toMatchObject({ ok: false, error: 'save-failed' });
+    expect(JSON.parse(readFileSync(join(dir, 'stdio-approvals.json'), 'utf8'))).toEqual(body);
     await host.closeAll();
   });
 

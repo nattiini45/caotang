@@ -19,6 +19,9 @@ export default defineConfig({
       fileName: () => 'main.mjs',
     },
     rolldownOptions: {
+      // The main bundle runs in Electron's Node main process: a CJS dependency's \`require\` of a Node builtin (the MCP
+      // SDK's cross-spawn) must get a real \`createRequire\`, not an ESM \`require\` stub that throws at load.
+      platform: 'node',
       external: ['electron', '@parcel/watcher', /^node:/, ...builtinModules, ...builtinModules.map((name) => `node:${name}`)],
     },
   },

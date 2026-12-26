@@ -1,4 +1,6 @@
 // A tiny MCP server over stdio, for tests: answers the legacy handshake, lists one tool and calls it.
+import process from 'node:process';
+
 let buffer = '';
 const tools = [{ name: 'ping', description: 'Reply with pong and the arguments.', inputSchema: { type: 'object', properties: { note: { type: 'string' } } } }];
 const send = (message) => { process.stdout.write(JSON.stringify(message) + '\n'); };

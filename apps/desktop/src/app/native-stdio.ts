@@ -29,6 +29,8 @@ const statusListeners = new Set<StatusListener>();
 const messageHandlers = new Map<string, Set<(message: unknown) => void>>();
 const closeHandlers = new Map<string, Set<(info: { readonly detail?: string }) => void>>();
 let subscribed: (() => void) | undefined;
+/** The page's startup cleanup; a connect waits for a legacy snapshot cleanup before it starts a new channel. */
+let cleanup: Promise<void> | undefined;
 
 /**
  * Clears children a previous page left behind. The shell keeps a process alive while this page holds its channel; a reload
@@ -37,8 +39,14 @@ let subscribed: (() => void) | undefined;
 async function clearStaleProcesses(api: NativeStdioBridge): Promise<void> {
   try {
     // Claim this page document: the shell invalidates the previous page, refuses its pending starts at their next step
-    // and ends its children before answering, so a start left pending during a reload cannot outlive its page.
-    if (typeof api.claim === 'function') await api.claim(DOCUMENT_ID);
+    // and ends its children before answering. A successful claim has done all the cleanup; taking a status snapshot
+    // afterwards would also see this page's own connections and could close a fresh channel by its own id.
+    if (typeof api.claim === 'function') {
+      const claimed = await api.claim(DOCUMENT_ID);
+      if (claimed.ok) return;
+    }
+    // A shell without a working claim: fall back to closing the children a previous page left running, by the start id
+    // the snapshot names. Connecting waits for this cleanup to finish so a new channel is never closed by it.
     const reply = await api.status();
     if (!reply.ok) return;
     for (const status of reply.value) {
@@ -60,7 +68,7 @@ function ensureSubscribed(): void {
   if (subscribed !== undefined) return;
   const api = bridge();
   if (api === undefined) return;
-  void clearStaleProcesses(api);
+  cleanup = clearStaleProcesses(api);
   const offStatus = api.onStatus((status) => {
     const current = statuses.get(status.serverKey);
     // A stop or failure reported for an older start never overwrites a replacement's live status.
@@ -156,6 +164,8 @@ export function desktopStdio(): StdioHost | undefined {
       if (!reply.ok) throw failure(reply);
     },
     async connect(spec: StdioConnectSpec): Promise<StdioChannel> {
+      // A legacy snapshot cleanup finishes before the new channel exists, so it can never name and close that channel.
+      await cleanup;
       const reply = await api.connect(toLaunch(spec));
       if (!reply.ok) throw failure(reply);
       const serverKey = spec.serverKey;
