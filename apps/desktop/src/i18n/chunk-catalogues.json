@@ -159,9 +159,10 @@
       "apps/desktop/src/components/agent/use-panel-restore.ts",
       "apps/desktop/src/components/ReviewDialog.tsx",
       "apps/desktop/src/components/TaskAllowanceDialog.tsx",
-      "apps/desktop/src/components/CitationEvidencePicker.tsx",
       "apps/desktop/src/components/cited-answer.tsx",
-      "apps/desktop/src/components/shell/modern/window-agent.ts"
+      "apps/desktop/src/components/shell/modern/window-agent.ts",
+      "apps/desktop/src/components/CitationEvidencePicker.tsx",
+      "apps/desktop/src/components/EditorPassageMenu.tsx"
     ]
   },
   {

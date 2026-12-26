@@ -35,6 +35,9 @@ export interface SourcePassageRequest {
   readonly page: number;
   /** The span of the page's joined projection the request highlights, when the caller knows it — a citation's span (sources-and-evidence.md §5.2). */
   readonly span?: { readonly from: number; readonly to: number };
+
+  /** The manuscript citation lookup landed here because the page carries no annotation (sources-and-evidence.md §5.6). */
+  readonly emptyNote?: boolean;
 }
 
 export function SourceReader({ session, source, annotations, passageRequest, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest; readonly onDiscussPassage?: (attachment: SourcePassageAttachment) => void }): ReactNode {
@@ -83,15 +86,18 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     return () => document.removeEventListener('selectionchange', capture);
   }, [selectionModel]);
 
+  const viewportReady = viewport !== null;
   useEffect(() => {
-    if (focusedItems === undefined || focusedItems.size === 0) return;
+    // The viewport arriving can be the last stage of a fresh reader: the text layer exists only once it is ready, so
+    // focus runs again when the viewport becomes ready as well as when the passage's items change.
+    if (!viewportReady || focusedItems === undefined || focusedItems.size === 0) return;
     const layer = textLayer.current;
     if (layer === null) return;
     // Landing focus in the page is part of the navigation (sources-and-evidence.md §5.2): the writer's next
     // keystroke and the screen reader's next announcement start at the passage the citation named.
     layer.querySelector('[data-focus-passage]')?.scrollIntoView({ block: 'center' });
     layer.focus();
-  }, [focusedItems]);
+  }, [focusedItems, viewportReady]);
 
   const pages = pdfDocument?.numPages ?? pageCount(source) ?? 0;
   const matches = useMemo(() => {
@@ -123,6 +129,15 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
       setPage(passageRequest.page);
     }
   }
+
+  // The manuscript lookup's empty landing (§5.6): the note is a report, not shelf state, because it belongs to the
+  // navigation — the writer who turns to the same page by hand is not asked anything.
+  useEffect(() => {
+    if (passageRequest?.sourceId === source.id && passageRequest.emptyNote === true) {
+      report({ text: t`Nothing is highlighted on this page yet.`, tone: 'info' });
+    }
+    // The request object is the whole signal: a repeat navigation is a new object, so the note answers each landing.
+  }, [passageRequest, source.id, report]);
 
   const goToMatch = (): void => {
     const next = matches.find((candidate) => candidate > page) ?? matches[0];

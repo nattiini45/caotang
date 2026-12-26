@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectVa
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { SOURCE_LIMITS, type SourceAnnotation, sourceProjectionArtifactPath } from '@caotang/sources';
 import { readSourceFile } from '@caotang/store';
@@ -51,10 +51,12 @@ export interface SourceShelfProps {
    * A citation chip's target from the agent panel (§5.2): the shelf selects the source and the reader opens at the
    * page. Each activation is a fresh object, so repeating the same citation still navigates; a target of a source no longer shelved is dropped.
    */
-  readonly passageTarget?: { readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number } } | null;
+  readonly passageTarget?: { readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number }; readonly emptyNote?: boolean } | null;
+  /** Clears the accepted target in the workspace once the shelf has landed on it, so a later manual open of the shelf does not replay it. */
+  readonly onPassageTargetConsumed?: ((target: { readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number }; readonly emptyNote?: boolean }) => void) | undefined;
 }
 
-export function SourceShelf({ session, onDiscussPassage, passageTarget }: SourceShelfProps): ReactNode {
+export function SourceShelf({ session, onDiscussPassage, passageTarget, onPassageTargetConsumed }: SourceShelfProps): ReactNode {
   useLingui();
   useSession(session);
   const report = useReport();
@@ -81,14 +83,27 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
   // A citation chip's target arrives from outside the shelf: answer it during render (react.dev's
   // adjust-state-when-props-change pattern, the reader's own answer to a passage request), selecting the source so
   // the reader mounts at the page. One the shelf no longer carries is dropped — the chip still renders, named by its id.
-  const [seenTarget, setSeenTarget] = useState(passageTarget);
+  // The state starts empty rather than at the target: the centre switch unmounts the shelf, so a target that arrives
+  // while the writer is in the editor meets a fresh mount — and a fresh mount is exactly when the answer must happen.
+  const [seenTarget, setSeenTarget] = useState<typeof passageTarget>(null);
+  const [acceptedTarget, setAcceptedTarget] = useState<typeof passageTarget>(null);
+  const acknowledgedTarget = useRef<typeof passageTarget>(null);
   if (passageTarget !== seenTarget) {
     setSeenTarget(passageTarget);
     if (passageTarget !== null && passageTarget !== undefined && sources.some((source) => source.id === passageTarget.sourceId)) {
       setSelectedId(passageTarget.sourceId);
-      setPassageRequest({ serial: 0, sourceId: passageTarget.sourceId, page: passageTarget.page, ...(passageTarget.span === undefined ? {} : { span: passageTarget.span }) });
+      setPassageRequest({ serial: 0, sourceId: passageTarget.sourceId, page: passageTarget.page, ...(passageTarget.span === undefined ? {} : { span: passageTarget.span }), ...(passageTarget.emptyNote === true ? { emptyNote: true } : {}) });
+      setAcceptedTarget(passageTarget);
     }
   }
+  // Acknowledge an accepted target once, after mount or the prop change that brought it, so the workspace can clear it: the local
+  // passage request stays for this landing, while a later manual opening of the shelf finds no target to replay.
+  useEffect(() => {
+    if (acceptedTarget === null || acceptedTarget === undefined) return;
+    if (acknowledgedTarget.current === acceptedTarget) return;
+    acknowledgedTarget.current = acceptedTarget;
+    onPassageTargetConsumed?.(acceptedTarget);
+  }, [acceptedTarget, onPassageTargetConsumed]);
   const [passageQuery, setPassageQuery] = useState('');
   const [passageHits, setPassageHits] = useState<readonly ShelfPassageHit[] | null>(null);
   const [passageTotal, setPassageTotal] = useState(0);
@@ -285,7 +300,13 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
               aria-label={t`Sources`}
               activation="automatic"
               value={selected?.id ?? null}
-              onValueChange={(value) => setSelectedId(typeof value === 'string' ? value : null)}
+              onValueChange={(value) => {
+                const next = typeof value === 'string' ? value : null;
+                // A manual switch leaves the landing request with the source it opened, so returning to that source
+                // does not replay its empty-page note after the writer has annotated the page.
+                if (next !== selected?.id) setPassageRequest(null);
+                setSelectedId(next);
+              }}
               className="source-list"
             >
               {rows.map((row) => (

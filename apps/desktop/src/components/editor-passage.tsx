@@ -13,15 +13,27 @@ import type { ManuscriptPassageAttachment } from '@caotang/harness';
 import type { TiptapEditorInstance } from '@caotang/editor/tiptap';
 
 import type { EditorCaret } from '../app/editor-selection.js';
+import type { ProjectSession } from '../app/session.js';
+import type { ManuscriptPassageTarget } from './citation-lookup.js';
 import { LazyBoundary, lazyView } from './lazy-view.js';
 
-const EditorPassageMenuLazy = lazyView(() => import('./EditorPassageMenu.js'));
+const EditorPassageMenuLazy = lazyView(async () => {
+  const module = await import('./EditorPassageMenu.js');
+  // The menu's strings travel in the agent chunk's catalogue (i18n.md §3.3), in place before it draws, so it never shows English
+  // and then the writer's language.
+  const { agentCatalogueReady } = await import('./agent-catalogue.js');
+  await agentCatalogueReady;
+  return module;
+});
 
 export interface PassageMenuOptions {
   readonly editor: TiptapEditorInstance | null;
   readonly host: RefObject<HTMLDivElement | null>;
   readonly docId: string;
   readonly onDiscussPassage: ((attachment: ManuscriptPassageAttachment) => void) | undefined;
+  readonly session: ProjectSession;
+  /** Opens the shelf's reader at a passage the manuscript citation lookup resolved (sources-and-evidence.md §5.6). */
+  readonly onOpenSourcePassage?: ((target: ManuscriptPassageTarget) => void) | undefined;
 }
 
 export interface PassageMenu {
@@ -37,10 +49,16 @@ export interface PassageMenu {
 }
 
 /** The passage menu's state, capture and handlers for one editor. */
-export function usePassageMenu({ editor, host, docId, onDiscussPassage }: PassageMenuOptions): PassageMenu {
+export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSourcePassage, session }: PassageMenuOptions): PassageMenu {
   // Whether the writer has a passage selected, which is what the Discuss-selection menu opens on (sources-and-evidence.md §4.1).
   const [hasPassage, setHasPassage] = useState(false);
   const [open, setOpen] = useState(false);
+  // The scene's body as the menu opened: the citation lookup (§5.6) reads marks from this capture, so a keystroke
+  // that lands while the menu is open never moves the mark out from under the activation.
+  const [passageBody, setPassageBody] = useState<{ readonly body: string; readonly selection: { readonly from: number; readonly to: number } | null }>({ body: '', selection: null });
+  // The lazy menu stays mounted once it first opened: the citation lookup's picker and refusal modals are its children,
+  // and they must outlive the menu popup they were chosen from.
+  const [passageMenuMounted, setPassageMenuMounted] = useState(false);
   // The passage's text, captured while the selection is being made: opening the menu moves focus into it, which collapses
   // the editor's selection before the menu's action could read it, so the action reads this capture instead.
   const quote = useRef('');
@@ -91,6 +109,8 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage }: Passag
       if (onDiscussPassage === undefined || !hasPassage) return;
       event.preventDefault();
       point.current = { x: event.clientX, y: event.clientY };
+      setPassageBody({ body: editor?.getContent() ?? '', selection: selection.current });
+      setPassageMenuMounted(true);
       setOpen(true);
     },
     onKeyDown: (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -99,11 +119,13 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage }: Passag
       if (!hasPassage) return;
       event.preventDefault();
       point.current = null;
+      setPassageBody({ body: editor?.getContent() ?? '', selection: selection.current });
+      setPassageMenuMounted(true);
       setOpen(true);
     },
   };
 
-  const menu = onDiscussPassage === undefined || !open ? null : (
+  const menu = onDiscussPassage === undefined || !passageMenuMounted ? null : (
     <LazyBoundary label={null} variant="notice">
       <EditorPassageMenuLazy
         open={open}
@@ -116,6 +138,11 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage }: Passag
           if (selected.trim() === '') return;
           onDiscussPassage({ kind: 'manuscript-passage', docId, quote: selected });
         }}
+        body={passageBody.body}
+        selection={passageBody.selection ?? undefined}
+        sources={session.state.sources?.sources ?? []}
+        annotations={session.state.sources?.annotations ?? []}
+        onOpenPassage={onOpenSourcePassage}
       />
     </LazyBoundary>
   );
