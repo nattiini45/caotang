@@ -112,6 +112,8 @@ async function writeFolder(
   if (!(await pauseProjectServer())) return refusal('locked', NO_DRIFT, session.state, heldTitles, beforeSnapshot);
   const stopped = await (async (): Promise<FolderSaveOutcome | null> => {
     const shelf = await sourceShelf();
+    // The shelf identity is captured before each source artifact preflight, so a change during it or later re-enumerates.
+    let preflightShelf = session.state.sources;
     // A stored source artifact the folder holds with other bytes refuses the save before the log or a picture is written, so the refusal
     // leaves the folder as it was (preflightStoredSourceFiles).
     let sources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
@@ -127,16 +129,22 @@ async function writeFolder(
       const snapshot = { manifestText: await readManifestText(fs), digests: await projectFileDigests(fs) };
       return refusal('files', { changed: [...paths], removed: [], added: [] }, session.state, heldTitles, snapshot, { partial: true });
     };
-    // The shelf used to choose which source artifacts to copy is the shelf the publication snapshot must hold: a command
-    // that replaces the shelf while the destination is being read and the files copied restarts the preflight and copy.
+    // The shelf a preflight enumerated is the shelf the selection and publication snapshot must hold: a command that
+    // replaces the shelf during the preflight, the runtime sweep or the copy enumerates the stored artifacts again
+    // before anything is selected for publication.
     let state: ProjectState | undefined;
     for (;;) {
+      if (session.state.sources !== preflightShelf) {
+        preflightShelf = session.state.sources;
+        sources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
+        if (session.state.sources !== preflightShelf) continue;
+      }
       const sweep = session.sourceProjectionSweep();
       // The destination folder's own shelf and recovery generations are protected during the runtime sweep, so a projection
       // only the folder's recovery shelf names survives to be copied back into the folder instead of being deleted first.
       await shelf.sweepStoredSourceProjections(session.runtimeStore(), session.projectId, shelf.destinationSweepReader(watch.fs, sweep));
-      // Capture the shelf alongside the reachability that selects what to copy; the publication snapshot rechecks its identity.
-      const selectionShelf = session.state.sources;
+      // A shelf that changed during the sweep has projections the preflight did not enumerate yet: enumerate again.
+      if (session.state.sources !== preflightShelf) continue;
       const reachable = session.sourceProjectionReach();
       // Copy a missing re-extraction projection only when the destination shelf, its recovery generations or the session's undo reach needs it.
       const toCopy = await shelf.missedSourceArtifactsForFolder(watch.fs, sources.missing, reachable);
@@ -145,10 +153,7 @@ async function writeFolder(
       // other bytes, so the save stops before writing them, as it does for a project file changed during the write.
       const changedSources = await shelf.recheckStoredSourceFiles(watch.fs, sources.matched);
       if (changedSources.length > 0) return partialDrift(changedSources);
-      if (session.state.sources !== selectionShelf) {
-        sources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
-        continue;
-      }
+      if (session.state.sources !== preflightShelf) continue;
       state = copyState(session.state);
       break;
     }

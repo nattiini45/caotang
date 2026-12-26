@@ -116,6 +116,11 @@ export function watchSave(fs: ArtifactFs, options: WatchOptions): SaveWatch {
   const beforeReplace = async (path: string): Promise<void> => {
     if (!isProjectFile(path)) return;
     const current = await digestOfFile(fs, path);
+    // A file this save wrote and no other program touched (its digest is the one this save wrote) may be replaced or
+    // removed without a backup or a drift refusal: the save is cleaning up its own bytes, such as a projection it copied
+    // earlier in this save that a rotated recovery generation no longer keeps.
+    const wrote = written.get(path);
+    if (wrote !== undefined && current === wrote) return;
     if (current !== options.expected.get(path)) throw new FolderDriftError([path], options.report);
     if (current === undefined || options.held?.get(path) === current) return;
     let bytes: Uint8Array;

@@ -87,15 +87,23 @@ function pausingShelfRead(
   return { handle: wrap(root, ''), started: started.promise, release: () => gate.resolve() };
 }
 
-/** A session that arms the next destination read pause whenever `sourceProjectionReach` is captured for selection. */
+/** A session that arms a destination read pause when a sweep or the selection reach is requested. */
 class ReachArmedSession extends ProjectSession {
   onReach: (() => void) | undefined;
+  onSweep: (() => void) | undefined;
   override sourceProjectionReach(): ReadonlySet<string> {
     const reach = super.sourceProjectionReach();
     const arm = this.onReach;
     this.onReach = undefined;
     arm?.();
     return reach;
+  }
+  override sourceProjectionSweep(...args: Parameters<ProjectSession['sourceProjectionSweep']>): ReturnType<ProjectSession['sourceProjectionSweep']> {
+    const reader = super.sourceProjectionSweep(...args);
+    const arm = this.onSweep;
+    this.onSweep = undefined;
+    arm?.();
+    return reader;
   }
 }
 
@@ -439,8 +447,7 @@ it('removes a runtime projection after the destination rotates out its last reco
   await writeSourceFile(store, projectId, CURRENT, bytes);
   await writeSourceFile(store, projectId, ROTATED_OUT, bytes);
   await fs.writeBytesAtomic(CURRENT, bytes);
-  await fs.writeBytesAtomic(ROTATED_OUT, bytes);
-  // Only the folder's oldest recovery generation names ROTATED_OUT; runtime has already rotated that generation out.
+  // Only the folder's oldest recovery generation names ROTATED_OUT, which is missing from the folder and copied in by this save; runtime has already rotated that generation out.
   await fs.writeAtomic('sources.json.bak.1', JSON.stringify(shelfNaming(CURRENT, 'Earlier')));
   await fs.writeAtomic('sources.json.bak.2', JSON.stringify(shelfNaming(CURRENT, 'Earlier')));
   await fs.writeAtomic('sources.json.bak.3', JSON.stringify(shelfNaming(ROTATED_OUT, 'Earlier')));
@@ -458,5 +465,55 @@ it('removes a runtime projection after the destination rotates out its last reco
     await session.close();
   }
 });
+
+it('copies and publishes a projection created during the first runtime sweep', async () => {
+  const now = new Date(STAMP);
+  const store = await openTestStore();
+  const state = createProjectState(createEmptyManifest('Project', now));
+  const projectId = state.manifest.project.id;
+  await writeProjectState(store, state);
+  const pdf = new TextEncoder().encode('%PDF-1.7\nfixture\n');
+  const { handle: baseRoot } = memoryFolder();
+  const folderFs = folderArtifactFs(baseRoot);
+  const armed = { value: false };
+  const pause = pausingShelfRead(baseRoot, 'sources.json', () => armed.value);
+  const session = new ReachArmedSession({ store, projectId, state, shadow: null });
+  try {
+    const imported = await session.importStagedSources([{ stagingId: await session.stageSourcePdf(pdf), fileName: 'paper.pdf' }]);
+    expect(imported.ok).toBe(true);
+    const source = session.state.sources?.sources[0];
+    if (source === undefined) throw new Error('no source was imported');
+    // The folder is saved with the canonical shelf, which names no re-extraction projection.
+    const folderState = createProjectState(createEmptyManifest('Project', now));
+    folderState.manifest.project.id = projectId;
+    folderState.sources = JSON.parse(JSON.stringify(session.state.sources)) as SourcesFileData;
+    await writeProject(folderFs, folderState);
+    const oldManifest = await folderFs.read('caotang.json');
+    const beforeDigests = await projectFileDigests(folderFs);
+    holdFolderCopy(session, pause.handle, oldManifest, beforeDigests);
+    session.onSweep = () => {
+      armed.value = true;
+    };
+    const saving = saveFolder(session, pause.handle);
+    await pause.started;
+    // The first runtime sweep is paused with the preflight already done; re-extracting now creates a projection it never enumerated.
+    pdfHost.lines = 'Passage 2.';
+    expect((await session.retextSource({ sourceId: source.id, stagingId: await session.stageSourcePdf(pdf) })).ok).toBe(true);
+    const created = session.state.sources?.sources[0]?.text?.artifact;
+    if (created === undefined) throw new Error('the re-extraction did not repoint the record');
+    expect(await readSourceFile(store, projectId, created)).toBeDefined();
+    armed.value = false;
+    pause.release();
+    const outcome = await saving;
+    expect(outcome.kind).toBe('saved');
+    expect(await folderFs.exists(created)).toBe(true);
+    const saved = JSON.parse(await folderFs.read('sources.json')) as SourcesFileData;
+    expect(saved.sources[0]?.text?.artifact).toBe(created);
+    expect(Array.from(await folderFs.readBytes(created))).toEqual(Array.from((await readSourceFile(store, projectId, created)) ?? []));
+  } finally {
+    await session.close();
+  }
+});
+
 
 
