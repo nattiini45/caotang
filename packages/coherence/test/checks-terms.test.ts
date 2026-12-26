@@ -1,9 +1,17 @@
 import type { CodexEntry } from '@caotang/store';
 import { describe, expect, it } from 'vitest';
 
-import { DETERMINISTIC_CHECK_LABELS, assembleInput, codexRevisionOf, emptyCoherenceFile, findingTypeLabel, runChecks } from '../src/index.js';
+import {
+  DETERMINISTIC_CHECK_LABELS,
+  assembleInput,
+  codexRevisionOf,
+  emptyCoherenceFile,
+  findingTypeLabel,
+  runChecks,
+  runDeterministic,
+} from '../src/index.js';
 
-import { buildState, checkDrafts, entry } from './fixtures.js';
+import { LATER, NOW, buildState, checkDrafts, detect, entry } from './fixtures.js';
 
 const DEFINITION = 'The party bound by this contract.';
 
@@ -278,6 +286,25 @@ describe('term.capitalisation (coherence.md §5.1)', () => {
     expect(mixed.drafts).toHaveLength(1);
     expect(mixed.drafts[0]?.factGroup).toBe('c_company001|term:capitalisation');
   });
+
+  it('selects its example among the scenes in scope before deduplicating, keeping the full codex for matching', () => {
+    const state = buildState({
+      scenes: [
+        { id: 'outside', title: 'Outside', body: 'The company shall pay.' },
+        { id: 'inside', title: 'Inside', body: 'The company agrees.' },
+      ],
+      entries: [term('c_COMPANY001', 'Company')],
+    });
+    const { file } = runDeterministic(state, emptyCoherenceFile(), {
+      scope: { mode: 'doc', docIds: ['inside'] },
+      now: NOW,
+      detector: detect,
+      checks: ['term.capitalisation'],
+    });
+    const found = file.findings.filter((finding) => finding.checkId === 'term.capitalisation');
+    expect(found).toHaveLength(1);
+    expect(found[0]?.evidence.map((passage) => passage.docId)).toEqual(['inside']);
+  });
 });
 
 describe('the defined-term check words (coherence.md §5.1)', () => {
@@ -407,5 +434,71 @@ describe('term.used-before-definition (coherence.md §5.1)', () => {
     const found = checkDrafts(earlier, emptyCoherenceFile(), ['term.used-before-definition']);
     expect(found.drafts).toHaveLength(1);
     expect(found.drafts[0]?.message).toBe('"Effective Date" is used in "Opening" before its definition in "Definitions"');
+  });
+
+  it('does not trust an empty quote with a stored offset, so an unverified site raises no warning', () => {
+    const body = 'The Effective Date is today. In this agreement, the Effective Date means the day it is signed.';
+    const state = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body }],
+      entries: [
+        term('c_EFFECTIVE1', 'Effective Date', {
+          sources: [{ docId: 'clause', quote: '', from: body.indexOf('the Effective Date means') }],
+        }),
+      ],
+    });
+    const out = checkDrafts(state, emptyCoherenceFile(), ['term.used-before-definition']);
+    expect(out.drafts).toEqual([]);
+    expect(out.notes.join(' ')).toContain('no verified definition position in the scene that uses them');
+  });
+
+  it('keeps the earliest document unresolved when one of its sites could be earlier than a verified one', () => {
+    const body = 'Effective Date here. Effective Date there.';
+    const state = buildState({
+      scenes: [{ id: 'clause', title: 'Clause', body }],
+      entries: [
+        term('c_EFFECTIVE1', 'Effective Date', {
+          sources: [
+            { docId: 'clause', quote: 'Effective Date' },
+            { docId: 'clause', quote: 'Effective Date there.', from: body.indexOf('Effective Date there.') },
+          ],
+        }),
+      ],
+    });
+    const out = checkDrafts(state, emptyCoherenceFile(), ['term.used-before-definition']);
+    expect(out.drafts).toEqual([]);
+    expect(out.notes.join(' ')).toContain('no verified definition position in the scene that uses them');
+  });
+});
+
+describe('count-based term findings under incomplete coverage (coherence.md §6.1)', () => {
+  it('keeps existing term findings on a partial scan while still upserting confirmed drafts', () => {
+    const state = buildState({
+      scenes: [
+        { id: 'a', title: 'A', body: 'The Charge applies.' },
+        { id: 'b', title: 'B', body: 'The Fee is due.' },
+      ],
+      entries: [
+        entry('c_FEE0000001', 'Fee', { type: 'term' }),
+        entry('c_CHARGE0001', 'Charge', { type: 'term' }),
+        term('c_INDEMN001', 'Indemnity'),
+      ],
+    });
+    const checks = ['term.used-not-defined', 'term.defined-not-used'] as const;
+    const first = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'full' }, now: NOW, detector: detect, checks: [...checks] });
+    const ids = first.file.findings.map((finding) => finding.id).sort();
+    expect(first.file.findings).toHaveLength(3);
+    const revision = state.documents.get('a')?.revision ?? 0;
+    const second = runDeterministic(state, first.file, {
+      scope: { mode: 'full' },
+      now: LATER,
+      checks: [...checks],
+      mentions: (docId) =>
+        docId === 'a'
+          ? { docRevision: revision, codexRevision: codexRevisionOf(state.manifest.codex ?? []), hits: new Map([['c_CHARGE0001', 1]]) }
+          : undefined,
+    });
+    expect(second.run.status).toBe('partial');
+    expect(second.file.findings.map((finding) => finding.id).sort()).toEqual(ids);
+    expect(second.file.findings.filter((finding) => finding.status === 'open')).toHaveLength(3);
   });
 });

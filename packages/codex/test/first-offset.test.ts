@@ -66,6 +66,16 @@ describe('first-mention offsets — the body coordinates the appearance view rev
     expect(scan.matches).toEqual([{ entryId: company.id, start, end: start + 'Company'.length, surface: 'Company' }]);
     expect(body.slice(scan.matches[0]?.start, scan.matches[0]?.end)).toBe('Company');
   });
+
+  it('maps a Hangul term matched inside decomposed Jamo to its raw span and offset', () => {
+    const body = 'X \u1100\u1161\u11A8 Y';
+    const syllable = entry('각');
+    const scan = scanMentions(body, compileCodex([syllable]));
+    const start = body.indexOf('\u1100\u1161\u11A8');
+    expect(scan.firstOffsets.get(syllable.id)).toBe(start);
+    expect(scan.matches).toEqual([{ entryId: syllable.id, start, end: start + 3, surface: '각' }]);
+    expect(body.slice(scan.matches[0]?.start, scan.matches[0]?.end)).toBe('\u1100\u1161\u11A8');
+  });
 });
 
 describe('MentionIndex.firstOffsets — cached with the counts (codex.md §4)', () => {

@@ -43,6 +43,9 @@ const EMPTY_DOC_NAMING = 10;
 
 const SPEAKER_PARITY = 'medium.speaker-parity';
 
+/** Count-based term checks whose findings quote no document; their absence proves nothing without full count coverage. */
+const COUNT_BASED_TERM_CHECKS = ['term.used-not-defined', 'term.defined-not-used'] as const;
+
 function toUpsertDraft(draft: DraftFinding): UpsertDraft {
   return {
     class: 'deterministic',
@@ -62,6 +65,8 @@ export type CoherenceCheckFile = Pick<CoherenceFile, 'sceneMeta' | 'reviewState'
 export type DeterministicComputeOptions = Omit<DeterministicOptions, 'now' | 'randomBytes'>;
 
 export interface DeterministicComputeResult {
+  /** Full-manuscript coverage with usable mention counts: a count-based finding's absence then means it is gone. */
+  readonly coverageComplete: boolean;
   readonly drafts: readonly DraftFinding[];
   readonly ranIds: readonly DeterministicCheckId[];
   readonly scopeDocIds: readonly string[];
@@ -99,7 +104,7 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
   const parityRequested = requested.includes(SPEAKER_PARITY);
   const parityReads = parityRequested && options.scope.mode === 'full' && assembled.input.dialogue?.speakersByContainer !== undefined;
 
-  const output = runChecks(assembled.input, requested.filter((id) => id !== SPEAKER_PARITY || parityReads));
+  const output = runChecks({ ...assembled.input, scopeDocIds }, requested.filter((id) => id !== SPEAKER_PARITY || parityReads));
   // A draft is kept when the run reads at least one of its quoted documents, or when it quotes none.
   const drafts = output.drafts.filter(
     (draft) => draft.evidence.length === 0 || draft.evidence.some((passage) => scopeDocIds.has(passage.docId)),
@@ -107,6 +112,8 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
 
   // Without a full count for every scanned document, a codex-wide total is not a fact, so that check does not run.
   const neverEvaluated = assembled.snapshot.scanned.length === 0 || unavailable.size > 0;
+  // Count-based term findings quote no document, so only a full scan with usable counts may clear them by their absence.
+  const coverageComplete = options.scope.mode === 'full' && assembled.snapshot.scanned.length > 0 && unavailable.size === 0;
   const ranIds = requested.filter(
     (id) =>
       !(id === 'codex.never-mentioned' && neverEvaluated) &&
@@ -115,6 +122,7 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
   );
 
   return {
+    coverageComplete,
     drafts,
     ranIds,
     scopeDocIds: [...scopeDocIds],
@@ -140,6 +148,8 @@ export function publishDeterministic(
 ): DeterministicResult {
   const scopeDocIds = new Set(compute.scopeDocIds);
   const unavailable = new Set(compute.unavailable);
+  const clearCheckIds = new Set(compute.ranIds);
+  if (!compute.coverageComplete) for (const id of COUNT_BASED_TERM_CHECKS) clearCheckIds.delete(id);
   const next = structuredClone(file);
   const runId = mintCoherenceId('r', new Set(next.runs.map((run) => run.id)), options.randomBytes);
   const at = options.now.toISOString();
@@ -151,7 +161,7 @@ export function publishDeterministic(
       now: at,
       randomBytes: options.randomBytes,
       clear: {
-        checkIds: new Set(compute.ranIds),
+        checkIds: clearCheckIds,
         scopeDocIds,
         unevaluatedDocIds: unavailable,
       },

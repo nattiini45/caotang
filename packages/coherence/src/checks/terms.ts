@@ -194,7 +194,8 @@ export function checkTermCapitalisation(input: CheckInput): CheckOutput {
   const formsById = new Map(entries.map((entry) => [entry.id, new Set(termsOf(entry).map((term) => canonical(term)))] as const));
   const compiled = compileCodex(input.entries);
   const variants = new Map<string, { readonly scene: ScannedScene; readonly surface: string; readonly bodyOffset: number }>();
-  for (const scene of input.scenes) {
+  const scenes = input.scopeDocIds === undefined ? input.scenes : input.scenes.filter((scene) => input.scopeDocIds?.has(scene.docId) === true);
+  for (const scene of scenes) {
     if (variants.size === entries.length) break;
     const cues = cueTermsOf(scene.kind, scene.body, input.entries);
     for (const match of scanMentions(scene.body, compiled, cues).matches) {
@@ -242,29 +243,44 @@ export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
     }
     return held;
   };
+  const verifiedSites = input.termDefinitionSites;
   let unsourced = 0;
   let ambiguous = 0;
   for (const entry of termEntries(input)) {
     if (!isDefined(entry)) continue;
-    let definition: { readonly scene: ScannedScene; readonly offset: number | undefined } | undefined;
-    for (const source of entry.sources ?? []) {
+    const sources = entry.sources ?? [];
+    const entrySites = verifiedSites?.get(entry.id);
+    let earliest: ScannedScene | undefined;
+    let offsets: Array<number | undefined> = [];
+    for (let index = 0; index < sources.length; index += 1) {
+      const source = sources[index];
+      if (source === undefined) continue;
       const scene = sceneById.get(source.docId);
       if (scene === undefined) continue;
-      const candidate = { scene, offset: resolveDefinitionOffset(scene.body, source) };
-      if (
-        definition === undefined ||
-        candidate.scene.binderIndex < definition.scene.binderIndex ||
-        (candidate.scene.binderIndex === definition.scene.binderIndex &&
-          candidate.offset !== undefined &&
-          (definition.offset === undefined || candidate.offset < definition.offset))
-      ) {
-        definition = candidate;
+      const site = entrySites?.[index];
+      const offset =
+        entrySites === undefined
+          ? resolveDefinitionOffset(scene.body, source)
+          : site?.docId === source.docId
+            ? site.offset
+            : undefined;
+      if (earliest === undefined || scene.binderIndex < earliest.binderIndex) {
+        earliest = scene;
+        offsets = [offset];
+      } else if (scene.binderIndex === earliest.binderIndex) {
+        offsets.push(offset);
       }
     }
-    if (definition === undefined) {
+    if (earliest === undefined) {
       unsourced += 1;
       continue;
     }
+    const verifiedOffsets = offsets.filter((offset): offset is number => offset !== undefined);
+    // The earliest source document decides; if any site in it is unresolved it could be earlier than a verified one.
+    const definition: { readonly scene: ScannedScene; readonly offset: number | undefined } = {
+      scene: earliest,
+      offset: verifiedOffsets.length === offsets.length ? Math.min(...verifiedOffsets) : undefined,
+    };
     let used: { readonly scene: ScannedScene; readonly offset: number } | undefined;
     for (const scene of input.scenes) {
       const offset = firstOffsetsOf(scene).get(entry.id);

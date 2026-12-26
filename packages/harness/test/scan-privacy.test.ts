@@ -396,9 +396,14 @@ describe('the worker scan projection carries only what the checks read', () => {
     const carried = projected.state.manifest.codex?.[0];
     expect(carried?.details).toEqual({ definition: 'The party bound by this contract.' });
     expect(carried?.sources).toEqual([
-      { docId: DOC, quote: '', from: 7 },
-      { docId: DOC, quote: '', from: 7 },
       { docId: DOC, quote: '' },
+      { docId: DOC, quote: '' },
+      { docId: DOC, quote: '' },
+    ]);
+    expect(projected.termDefinitionSites.get('c_COMPANY001')).toEqual([
+      { docId: DOC, offset: 7 },
+      { docId: DOC, offset: 7 },
+      { docId: DOC },
     ]);
     const json = JSON.stringify(projected);
     for (const secret of ['SECRET-TERM-DESCRIPTION', 'SECRET-TERM-DETAIL', 'SECRET-TERM-QUOTE']) expect(json).not.toContain(secret);
