@@ -15,6 +15,7 @@
 
 import { egressAllowed } from './egress.js';
 import type { McpServerConfig } from './config.js';
+import { STDIO_DESKTOP_ONLY } from './stdio-port.js';
 import { WireError, WireLoadError } from './wire-error.js';
 import type {
   McpWire,
@@ -89,7 +90,9 @@ class LazyWire implements McpWire {
 
   private wire(): Promise<McpWire> {
     if (this.inner !== undefined) return this.inner;
-    if (!egressAllowed(this.server.url, { providerEndpoints: [], mcpServerUrls: [this.server.url] })) {
+    if (this.server.transport === 'stdio') {
+      if (this.deps.stdio === undefined) return Promise.reject(new WireError('local', STDIO_DESKTOP_ONLY));
+    } else if (!egressAllowed(this.server.url, { providerEndpoints: [], mcpServerUrls: [this.server.url] })) {
       return Promise.reject(new WireError('network', `request to ${this.server.url} is outside the connected server`));
     }
     const loading = this.load().then(

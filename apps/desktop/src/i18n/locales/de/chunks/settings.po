@@ -32,6 +32,11 @@ msgstr ", {capWords}"
 msgid ": {answer} for the answer ({capWords}) and {thinking} for the thinking the request is sent with"
 msgstr ": {answer} für die Antwort ({capWords}) und {thinking} für das Denken, mit dem die Anfrage gesendet wird"
 
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/add-server-form.tsx
+msgid "“{line}” is not a NAME=value line."
+msgstr "„{line}“ ist keine NAME=Wert-Zeile."
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/settings/providers-section.tsx
 msgid "“{profile}” is now the active profile."
@@ -434,6 +439,7 @@ msgid "Add server"
 msgstr "Server hinzufügen"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/mcp/add-server-form.tsx
 msgid "Added “{name}”. It is not connected yet: connect it to review its tools."
 msgstr "„{name}“ wurde hinzugefügt. Es ist noch nicht verbunden: Verbinden Sie es, um seine Werkzeuge zu prüfen."
@@ -606,6 +612,11 @@ msgstr "Genehmigt. Die Prompts und Ressourcenvorlagen sind wie aufgeführt angeh
 #: apps/desktop/src/app/mcp-model.ts
 msgid "Approved. The tools are searchable now, and the pins are updated to this list."
 msgstr "Genehmigt. Die Werkzeuge sind jetzt durchsuchbar, und die angehefteten Einträge sind auf diese Liste aktualisiert."
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/add-server-form.tsx
+msgid "Arguments (one per line)"
+msgstr "Argumente (eine pro Zeile)"
 
 #. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
 #. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
@@ -940,6 +951,11 @@ msgstr "Beim Schließen des Fensters wird Caotang beendet, außer Sie aktivieren
 #: apps/desktop/src/components/settings/sections.ts
 msgid "Coherence"
 msgstr "Kohärenz"
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/add-server-form.tsx
+msgid "Command"
+msgstr "Befehl"
 
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
@@ -1377,6 +1393,11 @@ msgstr "Geben Sie einen Namen mit höchstens {nameLimit} Zeichen ein."
 msgid "Enter check instructions with at most {promptLimit} characters."
 msgstr "Geben Sie Prüfanweisungen mit höchstens {promptLimit} Zeichen ein."
 
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/add-server-form.tsx
+msgid "Environment (NAME=value, one per line)"
+msgstr "Umgebung (NAME=Wert, eine pro Zeile)"
+
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
 msgid "Error"
@@ -1785,6 +1806,31 @@ msgstr "Die Oberfläche wird geladen…"
 #: apps/desktop/src/components/ProfileEditor.tsx
 msgid "Loading the models…"
 msgstr "Die Modelle werden geladen…"
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/server-card.tsx
+msgid "Local process failed: {detail}"
+msgstr "Lokaler Prozess fehlgeschlagen: {detail}"
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/server-card.tsx
+msgid "Local process, not running."
+msgstr "Lokaler Prozess läuft nicht."
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/server-card.tsx
+msgid "Local process, running (PID {pid})."
+msgstr "Lokaler Prozess läuft (PID {pid})."
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/server-card.tsx
+msgid "Local process, running."
+msgstr "Lokaler Prozess läuft."
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/add-server-form.tsx
+msgid "Local program on this computer (stdio)"
+msgstr "Lokales Programm auf diesem Computer (stdio)"
 
 #. Interpolated values: model, name, provider, total
 #: apps/desktop/src/components/providers/key-form.tsx
@@ -2428,6 +2474,11 @@ msgstr "Sitzungs- und Protokollgröße aktualisieren"
 msgid "Refused entries"
 msgstr "Verweigerte Einträge"
 
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/add-server-form.tsx
+msgid "Remote server (https://…)"
+msgstr "Entfernter Server (https://…)"
+
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
@@ -2927,6 +2978,11 @@ msgstr "Serverliste als JSON"
 msgid "Server list to import"
 msgstr "Zu importierende Serverliste"
 
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/add-server-form.tsx
+msgid "Server type"
+msgstr "Servertyp"
+
 #. Interpolated values: model, name, provider, total
 #: apps/desktop/src/components/providers/models-step.tsx
 msgid "Setting up…"
@@ -3378,6 +3434,11 @@ msgstr "Die Weglassliste unten schaltet die Denkstufen-Einstellung aus, daher wi
 #: apps/desktop/src/components/mcp/import-export.tsx
 msgid "The list holds names, addresses and enabled tools. It never holds a token, a review or a trust grant."
 msgstr "Die Liste enthält Namen, Adressen und aktivierte Tools. Sie enthält niemals ein Token, eine Prüfung oder eine Vertrauensgewährung."
+
+#. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
+#: apps/desktop/src/app/mcp-model.ts
+msgid "The local tool server could not be started or has stopped. Check its details on this card, then choose Connect again."
+msgstr "Der lokale Werkzeugserver konnte nicht gestartet werden oder wurde beendet. Prüfen Sie seine Angaben auf dieser Karte und wählen Sie dann erneut Verbinden."
 
 #. Interpolated values: added, catalog, changed, prompts, removed, summary, templates, unchanged
 #: apps/desktop/src/app/mcp-model.ts
@@ -3984,6 +4045,11 @@ msgstr "Wenn der Agent einen Lauf beendet"
 msgid "When the check fails"
 msgstr "Wenn die Prüfung fehlschlägt"
 
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/add-server-form.tsx
+msgid "When you add this server, Caotang shows the command in a dialog for you to allow. Nothing starts until you choose Allow. Environment values stay in this app's settings and are never shown again."
+msgstr "Beim Hinzufügen dieses Servers zeigt Caotang den Befehl in einem Dialog zur Freigabe. Nichts startet, bevor Sie Erlauben wählen. Umgebungswerte bleiben in den Einstellungen dieser App und werden nie wieder angezeigt."
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/settings/writing-section.tsx
 msgid "When you apply an agent edit"
@@ -4032,6 +4098,11 @@ msgstr "Pro Zug geänderte Wörter"
 #: apps/desktop/src/components/HookSettings.tsx
 msgid "Words or phrases"
 msgstr "Wörter oder Wortgruppen"
+
+#. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/add-server-form.tsx
+msgid "Working folder (optional)"
+msgstr "Arbeitsordner (optional)"
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail

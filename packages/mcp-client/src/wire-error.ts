@@ -30,6 +30,8 @@ const PROBE_MS = 5_000;
  * `not-found`: a resource the server does not have (`-32002` before 2026-07-28, `-32602` after it, both read as one).
  * `input-required`: the server answered with `input_required`, a request for more input that Caotang cannot make until
  * elicitation exists.
+ * `local`: a local-process (stdio) server could not be started, was not approved, or stopped. Only Caotang for desktop
+ * can start one; the message says which.
  */
 export type WireErrorKind =
   | 'network'
@@ -42,7 +44,8 @@ export type WireErrorKind =
   | 'result'
   | 'revision'
   | 'not-found'
-  | 'input-required';
+  | 'input-required'
+  | 'local';
 
 /** A classified transport failure. The client turns the kind into the person's sentence. */
 export class WireError extends Error {

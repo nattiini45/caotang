@@ -7,7 +7,8 @@ import { err, ok, type Result } from '@caotang/bus';
 
 import { canonicalJson } from './canonical.js';
 import type { AddServerInput, UpdateServerPatch } from './client-types.js';
-import { checkServerUrl, MCP_NAME_MAX, MCP_SERVER_LIMIT, MCP_TOKEN_REF_MAX, MCP_TOOL_NAME_MAX, toolNameList, type McpAuth, type McpServerConfig, type McpSettings } from './config.js';
+import { checkServerUrl, checkStdioSpec, MCP_NAME_MAX, MCP_SERVER_LIMIT, MCP_TOKEN_REF_MAX, MCP_TOOL_NAME_MAX, toolNameList, type McpAuth, type McpHttpServerConfig, type McpServerConfig, type McpSettings, type McpStdioServerConfig } from './config.js';
+import { STDIO_DESKTOP_ONLY } from './stdio-port.js';
 
 export const MASTER_OFF = 'MCP & tools is off — turn it on in Settings › MCP & tools';
 export const SERVER_DISABLED = 'this server is disabled — enable it in Settings › MCP & tools';
@@ -52,20 +53,51 @@ function nameOf(raw: string): string | undefined {
 }
 
 /** A new server from the add form, or why it is refused. The key is minted only once every check has passed. */
-export function newServer(draft: McpSettings, input: AddServerInput, mintKey: () => string, addedAt: string): Result<McpServerConfig, string> {
+export function newServer(
+  draft: McpSettings,
+  input: AddServerInput,
+  mintKey: () => string,
+  addedAt: string,
+  allowStdio = false,
+): Result<McpServerConfig, string> {
   if (draft.servers.length >= MCP_SERVER_LIMIT) {
     return err(`at most ${MCP_SERVER_LIMIT} MCP servers — remove one before adding another`);
   }
   const name = nameOf(input.name);
   if (name === undefined) return err(NAME_REFUSAL);
-  const url = checkServerUrl(input.url);
-  if (!url.ok) return err(url.reason);
-  if (draft.servers.some((server) => server.url === url.url)) return err(URL_TAKEN);
-  const authProblem = bearerProblem(input.auth);
-  if (authProblem !== undefined) return err(authProblem);
   const selection = input.enabledTools === undefined ? undefined : toolNameList(input.enabledTools);
   if (selection === 'invalid') return err(SELECTION_REFUSAL);
-  const server: McpServerConfig = {
+  if (input.transport === 'stdio') {
+    if (!allowStdio) return err(STDIO_DESKTOP_ONLY);
+    const spec = checkStdioSpec(input);
+    if (!spec.ok) return err(spec.reason);
+    const commandKey = canonicalJson({ command: spec.command, args: spec.args, cwd: spec.cwd ?? '' });
+    if (draft.servers.some((server) => server.transport === 'stdio' && canonicalJson({ command: server.command, args: server.args ?? [], cwd: server.cwd ?? '' }) === commandKey)) {
+      return err('a server with this command is already configured');
+    }
+    const server: McpStdioServerConfig = {
+      key: mintKey(),
+      name,
+      transport: 'stdio',
+      command: spec.command,
+      ...(spec.args.length === 0 ? {} : { args: spec.args }),
+      ...(spec.env === undefined ? {} : { env: spec.env }),
+      ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
+      auth: { kind: 'none' },
+      enabled: input.enabled ?? true,
+      trustReads: false,
+      pinnedTools: {},
+      addedAt,
+    };
+    if (selection !== undefined) server.enabledTools = selection;
+    return ok(server);
+  }
+  const url = checkServerUrl(input.url);
+  if (!url.ok) return err(url.reason);
+  if (draft.servers.some((server) => server.transport === 'http' && server.url === url.url)) return err(URL_TAKEN);
+  const authProblem = bearerProblem(input.auth);
+  if (authProblem !== undefined) return err(authProblem);
+  const server: McpHttpServerConfig = {
     key: mintKey(),
     name,
     transport: 'http',
@@ -92,8 +124,16 @@ export function checkPatch(
   draft: McpSettings,
   server: McpServerConfig,
   patch: UpdateServerPatch,
-  expected: Pick<McpServerConfig, 'url' | 'auth'> | undefined,
+  expected: Pick<McpHttpServerConfig, 'url' | 'auth'> | undefined,
 ): Result<CheckedPatch, string> {
+  if (server.transport === 'stdio') {
+    if (patch.url !== undefined || patch.auth !== undefined) return err('a local-process server has no address or token to change');
+    const name = patch.name === undefined ? undefined : nameOf(patch.name);
+    if (patch.name !== undefined && name === undefined) return err(NAME_REFUSAL);
+    const selection = patch.enabledTools === undefined ? undefined : toolNameList(patch.enabledTools);
+    if (selection === 'invalid') return err(SELECTION_REFUSAL);
+    return ok({ name, selection, address: undefined });
+  }
   if (expected !== undefined && (server.url !== expected.url || canonicalJson(server.auth) !== canonicalJson(expected.auth))) {
     return err('the server address or credentials changed — enter the token again for the current server');
   }
@@ -106,7 +146,7 @@ export function checkPatch(
     const url = checkServerUrl(patch.url);
     if (!url.ok) return err(url.reason);
     if (url.url !== server.url) {
-      if (draft.servers.some((other) => other.key !== server.key && other.url === url.url)) return err(URL_TAKEN);
+      if (draft.servers.some((other) => other.key !== server.key && other.transport === 'http' && other.url === url.url)) return err(URL_TAKEN);
       address = url.url;
     }
   }
@@ -122,7 +162,7 @@ export function checkPatch(
 export function applyPatch(server: McpServerConfig, checked: CheckedPatch, patch: UpdateServerPatch): string | undefined {
   let reason: string | undefined;
   if (checked.name !== undefined) server.name = checked.name;
-  if (checked.address !== undefined) {
+  if (checked.address !== undefined && server.transport === 'http') {
     // A new address is a new server to the pins: what was reviewed, and the bearer token, belonged to the old one, so a credential is
     // never sent to a host it was not issued for.
     server.url = checked.address;
@@ -134,7 +174,7 @@ export function applyPatch(server: McpServerConfig, checked: CheckedPatch, patch
     server.auth = { kind: 'none' };
     reason = 'the address changed — its credential was dropped with it; connect to review its tool list';
   }
-  if (patch.auth !== undefined) {
+  if (patch.auth !== undefined && server.transport === 'http') {
     server.auth = { ...patch.auth };
     reason = 'the credentials changed — connect to check the tool list';
   }

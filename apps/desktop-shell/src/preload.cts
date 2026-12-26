@@ -4,6 +4,7 @@ import type { DesktopBridge, NativeFolderChange } from './folder-contract.cjs';
 import type { EgressChunk, EgressEnd } from './egress-contract.cjs';
 import type { McpHostStatus } from './mcp-contract.cjs';
 import type { AccountProjects, NativeCommand, NativeWindowState } from './os-contract.cjs';
+import type { NativeStdioBridge, StdioMessage, StdioProcessStatus } from './stdio-contract.cjs';
 import type { IpcRendererEvent } from 'electron';
 
 // The sandboxed preload may load no module of its own, so the channel names are written here, beside the bridge they serve.
@@ -26,7 +27,7 @@ const invokeAll = <K extends string,>(prefix: string, ...names: K[]) => (
 const mcpStatus = listen<McpHostStatus>('mcp:status');
 
 const bridge: DesktopBridge = {
-  version: 8,
+  version: 9,
   folders: {
     pickFolder: invoke('folders:pick'),
     recentFolders: invoke('folders:recent'),
@@ -53,6 +54,11 @@ const bridge: DesktopBridge = {
     onChunk: listen<EgressChunk>('net:chunk'),
     onEnd: listen<EgressEnd>('net:end'),
   },
+  stdio: {
+    ...invokeAll('stdio', 'approve', 'connect', 'send', 'close', 'status'),
+    onMessage: listen<StdioMessage>('stdio:message'),
+    onStatus: listen<StdioProcessStatus>('stdio:status'),
+  } satisfies NativeStdioBridge,
   os: {
     timeZone: invoke('os:timezone'),
     saveFile: invoke('os:save'),

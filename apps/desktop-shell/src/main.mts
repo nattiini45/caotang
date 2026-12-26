@@ -9,6 +9,7 @@ import { ACCOUNT_ORIGIN, registerAccountWindow, type AccountHost } from './accou
 import { registerEgressIpc } from './egress.mjs';
 import { registerFolderIpc } from './folders.mjs';
 import { registerMcpIpc, type McpHost } from './mcp.mjs';
+import { registerStdioIpc, type StdioHost } from './stdio.mjs';
 import { registerOsIpc, type OsIntegration } from './os.mjs';
 import { openKeyVault, registerVaultIpc } from './vault.mjs';
 import { sandboxedWindow } from './window-options.mjs';
@@ -58,6 +59,8 @@ let mainWindow: BrowserWindow | null = null;
 let quitting = false;
 let accountHost: AccountHost | null = null;
 let os: OsIntegration | null = null;
+/** The local-process tool servers this run started, so quitting kills every child. */
+let localTools: StdioHost | null = null;
 /** What the system handed this launch before the integration existed, in order: macOS delivers a link or a folder that opened the app before it is ready. */
 const early: string[] = [];
 
@@ -186,6 +189,8 @@ async function start(): Promise<void> {
   registerEgressIpc(ENTRY, keys);
   // The project's own MCP server: the bundle beside this one, the folder grant the writer already gave, and the pause a save takes.
   host.mcp = registerMcpIpc({ entryUrl: ENTRY, bundle: resolve(import.meta.dirname, 'mcp/caotang-mcp.mjs'), rootOf: (id) => folders.rootOf(id) });
+  // Local-process (stdio) tool servers: the writer allows each command in a native dialog, and quitting kills every child.
+  localTools = registerStdioIpc({ entryUrl: ENTRY, window: () => mainWindow });
   os = registerOsIpc({
     entryUrl: ENTRY,
     own: [process.execPath, app.getAppPath()],
@@ -241,6 +246,7 @@ if (app.commandLine.hasSwitch('no-sandbox')) {
 } else {
   app.on('before-quit', () => {
     quitting = true;
+    void localTools?.closeAll();
   });
   app.on('second-instance', (_event, argv) => {
     showWindow();

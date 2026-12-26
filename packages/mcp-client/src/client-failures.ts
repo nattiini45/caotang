@@ -47,6 +47,7 @@ const LIST_DETAIL: { readonly [K in WireErrorKind]: (failure: WireError, listTim
   revision: (failure) => revisionDetail(failure),
   'not-found': (_failure, _ms, named) => `the server has no ${named.thing}`,
   'input-required': (_failure, _ms, named) => `the server asked for more input to answer ${named.method}, which Caotang cannot give yet`,
+  local: (failure) => failure.message,
 };
 
 /** The health detail for a failed listing, with the named corrective path. */
@@ -110,6 +111,7 @@ const STEP_FAILURE: { readonly [K in WireErrorKind]: (failure: WireError, frame:
   revision: (failure, frame) => serverError(frame, revisionDetail(failure)),
   'not-found': (_failure, frame) => ({ code: 'not_found', message: notFoundText(frame.serverName, frame.what) }),
   'input-required': (_failure, frame) => ({ code: 'input_required', message: inputRequiredText(frame.serverName) }),
+  local: (failure, frame) => serverError(frame, failure.message),
 };
 
 /** The error a failed step on an open connection reports. */
@@ -119,7 +121,7 @@ export function stepFailure(failure: WireError, frame: FailureFrame): McpError {
 
 /** A failure that ends the connection: the server is demoted with the listing's words. The rest leave it as it was. */
 export function endsConnection(failure: WireError): boolean {
-  return failure.kind === 'network' || failure.kind === 'cors' || failure.kind === 'auth';
+  return failure.kind === 'network' || failure.kind === 'cors' || failure.kind === 'auth' || failure.kind === 'local';
 }
 
 export function asWireError(error: unknown): WireError {

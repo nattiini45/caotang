@@ -6,7 +6,8 @@
 import type { FetchLike } from '@modelcontextprotocol/client';
 import type { Result } from '@caotang/bus';
 
-import type { McpAuth, McpServerConfig, McpSettings, ToolPin } from './config.js';
+import type { McpAuth, McpHttpServerConfig, McpServerConfig, McpSettings, ToolPin } from './config.js';
+import type { StdioHost } from './stdio-port.js';
 import type { ElicitationAnswer, ElicitationAsk } from './elicitation.js';
 import type { ConnectionHealth } from './health.js';
 import type { PinState } from './pins.js';
@@ -162,6 +163,11 @@ export interface McpClientOptions {
   readonly resolveBearer?: (tokenRef: string) => Promise<string | undefined>;
   /** The fetch the default wire uses. Defaults to the platform's. */
   readonly fetch?: FetchLike;
+  /**
+   * The desktop shell's stdio port: the native approval dialog and the process it starts. Absent in a browser build
+   * (and the headless CLI), where a stdio server is refused with a clear message (`STDIO_DESKTOP_ONLY`).
+   */
+  readonly stdio?: StdioHost;
   /** The CORS probe. Defaults to a no-cors request to the same URL. */
   readonly probe?: (url: string) => Promise<boolean>;
   /**
@@ -223,22 +229,35 @@ export interface McpClient {
    * Changes one server. The result says whether the change was refused. The promise rejects when the change was made and written but
    * the credential it dropped could not be handed back to the vault.
    */
-  updateServer(key: string, patch: UpdateServerPatch, expected?: Pick<McpServerConfig, 'url' | 'auth'>): Promise<Result<McpServerConfig, string>>;
+  updateServer(key: string, patch: UpdateServerPatch, expected?: Pick<McpHttpServerConfig, 'url' | 'auth'>): Promise<Result<McpServerConfig, string>>;
   /** Removes one server, its tools and its token. The promise rejects when the token could not be handed back to the vault. */
   removeServer(key: string): Promise<void>;
 }
 
 /**
  * What a server is added with. `enabledTools` is the tool selection an import carried, stored before the first connect (§8, D15), so
- * it survives a reload and applies when the listing arrives.
+ * it survives a reload and applies when the listing arrives. A stdio server is added only where a stdio host exists (the desktop app)
+ * and only with an auth of `none`; its command is approved in the native dialog by the app before it is added.
  */
-export interface AddServerInput {
-  readonly name: string;
-  readonly url: string;
-  readonly auth: McpAuth;
-  readonly enabledTools?: readonly string[];
-  readonly enabled?: boolean;
-}
+export type AddServerInput =
+  | {
+      readonly name: string;
+      readonly transport?: 'http';
+      readonly url: string;
+      readonly auth: McpAuth;
+      readonly enabledTools?: readonly string[];
+      readonly enabled?: boolean;
+    }
+  | {
+      readonly name: string;
+      readonly transport: 'stdio';
+      readonly command: string;
+      readonly args?: readonly string[];
+      readonly env?: Readonly<Record<string, string>>;
+      readonly cwd?: string;
+      readonly enabledTools?: readonly string[];
+      readonly enabled?: boolean;
+    };
 
 /** The fields an edit may change. Every field is optional; an absent one is left as it is. */
 export interface UpdateServerPatch {

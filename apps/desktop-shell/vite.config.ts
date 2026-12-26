@@ -1,3 +1,4 @@
+import { builtinModules } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 import { defineConfig } from 'vite';
@@ -12,6 +13,8 @@ export default defineConfig({
       formats: ['es'],
       fileName: () => 'main.mjs',
     },
-    rolldownOptions: { external: ['electron', '@parcel/watcher', /^node:/] },
+    rolldownOptions: {
+      external: ['electron', '@parcel/watcher', /^node:/, ...builtinModules, ...builtinModules.map((name) => `node:${name}`)],
+    },
   },
 });
