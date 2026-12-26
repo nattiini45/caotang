@@ -300,6 +300,83 @@ describe('the pseudonym map', () => {
     expect(restoreText('ŉ arrived', [{ from: 'Elena', to: 'N' }])).toBe('ŉ arrived');
   });
 
+  it('refuses an envelope whose source label carries a party name, without naming it (F25)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const header = JSON.stringify({ ok: true, data: { content: 'in the untrusted block below' } });
+    const unsafe = header + '\n<<untrusted source="mcp-result:Elena/read" id="ABC">>\nElena arrived\n<</untrusted id="ABC">>';
+    let error: unknown;
+    try {
+      pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: unsafe }] }, pairs);
+    } catch (thrown) {
+      error = thrown;
+    }
+    expect(error).toBeInstanceOf(EgressDeniedError);
+    const message = String((error as Error).message);
+    expect(message).not.toContain('Elena');
+    expect(message).not.toContain('mcp-result');
+    // An underscore-joined name in the label (a connector, tool, hook or file identifier) is caught too.
+    const joined = [{ from: 'Elena_Tool', to: 'Party A' }];
+    const toolResult = 'Tool results:\n' + header + '\n<<untrusted source="mcp-description:Elena_Tool/read" id="ABC">>\nElena_Tool arrived\n<</untrusted id="ABC">>';
+    expect(() => pseudonymiseRequest({ messages: [{ role: 'user' as const, content: toolResult }] }, joined)).toThrow(EgressDeniedError);
+    // A label with no party name passes unchanged, and the content is still rewritten.
+    const safe = header + '\n<<untrusted source="mcp-result:Other/read" id="ABC">>\nFirst line\nElena arrived\n<</untrusted id="ABC">>';
+    const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: safe }] }, pairs);
+    const wire = out.messages[0]?.content as string;
+    expect(wire).toContain('<<untrusted source="mcp-result:Other/read" id="ABC">>');
+    expect(wire).not.toContain('Elena');
+    expect(wire).toContain('Party A arrived');
+  });
+
+  it('decodes a pretty-printed tool result followed by an appended envelope or note (F26)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const pretty = JSON.stringify({ ok: true, data: { text: 'First line\nElena arrived' } }, null, 2);
+    expect(pretty).toContain('\\nElena');
+    // The same pretty-printed result without a suffix is protected...
+    const plain = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: pretty }] }, pairs);
+    expect(plain.messages[0]?.content).not.toContain('Elena');
+    // ...and stays protected with an appended envelope carrying serialized MCP content.
+    const inner = JSON.stringify([{ type: 'text', text: 'Second line\nElena arrived' }]);
+    const envelope = pretty + '\n<<untrusted source="mcp-result:Other/read" id="ABC">>\n' + inner + '\n<</untrusted id="ABC">>';
+    const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs);
+    const wire = out.messages[0]?.content as string;
+    expect(wire).not.toContain('Elena');
+    const splitAt = wire.indexOf('\n<<untrusted ');
+    expect(splitAt).toBeGreaterThan(0);
+    expect(JSON.parse(wire.slice(0, splitAt))).toEqual({ ok: true, data: { text: 'First line\nParty A arrived' } });
+    const envLines = wire.split('\n');
+    const openAt = envLines.findIndex((line) => line.startsWith('<<untrusted '));
+    expect(JSON.parse(envLines[openAt + 1] ?? '')).toEqual([{ type: 'text', text: 'Second line\nParty A arrived' }]);
+    // An appended hook note after a pretty-printed result is rewritten as prose.
+    const withNote = pretty + '\nHook “check” reported:\nElena arrived';
+    const noteOut = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: withNote }] }, pairs);
+    expect(noteOut.messages[0]?.content).not.toContain('Elena');
+    expect(noteOut.messages[0]?.content).toContain('Hook “check” reported:\nParty A arrived');
+  });
+
+  it('applies the message’s JSON-aware mapping to cache parts (F27)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const result = JSON.stringify({ ok: true, data: { text: 'First line\nElena arrived' } });
+    const tool = pseudonymiseRequest({
+      messages: [{ role: 'tool' as const, toolCallId: 'c1', content: result, parts: [{ text: result, cacheBoundary: true }] }],
+    }, pairs);
+    const toolPart = tool.messages[0]?.parts?.[0]?.text ?? '';
+    expect(toolPart).not.toContain('Elena');
+    expect(JSON.parse(toolPart)).toEqual({ ok: true, data: { text: 'First line\nParty A arrived' } });
+    const userContent = 'Tool results:\n' + JSON.stringify({ tool: 'scene.read', ok: true, data: { text: 'First line\nElena arrived' } });
+    const user = pseudonymiseRequest({
+      messages: [{ role: 'user' as const, content: userContent, parts: [{ text: userContent, cacheBoundary: true }] }],
+    }, pairs);
+    const userPart = user.messages[0]?.parts?.[0]?.text ?? '';
+    expect(userPart).not.toContain('Elena');
+    expect(userPart).toContain('Party A arrived');
+    // An assistant message's JSON reply part is decoded too, so an escaped newline does not hide the name.
+    const assistantContent = JSON.stringify({ reply: 'Elena wrote this\nsecond line' });
+    const assistant = pseudonymiseRequest({
+      messages: [{ role: 'assistant' as const, content: assistantContent, parts: [{ text: assistantContent, cacheBoundary: true }] }],
+    }, pairs);
+    expect(assistant.messages[0]?.parts?.[0]?.text ?? '').not.toContain('Elena');
+  });
+
   it('refuses a substitution that forms another protected name with adjacent text', () => {
     const pairs = [{ from: 'Jane', to: 'Alice' }, { from: 'Alice Smith', to: 'Party B' }];
     let error: unknown;
@@ -506,6 +583,32 @@ describe('the pseudonym map', () => {
     }
     restored += second.end()?.delta ?? '';
     expect(JSON.parse(restored)).toEqual({ reply: 'Elena said' });
+  });
+
+  it('restores a fenced structured reply inside its fence, keeping the JSON valid (F28)', () => {
+    const pairs = [{ from: 'Acme "West"', to: 'Party A' }];
+    const body = JSON.stringify({ reply: 'Party A said' });
+    const ticks = String.fromCharCode(96, 96, 96);
+    const fenced = ticks + 'json\n' + body + '\n' + ticks;
+    const stream = createRestoreStream(pairs, { structured: true });
+    const out: string[] = [];
+    for (const chunk of [{ delta: fenced.slice(0, 15) }, { delta: fenced.slice(15), finishReason: 'stop' as const }]) {
+      const step = stream.step(chunk);
+      if (step.delta !== undefined) out.push(step.delta);
+    }
+    const tail = stream.end();
+    if (tail?.delta !== undefined) out.push(tail.delta);
+    const text = out.join('');
+    expect(text.startsWith(ticks + 'json\n')).toBe(true);
+    expect(text.endsWith('\n' + ticks)).toBe(true);
+    const inner = text.slice((ticks + 'json\n').length, -(('\n' + ticks).length));
+    expect(JSON.parse(inner)).toEqual({ reply: 'Acme "West" said' });
+    // A bare fence without a language tag works the same way.
+    const bare = ticks + '\n' + body + '\n' + ticks;
+    const second = createRestoreStream(pairs, { structured: true });
+    const bareOut = second.step({ delta: bare, finishReason: 'stop' });
+    const bareText = (bareOut.delta ?? '') + (second.end()?.delta ?? '');
+    expect(JSON.parse(bareText.slice((ticks + '\n').length, -(('\n' + ticks).length)))).toEqual({ reply: 'Acme "West" said' });
   });
 });
 

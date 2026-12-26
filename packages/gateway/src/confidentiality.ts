@@ -555,6 +555,30 @@ function isEnvelopeClose(line: string): boolean {
   return trimmed.startsWith('<</untrusted') && trimmed.endsWith('>>');
 }
 
+/** The `source="…"` label of an envelope's opening line, or undefined when the line does not carry one. */
+function envelopeSourceOf(line: string): string | undefined {
+  const marker = 'source="';
+  const at = line.indexOf(marker);
+  if (at < 0) return undefined;
+  const end = line.indexOf('"', at + marker.length);
+  if (end < 0) return undefined;
+  return line.slice(at + marker.length, end);
+}
+
+/**
+ * Refuses an envelope whose source label carries a party name. The label sits between quotes in the marker line and is
+ * filled from a connector, hook, file or record name (context/untrusted.ts sourceLabel), so rewriting it could break the
+ * envelope (a pseudonym may hold a quote or a newline) and forwarding it would leak the name. Refused, never echoed.
+ */
+function checkEnvelopeSource(line: string, pairs: readonly PseudonymPair[]): void {
+  const label = envelopeSourceOf(line);
+  if (label === undefined) return;
+  if (!identifierHoldsName(label, pairs) && pseudonymiseText(label, pairs) === label) return;
+  throw new EgressDeniedError(
+    'Confidentiality mode cannot send this message: an envelope\'s source label carries a redacted party, and rewriting the label would break the envelope. Rename the source, tool or file, or remove that name from the party map.',
+  );
+}
+
 /**
  * A line that ends in a serialized JSON Schema (`params: {…}`, as loadedToolsMessage and the JSON wire's tool lines
  * write it) is decoded too, so a name after an escaped newline in the schema is matched.
@@ -619,6 +643,7 @@ function mapMixedText(text: string, pairs: readonly PseudonymPair[], site: strin
   while (i < lines.length) {
     const line = lines[i]!;
     if (isEnvelopeOpen(line)) {
+      checkEnvelopeSource(line, pairs);
       let close = i + 1;
       while (close < lines.length && !isEnvelopeClose(lines[close]!)) close += 1;
       if (close < lines.length) {
@@ -654,29 +679,51 @@ function mapMixedText(text: string, pairs: readonly PseudonymPair[], site: strin
 }
 
 /**
- * A tool message's text: one serialized JSON result (compact or pretty-printed) through the token walker; otherwise a
- * JSON result line followed by envelopes or prose, or plain prose, through the mixed-text mapper.
+ * The end of a complete JSON value at the start of `text` when a tool result is a (possibly pretty-printed) JSON value
+ * followed by an appended note or envelope: the shortest prefix ending at a line boundary that JSON.parse accepts.
+ * Undefined when the text does not begin with a JSON object or array.
+ */
+function leadingJsonEnd(text: string): number | undefined {
+  const trimmed = text.trimStart();
+  if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) return undefined;
+  let at = 0;
+  while (at < text.length) {
+    const newline = text.indexOf('\n', at);
+    const end = newline < 0 ? text.length : newline;
+    if (end > 0 && isJsonText(text.slice(0, end))) return end;
+    if (newline < 0) break;
+    at = newline + 1;
+  }
+  return undefined;
+}
+
+/**
+ * A tool message's text: a leading JSON result (compact, pretty-printed, or followed by an appended note or envelope)
+ * is split off and rewritten through the token walker, and whatever follows it goes through the mixed-text mapper; a
+ * result that does not begin with JSON is mixed text throughout.
  */
 function mapToolResultText(content: string, pairs: readonly PseudonymPair[]): string {
-  const trimmed = content.trim();
-  if ((trimmed.startsWith('{') || trimmed.startsWith('[')) && isJsonText(content)) return mapJsonResult(content, pairs, 'a tool result');
-  return mapMixedText(content, pairs, 'a tool result', 'any');
+  const end = leadingJsonEnd(content);
+  if (end === undefined) return mapMixedText(content, pairs, 'a tool result', 'any');
+  const head = mapJsonResult(content.slice(0, end), pairs, 'a tool result');
+  const rest = content.slice(end);
+  return rest === '' ? head : head + mapMixedText(rest, pairs, 'a tool result', 'any');
 }
 
-function mapToolContent(content: string | readonly ContentPart[], pairs: readonly PseudonymPair[]): string | readonly ContentPart[] {
-  if (typeof content === 'string') return mapToolResultText(content, pairs);
-  return content.map((part) => {
-    if (part.type === 'text') return { ...part, text: mapToolResultText(part.text, pairs) };
-    return part.caption === undefined ? part : { ...part, caption: pseudonymiseText(part.caption, pairs) };
-  });
+/**
+ * The JSON-aware mapping a message's text gets, by role: a tool message's text is a tool result (JSON-aware), a user
+ * message decodes JSON wire result lines, and an assistant or system message decodes any JSON line. Cache parts get the
+ * same mapping as the message's content.
+ */
+function mapMessageText(text: string, pairs: readonly PseudonymPair[], role: ChatMessage['role']): string {
+  if (role === 'tool') return mapToolResultText(text, pairs);
+  return mapMixedText(text, pairs, 'a conversation message', role === 'user' ? 'tool-results' : 'any');
 }
 
-function mapContent(content: string | readonly ContentPart[], pairs: readonly PseudonymPair[], role: ChatMessage['role']): string | readonly ContentPart[] {
-  const mode: JsonLineMode = role === 'user' ? 'tool-results' : 'any';
-  const map = (text: string): string => mapMixedText(text, pairs, 'a conversation message', mode);
-  if (typeof content === 'string') return map(content);
+function mapMessageContent(content: string | readonly ContentPart[], pairs: readonly PseudonymPair[], role: ChatMessage['role']): string | readonly ContentPart[] {
+  if (typeof content === 'string') return mapMessageText(content, pairs, role);
   return content.map((part) => {
-    if (part.type === 'text') return { ...part, text: map(part.text) };
+    if (part.type === 'text') return { ...part, text: mapMessageText(part.text, pairs, role) };
     return part.caption === undefined ? part : { ...part, caption: pseudonymiseText(part.caption, pairs) };
   });
 }
@@ -701,10 +748,8 @@ function checkToolName(name: string, pairs: readonly PseudonymPair[], where: 'to
 export function pseudonymiseMessages(messages: readonly ChatMessage[], pairs: readonly PseudonymPair[]): ChatMessage[] {
   if (pairs.length === 0) return [...messages];
   return messages.map((message) => {
-    const content = message.role === 'tool'
-      ? mapToolContent(message.content, pairs)
-      : mapContent(message.content, pairs, message.role);
-    const parts = message.parts?.map((part) => ({ ...part, text: pseudonymiseText(part.text, pairs) }));
+    const content = mapMessageContent(message.content, pairs, message.role);
+    const parts = message.parts?.map((part) => ({ ...part, text: mapMessageText(part.text, pairs, message.role) }));
     const toolCalls = message.toolCalls?.map((call) => {
       checkToolName(call.name, pairs, 'history');
       return { ...call, argumentsJson: pseudonymiseJsonText(call.argumentsJson, pairs, "a recorded tool call's arguments") };
@@ -858,17 +903,44 @@ export interface RestoreStreamOptions {
   readonly structured?: boolean;
 }
 
+/**
+ * A structured reply wrapped in one Markdown code fence (``` or ```json, the shape the harness strips with
+ * `stripJsonCodeFence`): the text through the opening fence, the body, and the closing fence with anything after it.
+ */
+interface JsonFence {
+  readonly open: string;
+  readonly body: string;
+  readonly close: string;
+}
+
+function splitJsonFence(text: string): JsonFence | undefined {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith('```') || !trimmed.endsWith('```') || trimmed.length < 6) return undefined;
+  const start = text.indexOf('```');
+  const hasLanguage = text.startsWith('json', start + 3);
+  const openEnd = start + 3 + (hasLanguage ? 4 : 0);
+  const closeAt = text.lastIndexOf('```');
+  if (closeAt <= openEnd) return undefined;
+  return { open: text.slice(0, openEnd), body: text.slice(openEnd, closeAt), close: text.slice(closeAt) };
+}
+
 export function createRestoreStream(pairs: readonly PseudonymPair[], options: RestoreStreamOptions = {}): RestoreStream {
   const text = createRestorer(pairs);
   const reasoning = createRestorer(pairs);
   const structured = options.structured === true;
   let heldStructured = '';
-  /** The structured reply's whole text restored as JSON string values (or as prose when the reply is not valid JSON). */
+  /**
+   * The structured reply's whole text restored as JSON string values — inside its fence when the model wrapped the
+   * JSON in a Markdown code fence — or as prose when the reply is neither bare nor fenced valid JSON.
+   */
   const restoreStructuredTail = (): string => {
     const whole = heldStructured;
     heldStructured = '';
     if (whole === '') return '';
-    return isJsonText(whole) ? restoreJsonText(whole, pairs) : restoreText(whole, pairs);
+    if (isJsonText(whole)) return restoreJsonText(whole, pairs);
+    const fence = splitJsonFence(whole);
+    if (fence !== undefined && isJsonText(fence.body)) return `${fence.open}${restoreJsonText(fence.body, pairs)}${fence.close}`;
+    return restoreText(whole, pairs);
   };
   return {
     step(chunk: ChatChunk): ChatChunk {
