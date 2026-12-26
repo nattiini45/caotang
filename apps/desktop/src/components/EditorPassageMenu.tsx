@@ -7,7 +7,7 @@ import { Menu, MenuContent, MenuItem } from '@ui-sdk/react/menu';
 import type { Source, SourceAnnotation } from '@caotang/sources';
 
 import { CitationEvidencePicker } from './CitationEvidencePicker.js';
-import { citationMarkAt, lookupManuscriptCitation } from './citation-lookup.js';
+import { citationMarkAt, lookupManuscriptCitation, type ManuscriptPassageTarget } from './citation-lookup.js';
 import type { EvidenceOccurrence } from './citation-evidence.js';
 import { Modal, useModalDialog } from './modal.js';
 
@@ -21,8 +21,9 @@ import { Modal, useModalDialog } from './modal.js';
  * *Go to source* is the manuscript half of §5.6: it shows when the selection sits in a `[@key…]` mark, detected with
  * `findCitations` over the body's plain text — never new syntax. The activation is a lookup, not a check: the key resolves
  * to the shelf source, the locator's number to the 1-based page, and the page to its annotations — one opens the reader at
- * it, several open §5.3's one picker (choosing only opens; nothing is written), none opens the page with its note. A key no
- * source carries, a source without a projection and a citation without a number open nothing and say why.
+ * it at the passage's span, several open §5.3's one picker (choosing only opens; nothing is written), none opens the page
+ * with its note. A key no source carries, a source without a projection, a page past the end of the source and a citation
+ * without a number open nothing and say why.
  */
 export default function EditorPassageMenu({
   open,
@@ -48,12 +49,12 @@ export default function EditorPassageMenu({
   readonly selection?: { readonly from: number; readonly to: number };
   readonly sources?: readonly Source[];
   readonly annotations?: readonly SourceAnnotation[];
-  /** The lookup's navigation: the shelf opens the source at the page, with the nothing-highlighted note when the page is empty. */
-  readonly onOpenPassage?: (target: { readonly sourceId: string; readonly page: number; readonly emptyNote?: boolean }) => void;
+  /** The lookup's navigation: the shelf opens the source at the page, focusing the passage's span, with the nothing-highlighted note when the page is empty. */
+  readonly onOpenPassage?: (target: ManuscriptPassageTarget) => void;
 }): ReactNode {
   useLingui();
   const [picking, setPicking] = useState<{ readonly sourceId: string; readonly page: number; readonly quote: string; readonly occurrences: readonly EvidenceOccurrence[] } | null>(null);
-  const [refusal, setRefusal] = useState<'unknown-key' | 'no-projection' | 'no-locator' | null>(null);
+  const [refusal, setRefusal] = useState<'unknown-key' | 'no-projection' | 'out-of-range' | 'no-locator' | null>(null);
 
   const mark = body !== undefined && selection !== undefined && onOpenPassage !== undefined
     ? citationMarkAt(body, selection)
@@ -64,8 +65,14 @@ export default function EditorPassageMenu({
   const goToSource = (): void => {
     if (mark === undefined || onOpenPassage === undefined) return;
     const outcome = lookupManuscriptCitation(mark, sources, annotations);
-    if (outcome.kind === 'unknown-key' || outcome.kind === 'no-projection' || outcome.kind === 'no-locator') {
+    if (outcome.kind === 'unknown-key' || outcome.kind === 'no-projection' || outcome.kind === 'out-of-range' || outcome.kind === 'no-locator') {
       setRefusal(outcome.kind);
+      return;
+    }
+    if (outcome.kind === 'open') {
+      // The sole annotation's offsets reach the reader, so the passage is highlighted and focused on arrival, not just its page.
+      const sole = annotations.find((entry) => entry.id === outcome.annotationId);
+      onOpenPassage({ sourceId: outcome.sourceId, page: outcome.page, ...(sole === undefined ? {} : { start: sole.anchor.from, end: sole.anchor.to }) });
       return;
     }
     if (outcome.kind === 'pick') {
@@ -84,7 +91,7 @@ export default function EditorPassageMenu({
       });
       return;
     }
-    onOpenPassage({ sourceId: outcome.sourceId, page: outcome.page, ...(outcome.kind === 'none' ? { emptyNote: true } : {}) });
+    onOpenPassage({ sourceId: outcome.sourceId, page: outcome.page, emptyNote: true });
   };
 
   return (
@@ -108,11 +115,11 @@ export default function EditorPassageMenu({
           quote={picking.quote}
           occurrences={picking.occurrences}
           variant="locate"
-          onChoose={() => {
-            // Every row is an annotation on the looked-up page, so the choice only opens the reader there — the
+          onChoose={(occurrence) => {
+            // Every row is an annotation on the looked-up page, so the choice only opens the reader at its span — the
             // manuscript's lookup writes nothing (§5.6: the resolution is a lookup, not a check).
             setPicking(null);
-            onOpenPassage?.({ sourceId: picking.sourceId, page: picking.page });
+            onOpenPassage?.({ sourceId: picking.sourceId, page: picking.page, start: occurrence.from, end: occurrence.to });
           }}
           onClose={() => setPicking(null)}
         />
@@ -123,7 +130,7 @@ export default function EditorPassageMenu({
 }
 
 /** The lookup's refusal, its own component so the dialog opens as it mounts: `useModalDialog` reads the ref once, in its mount effect. */
-function CitationRefusal({ kind, onClose }: { readonly kind: 'unknown-key' | 'no-projection' | 'no-locator'; readonly onClose: () => void }): ReactNode {
+function CitationRefusal({ kind, onClose }: { readonly kind: 'unknown-key' | 'no-projection' | 'out-of-range' | 'no-locator'; readonly onClose: () => void }): ReactNode {
   useLingui();
   const dialog = useRef<HTMLDialogElement>(null);
   useModalDialog(dialog);
@@ -138,6 +145,8 @@ function CitationRefusal({ kind, onClose }: { readonly kind: 'unknown-key' | 'no
           <Trans>No source on the shelf carries this citation's key. The key is the source's bibliography key, edited in the source's inspector.</Trans>
         ) : kind === 'no-projection' ? (
           <Trans>This source has no extracted text to look the passage up in.</Trans>
+        ) : kind === 'out-of-range' ? (
+          <Trans>This citation names a page this source does not have.</Trans>
         ) : (
           <Trans>This citation names no page to look up. A locator is the page as you would print it, like the 42 in [@key, S. 42].</Trans>
         )}

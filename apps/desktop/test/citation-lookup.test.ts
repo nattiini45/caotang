@@ -127,4 +127,17 @@ describe('lookupManuscriptCitation', () => {
     const outcome = lookupManuscriptCitation({ key: 'doe2020', locator: 'S. 7' }, shelf, [...notes, highlight]);
     expect(outcome).toEqual({ kind: 'open', sourceId: 's_doe', page: 7, annotationId: 'h_dddddddddd' });
   });
+
+  it('answers out-of-range when the locator is past the source\'s page count', () => {
+    expect(lookupManuscriptCitation({ key: 'doe2020', locator: 'S. 101' }, shelf, notes)).toEqual({ kind: 'out-of-range', sourceId: 's_doe' });
+    expect(lookupManuscriptCitation({ key: 'doe2020', locator: 'p. 42' }, [source({ id: 's_one', bibliographyKey: 'doe2020', text: { pages: 1 } as never })], notes)).toEqual({ kind: 'out-of-range', sourceId: 's_one' });
+  });
+
+  it('answers out-of-range for a page number that is not a safe integer', () => {
+    expect(lookupManuscriptCitation({ key: 'doe2020', locator: 'S. 9007199254740993' }, shelf, notes)).toEqual({ kind: 'out-of-range', sourceId: 's_doe' });
+  });
+
+  it('accepts the last page the source has', () => {
+    expect(lookupManuscriptCitation({ key: 'doe2020', locator: 'S. 100' }, shelf, notes)).toEqual({ kind: 'none', sourceId: 's_doe', page: 100 });
+  });
 });

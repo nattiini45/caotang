@@ -172,6 +172,10 @@ export function Workspace({
     setShelfPassage({ sourceId, page, ...(start !== undefined && end !== undefined ? { span: { from: start, to: end } } : {}), ...(emptyNote === true ? { emptyNote: true } : {}) });
     setCenter('sources');
   };
+  // Once the shelf has landed on a target it acknowledges it, so a manual reopening of Sources does not replay the landing.
+  const consumeShelfPassage = useCallback((target: { readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number }; readonly emptyNote?: boolean }): void => {
+    setShelfPassage((current) => (current === target ? null : current));
+  }, []);
   const [settingsSection, setSettingsSection] = useModalValue<SettingsSection>('settings');
   const { agent, recurring, activity: agentActivity, submit: submitToAgent, chatModel, pickChatModel } = useWorkspaceAgent(session, services);
   const target = useDailyTarget(store, session, settingsNow.session.dailyTargetWords, report);
@@ -604,6 +608,7 @@ export function Workspace({
     codexShown,
     discussPassage,
     shelfPassage,
+    consumeShelfPassage,
     agentProps,
     openProviders,
     storageBanner,

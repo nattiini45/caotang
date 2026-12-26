@@ -2744,6 +2744,10 @@ msgid "This browser would not keep the task, so this plan can only run now."
 msgstr "Dieser Browser würde die Aufgabe nicht aufbewahren, daher kann dieser Plan nur jetzt ausgeführt werden."
 
 #: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "This citation names a page this source does not have."
+msgstr "Dieses Zitat nennt eine Seite, die diese Quelle nicht hat."
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
 msgid "This citation names no page to look up. A locator is the page as you would print it, like the 42 in [@key, S. 42]."
 msgstr "Dieses Zitat nennt keine Seite zum Nachschlagen. Ein Ortsverweis ist die Seite, wie Sie sie drucken würden, etwa die 42 in [@key, S. 42]."
 

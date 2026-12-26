@@ -2744,6 +2744,10 @@ msgid "This browser would not keep the task, so this plan can only run now."
 msgstr ""
 
 #: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "This citation names a page this source does not have."
+msgstr ""
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
 msgid "This citation names no page to look up. A locator is the page as you would print it, like the 42 in [@key, S. 42]."
 msgstr ""
 

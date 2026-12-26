@@ -114,6 +114,8 @@ test('one annotation on the locator page opens the reader at it', async ({ page 
   await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
   await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('The first line of the page.');
   await expect(page.locator('.source-reader-tools')).toContainText('Page 1 of 1');
+  // The chosen annotation's span reaches the reader, so the passage itself is highlighted and focused.
+  await expect(page.locator('.source-text-layer [data-focus-passage]').first()).toBeVisible();
 });
 
 test('several annotations open the picker, and choosing one opens the page without writing anything', async ({ page }) => {
@@ -139,6 +141,7 @@ test('several annotations open the picker, and choosing one opens the page witho
 
   await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
   await expect(page.locator('.source-reader-tools')).toContainText('Page 1 of 1');
+  await expect(page.locator('.source-text-layer [data-focus-passage]').first()).toBeVisible();
 });
 
 test('a page without annotations opens with the nothing-highlighted note, and an unknown key says why nothing opened', async ({ page }) => {
@@ -168,3 +171,37 @@ async function writeSceneWithCitation2(page: Page): Promise<void> {
   await surface.fill('A claim [@nobody2019, S. 1] in the scene.');
   await waitForSaved(page);
 }
+
+test('a locator beyond the source page count is refused and opens nothing', async ({ page }) => {
+  await createProject(page, 'Manuscript Out Of Range Book');
+  await importKeyedSource(page, 'doe2020');
+  await expect(page.locator('.source-text-layer')).toContainText('The first line of the page.');
+
+  await writeSceneWithCitation(page, '[@doe2020, S. 42]');
+  await selectCitationAndOpenMenu(page);
+  await page.getByRole('menuitem', { name: 'Go to source' }).click();
+  const refusal = page.getByTestId('editor-citation-refusal');
+  await expect(refusal).toBeVisible();
+  await expect(refusal).toContainText('This citation names a page this source does not have.');
+  await expect(page.locator('.source-reader-pane')).toHaveCount(0);
+  await expect(page.locator('.status-line')).not.toContainText('Nothing is highlighted on this page yet.');
+});
+
+test('reopening the shelf does not replay a citation landing', async ({ page }) => {
+  await createProject(page, 'Manuscript Replay Book');
+  await importKeyedSource(page, 'doe2020');
+  await writeSceneWithCitation(page, '[@doe2020, S. 1]');
+  await selectCitationAndOpenMenu(page);
+  await page.getByRole('menuitem', { name: 'Go to source' }).click();
+  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.status-line')).toContainText('Nothing is highlighted on this page yet.');
+  await page.locator('.status-line').getByRole('button', { name: 'Dismiss' }).click();
+  await expect(page.locator('.status-line')).toHaveCount(0);
+
+  await page.locator('#center-editor').click();
+  await expect(page.locator('.source-reader-pane')).toHaveCount(0);
+  await page.locator('#center-sources').click();
+  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await page.waitForTimeout(500);
+  await expect(page.locator('.status-line')).toHaveCount(0);
+});

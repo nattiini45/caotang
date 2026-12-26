@@ -14,6 +14,7 @@ import type { TiptapEditorInstance } from '@caotang/editor/tiptap';
 
 import type { EditorCaret } from '../app/editor-selection.js';
 import type { ProjectSession } from '../app/session.js';
+import type { ManuscriptPassageTarget } from './citation-lookup.js';
 import { LazyBoundary, lazyView } from './lazy-view.js';
 
 const EditorPassageMenuLazy = lazyView(async () => {
@@ -32,7 +33,7 @@ export interface PassageMenuOptions {
   readonly onDiscussPassage: ((attachment: ManuscriptPassageAttachment) => void) | undefined;
   readonly session: ProjectSession;
   /** Opens the shelf's reader at a passage the manuscript citation lookup resolved (sources-and-evidence.md §5.6). */
-  readonly onOpenSourcePassage?: ((target: { readonly sourceId: string; readonly page: number; readonly emptyNote?: boolean }) => void) | undefined;
+  readonly onOpenSourcePassage?: ((target: ManuscriptPassageTarget) => void) | undefined;
 }
 
 export interface PassageMenu {

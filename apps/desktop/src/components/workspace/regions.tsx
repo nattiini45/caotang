@@ -97,6 +97,7 @@ export interface WorkspaceRegionsDeps {
   readonly codexShown: string | null;
   readonly discussPassage: (attachment: SourcePassageAttachment | ManuscriptPassageAttachment) => void;
   readonly shelfPassage: { readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number }; readonly emptyNote?: boolean } | null;
+  readonly consumeShelfPassage: (target: { readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number }; readonly emptyNote?: boolean }) => void;
   readonly agentProps: Omit<AgentPanelProps, 'open'> | null;
   readonly openProviders: () => void;
   readonly storageBanner: ReactNode;
@@ -126,7 +127,7 @@ export function buildWorkspaceRegions(deps: WorkspaceRegionsDeps): ShellRegions 
     newTargetTitle, makeNew, createOrder, viewOrder, renaming, renameOn, deletion, showCenter,
     bumpBinderChoice, bumpRailRequest, openSynopsis, runAgentIntent, requests, setCodexShown, coherence,
     agent, openAgent, hallChecks, selected, bundle, editorPane, proseDoc, corkboardOf, codexShown,
-    discussPassage, shelfPassage, agentProps, openProviders, storageBanner, message, folderSaving,
+    discussPassage, shelfPassage, consumeShelfPassage, agentProps, openProviders, storageBanner, message, folderSaving,
     reviewRunning, folderWatch, hosted, setFocusMode, revealRail, dismissMessage, folderCopy,
     onReopenFolder, onReopenAccount, saveState, saveWords, saveTarget, setSettingsSection,
     setAgentDraft, setFocusDocId, target,
@@ -216,7 +217,7 @@ export function buildWorkspaceRegions(deps: WorkspaceRegionsDeps): ShellRegions 
     pictures: (
       <PictureBoard session={session} focus={requests.pictureFocus} onFocusHandled={requests.clearPictureFocus} onOpenNode={requests.openPictureNode} />
     ),
-    sources: <SourceShelf session={session} onDiscussPassage={discussPassage} passageTarget={shelfPassage} />,
+    sources: <SourceShelf session={session} onDiscussPassage={discussPassage} passageTarget={shelfPassage} onPassageTargetConsumed={consumeShelfPassage} />,
     media: mediaView,
     // The agent arrives with its lazy chunk; until it exists the boundary shows nothing.
     agent: agentProps === null ? null : <AgentPanel {...agentProps} open={shellView.agentOpen} />,

@@ -7,12 +7,25 @@
 import { findCitations, type CitationMark } from '@caotang/csl';
 import type { Source, SourceAnnotation } from '@caotang/sources';
 
+/** Where the manuscript lookup navigates: the shelf opens the source at the page, focusing the `[start, end)` span when the passage carries one (sources-and-evidence.md §5.6). */
+export interface ManuscriptPassageTarget {
+  readonly sourceId: string;
+  readonly page: number;
+  /** The passage's first character in the page's joined projection text, when the lookup found one. */
+  readonly start?: number;
+  /** One past its last character. */
+  readonly end?: number;
+  /** The page carries no annotation at all: the reader opens it and says nothing is highlighted there yet. */
+  readonly emptyNote?: boolean;
+}
+
 /** The outcome of looking one inline citation up, every failure named so the panel can say why nothing opened. */
 export type ManuscriptCitationLookup =
   | { readonly kind: 'open'; readonly sourceId: string; readonly page: number; readonly annotationId: string }
   | { readonly kind: 'pick'; readonly sourceId: string; readonly page: number; readonly annotations: readonly SourceAnnotation[] }
   | { readonly kind: 'none'; readonly sourceId: string; readonly page: number }
   | { readonly kind: 'no-projection'; readonly sourceId: string }
+  | { readonly kind: 'out-of-range'; readonly sourceId: string }
   | { readonly kind: 'no-locator'; readonly sourceId: string }
   | { readonly kind: 'unknown-key' };
 
@@ -41,7 +54,8 @@ export function citationMarkAt(body: string, selection: { readonly from: number;
 /**
  * The lookup itself: key to source by `bibliographyKey`, locator number to the 1-based page, the page to its
  * annotations in reading order — one opens the reader at it, several go to the picker (§5.3's one surface), none
- * opens the page with its "nothing highlighted" note. Annotations count whatever their kind, because the note speaks
+ * opens the page with its "nothing highlighted" note. A page number that is not a safe integer or lies past the
+ * source's page count is out of range and opens nothing. Annotations count whatever their kind, because the note speaks
  * of what is highlighted, and a citation-kind annotation is a highlight the picker wrote.
  */
 export function lookupManuscriptCitation(
@@ -54,6 +68,7 @@ export function lookupManuscriptCitation(
   if (source.text === undefined) return { kind: 'no-projection', sourceId: source.id };
   const page = pageNumberOfLocator(mark.locator);
   if (page === undefined) return { kind: 'no-locator', sourceId: source.id };
+  if (!Number.isSafeInteger(page) || (source.text.pages !== undefined && page > source.text.pages)) return { kind: 'out-of-range', sourceId: source.id };
   const onPage = annotations
     .filter((entry) => entry.sourceId === source.id && 'page' in entry.anchor.address && entry.anchor.address.page === page - 1)
     .sort((left, right) => left.anchor.from - right.anchor.from);

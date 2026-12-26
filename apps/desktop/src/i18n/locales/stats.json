@@ -2,8 +2,8 @@
   "sourceLocale": "en",
   "locales": {
     "de": {
-      "total": 6359,
-      "translated": 6359,
+      "total": 6360,
+      "translated": 6360,
       "untranslated": 0,
       "missing": 0,
       "fuzzy": 0,
@@ -14,8 +14,8 @@
   "catalogues": {
     "chunks/agent": {
       "de": {
-        "total": 608,
-        "translated": 608,
+        "total": 609,
+        "translated": 609,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,

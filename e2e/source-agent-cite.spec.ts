@@ -358,6 +358,8 @@ test('a reopened Modern transcript settles with its end in view', async ({ page 
   await page.addInitScript(() => {
     localStorage.setItem('caotang.interface', 'modern');
   });
+  // The 1,600 px layout is the side companion window; narrower widths dock it as a sheet whose transcript height does not follow the window.
+  await page.setViewportSize({ width: 1600, height: 1000 });
   await answerWith(page, citedAnswer);
   await importAndDiscuss(page, 'Bottom Snap Book');
   await agent(page).send('Cite the first line.');
@@ -373,5 +375,11 @@ test('a reopened Modern transcript settles with its end in view', async ({ page 
   const gap = async () => body.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
   expect(await gap()).toBeLessThan(24);
   await page.waitForTimeout(1500);
+  expect(await gap()).toBeLessThan(24);
+  // Shrinking the window vertically leaves the transcript children's boxes unchanged; the viewport itself must re-snap.
+  const viewport = page.viewportSize();
+  expect(viewport).not.toBeNull();
+  await page.setViewportSize({ width: viewport!.width, height: Math.max(360, viewport!.height - 240) });
+  await page.waitForTimeout(500);
   expect(await gap()).toBeLessThan(24);
 });

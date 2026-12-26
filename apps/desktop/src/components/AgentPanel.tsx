@@ -506,6 +506,8 @@ export function AgentPanel({
     };
     snap();
     const resize = new ResizeObserver(snap);
+    // Observe the viewport itself as well as its children: shrinking a settled window vertically can leave every child's box unchanged.
+    resize.observe(body);
     const watch = (): void => {
       for (const child of Array.from(body.children)) resize.observe(child);
     };

@@ -62,6 +62,7 @@ import { editorLabels } from './editor-labels.js';
 import { FootnoteQuestion, GhostBar, LoadBanner, footnoteKeptNotice, labelSurface } from './editor-parts.js';
 import { mountEditor, takeKeptCaret } from './editor-mount.js';
 import { usePassageMenu } from './editor-passage.js';
+import type { ManuscriptPassageTarget } from './citation-lookup.js';
 import { EditorStatus } from './editor-status.js';
 import { useNarrow } from './narrow.js';
 import { PageShown } from './page-shown.js';
@@ -111,7 +112,7 @@ export interface EditorPaneProps {
   /** Attaches the selected passage to the agent panel without sending it, when the shell offers the gesture (sources-and-evidence.md §4.1). */
   readonly onDiscussPassage?: ((attachment: ManuscriptPassageAttachment) => void) | undefined;
   /** Opens the shelf's reader at a passage the manuscript citation lookup resolved (sources-and-evidence.md §5.6). */
-  readonly onOpenSourcePassage?: ((target: { readonly sourceId: string; readonly page: number; readonly emptyNote?: boolean }) => void) | undefined;
+  readonly onOpenSourcePassage?: ((target: ManuscriptPassageTarget) => void) | undefined;
 }
 
 export function EditorPane({
