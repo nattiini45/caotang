@@ -58,6 +58,11 @@
   font-size: var(--text-lg);
 }
 
+.hall-previous-hooks {
+  display: grid;
+  gap: var(--space-2);
+}
+
 .hall-remove {
   display: grid;
   gap: var(--space-3);

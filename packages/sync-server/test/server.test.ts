@@ -169,17 +169,12 @@ describe('the standalone Worker', () => {
       expect((await dispatch(`${ORIGIN}/healthz`)).status).toBe(200);
       expect(await (await dispatch(`${ORIGIN}/`)).text()).toBe('static shell');
     }
-    await deploy();
   });
 
   it('rechecks the allowlist on an existing signed session', async () => {
     const session = await login();
     await deploy({ ALLOWED_GITHUB_LOGINS: 'reader-two' });
-    try {
-      expect((await dispatch(`${ORIGIN}/v1/session`, { headers: { Cookie: session } })).status).toBe(401);
-    } finally {
-      await deploy();
-    }
+    expect((await dispatch(`${ORIGIN}/v1/session`, { headers: { Cookie: session } })).status).toBe(401);
   });
 
   it('closes expired sockets before a fresh same-identity session publishes a notification', async () => {
@@ -206,7 +201,6 @@ describe('the standalone Worker', () => {
       expect(messages).toEqual([]);
     } finally {
       socket?.terminate();
-      await deploy();
     }
   });
 
