@@ -444,6 +444,7 @@ function hookBlock(h: ProjectHook): string {
   if (h.onBlock !== undefined) members.push(member('onBlock', str(h.onBlock, 'hook.onBlock')));
   if (h.failClosed !== undefined) members.push(member('failClosed', scalar(h.failClosed, 'hook.failClosed')));
   members.push(member('enabled', scalar(h.enabled, 'hook.enabled')));
+  if (h.origin !== undefined) members.push(member('origin', str(h.origin, 'hook.origin')));
   return objectBlock(members, 3);
 }
 
