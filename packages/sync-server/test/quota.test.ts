@@ -1,26 +1,31 @@
-import { Miniflare } from 'miniflare';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MiniflareOptions } from 'miniflare';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkMachine } from '@caotang/machine/testing';
 import { quotaMachine } from '../src/quota-lifecycle.js';
 import { QuotaStore, reconcileQuota } from '../src/quota.js';
 import type { QuotaSettlement, QuotaSettlementAdapter } from '../src/quota.js';
 import { applyMigrations } from './d1-fixture.js';
+import { sharedRuntime } from './miniflare-shared.js';
 
-let runtime: Miniflare;
 let db: D1Database;
 
-beforeEach(async () => {
-  runtime = new Miniflare({
+/** The suite's shared Worker runtime re-deployed per case with its own D1 database (#815). */
+const shared = sharedRuntime(() => quotaOptions());
+
+function quotaOptions(): MiniflareOptions {
+  return {
     modules: true,
     script: 'export default { fetch() { return new Response("local"); } }',
     compatibilityDate: '2026-07-30',
-    d1Databases: ['DB'],
-  });
+    d1Databases: { DB: `quota-${crypto.randomUUID()}` },
+  };
+}
+
+beforeEach(async () => {
+  const runtime = await shared.setShared(quotaOptions());
   db = await runtime.getD1Database('DB');
   await applyMigrations(db, ['0001_accounts.sql', '0002_quota.sql']);
 }, 30_000);
-
-afterEach(async () => { await runtime?.dispose(); });
 
 /** A store for `accountId` whose clock reads `now`. */
 function storeAt(accountId: string, now: number, options: { revision?: number; leaseMs?: number } = {}): QuotaStore {

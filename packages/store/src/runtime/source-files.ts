@@ -52,6 +52,17 @@ export interface SourceFileBatch {
   readonly removals?: readonly string[];
 }
 
+/**
+ * One batch named the same path in both its writes and its removals. The two halves would contradict each other in the
+ * same transaction, so the batch is refused whole and the error names the path.
+ */
+export class SourceFileBatchOverlapError extends Error {
+  constructor(readonly path: string) {
+    super(`a source file batch cannot write and remove the same path: ${path}`);
+    this.name = 'SourceFileBatchOverlapError';
+  }
+}
+
 function readProjectPresence<T>(store: RuntimeStore, projectId: string, empty: T): Promise<T> {
   return transact<T>(store.db, [PROJECT_STORE], 'readonly', (tx, done, fail) => {
     const request = tx.objectStore(PROJECT_STORE).get(projectId);
@@ -122,7 +133,7 @@ function writeCopiedSourceFileBatch(store: RuntimeStore, projectId: string, copi
   });
 }
 
-/** Writes and removes the named artifacts in one transaction. A path may not be in both halves of the batch. */
+/** Writes and removes the named artifacts in one transaction. A path may not be in both halves of the batch; one that is refuses the batch with {@link SourceFileBatchOverlapError}. */
 export function writeSourceFileBatch(store: RuntimeStore, projectId: string, batch: SourceFileBatch): Promise<void> {
   const writes = Object.fromEntries(Object.entries(batch.writes ?? {}).map(([path, bytes]) => [path, new Uint8Array(bytes)]));
   const removals = [...new Set(batch.removals ?? [])];
@@ -130,7 +141,7 @@ export function writeSourceFileBatch(store: RuntimeStore, projectId: string, bat
   if (upgrading !== undefined) return upgrading.then(() => writeSourceFileBatch(store, projectId, { writes, removals }), () => writeSourceFileBatch(store, projectId, { writes, removals }));
   if (Object.keys(writes).length === 0 && removals.length === 0) return readProjectPresence(store, projectId, undefined);
   for (const path of removals) {
-    if (Object.hasOwn(writes, path)) return Promise.reject(new Error(`a source file batch cannot write and remove the same path: ${path}`));
+    if (Object.hasOwn(writes, path)) return Promise.reject(new SourceFileBatchOverlapError(path));
   }
   return writeCopiedSourceFileBatch(store, projectId, { writes, removals });
 }
