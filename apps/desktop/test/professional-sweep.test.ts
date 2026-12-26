@@ -44,6 +44,7 @@ describe('the Professional hall placeholder sweep', () => {
     }
     expect(PLACEHOLDER_SWEEP_HOOK.event).toBe('export.before');
     expect(PLACEHOLDER_SWEEP_HOOK.onBlock).toBe('block');
+    expect(PLACEHOLDER_SWEEP_HOOK.failClosed).toBe(true);
   });
 
   it('blocks an export of a document that still holds a placeholder, and passes one that does not', () => {
@@ -73,6 +74,30 @@ describe('the Professional hall placeholder sweep', () => {
     });
     expect(blockOf(passed)).toBeUndefined();
   });
+
+  it('blocks a selection over the scan guard, so a large export still asks for Compile anyway', () => {
+    const hook = { ...PLACEHOLDER_SWEEP_HOOK, id: HOOK_ID } as ProjectHook;
+    const state = createProjectState(createEmptyManifest('The long report', NOW));
+    for (let index = 0; index < 21; index += 1) {
+      addDocument(state, {
+        id: `n_REPORT${String(index).padStart(4, '0')}`,
+        parentId: 'manuscript',
+        title: `Section ${index + 1}`,
+        body: index === 20 ? 'The last section still says TODO.' : 'Finished prose.',
+        now: NOW,
+      });
+    }
+    const runs = createHookRunner([hook], { state }).run({
+      event: 'export.before',
+      issuedBy: 'user',
+      tool: 'export.compile',
+      params: {},
+      affected: exportHookNodes(state, {}),
+    });
+    const blocked = blockOf(runs);
+    expect(blocked?.decision.action).toBe('block');
+    expect(blocked?.decision.action === 'block' ? blocked.decision.reason : '').toContain('over the 20-document scan guard');
+  });
 });
 
 describe('the writer’s compile refusal', () => {
@@ -89,6 +114,34 @@ describe('the writer’s compile refusal', () => {
     if (!refused.ok) {
       expect(refused.error.message).toContain('Hook “No placeholders before compile”: 1 finding from draft.placeholders in “Summary”.');
       expect(refused.error.message).toContain('still contains the placeholder "[Party to confirm]"');
+      expect(refused.error.details?.['hookBlocked']).toBe(true);
+    }
+    let ran = false;
+    const overridden = exportsFor(state).withHooks(command, true, () => {
+      ran = true;
+      return { ok: true, value: {} as never };
+    });
+    expect(overridden.ok).toBe(true);
+    expect(ran).toBe(true);
+  });
+
+  it('refuses a selection over the scan guard until the writer chooses Compile anyway', () => {
+    const state = createProjectState(createEmptyManifest('The long report', NOW));
+    for (let index = 0; index < 21; index += 1) {
+      addDocument(state, {
+        id: `n_REPORT${String(index).padStart(4, '0')}`,
+        parentId: 'manuscript',
+        title: `Section ${index + 1}`,
+        body: index === 20 ? 'The last section still says TODO.' : 'Finished prose.',
+        now: NOW,
+      });
+    }
+    state.manifest.agent = { hooks: [{ ...PLACEHOLDER_SWEEP_HOOK, id: HOOK_ID } as ProjectHook] };
+    const command = { name: 'export.compile', issuedBy: 'user', params: {} } as unknown as Command;
+    const refused = exportsFor(state).withHooks(command, false, () => ({ ok: true, value: {} as never }));
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) {
+      expect(refused.error.message).toContain('over the 20-document scan guard');
       expect(refused.error.details?.['hookBlocked']).toBe(true);
     }
     let ran = false;

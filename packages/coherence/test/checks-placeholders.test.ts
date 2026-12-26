@@ -106,4 +106,29 @@ describe('the placeholder sweep', () => {
     expect(evidence?.quote).toBe(body.slice(evidence?.from ?? 0, evidence?.to ?? 0));
     expect(evidence?.quote).not.toMatch(/(?:[\uD800-\uDBFF](?![\uDC00-\uDFFF]))|(?:(?<![\uD800-\uDBFF])[\uDC00-\uDFFF])/);
   });
+  it('treats a complete backtick span at the start of a line as inline code, not an unclosed fence', () => {
+    const body = ['```TODO```', 'Still TODO on the next line.'].join('\n');
+    const drafts = draftsOf([{ id: 'one', title: 'Notes', body }]);
+    expect(drafts.map((draft) => draft.factGroup)).toEqual(['one|placeholder:todo']);
+    expect(drafts[0]?.evidence[0]?.quote).toBe('Still TODO on the next line.');
+    // A real backtick fence with an info string is still a fence, and its content is still skipped.
+    expect(draftsOf([{ id: 'fence', title: 'Fence', body: '```ts\nconst x = "TODO";\n```' }])).toEqual([]);
+  });
+
+  it('ends an inline code span at its paragraph, so a stray backtick never hides the next one', () => {
+    const body = ['A `stray opener in one paragraph.', '', 'TODO sits in the next paragraph.', '', 'and a ` closer here.'].join('\n');
+    expect(draftsOf([{ id: 'one', title: 'Notes', body }]).map((draft) => draft.factGroup)).toEqual(['one|placeholder:todo']);
+  });
+
+  it('recognises a web address whose scheme is written in mixed case', () => {
+    const body = 'See HTTPS://example.com/TODO and HtTp://example.test/XX for details.';
+    expect(draftsOf([{ id: 'one', title: 'Notes', body }])).toEqual([]);
+  });
+
+  it('reads many fenced blocks and the prose between them without losing a later marker', () => {
+    const body = Array.from({ length: 40 }, (_, index) => ['```', `code TODO ${index}`, '```', `Prose TBD ${index}`]).flat().join('\n');
+    const drafts = draftsOf([{ id: 'one', title: 'Long', body }]);
+    expect(drafts.map((draft) => draft.factGroup)).toEqual(['one|placeholder:tbd']);
+    expect(drafts[0]?.evidence[0]?.quote).toContain('Prose TBD 0');
+  });
 });

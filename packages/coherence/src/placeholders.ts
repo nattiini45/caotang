@@ -10,7 +10,8 @@
  * `PLACEHOLDER_MARKERS` here.
  *
  * Fenced code blocks, inline code spans and web addresses are not read: a literal there is not prose the document leaves
- * with. A heading is read, so `## Chapter XX` is still a placeholder where it stands.
+ * with. An inline code span ends with its paragraph and a scheme may be written in any capitals. A heading is read, so
+ * `## Chapter XX` is still a placeholder where it stands.
  */
 
 import type { HookDraft } from '@caotang/bus';
@@ -87,13 +88,26 @@ function covered(ranges: readonly ExcludedRange[], index: number): boolean {
   return ranges.some(([from, to]) => index >= from && index < to);
 }
 
+/** A blank line: the newline at `index` ends a paragraph when the next line holds only spaces or tabs. */
+function endsParagraph(body: string, index: number): boolean {
+  let j = index + 1;
+  while (j < body.length && (body.charAt(j) === ' ' || body.charAt(j) === '\t')) j += 1;
+  if (body.charAt(j) === '\r') j += 1;
+  return j < body.length && body.charAt(j) === '\n';
+}
+
+/** Whether an `http://` or `https://` address starts at `index`, whatever capitals its scheme uses. */
+function startsWebAddress(body: string, index: number): boolean {
+  const probe = body.slice(index, index + 8).toLowerCase();
+  return probe.startsWith('http://') || probe.startsWith('https://');
+}
+
 /**
- * The parts of a body the sweep does not read: fenced code blocks (a line opening with three backticks or tildes, up to
- * three spaces in, to its closing fence or the end), inline code spans (a run of backticks to the next run of the same
- * length) and web addresses (`http://` or `https://` to the next whitespace). Read once per document, so every marker
- * is held to the same exclusions.
+ * The fenced code blocks of a body: a line opening with three backticks or tildes (up to three spaces in) to its closing
+ * fence, or to the end when none closes it. A backtick opener's info string holds no backtick, so a line such as
+ * ```TODO``` is an inline code span and not a fence.
  */
-export function excludedRanges(body: string): ExcludedRange[] {
+function fencedRanges(body: string): [number, number][] {
   const fences: [number, number][] = [];
   let open: { at: number; marker: string } | null = null;
   let offset = 0;
@@ -105,8 +119,9 @@ export function excludedRanges(body: string): ExcludedRange[] {
     if (fence !== null) {
       const marker = fence[1] ?? '';
       const rest = (fence[2] ?? '').trim();
-      if (open === null) open = { at: offset, marker };
-      else if (marker.charAt(0) === open.marker.charAt(0) && marker.length >= open.marker.length && rest === '') {
+      if (open === null) {
+        if (marker.charAt(0) === '~' || !rest.includes('`')) open = { at: offset, marker };
+      } else if (marker.charAt(0) === open.marker.charAt(0) && marker.length >= open.marker.length && rest === '') {
         fences.push([open.at, lineEnd]);
         open = null;
       }
@@ -115,25 +130,43 @@ export function excludedRanges(body: string): ExcludedRange[] {
     offset = newline + 1;
   }
   if (open !== null) fences.push([open.at, body.length]);
+  return fences;
+}
 
+/**
+ * The parts of a body the sweep does not read: fenced code blocks (a line opening with three backticks or tildes, up to
+ * three spaces in, to its closing fence or the end), inline code spans (a run of backticks to the next run of the same
+ * length, ending at the paragraph's end at the latest) and web addresses (`http://` or `https://` in any capitals, to
+ * the next whitespace). Read once per document in one linear pass, so every marker is held to the same exclusions.
+ */
+export function excludedRanges(body: string): ExcludedRange[] {
+  const fences = fencedRanges(body);
   const ranges: [number, number][] = [...fences];
-  const inFence = (index: number): boolean => fences.some(([from, to]) => index >= from && index < to);
   let i = 0;
+  let f = 0;
   while (i < body.length) {
-    if (inFence(i)) {
-      const fence = fences.find(([from, to]) => i >= from && i < to);
-      i = fence === undefined ? body.length : Math.max(i + 1, fence[1]);
+    let current = fences[f];
+    while (current !== undefined && current[1] <= i) {
+      f += 1;
+      current = fences[f];
+    }
+    if (current !== undefined && i >= current[0]) {
+      i = current[1];
       continue;
     }
+    // The inline scan stops at the next fence, so it never asks where the fences are for every character.
+    const limit = current === undefined ? body.length : current[0];
     if (body.charAt(i) === '`') {
       let run = 1;
-      while (body.charAt(i + run) === '`') run += 1;
+      while (i + run < limit && body.charAt(i + run) === '`') run += 1;
       let j = i + run;
       let closed = -1;
-      while (j < body.length && !inFence(j)) {
-        if (body.charAt(j) === '`') {
+      while (j < limit) {
+        const char = body.charAt(j);
+        if (char === '\n' && endsParagraph(body, j)) break;
+        if (char === '`') {
           let close = 1;
-          while (body.charAt(j + close) === '`') close += 1;
+          while (j + close < limit && body.charAt(j + close) === '`') close += 1;
           if (close === run) {
             closed = j + close;
             break;
@@ -151,9 +184,9 @@ export function excludedRanges(body: string): ExcludedRange[] {
       i += run;
       continue;
     }
-    if (body.startsWith('https://', i) || body.startsWith('http://', i)) {
+    if (startsWebAddress(body, i)) {
       let end = i;
-      while (end < body.length && !/\s/.test(body.charAt(end))) end += 1;
+      while (end < limit && !/\s/.test(body.charAt(end))) end += 1;
       ranges.push([i, end]);
       i = end;
       continue;
@@ -191,6 +224,8 @@ export function matchesOf(
  * The default `export.before` hook: the placeholder sweep the Professional hall's starters ship (hooks.md §2). It names
  * `draft.placeholders` and blocks the compile while an open finding of warning severity or above is in the selected
  * documents; the writer overrides one compile with Compile anyway and can edit or delete the hook in Settings › Hooks.
+ * `failClosed` is set because a selection over the scan guard's 20 documents cannot be swept in one synchronous pass: a
+ * hook that could not run blocks the export, so placeholders are never let through without Compile anyway.
  */
 export const PLACEHOLDER_SWEEP_HOOK: Omit<HookDraft, 'id'> = {
   name: 'No placeholders before compile',
@@ -201,5 +236,6 @@ export const PLACEHOLDER_SWEEP_HOOK: Omit<HookDraft, 'id'> = {
     check: { kind: 'coherence', checks: ['draft.placeholders'], severityAtLeast: 'warning' },
   },
   onBlock: 'block',
+  failClosed: true,
   enabled: true,
 };

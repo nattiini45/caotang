@@ -144,6 +144,7 @@
             }
           },
           "onBlock": "block",
+          "failClosed": true,
           "enabled": true
         }
       ]
@@ -218,6 +219,7 @@
             }
           },
           "onBlock": "block",
+          "failClosed": true,
           "enabled": true
         }
       ]
@@ -286,6 +288,7 @@
             }
           },
           "onBlock": "block",
+          "failClosed": true,
           "enabled": true
         }
       ]
@@ -373,6 +376,7 @@
             }
           },
           "onBlock": "block",
+          "failClosed": true,
           "enabled": true
         }
       ]
@@ -443,6 +447,7 @@
             }
           },
           "onBlock": "block",
+          "failClosed": true,
           "enabled": true
         }
       ]
@@ -506,6 +511,7 @@
             }
           },
           "onBlock": "block",
+          "failClosed": true,
           "enabled": true
         }
       ]
