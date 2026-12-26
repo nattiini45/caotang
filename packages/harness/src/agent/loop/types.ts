@@ -430,6 +430,8 @@ export interface Settled {
   readonly summary?: string;
   /** The run limit the turn ended on. */
   readonly budgetStop?: BudgetStop;
+  /** The model call itself failed (auth, egress, 5xx/429 after the gateway's retries, or a throw outside a step), not the plan. */
+  readonly providerFailure?: true;
 }
 
 /** What drafting produced for a call's model-backed steps. A refusal is returned to the model, not thrown. */

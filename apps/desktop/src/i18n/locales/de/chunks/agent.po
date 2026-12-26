@@ -227,6 +227,11 @@ msgstr "Eine Kohärenzprüfung braucht jedes Mal eine eigene genehmigte Schätzu
 msgid "A delegated agent proposed this step as it stands. It is in your plan, and it only runs if you approve the plan."
 msgstr "Ein delegierter Agent hat diesen Schritt so vorgeschlagen, wie er ist. Er steht in Ihrem Plan und läuft nur, wenn Sie den Plan genehmigen."
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "A goal job needs at least one coherence check enabled in Settings."
+msgstr "Ein Ziel als Aufgabe braucht mindestens eine in den Einstellungen aktivierte Kohärenzprüfung."
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -1960,6 +1965,11 @@ msgstr "Verbraucht: {tokens} Token"
 msgid "Spent: {tokens} tokens · ${cost}"
 msgstr "Verbraucht: {tokens} Token · {cost} $"
 
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Start a line with goal: to queue a goal over the whole manuscript instead of one instruction."
+msgstr "Beginnen Sie eine Zeile mit goal:, um ein Ziel über das ganze Manuskript statt einer einzelnen Anweisung einzureihen."
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/ask-back.tsx
 msgid "Start a new session"
@@ -3017,6 +3027,11 @@ msgstr "Wird gearbeitet…"
 #: apps/desktop/src/components/OvernightRuns.tsx
 msgid "Write at least one job, one per line."
 msgstr "Schreibe mindestens eine Aufgabe, eine pro Zeile."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Write what the goal should do after goal:."
+msgstr "Schreiben Sie nach goal:, was das Ziel erreichen soll."
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/turn-block.tsx

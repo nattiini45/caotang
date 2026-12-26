@@ -3,7 +3,10 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@ui-sdk/react/dialog';
 
+import type { DeterministicCheckId } from '@caotang/coherence';
+
 import type { AgentController } from '../app/agent.js';
+import { overnightJobs } from '../app/overnight-jobs.js';
 import { formatCount } from '../i18n/locale.js';
 
 /* lingui-set comment="Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text." */
@@ -13,7 +16,12 @@ import { formatCount } from '../i18n/locale.js';
  * limits, the running state with its spend line and Stop, and the morning report once the run ends. Everything
  * the run writes waits in the Review Inbox; nothing here applies it.
  */
-export function OvernightRuns({ agent, headingLevel = 4 }: { readonly agent: AgentController; readonly headingLevel?: 3 | 4 }): ReactNode {
+export function OvernightRuns({ agent, headingLevel = 4, coherenceChecks = [] }: {
+  readonly agent: AgentController;
+  readonly headingLevel?: 3 | 4;
+  /** The coherence checks enabled in Settings: a goal job checks that all of them are clean over the whole manuscript. */
+  readonly coherenceChecks?: readonly DeterministicCheckId[];
+}): ReactNode {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancel = useRef<HTMLButtonElement | null>(null);
@@ -69,7 +77,7 @@ export function OvernightRuns({ agent, headingLevel = 4 }: { readonly agent: Age
       <button type="button" className="button" data-testid="overnight-open" disabled={running} onClick={() => { setError(null); setOpen(true); }}><Trans>Run jobs overnight…</Trans></button>
       <Dialog open={open} onOpenChange={(next) => { if (!next) setOpen(false); }}>
         <DialogContent container={typeof document === 'undefined' ? undefined : document.body} className="confirm overnight-dialog" initialFocus={() => cancel.current}>
-          <OvernightDialog agent={agent} error={error} setError={setError} close={() => setOpen(false)} cancelRef={cancel} />
+          <OvernightDialog agent={agent} coherenceChecks={coherenceChecks} error={error} setError={setError} close={() => setOpen(false)} cancelRef={cancel} />
         </DialogContent>
       </Dialog>
     </section>
@@ -91,8 +99,9 @@ function OvernightSpend({ agent, report = false }: { readonly agent: AgentContro
   );
 }
 
-function OvernightDialog({ agent, error, setError, close, cancelRef }: {
+function OvernightDialog({ agent, coherenceChecks, error, setError, close, cancelRef }: {
   readonly agent: AgentController;
+  readonly coherenceChecks: readonly DeterministicCheckId[];
   readonly error: string | null;
   readonly setError: (error: string | null) => void;
   readonly close: () => void;
@@ -106,26 +115,30 @@ function OvernightDialog({ agent, error, setError, close, cancelRef }: {
   const writeAutoRef = useRef<HTMLInputElement | null>(null);
   const notifyRef = useRef<HTMLInputElement | null>(null);
   const start = (): void => {
-    const lines = (jobsRef.current?.value ?? '').split('\n').map((line) => line.trim()).filter((line) => line !== '');
-    if (lines.length === 0) {
-      setError(t`Write at least one job, one per line.`);
-      return;
-    }
     const deadlineValue = deadlineRef.current?.value ?? '';
     const deadline = deadlineValue === '' ? Number.NaN : new Date(deadlineValue).getTime();
     const tokens = tokensRef.current?.value === '' ? undefined : Number(tokensRef.current?.value);
     const cost = costRef.current?.value === '' ? undefined : Number(costRef.current?.value);
-    const jobs = lines.map((intent, index) => ({ kind: 'intent' as const, id: `job-${index + 1}`, intent }));
+    const limits = {
+      deadline,
+      ...(tokens === undefined || Number.isNaN(tokens) ? {} : { maxTokens: tokens }),
+      ...(cost === undefined || Number.isNaN(cost) ? {} : { maxCostUsd: cost }),
+    };
+    const parsed = overnightJobs(jobsRef.current?.value ?? '', limits, coherenceChecks);
+    if (!parsed.ok) {
+      setError(parsed.problem === 'empty'
+        ? t`Write at least one job, one per line.`
+        : parsed.problem === 'goal-intent'
+          ? t`Write what the goal should do after goal:.`
+          : t`A goal job needs at least one coherence check enabled in Settings.`);
+      return;
+    }
     if (notifyRef.current?.checked === true && typeof Notification !== 'undefined' && Notification.permission === 'default') {
       void Notification.requestPermission();
     }
     setBusy(true);
-    void agent.startUnattended(jobs, {
-      limits: {
-        deadline,
-        ...(tokens === undefined || Number.isNaN(tokens) ? {} : { maxTokens: tokens }),
-        ...(cost === undefined || Number.isNaN(cost) ? {} : { maxCostUsd: cost }),
-      },
+    void agent.startUnattended(parsed.jobs, {
+      limits,
       applyWriteAuto: writeAutoRef.current?.checked === true,
       onJobFailure: 'continue',
       pauseAfterProviderFailures: 3,
@@ -143,6 +156,7 @@ function OvernightDialog({ agent, error, setError, close, cancelRef }: {
       <label className="overnight-field">
         <span><Trans>Jobs, one per line</Trans></span>
         <textarea ref={jobsRef} rows={4} data-testid="overnight-jobs" placeholder={t`Draft the missing scene in chapter 4`} />
+        <span className="agent-task-meta muted"><Trans>Start a line with goal: to queue a goal over the whole manuscript instead of one instruction.</Trans></span>
       </label>
       <label className="overnight-field">
         <span><Trans>Stop by</Trans></span>

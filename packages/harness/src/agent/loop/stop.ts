@@ -119,7 +119,7 @@ export function stoppedBy(error: unknown): Settled {
       },
     };
   }
-  return { status: 'failed', askBack: { code: 'needs_input', reason: `the model call failed: ${messageOf(error)}`, options: PROVIDER_OPTIONS } };
+  return { status: 'failed', providerFailure: true, askBack: { code: 'needs_input', reason: `the model call failed: ${messageOf(error)}`, options: PROVIDER_OPTIONS } };
 }
 
 /** How each resume refusal reads: its ask-back code, the sentence after the detail, and the writer's next steps. */

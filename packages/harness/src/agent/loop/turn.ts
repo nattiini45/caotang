@@ -99,6 +99,7 @@ export function createTurn(ctx: LoopContext): TurnApi {
       ...cacheField(turn.cache.report()),
       ...(settled.stop === undefined ? {} : { stop: settled.stop }),
       ...(settled.budgetStop === undefined ? {} : { budgetStop: settled.budgetStop }),
+      ...(settled.providerFailure === true ? { providerFailure: true as const } : {}),
       ...(turn.meter === undefined ? {} : { spend: turn.meter.spend() }),
       ...(turn.notes.length === 0 ? {} : { steering: turn.notes.map((note): SteeringNote => ({ ...note })) }),
       mode: turn.mode,

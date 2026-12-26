@@ -473,6 +473,8 @@ describe('failures are reported in words the user can act on', () => {
       }),
     );
     expect(run.report.status).toBe('failed');
+    // The report says the provider failed, so a host with nobody watching can count it toward its pause.
+    expect(run.report.providerFailure).toBe(true);
     expect(run.report.trace).toEqual([]);
     expect(run.state.documents.get(LANDING)?.body).toBe(LANDING_BODY);
   });
@@ -487,6 +489,8 @@ describe('failures are reported in words the user can act on', () => {
       ),
     );
     expect(run.report.modelCalls).toBe(8);
+    // A bound the turn ran into is the plan stopping, not the provider failing.
+    expect(run.report.providerFailure).toBeUndefined();
   });
 
   it('the planner is told only the tools this build can call, and never the protocol step agent.plan', async () => {

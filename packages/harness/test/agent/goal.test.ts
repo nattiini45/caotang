@@ -179,6 +179,15 @@ describe('a run that passes', () => {
     expect(state.coherence?.runs ?? []).toEqual([]);
     expect(finished.scanRunId).toBeUndefined();
   });
+
+  it('keeps the closing coherence scan out of the project when recordScan is false', async () => {
+    const state = makeState();
+    setBody(state, LANDING, 'Elena met Kestrel.');
+    const finished = await run(scripted(state, []), goalOf([CODEX_CLEAN]), { recordScan: false });
+    expect(finished).toMatchObject({ status: 'passed', iterations: [] });
+    expect(finished.scanRunId).toBeUndefined();
+    expect(state.coherence).toBeUndefined();
+  });
 });
 
 describe('a run that stalls', () => {

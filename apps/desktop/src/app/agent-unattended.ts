@@ -3,7 +3,7 @@
  * `unattended` in the Inbox, and everything they stage waits there for the morning's review. No card ever waits on the writer.
  */
 import { t } from '@lingui/core/macro';
-import { createBudgetMeter, unattendedPolicyProblem, type AgentEvent, type Decision, type GoalRun, type MorningReport, type PendingCard, type UnattendedJob, type UnattendedJobOutcome, type UnattendedPolicy } from '@caotang/harness';
+import { createBudgetMeter, metadataFor, unattendedPolicyProblem, type AgentEvent, type Decision, type GoalRun, type MorningReport, type PendingCard, type UnattendedJob, type UnattendedJobOutcome, type UnattendedPolicy } from '@caotang/harness';
 
 import { AgentCommands } from './agent-commands.js';
 import { formatCount } from '../i18n/locale.js';
@@ -13,6 +13,15 @@ import { createWakeLockRequest, startUnattendedRun, type UnattendedRunHandle } f
 
 function jobFailed(): string {
   return t`the job failed`;
+}
+
+/** The steps that wrote the project, for the morning report's `applied` count: a read step is `done` too, and is not a write. */
+function appliedWrites(steps: readonly { readonly status: string; readonly tool: string }[]): number {
+  return steps.filter((step) => {
+    if (step.status !== 'done') return false;
+    const risk = metadataFor(step.tool)?.risk;
+    return risk === 'write-auto' || risk === 'write-confirm';
+  }).length;
 }
 
 export abstract class AgentUnattended extends AgentCommands {
@@ -90,9 +99,11 @@ export abstract class AgentUnattended extends AgentCommands {
       try {
         if (job.kind === 'goal') {
           // A goal job runs through the goal runner with the same staging decider, the run's meter and its Stop signal.
-          // Each iteration is an ordinary turn whose write cards are staged; the runner has already set the staging stop
-          // rule (unattendedGoal), so an iteration that brought no check closer ends the goal instead of staging it again.
-          // The goal's own limits must be the run's limits: admission refuses a goal the shared meter does not carry.
+          // Each iteration is an ordinary turn whose write cards are staged: `forcePlan` shows a card even for a single
+          // write-auto step, so the staging decider answers it, never the loop's at-once shortcut. The runner has already set
+          // the staging stop rule (unattendedGoal), so an iteration that brought no check closer ends the goal instead of
+          // staging it again. The goal's own limits must be the run's limits: admission refuses a goal the shared meter does
+          // not carry. The closing coherence scan stays read-only: an unattended run applies nothing before the morning review.
           const loop = await this.harnessLoop();
           let submitThrew = false;
           const runGoal: GoalRun = await loop.createGoalRunner().start(job.goal, {
@@ -100,7 +111,7 @@ export abstract class AgentUnattended extends AgentCommands {
               ...agent,
               submit: async (intent, submitOptions) => {
                 try {
-                  return await agent.submit(intent, submitOptions);
+                  return await agent.submit(intent, { ...submitOptions, forcePlan: true });
                 } catch (error) {
                   submitThrew = true;
                   throw error;
@@ -112,7 +123,7 @@ export abstract class AgentUnattended extends AgentCommands {
             ...(signal === undefined ? {} : { signal }),
             withheld: () => this.session.harness.withheldAnywhere(),
             checks: this.session.goalChecks(),
-            recordCoherence: (file) => this.session.applyCoherenceFile(file),
+            recordScan: false,
           });
           const persistError = await settleStaged();
           if (persistError !== null) return { ok: false, reason: persistError };
@@ -121,19 +132,21 @@ export abstract class AgentUnattended extends AgentCommands {
             await advance('settle');
             return { ok: false, reason: runGoal.reason };
           }
-          if (runGoal.status === 'failed' || runGoal.status === 'refused') {
+          if (runGoal.status !== 'passed' && runGoal.status !== 'stalled') {
             await advance('fail');
-            return { ok: false, reason: runGoal.reason, ...(submitThrew ? { providerFailure: true } : {}) };
+            // A model call that failed, or a submit that threw, is the provider failing and counts toward the run's pause.
+            const providerFailure = submitThrew || runGoal.iterations.some((iteration) => iteration.report.providerFailure === true);
+            return { ok: false, reason: runGoal.reason, ...(providerFailure ? { providerFailure: true } : {}) };
           }
           if (stagedKeys.size === 0) await advance('complete');
-          const applied = runGoal.iterations.reduce((count, iteration) => count + iteration.report.steps.filter((step) => step.status === 'done').length, 0);
+          const applied = runGoal.iterations.reduce((count, iteration) => count + appliedWrites(iteration.report.steps), 0);
           return { ok: true, report: runGoal, staged: stagedKeys.size, applied };
         }
-        const report = await agent.submit(job.intent, signal === undefined ? {} : { signal });
+        const report = await agent.submit(job.intent, { forcePlan: true, ...(signal === undefined ? {} : { signal }) });
         const persistError = await settleStaged();
         if (persistError !== null) return { ok: false, reason: persistError };
         const staged = report.staged?.length ?? stagedKeys.size;
-        const applied = report.steps.filter((step) => step.status === 'done').length;
+        const applied = appliedWrites(report.steps);
         if (report.status === 'cancelled') {
           await advance('cancel');
           await advance('settle');
@@ -141,7 +154,7 @@ export abstract class AgentUnattended extends AgentCommands {
         }
         if (report.status === 'failed') {
           await advance('fail');
-          return { ok: false, reason: report.summary };
+          return { ok: false, reason: report.summary, ...(report.providerFailure === true ? { providerFailure: true } : {}) };
         }
         if (stagedKeys.size === 0) await advance('complete');
         return { ok: true, report, staged, applied };

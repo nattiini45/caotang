@@ -107,7 +107,8 @@ export function createGoalRunner(): GoalRunner {
 
       const finish = async (status: GoalStatus, reason: string, extra: StopExtra = {}): Promise<GoalRun> => {
         let scanRunId: string | undefined;
-        if (plan !== undefined) {
+        // A run that may not record its closing scan (an unattended run, which applies nothing before review) does not scan at all.
+        if (plan !== undefined && options.recordScan !== false) {
           let scanned: ReturnType<typeof runDeterministic> | undefined;
           try {
             const hidden = options.withheld();
