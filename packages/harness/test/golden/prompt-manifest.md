@@ -617,36 +617,36 @@ sha256 84540fc2f6b6ef520ca0b6d31b066a68278210816764033dd624a0da8c97de37
 Read earlier settled turns from this role’s current conversation, newest first, as intent/outcome lines and undo/restore metadata. Never returns plans, draft bodies, hidden or rewound turns, or another role’s history. Use before from nextBefore to page further back; limit defaults to 10, at most 50. Read its result before planning writes. Available only inside this role’s agent turn, not to delegated children or external callers.
 ~~~~
 
-## tool.source.list (descriptionVersion 3)
+## tool.source.list (descriptionVersion 4)
 
-sha256 0d72ba732d599a922d62adacb7e9e158b9517afd66554ed59ec102594cd13786
+sha256 00b081e00e512a3e0f946b3d4de0d27984eb26f1d29f47494db58dfb8a9b6462
 
 ~~~~text
-Map one pinned source: its pages in order with the first words each carries, so a later source.read can aim at the answer’s page. The source must be pinned in this turn's context choices. Read-only, no provider request beyond this turn's.
+Map one pinned source: its positions in reading order with the first words each carries, so a later source.read can aim at the answer’s position. A PDF’s positions are its pages, an imported kind’s its blocks. The source must be pinned in this turn's context choices. Read-only, no provider request beyond this turn's.
 ~~~~
 
-## tool.source.read (descriptionVersion 2)
+## tool.source.read (descriptionVersion 3)
 
-sha256 c10976ab510b01465eefcdd9d4ea7d2be328a84a846da9955c77d5359818127c
+sha256 e385d268ba574f4c1440c7768bca17e4ae5601a199b723db98b5dd61ad9c26f7
 
 ~~~~text
-Read a page range of one pinned source's text. At most 8,000 characters come back; a longer range continues at nextOffset. The source must be pinned in this turn's context choices. Use source.list first when you do not know which page holds something. Read-only.
+Read a position range of one pinned source's text, as source.list numbers them. At most 8,000 characters come back; a longer range continues at nextOffset. The source must be pinned in this turn's context choices. Use source.list first when you do not know which position holds something. Read-only.
 ~~~~
 
-## tool.source.search (descriptionVersion 3)
+## tool.source.search (descriptionVersion 4)
 
-sha256 83bfd1d3bb85f71b5e087c0c29dd7438413f1e2d94001ab64bb900d47cf3b1a3
+sha256 b0f7e89c2c47314c316733f0ea8c04d105f943516ae83c22e6493199545f828e
 
 ~~~~text
-Search the pinned sources for a passage. Hits name the source, the page and the exact span, at most eight; read the page with source.read before citing it. Only sources pinned in this turn's context choices are searched. Read-only, no provider request beyond this turn's.
+Search the pinned sources for a passage. Hits name the source, the unit — a page or a block, as source.list’s map says — and the exact span, at most eight; read the position with source.read before citing it. Only sources pinned in this turn’s context choices are searched. Read-only.
 ~~~~
 
-## tool.source.cite (descriptionVersion 1)
+## tool.source.cite (descriptionVersion 2)
 
-sha256 8037935dd9ea6a4d823f7182b255241570a4d4a00d524c3f25c9d3174b038980
+sha256 dca6526eb5a4c6407746a02ef67332d30379c95fae02e7b69a7c326efbb2d5fa
 
 ~~~~text
-Cite a passage of a pinned source this turn read or found, with the page, span and exact quote. Read-only.
+Cite a passage of a pinned source this turn read or found, with the unit, span and exact quote. The unit is a page for a PDF or a block for an imported kind — exactly one of page and block, as source.read’s spans carry them. Read-only.
 ~~~~
 
 ## tool.timeline.read (descriptionVersion 1)

@@ -20,16 +20,16 @@ import { pinnedSourceIds } from './source-reads.js';
 import { covers, type ObservationTable } from './source-observations.js';
 import type { SourceProjectionHost } from './source-reads-port.js';
 
-/** One turn's citation record, as the row returns it and the panel will render it (§5.2, in a later slice). */
-export interface CitationRecord {
+/** One turn's citation record, as the row returns it and the panel renders it (§5.2). The address is the unit the anchor
+ * uses: a PDF's 1-based page as the reader counts it, or a block id for an imported kind (sources-and-evidence.md §5.1). */
+export type CitationRecord = {
   readonly id: string;
   readonly sourceId: string;
-  readonly page: number;
   readonly start: number;
   readonly end: number;
   readonly quote: string;
   readonly status: 'verified';
-}
+} & ({ readonly page: number } | { readonly block: string });
 
 function occurrences(text: string, quote: string): number[] {
   const out: number[] = [];
@@ -78,10 +78,18 @@ export function createSourceCitePort(host: SourceProjectionHost, observations: O
     const record = sourceOf(context.state, sourceId);
     if (record === undefined) return missingRefusal(sourceId);
     if (!pinnedSourceIds(context.contextOverrides).has(sourceId)) return pinRefusal(sourceId, record.title, 'cite it');
-    const page = typeof params['page'] === 'number' ? params['page'] : 0;
+    const pageParam = typeof params['page'] === 'number' ? params['page'] : undefined;
+    const blockParam = typeof params['block'] === 'string' ? params['block'] : undefined;
     const start = typeof params['start'] === 'number' ? params['start'] : -1;
     const end = typeof params['end'] === 'number' ? params['end'] : -1;
     const quote = typeof params['quote'] === 'string' ? params['quote'] : '';
+    if ((pageParam === undefined) === (blockParam === undefined)) {
+      return failure(invalidParams(
+        'Exactly one of params.page and params.block names the unit.',
+        'the unit is the one source.read returned in its spans: a page for a PDF, a block for an imported kind',
+        pageParam === undefined && blockParam === undefined ? 'page' : 'block',
+      ));
+    }
     if (start < 0 || end <= start) {
       return failure(invalidParams(
         `params.start (${start}) and params.end (${end}) do not name a span.`,
@@ -89,28 +97,32 @@ export function createSourceCitePort(host: SourceProjectionHost, observations: O
         'start',
       ));
     }
+    const address = pageParam !== undefined ? { page: pageParam } as const : { block: blockParam ?? '' } as const;
+    const unitName = pageParam !== undefined ? `Page ${pageParam}` : `Block ${blockParam ?? ''}`;
     // The observation check comes before the projection read: a passage the turn never read is refused
     // however the shelf looks, with the corrective read named (§5.1).
-    if (!covers(observations.of(context.turnId), sourceId, page, start, end)) {
+    if (!covers(observations.of(context.turnId), sourceId, address, start, end)) {
       return failure(invalidParams(
-        `Page ${page} of ${record.title} was not read at those lines in this turn, so it cannot be cited yet.`,
-        `read the page first — source.read {sourceId, page: ${page}} — then cite the lines it returned`,
+        `${unitName} of ${record.title} was not read at those lines in this turn, so it cannot be cited yet.`,
+        'read the unit first — source.read with the position source.list mapped — then cite the lines it returned',
         'start',
       ));
     }
     const projection = await host.readProjection(sourceId);
-    const lines = projection?.pages?.[page - 1]?.lines;
+    const lines = pageParam !== undefined
+      ? projection?.pages?.[pageParam - 1]?.lines
+      : projection?.blocks?.find((block) => block.id === blockParam)?.lines;
     if (lines === undefined) {
       return failure(invalidParams(
-        `The source has no page ${page} this build can read.`,
-        'source.list maps the pages the projection carries',
-        'page',
+        `The source has no ${pageParam !== undefined ? `page ${pageParam}` : `block ${blockParam ?? ''}`} this build can read.`,
+        'source.list maps the positions the projection carries',
+        pageParam !== undefined ? 'page' : 'block',
       ));
     }
     const text = joined(lines);
     if (end > text.length) {
       return failure(invalidParams(
-        `Page ${page} carries ${text.length} characters; params.end (${end}) is past its end.`,
+        `${unitName} carries ${text.length} characters; params.end (${end}) is past its end.`,
         'the span is the one source.read returned in its spans, or a span inside it',
         'end',
       ));
@@ -119,7 +131,9 @@ export function createSourceCitePort(host: SourceProjectionHost, observations: O
     // the stored text carries it.
     const passage = text.slice(start, end);
     const exact = occurrences(passage, quote);
-    const observationsForPage = observations.of(context.turnId).filter((row) => row.sourceId === sourceId && row.page === page);
+    const addressKeyOf = (row: { readonly page?: number; readonly block?: string }): string => row.page !== undefined ? `p:${row.page}` : `b:${row.block}`;
+    const wantedKey = pageParam !== undefined ? `p:${pageParam}` : `b:${blockParam ?? ''}`;
+    const observationsForUnit = observations.of(context.turnId).filter((row) => row.sourceId === sourceId && addressKeyOf(row) === wantedKey);
 
     type Located = { readonly at: number; readonly storedQuote: string };
     let located: readonly Located[];
@@ -141,7 +155,7 @@ export function createSourceCitePort(host: SourceProjectionHost, observations: O
           // The span constraint binds this step exactly as it binds the exact ladder: a match outside the
           // span the caller named is not the passage they cited, however well observed it is.
           if (fromInJoined < start || endInJoined > end) return [];
-          if (!observationsForPage.some((row) => row.from <= fromInJoined && row.to >= endInJoined)) return [];
+          if (!observationsForUnit.some((row) => row.from <= fromInJoined && row.to >= endInJoined)) return [];
           return [{ at: fromInJoined, storedQuote: text.slice(fromInJoined, endInJoined) }];
         });
       }
@@ -149,7 +163,7 @@ export function createSourceCitePort(host: SourceProjectionHost, observations: O
     if (located.length === 0) {
       return failure(invalidParams(
         'The quote is not part of the passage the span names, so nothing was cited.',
-        `re-read the page — source.read {sourceId, page: ${page}} — and quote the lines exactly as it returns them`,
+        're-read the unit with source.read, and quote the lines exactly as it returns them',
         'quote',
       ));
     }
@@ -157,38 +171,30 @@ export function createSourceCitePort(host: SourceProjectionHost, observations: O
       // The several-match case of §5.1: every occurrence comes back and nothing is written.
       const candidates = located.map((hit) => {
         const length = hit.storedQuote.length;
-        return { page, start: hit.at, end: hit.at + length };
+        return { ...address, start: hit.at, end: hit.at + length };
       });
       // De-duplicate candidates that several observed windows of one occurrence would otherwise repeat.
       const unique = candidates.filter((candidate, index) => candidates.findIndex((other) => other.start === candidate.start) === index);
       return ok(readAnswer({ candidates: unique }, `the quote occurs ${unique.length} times in the passage; nothing cited`));
     }
     const hit = located[0]!;
-    const key = `${sourceId}:${page}:${hit.at}:${hit.at + hit.storedQuote.length}`;
+    const key = `${sourceId}:${wantedKey}:${hit.at}:${hit.at + hit.storedQuote.length}`;
     const records = citations.recordsOf(context.turnId);
     let citation = records.get(key);
     if (citation === undefined) {
       citation = {
         id: citations.nextId(context.turnId),
         sourceId,
-        page,
+        ...address,
         start: hit.at,
         end: hit.at + hit.storedQuote.length,
         quote: hit.storedQuote,
         status: 'verified',
-      };
+      } as CitationRecord;
       records.set(key, citation);
     }
     return ok(readAnswer({
-      citation: {
-        id: citation.id,
-        sourceId: citation.sourceId,
-        page: citation.page,
-        start: citation.start,
-        end: citation.end,
-        quote: citation.quote,
-        status: citation.status,
-      },
-    }, `cited page ${page} of ${record.title} as ${citation.id}`));
+      citation: { ...citation },
+    }, `cited ${unitName.toLowerCase()} of ${record.title} as ${citation.id}`));
   };
 }
