@@ -46,6 +46,7 @@ export const FINDING_TYPE_LABELS: Readonly<Record<string, string>> = {
   'defined-twice': 'Defined twice',
   'inconsistent-capitalisation': 'Inconsistent capitalisation',
   'used-before-definition': 'Used before its definition',
+  placeholder: 'Placeholder left in the text',
 };
 
 /** A finding's type in the writer's words: its row, or the key itself with its dashes as spaces and a capital first letter. */

@@ -24,8 +24,9 @@ export async function writeProjectSourceShelfFolder(
   report: WriteReport,
 ): Promise<void> {
   const { loadSources, sameSourcesFileData, saveSources } = await import('@caotang/sources');
+  // Only the live shelf is a project file and in the caller's digest map; the recovery generations are rotated by the
+  // shelf writer and are not guarded, so a folder that already holds them still saves.
   await guard('sources.json');
-  for (const path of BACKUPS) await guard(path);
   const before = (await fs.exists('sources.json')) ? await fs.read('sources.json') : undefined;
   const load = await loadSources(fs, { readOnly: true });
   // A folder write that did not change the shelf leaves its bytes alone, including a BOM, foreign JSON and unreadable text.

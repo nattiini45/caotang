@@ -87,10 +87,6 @@
           "hash": "b4891c6b",
           "anchor": "der-kodex"
         },
-        "findings": {
-          "hash": "345b9ee5",
-          "anchor": "feststellungen"
-        },
         "prologues-and-epilogues": {
           "hash": "b5f20e88",
           "anchor": "prologe-und-epiloge"
@@ -108,7 +104,7 @@
           "anchor": "der-agent"
         },
         "overnight-runs": {
-          "hash": "24ec684b",
+          "hash": "3dd6c1e1",
           "anchor": "nachtläufe"
         },
         "agent-instructions-and-memory": {
@@ -132,11 +128,11 @@
           "anchor": "erweiterungen"
         },
         "hooks": {
-          "hash": "d8496692",
+          "hash": "771b4e0a",
           "anchor": "hooks"
         },
         "export": {
-          "hash": "a666a968",
+          "hash": "7fa9b42f",
           "anchor": "export"
         },
         "caotang-for-desktop": {
@@ -180,7 +176,7 @@
           "anchor": "wenn-etwas-nicht-stimmt"
         },
         "what-is-not-in-this-build-yet": {
-          "hash": "eed03f09",
+          "hash": "b7d39a9e",
           "anchor": "was-in-diesem-build-noch-fehlt"
         }
       }

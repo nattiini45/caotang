@@ -1017,7 +1017,8 @@
             "term.defined-not-used",
             "term.defined-twice",
             "term.capitalisation",
-            "term.used-before-definition"
+            "term.used-before-definition",
+            "draft.placeholders"
           ],
           "description": "A deterministic check id."
         },

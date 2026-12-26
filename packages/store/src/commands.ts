@@ -411,14 +411,14 @@ function lazyApplies(clock: CommandClock, options: ProjectCommandOptions): Apply
   const applies: Partial<Record<CommandName, ProjectApply<Record<string, unknown>>>> = {};
   for (const name of SOURCE_EDITS) {
     applies[name] = (state, params, context) =>
-      import('./commands-sources.js').then((module) => module.apply(name, clock, state, params, context));
+      import('./commands-sources.js').then((module) => module.apply(name, clock, state, params, context, options.undoRetention));
   }
   // a source does not pay for the artifact writer. The import applies join only when the host injects its staging and artifact port.
   const sources = options.sources;
   if (sources !== undefined) {
     for (const name of SOURCE_IMPORTS) {
       applies[name] = (state, params, context) =>
-        import('./commands-sources-import.js').then((module) => module.sourceImportApplies(clock, sources)[name](state, params, context));
+        import('./commands-sources-import.js').then((module) => module.sourceImportApplies(clock, sources, options.undoRetention)[name](state, params, context));
     }
   }
   const assets = options.assets;

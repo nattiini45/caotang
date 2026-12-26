@@ -11,9 +11,12 @@ import {
   assembleFindings,
   blockFor,
   entriesOf,
+  foreshadowingOf,
   groupFindings,
   pairSequence,
   parseExtraction,
+  splitForeshadowing,
+  threadsByPayoff,
   parseVerification,
   publishReview,
   snapshotManuscript,
@@ -22,6 +25,7 @@ import {
   type ExtractedSpan,
   type PairRef,
   type ParsedVerdict,
+  type PromptThread,
 } from '@caotang/coherence';
 import { messageOf } from '@caotang/ids';
 import type { ProjectState } from '@caotang/store';
@@ -31,7 +35,7 @@ import { fitsCap } from '../../tokens.js';
 import type { CallParams, PortContext, ToolPort, ToolValue } from '../../types.js';
 import { canonicalJson, isRecord } from '../../util.js';
 import { NO_NAMES, changedSinceBrief, contextChanged, otherBrief, type BriefLedger, type BriefRecord } from '../briefs.js';
-import { fitGroups, heldFile, omittedGroupsNote } from '../coherence.js';
+import { excludedBy, fitGroups, heldFile, omittedGroupsNote } from '../coherence.js';
 import { BRIEF_REPLY_MAX_CHARS } from '../ports.js';
 import { readAnswer } from '../result.js';
 import { COHERENCE_APPLY_RESPONSE_CAP } from './params.js';
@@ -60,7 +64,7 @@ export type ApplyInput = VerificationFormation & {
   readonly extraction: ParsedExtraction;
 };
 
-function parseExtractionReplies(input: ReviewContextInput, raw: unknown): Result<ParsedExtraction, CommandError> {
+function parseExtractionReplies(input: ReviewContextInput, raw: unknown, threadsFor: (docId: string) => readonly PromptThread[]): Result<ParsedExtraction, CommandError> {
   if (!isRecord(raw)) {
     return failure(invalidParams('coherence.apply needs extraction as an object from document id to the exact extraction reply text, so nothing was written', undefined, 'params.extraction'));
   }
@@ -81,7 +85,7 @@ function parseExtractionReplies(input: ReviewContextInput, raw: unknown): Result
       return failure(invalidParams(`the coherence extraction reply for "${prompt.title}" is over ${BRIEF_REPLY_MAX_CHARS} characters, so nothing was written`, 'report fewer spans or narrow the review scope', target));
     }
     try {
-      const parsed = parseExtraction(reply.trim(), { docId: prompt.docId, body: prompt.body, title: prompt.title });
+      const parsed = parseExtraction(reply.trim(), { docId: prompt.docId, body: prompt.body, title: prompt.title }, threadsFor(prompt.docId));
       spans.push(...parsed.spans);
       notes.push(...parsed.notes);
     } catch (error) {
@@ -99,7 +103,7 @@ function verificationTooLarge(): CommandError {
   );
 }
 
-function verificationBatches(input: ReviewContextInput, spans: readonly ExtractedSpan[]): Result<VerificationFormation, CommandError> {
+function verificationBatches(input: ReviewContextInput, spans: readonly ExtractedSpan[], isPairSpan: (span: ExtractedSpan) => boolean): Result<VerificationFormation, CommandError> {
   const bodies = new Map(input.prompts.map((prompt) => [prompt.docId, prompt.body] as const));
   const pairs = new Map<string, PairRef>();
   const batches: VerificationBatch[] = [];
@@ -122,7 +126,7 @@ function verificationBatches(input: ReviewContextInput, spans: readonly Extracte
     });
     return true;
   };
-  for (const pair of pairSequence(spans, input.plan.categories)) {
+  for (const pair of pairSequence(spans.filter(isPairSpan), input.plan.categories)) {
     pairs.set(pair.pairId, pair);
     pending.push(pair);
     if (pending.length === PAIRS_PER_CALL && !flush()) return failure(verificationTooLarge());
@@ -142,7 +146,13 @@ export function coherenceApplyInput(ledger: BriefLedger, params: CallParams, sta
   const changed = built.value.prompts.filter((prompt) => prompt.revision !== record.revisions?.[prompt.docId]);
   if (changed.length > 0) return failure(changedSinceBrief(changed.map((prompt) => prompt.title), 'review made from it', again));
   if (built.value.digest !== record.digest) return failure(contextChanged('context', 'coherence', 'review made from it', again));
-  const extraction = parseExtractionReplies(built.value, params['extraction']);
+  const file = heldFile(state);
+  const excluded = excludedBy(withheld);
+  const listsThreads = built.value.plan.categories.includes('timeline-plot');
+  const threads = listsThreads ? threadsByPayoff(state, file, excluded) : undefined;
+  const threadsFor = (docId: string) => threads?.get(docId) ?? [];
+  const isPairSpan = (span: ExtractedSpan): boolean => foreshadowingOf(span, threadsFor(span.docId)) === undefined;
+  const extraction = parseExtractionReplies(built.value, params['extraction'], threadsFor);
   if (!extraction.ok) return failure(extraction.error);
   const extractionDigest = textDigest(canonicalJson(params['extraction']));
   const bound = record.inputDigests?.['extraction'];
@@ -156,7 +166,7 @@ export function coherenceApplyInput(ledger: BriefLedger, params: CallParams, sta
       invalidParams('this coherence brief formed verification prompts for another extraction, so nothing was written', 'use exactly the extraction object the verification phase returned in applyWith, or form verification prompts again from the original brief', 'params.extraction'),
     );
   }
-  const formed = verificationBatches(built.value, extraction.value.spans);
+  const formed = verificationBatches(built.value, extraction.value.spans, isPairSpan);
   if (!formed.ok) return failure(formed.error);
   return ok({ record, extractionDigest, built: built.value, extraction: extraction.value, ...formed.value });
 }
@@ -253,7 +263,14 @@ export function completePhase(input: ApplyInput, params: CallParams, context: Po
   const verification = parseVerificationReplies(input, params['verification']);
   if (!verification.ok) return failure(verification.error);
   const { built, extraction, pairs } = input;
-  const snapshot = snapshotManuscript(context.state, heldFile(context.state), { includeDocIds: new Set(built.plan.scopeDocIds) });
+  const file = heldFile(context.state);
+  const snapshot = snapshotManuscript(context.state, file, { includeDocIds: new Set(built.plan.scopeDocIds) });
+  const excluded = excludedBy(context.withheld);
+  const listsThreads = built.plan.categories.includes('timeline-plot');
+  const threads = listsThreads ? threadsByPayoff(context.state, file, excluded) : undefined;
+  const threadsFor = (docId: string) => threads?.get(docId) ?? [];
+  const { foreshadowing } = splitForeshadowing(input.extraction.spans, threadsFor);
+  const titles = new Map(built.prompts.map((prompt) => [prompt.docId, prompt.title] as const));
   const assembled = assembleFindings(verification.value.verdicts, {
     pairs,
     entries: entriesOf(context.withheld === undefined ? context.state : withheldState(context.state, context.withheld)),
@@ -261,6 +278,7 @@ export function completePhase(input: ApplyInput, params: CallParams, context: Po
     docOrder: new Map(snapshot.scanned.map((scene) => [scene.docId, scene.binderIndex] as const)),
     maxFindings: built.plan.maxFindings,
     usageByPair: new Map(),
+    foreshadowing: foreshadowing.map(({ span, thread }) => ({ span, thread, payoffTitle: titles.get(span.docId) ?? span.docId })),
   });
   const notes = boundedReviewNotes([...extraction.notes, ...verification.value.notes, ...assembled.notes]);
   const published = publishReview(heldFile(context.state), {

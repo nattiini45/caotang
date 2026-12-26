@@ -1,5 +1,5 @@
 /**
- * Unattended runs — agent-harness §11. A run the writer starts and leaves alone: every write-confirm
+ * Unattended runs — agent-harness §14. A run the writer starts and leaves alone: every write-confirm
  * card is staged for the morning's review, never approved, and the planner is told the truth about the
  * deferred step so it can go on with what does not depend on it.
  *
@@ -94,10 +94,13 @@ export function unattendedPolicyProblem(policy: UnattendedPolicy): string | unde
   return undefined;
 }
 
-/** How one job ended, as the port reports it. `providerFailure` counts toward the run's pause. */
+/**
+ * How one job ended, as the port reports it. `providerFailure` counts toward the run's pause. A failed or cancelled job
+ * carries the `staged` and `applied` counts of the work it left behind, so the morning report names it (absent reads as zero).
+ */
 export type UnattendedJobOutcome =
   | { readonly ok: true; readonly report: TurnReport | GoalRun; readonly staged: number; readonly applied: number }
-  | { readonly ok: false; readonly reason: string; readonly providerFailure?: boolean };
+  | { readonly ok: false; readonly reason: string; readonly providerFailure?: boolean; readonly staged?: number; readonly applied?: number };
 
 /**
  * Runs one job to its end with the staging decider as its session's decider. The desktop wires real sessions; a test wires the mock.
@@ -121,6 +124,16 @@ export interface UnattendedRunnerOptions {
 const DEFAULT_PAUSE_AFTER = 3;
 
 /**
+ * The goal a goal job runs as under staging: every write is staged and nothing is applied, so an iteration that staged
+ * its work leaves the project's checks exactly where they were. The goal therefore stops at the first iteration that
+ * brought no check closer (`stallAfter: 1`); another iteration would only stage the same work again. What it staged
+ * waits for the morning review, and the goal's checks are measured on the project again once the writer applies it.
+ */
+export function unattendedGoal(goal: Goal): Goal {
+  return { ...goal, stallAfter: 1 };
+}
+
+/**
  * Works the jobs one at a time under the shared meter, never in parallel, and assembles the morning report.
  * A job is not started once the deadline has passed or the meter has stopped; consecutive provider failures
  * pause the run with everything staged so far kept. The runner never retries a job on its own and never
@@ -141,7 +154,7 @@ export async function runUnattendedJobs(
   let stop: UnattendedStop | undefined;
 
   const intentOf = (job: UnattendedJob): string => (job.kind === 'intent' ? job.intent : job.goal.intent ?? 'the goal');
-  const unrun = (job: UnattendedJob, status: Row['status'], reason: string): Row => ({ id: job.id, intent: intentOf(job), status, staged: 0, applied: 0, reason });
+  const unrun = (job: UnattendedJob, status: Row['status'], reason: string, kept: { readonly staged?: number; readonly applied?: number } = {}): Row => ({ id: job.id, intent: intentOf(job), status, staged: kept.staged ?? 0, applied: kept.applied ?? 0, reason });
   const markRest = (from: number, status: Row['status'], reason: string): void => {
     for (const rest of jobs.slice(from)) rows.push(unrun(rest, status, reason));
   };
@@ -165,14 +178,16 @@ export async function runUnattendedJobs(
       markRest(index, 'skipped', block[1]);
       break;
     }
-    const outcome = await options.runJob(job, decide, options.signal);
+    const runnable = job.kind === 'goal' ? { ...job, goal: unattendedGoal(job.goal) } : job;
+    const outcome = await options.runJob(runnable, decide, options.signal);
     if (outcome.ok) {
       consecutiveProviderFailures = 0;
       rows.push({ id: job.id, intent: intentOf(job), status: 'done', staged: outcome.staged, applied: outcome.applied, result: outcome.report });
       continue;
     }
     consecutiveProviderFailures = outcome.providerFailure === true ? consecutiveProviderFailures + 1 : 0;
-    rows.push(unrun(job, 'failed', outcome.reason));
+    // A failed or cancelled job keeps the counts of what it left for the writer's review, so the report never hides it.
+    rows.push(unrun(job, 'failed', outcome.reason, outcome));
     if (consecutiveProviderFailures >= pauseAfter) {
       stop = { reason: 'provider' };
       markRest(index + 1, 'paused', `The provider failed ${pauseAfter} times in a row: ${outcome.reason}`);

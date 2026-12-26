@@ -36,6 +36,7 @@ export * from './type-labels.js';
 export * from './world-rules.js';
 export * from './knowledge.js';
 export * from './canon.js';
+export * from './placeholders.js';
 export * from './errors.js';
 export { DETERMINISTIC_CHECKS, runChecks, type CheckInput, type CheckOutput, type DialogueFacts, type DialogueSpeaker, type DraftFinding } from './checks/index.js';
 export * from './cues.js';
@@ -44,6 +45,7 @@ export * from './llm/port.js';
 export * from './llm/prompts.js';
 export * from './llm/parse.js';
 export * from './llm/pairs.js';
+export * from './llm/foreshadowing.js';
 export * from './llm/assemble.js';
 export {
   REVIEW_BUDGETS,
@@ -51,6 +53,9 @@ export {
   planReview,
   reviewExecutionPlanOf,
   reviewExtractionPrompt,
+  threadBindingOf,
+  threadsByPayoff,
+  threadsPaidOffIn,
   type ContextBlock,
   type ExtractionPromptPlan,
   type PlannedDocument,

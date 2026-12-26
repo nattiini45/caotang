@@ -24,6 +24,7 @@ import {
   checkTermUsedBeforeDefinition,
   checkTermUsedNotDefined,
 } from './terms.js';
+import { checkPlaceholders } from './placeholders.js';
 
 export type { CheckInput, CheckOutput, DialogueFacts, DialogueSpeaker, DraftFinding } from './common.js';
 export { groupKey, pairKey, termsOf, resolveEntry, modeOf } from './common.js';
@@ -59,6 +60,7 @@ export const DETERMINISTIC_CHECKS: Readonly<Record<DeterministicCheckId, (input:
   'term.defined-twice': checkTermDefinedTwice,
   'term.capitalisation': checkTermCapitalisation,
   'term.used-before-definition': checkTermUsedBeforeDefinition,
+  'draft.placeholders': checkPlaceholders,
 };
 
 /**

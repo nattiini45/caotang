@@ -87,6 +87,7 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   'term.defined-twice': 'Two term entries define the same term',
   'term.capitalisation': 'A term is written with different capitalisation',
   'term.used-before-definition': 'A term is used before its definition',
+  'draft.placeholders': 'A placeholder such as TODO or XX is left in the text',
 };
 
 /**

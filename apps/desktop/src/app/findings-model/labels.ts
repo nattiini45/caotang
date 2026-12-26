@@ -51,6 +51,7 @@ const CHECK_LABELS: Readonly<Record<DeterministicCheckId, MessageDescriptor>> = 
   'term.defined-twice': msg`Two term entries define the same term`,
   'term.capitalisation': msg`A term is written with different capitalisation`,
   'term.used-before-definition': msg`A term is used before its definition`,
+  'draft.placeholders': msg`A placeholder such as TODO or XX is left in the text`,
 };
 
 export const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
@@ -90,6 +91,7 @@ export const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
   'defined-twice': msg`Defined twice`,
   'inconsistent-capitalisation': msg`Inconsistent capitalisation`,
   'used-before-definition': msg`Used before its definition`,
+  placeholder: msg`Placeholder left in the text`,
 };
 
 const REASON_LABELS: Readonly<Record<(typeof DISMISSAL_REASONS)[number]['id'], MessageDescriptor>> = {
