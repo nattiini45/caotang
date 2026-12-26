@@ -151,9 +151,14 @@ async function watchControls(page: Page): Promise<() => Promise<string[]>> {
     const sample = (): void => {
       const form = document.querySelector<HTMLElement>('.agent-intent');
       if (form !== null && form.offsetWidth > 0) seen.add(Array.from(form.querySelectorAll<HTMLElement>('input, button'), place).join(' | '));
-      requestAnimationFrame(sample);
     };
-    sample();
+    const eachFrame = (): void => {
+      sample();
+      requestAnimationFrame(eachFrame);
+    };
+    // A busy machine can go seconds without drawing a frame, so every change to the document is sampled as well.
+    new MutationObserver(sample).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    eachFrame();
   });
   return () => page.evaluate(() => [...(window as unknown as { controlPlaces: Set<string> }).controlPlaces]);
 }
