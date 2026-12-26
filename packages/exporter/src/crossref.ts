@@ -207,6 +207,8 @@ export function resolveCrossReferences(request: CrossRefRequest): CrossRefResult
   let figures = 0;
   let tables = 0;
   let clauses = 0;
+  /** A title-less figure's synthesised caption, held back until every label is known so its alt text's references resolve. */
+  const pendingCaptions: { readonly docId: string; readonly at: number; readonly entry: CrossRefEntry }[] = [];
 
   for (const block of blocks) {
     if (block.kind === 'chapter') {
@@ -241,9 +243,9 @@ export function resolveCrossReferences(request: CrossRefRequest): CrossRefResult
             if (shape.titleFrom !== undefined) {
               editList(block.docId).push({ from: shape.titleFrom, to: shape.titleFrom, text: `${entry.display}: ` });
             } else {
-              // No title slot: the caption is the number and the alt text, the same caption the list prints.
-              const caption = entry.title === '' ? entry.display : `${entry.display}: ${entry.title}`;
-              editList(block.docId).push({ from: shape.closeParen, to: shape.closeParen, text: ` "${caption.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` });
+              // No title slot: the caption is the number and the alt text, the caption the list prints. It is spliced in
+              // after the reference pass, so a reference written in the alt text resolves there too.
+              pendingCaptions.push({ docId: block.docId, at: shape.closeParen, entry });
             }
           }
         }
@@ -306,22 +308,6 @@ export function resolveCrossReferences(request: CrossRefRequest): CrossRefResult
     }
   }
 
-  const bodies = new Map<string, string>();
-  for (const [docId, list] of edits) {
-    if (list.length === 0) continue;
-    const scene = scenes.find((candidate) => candidate.docId === docId);
-    if (scene === undefined) continue;
-    let text = scene.body;
-    let floor = text.length + 1;
-    for (const edit of [...list].sort((a, b) => b.from - a.from)) {
-      // Two edits never overlap; one that would (a label inside another construct) is left out rather than corrupting the body.
-      if (edit.to > floor) continue;
-      text = text.slice(0, edit.from) + edit.text + text.slice(edit.to);
-      floor = edit.from;
-    }
-    if (text !== scene.body) bodies.set(docId, text);
-  }
-
   // A caption or an alt text is prose too: a reference written inside one resolves to the same display text, after every
   // label of the compile is known — a caption may point at a label written later in the book.
   const titleWithReferences = (title: string): string => {
@@ -334,6 +320,32 @@ export function resolveCrossReferences(request: CrossRefRequest): CrossRefResult
     }
     return out;
   };
+
+  // A title-less figure's synthesised caption: the number and the alt text with its references resolved, as the list prints it.
+  for (const pending of pendingCaptions) {
+    const resolved = titleWithReferences(pending.entry.title);
+    const caption = resolved === '' ? pending.entry.display : `${pending.entry.display}: ${resolved}`;
+    editList(pending.docId).push({ from: pending.at, to: pending.at, text: ` "${caption.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"` });
+  }
+
+  const bodies = new Map<string, string>();
+  for (const [docId, list] of edits) {
+    if (list.length === 0) continue;
+    const scene = scenes.find((candidate) => candidate.docId === docId);
+    if (scene === undefined) continue;
+    let text = scene.body;
+    let floor = text.length + 1;
+    // The wider edit goes first when two start at the same offset: a reference at the very start of a caption or heading
+    // title is replaced before the zero-width number or prefix insert beside it (the insert then lands ahead of it).
+    for (const edit of [...list].sort((a, b) => b.from - a.from || b.to - a.to)) {
+      // Two edits never overlap; one that would (a label inside another construct) is left out rather than corrupting the body.
+      if (edit.to > floor) continue;
+      text = text.slice(0, edit.from) + edit.text + text.slice(edit.to);
+      floor = edit.from;
+    }
+    if (text !== scene.body) bodies.set(docId, text);
+  }
+
   const resolvedItems = new Map<string, CrossRefEntry>();
   for (const [name, item] of items) resolvedItems.set(name, { ...item, title: titleWithReferences(item.title) });
   return {

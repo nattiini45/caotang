@@ -280,15 +280,16 @@ function proseXhtml(
  */
 function figureXhtml(block: Extract<ProseBlock, { kind: 'figure' }>, figures: FigurePack | undefined): string[] {
   const figure: ResolvedFigure | undefined = figures?.figures.get(block.image.url);
-  // The placement's own title first: the pack keeps one figure per asset (and per url), so a picture placed twice
-  // keeps each placement's caption, with the pack's caption as the fallback.
+  // The placement's own title first, then the registry record's caption: never another placement's, since the pack keeps
+  // one entry per asset and url.
   const placement = placementCaptionOf(block.image.title);
-  const captionText = placement !== '' ? placement : (figure?.caption ?? '');
+  const captionText = placement !== '' ? placement : (figure?.recordCaption ?? '');
   if (figure === undefined || figure.image === undefined) {
     const text = captionText !== '' ? captionText : block.image.alt;
     return text === '' ? [] : [`<p>${escapeXml(text)}</p>`];
   }
-  const alt = figure.decorative ? '' : block.image.alt !== '' ? block.image.alt : figure.alt;
+  const altText = block.image.alt !== '' ? block.image.alt : figure.recordAlt !== '' ? figure.recordAlt : captionText;
+  const alt = figure.decorative ? '' : altText;
   const img = `<img src="images/${escapeXml(figure.image.name)}" alt="${escapeXml(alt)}"/>`;
   const caption = captionText === '' ? '' : `<figcaption>${escapeXml(captionText)}</figcaption>`;
   return [`<figure>${img}${caption}</figure>`];

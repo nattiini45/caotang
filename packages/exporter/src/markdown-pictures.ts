@@ -254,10 +254,10 @@ export function rewriteMarkdownImages(
     const figure = ref === undefined ? undefined : figureOf(dest);
     const decoded = decodePlacementTitle(title);
     const opaque = figure?.opaqueTitle !== undefined || decoded.kind === 'opaque-version';
-    // The placement's own title first: the pack dedupes one figure per asset (and per url), so a picture placed twice
-    // takes each placement's caption; the pack's caption is the fallback when the placement names none.
+    // The placement's own title first; then the registry record's caption, never another placement's (a picture placed
+    // twice shares one pack entry).
     const placement = placementCaptionOf(title);
-    const caption = placement !== '' ? placement : (figure?.caption ?? '');
+    const caption = placement !== '' ? placement : (figure?.recordCaption ?? '');
     const newTitle = opaque ? title : caption === '' ? null : caption;
     if (mode === 'link') return { dest, title: newTitle };
     // copy

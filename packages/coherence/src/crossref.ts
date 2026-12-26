@@ -63,9 +63,9 @@ export function crossRefName(kind: CrossRefKind, local: string): string {
 }
 
 /**
- * The body with fenced code blocks, inline code spans and URLs turned into spaces. Length and every offset are kept, so
- * a match on the masked text is a match on the body at the same index. An inline code span may cross a soft line break
- * inside one block, so it is matched across the lines of its block rather than line by line.
+ * The body with fenced code blocks, indented code blocks, HTML comments, inline code spans and URLs turned into spaces.
+ * Length and every offset are kept, so a match on the masked text is a match on the body at the same index. An inline
+ * code span may cross a soft line break inside one block, so it is matched across the lines of its block.
  */
 export function maskedMarkdown(body: string): string {
   // One entry per UTF-16 code unit, so every offset is the body's own (an astral character is two entries, as it is two code units).
@@ -73,47 +73,79 @@ export function maskedMarkdown(body: string): string {
   const blank = (from: number, to: number): void => {
     chars.fill(' ', from, to);
   };
-  // Where each line sits, and whether it belongs to a fenced code block (its fence lines included).
-  const lines: { readonly start: number; readonly end: number; readonly fenced: boolean }[] = [];
+  // Where each line sits, and whether it is code: a fence line, a line inside a fence, or an indented code line.
+  const lines: { readonly start: number; readonly end: number; readonly text: string; readonly code: boolean }[] = [];
   let offset = 0;
   let fence: string | undefined;
+  let blankBefore = true;
+  let indentedCode = false;
   for (const rawLine of body.split('\n')) {
     const start = offset;
     const end = offset + rawLine.length;
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
     const trimmed = line.trimStart();
     const run = /^(`{3,}|~{3,})/.exec(trimmed)?.[1];
-    let fenced = false;
+    let code = false;
     if (fence !== undefined) {
-      fenced = true;
+      code = true;
       if (run !== undefined && run[0] === fence[0] && run.length >= fence.length && trimmed.slice(run.length).trim() === '') fence = undefined;
+      blankBefore = false;
+      indentedCode = false;
     } else if (run !== undefined) {
       fence = run;
-      fenced = true;
+      code = true;
+      blankBefore = false;
+      indentedCode = false;
+    } else if (line.trim() === '') {
+      // A blank line cannot interrupt a paragraph, and an indented code block can hold one before its next code line.
+      blankBefore = true;
+    } else if (/^(?: {4}|\t)/.test(line) && (blankBefore || indentedCode)) {
+      // An indented code block starts after a blank line (or a code line of its own) and cannot interrupt a paragraph.
+      code = true;
+      indentedCode = true;
+      blankBefore = false;
+    } else {
+      blankBefore = false;
+      indentedCode = false;
     }
-    lines.push({ start, end, fenced });
+    lines.push({ start, end, text: line, code });
     offset = end + 1;
   }
-  for (const line of lines) if (line.fenced) blank(line.start, line.end);
+  for (const line of lines) if (line.code) blank(line.start, line.end);
 
-  // Inline code spans, matched across the soft line breaks of one block (its consecutive non-fenced, non-blank lines).
+  // HTML comments (`<!-- … -->`, one line or several) are not prose either. The scan reads the masked-so-far text, so a
+  // comment opener inside code is already spaces and cannot blank prose after the code.
+  let searchFrom = 0;
+  for (;;) {
+    const current = chars.join('');
+    const open = current.indexOf('<!--', searchFrom);
+    if (open < 0) break;
+    const closeAt = current.indexOf('-->', open + 4);
+    const close = closeAt < 0 ? body.length : closeAt + 3;
+    blank(open, close);
+    searchFrom = close;
+  }
+
+  // Inline code spans, matched across the soft line breaks of one block (its consecutive non-code, non-blank lines).
+  // The scan reads the masked-so-far text, so a backtick inside a comment, a code line or a URL never opens a span.
   const maskInlineCode = (from: number, to: number): void => {
-    let i = from;
-    while (i < to) {
-      if (body[i] !== '`') {
+    const text = chars.slice(from, to).join('');
+    let i = 0;
+    while (i < text.length) {
+      if (text[i] !== '`') {
         i += 1;
         continue;
       }
       let open = 0;
-      while (i + open < to && body[i + open] === '`') open += 1;
+      while (text[i + open] === '`') open += 1;
       let j = i + open;
       let closed = false;
-      while (j < to) {
-        if (body[j] === '`') {
+      while (j < text.length) {
+        if (text[j] === '`') {
           let close = 0;
-          while (j + close < to && body[j + close] === '`') close += 1;
+          while (text[j + close] === '`') close += 1;
           if (close === open) {
-            blank(i, j + close);
+            blank(from + i, from + j + close);
             i = j + close;
             closed = true;
             break;
@@ -132,8 +164,7 @@ export function maskedMarkdown(body: string): string {
     blockStart = -1;
   };
   for (const line of lines) {
-    const text = body.slice(line.start, line.end).replace(/\r$/, '');
-    if (line.fenced || text.trim() === '') endBlock(line.start);
+    if (line.code || line.text.trim() === '') endBlock(line.start);
     else if (blockStart < 0) blockStart = line.start;
   }
   endBlock(body.length);
@@ -141,7 +172,7 @@ export function maskedMarkdown(body: string): string {
   // A label or a reference is never part of a URL (`https://example.com/@fig:coast`): mask each URL's span too. The
   // scan reads the line as masked so far, so a URL inside a code span is already spaces and masks nothing after the span.
   for (const line of lines) {
-    if (line.fenced) continue;
+    if (line.code) continue;
     const blanked = chars.slice(line.start, line.end).join('');
     for (const url of blanked.matchAll(/https?:\/\/[^\s<>()]+/gi)) {
       const at = url.index ?? 0;

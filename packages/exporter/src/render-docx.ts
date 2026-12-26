@@ -484,11 +484,11 @@ function tableCaptionParagraph(
 function figureParagraphs(docx: DocxModule, block: Extract<ProseBlock, { kind: 'figure' }>, figures: FigurePack | undefined, crossref?: CrossRefPlan): Docx.Paragraph[] {
   const figure: ResolvedFigure | undefined = figures?.figures.get(block.image.url);
   const item = labelledEntry(crossref, block.label);
-  // The caption is this placement's own: the pack keeps one figure per asset (and per url), so a picture placed twice
-  // takes each placement's title, with the record's caption as the fallback when the placement names none.
+  // The caption is this placement's own title, then the registry record's caption: never another placement's, since the
+  // pack keeps one entry per asset and url.
   const placement = placementCaptionOf(block.image.title);
-  const captionText = placement !== '' ? placement : (figure?.caption ?? '');
-  const altText = block.image.alt !== '' ? block.image.alt : (figure?.alt ?? '');
+  const captionText = placement !== '' ? placement : (figure?.recordCaption ?? '');
+  const altText = block.image.alt !== '' ? block.image.alt : figure === undefined ? '' : figure.recordAlt !== '' ? figure.recordAlt : captionText;
   if (figure === undefined || figure.image === undefined) {
     const text = captionText !== '' ? captionText : altText !== '' ? altText : (item?.title ?? '');
     if (item !== undefined) {

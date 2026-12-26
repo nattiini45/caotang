@@ -227,6 +227,74 @@ describe('resolveCrossReferences — a reference in a caption, and an unattached
   });
 });
 
+describe('resolveCrossReferences — references at a title start, an alt reference and non-prose regions', () => {
+  const words = boilerplateFor('en');
+
+  it('resolves a reference at the start of a caption title and of a heading title', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'One', level: 1, number: 1 },
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: [
+          `![other](${urlOf(pngFile(ID_B))} "Other"){#fig:other}`,
+          '',
+          `![map](${urlOf(pngFile(ID_A))} "@fig:other"){#fig:map}`,
+          '',
+          '## @fig:other shows {#clause:scope}',
+        ].join('\n'),
+      },
+    ];
+    const text = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = text.bodies.get('a') ?? '';
+    expect(body).toContain('"Figure 2: Figure 1"');
+    expect(body).toContain('## 1.1 Figure 1 shows');
+    expect(body).not.toContain('@fig:other');
+    const word = resolveCrossReferences({ blocks, words, keepsLabels: true });
+    const kept = word.bodies.get('a') ?? '';
+    expect(kept).toContain('"Figure 1"');
+    expect(kept).toContain('## 1.1 Figure 1 shows');
+    expect(kept).not.toContain('@fig:other');
+  });
+
+  it('resolves a reference inside the alt text of a title-less figure in the caption it writes', () => {
+    const blocks: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: `![see @fig:lamp](${urlOf(pngFile(ID_A))}){#fig:coast}\n\n![lamp](${urlOf(pngFile(ID_B))} "Lamp"){#fig:lamp}`,
+      },
+    ];
+    const text = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    expect(text.bodies.get('a')).toContain(`![see Figure 2](${urlOf(pngFile(ID_A))} "Figure 1: see Figure 2")`);
+    expect(text.plan.figures.entries).toEqual([
+      { display: 'Figure 1', title: 'see Figure 2' },
+      { display: 'Figure 2', title: 'Lamp' },
+    ]);
+  });
+
+  it('leaves indented code and HTML comments untouched, with no label and no reference', () => {
+    const blocks: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: `Example:\n\n    see @fig:map\n\n<!-- ![map](${urlOf(pngFile(ID_A))} "Cap"){#fig:map} -->`,
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    expect(result.used).toBe(false);
+    expect(result.bodies.size).toBe(0);
+    expect(result.plan.items.size).toBe(0);
+    expect(result.notes).toEqual([]);
+  });
+});
+
 describe('resolveCrossReferences — clause numbering across parts, and a title-less figure', () => {
   const words = boilerplateFor('en');
 
@@ -301,6 +369,39 @@ describe('parseProse — labels attach to their construct', () => {
     expect(blocks[1]).toMatchObject({ kind: 'figure', label: 'fig:map' });
     expect(blocks[0]?.kind === 'paragraph' ? blocks[0].runs.map((run) => run.text).join('') : '').toBe('See ');
     expect(blocks[2]?.kind === 'paragraph' ? blocks[2].runs.map((run) => run.text).join('') : '').toBe('for details.');
+  });
+
+  it('attaches a figure label only where the shared scanner accepted it', () => {
+    // A CJK full stop glued after the label is not whitespace: the scanner accepts the label, so the parser attaches it and keeps the stop.
+    const glued = parseProse(`![map](${urlOf(pngFile(ID_A))} "Cap"){#fig:map}。`).blocks;
+    expect(glued[0]).toMatchObject({ kind: 'figure', label: 'fig:map' });
+    expect(glued[1]?.kind === 'paragraph' ? glued[1].runs.map((run) => run.text).join('') : '').toBe('。');
+    // A reference-style image and a single-quoted title are not figures the scanner attaches a label to: the marker stays text.
+    const reference = parseProse('![map][m]{#fig:map}\n\n[m]: ../assets/a.png "Map"').blocks;
+    expect(reference[0]?.kind === 'figure' ? reference[0].label : 'labelled').toBeUndefined();
+    expect(reference[1]?.kind === 'paragraph' ? reference[1].runs.map((run) => run.text).join('') : '').toBe('{#fig:map}');
+    const quoted = parseProse("![map](../assets/a.png 'Cap'){#fig:map}").blocks;
+    expect(quoted[0]?.kind === 'figure' ? quoted[0].label : 'labelled').toBeUndefined();
+    expect(quoted[1]?.kind === 'paragraph' ? quoted[1].runs.map((run) => run.text).join('') : '').toBe('{#fig:map}');
+  });
+
+  it('keeps escaped literal label examples in headings, table captions and after images', () => {
+    const heading = parseProse('## Literal \\{#sec:example\\}').blocks[0];
+    expect(heading?.kind === 'heading' ? heading.runs.map((run) => run.text).join('') : '').toBe('Literal {#sec:example}');
+    const caption = parseProse('Table: c \\{#tbl:x\\}\n\n| A |\n| - |\n| 1 |').blocks[0];
+    expect(caption?.kind === 'paragraph' ? caption.label : 'labelled').toBeUndefined();
+    expect(caption?.kind === 'paragraph' ? caption.runs.map((run) => run.text).join('') : '').toBe('Table: c {#tbl:x}');
+    const figure = parseProse(`![Map](${urlOf(pngFile(ID_A))})\\{#fig:map\\}`).blocks;
+    expect(figure[0]?.kind === 'figure' ? figure[0].label : 'labelled').toBeUndefined();
+    expect(figure[1]?.kind === 'paragraph' ? figure[1].runs.map((run) => run.text).join('') : '').toBe('{#fig:map}');
+  });
+
+  it('keeps a footnote marker after a space in a labelled table caption', () => {
+    const caption = parseProse('Table: Votes [^1] {#tbl:votes}\n\n| A |\n| - |\n| 1 |\n\n[^1]: The count.').blocks[0];
+    expect(caption).toMatchObject({ kind: 'paragraph', label: 'tbl:votes' });
+    const runs = caption?.kind === 'paragraph' ? caption.runs : [];
+    expect(runs.map((run) => run.text).join('')).toBe('Votes');
+    expect(runs.some((run) => run.noteId === '1')).toBe(true);
   });
 });
 
@@ -454,6 +555,60 @@ describe('a cross-referenced compile', () => {
     const md = await compile(rig(body), 'md');
     expect(md.text).toContain(`![Map](Cross-references.assets/${pngFile(ID_A)} "Figure 1: Map")`);
     expect(md.text).not.toContain('{#fig:map}');
+  });
+
+  it('numbers a labelled picture the scanner accepted when CJK punctuation is glued to the label, in Word and Markdown', async () => {
+    const body = `![Map](${urlOf(pngFile(ID_A))} "Cap"){#fig:map}。\n\nSee @fig:map.`;
+    const docx = await compile(rig(body), 'docx');
+    const xml = docx.docx?.['word/document.xml'] ?? '';
+    const captions = (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []).filter((paragraph) => paragraph.includes('SEQ Figure'));
+    expect(captions[0]).toContain('Cap');
+    expect(xml).toContain('。');
+    expect(xml).not.toContain('{#fig:map}');
+    const md = await compile(rig(body), 'md');
+    expect(md.text).toContain(`![Map](Cross-references.assets/${pngFile(ID_A)} "Figure 1: Cap")。`);
+    expect(md.text).not.toContain('{#fig:map}');
+  });
+
+  it('keeps escaped literal label examples in Word headings and table captions', async () => {
+    const body = '## Literal \\{#sec:example\\}\n\nTable: c \\{#tbl:x\\}\n\n| A |\n| - |\n| 1 |';
+    const docx = await compile(rig(body), 'docx');
+    const xml = docx.docx?.['word/document.xml'] ?? '';
+    expect(xml).toContain('{#sec:example}');
+    expect(xml).toContain('Table: c {#tbl:x}');
+    expect(xml).not.toContain('SEQ Table');
+  });
+
+  it('keeps a footnote marker after a space in a labelled table caption in Word', async () => {
+    const body = 'Table: Votes [^1] {#tbl:votes}\n\n| A |\n| - |\n| 1 |\n\n[^1]: The count.';
+    const docx = await compile(rig(body), 'docx');
+    const xml = docx.docx?.['word/document.xml'] ?? '';
+    const caption = (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []).find((paragraph) => paragraph.includes('SEQ Table'));
+    expect(caption).toBeDefined();
+    expect(caption).toContain('footnoteReference');
+    expect(docx.docx?.['word/footnotes.xml'] ?? '').toContain('The count.');
+  });
+
+  it('never gives a title-less placement another placement’s caption in Word or Markdown', async () => {
+    const body = [
+      `![](${urlOf(pngFile(ID_A))}){#fig:one}`,
+      '',
+      `![Second](${urlOf(pngFile(ID_A))} "Cap B"){#fig:two}`,
+      '',
+      'See @fig:one and @fig:two.',
+    ].join('\n');
+    const docx = await compile(rig(body), 'docx');
+    const xml = docx.docx?.['word/document.xml'] ?? '';
+    const captions = (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []).filter((paragraph) => paragraph.includes('SEQ Figure'));
+    expect(captions).toHaveLength(3);
+    expect(captions[0]).not.toContain('Cap B');
+    expect(captions[0]).not.toContain('Second');
+    expect(captions[0]).toMatch(/w:t[^>]*>1</);
+    expect(captions[1]).toContain('Cap B');
+    const md = await compile(rig(body), 'md');
+    expect(md.text).toContain(`![](Cross-references.assets/${pngFile(ID_A)} "Figure 1")`);
+    expect(md.text).toContain(`![Second](Cross-references.assets/${pngFile(ID_A)} "Figure 2: Cap B")`);
+    expect(md.text).not.toContain('Figure 1: Cap B');
   });
 
   it('compiles a project with no label to the file it always did (no cross-reference plan, no lists)', async () => {

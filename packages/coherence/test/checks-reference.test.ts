@@ -120,6 +120,16 @@ describe('the label and reference scanner', () => {
     // The attached forms are read: a Table: caption directly above a table.
     expect(labelsOfBody('Table: Votes {#tbl:x}\n\n| A |\n| - |\n| 1 |').map((label) => label.name)).toEqual(['tbl:x']);
   });
+
+  it('masks indented code blocks and HTML comments like fenced code', () => {
+    expect(referencesOfBody('Example:\n\n    see @fig:map for the map')).toEqual([]);
+    expect(labelsOfBody('Example:\n\n    ![map](../assets/a.png "Cap"){#fig:map}')).toEqual([]);
+    expect(labelsOfBody('<!-- ![map](../assets/a.png "Cap"){#fig:map} --> text')).toEqual([]);
+    expect(referencesOfBody('<!-- @fig:map --> then @fig:real').map((ref) => ref.written)).toEqual(['@fig:real']);
+    expect(referencesOfBody('<!-- start\n@fig:map\n-->')).toEqual([]);
+    // A line indented four spaces inside a paragraph is a lazy continuation, not code.
+    expect(referencesOfBody('Prose\n    @fig:afterlabel').map((ref) => ref.written)).toEqual(['@fig:afterlabel']);
+  });
 });
 
 describe('reference.unresolved (coherence.md §5.4)', () => {
@@ -183,5 +193,9 @@ describe('reference.unresolved (coherence.md §5.4)', () => {
 
   it('does not report a reference inside an inline code span that crosses a line break', () => {
     expect(scan([{ id: 'one', title: 'One', body: 'Open `code\n@fig:missing` end.' }])).toEqual([]);
+  });
+
+  it('does not report a reference in indented code or in an HTML comment', () => {
+    expect(scan([{ id: 'one', title: 'One', body: 'Example:\n\n    see @fig:missing\n\n<!-- @tbl:none -->' }])).toEqual([]);
   });
 });
