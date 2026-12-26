@@ -225,7 +225,20 @@ export {
   type SessionSummary,
 } from './runtime/agent-sessions.js';
 
-export { SOURCES_FILE_NAME, isSourceArtifactPath } from './source-paths.js';
+export { SOURCES_FILE_NAME, isSourceArtifactPath, isSourceRetextProjectionPath } from './source-paths.js';
+
+export {
+  dropUnreachableSourceProjections,
+  reachableSourceProjectionPaths,
+  shelfProjectionReferences,
+  sourceProjectionPathsOf,
+  undoGroupSourceProjections,
+  unreachableSourceProjectionPaths,
+  type ParsedShelfEntries,
+  type ShelfProjectionReferences,
+  type SourceProjectionReach,
+  type SourceProjectionReachReader,
+} from './source-projections.js';
 
 export {
   BUNDLE_EXTENSION,

@@ -132,6 +132,11 @@ export interface UndoStore {
   group(id: string): UndoGroup | undefined;
   /** Creation order, oldest first. */
   groups(): readonly UndoGroup[];
+  /**
+   * Every command id ever registered into a group in this store, including groups since undone or forgotten. A capture
+   * noted before its group registered is still pending; one whose command was registered and is no longer live is stale.
+   */
+  registeredCommandIds(): ReadonlySet<string>;
   /** §6-adjacent: the turn is over, so the next command in it opens a new group. */
   endTurn(turnId: string): void;
   /** §5: compensate every entry in reverse order. */
@@ -171,6 +176,7 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
   const newGroupId = options.newGroupId ?? ((ordinal: number) => `grp_${ordinal}`);
   const records = new Map<string, GroupRecord>();
   const order: string[] = [];
+  const registered = new Set<string>();
   /** turnId → the group id that turn's commands share. Held until `endTurn`. */
   const turnGroups = new Map<string, string>();
   const replaying: string[] = [];
@@ -210,6 +216,7 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
       order.push(target.id);
     }
     record.entries.push(entry);
+    registered.add(entry.commandId);
     return target.id;
   }
 
@@ -339,6 +346,7 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
       return record === undefined ? undefined : snapshot(record);
     },
     groups: () => order.map((id) => snapshot(records.get(id)!)),
+    registeredCommandIds: () => new Set(registered),
     endTurn: (turnId) => {
       turnGroups.delete(turnId);
     },
