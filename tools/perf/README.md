@@ -36,8 +36,11 @@ node tools/perf/make-fixture.ts --out .local/perf-fixture-395 --seed 395
 `--out` is required; nothing is written into the repository by default. Write under `.local/` (ignored by
 git) or an OS temp folder, and never commit the folder. `--seed` takes a string or number and defaults to
 `395`. The generator writes `.caotang-perf-fixture.json` in the folder it creates: `--force` replaces an
-existing non-empty folder only when that marker is valid (a folder this tool wrote) and refuses any other
-non-empty folder without deleting anything; without `--force` it refuses every non-empty folder.
+existing non-empty folder only when that marker is a regular file with valid contents (a folder this tool
+wrote) and refuses any other non-empty folder, including one whose marker is a link, without deleting
+anything; without `--force` it refuses every non-empty folder. A replacement is staged beside the folder
+first, so an interrupted write leaves the previous fixture intact, and option values must be separate
+tokens (use `--out=value` or `--seed=value` when a value starts with `--` or is `-h`).
 The CLI prints the fixture's summary as JSON (ids, totals, the screenplay and Ink node ids, the largest scene).
 
 The same seed writes the same bytes, folders included; a different seed changes the ids, scene order, word

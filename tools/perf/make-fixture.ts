@@ -20,7 +20,20 @@
  * The generated folder is output, never committed. See tools/perf/README.md.
  */
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -1185,14 +1198,24 @@ function buildCodex(rng: Rng, taken: Set<string>): { entries: FixtureCodexEntry[
 
 function isFixtureFolder(dir: string): boolean {
   const markerPath = join(dir, FIXTURE_MARKER_FILE);
-  if (!existsSync(markerPath)) return false;
+  const noFollow = constants.O_NOFOLLOW ?? 0;
+  let fd: number;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(markerPath, 'utf8'));
+    fd = openSync(markerPath, constants.O_RDONLY | noFollow);
+  } catch {
+    return false;
+  }
+  try {
+    if (!fstatSync(fd).isFile()) return false;
+    if (noFollow === 0 && !lstatSync(markerPath).isFile()) return false;
+    const parsed: unknown = JSON.parse(readFileSync(fd, 'utf8'));
     if (typeof parsed !== 'object' || parsed === null) return false;
     const record = parsed as Record<string, unknown>;
     return record['generator'] === 'tools/perf/make-fixture.ts' && record['format'] === 1;
   } catch {
     return false;
+  } finally {
+    closeSync(fd);
   }
 }
 
@@ -1340,6 +1363,14 @@ export interface WriteFixtureOptions {
   force?: boolean;
 }
 
+function writeFixtureFiles(root: string, files: ReadonlyMap<string, string>): void {
+  for (const [relativePath, content] of files) {
+    const target = join(root, ...relativePath.split('/'));
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, content, 'utf8');
+  }
+}
+
 /** Writes the generated project folder to 'outDir' (created if absent). */
 export function writeFixture(
   outDir: string,
@@ -1347,29 +1378,52 @@ export function writeFixture(
   options: WriteFixtureOptions = {},
 ): FixtureSummary {
   const out = resolve(outDir);
-  if (existsSync(out)) {
-    if (!statSync(out).isDirectory()) throw new Error(out + ' is a file, not a folder');
-    if (readdirSync(out).length > 0) {
-      if (options.force !== true) {
-        throw new Error('refusing to write into the non-empty folder ' + out + '; choose an empty folder or pass --force');
-      }
-      if (!isFixtureFolder(out)) {
-        throw new Error(
-          'refusing to replace ' + out + ': it is not empty and has no valid ' + FIXTURE_MARKER_FILE +
-            ' marker, so make-fixture.ts did not write it. Remove it yourself or choose an empty folder.',
-        );
-      }
-      rmSync(out, { recursive: true, force: true });
-      mkdirSync(out, { recursive: true });
+  let entries: string[] | null;
+  try {
+    entries = readdirSync(out);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') entries = null;
+    else if (code === 'ENOTDIR') throw new Error(out + ' is a file, not a folder');
+    else throw error;
+  }
+  const replacing = entries !== null && entries.length > 0;
+  if (replacing) {
+    if (options.force !== true) {
+      throw new Error('refusing to write into the non-empty folder ' + out + '; choose an empty folder or pass --force');
     }
-  } else {
-    mkdirSync(out, { recursive: true });
+    if (!isFixtureFolder(out)) {
+      throw new Error(
+        'refusing to replace ' + out + ': it is not empty and has no valid ' + FIXTURE_MARKER_FILE +
+          ' marker, so make-fixture.ts did not write it. Remove it yourself or choose an empty folder.',
+      );
+    }
   }
   const { files, summary } = generateFixture(seed);
-  for (const [relativePath, content] of files) {
-    const target = join(out, ...relativePath.split('/'));
-    mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, content, 'utf8');
+  const parent = dirname(out);
+  mkdirSync(parent, { recursive: true });
+  const staging = mkdtempSync(join(parent, '.make-fixture-'));
+  const backup = staging + '-old';
+  try {
+    writeFixtureFiles(staging, files);
+    if (entries !== null && !replacing) rmSync(out, { recursive: true, force: true });
+    let movedOld = false;
+    try {
+      if (replacing) {
+        renameSync(out, backup);
+        movedOld = true;
+      }
+      renameSync(staging, out);
+    } catch (error) {
+      if (movedOld) {
+        rmSync(out, { recursive: true, force: true });
+        renameSync(backup, out);
+      }
+      throw error;
+    }
+    if (movedOld) rmSync(backup, { recursive: true, force: true });
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
   }
   return summary;
 }
@@ -1389,6 +1443,12 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function optionValue(name: string, args: string[], index: number): string {
+  const next = args[index + 1];
+  if (next === undefined || next.startsWith('--') || next === '-h') throw new Error(name + ' needs a value');
+  return next;
+}
+
 function main(): void {
   const args = process.argv.slice(2);
   let seed: string = String(DEFAULT_SEED);
@@ -1399,16 +1459,12 @@ function main(): void {
     for (let i = 0; i < args.length; i += 1) {
       const arg = at(args, i);
       if (arg === '--seed') {
-        const next = args[i + 1];
-        if (next === undefined) throw new Error('--seed needs a value');
-        seed = next;
+        seed = optionValue('--seed', args, i);
         i += 1;
       } else if (arg.startsWith('--seed=')) {
         seed = arg.slice('--seed='.length);
       } else if (arg === '--out') {
-        const next = args[i + 1];
-        if (next === undefined) throw new Error('--out needs a value');
-        out = next;
+        out = optionValue('--out', args, i);
         i += 1;
       } else if (arg.startsWith('--out=')) {
         out = arg.slice('--out='.length);

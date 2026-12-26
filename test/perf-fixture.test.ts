@@ -8,9 +8,11 @@
  * checked with the screenplay paginator and the Ink compile gate.
  */
 
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { NodeArtifactFs } from '../packages/artifact-fs-node/src/index.js';
@@ -34,10 +36,13 @@ import {
 /** Every file under `root` as a POSIX-relative path → raw bytes, in sorted path order. */
 function readTree(root: string, rel = ''): Map<string, Buffer> {
   const out = new Map<string, Buffer>();
-  for (const name of readdirSync(join(root, rel)).sort()) {
-    const relPath = rel === '' ? name : `${rel}/${name}`;
+  const entries = readdirSync(join(root, rel), { withFileTypes: true }).sort((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  );
+  for (const entry of entries) {
+    const relPath = rel === '' ? entry.name : `${rel}/${entry.name}`;
     const abs = join(root, relPath);
-    if (statSync(abs).isDirectory()) {
+    if (entry.isDirectory()) {
       for (const [path, bytes] of readTree(root, relPath)) out.set(path, bytes);
     } else {
       out.set(relPath, readFileSync(abs));
@@ -268,6 +273,40 @@ describe('the seeded perf fixture (#395)', () => {
     } finally {
       rmSync(foreign, { recursive: true, force: true });
       rmSync(owned, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a linked marker without deleting the folder', () => {
+    const linked = mkdtempSync(join(tmpdir(), 'caotang-perf-linked-'));
+    try {
+      writeFileSync(join(linked, 'notes.txt'), 'keep me', 'utf8');
+      symlinkSync(join(dirA, FIXTURE_MARKER_FILE), join(linked, FIXTURE_MARKER_FILE), 'file');
+      expect(() => writeFixture(linked, 395, { force: true })).toThrow(/no valid .* marker/);
+      expect(readFileSync(join(linked, 'notes.txt'), 'utf8')).toBe('keep me');
+      expect(readdirSync(linked).sort()).toEqual([FIXTURE_MARKER_FILE, 'notes.txt']);
+    } finally {
+      rmSync(linked, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects option tokens where --out or --seed needs a value', () => {
+    const cwd = mkdtempSync(join(tmpdir(), 'caotang-perf-cli-'));
+    const generator = fileURLToPath(new URL('../tools/perf/make-fixture.ts', import.meta.url));
+    try {
+      const outMissing = spawnSync(process.execPath, [generator, '--out', '--help'], { cwd, encoding: 'utf8' });
+      expect(outMissing.status).toBe(1);
+      expect(outMissing.stderr).toContain('--out needs a value');
+      expect(existsSync(join(cwd, '--help'))).toBe(false);
+
+      const seedMissing = spawnSync(process.execPath, [generator, '--seed', '--force', '--out', 'fixture'], {
+        cwd,
+        encoding: 'utf8',
+      });
+      expect(seedMissing.status).toBe(1);
+      expect(seedMissing.stderr).toContain('--seed needs a value');
+      expect(existsSync(join(cwd, 'fixture'))).toBe(false);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
     }
   });
 });
