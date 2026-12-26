@@ -92,14 +92,17 @@ function lineRange(body: string, offset: number): { readonly start: number; read
   return { start, end };
 }
 
-/** The label attribute's span, with the whitespace that separates it from the line's end when nothing follows it. */
-function attributeSpan(body: string, from: number, to: number): { readonly from: number; readonly to: number } {
+/**
+ * The label attribute's span, with the whitespace that separates it from the line's end when nothing follows it. `floor`
+ * stops the backward sweep, so an edit that ends at the floor (a `Table:` marker rewritten in place) cannot overlap.
+ */
+function attributeSpan(body: string, from: number, to: number, floor = 0): { readonly from: number; readonly to: number } {
   const { start, end } = lineRange(body, from);
   let a = from;
   let b = to;
   if (body.slice(b, end).trim() === '') {
     b = end;
-    while (a > start && (body[a - 1] === ' ' || body[a - 1] === '\t')) a -= 1;
+    while (a > Math.max(start, floor) && (body[a - 1] === ' ' || body[a - 1] === '\t')) a -= 1;
   }
   return { from: a, to: b };
 }
@@ -139,6 +142,8 @@ function figureShapeOf(body: string, labelFrom: number): FigureShape | undefined
 interface TableShape {
   /** Where the line's own whitespace ends, the start of `Table:`. */
   readonly start: number;
+  /** Where the `Table:` marker and the whitespace after it end, the start of the caption text. */
+  readonly prefixEnd: number;
   readonly caption: string;
 }
 
@@ -146,9 +151,15 @@ interface TableShape {
 function tableShapeOf(body: string, labelFrom: number): TableShape | undefined {
   const { start } = lineRange(body, labelFrom);
   const before = body.slice(start, labelFrom);
-  const match = /^(\s*)Table:[ \t]*(.*?)\s*$/.exec(before);
+  const match = /^(\s*)Table:([ \t]*)([\s\S]*?)\s*$/.exec(before);
   if (match === null) return undefined;
-  return { start: start + (match[1] ?? '').length, caption: match[2] ?? '' };
+  const leading = match[1] ?? '';
+  const spaces = match[2] ?? '';
+  return {
+    start: start + leading.length,
+    prefixEnd: start + leading.length + 'Table:'.length + spaces.length,
+    caption: match[3] ?? '',
+  };
 }
 
 interface HeadingShape {
@@ -250,12 +261,17 @@ export function resolveCrossReferences(request: CrossRefRequest): CrossRefResult
         register(label.name, entry);
         tableEntries.push({ display: entry.display, title: entry.title });
         if (!keepsLabels) {
-          const span = attributeSpan(block.body, label.from, label.to);
+          const span = attributeSpan(block.body, label.from, label.to, shape?.prefixEnd ?? 0);
           if (shape !== undefined) {
-            editList(block.docId).push({ from: shape.start, to: span.to, text: entry.title === '' ? entry.display : `${entry.display}: ${entry.title}` });
-          } else {
-            editList(block.docId).push({ from: span.from, to: span.to, text: '' });
+            // Two edits that do not overlap: the `Table:` marker becomes `Table N:` (or `Table N` for an empty caption), the
+            // trailing attribute goes, and the caption between them is left for the reference pass to rewrite in place.
+            editList(block.docId).push({
+              from: shape.start,
+              to: shape.prefixEnd,
+              text: shape.caption === '' ? entry.display : `${entry.display}: `,
+            });
           }
+          editList(block.docId).push({ from: span.from, to: span.to, text: '' });
         }
       } else {
         clauses += 1;
@@ -306,14 +322,36 @@ export function resolveCrossReferences(request: CrossRefRequest): CrossRefResult
     if (text !== scene.body) bodies.set(docId, text);
   }
 
+  // A caption or an alt text is prose too: a reference written inside one resolves to the same display text, after every
+  // label of the compile is known — a caption may point at a label written later in the book.
+  const titleWithReferences = (title: string): string => {
+    const refs = referencesOfBody(title);
+    if (refs.length === 0) return title;
+    let out = title;
+    for (const reference of [...refs].sort((a, b) => b.from - a.from)) {
+      const entry = items.get(reference.name);
+      if (entry !== undefined) out = out.slice(0, reference.from) + entry.display + out.slice(reference.to);
+    }
+    return out;
+  };
+  const resolvedItems = new Map<string, CrossRefEntry>();
+  for (const [name, item] of items) resolvedItems.set(name, { ...item, title: titleWithReferences(item.title) });
   return {
     bodies,
     notes,
     used,
     plan: {
-      items,
-      figures: { heading: words.listOfFigures, field: words.figure, entries: figureEntries },
-      tables: { heading: words.listOfTables, field: words.table, entries: tableEntries },
+      items: resolvedItems,
+      figures: {
+        heading: words.listOfFigures,
+        field: words.figure,
+        entries: figureEntries.map((entry) => ({ ...entry, title: titleWithReferences(entry.title) })),
+      },
+      tables: {
+        heading: words.listOfTables,
+        field: words.table,
+        entries: tableEntries.map((entry) => ({ ...entry, title: titleWithReferences(entry.title) })),
+      },
     },
   };
 }

@@ -8,6 +8,7 @@
 import { boilerplateOf, sectionTitle, type RenderInput } from './render-input.js';
 import { parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import type { FlatBlock } from './types.js';
+import { placementCaptionOf } from '@caotang/pictures';
 import type { FigurePack, ResolvedFigure } from './figures.js';
 import { stripXmlIllegal } from './xml-text.js';
 
@@ -279,13 +280,17 @@ function proseXhtml(
  */
 function figureXhtml(block: Extract<ProseBlock, { kind: 'figure' }>, figures: FigurePack | undefined): string[] {
   const figure: ResolvedFigure | undefined = figures?.figures.get(block.image.url);
+  // The placement's own title first: the pack keeps one figure per asset (and per url), so a picture placed twice
+  // keeps each placement's caption, with the pack's caption as the fallback.
+  const placement = placementCaptionOf(block.image.title);
+  const captionText = placement !== '' ? placement : (figure?.caption ?? '');
   if (figure === undefined || figure.image === undefined) {
-    const text = figure !== undefined && figure.caption !== '' ? figure.caption : block.image.alt;
+    const text = captionText !== '' ? captionText : block.image.alt;
     return text === '' ? [] : [`<p>${escapeXml(text)}</p>`];
   }
-  const alt = figure.decorative ? '' : figure.alt;
+  const alt = figure.decorative ? '' : block.image.alt !== '' ? block.image.alt : figure.alt;
   const img = `<img src="images/${escapeXml(figure.image.name)}" alt="${escapeXml(alt)}"/>`;
-  const caption = figure.caption === '' ? '' : `<figcaption>${escapeXml(figure.caption)}</figcaption>`;
+  const caption = captionText === '' ? '' : `<figcaption>${escapeXml(captionText)}</figcaption>`;
   return [`<figure>${img}${caption}</figure>`];
 }
 

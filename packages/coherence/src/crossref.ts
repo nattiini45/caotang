@@ -63,63 +63,90 @@ export function crossRefName(kind: CrossRefKind, local: string): string {
 }
 
 /**
- * The body with fenced code blocks and inline code spans turned into spaces. Length and every offset are kept, so a
- * match on the masked text is a match on the body at the same index.
+ * The body with fenced code blocks, inline code spans and URLs turned into spaces. Length and every offset are kept, so
+ * a match on the masked text is a match on the body at the same index. An inline code span may cross a soft line break
+ * inside one block, so it is matched across the lines of its block rather than line by line.
  */
 export function maskedMarkdown(body: string): string {
   // One entry per UTF-16 code unit, so every offset is the body's own (an astral character is two entries, as it is two code units).
   const chars = body.split('');
+  const blank = (from: number, to: number): void => {
+    chars.fill(' ', from, to);
+  };
+  // Where each line sits, and whether it belongs to a fenced code block (its fence lines included).
+  const lines: { readonly start: number; readonly end: number; readonly fenced: boolean }[] = [];
   let offset = 0;
   let fence: string | undefined;
   for (const rawLine of body.split('\n')) {
-    const lineStart = offset;
-    const lineEnd = offset + rawLine.length;
+    const start = offset;
+    const end = offset + rawLine.length;
     const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
     const trimmed = line.trimStart();
     const run = /^(`{3,}|~{3,})/.exec(trimmed)?.[1];
+    let fenced = false;
     if (fence !== undefined) {
+      fenced = true;
       if (run !== undefined && run[0] === fence[0] && run.length >= fence.length && trimmed.slice(run.length).trim() === '') fence = undefined;
-      for (let i = lineStart; i < lineEnd; i += 1) chars[i] = ' ';
     } else if (run !== undefined) {
       fence = run;
-      for (let i = lineStart; i < lineEnd; i += 1) chars[i] = ' ';
-    } else {
-      let i = 0;
-      while (i < line.length) {
-        if (line[i] !== '`') {
-          i += 1;
-          continue;
-        }
-        let open = 0;
-        while (line[i + open] === '`') open += 1;
-        let j = i + open;
-        let closed = false;
-        while (j < line.length) {
-          if (line[j] === '`') {
-            let close = 0;
-            while (line[j + close] === '`') close += 1;
-            if (close === open) {
-              for (let k = lineStart + i; k < lineStart + j + close; k += 1) chars[k] = ' ';
-              i = j + close;
-              closed = true;
-              break;
-            }
-            j += close;
-          } else {
-            j += 1;
-          }
-        }
-        if (!closed) i += open;
-      }
-      // A label or a reference is never part of a URL (`https://example.com/@fig:coast`): mask each URL's span too. The
-      // scan reads the line as masked so far, so a URL inside a code span is already spaces and masks nothing after the span.
-      const blanked = chars.slice(lineStart, lineStart + line.length).join('');
-      for (const url of blanked.matchAll(/https?:\/\/[^\s<>()]+/gi)) {
-        const at = url.index ?? 0;
-        for (let k = lineStart + at; k < lineStart + at + url[0].length; k += 1) chars[k] = ' ';
-      }
+      fenced = true;
     }
-    offset = lineEnd + 1;
+    lines.push({ start, end, fenced });
+    offset = end + 1;
+  }
+  for (const line of lines) if (line.fenced) blank(line.start, line.end);
+
+  // Inline code spans, matched across the soft line breaks of one block (its consecutive non-fenced, non-blank lines).
+  const maskInlineCode = (from: number, to: number): void => {
+    let i = from;
+    while (i < to) {
+      if (body[i] !== '`') {
+        i += 1;
+        continue;
+      }
+      let open = 0;
+      while (i + open < to && body[i + open] === '`') open += 1;
+      let j = i + open;
+      let closed = false;
+      while (j < to) {
+        if (body[j] === '`') {
+          let close = 0;
+          while (j + close < to && body[j + close] === '`') close += 1;
+          if (close === open) {
+            blank(i, j + close);
+            i = j + close;
+            closed = true;
+            break;
+          }
+          j += close;
+        } else {
+          j += 1;
+        }
+      }
+      if (!closed) i += open;
+    }
+  };
+  let blockStart = -1;
+  const endBlock = (end: number): void => {
+    if (blockStart >= 0) maskInlineCode(blockStart, end);
+    blockStart = -1;
+  };
+  for (const line of lines) {
+    const text = body.slice(line.start, line.end).replace(/\r$/, '');
+    if (line.fenced || text.trim() === '') endBlock(line.start);
+    else if (blockStart < 0) blockStart = line.start;
+  }
+  endBlock(body.length);
+
+  // A label or a reference is never part of a URL (`https://example.com/@fig:coast`): mask each URL's span too. The
+  // scan reads the line as masked so far, so a URL inside a code span is already spaces and masks nothing after the span.
+  for (const line of lines) {
+    if (line.fenced) continue;
+    const blanked = chars.slice(line.start, line.end).join('');
+    for (const url of blanked.matchAll(/https?:\/\/[^\s<>()]+/gi)) {
+      const at = url.index ?? 0;
+      blank(line.start + at, line.start + at + url[0].length);
+    }
   }
   return chars.join('');
 }
@@ -131,7 +158,47 @@ export function lineOfOffset(body: string, offset: number): number {
   return line;
 }
 
-/** Every label a body declares, in body order. */
+/** The masked line an offset is on, with its bounds. */
+function maskedLineOf(masked: string, offset: number): { readonly start: number; readonly end: number } {
+  const start = masked.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
+  const newline = masked.indexOf('\n', offset);
+  let end = newline < 0 ? masked.length : newline;
+  if (end > start && masked[end - 1] === '\r') end -= 1;
+  return { start, end };
+}
+
+const FIGURE_BEFORE = /!\[[^\]\n]*\]\([^)\s\n]+(?:\s+"(?:[^"\\]|\\.)*")?\)\s*$/;
+const HEADING_BEFORE = /^\s{0,3}#{1,6}[ \t]+\S/;
+
+/** Whether the next non-blank line after an offset opens a GFM table (a `|` row). */
+function tableFollows(masked: string, offset: number): boolean {
+  let at = offset;
+  while (at < masked.length) {
+    const newline = masked.indexOf('\n', at);
+    const end = newline < 0 ? masked.length : newline;
+    const text = masked.slice(at, end).trim();
+    if (text !== '') return text.startsWith('|');
+    at = end + 1;
+  }
+  return false;
+}
+
+/**
+ * Whether a label stands on the construct it names (exporter.md §2): a `fig` directly after an image, a `tbl` closing
+ * a `Table:` caption line directly above a table, a `clause` or `sec` closing a heading line. A marker anywhere else
+ * is ordinary text, not a label.
+ */
+function labelIsAttached(masked: string, label: { readonly kind: CrossRefKind; readonly from: number; readonly to: number }): boolean {
+  const line = maskedLineOf(masked, label.from);
+  const before = masked.slice(line.start, label.from);
+  const after = masked.slice(label.to, line.end);
+  if (label.kind === 'fig') return FIGURE_BEFORE.test(before);
+  if (after.trim() !== '') return false;
+  if (label.kind === 'tbl') return /^\s*Table:[ \t]*/.test(before) && tableFollows(masked, line.end + 1);
+  return HEADING_BEFORE.test(before);
+}
+
+/** Every label a body declares on the construct it names, in body order. */
 export function labelsOfBody(body: string): CrossRefLabel[] {
   const masked = maskedMarkdown(body);
   const out: CrossRefLabel[] = [];
@@ -140,7 +207,9 @@ export function labelsOfBody(body: string): CrossRefLabel[] {
     const local = match[2] ?? '';
     if (!isCrossRefKind(kind)) continue;
     const from = match.index ?? 0;
-    out.push({ kind, local, name: crossRefName(kind, local), from, to: from + match[0].length, line: lineOfOffset(body, from) });
+    const to = from + match[0].length;
+    if (!labelIsAttached(masked, { kind, from, to })) continue;
+    out.push({ kind, local, name: crossRefName(kind, local), from, to, line: lineOfOffset(body, from) });
   }
   return out;
 }

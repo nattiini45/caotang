@@ -244,10 +244,17 @@ function paragraphBlocks(runs: readonly Run[]): ProseBlock[] {
     if (run === undefined) continue;
     if (run.image !== undefined) {
       flush();
-      // A label written directly after the image (`{#fig:map}`) belongs to the figure and is not printed.
-      const label = figureLabelOf(runs[index + 1]);
-      if (label !== undefined) index += 1;
+      // A label written directly after the image (`{#fig:map}`) belongs to the figure and is not printed. One that is
+      // followed by prose on the same line (`{#fig:map} for details`) gives the figure its label and leaves the prose.
+      const next = runs[index + 1];
+      const label = figureLabelOf(next);
+      let remainder: Run | undefined;
+      if (label !== undefined && next !== undefined) {
+        remainder = afterFigureLabel(next);
+        index += 1;
+      }
       out.push({ kind: 'figure', image: run.image, ...(label === undefined ? {} : { label }) });
+      if (remainder !== undefined) paragraph.push(remainder);
     } else {
       paragraph.push(run);
     }
@@ -256,21 +263,29 @@ function paragraphBlocks(runs: readonly Run[]): ProseBlock[] {
   return out;
 }
 
-
-/** The label a run directly after an image carries, or undefined when the run is not one. */
+/** The figure label that opens the run directly after an image, or undefined when the run does not open with one. */
 function figureLabelOf(run: Run | undefined): string | undefined {
-  if (run === undefined || run.br === true || run.noteId !== undefined || run.image !== undefined) return undefined;
-  const match = /^\s*\{#((?:fig|tbl|clause|sec):[A-Za-z0-9][A-Za-z0-9_-]*)\}\s*$/.exec(run.text);
+  if (run === undefined || run.code === true || run.br === true || run.noteId !== undefined || run.image !== undefined) return undefined;
+  const match = /^\s*\{#(fig:[A-Za-z0-9][A-Za-z0-9_-]*)\}(?=\s|$)/.exec(run.text);
   return match?.[1];
 }
 
-/** A heading's runs without the label attribute that closes them. */
+/** What is left of a run after the figure label that opened it: the prose that followed the label, or nothing. */
+function afterFigureLabel(run: Run): Run | undefined {
+  const match = /^\s*\{#fig:[A-Za-z0-9][A-Za-z0-9_-]*\}/.exec(run.text);
+  if (match === null) return undefined;
+  const rest = run.text.slice(match[0].length).replace(/^\s+/, '');
+  return rest === '' ? undefined : { ...run, text: rest };
+}
+
+/** A heading's runs without the label attribute that closes them. A label written as code is an example, not a label. */
 function dropTrailingLabel(runs: readonly Run[]): Run[] {
   const out = [...runs];
   for (let index = out.length - 1; index >= 0; index -= 1) {
     const run = out[index];
     if (run === undefined) continue;
-    const match = /^(.*?)\s*\{#(?:fig|tbl|clause|sec):[A-Za-z0-9][A-Za-z0-9_-]*\}\s*$/.exec(run.text);
+    if (run.code === true) return out;
+    const match = /^(.*?)\s*\{#(?:clause|sec):[A-Za-z0-9][A-Za-z0-9_-]*\}\s*$/.exec(run.text);
     if (match !== null) {
       const text = (match[1] ?? '').trimEnd();
       if (text === '') out.splice(index, 1);
@@ -283,8 +298,9 @@ function dropTrailingLabel(runs: readonly Run[]): Run[] {
 }
 
 /**
- * The table-caption paragraph `Table: caption {#tbl:name}`: its runs are the caption alone, its `label` is the name. Anything
- * else is an ordinary paragraph.
+ * The table-caption paragraph `Table: caption {#tbl:name}`: its runs are the caption alone, its `label` is the name. A label
+ * written as code is an example and leaves the paragraph as it was; a footnote marker or hard break inside or at the edge
+ * of the caption stays.
  */
 function tableCaptionOf(runs: readonly Run[]): ProseBlock | undefined {
   const plain = runs.map((run) => run.text).join('');
@@ -293,13 +309,32 @@ function tableCaptionOf(runs: readonly Run[]): ProseBlock | undefined {
   const prefix = match[1] ?? '';
   const caption = match[2] ?? '';
   const label = match[3] ?? '';
+  const attrStart = plain.lastIndexOf('{#');
+  const attrEnd = attrStart + `{#${label}}`.length;
+  let walk = 0;
+  for (const run of runs) {
+    const start = walk;
+    const end = start + run.text.length;
+    walk = end;
+    if (end > attrStart && start < attrEnd && run.code === true) return undefined;
+  }
+  const captionStart = prefix.length;
+  const captionEnd = captionStart + caption.length;
   const out: Run[] = [];
   let at = 0;
   for (const run of runs) {
-    const start = Math.max(prefix.length, at);
-    const end = Math.min(prefix.length + caption.length, at + run.text.length);
+    const len = run.text.length;
+    if (len === 0) {
+      // A zero-width run with meaning (a footnote marker, a hard break, an image) inside or at either edge of the caption stays.
+      if ((run.br === true || run.noteId !== undefined || run.image !== undefined) && at >= captionStart && at <= captionEnd) {
+        out.push({ ...run, text: '' });
+      }
+      continue;
+    }
+    const start = Math.max(captionStart, at);
+    const end = Math.min(captionEnd, at + len);
     if (end > start) out.push({ ...run, text: run.text.slice(start - at, end - at) });
-    at += run.text.length;
+    at += len;
   }
   return { kind: 'paragraph', runs: out, label };
 }

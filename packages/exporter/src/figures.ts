@@ -202,12 +202,25 @@ export async function resolveFigures(
       });
       continue;
     }
+    const record = host.records.get(ref.assetId);
     const cached = byAsset.get(ref.assetId);
     if (cached !== undefined) {
-      figures.set(source.url, cached);
+      // The bytes and payload are shared by asset; the caption and alt text are this placement's own, so a picture
+      // placed twice keeps each placement's caption (the registry record is the fallback).
+      const text = placementTextOf(source, record);
+      figures.set(source.url, {
+        source,
+        assetId: cached.assetId,
+        fileName: cached.fileName,
+        alt: text.alt,
+        caption: text.caption,
+        decorative: text.decorative,
+        ...(text.opaqueTitle === undefined ? {} : { opaqueTitle: text.opaqueTitle }),
+        ...(cached.image === undefined ? {} : { image: cached.image }),
+        missing: cached.missing,
+      });
       continue;
     }
-    const record = host.records.get(ref.assetId);
     const file = record?.file ?? ref.file;
     const text = placementTextOf(source, record);
     const figure: ResolvedFigure = {

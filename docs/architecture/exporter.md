@@ -74,15 +74,21 @@ and a body that writes neither form compiles to the file it always did.
   - figure: directly after the placement, `![alt](../assets/a_….png "Caption"){#fig:map}`;
   - table: a caption line directly above a GFM table, `Table: Composition {#tbl:committee}`;
   - clause or section: at the end of a heading in a scene body, `## Scope {#clause:scope}`.
+  A marker that does not stand on its construct — a lone `{#fig:x}` in a sentence, a `Table:` line with no table under
+  it, a heading label in the middle of a line — is ordinary text: it is not a label, nothing is numbered for it, and a
+  reference to it is unresolved. A label written in backticks is such an example, never a label.
 - **A reference** is `@<kind>:<name>` inline — `see @clause:scope`, `as @fig:map shows`. It resolves to the label's display
   text: `Figure 3`, `Table 2`, `Clause 14.2`, `Section 14.2`. A reference whose kind prefix differs from its label's
   resolves to nothing. It never matches inside a citation bracket (`[@key]`), an email address, a URL, an inline code
-  span or a fenced code block; code and URLs are masked before the scan and every offset stays the body's. The mask is
-  UTF-16 like the body, so a character outside the Basic Multilingual Plane shifts nothing.
+  span or a fenced code block; code (a span that crosses a soft line break within one block included) and URLs are masked
+  before the scan and every offset stays the body's. The mask is UTF-16 like the body, so a character outside the Basic
+  Multilingual Plane shifts nothing.
 - **Numbering** follows the document order of the compile. Figures count 1, 2, 3 … and tables 1, 2, 3 … across the book; a
   clause or section heading is `<chapter>.<n>`, n counting labelled headings inside that chapter from 1 (a heading in a
   scene filed under no chapter takes `0.n`). Only a labelled construct is numbered: an unlabelled figure keeps its plain
-  caption, as pictures.md §4 writes it. A labelled clause heading prints its number ahead of its title (`## 14.2 Scope`); a
+  caption, as pictures.md §4 writes it. A picture placed twice is two placements: each takes its own number and caption,
+  while the image payload is still packed once. A reference inside a caption or a title resolves in the caption text and
+  in the list line alike. A labelled clause heading prints its number ahead of its title (`## 14.2 Scope`); a
   labelled figure's caption prints `Figure N: <caption>` and a labelled table's caption `Table N: <caption>`. The words —
   `Figure`, `Table`, `Clause`, `Section`, `List of Figures`, `List of Tables` — are boilerplate in the project language
   (`boilerplate.ts`).
@@ -94,7 +100,8 @@ and a body that writes neither form compiles to the file it always did.
 - **Which formats keep the label.** DOCX keeps the label in the body: `parseProse` strips the attribute and tags the figure or
   the table-caption paragraph with it, and the renderer writes the number as a `SEQ <word> \* ARABIC` field cached with the
   compile's number (a viewer that never updates a field still reads `Figure 1`; Word recounts it when it updates) in the
-  `Caption` style. Every other prose format has the number written into the text by the compile's rewrite: the figure's
+  `Caption` style; a labelled picture whose file is missing still writes its numbered caption, so the fields count every
+  labelled figure. Every other prose format has the number written into the text by the compile's rewrite: the figure's
   placement title becomes `Figure N: <caption>` (so the Markdown title, the EPUB `figcaption`, the plain-text and PDF
   `[Picture: …]` line all read it), a table caption line becomes `Table N: <caption>`, and the label attribute is removed.
   A reference is replaced by its display text in every prose format.

@@ -254,7 +254,10 @@ export function rewriteMarkdownImages(
     const figure = ref === undefined ? undefined : figureOf(dest);
     const decoded = decodePlacementTitle(title);
     const opaque = figure?.opaqueTitle !== undefined || decoded.kind === 'opaque-version';
-    const caption = figure !== undefined ? figure.caption : placementCaptionOf(title);
+    // The placement's own title first: the pack dedupes one figure per asset (and per url), so a picture placed twice
+    // takes each placement's caption; the pack's caption is the fallback when the placement names none.
+    const placement = placementCaptionOf(title);
+    const caption = placement !== '' ? placement : (figure?.caption ?? '');
     const newTitle = opaque ? title : caption === '' ? null : caption;
     if (mode === 'link') return { dest, title: newTitle };
     // copy
@@ -276,7 +279,10 @@ export function rewriteMarkdownImages(
 
   for (const construct of constructs) {
     if (construct.direct !== undefined) {
-      const { alt, dest, title } = construct.direct;
+      const { alt, dest } = construct.direct;
+      // A direct construct's title is as written, backslash escapes and all, while a definition's title was already
+      // unescaped: unescape here so the placement codec reads the same caption from either spelling.
+      const title = construct.direct.title === null ? null : construct.direct.title.replace(/\\(.)/g, '$1');
       const decided = decide(dest, title);
       if (decided === null) {
         dropped += 1;

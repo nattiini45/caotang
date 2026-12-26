@@ -20,7 +20,7 @@ function scan(scenes: readonly { readonly id: string; readonly title: string; re
 
 describe('the label and reference scanner', () => {
   it('reads the four label kinds and the two numberings, with offsets into the body', () => {
-    const body = '## Scope {#clause:scope}\n\n![map](../assets/a_1.png "The coast"){#fig:coast}\n\nTable: Votes {#tbl:votes}';
+    const body = '## Scope {#clause:scope}\n\n![map](../assets/a_1.png "The coast"){#fig:coast}\n\nTable: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |';
     const labels = labelsOfBody(body);
     expect(labels.map((label) => [label.kind, label.local, label.name, label.line])).toEqual([
       ['clause', 'scope', 'clause:scope', 1],
@@ -69,7 +69,10 @@ describe('the label and reference scanner', () => {
     });
     expect(inside.slice(insideRefs[0]!.from, insideRefs[0]!.to)).toBe('@fig:after');
     // A label after an astral character keeps its own offsets too: the emoji is two UTF-16 code units.
-    expect(labelsOfBody('😀 {#fig:coast}')).toEqual([{ kind: 'fig', local: 'coast', name: 'fig:coast', from: 3, to: 15, line: 1 }]);
+    const labelled = '😀 ![map](../assets/a.png){#fig:coast}';
+    expect(labelsOfBody(labelled)).toEqual([
+      { kind: 'fig', local: 'coast', name: 'fig:coast', from: labelled.indexOf('{'), to: labelled.indexOf('}') + 1, line: 1 },
+    ]);
   });
 
   it('never reads a URL as a reference or a label', () => {
@@ -92,6 +95,30 @@ describe('the label and reference scanner', () => {
     expect(referencesOfBody('`x`@fig:coast').map((ref) => ref.written)).toEqual(['@fig:coast']);
     // A URL after the code span is still a URL, and the reference after it survives.
     expect(referencesOfBody('`https://x` https://y.io/@fig:m and @fig:ok').map((ref) => ref.written)).toEqual(['@fig:ok']);
+  });
+
+  it('masks an inline code span across a soft line break inside one block', () => {
+    const body = 'Open `code\n@fig:inside` end, and see @fig:after.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    const refs = referencesOfBody(body);
+    expect(refs.map((ref) => ref.written)).toEqual(['@fig:after']);
+    expect(refs[0]?.from).toBe(body.indexOf('@fig:after'));
+    expect(labelsOfBody('`{#fig:inside}\n`')).toEqual([]);
+    expect(referencesOfBody('`@fig:inside\ncontinued` and nothing else')).toEqual([]);
+    // A blank line ends the block: an unclosed span there does not hide the next line.
+    expect(referencesOfBody('`open\n\n@fig:visible').map((ref) => ref.written)).toEqual(['@fig:visible']);
+  });
+
+  it('reads a label only where it stands on its construct, leaving an unattached marker as text', () => {
+    const body = 'Draft marker {#fig:missing} remains. See @fig:missing.';
+    expect(labelsOfBody(body)).toEqual([]);
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@fig:missing']);
+    // Each kind needs its construct: a Table: line with no table, a heading label not closing a heading, trailing words.
+    expect(labelsOfBody('Table: Votes {#tbl:later}\n\nNot a table.')).toEqual([]);
+    expect(labelsOfBody('A {#clause:mid} line.')).toEqual([]);
+    expect(labelsOfBody('Table: Votes {#tbl:x} trailing')).toEqual([]);
+    // The attached forms are read: a Table: caption directly above a table.
+    expect(labelsOfBody('Table: Votes {#tbl:x}\n\n| A |\n| - |\n| 1 |').map((label) => label.name)).toEqual(['tbl:x']);
   });
 });
 
@@ -145,5 +172,16 @@ describe('reference.unresolved (coherence.md §5.4)', () => {
 
   it('treats a reference inside code as the text it is', () => {
     expect(scan([{ id: 'one', title: 'One', body: 'Type `@fig:missing` to point at a figure.\n\n```\n@tbl:none\n```' }])).toEqual([]);
+  });
+
+  it('reports a reference to an unattached marker as unresolved', () => {
+    const drafts = scan([{ id: 'one', title: 'One', body: 'Draft marker {#fig:missing} remains. See @fig:missing.' }]);
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toMatchObject({ checkId: 'reference.unresolved', type: 'broken-reference' });
+    expect(drafts[0]?.messageRef?.values).toEqual({ reference: '@fig:missing', sceneTitle: 'One' });
+  });
+
+  it('does not report a reference inside an inline code span that crosses a line break', () => {
+    expect(scan([{ id: 'one', title: 'One', body: 'Open `code\n@fig:missing` end.' }])).toEqual([]);
   });
 });

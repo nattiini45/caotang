@@ -77,6 +77,7 @@
 import type * as Docx from 'docx';
 import { boilerplateOf, chapterHeadings, contentsEntries, contentsHeading, hasTitlePage, headingsByBlock, sectionTitle, type RenderInput } from './render-input.js';
 import { parseProse, plainRuns, type ParsedProse, type ProseBlock, type Run } from './prose.js';
+import { placementCaptionOf } from '@caotang/pictures';
 import type { FigurePack, ResolvedFigure } from './figures.js';
 import type { CrossRefEntry, CrossRefPlan } from './crossref.js';
 import { DOCX_TEXT_WIDTH_TWIPS } from './picture-profile.js';
@@ -482,8 +483,19 @@ function tableCaptionParagraph(
 /** A figure as an `ImageRun` sized by extent, then its caption in the Caption style; the alt text is the `docPr descr`. */
 function figureParagraphs(docx: DocxModule, block: Extract<ProseBlock, { kind: 'figure' }>, figures: FigurePack | undefined, crossref?: CrossRefPlan): Docx.Paragraph[] {
   const figure: ResolvedFigure | undefined = figures?.figures.get(block.image.url);
+  const item = labelledEntry(crossref, block.label);
+  // The caption is this placement's own: the pack keeps one figure per asset (and per url), so a picture placed twice
+  // takes each placement's title, with the record's caption as the fallback when the placement names none.
+  const placement = placementCaptionOf(block.image.title);
+  const captionText = placement !== '' ? placement : (figure?.caption ?? '');
+  const altText = block.image.alt !== '' ? block.image.alt : (figure?.alt ?? '');
   if (figure === undefined || figure.image === undefined) {
-    const text = figure !== undefined && figure.caption !== '' ? figure.caption : block.image.alt;
+    const text = captionText !== '' ? captionText : altText !== '' ? altText : (item?.title ?? '');
+    if (item !== undefined) {
+      // A labelled picture that cannot be embedded keeps its numbered caption, so Word's SEQ fields count every figure
+      // of the compile and the ones after it keep the numbers the plan gave them (exporter.md §2).
+      return [numberedCaption(docx, item, text === '' ? [] : [new docx.TextRun(stripXmlIllegal(text))])];
+    }
     return text === '' ? [] : [paragraph(docx, [{ text }], 0)];
   }
   const { width, height } = extentOf(figure.image.width, figure.image.height);
@@ -493,19 +505,18 @@ function figureParagraphs(docx: DocxModule, block: Extract<ProseBlock, { kind: '
     transformation: { width, height },
     altText: {
       name: `picture ${figure.image.name}`,
-      description: figure.decorative ? '' : figure.alt,
-      ...(figure.caption === '' ? {} : { title: figure.caption }),
+      description: figure.decorative ? '' : altText,
+      ...(captionText === '' ? {} : { title: captionText }),
     },
   });
   const out = [new docx.Paragraph({ alignment: docx.AlignmentType.CENTER, children: [run] })];
-  const item = labelledEntry(crossref, block.label);
   if (item !== undefined) {
     // A placement with no caption title prints the plan's title (the alt text), the caption the list of figures carries.
-    const text = figure.caption === '' ? item.title : figure.caption;
+    const text = captionText === '' ? item.title : captionText;
     const caption = text === '' ? [] : [new docx.TextRun(stripXmlIllegal(text))];
     out.push(numberedCaption(docx, item, caption));
-  } else if (figure.caption !== '') {
-    out.push(new docx.Paragraph({ style: 'Caption', children: [new docx.TextRun(stripXmlIllegal(figure.caption))] }));
+  } else if (captionText !== '') {
+    out.push(new docx.Paragraph({ style: 'Caption', children: [new docx.TextRun(stripXmlIllegal(captionText))] }));
   }
   return out;
 }
