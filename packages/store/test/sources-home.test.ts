@@ -459,7 +459,7 @@ describe('the source artifact set in the runtime store', () => {
     await writeSourceFiles(store, PROJECT, { 'sources/s_0123456789.pdf': PDF });
 
     const refused = await writeSourceFileBatch(store, PROJECT, {
-      writes: { 'sources/s_0123456789.pdf': PDF },
+      writes: { 'sources/s_0123456789.pdf': Uint8Array.from([1, 2, 3]) },
       removals: ['sources/s_0123456789.pdf'],
     }).catch((error: unknown) => error);
     expect(refused).toBeInstanceOf(SourceFileBatchOverlapError);

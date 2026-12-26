@@ -208,6 +208,26 @@ describe('an index refuses a query form the binding does not model', () => {
     expect(() => index.getAll(range)).toThrow(expect.objectContaining({ name: 'NotSupportedError' }));
     expect(() => index.getAllKeys(range)).toThrow(expect.objectContaining({ name: 'NotSupportedError' }));
   });
+
+  it('reads a decorated array key as a key rather than a range', async () => {
+    const { store } = await opened();
+    const tx = store.db.transaction([SESSION_STORE], 'readonly');
+    const index = tx.objectStore(SESSION_STORE).index(SESSION_PROJECT_INDEX);
+    const key = Object.assign(['p'], { lower: 'p', upper: 'q', lowerOpen: false, upperOpen: false }) as unknown as IDBValidKey;
+    const all = await new Promise<IDBRequest<unknown[]>>((resolve, reject) => {
+      const request = index.getAll(key);
+      request.onsuccess = () => resolve(request);
+      request.onerror = () => reject(request.error ?? new Error('request failed'));
+    });
+    expect(all.result).toEqual([]);
+    const next = store.db.transaction([SESSION_STORE], 'readonly');
+    const keys = await new Promise<IDBRequest<IDBValidKey[]>>((resolve, reject) => {
+      const request = next.objectStore(SESSION_STORE).index(SESSION_PROJECT_INDEX).getAllKeys(key);
+      request.onsuccess = () => resolve(request);
+      request.onerror = () => reject(request.error ?? new Error('request failed'));
+    });
+    expect(keys.result).toEqual([]);
+  });
 });
 
 // The binding reports what a browser would. An exception that escapes a success callback is kept, a request error the request's
