@@ -4,12 +4,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { ChatRequest } from '@caotang/gateway';
-import type { MockScript } from '@caotang/gateway/mock';
+import { textOf, type ChatRequest } from '@caotang/gateway';
+import { isPlannerCall, userTextOf, type MockScript } from '@caotang/gateway/mock';
 
 import { PLANNER_SYSTEM_PREFIX, createAgentPorts, createAgentSession, createContextPort, createHarness, type AgentSession, type PendingCard } from '../../src/index.js';
 import { makeState } from '../fixtures.js';
-import { mockGateway } from './gateway.js';
+import { isNativePlanner, mockGateway } from './gateway.js';
 import { answer, nativeTranscript, steps, transcript } from './scripts.js';
 
 const INTENT = 'Synopsize the whole act.';
@@ -120,5 +120,81 @@ describe('planning with no staging (planOnly)', () => {
     expect(result.plan).toBeUndefined();
     expect(result.modelCalls).toBe(0);
     expect(seen).toHaveLength(0);
+  });
+
+  it('answers a refused native call before the retry, so the next request is a valid tool conversation', async () => {
+    const script: MockScript = {
+      match: (req) => isNativePlanner(req),
+      respond: (req) => (req.messages.filter((message) => message.role === 'assistant').length === 0
+        ? { content: '', toolCalls: [{ id: 'call_bad', name: 'meta.set', argumentsJson: '{"targets":' }] }
+        : { content: '', toolCalls: [{ id: 'call_good', name: 'meta.set', argumentsJson: JSON.stringify({ targets: [] }) }] }),
+    };
+    const { session, seen } = await sessionOver([script], { caps: { tools: true } });
+    const result = await session.planOnly(INTENT);
+    expect(result.plan?.steps).toMatchObject([{ tool: 'meta.set', params: { targets: [] } }]);
+    expect(result.modelCalls).toBe(2);
+    const second = seen[1]!;
+    const at = second.messages.findIndex((message) => message.role === 'assistant');
+    const after = second.messages.slice(at + 1);
+    expect(after.map((message) => message.role)).toEqual(['tool', 'user']);
+    expect(after[0]).toMatchObject({ role: 'tool', toolCallId: 'call_bad', isError: true });
+    expect(textOf(after[0]?.content ?? '')).toContain('ok":false');
+  });
+
+  it('answers every native call of a refused over-bound plan before the retry', async () => {
+    const tooMany = Array.from({ length: 31 }, (_, index) => ({ id: `call_many_${index}`, name: 'meta.set', argumentsJson: '{}' }));
+    const script: MockScript = {
+      match: (req) => isNativePlanner(req),
+      respond: (req) => (req.messages.filter((message) => message.role === 'assistant').length === 0
+        ? { content: 'Too many steps.', toolCalls: tooMany }
+        : { content: '', toolCalls: [{ id: 'call_good', name: 'meta.set', argumentsJson: JSON.stringify({ targets: [] }) }] }),
+    };
+    const { session, seen } = await sessionOver([script], { caps: { tools: true } });
+    const result = await session.planOnly(INTENT);
+    expect(result.plan?.steps).toMatchObject([{ tool: 'meta.set', params: { targets: [] } }]);
+    expect(result.modelCalls).toBe(2);
+    const second = seen[1]!;
+    const at = second.messages.findIndex((message) => message.role === 'assistant');
+    const after = second.messages.slice(at + 1);
+    expect(after.map((message) => message.role)).toEqual([...tooMany.map(() => 'tool'), 'user']);
+    expect(after.slice(0, tooMany.length).map((message) => (message as { toolCallId?: string }).toolCallId)).toEqual(tooMany.map((call) => call.id));
+    expect(after.slice(0, tooMany.length).every((message) => (message as { isError?: boolean }).isError === true)).toBe(true);
+    expect(textOf(after[tooMany.length]?.content ?? '')).toContain('Your steps were refused');
+  });
+
+  it('returns the model’s final clarification instead of an earlier parse error', async () => {
+    const { session } = await sessionOver([transcript(INTENT, ['not a plan', answer('Which chapter did you mean?')])]);
+    const result = await session.planOnly(INTENT);
+    expect(result.plan).toBeUndefined();
+    expect(result.refusals).toEqual([]);
+    expect(result.askBack).toMatchObject({ code: 'needs_input', reason: 'Which chapter did you mean?' });
+    expect(result.modelCalls).toBe(2);
+  });
+
+  it('clears an earlier refusal for a native clarification and for a provider error that ends planning', async () => {
+    const retry: MockScript = {
+      match: (req) => isNativePlanner(req),
+      respond: (req) => (req.messages.filter((message) => message.role === 'assistant').length === 0
+        ? { content: '', toolCalls: [{ id: 'call_bad', name: 'meta.set', argumentsJson: '{"targets":' }] }
+        : { content: 'Which scene did you mean?' }),
+    };
+    const native = await sessionOver([retry], { caps: { tools: true } });
+    const clarified = await native.session.planOnly(INTENT);
+    expect(clarified.plan).toBeUndefined();
+    expect(clarified.refusals).toEqual([]);
+    expect(clarified.askBack).toMatchObject({ code: 'needs_input', reason: 'Which scene did you mean?' });
+    expect(clarified.modelCalls).toBe(2);
+
+    const failing: MockScript = {
+      match: (req) => isPlannerCall(req) && userTextOf(req).includes(`Request: ${INTENT}`),
+      respond: (req) => (req.messages.filter((message) => message.role === 'assistant').length === 0
+        ? { content: 'not a plan' }
+        : { content: '', error: { kind: 'auth', status: 401 } }),
+    };
+    const provider = await sessionOver([failing]);
+    const failed = await provider.session.planOnly(INTENT);
+    expect(failed.plan).toBeUndefined();
+    expect(failed.refusals).toEqual([]);
+    expect(failed.askBack?.reason).toContain('the model call failed');
   });
 });

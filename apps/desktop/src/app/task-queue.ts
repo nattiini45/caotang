@@ -104,6 +104,7 @@ export interface TaskSnapshot extends TaskRecord {
 
 const NO_LOCKS: MessageDescriptor = msg`Background tasks need a browser feature this one does not have, so this plan can only run now.`;
 const NO_STORAGE: MessageDescriptor = msg`This browser would not keep the task, so this plan can only run now.`;
+const planWouldGoPast = (cap: number): string => t`Planning needs a model call, which would go past the task's limit of ${{ cap }}.`;
 
 function browserHasLocks(): boolean {
   return (globalThis as { navigator?: { locks?: unknown } }).navigator?.locks !== undefined;
@@ -524,11 +525,16 @@ export class TaskQueue {
           return;
         }
       }
+      // Outstanding reservations from an interrupted call stay charged against the effective cap, for planning too: the writer
+      // approved a number of calls, and an uncertain earlier request may already have spent part of it.
+      const cap = Math.min(started.cap, this.options.callCap?.(started) ?? started.cap);
+      const remaining = Math.max(0, cap - started.used - (started.reservedCalls ?? 0));
+      if (needsPlan && remaining < 1) {
+        await this.failPlan(id, planWouldGoPast(cap));
+        return;
+      }
       let agent: TaskAgent | string | undefined;
       try {
-        // A resume before an instruction was planned plans again with every call the task has left: the interrupted planning call's
-        // reservation is replaced by the spend that planning attempt records, not subtracted again.
-        const remaining = Math.max(0, started.cap - started.used - (needsPlan ? 0 : (started.reservedCalls ?? 0)));
         if (needsAgent) agent = await this.options.agentFor(started, sessionId, remaining);
       } catch (error) {
         agent = t`The agent could not be started: ${{ error: messageOf(error) }}`;
@@ -540,6 +546,9 @@ export class TaskQueue {
           await this.failPlan(id, agent ?? t`The agent could not be started.`);
           return;
         }
+        // Planning waits for a foreground turn, as staging does; a planner request is never sent while the writer's turn is busy.
+        await this.waitForForeground(abort.signal);
+        if (abort.signal.aborted) return;
         const planned = await this.planIntent(id, started, agent, abort.signal);
         if (planned === undefined || abort.signal.aborted) return;
       }
@@ -575,6 +584,12 @@ export class TaskQueue {
    */
   private async planIntent(id: string, task: TaskRecord, agent: TaskAgent, signal: AbortSignal): Promise<TaskRecord | undefined> {
     const cap = Math.min(task.cap, this.options.callCap?.(task) ?? task.cap);
+    // A reservation still standing from an interrupted planning call may already have been charged; it is never planned over.
+    const prior = task.reservedCalls ?? 0;
+    if (cap - task.used - prior < 1) {
+      await this.failPlan(id, planWouldGoPast(cap));
+      return undefined;
+    }
     // The recurring consent rule: an uncertain interrupted call keeps the allowance reserved, so the remaining calls are saved first.
     if (task.recurringTaskId !== undefined) {
       try {
@@ -593,7 +608,8 @@ export class TaskQueue {
     }
     const latest = this.find(id);
     const spent: Partial<TaskRecord> = {
-      used: task.used + result.modelCalls,
+      // A reservation left from an earlier uncertain call is charged to the task when this attempt settles, not wiped.
+      used: task.used + prior + result.modelCalls,
       ...(task.recurringTaskId === undefined ? {} : { reservedCalls: 0 }),
       promptTokens: (latest?.promptTokens ?? 0) + result.tokens.promptTokens,
       completionTokens: (latest?.completionTokens ?? 0) + result.tokens.completionTokens,

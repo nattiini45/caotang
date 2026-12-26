@@ -1498,6 +1498,11 @@ msgstr "Plan only mode does not run reviews. Switch to Ask, then queue the revie
 msgid "Plan, not run"
 msgstr "Plan, not run"
 
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "Planning needs a model call, which would go past the task's limit of {cap}."
+msgstr "Planning needs a model call, which would go past the task's limit of {cap}."
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/previews/timeline-preview.tsx
 msgid "Point of view"

@@ -22,7 +22,7 @@ import { modelResult, sourceName, turnNonce } from '../untrusted.js';
 import { CacheWatch } from '../cache-watch.js';
 import { contextOverridesOk } from '../context.js';
 import { backgroundEligibility, proposalShapeOk, revisionsOf, staleSteps, type StepRevisions } from '../background.js';
-import type { PlanOnlyResult, StageOnlyResult, TurnOptions, SubmitOptions, Pins, Turn, Settled } from './types.js';
+import type { PlanOnlyResult, StageOnlyResult, TurnOptions, SubmitOptions, Pins, Turn, Settled, WireReply } from './types.js';
 import { messageOf, unsureNote, isWrite, expectOf, SKILL_BEFORE_DRAFT, pendingSkillBefore } from './wording.js';
 import { checkStop, BudgetExceeded, budgetAskBack, cutReplyWords, cacheField, stoppedBy } from './stop.js';
 import type { LoopContext } from './context.js';
@@ -71,7 +71,7 @@ export interface TurnApi {
 }
 
 export function createTurn(ctx: LoopContext): TurnApi {
-  const { afterCut, beginSkillAccess, boundNow, callsLeft, compactConversation, compaction, configured, converse, cutOf, emit, flushHooks, gateway, harness, hookRoute, loadEvery, modeNow, nativeTools, now, offerBackground, options, plannerAddenda, plannerAssembly, plannerCall, policyOf, riskOf, runReads, runWrites, sessionName, stage, syncRun, syncSkills, trace, usageOf, writesOf } = ctx;
+  const { afterCut, beginSkillAccess, boundNow, callsLeft, compactConversation, compaction, configured, converse, cutOf, emit, flushHooks, flushWire, gateway, harness, hookRoute, loadEvery, modeNow, nativeTools, now, offerBackground, options, plannerAddenda, plannerAssembly, plannerCall, policyOf, riskOf, runReads, runWrites, sessionName, stage, syncRun, syncSkills, trace, usageOf, writesOf } = ctx;
 
   /**
    * The writer-facing summary of a finished turn. It names what was written and never the undo group's id: the id is an
@@ -351,24 +351,35 @@ export function createTurn(ctx: LoopContext): TurnApi {
         if (turn.native) {
           const calls = reply.toolCalls ?? [];
           if (calls.length === 0) {
+            refusals = [];
             askBack = noPlan(reply.text.trim() === '' ? 'the model returned no plan' : reply.text);
             break;
           }
+          // Every call of a refused native reply is answered before the feedback: a provider that requires a tool result for each
+          // call would reject the retry. Nothing runs, so an unanswered call is reported not run.
+          const pending: WireReply = { calls, results: new Map() };
+          turn.wireReplies.push(pending);
           const steps: PlanStep[] = [];
           const malformed: { index: number; tool: string; message: string }[] = [];
           for (const [index, call] of calls.entries()) {
             const args = callArgs(call);
             steps.push({ tool: call.name, params: args.params ?? {}, expect: expectOf(reply.text) });
-            if (args.error !== undefined) malformed.push({ index, tool: call.name, message: args.error });
+            if (args.error !== undefined) {
+              malformed.push({ index, tool: call.name, message: args.error });
+              pending.results.set(call.id, { ok: false, body: args.error });
+            }
           }
           if (malformed.length > 0) {
             turn.malformedReplies += 1;
-            const cut = reply.cut ? cutOf(turn, reply, cap) : undefined;
-            if (cut !== undefined) {
-              const truncated = malformed.find((refused) => refused.index === calls.length - 1);
-              if (truncated !== undefined) truncated.message = cutReplyWords(cut.atCap);
+            const truncated = reply.cut ? malformed.find((refused) => refused.index === calls.length - 1) : undefined;
+            const cut = truncated === undefined ? undefined : cutOf(turn, reply, cap);
+            if (truncated !== undefined && cut !== undefined) {
+              truncated.message = cutReplyWords(cut.atCap);
+              const call = calls[truncated.index];
+              if (call !== undefined) pending.results.set(call.id, { ok: false, body: truncated.message });
             }
             refusals = malformed;
+            flushWire(turn);
             turn.messages.push({ role: 'user', content: malformed.map((refused) => `Step ${refused.index + 1} (${refused.tool}) was refused: ${refused.message}`).join('\n') });
             if (cut !== undefined) {
               const ended = afterCut(turn, cut);
@@ -378,8 +389,11 @@ export function createTurn(ctx: LoopContext): TurnApi {
           }
           const bounded = parsePlan({ steps });
           if (!bounded.ok) {
+            const words = stepsRefusalMessage(bounded.error);
+            for (const call of calls) pending.results.set(call.id, { ok: false, body: words });
+            flushWire(turn);
             refusals = calls.map((call, index) => ({ index, tool: call.name, message: bounded.error.message }));
-            turn.messages.push({ role: 'user', content: stepsRefusalMessage(bounded.error) });
+            turn.messages.push({ role: 'user', content: words });
             continue;
           }
           refusals = [];
@@ -399,6 +413,7 @@ export function createTurn(ctx: LoopContext): TurnApi {
           continue;
         }
         if (parsed.value.kind === 'reply') {
+          refusals = [];
           askBack = noPlan(parsed.value.text);
           break;
         }
@@ -411,6 +426,7 @@ export function createTurn(ctx: LoopContext): TurnApi {
         stopped = true;
       } else {
         const settled = stoppedBy(error);
+        refusals = [];
         askBack = settled.askBack ?? { code: 'needs_input', reason: 'the model returned no plan', options: ['send the request again'] };
       }
     } finally {
