@@ -136,7 +136,8 @@ export type ResearchSaveParams = {
   readonly kind: 'answer' | 'finding';
   readonly title: string;
   readonly body: string;
-  readonly citations: readonly ResearchCitationParams[];
+  /** Absent on an update keeps the record's citations; absent on a create means none. */
+  readonly citations?: readonly ResearchCitationParams[];
   readonly origin?: 'writer' | 'agent';
   readonly sessionId?: string;
   readonly turnId?: string;

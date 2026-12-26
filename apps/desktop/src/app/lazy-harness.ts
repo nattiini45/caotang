@@ -133,7 +133,7 @@ export function createHarnessRuntime(host: HarnessHost): HarnessRuntime {
       // in the turn is refused with the read named.
       'source.cite': createSourceCitePort({ readProjection: readSourceProjection }, sourceObservations, sourceCitations),
       // The research record's two write ports (sources-and-evidence.md §6.1): write-confirm over the bus's commands.
-      ...createResearchWritePorts(),
+      ...createResearchWritePorts({ readProjection: readSourceProjection }),
       ...(host.extraAsyncPorts ?? {}),
     },
     transcription: {

@@ -67,8 +67,9 @@ export async function planResearch(store: RuntimeStore, projectId: string, file:
     },
   };
   const load = await loadResearch(memory, { readOnly: true });
-  // A wholesale write that did not change the record leaves its bytes alone; the first real change canonicalizes through saveResearch.
-  if (!load.writable || !sameResearchFileData(load.file, file)) await saveResearch(memory, load, file);
+  // A wholesale write that did not change the record leaves its bytes alone, including a file this build may not save
+  // (foreign or newer format); the first real change canonicalizes through saveResearch and refuses there when read-only.
+  if (!sameResearchFileData(load.file, file)) await saveResearch(memory, load, file);
   for (const path of Object.keys(writes)) before[path] ??= undefined;
   const plan = { before, writes, removals: [...removals] };
   return { ...plan, apply: applyResearchWritePlan.bind(undefined, plan) };

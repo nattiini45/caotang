@@ -449,6 +449,7 @@ const researchSave = defineCommand<ResearchSaveParams>('research.save', {
     if (!title.ok) return title;
     const body = recordBody(p['body']);
     if (!body.ok) return body;
+    const suppliedCitations = p['citations'] !== undefined;
     const citations = citationList(p['citations'], 'citations');
     if (!citations.ok) return citations;
     const origin = p['origin'];
@@ -462,7 +463,7 @@ const researchSave = defineCommand<ResearchSaveParams>('research.save', {
       kind: kind as 'answer' | 'finding',
       title: title.value,
       body: body.value,
-      citations: citations.value,
+      ...(existing !== undefined && !suppliedCitations ? {} : { citations: citations.value }),
       ...(origin === undefined ? {} : { origin: origin as 'writer' | 'agent' }),
       ...(sessionId.value === undefined ? {} : { sessionId: sessionId.value }),
       ...(turnId.value === undefined ? {} : { turnId: turnId.value }),

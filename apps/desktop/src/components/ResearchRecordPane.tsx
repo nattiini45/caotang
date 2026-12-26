@@ -63,13 +63,17 @@ export function ResearchRecordPane({ session, recordTarget = null, onOpenPassage
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const groups = useMemo(() => groupRecords(records, filter), [records, filter]);
-  const selected = records.find((record) => record.id === selectedId) ?? groups.gaps[0] ?? groups.findings[0] ?? groups.answers[0];
+  // The detail pane only ever shows a record the current filter lists: a record hidden by the filter is not selected.
+  const visible = useMemo(() => [...groups.gaps, ...groups.findings, ...groups.answers], [groups]);
+  const selected = visible.find((record) => record.id === selectedId) ?? visible[0];
   // A record target arrives from outside the pane (the saved turn's button): answered during render, like the shelf's passage target.
-  const [seenTarget, setSeenTarget] = useState(recordTarget);
-  if (recordTarget !== seenTarget) {
-    setSeenTarget(recordTarget);
-    if (recordTarget !== null && recordTarget !== undefined && records.some((record) => record.id === recordTarget.recordId)) {
-      setSelectedId(recordTarget.recordId);
+  // The seen target starts null, not at the incoming prop, so a target present on the pane's first mount still selects its record.
+  const [seenTarget, setSeenTarget] = useState<ResearchRecordPaneProps['recordTarget']>(null);
+  const target = recordTarget ?? null;
+  if (target !== seenTarget) {
+    setSeenTarget(target);
+    if (target !== null && records.some((record) => record.id === target.recordId)) {
+      setSelectedId(target.recordId);
       setFilter('all');
     }
   }
@@ -112,6 +116,7 @@ export function ResearchRecordPane({ session, recordTarget = null, onOpenPassage
       : [];
     const ok = await runGap({ title: gapTitle.trim(), body: gapBody, citations });
     if (!ok) return;
+    setFilter('all');
     setGapOpen(false);
     setGapTitle('');
     setGapBody('');

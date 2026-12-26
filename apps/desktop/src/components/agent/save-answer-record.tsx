@@ -18,6 +18,7 @@ import type { TurnReport } from '@caotang/harness';
 import type { ProjectSession } from '../../app/session.js';
 import { defaultRecordTitle, recordCitationInputOf } from '../../app/research-model.js';
 import { explain } from '../actions.js';
+import { useSession } from '../shared.js';
 
 export function SaveAnswerRecord({ session, report, sessionId, intent, onOpenRecord }: {
   readonly session: ProjectSession;
@@ -27,9 +28,10 @@ export function SaveAnswerRecord({ session, report, sessionId, intent, onOpenRec
   readonly onOpenRecord?: (recordId: string) => void;
 }): ReactNode {
   useLingui();
+  useSession(session);
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
-  const [saved, setSaved] = useState<{ readonly recordId: string; readonly title: string } | null>(null);
+  const [saved, setSaved] = useState<{ readonly recordId: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (report.status !== 'replied') return null;
@@ -51,14 +53,16 @@ export function SaveAnswerRecord({ session, report, sessionId, intent, onOpenRec
       setError(explain(outcome.error));
       return;
     }
-    const result = outcome.value.result as { recordId: string; title: string };
+    const result = outcome.value.result as { recordId: string };
     setError(null);
-    setSaved({ recordId: result.recordId, title: result.title });
+    setSaved({ recordId: result.recordId });
   };
-  if (saved !== null) {
+  // The saved link follows the project: undoing the save removes the record, so the link and its button go with it.
+  const savedRecord = saved === null ? undefined : session.state.research?.records.find((record) => record.id === saved.recordId);
+  if (saved !== null && savedRecord !== undefined) {
     return (
       <p className="muted agent-save-answer" data-testid="saved-record">
-        <Trans>Saved to the research record:</Trans> <bdi>{saved.title}</bdi>
+        <Trans>Saved to the research record:</Trans> <bdi>{savedRecord.title}</bdi>
         {onOpenRecord === undefined ? null : (
           <> · <button type="button" className="button is-quiet" data-testid="open-saved-record" onClick={() => onOpenRecord(saved.recordId)}><Trans>Open in the research record</Trans></button></>
         )}

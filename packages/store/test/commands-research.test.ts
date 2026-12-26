@@ -122,7 +122,7 @@ describe('research.save', () => {
     expect(saved?.citations[0]).toMatchObject({ id: 'c_1', sourceId: SOURCE_ID, address: { page: 0 }, quote: 'first', status: 'verified', verifiedAt: STAMP });
     const undone = h.undo.undo(outcome.undoGroupId!);
     expect(undone.ok).toBe(true);
-    expect(h.state.research).toBeUndefined();
+    expect(h.state.research).toEqual({ version: 1, records: [] });
   });
 
   it('stamps an agent-issued save as agent origin and makes origin the issuer when it is left out', async () => {
@@ -143,6 +143,17 @@ describe('research.save', () => {
     await expect(h.run(command('research.save', { id, kind: 'answer', title: 'Other kind', body: 'x' }))).rejects.toThrow(/kind cannot change/);
     h.state.research = { version: 1, records: [gapRecord()] };
     await expect(h.run(command('research.save', { id: GAP_ID, kind: 'finding', title: 'Not a gap', body: 'x' }))).rejects.toThrow(/research\.gap/);
+  });
+
+  it('keeps an existing record’s citations when an update leaves them out, and defaults a new record to none', async () => {
+    const h = harness();
+    h.state.research = { version: 1, records: [gapRecord({ id: ANSWER_ID, kind: 'answer', status: undefined, title: 'Answer', citations: [{ ...citation, status: 'verified', verifiedAt: STAMP }] })] };
+    const updated = await h.run(command('research.save', { id: ANSWER_ID, kind: 'answer', title: 'Edited answer', body: 'Edited body.' }));
+    expect((updated.result as { citations: number }).citations).toBe(1);
+    expect(h.state.research!.records[0]?.citations).toHaveLength(1);
+    const created = await h.run(command('research.save', { kind: 'finding', title: 'No citations', body: 'x' }));
+    expect((created.result as { citations: number }).citations).toBe(0);
+    expect(h.state.research!.records[1]?.citations).toEqual([]);
   });
 
   it('refuses a citation with no quote and a record past the 2,000-record cap', async () => {

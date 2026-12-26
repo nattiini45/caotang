@@ -221,7 +221,7 @@ export type { DeltaFinding as TimelineDeltaFinding } from './tools/timeline-what
 // The host side of `pictures.view`: its async ports and the transient image outbox the agent loop drains.
 export { createPictureOutbox, picturePorts, type PictureOutbox } from './tools/pictures.js';
 export { createSourceReadPorts } from './tools/source-reads-port.js';
-export { createResearchWritePorts } from './tools/research-write-port.js';
+export { createResearchWritePorts, type ResearchWriteHost } from './tools/research-write-port.js';
 export { createSourceCitePort, createCitationStore } from './tools/source-cite-port.js';
 export { createObservationTable } from './tools/source-observations.js';
 export { createSourceSearchPort } from './tools/source-search-port.js';

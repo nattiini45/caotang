@@ -51,7 +51,7 @@ export const researchSaveParams: ObjectSpec = param.object(
     kind: param.choice('The kind of record.', ['answer', 'finding']),
     title: param.string('The record title, at most 200 characters.', { nonBlank: true, maxLength: 200 }),
     body: param.string('The Markdown body, at most 20,000 characters.', { nonBlank: true, maxLength: 20_000 }),
-    citations: param.list('The citations that support the record.', researchCitationParams),
+    citations: param.list('The citations that support the record. On an update, leave it out to keep the record’s citations.', researchCitationParams),
     sessionId: param.string('The conversation the answer came from.', { nonBlank: true, maxLength: 200 }),
     turnId: param.string('The turn the answer came from.', { nonBlank: true, maxLength: 200 }),
   },

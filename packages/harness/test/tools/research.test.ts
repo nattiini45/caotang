@@ -1,7 +1,7 @@
 /** The research record's three rows (sources-and-evidence.md §6): research.read, research.save and research.gap. */
 
 import { describe, expect, it } from 'vitest';
-import type { ResearchRecord } from '@caotang/sources';
+import type { ReadingProjection, ResearchRecord } from '@caotang/sources';
 import { createResearchWritePorts } from '../../src/tools/research-write-port.js';
 import { makeHarness, makeState, run, runAsync, valueOf, refusalOf } from '../fixtures.js';
 
@@ -32,8 +32,24 @@ function record(over: Partial<ResearchRecord> = {}): ResearchRecord {
   };
 }
 
+const PAGE: ReadingProjection = { version: 1, extractor: 'test', pages: [{ width: 100, height: 100, lines: ['first line of the page.'] }] };
+
 function stateWithResearch() {
   const state = makeState();
+  state.sources = {
+    version: 1,
+    sources: [{
+      id: SOURCE_ID,
+      kind: 'pdf',
+      title: 'A Study',
+      origin: { importedAt: STAMP, via: 'file' },
+      sha256: 'a'.repeat(64),
+      text: { extractor: 'test', sha256: 'b'.repeat(64), extractedAt: STAMP, pages: 1 },
+      addedAt: STAMP,
+      updatedAt: STAMP,
+    }],
+    annotations: [],
+  };
   state.research = {
     version: 1,
     records: [
@@ -45,7 +61,8 @@ function stateWithResearch() {
 }
 
 function writeHarness() {
-  return makeHarness({ asyncPorts: createResearchWritePorts() }, stateWithResearch());
+  const host = { readProjection: async (sourceId: string) => (sourceId === SOURCE_ID ? PAGE : undefined) };
+  return makeHarness({ asyncPorts: createResearchWritePorts(host) }, stateWithResearch());
 }
 
 describe('the research record rows', () => {
@@ -107,6 +124,48 @@ describe('the research record rows', () => {
     expect(gap).toMatchObject({ status: 'resolved', supersededBy: 'r_0123456789', origin: 'agent' });
     const listed = valueOf(run(harness, 'research.read', { id: 'r_0123456789' })).data as { records: { supersedes?: string[] }[] };
     expect(listed.records[0]?.supersedes).toEqual([opened.recordId]);
+  });
+
+  it('research.save keeps the existing citations when an update leaves them out', async () => {
+    const harness = writeHarness();
+    const outcome = await runAsync(harness, 'research.save', { id: 'r_0123456789', kind: 'answer', title: 'Edited title', body: 'Edited body.' }, { permission: { confirmed: true } });
+    const data = valueOf(outcome).data as { citations: number; created: boolean };
+    expect(data).toMatchObject({ created: false, citations: 1 });
+    const saved = harness.state.research?.records.find((item) => item.id === 'r_0123456789');
+    expect(saved?.citations).toHaveLength(1);
+  });
+
+  it('research.save refuses a citation that is not the stored passage, and derives verified metadata', async () => {
+    const harness = writeHarness();
+    const fabricated = await runAsync(harness, 'research.save', {
+      kind: 'finding',
+      title: 'Invented',
+      body: 'Claim.',
+      citations: [{ ...citation, quote: 'fabricated', end: 10, status: 'verified' }],
+    }, { permission: { confirmed: true } });
+    expect(refusalOf(fabricated).message).toContain('not the passage');
+    expect(harness.state.research?.records.some((item) => item.title === 'Invented')).toBe(false);
+    const checked = await runAsync(harness, 'research.save', {
+      kind: 'finding',
+      title: 'Checked',
+      body: 'Claim.',
+      citations: [{ ...citation, status: 'missing' }],
+    }, { permission: { confirmed: true } });
+    const data = valueOf(checked).data as { recordId: string; citations: number };
+    expect(data.citations).toBe(1);
+    const saved = harness.state.research?.records.find((item) => item.id === data.recordId);
+    expect(saved?.citations[0]).toMatchObject({ quote: 'first', status: 'verified' });
+    expect(saved?.citations[0]).toHaveProperty('verifiedAt');
+  });
+
+  it('research.gap refuses a citation that is not the stored passage', async () => {
+    const harness = writeHarness();
+    const refused = await runAsync(harness, 'research.gap', {
+      title: 'Which instrument?',
+      body: 'Still open.',
+      citations: [{ ...citation, quote: 'fabricated', end: 10 }],
+    }, { permission: { confirmed: true } });
+    expect(refusalOf(refused).message).toContain('not the passage');
   });
 
   it('research.gap refuses a supersede target that does not exist', async () => {
