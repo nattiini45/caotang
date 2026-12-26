@@ -50,8 +50,9 @@ export interface CrossRefReference {
 }
 
 const LABEL = /\{#([a-z]+):([A-Za-z0-9][A-Za-z0-9_-]*)\}/g;
-// A reference must not open an email address (`someone@fig:x`) or a citation bracket (`[@key]`).
-const REFERENCE = /(?<![\w@[])@(fig|tbl|clause|sec):([A-Za-z0-9][A-Za-z0-9_-]*)/g;
+// A reference must not open an email address (`someone@fig:x`). A citation bracket (`[@key]`) is skipped where the
+// match is read, because `![` opens an image's alt text, where a reference may stand.
+const REFERENCE = /(?<![\w@])@(fig|tbl|clause|sec):([A-Za-z0-9][A-Za-z0-9_-]*)/g;
 
 export function isCrossRefKind(value: string): value is CrossRefKind {
   return (CROSSREF_KINDS as readonly string[]).includes(value);
@@ -113,39 +114,45 @@ export function maskedMarkdown(body: string): string {
   }
   for (const line of lines) if (line.code) blank(line.start, line.end);
 
-  // HTML comments (`<!-- … -->`, one line or several) are not prose either. The scan reads the masked-so-far text, so a
-  // comment opener inside code is already spaces and cannot blank prose after the code.
-  let searchFrom = 0;
-  for (;;) {
-    const current = chars.join('');
-    const open = current.indexOf('<!--', searchFrom);
-    if (open < 0) break;
-    const closeAt = current.indexOf('-->', open + 4);
-    const close = closeAt < 0 ? body.length : closeAt + 3;
-    blank(open, close);
-    searchFrom = close;
-  }
-
-  // Inline code spans, matched across the soft line breaks of one block (its consecutive non-code, non-blank lines).
-  // The scan reads the masked-so-far text, so a backtick inside a comment, a code line or a URL never opens a span.
-  const maskInlineCode = (from: number, to: number): void => {
-    const text = chars.slice(from, to).join('');
-    let i = 0;
-    while (i < text.length) {
-      if (text[i] !== '`') {
-        i += 1;
-        continue;
-      }
+  // HTML comments (`<!-- … -->`, one line or several) and inline code spans are read in source order, so whichever
+  // delimiter comes first wins: a literal `<!--` inside backticks is code, and a backtick inside a comment is comment
+  // text. Code lines are spaces already, so neither delimiter is seen there. An inline code span stays inside its block
+  // (it may cross a soft line break, never a blank line or a code line).
+  let lineIndex = 0;
+  let i = 0;
+  while (i < body.length) {
+    while (lineIndex < lines.length && i > (lines[lineIndex]?.end ?? 0)) lineIndex += 1;
+    const line = lines[lineIndex];
+    if (line === undefined) break;
+    if (line.code) {
+      i = line.end + 1;
+      continue;
+    }
+    if (body.startsWith('<!--', i)) {
+      const current = chars.join('');
+      const closeAt = current.indexOf('-->', i + 4);
+      const close = closeAt < 0 ? body.length : closeAt + 3;
+      blank(i, close);
+      i = close;
+      continue;
+    }
+    if (body[i] === '`') {
       let open = 0;
-      while (text[i + open] === '`') open += 1;
+      while (body[i + open] === '`') open += 1;
+      let limit = line.end;
+      for (let next = lineIndex + 1; next < lines.length; next += 1) {
+        const nextLine = lines[next];
+        if (nextLine === undefined || nextLine.code || nextLine.text.trim() === '') break;
+        limit = nextLine.end;
+      }
       let j = i + open;
       let closed = false;
-      while (j < text.length) {
-        if (text[j] === '`') {
+      while (j < limit) {
+        if (body[j] === '`') {
           let close = 0;
-          while (text[j + close] === '`') close += 1;
+          while (j + close < limit && body[j + close] === '`') close += 1;
           if (close === open) {
-            blank(from + i, from + j + close);
+            blank(i, j + close);
             i = j + close;
             closed = true;
             break;
@@ -155,19 +162,12 @@ export function maskedMarkdown(body: string): string {
           j += 1;
         }
       }
-      if (!closed) i += open;
+      if (closed) continue;
+      i += open;
+      continue;
     }
-  };
-  let blockStart = -1;
-  const endBlock = (end: number): void => {
-    if (blockStart >= 0) maskInlineCode(blockStart, end);
-    blockStart = -1;
-  };
-  for (const line of lines) {
-    if (line.code || line.text.trim() === '') endBlock(line.start);
-    else if (blockStart < 0) blockStart = line.start;
+    i += 1;
   }
-  endBlock(body.length);
 
   // A label or a reference is never part of a URL (`https://example.com/@fig:coast`): mask each URL's span too. The
   // scan reads the line as masked so far, so a URL inside a code span is already spaces and masks nothing after the span.
@@ -201,15 +201,64 @@ function maskedLineOf(masked: string, offset: number): { readonly start: number;
 const FIGURE_BEFORE = /!\[[^\]\n]*\]\([^)\s\n]+(?:\s+"(?:[^"\\]|\\.)*")?\)\s*$/;
 const HEADING_BEFORE = /^\s{0,3}#{1,6}[ \t]+\S/;
 
-/** Whether the next non-blank line after an offset opens a GFM table (a `|` row). */
+/** Whether the character at an offset is escaped by an odd number of backslashes before it (CommonMark's `\\{#x}` is text). */
+function isEscapedAt(text: string, index: number): boolean {
+  let slashes = 0;
+  while (index - 1 - slashes >= 0 && text[index - 1 - slashes] === '\\') slashes += 1;
+  return slashes % 2 === 1;
+}
+
+/** The cells of a GFM table row: split on unescaped pipes, an optional outer pipe at either end dropped; undefined when the line holds no pipe. */
+function tableRowCells(line: string): string[] | undefined {
+  const trimmed = line.trim();
+  if (!trimmed.includes('|')) return undefined;
+  const cells: string[] = [];
+  let current = '';
+  let escaped = false;
+  for (const char of trimmed) {
+    if (escaped) {
+      current += char;
+      escaped = false;
+    } else if (char === '\\') {
+      current += char;
+      escaped = true;
+    } else if (char === '|') {
+      cells.push(current);
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  cells.push(current);
+  if (cells.length > 0 && (cells[0] ?? '').trim() === '') cells.shift();
+  if (cells.length > 0 && (cells[cells.length - 1] ?? '').trim() === '') cells.pop();
+  return cells;
+}
+
+const DELIMITER_CELL = /^\s*:?-+:?\s*$/;
+
+/**
+ * Whether the first non-blank line after an offset opens a GFM table: a header row with a delimiter row of the same cell
+ * count directly under it (`| A | B |` then `| --- | --- |`). Pipe-led prose is not a table.
+ */
 function tableFollows(masked: string, offset: number): boolean {
   let at = offset;
   while (at < masked.length) {
     const newline = masked.indexOf('\n', at);
     const end = newline < 0 ? masked.length : newline;
-    const text = masked.slice(at, end).trim();
-    if (text !== '') return text.startsWith('|');
-    at = end + 1;
+    const headerLine = masked.slice(at, end).replace(/\r$/, '');
+    if (headerLine.trim() === '') {
+      at = end + 1;
+      continue;
+    }
+    const header = tableRowCells(headerLine);
+    if (header === undefined || newline < 0) return false;
+    const after = newline + 1;
+    const nextEnd = masked.indexOf('\n', after);
+    const delimiterLine = masked.slice(after, nextEnd < 0 ? masked.length : nextEnd).replace(/\r$/, '');
+    const delimiter = tableRowCells(delimiterLine);
+    if (delimiter === undefined || delimiter.length !== header.length) return false;
+    return delimiter.every((cell) => DELIMITER_CELL.test(cell));
   }
   return false;
 }
@@ -238,6 +287,7 @@ export function labelsOfBody(body: string): CrossRefLabel[] {
     const local = match[2] ?? '';
     if (!isCrossRefKind(kind)) continue;
     const from = match.index ?? 0;
+    if (isEscapedAt(masked, from)) continue;
     const to = from + match[0].length;
     if (!labelIsAttached(masked, { kind, from, to })) continue;
     out.push({ kind, local, name: crossRefName(kind, local), from, to, line: lineOfOffset(body, from) });
@@ -253,8 +303,11 @@ export function referencesOfBody(body: string): CrossRefReference[] {
     const kind = match[1] ?? '';
     const local = match[2] ?? '';
     if (!isCrossRefKind(kind)) continue;
-    const at = (match.index ?? 0) + 1;
     const from = match.index ?? 0;
+    // A bracket that opens a citation (`[@key]`, `[@see @key]`) is not a place for a cross-reference; an image's `![` alt is.
+    if (masked[from - 1] === '[' && masked[from - 2] !== '!') continue;
+    if (isEscapedAt(masked, from)) continue;
+    const at = from + 1;
     const to = from + match[0].length;
     const written = body.slice(from, to);
     out.push({ kind, local, name: crossRefName(kind, local), written: written.startsWith('@') ? written : `@${kind}:${local}`, from, to, line: lineOfOffset(body, at) });

@@ -81,6 +81,8 @@ export interface ResolvedFigure {
   readonly recordCaption: string;
   /** The registry record's alt text: the fallback when a placement names no alt of its own (never another placement's). */
   readonly recordAlt: string;
+  /** The registry record's decorative default: the renderers combine it with the current placement's own decoded flag. */
+  readonly recordDecorative: boolean;
   readonly decorative: boolean;
   /** Set when the title carried a suffix version this build cannot decode: the title is kept verbatim. */
   readonly opaqueTitle?: string | undefined;
@@ -206,6 +208,7 @@ export async function resolveFigures(
         caption: placementTextOf(source, undefined).caption,
         recordCaption: '',
         recordAlt: '',
+        recordDecorative: false,
         decorative: placementTextOf(source, undefined).decorative,
         missing: true,
       });
@@ -225,6 +228,7 @@ export async function resolveFigures(
         caption: text.caption,
         recordCaption: cached.recordCaption,
         recordAlt: cached.recordAlt,
+        recordDecorative: cached.recordDecorative,
         decorative: text.decorative,
         ...(text.opaqueTitle === undefined ? {} : { opaqueTitle: text.opaqueTitle }),
         ...(cached.image === undefined ? {} : { image: cached.image }),
@@ -242,6 +246,7 @@ export async function resolveFigures(
       caption: text.caption,
       recordCaption: record?.caption ?? '',
       recordAlt: record?.alt ?? '',
+      recordDecorative: record?.decorative === true,
       decorative: text.decorative,
       ...(text.opaqueTitle === undefined ? {} : { opaqueTitle: text.opaqueTitle }),
       missing: false,

@@ -130,6 +130,39 @@ describe('the label and reference scanner', () => {
     // A line indented four spaces inside a paragraph is a lazy continuation, not code.
     expect(referencesOfBody('Prose\n    @fig:afterlabel').map((ref) => ref.written)).toEqual(['@fig:afterlabel']);
   });
+
+  it('ignores a literal HTML comment opener inside inline code and keeps scanning after it', () => {
+    const body = 'Type `<!--` to open a comment.\n\n## Scope {#clause:scope}\n\nSee @clause:scope and @fig:lamp.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(labelsOfBody(body).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@clause:scope', '@fig:lamp']);
+    // And a comment that comes first still hides a backtick inside it, as source-order reading says.
+    expect(referencesOfBody('<!-- `@fig:hidden` --> @fig:seen').map((ref) => ref.written)).toEqual(['@fig:seen']);
+  });
+
+  it('reads a table label only above a real GFM table: a header row with a matching delimiter row', () => {
+    expect(labelsOfBody('Table: Votes {#tbl:x}\n\n| pipe-led prose')).toEqual([]);
+    expect(labelsOfBody('Table: Votes {#tbl:x}\n\n| A | B |\n| - | x |\n| 1 | 2 |')).toEqual([]);
+    expect(labelsOfBody('Table: Votes {#tbl:x}\n\n| A | B |\n| --- | --- |\n| 1 | 2 |').map((label) => label.name)).toEqual(['tbl:x']);
+    expect(labelsOfBody('Table: Votes {#tbl:x}\n\nA | B\n--- | ---\n1 | 2').map((label) => label.name)).toEqual(['tbl:x']);
+  });
+
+  it('keeps escaped label and reference markers as literal text', () => {
+    expect(labelsOfBody('## Literal \\{#sec:example}')).toEqual([]);
+    expect(labelsOfBody('Table: c \\{#tbl:x}\n\n| A |\n| - |\n| 1 |')).toEqual([]);
+    expect(labelsOfBody('![Map](../assets/a.png)\\{#fig:map}')).toEqual([]);
+    expect(referencesOfBody('Write \\@fig:map literally')).toEqual([]);
+    expect(labelsOfBody('## Scope {#clause:scope}').map((label) => label.name)).toEqual(['clause:scope']);
+  });
+
+  it('reads a reference that opens an image alt text, and still skips a citation bracket', () => {
+    const alt = '![@fig:lamp](../assets/a.png)';
+    expect(referencesOfBody(alt)).toEqual([
+      { kind: 'fig', local: 'lamp', name: 'fig:lamp', written: '@fig:lamp', from: alt.indexOf('@'), to: alt.indexOf('@') + '@fig:lamp'.length, line: 1 },
+    ]);
+    expect(referencesOfBody('[@fig:lamp]')).toEqual([]);
+    expect(referencesOfBody('[see @fig:lamp]').map((ref) => ref.written)).toEqual(['@fig:lamp']);
+  });
 });
 
 describe('reference.unresolved (coherence.md §5.4)', () => {
@@ -197,5 +230,30 @@ describe('reference.unresolved (coherence.md §5.4)', () => {
 
   it('does not report a reference in indented code or in an HTML comment', () => {
     expect(scan([{ id: 'one', title: 'One', body: 'Example:\n\n    see @fig:missing\n\n<!-- @tbl:none -->' }])).toEqual([]);
+  });
+
+  it('still reports references after a literal comment opener in inline code', () => {
+    const drafts = scan([{ id: 'one', title: 'One', body: 'Type `<!--` here.\n\nSee @fig:missing.' }]);
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]?.messageRef?.values).toEqual({ reference: '@fig:missing', sceneTitle: 'One' });
+  });
+
+  it('does not count pipe-led prose as the table a caption label stands on', () => {
+    const prose = scan([{ id: 'one', title: 'One', body: 'Table: Votes {#tbl:x}\n\n| pipe-led prose\n\nSee @tbl:x.' }]);
+    expect(prose).toHaveLength(1);
+    expect(prose[0]?.messageRef?.values).toEqual({ reference: '@tbl:x', sceneTitle: 'One' });
+    expect(scan([{ id: 'one', title: 'One', body: 'Table: Votes {#tbl:x}\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\nSee @tbl:x.' }])).toEqual([]);
+  });
+
+  it('warns about a missing reference that opens an image alt text, and not about one that resolves', () => {
+    const missing = scan([{ id: 'one', title: 'One', body: '![@fig:missing](../assets/a.png "Cap")' }]);
+    expect(missing).toHaveLength(1);
+    expect(missing[0]?.messageRef?.values).toEqual({ reference: '@fig:missing', sceneTitle: 'One' });
+    expect(
+      scan([
+        { id: 'one', title: 'One', body: '![@fig:lamp](../assets/a.png "Cap")' },
+        { id: 'two', title: 'Two', body: '![lamp](../assets/b.png "Lamp"){#fig:lamp}' },
+      ]),
+    ).toEqual([]);
   });
 });

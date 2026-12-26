@@ -72,7 +72,8 @@ and a body that writes neither form compiles to the file it always did.
   name, so a reference's kind must match its label's: `fig` a figure, `tbl` a table, `clause` a clause heading and `sec` a
   section heading. A name starts with a letter or digit and continues with letters, digits, `_` and `-`. Where each stands:
   - figure: directly after the placement, `![alt](../assets/a_….png "Caption"){#fig:map}`;
-  - table: a caption line directly above a GFM table, `Table: Composition {#tbl:committee}`;
+  - table: a caption line directly above a GFM table (a header row with a matching delimiter row under it; pipe-led
+    prose is not one), `Table: Composition {#tbl:committee}`;
   - clause or section: at the end of a heading in a scene body, `## Scope {#clause:scope}`.
   A marker that does not stand on its construct — a lone `{#fig:x}` in a sentence, a `Table:` line with no table under
   it, a heading label in the middle of a line — is ordinary text: it is not a label, nothing is numbered for it, and a
@@ -84,13 +85,16 @@ and a body that writes neither form compiles to the file it always did.
   resolves to nothing. It never matches inside a citation bracket (`[@key]`), an email address, a URL, an inline code
   span, a fenced or indented code block or an HTML comment; code (a span that crosses a soft line break within one block
   included), HTML comments and URLs are masked before the scan and every offset stays the body's. The mask is UTF-16 like
-  the body, so a character outside the Basic Multilingual Plane shifts nothing.
+  the body, so a character outside the Basic Multilingual Plane shifts nothing. Comments and code spans are read in source
+  order, so a literal `<!--` written in backticks is code and a backtick inside a comment is comment text. A reference
+  that opens an image's alt text (`![@fig:map](…)`) is read; only a citation bracket is skipped. An escaped marker
+  (`\@fig:x`, `\{#fig:x}`) is text.
 - **Numbering** follows the document order of the compile. Figures count 1, 2, 3 … and tables 1, 2, 3 … across the book; a
   clause or section heading is `<chapter>.<n>`, n counting labelled headings inside that chapter from 1 (a heading in a
   scene filed under no chapter takes `0.n`). Only a labelled construct is numbered: an unlabelled figure keeps its plain
   caption, as pictures.md §4 writes it. A picture placed twice is two placements: each takes its own number and caption,
   while the image payload is still packed once; a placement with no title falls back to the registry record's caption and
-  alt text, never to another placement's. A reference inside a caption, an alt text or a heading title resolves in the
+  alt text, never to another placement's, and its decorative flag is its own combined with the record's default. A reference inside a caption, an alt text or a heading title resolves in the
   caption text and in the list line alike. A labelled clause heading prints its number ahead of its title (`## 14.2 Scope`); a
   labelled figure's caption prints `Figure N: <caption>` and a labelled table's caption `Table N: <caption>`. The words —
   `Figure`, `Table`, `Clause`, `Section`, `List of Figures`, `List of Tables` — are boilerplate in the project language

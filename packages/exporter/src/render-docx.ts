@@ -77,7 +77,7 @@
 import type * as Docx from 'docx';
 import { boilerplateOf, chapterHeadings, contentsEntries, contentsHeading, hasTitlePage, headingsByBlock, sectionTitle, type RenderInput } from './render-input.js';
 import { parseProse, plainRuns, type ParsedProse, type ProseBlock, type Run } from './prose.js';
-import { placementCaptionOf } from '@caotang/pictures';
+import { decodePlacementTitle, placementCaptionOf } from '@caotang/pictures';
 import type { FigurePack, ResolvedFigure } from './figures.js';
 import type { CrossRefEntry, CrossRefPlan } from './crossref.js';
 import { DOCX_TEXT_WIDTH_TWIPS } from './picture-profile.js';
@@ -489,6 +489,9 @@ function figureParagraphs(docx: DocxModule, block: Extract<ProseBlock, { kind: '
   const placement = placementCaptionOf(block.image.title);
   const captionText = placement !== '' ? placement : (figure?.recordCaption ?? '');
   const altText = block.image.alt !== '' ? block.image.alt : figure === undefined ? '' : figure.recordAlt !== '' ? figure.recordAlt : captionText;
+  // Decorative is this placement's own flag combined with the registry record's default, never another placement's.
+  const decoded = decodePlacementTitle(block.image.title);
+  const decorative = (decoded.kind === 'placement' && decoded.decorative) || (figure?.recordDecorative ?? false);
   if (figure === undefined || figure.image === undefined) {
     const text = captionText !== '' ? captionText : altText !== '' ? altText : (item?.title ?? '');
     if (item !== undefined) {
@@ -505,7 +508,7 @@ function figureParagraphs(docx: DocxModule, block: Extract<ProseBlock, { kind: '
     transformation: { width, height },
     altText: {
       name: `picture ${figure.image.name}`,
-      description: figure.decorative ? '' : altText,
+      description: decorative ? '' : altText,
       ...(captionText === '' ? {} : { title: captionText }),
     },
   });

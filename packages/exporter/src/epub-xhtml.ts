@@ -8,7 +8,7 @@
 import { boilerplateOf, sectionTitle, type RenderInput } from './render-input.js';
 import { parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import type { FlatBlock } from './types.js';
-import { placementCaptionOf } from '@caotang/pictures';
+import { decodePlacementTitle, placementCaptionOf } from '@caotang/pictures';
 import type { FigurePack, ResolvedFigure } from './figures.js';
 import { stripXmlIllegal } from './xml-text.js';
 
@@ -289,7 +289,10 @@ function figureXhtml(block: Extract<ProseBlock, { kind: 'figure' }>, figures: Fi
     return text === '' ? [] : [`<p>${escapeXml(text)}</p>`];
   }
   const altText = block.image.alt !== '' ? block.image.alt : figure.recordAlt !== '' ? figure.recordAlt : captionText;
-  const alt = figure.decorative ? '' : altText;
+  // Decorative is this placement's own flag combined with the registry record's default, never another placement's.
+  const decoded = decodePlacementTitle(block.image.title);
+  const decorative = (decoded.kind === 'placement' && decoded.decorative) || figure.recordDecorative;
+  const alt = decorative ? '' : altText;
   const img = `<img src="images/${escapeXml(figure.image.name)}" alt="${escapeXml(alt)}"/>`;
   const caption = captionText === '' ? '' : `<figcaption>${escapeXml(captionText)}</figcaption>`;
   return [`<figure>${img}${caption}</figure>`];

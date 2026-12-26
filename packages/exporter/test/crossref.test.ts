@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate/browser';
 import { MemoryArtifactFs, type ProjectState } from '@caotang/store';
+import { encodePlacementTitle } from '@caotang/pictures';
 
 import { boilerplateFor } from '../src/boilerplate.js';
 import { rewriteInputBlocks } from '../src/citations.js';
@@ -295,6 +296,47 @@ describe('resolveCrossReferences — references at a title start, an alt referen
   });
 });
 
+describe('resolveCrossReferences — a literal comment opener, pipe-led prose and an alt-text reference', () => {
+  const words = boilerplateFor('en');
+
+  it('keeps numbering and references after a literal HTML comment opener in inline code', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'One', level: 1, number: 1 },
+      { kind: 'scene', docId: 'a', title: 'A', number: 1, body: 'Type `<!--` here.\n\n## Scope {#clause:scope}\n\nSee @clause:scope.' },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    expect(result.bodies.get('a')).toContain('## 1.1 Scope');
+    expect(result.bodies.get('a')).toContain('See Clause 1.1.');
+    expect(result.plan.items.get('clause:scope')?.display).toBe('Clause 1.1');
+  });
+
+  it('does not number a table caption above pipe-led prose that is not a table', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'scene', docId: 'a', title: 'A', number: 1, body: 'Table: Votes {#tbl:x}\n\n| pipe-led prose' },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    expect(result.used).toBe(false);
+    expect(result.bodies.size).toBe(0);
+    expect(result.plan.items.size).toBe(0);
+  });
+
+  it('resolves a reference that opens an image alt text and names a missing one', () => {
+    const blocks: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: `![@fig:lamp](${urlOf(pngFile(ID_A))} "Lamp"){#fig:lamp}\n\n![@fig:absent](${urlOf(pngFile(ID_B))} "Gone"){#fig:gone}`,
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    expect(result.bodies.get('a')).toContain(`![Figure 1](${urlOf(pngFile(ID_A))} "Figure 1: Lamp")`);
+    expect(result.bodies.get('a')).toContain(`![@fig:absent](${urlOf(pngFile(ID_B))} "Figure 2: Gone")`);
+    expect(result.notes.some((note) => note.includes('"@fig:absent"'))).toBe(true);
+  });
+});
+
 describe('resolveCrossReferences — clause numbering across parts, and a title-less figure', () => {
   const words = boilerplateFor('en');
 
@@ -402,6 +444,14 @@ describe('parseProse — labels attach to their construct', () => {
     const runs = caption?.kind === 'paragraph' ? caption.runs : [];
     expect(runs.map((run) => run.text).join('')).toBe('Votes');
     expect(runs.some((run) => run.noteId === '1')).toBe(true);
+  });
+
+  it('keeps an escaped label opener as literal text, not a label', () => {
+    const heading = parseProse('## Literal \\{#sec:example}').blocks[0];
+    expect(heading?.kind === 'heading' ? heading.runs.map((run) => run.text).join('') : '').toBe('Literal {#sec:example}');
+    const caption = parseProse('Table: c \\{#tbl:x}\n\n| A |\n| - |\n| 1 |').blocks[0];
+    expect(caption?.kind === 'paragraph' ? caption.label : 'labelled').toBeUndefined();
+    expect(caption?.kind === 'paragraph' ? caption.runs.map((run) => run.text).join('') : '').toBe('Table: c {#tbl:x}');
   });
 });
 
@@ -609,6 +659,30 @@ describe('a cross-referenced compile', () => {
     expect(md.text).toContain(`![](Cross-references.assets/${pngFile(ID_A)} "Figure 1")`);
     expect(md.text).toContain(`![Second](Cross-references.assets/${pngFile(ID_A)} "Figure 2: Cap B")`);
     expect(md.text).not.toContain('Figure 1: Cap B');
+  });
+
+  it('keeps an escaped label opener as literal text in Word too', async () => {
+    const body = '## Literal \\{#sec:example}\n\nTable: c \\{#tbl:x}\n\n| A |\n| - |\n| 1 |';
+    const docx = await compile(rig(body), 'docx');
+    const xml = docx.docx?.['word/document.xml'] ?? '';
+    expect(xml).toContain('{#sec:example}');
+    expect(xml).toContain('Table: c {#tbl:x}');
+    expect(xml).not.toContain('SEQ Table');
+  });
+
+  it('keeps an informative placement’s description when a later placement of the same picture is decorative', async () => {
+    const decorativeTitle = encodePlacementTitle({ caption: 'Cap B', decorative: true }) ?? '';
+    const body = [
+      `![First](${urlOf(pngFile(ID_A))} "Cap A"){#fig:one}`,
+      '',
+      `![Second](${urlOf(pngFile(ID_A))} "${decorativeTitle}"){#fig:two}`,
+      '',
+      'See @fig:one and @fig:two.',
+    ].join('\n');
+    const docx = await compile(rig(body), 'docx');
+    const xml = docx.docx?.['word/document.xml'] ?? '';
+    expect(xml).toContain('descr="First"');
+    expect(xml).not.toContain('descr="Second"');
   });
 
   it('compiles a project with no label to the file it always did (no cross-reference plan, no lists)', async () => {

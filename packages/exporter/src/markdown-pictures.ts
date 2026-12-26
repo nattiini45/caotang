@@ -132,6 +132,25 @@ function parenParts(text: string, open: number): { readonly end: number; readonl
 }
 
 /** The label a reference use names, normalised the way CommonMark matches labels. */
+/**
+ * A Markdown title's backslash escapes decoded as CommonMark decodes them: ASCII punctuation only. A backslash before a
+ * letter or a digit is a literal backslash (a Windows path keeps its separators), unlike `\"` and `\\`.
+ */
+function unescapeMarkdownTitle(text: string): string {
+  let out = '';
+  for (let at = 0; at < text.length; at += 1) {
+    const char = text[at] ?? '';
+    const next = text[at + 1];
+    if (char === '\\' && next !== undefined && /[!-/:-@[-`{-~]/.test(next)) {
+      out += next;
+      at += 1;
+    } else {
+      out += char;
+    }
+  }
+  return out;
+}
+
 const labelKey = (label: string): string => label.replace(/\s+/g, ' ').trim().toLowerCase();
 
 /** Every image construct in the body, in order. */
@@ -194,7 +213,7 @@ function definitionsOf(body: string): Definition[] {
     if (titleMatch !== null) {
       titleStart = at + titleMatch.index;
       const quoted = titleMatch[1] ?? titleMatch[2] ?? titleMatch[3] ?? '';
-      title = quoted.replace(/\\(.)/g, '$1');
+      title = unescapeMarkdownTitle(quoted);
       titleEnd = at + titleMatch.index + titleMatch[0].length;
       at = titleEnd;
     }
@@ -280,9 +299,9 @@ export function rewriteMarkdownImages(
   for (const construct of constructs) {
     if (construct.direct !== undefined) {
       const { alt, dest } = construct.direct;
-      // A direct construct's title is as written, backslash escapes and all, while a definition's title was already
-      // unescaped: unescape here so the placement codec reads the same caption from either spelling.
-      const title = construct.direct.title === null ? null : construct.direct.title.replace(/\\(.)/g, '$1');
+      // A direct construct's title is as written (escapes and all), while a definition's title was already unescaped:
+      // unescape CommonMark punctuation escapes here so the placement codec reads the same caption from either spelling.
+      const title = construct.direct.title === null ? null : unescapeMarkdownTitle(construct.direct.title);
       const decided = decide(dest, title);
       if (decided === null) {
         dropped += 1;
