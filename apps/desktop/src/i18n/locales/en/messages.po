@@ -2362,6 +2362,11 @@ msgstr "{placedCount, plural, one {# page placed} other {# pages placed}} of {to
 msgid "{placeholderCount, plural, one {# Scrivener placeholder is kept as text} other {# Scrivener placeholders are kept as text}}"
 msgstr "{placeholderCount, plural, one {# Scrivener placeholder is kept as text} other {# Scrivener placeholders are kept as text}}"
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "{position} — {state}"
+msgstr "{position} — {state}"
+
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "{posts, plural, one {# post became a section of its page} other {# posts became sections of their pages}}"
@@ -5525,6 +5530,11 @@ msgstr "Binder document or folder"
 msgid "Binder footer"
 msgstr "Binder footer"
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "block {block}"
+msgstr "block {block}"
+
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
@@ -6569,13 +6579,13 @@ msgstr "Circular"
 
 #. Interpolated values: number is a citation chip number, title a source title, page a source page.
 #: apps/desktop/src/components/cited-answer.tsx
-msgid "Citation {number}: {title}, page {page}"
-msgstr "Citation {number}: {title}, page {page}"
+msgid "Citation {number}: {title}, block {block}"
+msgstr "Citation {number}: {title}, block {block}"
 
 #. Interpolated values: number is a citation chip number, title a source title, page a source page.
 #: apps/desktop/src/components/cited-answer.tsx
-msgid "Citation {number}: {title}, page {page} — {state}"
-msgstr "Citation {number}: {title}, page {page} — {state}"
+msgid "Citation {number}: {title}, page {page}"
+msgstr "Citation {number}: {title}, page {page}"
 
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress/phrases.ts

@@ -147,15 +147,20 @@ export function TurnBlock({
   };
   const openCitationWithEvidence = (citation: ReportCitation): void => {
     const display = citationStatuses.get(citation);
-    if (display?.state === 'ambiguous') {
+    // The evidence picker lists page occurrences only; an ambiguous block citation keeps its navigation until
+    // the picker's block occurrences land (sources-and-evidence.md §5.2).
+    if (display?.state === 'ambiguous' && 'page' in citation) {
       void openEvidence(citation);
       return;
     }
-    // A citation the writer settled navigates to the passage the choice verified at — at least its page, the
-    // span travelling once the reader's passage request carries one.
+    // A citation the writer settled navigates to the passage the choice verified at — at least its page or
+    // block, the span travelling once the reader's passage request carries one.
     if (display?.state === 'verified' && display.resolved !== undefined) {
       const { resolved } = display;
-      onOpenCitation?.({ ...citation, page: resolved.page, start: resolved.start, end: resolved.end });
+      const settled: ReportCitation = 'page' in resolved
+        ? { ...citation, page: resolved.page, start: resolved.start, end: resolved.end } as ReportCitation
+        : { ...citation, block: resolved.block, start: resolved.start, end: resolved.end } as ReportCitation;
+      onOpenCitation?.(settled);
       return;
     }
     onOpenCitation?.(citation);

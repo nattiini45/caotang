@@ -27,13 +27,17 @@ function record(over: Partial<ResearchRecord> = {}): ResearchRecord {
 }
 
 describe('the research record model', () => {
-  it('maps a turn citation to its stored page address and back', () => {
+  it('maps a turn citation to its stored page address and back, and a block citation keeps its block id', () => {
     const input = recordCitationInputOf({ id: 'c_1', sourceId: 's_0123456789', page: 2, start: 0, end: 5, quote: 'first', status: 'verified' });
     expect(input.address).toEqual({ page: 1 });
     expect(input.quote).toBe('first');
     const view = citationViewOf({ id: 'c_1', sourceId: 's_0123456789', address: { page: 1 }, start: 0, end: 5, quote: 'first', status: 'verified', verifiedAt: STAMP });
-    expect(view.page).toBe(2);
+    expect(view).toMatchObject({ page: 2 });
     expect(view.status).toBe('verified');
+    const blockInput = recordCitationInputOf({ id: 'c_2', sourceId: 's_0123456789', block: 'b_00000001', start: 0, end: 5, quote: 'first', status: 'verified' });
+    expect(blockInput.address).toEqual({ block: 'b_00000001' });
+    const blockView = citationViewOf({ id: 'c_2', sourceId: 's_0123456789', address: { block: 'b_00000001' }, start: 0, end: 5, quote: 'first', status: 'verified', verifiedAt: STAMP });
+    expect(blockView).toMatchObject({ block: 'b_00000001' });
   });
 
   it('proposes a title from the answer’s first line, clipped', () => {

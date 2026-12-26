@@ -38,6 +38,8 @@ export type SourceMetaPatch = {
   readonly year?: number | null;
   readonly bibliographyKey?: string | null;
   readonly tags?: readonly string[] | null;
+  /** The address the file came from, as provenance — never fetched (sources-and-evidence.md §2.6); written into `origin.url`. */
+  readonly url?: string | null;
 };
 export type SourceSetMetaParams = { readonly sourceId: string; readonly patch: SourceMetaPatch };
 export type SourceDeleteParams = { readonly sourceId: string; readonly deleteCitations?: boolean };

@@ -6,3 +6,4 @@ export * from './file-io.js';
 export * from './retext.js';
 export * from './research.js';
 export * from './research-io.js';
+export * from './blocks.js';

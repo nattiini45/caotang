@@ -3,23 +3,22 @@
 import { RESEARCH_LIMITS, gapStatusOf, recordsSupersededBy, type Citation, type CitationStatus, type ResearchRecord } from '@caotang/sources';
 import type { ResearchCitationParams } from '@caotang/bus';
 
-/** A citation as the cited-answer component renders it: the stored Citation with its page as the reader counts it (1-based). */
-export interface RecordCitationView {
+/** A citation as the cited-answer component renders it: the stored Citation with its page as the reader counts it (1-based), or its block id. */
+export type RecordCitationView = {
   readonly id: string;
   readonly sourceId: string;
-  readonly page: number;
   readonly start: number;
   readonly end: number;
   readonly quote: string;
   readonly status: CitationStatus;
-}
+} & ({ readonly page: number } | { readonly block: string });
 
-/** A turn report's citation as the `research.save` command takes it: the page back to its 0-based projection address. */
-export function recordCitationInputOf(citation: { readonly id: string; readonly sourceId: string; readonly page: number; readonly start: number; readonly end: number; readonly quote: string; readonly status: CitationStatus }): ResearchCitationParams {
+/** A turn report's citation as the `research.save` command takes it: a 1-based page back to its 0-based projection address, or its block id. */
+export function recordCitationInputOf(citation: { readonly id: string; readonly sourceId: string; readonly start: number; readonly end: number; readonly quote: string; readonly status: CitationStatus } & ({ readonly page: number } | { readonly block: string })): ResearchCitationParams {
   return {
     id: citation.id,
     sourceId: citation.sourceId,
-    address: { page: Math.max(0, citation.page - 1) },
+    address: 'page' in citation ? { page: Math.max(0, citation.page - 1) } : { block: citation.block },
     start: citation.start,
     end: citation.end,
     quote: citation.quote,
@@ -29,10 +28,11 @@ export function recordCitationInputOf(citation: { readonly id: string; readonly 
 
 /** A stored citation as the cited-answer component shows it. */
 export function citationViewOf(citation: Citation): RecordCitationView {
+  const address = citation.address;
   return {
     id: citation.id,
     sourceId: citation.sourceId,
-    page: 'page' in citation.address ? citation.address.page + 1 : 1,
+    ...('page' in address ? { page: address.page + 1 } : { block: address.block }),
     start: citation.start,
     end: citation.end,
     quote: citation.quote,

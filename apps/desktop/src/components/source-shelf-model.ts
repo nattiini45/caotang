@@ -1,4 +1,4 @@
-import type { Source, SourceAnnotation } from '@caotang/sources';
+import { joined, type ProjectionBlock, type Source, type SourceAnnotation } from '@caotang/sources';
 
 export interface SourceShelfRow {
   readonly source: Source;
@@ -60,23 +60,34 @@ export function importedSourceRows(result: unknown): readonly { readonly sourceI
   });
 }
 
-/** Whether a projection page has enough shape for the reader's text layer; project files are untrusted input. */
-export function readableProjection(value: unknown): { readonly pages?: readonly { readonly width: number; readonly height: number; readonly lines: readonly string[]; readonly items?: readonly { readonly line: number; readonly text: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number }[] }[] } | null {
+/** Whether a projection has enough shape for the PDF reader or the block reader and shelf search; project files are untrusted input. */
+export function readableProjection(value: unknown): { readonly pages?: readonly { readonly width: number; readonly height: number; readonly lines: readonly string[]; readonly items?: readonly { readonly line: number; readonly text: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number }[] }[]; readonly blocks?: readonly ProjectionBlock[] } | null {
   if (typeof value !== 'object' || value === null || (value as { version?: unknown }).version !== 1) return null;
   const pages = (value as { pages?: unknown }).pages;
-  if (pages === undefined) return value as never;
-  if (!Array.isArray(pages)) return null;
-  for (const page of pages) {
-    if (typeof page !== 'object' || page === null) return null;
-    const candidate = page as { width?: unknown; height?: unknown; lines?: unknown; items?: unknown };
-    if (typeof candidate.width !== 'number' || typeof candidate.height !== 'number' || !Array.isArray(candidate.lines) || candidate.lines.some((line) => typeof line !== 'string')) return null;
-    if (candidate.items !== undefined) {
-      if (!Array.isArray(candidate.items)) return null;
-      for (const item of candidate.items) {
-        if (typeof item !== 'object' || item === null) return null;
-        const box = item as { line?: unknown; text?: unknown; x?: unknown; y?: unknown; w?: unknown; h?: unknown };
-        if (typeof box.line !== 'number' || typeof box.text !== 'string' || ![box.x, box.y, box.w, box.h].every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+  if (pages !== undefined) {
+    if (!Array.isArray(pages)) return null;
+    for (const page of pages) {
+      if (typeof page !== 'object' || page === null) return null;
+      const candidate = page as { width?: unknown; height?: unknown; lines?: unknown; items?: unknown };
+      if (typeof candidate.width !== 'number' || typeof candidate.height !== 'number' || !Array.isArray(candidate.lines) || candidate.lines.some((line) => typeof line !== 'string')) return null;
+      if (candidate.items !== undefined) {
+        if (!Array.isArray(candidate.items)) return null;
+        for (const item of candidate.items) {
+          if (typeof item !== 'object' || item === null) return null;
+          const box = item as { line?: unknown; text?: unknown; x?: unknown; y?: unknown; w?: unknown; h?: unknown };
+          if (typeof box.line !== 'number' || typeof box.text !== 'string' || ![box.x, box.y, box.w, box.h].every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+        }
       }
+    }
+  }
+  const blocks = (value as { blocks?: unknown }).blocks;
+  if (blocks !== undefined) {
+    if (!Array.isArray(blocks)) return null;
+    for (const block of blocks) {
+      if (typeof block !== 'object' || block === null) return null;
+      const candidate = block as { id?: unknown; lines?: unknown; heading?: unknown };
+      if (typeof candidate.id !== 'string' || candidate.id === '' || !Array.isArray(candidate.lines) || candidate.lines.some((line) => typeof line !== 'string')) return null;
+      if (candidate.heading !== undefined && (typeof candidate.heading !== 'number' || !Number.isFinite(candidate.heading))) return null;
     }
   }
   return value as never;
@@ -85,8 +96,8 @@ export function readableProjection(value: unknown): { readonly pages?: readonly 
 /** Shelf-wide passage search: the matching over one source's projection pages, shared by the shelf view and tested pure. */
 export interface ShelfPassageHit {
   readonly sourceId: string;
-  /** 0-based page index, the reading order's index, as the anchor addresses use. */
-  readonly page: number;
+  /** The passage's address as the anchor addresses use it: a 0-based page index for a PDF, the block id for an imported kind. */
+  readonly address: { readonly page: number } | { readonly block: string };
   readonly snippet: string;
 }
 
@@ -116,5 +127,15 @@ function snippetOf(page: ProjectionPageLike, wanted: string): string {
 export function searchProjectionPages(sourceId: string, pages: readonly ProjectionPageLike[], query: string): readonly ShelfPassageHit[] {
   const wanted = query.trim().toLocaleLowerCase();
   if (wanted === '') return [];
-  return pages.flatMap((page, index) => matches(page, wanted) ? [{ sourceId, page: index, snippet: snippetOf(page, wanted) }] : []);
+  return pages.flatMap((page, index) => matches(page, wanted) ? [{ sourceId, address: { page: index }, snippet: snippetOf(page, wanted) }] : []);
+}
+
+/** One hit per matching block of a block projection, addressed by the block's id so the reader can scroll to it. Matching and snippets use the same joined form the reader displays, with the query normalized the same way. */
+export function searchProjectionBlocks(sourceId: string, blocks: readonly { readonly id: string; readonly lines: readonly string[] }[], query: string): readonly ShelfPassageHit[] {
+  const wanted = joined([query.trim()]).toLocaleLowerCase();
+  if (wanted === '') return [];
+  return blocks.flatMap((block) => {
+    const text = joined(block.lines);
+    return text.toLocaleLowerCase().includes(wanted) ? [{ sourceId, address: { block: block.id }, snippet: text.trim() }] : [];
+  });
 }

@@ -22,6 +22,11 @@ msgstr "{count, plural, one {# Anmerkung} other {# Anmerkungen}}"
 msgid "{count, plural, one {# page} other {# pages}}"
 msgstr "{count, plural, one {# Seite} other {# Seiten}}"
 
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+msgid "{count} blocks"
+msgstr "{count} Blöcke"
+
 #. The Research record pane. title is a record title or a source title.
 #: apps/desktop/src/components/ResearchRecordPane.tsx
 msgid "{count} citations"
@@ -62,6 +67,11 @@ msgstr "−"
 msgid "about {size}"
 msgstr "etwa {size}"
 
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Address"
+msgstr "Adresse"
+
 #. The Research record pane. title is a record title or a source title.
 #: apps/desktop/src/components/ResearchRecordPane.tsx
 msgid "All records"
@@ -73,6 +83,8 @@ msgid "All sources"
 msgstr "Alle Quellen"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Annotation note"
 msgstr "Notiz zur Anmerkung"
@@ -81,6 +93,9 @@ msgstr "Notiz zur Anmerkung"
 #. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Annotations"
@@ -107,12 +122,28 @@ msgstr "Autorinnen und Autoren"
 msgid "Bibliography key"
 msgstr "Bibliografieschlüssel"
 
+#. A source annotation's row. Interpolated values: number is the page number.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceAnnotationItem.tsx
+#: apps/desktop/src/components/SourceBlockReader.tsx
+#: apps/desktop/src/components/SourceShelf.tsx
+msgid "Block {number}"
+msgstr "Block {number}"
+
 #. The Research record pane. title is a record title or a source title.
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/ResearchRecordPane.tsx
 #: apps/desktop/src/components/SourceRetextSection.tsx
 msgid "Cancel"
 msgstr "Abbrechen"
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+#: apps/desktop/src/components/SourceReader.tsx
+msgid "Caotang keeps the file you imported; it does not open the address later."
+msgstr "Caotang behält die von Ihnen importierte Datei; die Adresse wird später nicht geöffnet."
 
 #. The Research record pane. title is a record title or a source title.
 #: apps/desktop/src/components/ResearchRecordPane.tsx
@@ -121,8 +152,8 @@ msgstr "Wählen Sie einen Eintrag, um ihn zu lesen."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
-msgid "Choose PDF files, up to 20 at once and 32 MB each."
-msgstr "Wählen Sie PDF-Dateien, höchstens 20 zugleich und 32 MB pro Datei."
+msgid "Choose PDF, plain-text, saved web page, ebook or RTF files, up to 20 at once and 32 MB each."
+msgstr "Wählen Sie PDF-, reine Text-, gespeicherte Webseiten-, E-Book- oder RTF-Dateien, bis zu 20 zugleich und jeweils 32 MB."
 
 #. The Research record pane. title is a record title or a source title.
 #: apps/desktop/src/components/ResearchRecordPane.tsx
@@ -140,6 +171,8 @@ msgid "Continue from here"
 msgstr "Von hier fortsetzen"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Delete"
 msgstr "Entf"
@@ -150,12 +183,16 @@ msgid "Discard"
 msgstr "Verwerfen"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Discuss selection"
 msgstr "Auswahl besprechen"
 
 #. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Discuss this passage"
@@ -163,8 +200,8 @@ msgstr "Diese Stelle besprechen"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
-msgid "Drop a PDF here, or choose <0>Import a PDF</0>."
-msgstr "Legen Sie ein PDF hier ab, oder wählen Sie <0>PDF importieren</0>."
+msgid "Drop a PDF, a plain-text file, a saved web page, an ebook or an RTF file here, or choose <0>Import a file</0>."
+msgstr "Legen Sie hier eine PDF, eine reine Textdatei, eine gespeicherte Webseite, ein E-Book oder eine RTF-Datei ab, oder wählen Sie <0>Datei importieren</0>."
 
 #. The Research record pane. title is a record title or a source title.
 #: apps/desktop/src/components/ResearchRecordPane.tsx
@@ -187,6 +224,8 @@ msgid "Find in all sources"
 msgstr "In allen Quellen suchen"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Find in source"
 msgstr "In Quelle suchen"
@@ -230,6 +269,8 @@ msgstr "Fragen"
 
 #. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Go to passage"
@@ -237,14 +278,17 @@ msgstr "Zur Stelle gehen"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Highlight"
 msgstr "Markieren"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
-msgid "Import a PDF to keep its original file beside your project."
-msgstr "Importieren Sie ein PDF, um seine Originaldatei neben Ihrem Projekt aufzubewahren."
+msgid "Import a PDF, a plain-text file, a saved web page, an ebook or an RTF file to keep its original file beside your project."
+msgstr "Importieren Sie eine PDF, eine reine Textdatei, eine gespeicherte Webseite, ein E-Book oder eine RTF-Datei, um ihre Originaldatei neben Ihrem Projekt aufzubewahren."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
@@ -273,12 +317,16 @@ msgstr "Keine Anmerkungen"
 
 #. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "No annotations yet."
 msgstr "Noch keine Anmerkungen."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "No matches"
 msgstr "Keine Treffer"
@@ -314,6 +362,8 @@ msgid "Not superseded"
 msgstr "Nicht ersetzt"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Note"
 msgstr "Notiz"
@@ -339,6 +389,13 @@ msgstr "Frage öffnen"
 msgid "Open question"
 msgstr "Offene Frage"
 
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+#: apps/desktop/src/components/SourceReader.tsx
+msgid "Open the saved address"
+msgstr "Gespeicherte Adresse öffnen"
+
 #. The Research record pane. title is a record title or a source title.
 #: apps/desktop/src/components/ResearchRecordPane.tsx
 msgid "Opened the gap."
@@ -348,6 +405,11 @@ msgstr "Die Frage wurde geöffnet."
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Opening the PDF…"
 msgstr "Das PDF wird geöffnet…"
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+msgid "Opening the text…"
+msgstr "Der Text wird geöffnet …"
 
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx
@@ -450,6 +512,8 @@ msgid "Save details"
 msgstr "Details speichern"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Save note"
 msgstr "Notiz speichern"
@@ -475,6 +539,8 @@ msgid "Searching every source…"
 msgstr "Durchsuche jede Quelle…"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Selected passage"
 msgstr "Ausgewählte Stelle"
@@ -491,6 +557,8 @@ msgstr "Trennen Sie Tags mit Kommas."
 
 #. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceInspector.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Source annotations"
@@ -507,9 +575,16 @@ msgid "Source inspector"
 msgstr "Quelleninspektor"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Source reader"
 msgstr "Quellen-Reader"
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+msgid "Source text"
+msgstr "Quellentext"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -540,6 +615,11 @@ msgid "Text extraction"
 msgstr "Textextraktion"
 
 #. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "The address the file came from, as you know it. Caotang keeps the file you imported; it does not open the address later."
+msgstr "Die Adresse, von der die Datei stammt, so wie Sie sie kennen. Caotang behält die von Ihnen importierte Datei; die Adresse wird später nicht geöffnet."
+
+#. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceRetextSection.tsx
 msgid "The file for this source is not in the project."
 msgstr "Die Datei für diese Quelle ist nicht im Projekt."
@@ -565,9 +645,26 @@ msgid "The stored projection could not be read, so nothing changed."
 msgstr "Die gespeicherte Projektion konnte nicht gelesen werden, daher hat sich nichts geändert."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+msgid "The stored text is missing."
+msgstr "Der gespeicherte Text fehlt."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+msgid "The stored text is not in a form this build can read."
+msgstr "Der gespeicherte Text hat ein Format, das diese Version nicht lesen kann."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "This passage is repeated or does not match the stored page text. Select more of it so Caotang knows which one you mean."
 msgstr "Diese Stelle kommt wiederholt vor oder stimmt nicht mit dem gespeicherten Seitentext überein. Wählen Sie einen längeren Ausschnitt aus, damit Caotang weiß, welche Stelle Sie meinen."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceBlockReader.tsx
+msgid "This source has no extracted text."
+msgstr "Diese Quelle hat keinen extrahierten Text."
 
 #. The Sources shelf's PDF reader.
 #: apps/desktop/src/components/use-source-pdf.ts
@@ -593,6 +690,11 @@ msgstr "Versuchen Sie einen anderen Titel, Autorennamen, ein anderes Jahr oder T
 #: apps/desktop/src/components/SourceInspector.tsx
 msgid "Use a whole year from 1 to 2200, or leave Year empty."
 msgstr "Verwenden Sie eine ganze Jahreszahl von 1 bis 2200 oder lassen Sie das Jahr leer."
+
+#. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/SourceInspector.tsx
+msgid "Use an http or https address, or leave Address empty."
+msgstr "Verwenden Sie eine http- oder https-Adresse, oder lassen Sie Adresse leer."
 
 #. The Research record pane. title is a record title or a source title.
 #. The Research record pane. title is a record title or a source title.

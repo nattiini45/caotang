@@ -190,20 +190,20 @@ describe('Modern: the lazy chunk, the stylesheets and Modern first load (modern-
     expect(BUDGET.lazy?.['window-manager']).toBe(67_400);
     expect(BUDGET.lazy?.['hall-chooser-lazy']).toBe(6_840);
     expect(BUDGET.lazy?.csl).toBe(55_200);
-    expect(BUDGET.lazy?.['SourceShelf']).toBe(22_000);
+    expect(BUDGET.lazy?.['SourceShelf']).toBe(25_000);
     expect(BUDGET.css?.caps['modern-shell']).toBe(98_300);
     expect(BUDGET.css?.entryMargin).toBe(0.01);
     expect(BUDGET.modernFirstLoadDelta).toBe(37_000);
     expect(BUDGET.totalJs).toBe(11_845_000);
   });
 
-  it('pins the approved ceilings: all JS 11,845,000 bytes, vendor-store 760,000 raw and the first load 1,131,000 gzip', () => {
+  it('pins the approved ceilings: all JS 11,845,000 bytes, vendor-store 769,000 raw and the first load 1,131,000 gzip', () => {
     expect(BUDGET.totalJs).toBe(11_845_000);
     expect(BUDGET.allow.index).toBeUndefined();
     expect(BUDGET.allow['app-shared']).toBe(812_000);
     expect(BUDGET.allow['pdf.worker.min']).toBe(1_173_000);
     expect(BUDGET.allow['package-shared']).toBe(535_000);
-    expect(BUDGET.allow['vendor-store']).toBe(760_000);
+    expect(BUDGET.allow['vendor-store']).toBe(769_000);
     expect(BUDGET.initialGzip).toBe(1_131_000);
   });
 });

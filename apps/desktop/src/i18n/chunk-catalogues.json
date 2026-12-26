@@ -103,6 +103,7 @@
       "apps/desktop/src/components/ResearchRecordPane.tsx",
       "apps/desktop/src/components/source-shelf-model.ts",
       "apps/desktop/src/components/SourceAnnotationItem.tsx",
+      "apps/desktop/src/components/SourceBlockReader.tsx",
       "apps/desktop/src/components/SourceReader.tsx",
       "apps/desktop/src/components/SourceInspector.tsx",
       "apps/desktop/src/components/SourceRetextSection.tsx",
