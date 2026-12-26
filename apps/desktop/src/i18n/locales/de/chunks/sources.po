@@ -507,6 +507,21 @@ msgid "The stored text is not in a form this build can read."
 msgstr "Der gespeicherte Text hat ein Format, das diese Version nicht lesen kann."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This is not a Word .docx file. In Word, choose Save As and the .docx format; a .doc file cannot be read."
+msgstr "Dies ist keine Word-Datei im Format .docx. Wählen Sie in Word „Speichern unter“ und das Format .docx; eine .doc-Datei kann nicht gelesen werden."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This is not an OpenDocument text file. In LibreOffice, choose Save As and the .odt format."
+msgstr "Dies ist keine OpenDocument-Textdatei. Wählen Sie in LibreOffice „Speichern unter“ und das Format .odt."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This OpenDocument file has no text."
+msgstr "Diese OpenDocument-Datei enthält keinen Text."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
@@ -522,6 +537,11 @@ msgstr "Diese Quelle hat keinen extrahierten Text."
 #: apps/desktop/src/components/use-source-pdf.ts
 msgid "This source has no stored file."
 msgstr "Diese Quelle hat keine gespeicherte Datei."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This Word file has no text."
+msgstr "Diese Word-Datei enthält keinen Text."
 
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx

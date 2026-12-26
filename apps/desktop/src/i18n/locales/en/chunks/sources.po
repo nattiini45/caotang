@@ -507,6 +507,21 @@ msgid "The stored text is not in a form this build can read."
 msgstr "The stored text is not in a form this build can read."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This is not a Word .docx file. In Word, choose Save As and the .docx format; a .doc file cannot be read."
+msgstr "This is not a Word .docx file. In Word, choose Save As and the .docx format; a .doc file cannot be read."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This is not an OpenDocument text file. In LibreOffice, choose Save As and the .odt format."
+msgstr "This is not an OpenDocument text file. In LibreOffice, choose Save As and the .odt format."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This OpenDocument file has no text."
+msgstr "This OpenDocument file has no text."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
@@ -522,6 +537,11 @@ msgstr "This source has no extracted text."
 #: apps/desktop/src/components/use-source-pdf.ts
 msgid "This source has no stored file."
 msgstr "This source has no stored file."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This Word file has no text."
+msgstr "This Word file has no text."
 
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx

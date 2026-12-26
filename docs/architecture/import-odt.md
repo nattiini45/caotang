@@ -23,7 +23,9 @@ A file that is neither an ODF zip with `content.xml` nor a flat ODF document is 
 `text:h` carries `text:outline-level` (1–6): that is the heading level, whatever the style is called. `text:p` is a paragraph.
 The style chain (`style:parent-style-name`, a cycle stops) gives `styleName`, `align` (`fo:text-align`), `allBold`, `allCaps`
 and the page break (`fo:break-before="page"`). `text:soft-page-break` is a page break. Empty paragraphs are counted as
-`emptyBefore` / `emptyAfter`, and `text:line-break` is a line break inside a paragraph.
+`emptyBefore` / `emptyAfter`, and `text:line-break` is a line break inside a paragraph. Every paragraph and heading also
+carries its visible prose as `text` beside the Markdown `md` (import-core.md §2): emphasis markers, link destinations and
+escaped punctuation stay out of `text`, so a projection or a match over the visible prose finds what the writer reads.
 
 Lists: `text:list` / `text:list-item` become `- ` or `1. `, indented two spaces per nesting level. A paragraph whose style
 descends from a quotation style becomes `> `.

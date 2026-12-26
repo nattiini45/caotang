@@ -643,17 +643,19 @@ test('the shelf imports an OpenDocument file and its reader shows its paragraphs
   // names the source, and the blocks are the projection.
   await createProject(page, 'ODT Source Book');
   await page.locator('#center-sources').click();
-  const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/"';
-  const body = '<text:p>The harbour letters began in spring.</text:p><text:p>By winter the tin box was full.</text:p>';
+  const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/"';
+  const body = '<text:p>The <text:span text:style-name="Bold">harbour</text:span> <text:a xlink:href="https://example.com/">letters</text:a> began in spring.</text:p><text:p>By winter the tin box was full.</text:p>';
   const zip = storedZip({
     mimetype: 'application/vnd.oasis.opendocument.text',
-    'content.xml': `<?xml version="1.0"?><office:document-content ${ns}><office:body><office:text>${body}</office:text></office:body></office:document-content>`,
+    'content.xml': `<?xml version="1.0"?><office:document-content ${ns}><office:automatic-styles><style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`,
     'meta.xml': `<?xml version="1.0"?><office:document-meta ${ns}><office:meta><dc:title>The Harbour Notes</dc:title></office:meta></office:document-meta>`,
   });
   await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'letters.odt', mimeType: 'application/vnd.oasis.opendocument.text', buffer: zip }]);
   await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('The Harbour Notes');
   const blocks = page.locator('.source-block-list');
   await expect(blocks).toContainText('The harbour letters began in spring.');
+  await expect(blocks).not.toContainText('**');
+  await expect(blocks).not.toContainText('](https://example.com/)');
   await expect(blocks).toContainText('By winter the tin box was full.');
   await expect(page.locator('.source-page canvas')).toHaveCount(0);
   await expect.poll(() => countOf(page, 'source.import')).toBe(1);

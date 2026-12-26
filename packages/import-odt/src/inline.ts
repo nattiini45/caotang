@@ -1,7 +1,8 @@
 /**
- * The OpenDocument reader's inline layer (#298): paragraphs and spans as Markdown — emphasis from character
- * styles, links, notes, annotations, tracked-change markers, frames and pictures — with their dropped-feature
- * counts and plain-text flattening for note, annotation and table-cell bodies. Reads from a State (state.ts).
+ * The OpenDocument reader's inline layer (#298): paragraphs and spans as Markdown beside their visible source prose —
+ * emphasis from character styles, links, notes, annotations, tracked-change markers, frames and pictures — with their
+ * dropped-feature counts and plain-text flattening for note, annotation and table-cell bodies. Reads from a State
+ * (state.ts).
  */
 
 import { baseOf, escapeInline, isSafeLinkTarget } from '@caotang/import-core';
@@ -23,6 +24,19 @@ const INLINE_TEXT: Readonly<Record<string, (node: XmlElement) => string>> = {
 /** Inline elements that carry no readable content of their own. */
 const SKIPPED_INLINE = new Set(['soft-page-break', 'tracked-changes', 'sequence-decls', 'bookmark', 'bookmark-start', 'bookmark-end']);
 
+/** The generated Markdown and the visible source prose of an inline walk. */
+export interface RenderedText {
+  md: string;
+  text: string;
+}
+
+const emptyRendered = (): RenderedText => ({ md: '', text: '' });
+
+function appendRendered(target: RenderedText, part: RenderedText): void {
+  target.md += part.md;
+  target.text += part.text;
+}
+
 function emphasise(text: string, style: { bold: boolean; italic: boolean; strike: boolean; underline: boolean }, underlineAs: 'italic' | 'none'): string {
   if (text.trim() === '') return text;
   const lead = /^\s*/.exec(text)?.[0] ?? '';
@@ -34,14 +48,14 @@ function emphasise(text: string, style: { bold: boolean; italic: boolean; strike
   return `${lead}${core}${tail}`;
 }
 
-/** The inline content of a paragraph or a span, as Markdown. */
-export function inline(node: XmlNode, state: State, inherited: { bold: boolean; italic: boolean; strike: boolean; underline: boolean }): string {
+/** The inline content of a paragraph or a span, as Markdown beside its visible source prose. */
+export function inline(node: XmlNode, state: State, inherited: { bold: boolean; italic: boolean; strike: boolean; underline: boolean }): RenderedText {
   if (node.type === 'text') {
     if (state.suppressed === 0 && state.inBody === 0 && state.annotation !== null) state.annotation.text += node.text;
-    return state.suppressed > 0 ? '' : escapeInline(node.text);
+    return state.suppressed > 0 ? emptyRendered() : { md: escapeInline(node.text), text: node.text };
   }
   const local = node.local;
-  if (state.suppressed > 0 && local !== 'change-start' && local !== 'change-end') return '';
+  if (state.suppressed > 0 && local !== 'change-start' && local !== 'change-end') return emptyRendered();
   if (local === 'span') {
     const style = resolve(state.styles, attr(node, 'style-name'));
     if (style !== null) countStyleDrops(state, style, true);
@@ -51,20 +65,24 @@ export function inline(node: XmlNode, state: State, inherited: { bold: boolean; 
       strike: style?.strike ?? inherited.strike,
       underline: style?.underline ?? inherited.underline,
     };
-    const text = children(node, state, merged);
-    return state.suppressed > 0 ? '' : emphasise(text, merged, state.options.underlineAs);
+    const content = children(node, state, merged);
+    if (state.suppressed > 0) return emptyRendered();
+    return { md: emphasise(content.md, merged, state.options.underlineAs), text: content.text };
   }
   const literal = Object.hasOwn(INLINE_TEXT, local) ? INLINE_TEXT[local] : undefined;
-  if (literal !== undefined) return literal(node);
-  if (SKIPPED_INLINE.has(local)) return '';
+  if (literal !== undefined) {
+    const text = literal(node);
+    return { md: text, text };
+  }
+  if (SKIPPED_INLINE.has(local)) return emptyRendered();
   if (local === 'a') {
     const href = attr(node, 'href') ?? '';
-    const text = children(node, state, inherited);
+    const content = children(node, state, inherited);
     if (!isSafeLinkTarget(href)) {
       state.dropped.unsafeLinks += 1;
-      return text;
+      return content;
     }
-    return text.trim() === '' ? text : `[${text}](${href})`;
+    return { md: content.md.trim() === '' ? content.md : `[${content.md}](${href})`, text: content.text };
   }
   if (local === 'note') {
     const body = kid(node, 'note-body');
@@ -72,7 +90,7 @@ export function inline(node: XmlNode, state: State, inherited: { bold: boolean; 
     state.noteIndex += 1;
     const label = String(state.noteIndex);
     state.notes.push({ blockIndex: state.blocks.length, label, md });
-    return `[^${label}]`;
+    return { md: `[^${label}]`, text: `[^${label}]` };
   }
   if (local === 'annotation') {
     const creator = firstDescendant(node, 'creator');
@@ -83,19 +101,19 @@ export function inline(node: XmlNode, state: State, inherited: { bold: boolean; 
       const anchored = state.annotation?.text ?? '';
       state.comments.push({ blockIndex: state.blocks.length, md: `${anchored === '' ? '' : `> “${anchored}”\n\n`}${md}${who === '' ? '' : `\n\n— ${who}`}` });
     }
-    return '';
+    return emptyRendered();
   }
   if (local === 'change') {
     const region = state.regions.get(attr(node, 'change-id') ?? '');
-    if (region === undefined) return '';
+    if (region === undefined) return emptyRendered();
     if (region.kind === 'insertion') {
       state.changes.insertions += 1;
-      return state.options.tracked === 'reject' ? '' : region.text;
+      return state.options.tracked === 'reject' ? emptyRendered() : { md: region.md, text: region.text };
     }
     state.changes.deletions += 1;
-    if (state.options.tracked === 'reject') return region.text;
+    if (state.options.tracked === 'reject') return { md: region.md, text: region.text };
     if (state.options.tracked === 'keep' && region.text.trim() !== '') state.deletions.push({ blockIndex: state.blocks.length, text: region.text });
-    return '';
+    return emptyRendered();
   }
   if (local === 'change-start') {
     const region = state.regions.get(attr(node, 'change-id') ?? '');
@@ -107,41 +125,53 @@ export function inline(node: XmlNode, state: State, inherited: { bold: boolean; 
       if (state.options.tracked === 'keep' && region.text.trim() !== '') state.deletions.push({ blockIndex: state.blocks.length, text: region.text });
       if (state.options.tracked !== 'reject') state.suppressed += 1;
     }
-    return '';
+    return emptyRendered();
   }
   if (local === 'change-end') {
     if (state.suppressed > 0) state.suppressed -= 1;
-    return '';
+    return emptyRendered();
   }
   if (local === 'frame' || local === 'image') {
     const box = firstDescendant(node, 'text-box');
-    return box === undefined ? image(node, state) : textBox(box, state);
+    return box === undefined ? { md: image(node, state), text: '' } : textBox(box, state);
   }
   if (local === 'text-box') return textBox(node, state);
   return children(node, state, inherited);
 }
 
-export function children(element: XmlElement, state: State, inherited: { bold: boolean; italic: boolean; strike: boolean; underline: boolean }): string {
-  let out = '';
-  for (const child of element.children) out += inline(child, state, inherited);
+export function children(element: XmlElement, state: State, inherited: { bold: boolean; italic: boolean; strike: boolean; underline: boolean }): RenderedText {
+  const out = emptyRendered();
+  for (const child of element.children) appendRendered(out, inline(child, state, inherited));
   return out;
 }
 
 const PLAIN = { bold: false, italic: false, strike: false, underline: false };
 
+/** A paragraph's escaped plain Markdown and visible source prose, with note and annotation capture off. */
+export function renderedText(paragraph: XmlElement, state: State): RenderedText {
+  state.inBody += 1;
+  const content = children(paragraph, state, PLAIN);
+  state.inBody -= 1;
+  return {
+    md: content.md.replace(/[ \t]+/g, ' ').trim(),
+    text: content.text.replace(/[ \t]+/g, ' ').trim(),
+  };
+}
+
 /** A paragraph's text without its Markdown: for a note or an annotation. */
 export function plain(paragraph: XmlElement, state: State): string {
-  state.inBody += 1;
-  const text = children(paragraph, state, PLAIN).replace(/[ \t]+/g, ' ').trim();
-  state.inBody -= 1;
-  return text;
+  return renderedText(paragraph, state).md;
 }
 
 /** A text box's paragraphs as flat text, counted and reported. */
-export function textBox(element: XmlElement, state: State): string {
+export function textBox(element: XmlElement, state: State): RenderedText {
   state.dropped.textBoxes += 1;
   state.losses.push({ code: 'text-box', message: 'A text box was read as a paragraph.', blockIndex: state.blocks.length });
-  return kids(element, 'p').map((p) => plain(p, state)).filter((text) => text !== '').join(' ');
+  const parts = kids(element, 'p').map((p) => renderedText(p, state));
+  return {
+    md: parts.map((part) => part.md).filter((text) => text !== '').join(' '),
+    text: parts.map((part) => part.text).filter((text) => text !== '').join(' '),
+  };
 }
 
 /** A frame's picture: its ref, or nothing when it cannot come in. */

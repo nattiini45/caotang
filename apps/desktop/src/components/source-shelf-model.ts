@@ -3,17 +3,17 @@ import { joined, type ProjectionBlock, type Source, type SourceAnnotation } from
 /** The kinds a chosen file can be on the shelf: the file extension picks the reader from this table. */
 export type ShelfFileKind = 'pdf' | 'text' | 'html' | 'epub' | 'rtf' | 'docx' | 'odt';
 
-/** The kind the shelf reads a chosen file as, from its name (and its type for a PDF); undefined means the shelf does not accept it. */
+/** The kind the shelf reads a chosen file as: its supported extension first, the PDF MIME type only for an unknown name. */
 export function sourceKindOfFile(file: { readonly name: string; readonly type?: string }): ShelfFileKind | undefined {
   const name = file.name.toLowerCase();
-  if (name.endsWith('.pdf') || file.type === 'application/pdf') return 'pdf';
   if (/\.(?:txt|text|md)$/u.test(name)) return 'text';
   if (/\.x?html?$/u.test(name)) return 'html';
   if (name.endsWith('.epub')) return 'epub';
   if (name.endsWith('.rtf')) return 'rtf';
   if (name.endsWith('.docx')) return 'docx';
   if (name.endsWith('.odt')) return 'odt';
-  return undefined;
+  if (name.endsWith('.pdf')) return 'pdf';
+  return file.type === 'application/pdf' ? 'pdf' : undefined;
 }
 
 export interface SourceShelfRow {

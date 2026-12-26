@@ -22,7 +22,7 @@ import { formatBytes } from '../app/storage.js';
 import { explain } from './actions.js';
 import { lazyView } from './lazy-view.js';
 import { EmptyState, useReport, useSession } from './shared.js';
-import { countAnnotations, countPages, errorText, importOutcomeText, metadataLine, pageCount } from './source-shelf-format.js';
+import { countAnnotations, countPages, errorText, importOutcomeText, metadataLine, pageCount, sourceImportErrorText } from './source-shelf-format.js';
 import { importedSourceRows, readableProjection, searchProjectionBlocks, searchProjectionPages, sourceKindOfFile, sourceShelfRows, type ShelfPassageHit, type SourceShelfFilter } from './source-shelf-model.js';
 import type { SourcePassageRequest } from './SourceReader.js';
 
@@ -195,7 +195,7 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget }: Source
       await finishImport(staged);
     } catch (error) {
       session.discardStagedSources(staged.map((item) => item.stagingId));
-      report({ text: errorText(error), tone: 'error' });
+      report({ text: sourceImportErrorText(error), tone: 'error' });
     } finally {
       setBusy(null);
     }

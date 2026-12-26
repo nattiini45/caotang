@@ -4,10 +4,29 @@ import { plural, t } from '@lingui/core/macro';
 
 import type { Source } from '@caotang/sources';
 
+import { OfficeImportError } from '../app/source-office-error.js';
+
 /* lingui-set comment="The Sources shelf and PDF reader. count is a number of sources, pages or annotations." */
 
 export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/** The writer-facing message for a file that could not be staged, in the active language for an Office reader failure. */
+export function sourceImportErrorText(error: unknown): string {
+  if (error instanceof OfficeImportError) {
+    switch (error.kind) {
+      case 'not-docx':
+        return t`This is not a Word .docx file. In Word, choose Save As and the .docx format; a .doc file cannot be read.`;
+      case 'empty-docx':
+        return t`This Word file has no text.`;
+      case 'not-odt':
+        return t`This is not an OpenDocument text file. In LibreOffice, choose Save As and the .odt format.`;
+      case 'empty-odt':
+        return t`This OpenDocument file has no text.`;
+    }
+  }
+  return errorText(error);
 }
 
 export function countPages(count: number): string {

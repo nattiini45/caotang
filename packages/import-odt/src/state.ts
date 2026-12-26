@@ -15,6 +15,7 @@ export const EMPTY_DROPPED: OdtDropped = { underline: 0, fonts: 0, colours: 0, i
 export interface Region {
   kind: 'insertion' | 'deletion';
   text: string;
+  md: string;
 }
 
 export interface State {
