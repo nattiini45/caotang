@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { longSourcePdfFixtureBytes, sourcePdfFixtureBytes, twoPageSourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
 
-import { createProject, waitForSaved } from './support.js';
+import { createProject, hook, waitForSaved } from './support.js';
 
 /**
  * The manuscript's citation lookup (sources-and-evidence.md §5.6): a selection inside an inline `[@key, S. 1]` carries
@@ -37,6 +37,8 @@ async function highlightSpan(page: Page, spanIndex: number): Promise<void> {
     selection?.addRange(range);
   });
   await page.locator('.source-text-layer').evaluate((node) => node.focus());
+  // The reader learns of a selection a moment after the page holds it: its Highlight button says when it has.
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
   await page.keyboard.press('Shift+F10');
   const item = page.getByRole('menuitem', { name: 'Highlight' });
   await expect(item).toBeVisible();
@@ -72,6 +74,8 @@ async function selectCitationAndOpenMenu(page: Page): Promise<void> {
     selection?.addRange(range);
   });
   await surface.evaluate((element) => element.focus());
+  // The editor learns of a selection a moment after the page holds it, and the menu opens only on a selection the editor has.
+  await expect.poll(() => hook(page, 'selection')).not.toBeNull();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menuitem', { name: 'Discuss selection' })).toBeVisible();
 }
@@ -97,6 +101,7 @@ test('a selection without a citation carries no Go to source', async ({ page }) 
     selection?.addRange(range);
   });
   await surface.evaluate((element) => element.focus());
+  await expect.poll(() => hook(page, 'selection')).not.toBeNull();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menuitem', { name: 'Discuss selection' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Go to source' })).toHaveCount(0);
