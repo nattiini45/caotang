@@ -67,4 +67,12 @@ describe('readableProjection', () => {
     expect(readableProjection({ version: 1, pages: [{ width: 1, height: 2, lines: ['line'], items: [{ line: 0, text: 'line', x: Number.NaN, y: 0, w: 1, h: 0.1 }] }] })).toBeNull();
     expect(readableProjection({ version: 2, pages: [] })).toBeNull();
   });
+
+  it('refuses malformed block projections before they reach the block reader or shelf search', () => {
+    expect(readableProjection({ version: 1, blocks: [{ id: 'b_1', lines: ['A paragraph.'] }] })).not.toBeNull();
+    expect(readableProjection({ version: 1, blocks: [{ id: 1, lines: ['A paragraph.'] }] })).toBeNull();
+    expect(readableProjection({ version: 1, blocks: [{ id: 'b_1', lines: 'A paragraph.' }] })).toBeNull();
+    expect(readableProjection({ version: 1, blocks: [{ id: 'b_1', lines: [2] }] })).toBeNull();
+    expect(readableProjection({ version: 1, blocks: 'not a list' })).toBeNull();
+  });
 });

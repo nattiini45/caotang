@@ -24,7 +24,7 @@ import {
 import type { CommandClock } from './commands.js';
 import type { UndoRetentionLedger } from './picture-retention.js';
 import type { ProjectState } from './state.js';
-import type { SourceStaging, StagedSourceExtraction } from './source-staging.js';
+import type { SourceStaging, StagedSource, StagedSourceExtraction } from './source-staging.js';
 
 export interface ProjectSourcePort {
   readonly staging: SourceStaging;
@@ -42,6 +42,7 @@ interface Prepared {
   readonly bytes: Uint8Array;
   readonly sha256: string;
   readonly id: string;
+  readonly kind: StagedSource['kind'];
   readonly outcome: 'imported' | 'adopted' | 'existing';
   readonly record?: Source;
   readonly projectionText?: string;
@@ -86,19 +87,28 @@ function pdf(bytes: Uint8Array): boolean {
   return bytes.length >= 5 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46 && bytes[4] === 0x2d;
 }
 
-function sourceIdOfFile(name: string): string | undefined {
-  const match = /^(s_[0-9A-HJKMNP-TV-Z]{10})\.pdf$/u.exec(name);
-  return match?.[1];
+const SOURCE_ARTIFACT_EXTENSIONS = { pdf: 'pdf', text: 'txt', html: 'html', epub: 'epub', rtf: 'rtf' } as const;
+
+function extensionOf(kind: StagedSource['kind']): string {
+  return SOURCE_ARTIFACT_EXTENSIONS[kind];
 }
 
-async function unrecordedPdfIds(fs: SourcesArtifactFs, recorded: ReadonlySet<string>): Promise<readonly string[]> {
+function sourceFileOf(name: string): { readonly id: string; readonly extension: string } | undefined {
+  const match = /^(s_[0-9A-HJKMNP-TV-Z]{10})\.(pdf|txt|html|epub|rtf)$/u.exec(name);
+  return match === null ? undefined : { id: match[1]!, extension: match[2]! };
+}
+
+async function unrecordedSourceFiles(fs: SourcesArtifactFs, recorded: ReadonlySet<string>): Promise<readonly { readonly id: string; readonly extension: string; readonly name: string }[]> {
   let names: string[] = [];
   try {
     names = await fs.listFiles('sources');
   } catch {
     return [];
   }
-  return names.map(sourceIdOfFile).filter((id): id is string => id !== undefined && !recorded.has(id));
+  return names.flatMap((name) => {
+    const file = sourceFileOf(name);
+    return file !== undefined && !recorded.has(file.id) ? [{ ...file, name }] : [];
+  });
 }
 
 async function prepare(
@@ -131,29 +141,35 @@ async function prepare(
   try {
     const shelf = shelfOf(state);
     const byHash = new Map(shelf.sources.flatMap((source) => source.sha256 === undefined ? [] : [[source.sha256, source] as const]));
-    const first: { request: SourceImportItemParams; bytes: Uint8Array; sha256: string; extraction: StagedSourceExtraction }[] = [];
+    const first: { request: SourceImportItemParams; bytes: Uint8Array; sha256: string; kind: StagedSource['kind']; extension: string; extraction: StagedSourceExtraction }[] = [];
     for (const request of requests) {
       const staged = reservation.items.find((item) => item.stagingId === request.stagingId)?.source;
       if (staged === undefined) throw refusal('not-found', 'the source is no longer held, so nothing was imported', 'choose the file again');
       if (staged.bytes.byteLength > SOURCE_LIMITS.originalBytes) throw refusal('limit-exceeded', 'This file is larger than 32 MB, which is the limit for one source.', 'choose a smaller PDF');
-      if (!pdf(staged.bytes)) throw refusal('invalid-params', 'the staged file is not a PDF, so nothing was imported', 'choose a PDF');
-      first.push({ request, bytes: staged.bytes, sha256: await sha256Hex(staged.bytes), extraction: staged.extraction });
+      if (staged.kind === 'pdf' && !pdf(staged.bytes)) throw refusal('invalid-params', 'the staged file is not a PDF, so nothing was imported', 'choose a PDF');
+      if (staged.kind === 'pdf' && staged.extraction.projection.blocks !== undefined) throw refusal('invalid-params', 'the reading projection does not belong to a PDF', 'read the file again');
+      if (staged.kind !== 'pdf' && staged.extraction.projection.blocks === undefined) throw refusal('invalid-params', 'the reading projection does not belong to a text source', 'read the file again');
+      first.push({ request, bytes: staged.bytes, sha256: await sha256Hex(staged.bytes), kind: staged.kind, extension: extensionOf(staged.kind), extraction: staged.extraction });
     }
 
-    const missingHashes = new Set(first.filter((item) => !byHash.has(item.sha256)).map((item) => item.sha256));
+    // An orphan is adoptable only when both its bytes and its extension match the kind being imported: a record's
+    // `file` must name a file that exists, so an orphan written under another kind's extension is left alone.
+    const missingKeys = new Set(first.filter((item) => !byHash.has(item.sha256)).map((item) => `${item.sha256}:${item.extension}`));
     const unrecorded = new Map<string, string>();
-    if (missingHashes.size > 0) {
+    if (missingKeys.size > 0) {
       const recorded = new Set(shelf.sources.map((source) => source.id));
-      for (const id of await unrecordedPdfIds(fs, recorded)) {
-        if (missingHashes.size === 0) break;
+      for (const file of await unrecordedSourceFiles(fs, recorded)) {
+        if (missingKeys.size === 0) break;
+        const id = file.id;
         let bytes: Uint8Array;
         try {
-          bytes = await fs.readBytes(`sources/${id}.pdf`);
+          bytes = await fs.readBytes(`sources/${file.name}`);
         } catch {
           continue;
         }
         const sha256 = await sha256Hex(bytes);
-        if (missingHashes.delete(sha256)) unrecorded.set(sha256, id);
+        const key = `${sha256}:${file.extension}`;
+        if (missingKeys.delete(key)) unrecorded.set(key, id);
       }
     }
 
@@ -188,28 +204,30 @@ async function prepare(
         }
         projectionSha = await sha256Hex(encoder.encode(projectionText));
       }
-      const adoptedId = unrecorded.get(item.sha256);
+      const candidateId = unrecorded.get(`${item.sha256}:${item.extension}`);
+      const adoptedId = candidateId !== undefined && !taken.has(candidateId) ? candidateId : undefined;
       const id = adoptedId ?? newId('s', { taken, ...(port.randomBytes === undefined ? {} : { randomBytes: port.randomBytes }) });
       taken.add(id);
       const stamp = now.toISOString();
       const metadata = extraction.metadata;
+      const kind = item.kind;
       const record: Source = {
         id,
-        kind: 'pdf',
+        kind,
         title: titleOf(item.request.fileName, cleanText(metadata.title)),
         ...(cleanAuthors(metadata.authors) === undefined ? {} : { authors: cleanAuthors(metadata.authors) }),
         ...(cleanYear(metadata.year) === undefined ? {} : { year: cleanYear(metadata.year) }),
         origin: { importedAt: stamp, via: item.request.via ?? 'file', fileName: item.request.fileName },
-        file: `sources/${id}.pdf`,
+        file: `sources/${id}.${item.extension}`,
         sha256: item.sha256,
         bytes: item.bytes.byteLength,
-        ...(extraction.scan
+        ...(extraction.scan && kind === 'pdf'
           ? { limitation: 'This PDF has no selectable text, so Caotang cannot search it or quote it — it shows the pages as they are.' }
           : {
               text: {
                 extractor: extraction.projection.extractor,
                 sha256: projectionSha ?? '',
-                pages,
+                ...(extraction.projection.blocks === undefined ? { pages } : { blocks: extraction.projection.blocks.length }),
                 extractedAt: stamp,
               },
             }),
@@ -238,7 +256,7 @@ async function writeArtifacts(fs: SourcesArtifactFs, prepared: readonly Prepared
     if (written.has(item.id)) continue;
     if (cancelled()) throw refusal('internal', 'the import was cancelled, so nothing was published', 'choose the files again when you are ready');
     try {
-      if (item.writeOriginal) await writeSourceBytes(fs, item.id, 'pdf', item.bytes);
+      if (item.writeOriginal) await writeSourceBytes(fs, item.id, extensionOf(item.kind), item.bytes);
       else await fs.ensureDir('sources');
       if (item.projectionText !== undefined) await fs.writeAtomic(sourceProjectionPath(item.id), item.projectionText);
     } catch (error) {

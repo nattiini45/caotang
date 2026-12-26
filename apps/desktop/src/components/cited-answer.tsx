@@ -27,15 +27,14 @@ import { formatCount } from '../i18n/locale.js';
 import type { CitationDisplay } from './citation-status.js';
 
 /** The citation shape a turn's report carries — the harness's CitationRecord, redeclared so the component tree needs no harness import. */
-export interface ReportCitation {
+export type ReportCitation = {
   readonly id: string;
   readonly sourceId: string;
-  readonly page: number;
   readonly start: number;
   readonly end: number;
   readonly quote: string;
   readonly status: 'verified';
-}
+} & ({ readonly page: number } | { readonly block: string });
 
 export type AnswerSegment =
   | { readonly kind: 'text'; readonly text: string }
@@ -105,9 +104,12 @@ function CitationChip({ citation, number, title, onOpen, display, onCardShow, on
   useLingui();
   const word = citationStateWord(display);
   const stateText = word === 'drifted' ? t`drifted` : word === 'missing' ? t`missing` : word === 'moved' ? t`moved` : word === 'ambiguous' ? t`ambiguous` : undefined;
-  const label = stateText === undefined
+  const position = 'page' in citation
     ? t`Citation ${{ number }}: ${{ title }}, page ${{ page: formatCount(citation.page) }}`
-    : t`Citation ${{ number }}: ${{ title }}, page ${{ page: formatCount(citation.page) }} — ${{ state: stateText }}`;
+    : t`Citation ${{ number }}: ${{ title }}, block ${{ block: citation.block.replace(/^b_/u, '') }}`;
+  const label = stateText === undefined
+    ? position
+    : t`${{ position }} — ${{ state: stateText }}`;
   return (
     <span className="citation-chip-wrap">
       <button
@@ -204,7 +206,7 @@ export function CitedAnswer({ text, citations, titleOf, onOpen, statusOf }: {
                 {...(word === undefined ? {} : { 'data-citation-state': word })}
                 {...(onOpen === undefined ? {} : { onClick: () => onOpen(citation) })}
               >
-                [{numbering.get(citation.id) ?? 0}] <UserText value={titleOf(citation.sourceId)} /> · {t`page ${{ page: formatCount(citation.page) }}`}{firstLine === '' ? null : <> · <UserText value={`“${firstLine.length > 60 ? `${firstLine.slice(0, 59)}…` : firstLine}”`} /></>}
+                [{numbering.get(citation.id) ?? 0}] <UserText value={titleOf(citation.sourceId)} /> · {'page' in citation ? t`page ${{ page: formatCount(citation.page) }}` : t`block ${{ block: citation.block.replace(/^b_/u, '') }}`}{firstLine === '' ? null : <> · <UserText value={`“${firstLine.length > 60 ? `${firstLine.slice(0, 59)}…` : firstLine}”`} /></>}
                 {word === undefined ? null : <> · ⚠ {word === 'drifted' ? t`drifted` : word === 'missing' ? t`missing` : word === 'moved' ? t`moved` : t`ambiguous`}</>}
               </button>
             </li>

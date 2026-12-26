@@ -17,7 +17,7 @@ const anchor = {
   textSha: 'b'.repeat(64),
 };
 
-function snapshot(options: { text?: boolean; annotations?: number; citation?: boolean } = {}) {
+function snapshot(options: { text?: boolean; annotations?: number; citation?: boolean; url?: string } = {}) {
   return makeSnapshot({
     sources: {
       sources: [{
@@ -29,6 +29,7 @@ function snapshot(options: { text?: boolean; annotations?: number; citation?: bo
         bibliographyKey: 'crossing2020',
         tags: ['crossing'],
         sha256: 'a'.repeat(64),
+        ...(options.url === undefined ? {} : { origin: { url: options.url } }),
         ...(options.text === false ? {} : { text: { sha256: 'b'.repeat(64) } }),
       }],
       annotations: Array.from({ length: options.annotations ?? 1 }, (_, index) => ({
@@ -159,6 +160,18 @@ describe('source.setMeta validation', () => {
     expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { year: 2201 } }, snapshot()).ok).toBe(false);
     expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { bibliographyKey: 'not a key' } }, snapshot()).ok).toBe(false);
     expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { tags: ['crossing'] } }, snapshot()).ok).toBe(false);
+  });
+
+  it('accepts a complete http or https address, refuses a bare or non-http one, and clears it with null', () => {
+    const accepted = sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { url: '  https://example.com/tide-study  ' } }, snapshot());
+    expect(accepted.ok).toBe(true);
+    if (accepted.ok) expect(accepted.value.patch).toEqual({ url: 'https://example.com/tide-study' });
+    for (const url of ['https://', 'http://', 'ftp://example.com/tide', `https://example.com/${'x'.repeat(2000)}`]) {
+      expect(sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { url } }, snapshot()).ok).toBe(false);
+    }
+    const cleared = sourceCommands.sourceSetMeta.validate({ sourceId: SOURCE_ID, patch: { url: null } }, snapshot({ url: 'https://example.com/tide-study' }));
+    expect(cleared.ok).toBe(true);
+    if (cleared.ok) expect(cleared.value.patch).toEqual({ url: null });
   });
 });
 
