@@ -75,9 +75,6 @@ jobs:
           bash tools/ci/apt-install.sh
           pnpm exec playwright install --with-deps chromium
 
-      - name: Make sure xvfb-run is present for the desktop shell
-        run: command -v xvfb-run || bash tools/ci/apt-install.sh xvfb
-
       - name: Build this pull request (web app, MCP bundle, desktop shell) and install Electron
         run: |
           pnpm build
@@ -175,19 +172,24 @@ jobs:
           pnpm --filter @caotang/desktop-shell build
           pnpm --filter @caotang/desktop-shell exec install-electron
 
-      - name: Start a virtual display for the desktop shell (Linux)
+      # ubuntu runners ship xvfb-run (desktop-smoke.yml runs the shell the same way); Windows and macOS have a display.
+      - name: Measure the web build and the desktop shell (light profile, Linux)
         if: runner.os == 'Linux'
         shell: bash
-        run: |
-          if ! command -v Xvfb >/dev/null; then sudo apt-get install -y xvfb; fi
-          Xvfb :99 -screen 0 1280x1024x24 >/dev/null 2>&1 &
-          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+        run: xvfb-run -a node perf/run.mjs --surface all --out .local/perf-results
 
       - name: Measure the web build and the desktop shell (light profile)
+        if: runner.os != 'Linux'
         shell: bash
         run: node perf/run.mjs --surface all --out .local/perf-results
 
+      - name: Soak both surfaces for 30 minutes (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: xvfb-run -a node perf/run.mjs --surface soak --out .local/perf-results --profile nightly
+
       - name: Soak both surfaces for 30 minutes
+        if: runner.os != 'Linux'
         shell: bash
         run: node perf/run.mjs --surface soak --out .local/perf-results --profile nightly
 
@@ -203,7 +205,7 @@ jobs:
           name: perf-results-${{ matrix.os }}
           path: .local/perf-results/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 7
 
   history:
     name: perf history pull request

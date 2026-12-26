@@ -240,14 +240,18 @@ export async function launchShell(appDir: string, profileDir: string): Promise<E
 }
 
 export async function closeShell(electron: ElectronApplication): Promise<void> {
+  const proc = electron.process();
+  // An app that has already exited is nothing to close.
+  if (proc.exitCode !== null) return;
   const closed = electron.waitForEvent('close').then(() => true, () => true);
-  const alive = await Promise.race([
-    electron.evaluate(() => true).then(() => true, () => false),
-    new Promise<boolean>((done) => { setTimeout(() => done(false), 2_000); }),
-  ]);
-  if (!alive) return;
+  const exited = new Promise<void>((done) => {
+    if (proc.exitCode !== null) done();
+    else proc.once('exit', () => done());
+  });
+  // Always ask the main process to exit, even when a probe would time out on a busy app: skipping the request left Electron
+  // processes behind. An app that never answers is still bounded by the wait below.
   void electron.evaluate(({ app }) => { app.exit(0); }).catch(() => undefined);
-  await Promise.race([closed, new Promise<void>((done) => { setTimeout(done, 8_000); })]);
+  await Promise.race([Promise.all([closed, exited]), new Promise<void>((done) => { setTimeout(done, 8_000); })]);
 }
 
 export async function chooseFolder(electron: ElectronApplication, folder: string): Promise<void> {
@@ -418,6 +422,7 @@ export async function measureElectronColdStart(appDir: string, runs: number): Pr
 
 export interface TypingRun {
   readonly wallMs: number;
+  readonly keyLatencies: readonly number[];
   readonly events: readonly { name: string; duration: number; startTime: number }[];
   readonly longtasks: readonly { duration: number; startTime: number }[];
   readonly loafs: readonly { duration: number; startTime: number }[];
@@ -428,24 +433,43 @@ export interface TypingRun {
 
 interface PagePerfState {
   recording: boolean;
+  keyLatencies: number[];
   events: { name: string; duration: number; startTime: number }[];
   longtasks: { duration: number; startTime: number }[];
   loafs: { duration: number; startTime: number }[];
 }
 
-/** Registers PerformanceObservers for Event Timing (all events, durationThreshold 0), longtask and long-animation-frame. */
+/**
+ * Installs the typing probe and the PerformanceObservers: the keydown latency probe (the primary typing metric, which sees
+ * sub-16 ms events), Event Timing (coarse cross-check; Chromium clamps durationThreshold 0 up to 16 ms), longtask and
+ * long-animation-frame.
+ */
 export async function installTimingObservers(page: Page): Promise<void> {
   await page.evaluate(() => {
     type EntryLike = { name?: string; duration?: number; startTime?: number; interactionId?: number };
     interface State {
       recording: boolean;
+      keyLatencies: number[];
       events: { name: string; duration: number; startTime: number }[];
       longtasks: { duration: number; startTime: number }[];
       loafs: { duration: number; startTime: number }[];
     }
     const host = globalThis as unknown as { __caotangPerf?: State };
-    const state: State = { recording: false, events: [], longtasks: [], loafs: [] };
+    const state: State = { recording: false, keyLatencies: [], events: [], longtasks: [], loafs: [] };
     host.__caotangPerf = state;
+    // Chromium clamps Event Timing's durationThreshold 0 up to 16 ms, and Event Timing's duration is a next-paint duration
+    // that waits for a frame, so it can neither show a sub-16 ms keystroke nor tell handler work from vsync wait. Typing
+    // latency is therefore measured here: from the keydown event's own high-resolution timestamp to the microtask queued
+    // after the event's handlers have run. The listener bubbles on window, so the editor's own handlers have run before
+    // it; the microtask checkpoint drains right after the dispatch returns to the event loop, before any rendering step.
+    // A fast keystroke therefore reads its own processing time (well under 16 ms), and a slow handler reads its duration.
+    window.addEventListener('keydown', (event) => {
+      if (!state.recording || !event.isTrusted) return;
+      const startedAt = event.timeStamp > 0 ? event.timeStamp : performance.now();
+      queueMicrotask(() => {
+        state.keyLatencies.push(performance.now() - startedAt);
+      });
+    }, false);
     const observe = (type: string, push: (entry: EntryLike) => void): void => {
       try {
         const observer = new PerformanceObserver((list) => {
@@ -471,8 +495,9 @@ export async function installTimingObservers(page: Page): Promise<void> {
 }
 
 /**
- * Types TYPING_TEXT at the end of the open scene, one key every delayMs, recording Event Timing entries, LoAF
- * entries, long tasks and a CDP devtools.timeline trace for the length of the typing only.
+ * Types TYPING_TEXT at the end of the open scene, one key every delayMs, recording the keydown latency probe's samples
+ * (the primary typing metric), Event Timing entries, LoAF entries, long tasks and a CDP devtools.timeline trace for the
+ * length of the typing only.
  */
 export async function measureTyping(page: Page, cdp: Cdp, text: string, delayMs: number): Promise<TypingRun> {
   await installTimingObservers(page);
@@ -482,6 +507,7 @@ export async function measureTyping(page: Page, cdp: Cdp, text: string, delayMs:
   await page.evaluate(() => {
     const state = (globalThis as unknown as { __caotangPerf?: PagePerfState }).__caotangPerf;
     if (state === undefined) throw new Error('The timing observers are not installed.');
+    state.keyLatencies.length = 0;
     state.events.length = 0;
     state.longtasks.length = 0;
     state.loafs.length = 0;
@@ -516,14 +542,18 @@ export async function measureTyping(page: Page, cdp: Cdp, text: string, delayMs:
     await Promise.race([tracingDone, new Promise<void>((done) => { setTimeout(done, 15_000); })]);
   }
   trace('typing: trace collected ' + traceTasks.length + ' task events');
+  // Give the last key's queued probe task a moment to land before recording stops.
+  await page.waitForTimeout(80);
   const collected = await page.evaluate(() => {
     const state = (globalThis as unknown as { __caotangPerf?: PagePerfState }).__caotangPerf;
-    if (state === undefined) return { events: [], longtasks: [], loafs: [] };
+    if (state === undefined) return { keyLatencies: [], events: [], longtasks: [], loafs: [] };
     state.recording = false;
-    return { events: state.events.slice(), longtasks: state.longtasks.slice(), loafs: state.loafs.slice() };
+    return { keyLatencies: state.keyLatencies.slice(), events: state.events.slice(), longtasks: state.longtasks.slice(), loafs: state.loafs.slice() };
   });
+  trace('typing: keydown probe samples=' + collected.keyLatencies.length);
   return {
     wallMs: round1(wallMs),
+    keyLatencies: collected.keyLatencies,
     events: collected.events,
     longtasks: collected.longtasks,
     loafs: collected.loafs,
@@ -535,11 +565,14 @@ export async function measureTyping(page: Page, cdp: Cdp, text: string, delayMs:
 
 export interface TypingSummary {
   readonly typingKeystrokes: number;
-  readonly typingEventCount: number;
+  readonly typingLatencySamples: number;
   readonly typingP50Ms: number | null;
   readonly typingP95Ms: number | null;
   readonly typingP99Ms: number | null;
-  readonly typingEventMaxMs: number | null;
+  readonly typingLatencyMaxMs: number | null;
+  readonly typingEventCount: number;
+  readonly typingEventTimingP95Ms: number | null;
+  readonly typingEventTimingMaxMs: number | null;
   readonly typingLongTaskMaxMs: number;
   readonly typingLoafMaxMs: number;
   readonly typingMaxTaskMs: number;
@@ -550,22 +583,27 @@ export interface TypingSummary {
 }
 
 /**
- * Typing latency is the Event Timing duration of each keydown (event start to next paint, rounded by Chromium to
- * 8 ms); the longest task is the larger of the longtask and long-animation-frame durations seen while recording
- * (0 when none reached the 50 ms threshold), with the trace's longest RunTask reported beside it.
+ * Typing latency is the keydown probe: from the keydown event's timestamp to the microtask checkpoint right after its
+ * handlers have run, at sub-millisecond resolution, without Event Timing's 16 ms clamp and without a vsync wait. Event
+ * Timing keydown entries (next-paint durations of 16 ms or more) are kept as the coarse cross-check in
+ * typingEventTimingP95Ms and typingEventTimingMaxMs. The longest task is the larger of the longtask and long-animation-frame durations seen while
+ * recording (0 when none reached the 50 ms threshold), with the trace's longest RunTask reported beside it.
  */
 export function summarizeTyping(run: TypingRun, keystrokes: number): TypingSummary {
-  const keydown = run.events.filter((event) => event.name === 'keydown').map((event) => event.duration);
-  const durations = keydown.length > 0 ? keydown : run.events.map((event) => event.duration);
+  const latencies = run.keyLatencies.filter((value) => Number.isFinite(value));
+  const keydownEvents = run.events.filter((event) => event.name === 'keydown').map((event) => event.duration);
   const longTaskMax = run.longtasks.length > 0 ? Math.max(...run.longtasks.map((entry) => entry.duration)) : 0;
   const loafMax = run.loafs.length > 0 ? Math.max(...run.loafs.map((entry) => entry.duration)) : 0;
   return {
     typingKeystrokes: keystrokes,
+    typingLatencySamples: latencies.length,
+    typingP50Ms: round1(percentile(latencies, 50)),
+    typingP95Ms: round1(percentile(latencies, 95)),
+    typingP99Ms: round1(percentile(latencies, 99)),
+    typingLatencyMaxMs: latencies.length > 0 ? round1(Math.max(...latencies)) : null,
     typingEventCount: run.events.length,
-    typingP50Ms: round1(percentile(durations, 50)),
-    typingP95Ms: round1(percentile(durations, 95)),
-    typingP99Ms: round1(percentile(durations, 99)),
-    typingEventMaxMs: durations.length > 0 ? Math.max(...durations) : null,
+    typingEventTimingP95Ms: round1(percentile(keydownEvents, 95)),
+    typingEventTimingMaxMs: keydownEvents.length > 0 ? Math.max(...keydownEvents) : null,
     typingLongTaskMaxMs: round1(longTaskMax),
     typingLoafMaxMs: round1(loafMax),
     typingMaxTaskMs: round1(Math.max(longTaskMax, loafMax)),

@@ -53,14 +53,21 @@ const baseDir = typeof args['base-dir'] === 'string' ? resolve(args['base-dir'])
 const mode = typeof args.mode === 'string' ? args.mode : baseDir === null ? 'nightly' : 'ab';
 const headSoak = readResult(headDir, 'soak.json');
 const surfaces = [];
+const missing = [];
 for (const surface of ['web', 'desktop']) {
   const head = readResult(headDir, surface + '.json');
   const base = readResult(baseDir, surface + '.json');
-  if (head === null && base === null) continue;
+  // Both surfaces are required: a run without desktop.json (or without web.json) fails instead of passing on half a suite.
   if (head === null) {
-    console.error('Missing ' + surface + '.json in ' + headDir);
+    console.error('Missing ' + surface + '.json in ' + headDir + ' (web and desktop must both be measured).');
     process.exitCode = 1;
+    missing.push(surface + ' result');
     continue;
+  }
+  if (mode === 'ab' && base === null) {
+    console.error('Missing ' + surface + '.json in ' + baseDir + ' for the A/B comparison.');
+    process.exitCode = 1;
+    missing.push(surface + ' result on main');
   }
   // The soak belongs to the nightly profile: a pull-request A/B compares the light-profile metrics only and leaves the soak rows out of its table.
   const evaluated = evaluateSurface({ surface, head, base, soak: mode === 'ab' ? null : headSoak, baseline });
@@ -74,7 +81,6 @@ if (surfaces.length === 0) {
 
 // A gated metric that was never measured is a harness failure, not a pass. The soak metrics are optional in the
 // pull-request profile (which skips the 30-minute soak) and required in the nightly one.
-const missing = [];
 for (const surface of surfaces) {
   for (const row of surface.rows) {
     const optional = mode !== 'nightly' && SOAK_METRICS.has(row.key);

@@ -41,7 +41,9 @@ export function compareMetric({ value, base = null, budget = null, regressionTol
   // The absolute ceiling fails a value that main kept inside it. When main is already over the ceiling the breach is
   // reported as `over` (not a pass, not a new failure) and a pull request fails only on a regression against main.
   const overCeiling = value > ceiling && !(finite(base) && base > ceiling);
-  const regressed = deltaPct !== null && deltaPct > regressionTolerance;
+  // A zero base cannot be expressed as a percentage: any non-zero value against a zero base is a regression, not silence.
+  const baseZero = finite(base) && base === 0;
+  const regressed = baseZero ? value > 0 : deltaPct !== null && deltaPct > regressionTolerance;
   let status = 'within';
   if (overCeiling) status = 'ceiling';
   else if (regressed) status = 'regression';
@@ -82,8 +84,10 @@ function formatCell(value, unit) {
   return unit === '%' ? value.toFixed(1) + '%' : value.toFixed(1);
 }
 
-function formatDelta(deltaPct) {
-  if (typeof deltaPct !== 'number' || !Number.isFinite(deltaPct)) return '—';
+function formatDelta(deltaPct, base, head) {
+  if (typeof deltaPct !== 'number' || !Number.isFinite(deltaPct)) {
+    return base === 0 && typeof head === 'number' && head > 0 ? 'from 0' : '—';
+  }
   const percent = deltaPct * 100;
   return (percent >= 0 ? '+' : '') + percent.toFixed(1) + '%';
 }
@@ -106,7 +110,7 @@ export function buildMarkdown({ surfaces, baseline, mode = 'ab', title = 'perfor
   for (const surface of surfaces) {
     lines.push('#### ' + surface.surface, '', '| Metric | Budget | main | This run | Δ vs main | Status |', '| --- | ---: | ---: | ---: | ---: | --- |');
     for (const row of surface.rows) {
-      lines.push('| ' + [row.label, row.budgetText, formatCell(row.base, row.unit), formatCell(row.head, row.unit), formatDelta(row.deltaPct), row.status].join(' | ') + ' |');
+      lines.push('| ' + [row.label, row.budgetText, formatCell(row.base, row.unit), formatCell(row.head, row.unit), formatDelta(row.deltaPct, row.base, row.head), row.status].join(' | ') + ' |');
     }
     lines.push('');
   }
