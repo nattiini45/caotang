@@ -68,9 +68,11 @@ export default function EditorPassageMenu({
     [body, selection, navigable],
   );
 
-  // A lookup can wait on a stored projection. A newer capture, activation or unmount makes it stale, and it then does nothing.
+  // A lookup can wait on a stored projection. Opening the menu again, another activation or unmount makes it stale, and it then
+  // does nothing. A reopening on the same selection hands over the same capture, so the opening itself has to count.
   const lookup = useRef(0);
-  useEffect(() => () => { lookup.current += 1; }, [body, selection]);
+  useEffect(() => { if (open) lookup.current += 1; }, [open, body, selection]);
+  useEffect(() => () => { lookup.current += 1; }, []);
 
   const collapseWhitespace = (text: string): string => text.replaceAll(/\s+/g, ' ').trim();
 

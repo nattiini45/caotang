@@ -4,15 +4,14 @@
  * moved on from must not navigate when that read finally answers.
  */
 import { act } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 
 import type { Source } from '@caotang/sources';
 
 import EditorPassageMenu from '../src/components/EditorPassageMenu.js';
 import type { ProjectSession } from '../src/app/session.js';
 import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
+import { setupView } from './support/dom.js';
 
 const reads: ((bytes: Uint8Array | undefined) => void)[] = [];
 vi.mock('@caotang/store', async (original) => ({
@@ -29,34 +28,23 @@ const sources = [
 const projection = new TextEncoder().encode(JSON.stringify({ version: 1, extractor: 'pdf', pages: [{ width: 1, height: 1, lines: ['a'] }] }));
 const anchor = { getBoundingClientRect: () => new DOMRect() };
 
-let root: Root;
-let host: HTMLDivElement;
 const opened = vi.fn();
+const bodyOf = (key: string): string => `A claim [@${key}, S. 1] here.`;
+const selectionOf = (key: string): { from: number; to: number } => ({ from: bodyOf(key).indexOf('[@') + 2, to: bodyOf(key).indexOf('[@') + 6 });
 
 beforeEach(() => {
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  reads.length = 0;
+  opened.mockClear();
   i18n.loadAndActivate({ locale: 'en', messages: {} });
-  HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
-  HTMLDialogElement.prototype.close = function close() { this.open = false; };
-  host = document.body.appendChild(document.createElement('div'));
-  root = createRoot(host);
 });
 
-afterEach(async () => {
-  await act(async () => root.unmount());
-  host.remove();
-  vi.unstubAllGlobals();
-});
+const view = setupView({ stubs: ['dialog', 'layout'] });
 
-async function capture(key: string): Promise<void> {
-  const body = `A claim [@${key}, S. 1] here.`;
-  const from = body.indexOf('[@') + 2;
-  await act(async () => root.render(
-    <I18nProvider i18n={i18n}>
-      <EditorPassageMenu open onOpenChange={() => {}} anchor={anchor} onCut={() => {}} onCopy={() => {}} onDiscuss={() => {}}
-        body={body} selection={{ from, to: from + 4 }} sources={sources} annotations={[]} onOpenPassage={opened} session={session} />
-    </I18nProvider>,
-  ));
+async function render(key: string, open: boolean, selection = selectionOf(key)): Promise<void> {
+  await view.render(
+    <EditorPassageMenu open={open} onOpenChange={() => {}} anchor={anchor} onCut={() => {}} onCopy={() => {}} onDiscuss={() => {}}
+      body={bodyOf(key)} selection={selection} sources={sources} annotations={[]} onOpenPassage={opened} session={session} />,
+  );
 }
 
 async function goToSource(): Promise<void> {
@@ -66,13 +54,33 @@ async function goToSource(): Promise<void> {
 }
 
 it('drops a lookup whose projection answers after a newer citation was opened', async () => {
-  await capture('slow2020');
+  await render('slow2020', true);
   await goToSource();
   expect(reads).toHaveLength(1);
-  await capture('fast2021');
+  await render('fast2021', true);
   await goToSource();
   expect(opened).toHaveBeenCalledTimes(1);
   await act(async () => reads[0]!(projection));
   expect(opened).toHaveBeenCalledTimes(1);
   expect(opened).toHaveBeenLastCalledWith({ sourceId: 's_BBBBBBBBBB', page: 1, emptyNote: true });
+});
+
+it('drops a lookup when the menu opens again on the same selection, without another activation', async () => {
+  const selection = selectionOf('slow2020');
+  await render('slow2020', true, selection);
+  await goToSource();
+  await render('slow2020', false, selection);
+  await render('slow2020', true, selection);
+  await act(async () => reads[0]!(projection));
+  expect(opened).not.toHaveBeenCalled();
+  expect(document.querySelector('dialog')).toBeNull();
+});
+
+it('keeps a lookup whose menu only closed after the choice', async () => {
+  const selection = selectionOf('slow2020');
+  await render('slow2020', true, selection);
+  await goToSource();
+  await render('slow2020', false, selection);
+  await act(async () => reads[0]!(projection));
+  expect(opened).toHaveBeenCalledExactlyOnceWith({ sourceId: 's_AAAAAAAAAA', page: 1, emptyNote: true });
 });
