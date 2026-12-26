@@ -120,8 +120,16 @@ for (const width of [390, 1440]) {
 async function estimateComesAndGoes(panel: Locator, input: Locator): Promise<void> {
   const estimate = panel.getByTestId('request-context');
   await expect(estimate).toHaveAttribute('aria-busy', 'false');
+  // The replacement estimate can be ready before a poll looks, so the page records that it was busy.
+  const update = await estimate.evaluateHandle((element) => {
+    const seen = { busy: false };
+    new MutationObserver((changes) => {
+      if (element.getAttribute('aria-busy') === 'true' || changes.some((change) => change.oldValue === 'true')) seen.busy = true;
+    }).observe(element, { attributeFilter: ['aria-busy'], attributeOldValue: true });
+    return seen;
+  });
   await input.fill('Cite the first line of the page, and say in a sentence or two what else supports it.');
-  await expect(estimate).toHaveAttribute('aria-busy', 'true');
+  await expect.poll(() => update.evaluate((seen) => seen.busy)).toBe(true);
   await expect(estimate).toHaveAttribute('aria-busy', 'false');
   await input.fill('');
   await expect(estimate).toHaveCount(0);
@@ -195,6 +203,34 @@ for (const variant of [
     }
     await estimateComesAndGoes(panel, input);
     expect(await places()).toHaveLength(1);
+  });
+}
+
+for (const variant of [
+  { language: 'de', width: 1440 },
+  { language: 'de', width: 1280 },
+  { language: 'en', width: 1280 },
+] as const) {
+  test(`modern ${variant.language} at ${variant.width}x900 shows the whole estimate, clear of the Intent box`, { tag: '@modern' }, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
+    await fakeEndpoint(page, () => JSON.stringify({ reply: 'Answered.' }));
+    await useFakeEndpoint(page);
+    await openShelf(page, 'Steady Send Book');
+    if (variant.language === 'de') {
+      const settings = await openSettings(page, { shell: 'modern', tab: 'appearance' });
+      await chooseInterfaceLanguage(page, settings, 'de');
+      await closeSettings(settings);
+    }
+    await page.setViewportSize({ width: variant.width, height: 900 });
+    await page.keyboard.press('Control+j');
+    const panel = page.getByTestId('agent-panel');
+    const input = page.getByRole('combobox', { name: variant.language === 'de' ? 'Absicht' : 'Intent' });
+    await input.fill('Cite the first line.');
+    await expect(panel.getByTestId('request-context')).toHaveAttribute('aria-busy', 'false');
+    const context = panel.locator('.composer-context');
+    await expect.poll(() => context.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
+    // The ring reaches 5 px past the box: its 3 px width at a 2 px offset.
+    await expect.poll(async () => (await input.boundingBox())!.y - await context.evaluate((element) => element.getBoundingClientRect().bottom)).toBeGreaterThan(5);
   });
 }
 

@@ -540,6 +540,10 @@
   margin: 0 0 var(--space-4);
 }
 
+:root[data-shell='modern'] .wm-home-agent-panel .agent-foot .composer-context {
+  margin-block-end: var(--space-4);
+}
+
 :root[data-shell='modern'] .wm-home-agent-panel .agent-foot .composer-context:empty {
   display: none;
 }
