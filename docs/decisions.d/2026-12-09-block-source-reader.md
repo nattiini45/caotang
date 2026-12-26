@@ -1,0 +1,6 @@
+---
+section: Agent and tools
+---
+
+- [delegated 2026-12-09] A plain-text source's exotic encoding uses the detection's suggested candidate without asking: the import dialog has no encoding question a writer can answer well, the decode is lossless for what it accepts, and a file even the suggestion cannot read is refused with its reason (sources-and-evidence.md §2.5).
+- [delegated 2026-12-09] The block reader is the projection itself: paragraphs render as the document's text, so a selection's DOM offsets are the anchor's offsets with no item geometry in between, and a selection across blocks is no passage because an anchor addresses one block (sources-and-evidence.md §2.7).

@@ -38,10 +38,30 @@ function projection(lines: readonly string[] = ['The first page.']): ReadingProj
 function staged(bytes: Uint8Array = PDF, scan = false, pages = projection()): StagedSource {
   return {
     bytes,
+    kind: 'pdf',
     extraction: {
       projection: pages,
       metadata: { title: 'A paper title', authors: ['A Writer', 'B Writer'], year: 2024 },
       scan,
+    },
+  };
+}
+
+function stagedText(text = 'The first paragraph.\n\nThe second paragraph.'): StagedSource {
+  return {
+    bytes: new TextEncoder().encode(text),
+    kind: 'text',
+    extraction: {
+      projection: {
+        version: 1,
+        extractor: 'plaintext-1',
+        blocks: [
+          { id: 'b_1', lines: ['The first paragraph.'] },
+          { id: 'b_2', lines: ['The second paragraph.'] },
+        ],
+      },
+      metadata: {},
+      scan: false,
     },
   };
 }
@@ -301,4 +321,27 @@ describe('wiring', () => {
     expect(result.ok).toBe(true);
     expect(loads).toBe(1);
   });
+
+  it('imports a staged text file as a block-kind source, writing its bytes and projection', async () => {
+    const h = harness();
+    const token = h.staging.stage(stagedText());
+    const result = await run(h, 'source.import', { stagingId: token, fileName: 'notes.txt', via: 'file' });
+    const source = h.state.sources?.sources[0];
+    expect(source?.kind).toBe('text');
+    expect(source?.file).toBe(`sources/${result['sourceId'] as string}.txt`);
+    expect(source?.text?.blocks).toBe(2);
+    expect(source?.text?.pages).toBeUndefined();
+    expect(source?.limitation).toBeUndefined();
+    const projectionBytes = await h.fs.readBytes(`sources/${result['sourceId'] as string}.text.json`);
+    const written = JSON.parse(new TextDecoder().decode(projectionBytes)) as ReadingProjection;
+    expect(written.blocks?.map((block) => block.id)).toEqual(['b_1', 'b_2']);
+  });
+
+  it('refuses a text staging whose projection is pages, and a pdf staging whose projection is blocks', async () => {
+    const h = harness();
+    const wrong: StagedSource = { ...stagedText(), extraction: { projection: projection(), metadata: {}, scan: false } };
+    const result = await executeAsync(command('source.import', { stagingId: h.staging.stage(wrong), fileName: 'notes.txt' }), h.bus, h.registry);
+    expect(result.ok).toBe(false);
+  });
+
 });

@@ -168,10 +168,11 @@ export function SourceInspector({ session, source, annotations, onGoToPassage, o
                 actions={
                   <>
                     <Button onClick={() => onGoToPassage(annotation)}><Trans>Go to passage</Trans></Button>
-                    {onDiscussPassage === undefined || !('page' in annotation.anchor.address) ? null : (
+                    {onDiscussPassage === undefined ? null : (
                       <Button onClick={() => {
                         const address = annotation.anchor.address;
                         if ('page' in address) onDiscussPassage({ kind: 'source-passage', sourceId: source.id, address: { page: address.page + 1 }, quote: annotation.anchor.exact });
+                        if ('block' in address) onDiscussPassage({ kind: 'source-passage', sourceId: source.id, address: { block: address.block }, quote: annotation.anchor.exact });
                       }}><Trans>Discuss this passage</Trans></Button>
                     )}
                   </>

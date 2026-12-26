@@ -26,6 +26,7 @@ export function SourceAnnotationItem({
       <blockquote>{annotation.anchor.exact}</blockquote>
       <div className="source-annotation-meta">
         {'page' in annotation.anchor.address ? <span>{t`Page ${{ number: annotation.anchor.address.page + 1 }}`}</span> : null}
+        {'block' in annotation.anchor.address ? <span>{t`Block ${{ number: annotation.anchor.address.block.replace(/^b_/u, '') }}`}</span> : null}
         {actions}
       </div>
       {annotation.note === undefined ? null : <p>{annotation.note}</p>}
