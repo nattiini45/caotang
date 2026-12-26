@@ -6,7 +6,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { CHAPTERS, countProviderPosts, FIRST_LINE, LONG, openShelf, pageMenu, SCAN, selectPassage, shelfInput, STUDY, TWO_PAGES } from './source-shelf-flow.js';
-import { countOf } from './support.js';
+import { sourceEpubFixtureBytes } from '../apps/desktop/test/source-epub/fixture.js';
+import { countOf, createProject } from './support.js';
 
 const sources = (page: Page) => page.getByRole('listbox', { name: 'Sources' });
 const annotations = (page: Page) => page.getByRole('list', { name: 'Annotations', exact: true });
@@ -433,4 +434,171 @@ test('a passage over 4,000 characters is refused with the bound named and nothin
   await expect(attached(page)).toHaveCount(0);
   await expect(page.locator('.agent-turn')).toHaveCount(0);
   expect(providerPosts()).toBe(0);
+});
+
+test('the inspector records the source address and the reader offers it as a link that is never fetched', async ({ page }) => {
+  // URL provenance (sources-and-evidence.md §2.6): the writer supplies the address, Caotang never opens it — the
+  // reader's header offers it as a link the writer chooses to follow, with the no-fetch line as its tooltip.
+  await createProject(page, 'Provenance Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([STUDY]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('A Study');
+
+  const inspector = page.locator('.source-inspector');
+  const addressInput = inspector.getByLabel('Address');
+  await addressInput.fill('not an address');
+  await inspector.getByRole('button', { name: 'Save details' }).click();
+  await expect.poll(() => addressInput.evaluate((node) => !(node as HTMLInputElement).checkValidity())).toBe(true);
+
+  await addressInput.fill('https://example.com/tide-study');
+  await inspector.getByRole('button', { name: 'Save details' }).click();
+  const link = page.locator('.source-reader-head').getByRole('link', { name: 'Open the saved address' });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', 'https://example.com/tide-study');
+  await expect.poll(() => countOf(page, 'source.setMeta')).toBe(1);
+
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(link).toHaveCount(0);
+});
+
+test('identical bytes dedup across kinds', async ({ page }) => {
+  // The dedup is the bytes' hash (sources-and-evidence.md §2.6): the same text as .txt and as .md is one source.
+  await createProject(page, 'Dedup Book');
+  await page.locator('#center-sources').click();
+  const text = 'The harbour tide turned at dawn.\n\nMara counted the boats in winter.';
+  const input = page.getByTestId('sources-file-input').locator('input[type="file"]');
+  await input.setInputFiles([{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from(text, 'utf8') }]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('notes');
+  await input.setInputFiles([{ name: 'notes.md', mimeType: 'text/plain', buffer: Buffer.from(text, 'utf8') }]);
+  await expect(page.locator('.status-line')).toContainText('1 file was already on the shelf.');
+  const items = page.getByRole('listbox', { name: 'Sources' }).getByRole('option');
+  await expect(items).toHaveCount(1);
+});
+
+test('the shelf imports a saved web page and its reader shows the text without the scripts', async ({ page }) => {
+  // The html kind (sources-and-evidence.md §2.5): the shared XHTML walker reads the page, no script runs, no image is
+  // fetched, and the projection's blocks are what a citation addresses. The page's <title> names the source.
+  await createProject(page, 'Web Source Book');
+  await page.locator('#center-sources').click();
+  const html = '<html><head><title>Tide Notes Online</title><script>alert(1)</script></head><body><h1>Harbour study</h1><p>The first paragraph of the page.</p><p>The second paragraph, with more to say.</p><img src="https://example.com/x.png"><p>After the image.</p></body></html>';
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'page.html', mimeType: 'text/html', buffer: Buffer.from(html, 'utf8') }]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('Tide Notes Online');
+  await expect(page.locator('.source-block-list')).toContainText('The first paragraph of the page.');
+  await expect(page.locator('.source-block-list')).toContainText('After the image.');
+  await expect(page.locator('.source-block-list')).not.toContainText('alert');
+  await expect(page.locator('.source-page canvas')).toHaveCount(0);
+  await expect.poll(() => countOf(page, 'source.import')).toBe(1);
+
+  await page.getByLabel('Find in source').fill('second');
+  await page.getByLabel('Find in source').press('Enter');
+  await expect(page.locator('.source-reader-tools')).toContainText('1 block');
+
+  await page.locator('.source-block-list p', { hasText: 'first paragraph' }).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
+});
+
+test('the shelf imports an ebook and its reader shows the spine in reading order without the scripts', async ({ page }) => {
+  // The epub kind (sources-and-evidence.md §2.5): the shared EPUB reader walks the spine in reading order, the book's
+  // title names the source, and a script's text never reaches the projection.
+  await createProject(page, 'Ebook Source Book');
+  await page.locator('#center-sources').click();
+  const bytes = await sourceEpubFixtureBytes();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'letters.epub', mimeType: 'application/epub+zip', buffer: Buffer.from(bytes) }]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('The Harbour Letters');
+  const blocks = page.locator('.source-block-list');
+  await expect(blocks).toContainText('The harbour letters began in spring.');
+  await expect(blocks).toContainText('By winter the tin box was full.');
+  await expect(blocks).not.toContainText('alert');
+  await expect(page.locator('.source-page canvas')).toHaveCount(0);
+  await expect.poll(() => countOf(page, 'source.import')).toBe(1);
+
+  await page.getByLabel('Find in source').fill('tin box');
+  await page.getByLabel('Find in source').press('Enter');
+  await expect(page.locator('.source-reader-tools')).toContainText('2 blocks');
+
+  await page.locator('.source-block-list p', { hasText: 'began in spring' }).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
+});
+
+test('the shelf imports an RTF file and its reader shows its paragraphs', async ({ page }) => {
+  // The rtf kind (sources-and-evidence.md §2.5): the shared RTF reader answers the blocks, and they are the projection.
+  await createProject(page, 'RTF Source Book');
+  await page.locator('#center-sources').click();
+  const rtf = '{\\rtf1\\ansi{\\fonttbl{\\f0\\fnil Helvetica;}}\\f0\\pard\\par The harbour letters began in spring.\\par Mara kept them in a tin box.\\par\\pard By winter the tin box was full.\\par}';
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'letters.rtf', mimeType: 'application/rtf', buffer: Buffer.from(rtf, 'utf8') }]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('letters');
+  const blocks = page.locator('.source-block-list');
+  await expect(blocks).toContainText('The harbour letters began in spring.');
+  await expect(blocks).toContainText('By winter the tin box was full.');
+  await expect(page.locator('.source-page canvas')).toHaveCount(0);
+  await expect.poll(() => countOf(page, 'source.import')).toBe(1);
+
+  await page.getByLabel('Find in source').fill('tin box');
+  await page.getByLabel('Find in source').press('Enter');
+  await expect(page.locator('.source-reader-tools')).toContainText('2 blocks');
+
+  await page.locator('.source-block-list p', { hasText: 'began in spring' }).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
+});
+
+test('the shelf imports a plain-text file and its reader highlights a passage', async ({ page }) => {
+  // The block reader (sources-and-evidence.md §2.5): no canvas — the projection's blocks are the document, and a selection's
+  // DOM offsets are the anchor's offsets.
+  await createProject(page, 'Text Source Book');
+  await page.locator('#center-sources').click();
+  const text = 'A Study of Notes\n\nThe first paragraph of the study.\n\nThe second paragraph, with more to say.\n';
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from(text, 'utf8') }]);
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('notes');
+  await expect(page.locator('.source-block-list')).toContainText('The first paragraph of the study.');
+  await expect(page.locator('.source-block-list')).toContainText('The second paragraph, with more to say.');
+  await expect(page.locator('.source-page canvas')).toHaveCount(0);
+  await expect.poll(() => countOf(page, 'source.import')).toBe(1);
+
+  await page.getByLabel('Find in source').fill('second');
+  await page.getByLabel('Find in source').press('Enter');
+  await expect(page.locator('.source-reader-tools')).toContainText('1 block');
+
+  await page.locator('.source-block-list p', { hasText: 'first paragraph' }).evaluate((node) => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = globalThis.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  });
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
+  await page.locator('.source-block-list').evaluate((node) => node.focus());
+  await page.keyboard.press('Shift+F10');
+  const highlightItem = page.getByRole('menuitem', { name: 'Highlight' });
+  await expect(highlightItem).toBeVisible();
+  await highlightItem.click();
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('The first paragraph of the study.');
+  await expect(page.locator('.source-block-list mark')).toContainText('The first paragraph of the study.');
+  await expect(page.getByRole('listbox', { name: 'Sources' })).toContainText('1 annotation');
+
+  // Find in all sources searches a block projection too, and the hit opens the reader at its block.
+  await page.getByLabel('Find in all sources').fill('more to say');
+  await page.getByLabel('Find in all sources').press('Enter');
+  const hits = page.getByRole('listbox', { name: 'Passages in all sources' });
+  await expect(hits).toContainText('The second paragraph, with more to say.');
+  await expect(hits).toContainText('Block');
+  await hits.getByRole('option').first().click();
+  await expect(page.locator('.source-block-list')).toContainText('The second paragraph, with more to say.');
 });

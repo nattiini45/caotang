@@ -36,7 +36,7 @@ function projection(lines: readonly string[] = ['A plain sentence.', 'Another li
 }
 
 function staged(bytes: Uint8Array = PDF, extraction: ReadingProjection = projection(), scan = false): StagedSource {
-  return { bytes, extraction: { projection: extraction, metadata: {}, scan } };
+  return { bytes, kind: 'pdf', extraction: { projection: extraction, metadata: {}, scan } };
 }
 
 interface Harness {
@@ -184,7 +184,7 @@ describe('source.retext', () => {
   it('refuses a scan, which carries no projection to re-extract', async () => {
     const h = harness();
     const scanExtraction = { version: 1 as const, extractor: 'test-1' };
-    const imported = await run(h, 'source.import', { stagingId: h.staging.stage({ bytes: PDF, extraction: { projection: scanExtraction, metadata: {}, scan: true } }), fileName: 'scan.pdf' });
+    const imported = await run(h, 'source.import', { stagingId: h.staging.stage({ bytes: PDF, kind: 'pdf' as const, extraction: { projection: scanExtraction, metadata: {}, scan: true } }), fileName: 'scan.pdf' });
     const error = await fail(h, 'source.retext', { sourceId: imported['sourceId'], stagingId: h.staging.stage(staged()) });
     expect(error.message).toContain('no reading projection');
   });
@@ -199,7 +199,7 @@ describe('source.retext', () => {
   it('refuses a staged re-extraction that found no text', async () => {
     const { h, sourceId } = await shelf();
     const scanExtraction = { version: 1 as const, extractor: 'test-2' };
-    const error = await fail(h, 'source.retext', { sourceId, stagingId: h.staging.stage({ bytes: PDF, extraction: { projection: scanExtraction, metadata: {}, scan: true } }) });
+    const error = await fail(h, 'source.retext', { sourceId, stagingId: h.staging.stage({ bytes: PDF, kind: 'pdf' as const, extraction: { projection: scanExtraction, metadata: {}, scan: true } }) });
     expect(error.message).toContain('found no text');
   });
 });

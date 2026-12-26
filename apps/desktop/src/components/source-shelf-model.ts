@@ -61,7 +61,7 @@ export function importedSourceRows(result: unknown): readonly { readonly sourceI
 }
 
 /** Whether a projection page has enough shape for the reader's text layer; project files are untrusted input. */
-export function readableProjection(value: unknown): { readonly pages?: readonly { readonly width: number; readonly height: number; readonly lines: readonly string[]; readonly items?: readonly { readonly line: number; readonly text: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number }[] }[] } | null {
+export function readableProjection(value: unknown): { readonly pages?: readonly { readonly width: number; readonly height: number; readonly lines: readonly string[]; readonly items?: readonly { readonly line: number; readonly text: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number }[] }[]; readonly blocks?: readonly { readonly id: string; readonly lines: readonly string[] }[] } | null {
   if (typeof value !== 'object' || value === null || (value as { version?: unknown }).version !== 1) return null;
   const pages = (value as { pages?: unknown }).pages;
   if (pages === undefined) return value as never;
@@ -85,8 +85,8 @@ export function readableProjection(value: unknown): { readonly pages?: readonly 
 /** Shelf-wide passage search: the matching over one source's projection pages, shared by the shelf view and tested pure. */
 export interface ShelfPassageHit {
   readonly sourceId: string;
-  /** 0-based page index, the reading order's index, as the anchor addresses use. */
-  readonly page: number;
+  /** The passage's address as the anchor addresses use it: a 0-based page index for a PDF, the block id for an imported kind. */
+  readonly address: { readonly page: number } | { readonly block: string };
   readonly snippet: string;
 }
 
@@ -116,5 +116,12 @@ function snippetOf(page: ProjectionPageLike, wanted: string): string {
 export function searchProjectionPages(sourceId: string, pages: readonly ProjectionPageLike[], query: string): readonly ShelfPassageHit[] {
   const wanted = query.trim().toLocaleLowerCase();
   if (wanted === '') return [];
-  return pages.flatMap((page, index) => matches(page, wanted) ? [{ sourceId, page: index, snippet: snippetOf(page, wanted) }] : []);
+  return pages.flatMap((page, index) => matches(page, wanted) ? [{ sourceId, address: { page: index }, snippet: snippetOf(page, wanted) }] : []);
+}
+
+/** One hit per matching block of a block projection, addressed by the block's id so the reader can scroll to it. */
+export function searchProjectionBlocks(sourceId: string, blocks: readonly { readonly id: string; readonly lines: readonly string[] }[], query: string): readonly ShelfPassageHit[] {
+  const wanted = query.trim().toLocaleLowerCase();
+  if (wanted === '') return [];
+  return blocks.flatMap((block) => matches(block, wanted) ? [{ sourceId, address: { block: block.id }, snippet: snippetOf(block, wanted) }] : []);
 }
