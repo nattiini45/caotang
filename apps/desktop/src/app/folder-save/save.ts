@@ -114,19 +114,12 @@ async function writeFolder(
     const shelf = await sourceShelf();
     // A stored source artifact the folder holds with other bytes refuses the save before the log or a picture is written, so the refusal
     // leaves the folder as it was (preflightStoredSourceFiles).
-    const sources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
+    let sources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
     // The session log is written first, so a log the folder cannot take refuses the save before any project file is written (writeFolderLog).
     if (!nativeAutosave) await writeFolderLog(session, fs);
     // The pictures are copied before the manifest names them, so the folder never holds a manifest without the files it names. A folder
     // holding a different file under one of those names is refused here, before anything is written (project-assets.ts).
     await session.assets.copyTo(root);
-    const sweep = session.sourceProjectionSweep();
-    // The destination folder's own shelf and recovery generations are protected during the runtime sweep, so a projection
-    // only the folder's recovery shelf names survives to be copied back into the folder instead of being deleted first.
-    await shelf.sweepStoredSourceProjections(session.runtimeStore(), session.projectId, shelf.destinationSweepReader(watch.fs, sweep));
-    // Copy a missing re-extraction projection only when the destination shelf, its recovery generations or the session's undo reach needs it.
-    const toCopy = await shelf.missedSourceArtifactsForFolder(watch.fs, sources.missing, session.sourceProjectionReach());
-    await shelf.copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs, toCopy);
     // What a save returns when another program changed a project file after the check above, before the file or metadata it would replace:
     // the write stopped partly, the copy keeps the digests of what this save did write and of no other, and nothing it changed is overwritten.
     const partialDrift = async (paths: readonly string[]): Promise<FolderSaveOutcome> => {
@@ -134,11 +127,32 @@ async function writeFolder(
       const snapshot = { manifestText: await readManifestText(fs), digests: await projectFileDigests(fs) };
       return refusal('files', { changed: [...paths], removed: [], added: [] }, session.state, heldTitles, snapshot, { partial: true });
     };
-    // A source artifact that matched at preflight but changed while the pictures were copied would leave the new shelf and manifest naming
-    // other bytes, so the save stops before writing them, as it does for a project file changed during the write.
-    const changedSources = await shelf.recheckStoredSourceFiles(watch.fs, sources.matched);
-    if (changedSources.length > 0) return partialDrift(changedSources);
-    const state = copyState(session.state);
+    // The shelf used to choose which source artifacts to copy is the shelf the publication snapshot must hold: a command
+    // that replaces the shelf while the destination is being read and the files copied restarts the preflight and copy.
+    let state: ProjectState | undefined;
+    for (;;) {
+      const sweep = session.sourceProjectionSweep();
+      // The destination folder's own shelf and recovery generations are protected during the runtime sweep, so a projection
+      // only the folder's recovery shelf names survives to be copied back into the folder instead of being deleted first.
+      await shelf.sweepStoredSourceProjections(session.runtimeStore(), session.projectId, shelf.destinationSweepReader(watch.fs, sweep));
+      // Capture the shelf alongside the reachability that selects what to copy; the publication snapshot rechecks its identity.
+      const selectionShelf = session.state.sources;
+      const reachable = session.sourceProjectionReach();
+      // Copy a missing re-extraction projection only when the destination shelf, its recovery generations or the session's undo reach needs it.
+      const toCopy = await shelf.missedSourceArtifactsForFolder(watch.fs, sources.missing, reachable);
+      await shelf.copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs, toCopy);
+      // A source artifact that matched at preflight but changed while the pictures were copied would leave the new shelf and manifest naming
+      // other bytes, so the save stops before writing them, as it does for a project file changed during the write.
+      const changedSources = await shelf.recheckStoredSourceFiles(watch.fs, sources.matched);
+      if (changedSources.length > 0) return partialDrift(changedSources);
+      if (session.state.sources !== selectionShelf) {
+        sources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
+        continue;
+      }
+      state = copyState(session.state);
+      break;
+    }
+    if (state === undefined) throw new Error('the folder save did not capture the project state');
     // As with documents, only the copy's own folder can hold skill files and memory notes this session removed. Any other folder keeps every file it has.
     if (held === null) {
       state.removedSkillFiles.clear();
@@ -162,6 +176,13 @@ async function writeFolder(
           await shelf.sweepFolderSourceProjections(watch.fs, session.sourceProjectionSweep(state.sources), session.projectId);
         } catch {
           // The unreachable projection stays in the folder; it costs room, not words.
+        }
+        try {
+          // The shelf write may have rotated the destination's oldest recovery generation out: sweep runtime projections again
+          // against the refreshed destination references and the saved snapshot, so the two stores stay equal on reopen.
+          await shelf.sweepStoredSourceProjections(session.runtimeStore(), session.projectId, shelf.destinationSweepReader(watch.fs, session.sourceProjectionSweep(state.sources)));
+        } catch {
+          // Best effort: a runtime projection left behind is removed by the next save.
         }
       }
       return null;
