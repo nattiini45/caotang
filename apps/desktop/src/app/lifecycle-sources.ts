@@ -176,7 +176,14 @@ export async function presentStoredSourceFiles(store: RuntimeStore, projectId: s
   const differing: string[] = [];
   const identical: { readonly path: string; readonly digest: string }[] = [];
   for (const path of paths) {
-    if (!(await fs.exists(path))) {
+    let present: boolean;
+    try {
+      present = await fs.exists(path);
+    } catch {
+      differing.push(path);
+      continue;
+    }
+    if (!present) {
       copy.push(path);
       continue;
     }

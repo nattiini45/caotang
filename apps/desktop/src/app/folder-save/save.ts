@@ -148,15 +148,19 @@ async function writeFolder(
     for (let attempt = 0; attempt <= sources.missing.length && sourceCopy === null; attempt += 1) {
       const plan = await shelf.presentStoredSourceFiles(store, session.projectId, watch.fs, sources.missing);
       for (const { path, digest } of plan.identical) before.set(path, digest);
-      if (plan.differing.length > 0) sourceCopy = await partialDrift(plan.differing);
-      else if (plan.copy.length > 0) {
-        try {
-          await shelf.copyStoredSourceFiles(store, session.projectId, watch.fs, plan.copy);
-        } catch (error) {
-          if (!(error instanceof FolderDriftError)) throw error;
-          // A path appeared between the recheck and its write; the next pass compares it with the stored bytes, or reports the drift.
-          if (attempt === sources.missing.length) sourceCopy = await partialDrift(error.paths);
-        }
+      if (plan.differing.length > 0) {
+        sourceCopy = await partialDrift(plan.differing);
+        break;
+      }
+      // Every missing path is now either copied or an identical file already in the folder: no further pass is needed.
+      if (plan.copy.length === 0) break;
+      try {
+        await shelf.copyStoredSourceFiles(store, session.projectId, watch.fs, plan.copy);
+        break;
+      } catch (error) {
+        if (!(error instanceof FolderDriftError)) throw error;
+        // A path appeared between the recheck and its write; the next pass compares it with the stored bytes, or reports the drift.
+        if (attempt === sources.missing.length) sourceCopy = await partialDrift(error.paths);
       }
     }
     if (sourceCopy !== null) return sourceCopy;

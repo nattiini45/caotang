@@ -47,6 +47,30 @@ function replacingPictureWrite(root: DirectoryHandleLike, path: string, bytes: U
   return wrap(root, '');
 }
 
+/** A folder that counts how many times each listed source file's bytes are read through it. */
+function countingSourceReads(root: DirectoryHandleLike, paths: readonly string[]): { readonly handle: DirectoryHandleLike; readonly reads: Record<string, number> } {
+  const reads: Record<string, number> = Object.fromEntries(paths.map((path) => [path, 0]));
+  const wrap = (dir: DirectoryHandleLike, at: string): DirectoryHandleLike => ({
+    ...dir,
+    async getDirectoryHandle(child, options) {
+      return wrap(await dir.getDirectoryHandle(child, options), `${at}${child}/`);
+    },
+    async getFileHandle(child, options) {
+      const handle = await dir.getFileHandle(child, options);
+      const path = `${at}${child}`;
+      if (!(path in reads)) return handle;
+      return {
+        ...handle,
+        async getFile() {
+          reads[path] = (reads[path] ?? 0) + 1;
+          return handle.getFile();
+        },
+      };
+    },
+  });
+  return { handle: wrap(root, ''), reads };
+}
+
 /** A folder where the source at `source` can no longer be read once the picture at `picture` has been written through it. */
 function breakingSourceAfterPicture(root: DirectoryHandleLike, source: string, picture: string): DirectoryHandleLike {
   let broken = false;
@@ -235,7 +259,7 @@ async function folderWithoutSource() {
   await writeSourceFile(store, projectId, SOURCE, sourceBytes);
   const beforeDigests = await projectFileDigests(fs);
   const session = new ProjectSession({ store, projectId, state, shadow: null });
-  return { fs, realRoot, oldManifest, oldShelf, sourceBytes, beforeDigests, session };
+  return { store, projectId, fs, realRoot, oldManifest, oldShelf, sourceBytes, beforeDigests, session };
 }
 
 it('leaves an identical source that appeared during picture copy as it is and saves', async () => {
@@ -249,6 +273,25 @@ it('leaves an identical source that appeared during picture copy as it is and sa
     expect(Array.from(await h.fs.readBytes(SOURCE))).toEqual(Array.from(h.sourceBytes));
     expect(await h.fs.exists(PICTURE)).toBe(true);
     expect(await h.fs.read('caotang.json')).not.toBe(h.oldManifest);
+  } finally {
+    await h.session.close();
+  }
+});
+
+it('reads newly copied sources once rather than rechecking them on each retry pass', async () => {
+  const h = await folderWithoutSource();
+  const second = 'sources/s_0123456789.text.json';
+  const projection = new TextEncoder().encode('{"version":1}');
+  await writeSourceFile(h.store, h.projectId, second, projection);
+  try {
+    const { handle: root, reads } = countingSourceReads(h.realRoot, [SOURCE, second]);
+    holdFolderCopy(h.session, root, h.oldManifest, h.beforeDigests);
+    await h.session.assets.writeBytes(PICTURE, new Uint8Array([137, 80, 78, 71]));
+    const outcome = await saveFolder(h.session, root);
+    expect(outcome.kind).toBe('saved');
+    expect(reads).toEqual({ [SOURCE]: 1, [second]: 1 });
+    expect(Array.from(await h.fs.readBytes(SOURCE))).toEqual(Array.from(h.sourceBytes));
+    expect(await h.fs.readBytes(second)).toEqual(projection);
   } finally {
     await h.session.close();
   }

@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest';
 import { createEmptyManifest, createProjectState, MemoryArtifactFs, readSourceFile, writeProjectState, writeSourceFile } from '@caotang/store';
 import { closeOpenedStores, openTestStore } from '@caotang/store/testing';
 
-import { copyStoredSourceFiles, preflightStoredSourceFiles, recheckStoredSourceFiles } from '../src/app/lifecycle-sources.js';
+import { copyStoredSourceFiles, preflightStoredSourceFiles, presentStoredSourceFiles, recheckStoredSourceFiles } from '../src/app/lifecycle-sources.js';
 
 const SOURCE = 'sources/s_0123456789.pdf';
 const PROJECTION = 'sources/s_0123456789.text.json';
@@ -68,6 +68,19 @@ it('rechecks a matching artifact against the bytes the preflight saw', async () 
   expect(await recheckStoredSourceFiles(fs, matched)).toEqual([SOURCE]);
   await fs.remove(SOURCE);
   expect(await recheckStoredSourceFiles(fs, matched)).toEqual([SOURCE]);
+});
+
+it('reports a source whose existence check fails as differing instead of copying it', async () => {
+  const { store, projectId } = await runtime();
+  class UnreadableExistsFs extends MemoryArtifactFs {
+    override async exists(path: string): Promise<boolean> {
+      if (path === SOURCE) throw new Error('access denied');
+      return super.exists(path);
+    }
+  }
+  await writeSourceFile(store, projectId, SOURCE, new Uint8Array([1, 2, 3]));
+  const plan = await presentStoredSourceFiles(store, projectId, new UnreadableExistsFs(), [SOURCE]);
+  expect(plan).toEqual({ copy: [], differing: [SOURCE], identical: [] });
 });
 
 it('preflight refuses a differing artifact before writing any missing artifact', async () => {
