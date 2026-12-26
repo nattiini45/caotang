@@ -139,9 +139,23 @@ describe('goals[] on load (goals-progress §2.2 and §3)', () => {
   it.each<[string, unknown[], string[], ProjectGoal[]]>([
     [
       'drops a goal whose comparator, metric or kind this build does not know (goals-progress §3)',
-      [goal({ comparator: 'roughly' }), goal({ id: 'g_02H2K3M4N5', metric: 'pages' }), goal({ id: 'g_03H2K3M4N5', kind: 'yearly' })],
+      [goal({ comparator: 'roughly' }), goal({ id: 'g_02H2K3M4N5', metric: 'sentences' }), goal({ id: 'g_03H2K3M4N5', kind: 'yearly' })],
       ['goals[0]', 'goals[1]', 'goals[2]'],
       [],
+    ],
+    // goals-progress §11: a pages metric and a valid exclusion list are kept; an unknown, repeated, empty or session exclusion
+    // would be refused by the bus, so the goal is dropped.
+    [
+      'keeps a section limit with pages and exclusions, and drops one whose exclusions the bus would refuse',
+      [
+        goal({ metric: 'pages', exclude: ['footnotes', 'captions'] }),
+        goal({ id: 'g_02H2K3M4N5', exclude: ['chapters'] }),
+        goal({ id: 'g_03H2K3M4N5', exclude: ['footnotes', 'footnotes'] }),
+        goal({ id: 'g_04H2K3M4N5', exclude: [] }),
+        goal({ id: 'g_05H2K3M4N5', ...session, exclude: ['footnotes'] }),
+      ],
+      ['goals[1].exclude', 'goals[2].exclude', 'goals[3].exclude', 'goals[4].exclude'],
+      [goal({ metric: 'pages', exclude: ['footnotes', 'captions'] })],
     ],
     ['drops a goal missing its comparator, a field it cannot do without', [(({ comparator: _c, ...rest }) => rest)(goal())], ['goals[0]'], []],
     ['drops a goal whose id is not the shape the bus enforces, and a second goal that repeats an id', [goal({ id: 'banana' }), goal(), goal({ target: 40_000 })], ['goals[0]', 'goals[2].id'], [goal()]],

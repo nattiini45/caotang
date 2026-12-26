@@ -8,15 +8,24 @@
  * function is pure: the counts, the session records and an injected `today` come in as
  * arguments. Nothing is stored, so nothing can go stale.
  */
+import type { LimitExclusion } from '@caotang/store';
+
 import { ABOUT_TOLERANCE_PERCENT } from './limits.js';
 import { MILLISECONDS_PER_DAY, dayNumber, type LocalDay } from './day.js';
 import { isGiven } from './guards.js';
 
 /**
- * goals-progress §9.2: `chars` counts the non-whitespace code points of a body
- * ({@link goalCharsOf}). Session goals count words, because a session records words.
+ * goals-progress §9.2, §11: `chars` counts the non-whitespace code points of a body
+ * ({@link goalCharsOf}), and `pages` an estimate of the prose PDF's pages (one for each 250 counted words). Session goals
+ * count words, because a session records words.
  */
-export type GoalMetric = 'words' | 'chars';
+export type GoalMetric = 'words' | 'chars' | 'pages';
+
+/** The metrics a goal can measure, as the spec lists them. */
+export const GOAL_METRICS: readonly GoalMetric[] = ['words', 'chars', 'pages'];
+
+export type { LimitExclusion } from '@caotang/store';
+export { LIMIT_EXCLUSIONS, LIMIT_WORDS_PER_PAGE } from '@caotang/store';
 
 const WHITESPACE = /\s/u;
 
@@ -61,11 +70,14 @@ export function sessionGoalProblems(goal: {
   readonly hasDeadline: boolean;
   /** The goal's reset day as given, if any (goals-progress §9.3). Absent or null means the default. */
   readonly resetDay?: unknown;
+  /** The section limit's exclusions, if any (goals-progress §11). */
+  readonly exclude?: unknown;
 }): string[] {
   if (goal.kind !== 'weekly' && goal.kind !== 'monthly') {
     return isGiven(goal.resetDay) ? ['a project goal does not reset, so it takes no reset day'] : [];
   }
   const problems: string[] = [];
+  if (isGiven(goal.exclude)) problems.push(`a ${goal.kind} goal takes no exclusions`);
   if (goal.nodeId !== 'manuscript') problems.push(`a ${goal.kind} goal counts the whole project, so it attaches to the manuscript root`);
   if (goal.metric !== 'words') problems.push(`a ${goal.kind} goal counts words, because a session records words`);
   if (goal.comparator !== 'at-least') problems.push(`a ${goal.kind} goal is a minimum, so its comparator is at-least`);
@@ -182,6 +194,8 @@ export interface ProjectGoal {
   readonly comparator: GoalComparator;
   /** Positive whole number of words, or of characters for the `chars` metric. */
   readonly target: number;
+  /** goals-progress §11: the parts of the section a limited goal leaves out of its count. Absent means nothing is left out. */
+  readonly exclude?: readonly LimitExclusion[];
   /** Date only, local calendar. Absent means open-ended. */
   readonly deadline?: LocalDay;
   /** Completed or abandoned goals leave the rail but stay in the manifest. */
@@ -236,6 +250,10 @@ export interface GoalProbe {
   isGoalTarget(nodeId: string): boolean;
   /** Characters of the node's subtree, for the `chars` metric (goals-progress §9.2). */
   charsOf?(nodeId: string): number;
+  /** Estimated pages of the node's subtree, for the `pages` metric (goals-progress §11). */
+  pagesOf?(nodeId: string): number;
+  /** A section's count with the goal's own metric and exclusions (goals-progress §11); absent falls back to the plain sums. */
+  limitOf?(nodeId: string, metric: GoalMetric, exclude: readonly LimitExclusion[]): number;
   /** Words written in the sessions that ended within a window (goals-progress §9.3). */
   wordsWrittenIn?(window: GoalWindow): number;
 }
@@ -261,7 +279,17 @@ export function goalProgress(goal: ProjectGoal, probe: GoalProbe, today: LocalDa
     return { current: 0, met: false, state: 'target-missing' };
   }
 
-  const current = goal.metric === 'chars' ? (probe.charsOf?.(goal.nodeId) ?? 0) : probe.wordsOf(goal.nodeId);
+  // goals-progress §11: a goal with exclusions counts its section with the store's own rule, so the progress and the
+  // hooks check agree; a probe that cannot count exclusions falls back to its plain sums.
+  const excluded = goal.exclude !== undefined && goal.exclude.length > 0;
+  const current =
+    excluded && probe.limitOf !== undefined
+      ? probe.limitOf(goal.nodeId, goal.metric, goal.exclude ?? [])
+      : goal.metric === 'chars'
+        ? (probe.charsOf?.(goal.nodeId) ?? 0)
+        : goal.metric === 'pages'
+          ? (probe.pagesOf?.(goal.nodeId) ?? 0)
+          : probe.wordsOf(goal.nodeId);
   if (goalMet(goal.comparator, current, goal.target)) {
     return { current, met: true, state: 'met' };
   }

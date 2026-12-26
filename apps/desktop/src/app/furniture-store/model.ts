@@ -172,7 +172,8 @@ export function isEmptyDraft(draft: FilterDraft): boolean {
 
 /**
  * The input a goal save takes from the footer or the inspector: the fields the writer set, before the furniture rules check them.
- * `metric` is `words` (the default) or `chars`; `kind` is `project` (the default), `weekly` or `monthly` (goals-progress §9.2, §9.3).
+ * `metric` is `words` (the default), `chars` or `pages`; `kind` is `project` (the default), `weekly` or `monthly`; `exclude` lists
+ * what a section limit leaves out of its count (goals-progress §9.2, §9.3, §11).
  */
 export interface GoalInput {
   readonly id?: string;
@@ -181,6 +182,8 @@ export interface GoalInput {
   readonly kind?: string | null;
   /** A weekly goal's reset weekday (0 to 6) or a monthly goal's reset day (1 to 28, or `last`); null for the default (§9.3). */
   readonly resetDay?: number | string | null;
+  /** What a section limit leaves out of its count (§11); null or absent for none. */
+  readonly exclude?: readonly string[] | null;
   readonly comparator: string;
   readonly target: number;
   readonly deadline?: string | null;

@@ -40,6 +40,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CRITERIA_KEYS,
+  LIMIT_EXCLUSIONS,
   type FurnitureRoot,
   type GoalComparatorParam,
   type GoalKindParam,
@@ -67,7 +68,7 @@ const ISO = T.toISOString();
  * assertions in the last test then say the fixture really does use every one.
  */
 const GOAL_KINDS: Record<GoalKindParam, true> = { project: true, weekly: true, monthly: true };
-const GOAL_METRICS: Record<GoalMetricParam, true> = { words: true, chars: true };
+const GOAL_METRICS: Record<GoalMetricParam, true> = { words: true, chars: true, pages: true };
 const GOAL_COMPARATORS: Record<GoalComparatorParam, true> = { 'at-least': true, 'at-most': true, about: true };
 const FILTER_ROOTS: Record<FurnitureRoot, true> = { manuscript: true, research: true };
 
@@ -163,6 +164,8 @@ const GOALS: ProjectGoal[] = [
   // A goal on a folder of its own: the bus accepts any folder as a goal
   // target, and only a session goal is bound to the manuscript root.
   projectGoal('g_11H2K3M4N5', 'words', 'at-least', 3_000, { nodeId: 'research' }),
+  // A section limit (goals-progress §11): estimated pages, with every exclusion the bus accepts.
+  projectGoal('g_12H2K3M4N5', 'pages', 'at-most', 12, { exclude: ['footnotes', 'references', 'appendix', 'captions'] }),
 ];
 
 /** The fixture through the store's own writer. */
@@ -234,6 +237,10 @@ describe('the fixture covers the whole vocabulary', () => {
     expect(GOALS.some((goal) => goal.deadline === undefined)).toBe(true);
     expect(GOALS.some((goal) => goal.archived !== undefined)).toBe(true);
     expect(GOALS.some((goal) => goal.archived === undefined)).toBe(true);
+    expect(GOALS.some((goal) => goal.exclude !== undefined)).toBe(true);
+    expect(GOALS.some((goal) => goal.exclude === undefined)).toBe(true);
+    const named = new Set(GOALS.flatMap((goal) => goal.exclude ?? []));
+    expect(named).toEqual(new Set(LIMIT_EXCLUSIONS));
   });
 
   it('covers a session goal with no reset day, and a goal on a folder of its own', () => {

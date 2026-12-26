@@ -1372,6 +1372,11 @@ msgstr "Endpoint (the base URL, ending in /v1)"
 msgid "Endpoint type"
 msgstr "Endpoint type"
 
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Enforce the project’s section limits"
+msgstr "Enforce the project’s section limits"
+
 #. Read-only MCP hooks in project Settings.
 #: apps/desktop/src/components/McpHookSettings.tsx
 msgid "Enter a name for this hook."

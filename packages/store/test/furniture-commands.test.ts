@@ -318,6 +318,49 @@ describe('project.saveGoal', () => {
   });
 });
 
+describe('project.saveGoal with a section limit (goals-progress §11)', () => {
+  it('saves pages and exclusions, writes them, and an undo puts back what it replaced', () => {
+    const h = harness();
+    const saved = succeed(h, 'project.saveGoal', {
+      goal: { id: GOAL, nodeId: CHAPTER, metric: 'pages', comparator: 'at-most', target: 12, exclude: ['footnotes', 'references'] },
+    });
+    expect(h.state.manifest.goals).toEqual([
+      {
+        id: GOAL,
+        nodeId: CHAPTER,
+        metric: 'pages',
+        exclude: ['footnotes', 'references'],
+        comparator: 'at-most',
+        target: 12,
+        createdAt: LATER,
+        updatedAt: LATER,
+      },
+    ]);
+    const text = serializeManifest(h.state.manifest);
+    expect(text).toContain('"metric": "pages"');
+    expect(text).toContain('"exclude": ["footnotes", "references"]');
+    const changed = succeed(h, 'project.saveGoal', { goal: { id: GOAL, nodeId: CHAPTER, comparator: 'at-most', target: 10 } });
+    expect(h.state.manifest.goals?.[0]).not.toHaveProperty('exclude');
+    undoGroup(h, changed);
+    expect(h.state.manifest.goals?.[0]).toMatchObject({ metric: 'pages', exclude: ['footnotes', 'references'], target: 12 });
+    undoGroup(h, saved);
+    expect(h.state.manifest.goals).toEqual([]);
+  });
+
+  it('refuses an unknown exclusion, a repeat, an empty list, and exclusions on a weekly goal', () => {
+    const h = harness();
+    for (const exclude of [['chapters'], ['footnotes', 'footnotes'], [], 'footnotes']) {
+      const result = send(h, 'project.saveGoal', { goal: { id: GOAL, nodeId: CHAPTER, comparator: 'at-most', target: 12, exclude } });
+      expect(result.ok).toBe(false);
+    }
+    const weekly = send(h, 'project.saveGoal', {
+      goal: { id: GOAL, nodeId: 'manuscript', kind: 'weekly', comparator: 'at-least', target: 7_000, exclude: ['footnotes'] },
+    });
+    expect(weekly.ok).toBe(false);
+    expect(h.state.manifest.goals).toBeUndefined();
+  });
+});
+
 describe('project.deleteGoal', () => {
   it('removes the goal, and its undo restores it', () => {
     const h = harness();

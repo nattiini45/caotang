@@ -35,9 +35,9 @@ export function formatDay(day: string, locale: string = formatterLocale()): stri
   return dateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(year, month - 1, date));
 }
 
-/** What a goal counts, in the words the footer uses: "words", or "characters" for the `chars` metric (goals-progress §9.2). */
+/** What a goal counts, in the words the footer uses: "words", "characters" (goals-progress §9.2) or "pages" (§11). */
 export function unitOf(goal: { readonly metric?: string }): string {
-  return goal.metric === 'chars' ? t`characters` : t`words`;
+  return goal.metric === 'chars' ? t`characters` : goal.metric === 'pages' ? t`pages` : t`words`;
 }
 
 /** A pace line's count and noun, in the goal's own unit: "1 word", "850 characters" (goals-progress §2.2, §9.2). */
@@ -45,6 +45,7 @@ export function paceCountOf(goal: { readonly metric?: string }, perDay: number, 
   // The count is formatted for the formatter locale, which can differ from the active UI catalogue;
   // the ICU plural still chooses the noun's form, so a translator sees both inside one message.
   const count = countText(perDay, locale);
+  if (goal.metric === 'pages') return t`${{ count }} ${plural(perDay, { one: 'page', other: 'pages' })}`;
   return goal.metric === 'chars'
     ? t`${{ count }} ${plural(perDay, { one: 'character', other: 'characters' })}`
     : t`${{ count }} ${plural(perDay, { one: 'word', other: 'words' })}`;
@@ -67,6 +68,14 @@ export function goalSentence(
   const title = isolate(nodeTitle);
   // The count is grouped for the formatter locale, which can differ from the active UI catalogue.
   const count = countText(target, locale);
+  // goals-progress §11: pages are a project goal's estimate only, so it takes no session window.
+  if (goal.metric === 'pages' && goal.kind !== 'weekly' && goal.kind !== 'monthly') {
+    if (goal.deadline === undefined) {
+      return t`${select(degree, { least: 'at least', most: 'at most', other: 'about' })} ${{ count }} ${plural(target, { one: 'page', other: 'pages' })} on ${{ title }}`;
+    }
+    const by = formatDay(goal.deadline, locale);
+    return t`${select(degree, { least: 'at least', most: 'at most', other: 'about' })} ${{ count }} ${plural(target, { one: 'page', other: 'pages' })} on ${{ title }} by ${{ by }}`;
+  }
   if (goal.kind === 'weekly') {
     return goal.metric === 'chars'
       ? t`${select(degree, { least: 'at least', most: 'at most', other: 'about' })} ${{ count }} ${plural(target, { one: 'character', other: 'characters' })} this week`
