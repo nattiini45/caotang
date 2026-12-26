@@ -151,6 +151,7 @@ export { createIndexedDbVaultPort, PROVIDER_KEY_DB_NAME, type IndexedDbVaultOpti
 export { createGateway, type Gateway, type GatewayOptions, type GatewayTraceEvent } from './gateway.js';
 export {
   assertLocalOnly,
+  assertPolicyUsable,
   confidentialityRefusal,
   createRestoreStream,
   isLocalProvider,

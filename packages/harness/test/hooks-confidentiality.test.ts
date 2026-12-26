@@ -39,6 +39,15 @@ describe('reading a confidentiality hook', () => {
     expect(readHook(raw({ kind: 'confidentiality', localOnly: true, extra: 1 }), true).ok).toBe(false);
   });
 
+  it('refuses names or pseudonyms that repeat under the gateway’s matching fold (case, composition, ß/ss)', () => {
+    const map = (...pairs: { from: string; to: string }[]) => readHook(raw({ kind: 'confidentiality', pseudonyms: pairs }), true);
+    expect(map({ from: 'Elena', to: 'Party A' }, { from: 'Robert', to: 'PARTY A' }).ok).toBe(false);
+    expect(map({ from: 'Elena', to: 'Party A' }, { from: 'ELENA', to: 'Party B' }).ok).toBe(false);
+    expect(map({ from: 'Jos\u00E9', to: 'Party A' }, { from: 'Jose\u0301', to: 'Party B' }).ok).toBe(false);
+    expect(map({ from: 'Wei\u00DF', to: 'Party A' }, { from: 'WEISS', to: 'Party B' }).ok).toBe(false);
+    expect(map({ from: 'Elena', to: 'Party A' }, { from: 'Robert', to: 'Party B' }).ok).toBe(true);
+  });
+
   it('needs localOnly: true or a party map, and pairs the event with the check kind', () => {
     expect(readHook(raw({ kind: 'confidentiality' }), true).ok).toBe(false);
     expect(readHook(raw({ kind: 'confidentiality', localOnly: false }), true).ok).toBe(false);
@@ -75,6 +84,16 @@ describe('running the confidentiality check at provider.before', () => {
     expect(confidentialityPolicyOf([hook({ onBlock: 'warn', handler: { kind: 'check', check: { kind: 'confidentiality', pseudonyms: [map] } } })])).toEqual({ localOnly: false, pseudonyms: [map] });
     expect(confidentialityPolicyOf([hook({ enabled: false })])).toBeUndefined();
     expect(confidentialityPolicyOf([hook({ event: 'tool.before' })])).toBeUndefined();
-    expect(confidentialityPolicyOf([hook(), hook({ id: 'h_1111111111', handler: { kind: 'check', check: { kind: 'confidentiality', pseudonyms: [map, map] } } })])).toEqual({ localOnly: true, pseudonyms: [map] });
+    const repeated = confidentialityPolicyOf([hook(), hook({ id: 'h_1111111111', handler: { kind: 'check', check: { kind: 'confidentiality', pseudonyms: [map, map] } } })]);
+    expect(repeated).toEqual({ localOnly: true, pseudonyms: [map], refusal: expect.stringContaining('party map') });
+    // Two hooks whose destinations collide under the matching fold must refuse cloud calls, not silently drop the second rule.
+    const conflicting = confidentialityPolicyOf([
+      hook({ handler: { kind: 'check', check: { kind: 'confidentiality', pseudonyms: [{ from: 'Elena', to: 'Party A' }] } } }),
+      hook({ id: 'h_1111111111', handler: { kind: 'check', check: { kind: 'confidentiality', pseudonyms: [{ from: 'Robert', to: 'PARTY A' }] } } }),
+    ]);
+    expect(conflicting?.refusal).toContain('party map');
+    expect(conflicting?.refusal).not.toContain('Elena');
+    expect(conflicting?.refusal).not.toContain('Robert');
+    expect(conflicting?.refusal).not.toContain('PARTY A');
   });
 });

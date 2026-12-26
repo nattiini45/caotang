@@ -7,6 +7,7 @@ import { DETERMINISTIC_CHECK_IDS } from '@caotang/coherence';
 import { createHookRunner, TOOL_NAMES, type HookInput } from '@caotang/harness';
 import { getBody } from '@caotang/store';
 import { isolate } from '@caotang/i18n';
+import { parsePartyMapText, type PartyMapProblem } from '../app/party-map-text.js';
 import type { ProjectSession } from '../app/session.js';
 import type { AppServices } from '../app/services.js';
 import { explain } from './actions.js';
@@ -87,9 +88,19 @@ function HookForm({ session, initial, onSave, onCancel }: { session: ProjectSess
   const [problem, setProblem] = useState<string | null>(null);
   const [tested, setTested] = useState(false);
   const check = hook.handler.check;
+  // The party map is kept as the raw textarea text, so a malformed line is never silently dropped from the draft.
+  const [partyText, setPartyText] = useState(() => (check.kind === 'confidentiality' ? (check.pseudonyms ?? []).map((pair) => `${pair.from} = ${pair.to}`).join('\n') : ''));
+  const partyProblemText = (party: PartyMapProblem): string =>
+    party.kind === 'separator'
+      ? t`Line ${{ line: party.line }}: enter both sides of the party map as “real name = pseudonym”.`
+      : t`Line ${{ line: party.line }}: both the real name and the pseudonym need text.`;
   const update = (next: HookDraft): void => { setHook(next); setTested(false); setProblem(null); };
   const changeCheck = (next: HookCheck): void => update({ ...hook, handler: { kind: 'check', check: next } });
   const validated = (): HookDraft | null => {
+    if (check.kind === 'confidentiality') {
+      const parsed = parsePartyMapText(partyText);
+      if (parsed.problem !== null) { setProblem(partyProblemText(parsed.problem)); return null; }
+    }
     const result = readHook(hook, false);
     if (!result.ok) { setProblem(explain(result.error)); return null; }
     setProblem(null);
@@ -137,7 +148,7 @@ function HookForm({ session, initial, onSave, onCancel }: { session: ProjectSess
         {check.kind === 'confidentiality' ? <>
           <p className="settings-note"><Trans>Confidentiality mode keeps this project's text off cloud providers. It only runs at the provider.before event. With the box ticked, every call to a provider that is not Ollama, LM Studio or llama.cpp on this computer is stopped, whatever the setting below says. A party map replaces each name with a pseudonym before a cloud call and restores it in the reply.</Trans></p>
           <label className="settings-check"><input type="checkbox" checked={check.localOnly === true} onChange={(event) => changeCheck({ kind: 'confidentiality', ...(check.pseudonyms === undefined ? {} : { pseudonyms: check.pseudonyms }), ...(event.target.checked ? { localOnly: true } : {}) })} /><span><Trans>Only call Ollama, LM Studio and llama.cpp on this computer</Trans></span></label>
-          <label><span><Trans>Party pseudonyms (one per line: real name = pseudonym)</Trans></span><textarea aria-label={t`Party pseudonyms`} rows={3} defaultValue={(check.pseudonyms ?? []).map((pair) => `${pair.from} = ${pair.to}`).join('\n')} onChange={(event) => { const pairs = event.target.value.split('\n').map((line) => line.split('=')).filter((parts) => parts.length >= 2 && (parts[0] ?? '').trim() !== '' && parts.slice(1).join('=').trim() !== '').map((parts) => ({ from: (parts[0] ?? '').trim(), to: parts.slice(1).join('=').trim() })); changeCheck({ kind: 'confidentiality', ...(check.localOnly === undefined ? {} : { localOnly: check.localOnly }), ...(pairs.length === 0 ? {} : { pseudonyms: pairs }) }); }} /></label>
+          <label><span><Trans>Party pseudonyms (one per line: real name = pseudonym)</Trans></span><textarea aria-label={t`Party pseudonyms`} rows={3} value={partyText} onChange={(event) => { const text = event.target.value; setPartyText(text); setTested(false); const parsed = parsePartyMapText(text); if (parsed.problem !== null) { setProblem(partyProblemText(parsed.problem)); return; } setProblem(null); changeCheck({ kind: 'confidentiality', ...(check.localOnly === undefined ? {} : { localOnly: check.localOnly }), ...(parsed.pairs.length === 0 ? {} : { pseudonyms: parsed.pairs }) }); }} /></label>
         </> : null}
         {check.kind === 'status' ? <label><span><Trans>Allowed statuses (comma-separated)</Trans></span><input required defaultValue={check.allowed.join(', ')} list="hook-statuses" onChange={(event) => changeCheck({ ...check, allowed: listOf(event.target.value) })} /><datalist id="hook-statuses">{session.state.manifest.vocabulary.statuses.map((status) => <option key={status.id} value={status.name} />)}</datalist></label> : null}
         {check.kind === 'coherence' ? <>

@@ -9,7 +9,7 @@ import { EgressDeniedError } from '../errors.js';
 import { checkRequestImages } from '../parts.js';
 import { CallerCancelled } from '../timing.js';
 import { assertEgress, streamChat, type StreamStats } from '../transport.js';
-import { assertLocalOnly, createRestoreStream, isLocalProvider, pseudonymiseRequest } from '../confidentiality.js';
+import { assertLocalOnly, assertPolicyUsable, createRestoreStream, isLocalProvider, pseudonymiseRequest } from '../confidentiality.js';
 import { ZERO, type GatewayCore } from './core.js';
 import type { MovedFrom } from '../route.js';
 import type { CallBuilder } from './request.js';
@@ -92,6 +92,7 @@ export function createCallRunner(core: GatewayCore, parts: CallRunnerParts): Tar
       // §10: a local-only lock refuses a cloud target before the route check, the image gate, the key reveal or a socket.
       const policy = core.confidentiality();
       assertLocalOnly(policy, profile);
+      assertPolicyUsable(policy, profile);
       const model = req.model ?? routed?.model ?? profile.defaultModel;
       const baseSent: ChatRequest =
         req.thinking === undefined && routed?.thinking !== undefined ? { ...req, thinking: routed.thinking } : req;

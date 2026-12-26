@@ -18,6 +18,7 @@
  * text, so text with no match passes through unchanged. The map itself is never sent, logged or attached to an error.
  */
 
+import { foldForMatch } from '@caotang/i18n';
 import { hostOf, isLocalBase } from './base-url.js';
 import { EgressDeniedError } from './errors.js';
 import { presetForProfile } from './presets/index.js';
@@ -40,6 +41,11 @@ export interface ConfidentialityPolicy {
   readonly localOnly: boolean;
   /** Party names replaced before a cloud call and restored in its reply. Empty when no map is set. */
   readonly pseudonyms: readonly PseudonymPair[];
+  /**
+   * Set when the merged policy cannot be used for a cloud call (two entries fold to the same side); a fixed sentence that
+   * names no party. A local server call is not affected.
+   */
+  readonly refusal?: string;
 }
 
 /** Whether a profile sends nothing to another computer: the mock (no network) and the three local model presets on a loopback address. */
@@ -62,6 +68,12 @@ export function assertLocalOnly(policy: ConfidentialityPolicy | undefined, profi
   throw new EgressDeniedError(confidentialityRefusal(profile));
 }
 
+/** Refuses a cloud call when the project's merged party map is unusable (two entries fold to the same side). Names no party. */
+export function assertPolicyUsable(policy: ConfidentialityPolicy | undefined, profile: ProfileView): void {
+  if (policy?.refusal === undefined || isLocalProvider(profile)) return;
+  throw new EgressDeniedError(policy.refusal);
+}
+
 /* ------------------------------------------------------------------ *
  * Matching: canonical form, case fold, word boundaries
  * ------------------------------------------------------------------ */
@@ -77,14 +89,17 @@ const MARK = /^\p{M}$/u;
 /** Hangul jamo take part in NFC composition with one another; keep a run of them in one cluster. */
 const HANGUL_JAMO = /^[\u1100-\u11FF\uA960-\uA97F\uD7B0-\uD7FF]$/u;
 
-/** Folds one NFC-normalised term or cluster: full lower case (so İ becomes i + combining dot), codex apostrophe and sigma folds. */
+/**
+ * Folds one NFC-normalised term or cluster the way hook validation does (`foldForMatch` from @caotang/i18n): full
+ * Unicode case folding, so ß and ẞ become "ss" (WEISS matches Weiß), İ becomes i + combining dot and ligatures expand.
+ */
 function foldSearch(text: string): string {
-  return text.toLowerCase().replace(/[‘’ʼ]/g, "'").replace(/ς/g, 'σ').replace(/ſ/g, 's');
+  return foldForMatch(text);
 }
 
-/** Canonical folded form of a name or pseudonym, matched the same way as text. */
+/** Canonical folded form of a name or pseudonym, matched the same way as text and validated the same way in hooks. */
 function foldTerm(term: string): string {
-  return foldSearch(term.normalize('NFC'));
+  return foldSearch(term);
 }
 
 const isLow = (unit: number): boolean => unit >= 0xdc00 && unit <= 0xdfff;
@@ -204,16 +219,20 @@ interface Rewritten {
 }
 
 /**
- * Rewrites the matches whose original start is before `limitOriginal`, cutting from the original text so unmatched
- * text is passed through unchanged. A match may extend past the limit (its whole original span is emitted).
+ * Rewrites the matches whose original start lies in [startOriginal, limitOriginal), cutting from the original text so
+ * unmatched text is passed through unchanged. A match may extend past the limit (its whole original span is emitted).
+ * The characters before startOriginal are left context only: they are never emitted or rewritten, but a match at
+ * startOriginal sees its left neighbour there (the stream restorer passes the preceding character this way).
  */
-function rewritePrepared(prepared: Prepared, rules: readonly MatchRule[], limitOriginal: number): Rewritten {
+function rewritePrepared(prepared: Prepared, rules: readonly MatchRule[], limitOriginal: number, startOriginal = 0): Rewritten {
   const { original, search, segments } = prepared;
   const limit = Math.min(limitOriginal, original.length);
+  const start = Math.min(startOriginal, original.length);
   let out = '';
-  let copied = 0;
-  let at = 0;
+  let copied = start;
   let cursor = 0;
+  while (cursor < segments.length && segments[cursor]!.origEnd <= start) cursor += 1;
+  let at = cursor < segments.length ? segments[cursor]!.searchStart : search.length;
   while (at < search.length && cursor < segments.length) {
     while (cursor < segments.length && segments[cursor]!.searchEnd <= at) cursor += 1;
     if (cursor >= segments.length) break;
@@ -310,7 +329,106 @@ function rewriteJsonValue(value: unknown, pairs: readonly PseudonymPair[], site:
   return value;
 }
 
-/** Escape-aware rewrite of JSON text (tool-call arguments): parse, rewrite string values, stringify; refuse if unparseable. */
+/**
+ * Whether valid JSON text has an object with a repeated member name. JSON.parse keeps only the last member, so an
+ * earlier one would be checked by nothing if the original text were forwarded.
+ */
+function hasDuplicateMembers(text: string): boolean {
+  let i = 0;
+  const skipSpace = (): void => {
+    while (i < text.length) {
+      const ch = text[i];
+      if (ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t') i += 1;
+      else break;
+    }
+  };
+  const readString = (): string => {
+    const start = i;
+    i += 1;
+    while (i < text.length) {
+      const ch = text[i];
+      if (ch === '\\') {
+        i += 2;
+        continue;
+      }
+      if (ch === '"') {
+        i += 1;
+        return JSON.parse(text.slice(start, i)) as string;
+      }
+      i += 1;
+    }
+    return '';
+  };
+  const value = (): boolean => {
+    skipSpace();
+    const ch = text[i];
+    if (ch === '"') {
+      readString();
+      return false;
+    }
+    if (ch === '{') {
+      i += 1;
+      const keys = new Set<string>();
+      skipSpace();
+      if (text[i] === '}') {
+        i += 1;
+        return false;
+      }
+      for (;;) {
+        skipSpace();
+        const key = readString();
+        if (keys.has(key)) return true;
+        keys.add(key);
+        skipSpace();
+        i += 1;
+        if (value()) return true;
+        skipSpace();
+        if (text[i] === ',') {
+          i += 1;
+          continue;
+        }
+        if (text[i] === '}') {
+          i += 1;
+          return false;
+        }
+        return false;
+      }
+    }
+    if (ch === '[') {
+      i += 1;
+      skipSpace();
+      if (text[i] === ']') {
+        i += 1;
+        return false;
+      }
+      for (;;) {
+        if (value()) return true;
+        skipSpace();
+        if (text[i] === ',') {
+          i += 1;
+          continue;
+        }
+        if (text[i] === ']') {
+          i += 1;
+          return false;
+        }
+        return false;
+      }
+    }
+    while (i < text.length) {
+      const c = text[i];
+      if (c === ',' || c === '}' || c === ']' || c === ' ' || c === '\n' || c === '\r' || c === '\t') break;
+      i += 1;
+    }
+    return false;
+  };
+  return value();
+}
+
+/**
+ * Escape-aware rewrite of JSON text (tool-call arguments): parse, reject duplicate members, rewrite string values and
+ * send only the rewritten serialization; refuse if unparseable or an identifier carries a party name.
+ */
 function pseudonymiseJsonText(text: string, pairs: readonly PseudonymPair[], site: string): string {
   let parsed: unknown;
   try {
@@ -320,9 +438,12 @@ function pseudonymiseJsonText(text: string, pairs: readonly PseudonymPair[], sit
       `Confidentiality mode cannot send ${site}: the recorded JSON text cannot be parsed, so it cannot be rewritten safely.`,
     );
   }
-  const before = JSON.stringify(parsed);
-  const rewritten = JSON.stringify(rewriteJsonValue(parsed, pairs, site));
-  return rewritten === before ? text : rewritten;
+  if (hasDuplicateMembers(text)) {
+    throw new EgressDeniedError(
+      `Confidentiality mode cannot send ${site}: the recorded JSON text repeats a member name, so it cannot be checked and rewritten safely.`,
+    );
+  }
+  return JSON.stringify(rewriteJsonValue(parsed, pairs, site));
 }
 
 /** Restores string values inside JSON text; text that is not valid JSON is left as the provider sent it. */
@@ -464,10 +585,14 @@ interface Restorer {
   flush(): string;
 }
 
+/** Original code units of already-emitted text kept only as left context for the held tail's first character. */
+const STREAM_CONTEXT_KEEP = 8;
+
 /**
  * Buffers a tail long enough to hold a pseudonym split across streaming chunks (with room for decomposed characters),
  * so a restored name can span a chunk boundary. Only the held tail is delayed; unmatched text is emitted as it
- * arrived, unchanged.
+ * arrived, unchanged. The last emitted characters are kept as non-emitting left context, so a match at the start of
+ * the held tail still sees the word boundary it had in the whole text ("AX" held as "X" is not restored as "AElena").
  */
 function createRestorer(pairs: readonly PseudonymPair[]): Restorer {
   const rules = rulesOf(pairs, 'reverse');
@@ -475,6 +600,7 @@ function createRestorer(pairs: readonly PseudonymPair[]): Restorer {
   const longest = pairs.reduce((max, pair) => Math.max(max, foldTerm(pair.to).length, pair.to.length), 0);
   const hold = longest * 4 + 16;
   let carry = '';
+  let context = '';
   return {
     push(text: string): string {
       if (text === '') return '';
@@ -486,14 +612,20 @@ function createRestorer(pairs: readonly PseudonymPair[]): Restorer {
       let safeStart = work.length - hold;
       // Never split a surrogate pair between what is emitted and what is held.
       if (safeStart > 0 && isLow(work.charCodeAt(safeStart)) && isHigh(work.charCodeAt(safeStart - 1))) safeStart += 1;
-      const result = rewritePrepared(prepare(work), rules, safeStart);
-      carry = work.slice(result.emitEnd);
-      return result.emit;
+      const prefixLength = context.length;
+      const result = rewritePrepared(prepare(context + work), rules, prefixLength + safeStart, prefixLength);
+      const emitted = result.emit;
+      carry = work.slice(result.emitEnd - prefixLength);
+      if (emitted !== '') context = (context + emitted).slice(-STREAM_CONTEXT_KEEP);
+      return emitted;
     },
     flush(): string {
-      const out = rewriteAll(carry, rules);
+      const prefixLength = context.length;
+      const prepared = prepare(context + carry);
+      const result = rewritePrepared(prepared, rules, prepared.original.length, prefixLength);
       carry = '';
-      return out;
+      context = '';
+      return result.emit;
     },
   };
 }

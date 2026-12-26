@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+
+import { act } from 'react';
+import { describe, expect, it } from 'vitest';
+import { createEmptyManifest, createProjectState } from '@caotang/store';
+import { DEFAULT_SETTINGS } from '../src/app/settings.js';
+import { SettingsStore } from '../src/app/services.js';
+import type { AppServices } from '../src/app/services.js';
+import type { ProjectSession } from '../src/app/session.js';
+import { HookSettings } from '../src/components/HookSettings.js';
+import { activateEnglish } from '../src/i18n/runtime.js';
+import { mount } from './support/dom.js';
+import { memoryDb } from './support/session.js';
+
+const initialHook = {
+  id: 'h_0000000000',
+  name: 'Confidentiality',
+  event: 'provider.before' as const,
+  handler: { kind: 'check' as const, check: { kind: 'confidentiality' as const, pseudonyms: [{ from: 'Elena', to: 'Party A' }] } },
+  onBlock: 'block' as const,
+  enabled: true,
+};
+
+function fixture() {
+  const manifest = createEmptyManifest('Hooks');
+  manifest.agent = { hooks: [initialHook] };
+  const state = createProjectState(manifest);
+  const dispatched: { name: string; params: unknown }[] = [];
+  const session = {
+    subscribe: () => () => undefined,
+    getVersion: () => 0,
+    state,
+    dispatch: (name: string, params: unknown) => {
+      dispatched.push({ name, params });
+      return { ok: true, value: {} };
+    },
+  } as unknown as ProjectSession;
+  const db = memoryDb();
+  const settings = new SettingsStore(db, DEFAULT_SETTINGS);
+  const client = { onHealthChange: () => () => undefined, onToolListChanged: () => () => undefined };
+  const services = { db, settings, mcp: { client } } as unknown as AppServices;
+  return { session, services, dispatched };
+}
+
+async function setTextarea(host: HTMLElement, value: string): Promise<void> {
+  const textarea = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Party pseudonyms"]');
+  expect(textarea).toBeTruthy();
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+  await act(async () => {
+    setter?.call(textarea, value);
+    textarea?.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+describe('the confidentiality party map in Settings › Hooks', () => {
+  it('rejects a malformed line with its line number and saves nothing until the whole draft is valid', async () => {
+    activateEnglish();
+    const { session, services, dispatched } = fixture();
+    const view = mount({ stubs: ['resizeObserver', 'layout'] });
+    try {
+      await view.render(<HookSettings session={session} services={services} />);
+      const edit = [...view.host.querySelectorAll('button')].find((button) => button.textContent?.startsWith('Edit'));
+      expect(edit).toBeTruthy();
+      await act(async () => { edit?.click(); });
+
+      await setTextarea(view.host, 'Elena = Party A\nRobert =');
+      const alert = view.host.querySelector('[role="alert"]');
+      expect(alert?.textContent).toContain('Line 2');
+
+      await act(async () => {
+        view.host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      expect(dispatched).toHaveLength(0);
+      expect(view.host.querySelector('[role="alert"]')?.textContent).toContain('Line 2');
+
+      await setTextarea(view.host, 'Elena = Party A\nRobert = Party B');
+      await act(async () => {
+        view.host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      expect(dispatched).toHaveLength(1);
+      const saved = dispatched[0]?.params as { hook: { handler: { check: { pseudonyms: unknown[] } } } };
+      expect(saved.hook.handler.check.pseudonyms).toEqual([{ from: 'Elena', to: 'Party A' }, { from: 'Robert', to: 'Party B' }]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  it('reports a line without a separator by its line number', async () => {
+    activateEnglish();
+    const { session, services, dispatched } = fixture();
+    const view = mount({ stubs: ['resizeObserver', 'layout'] });
+    try {
+      await view.render(<HookSettings session={session} services={services} />);
+      const edit = [...view.host.querySelectorAll('button')].find((button) => button.textContent?.startsWith('Edit'));
+      await act(async () => { edit?.click(); });
+      await setTextarea(view.host, 'Elena = Party A\nRobert Party B');
+      expect(view.host.querySelector('[role="alert"]')?.textContent).toContain('Line 2');
+      await act(async () => {
+        view.host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      expect(dispatched).toHaveLength(0);
+    } finally {
+      await view.unmount();
+    }
+  });
+});

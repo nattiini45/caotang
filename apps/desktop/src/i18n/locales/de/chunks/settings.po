@@ -1796,6 +1796,16 @@ msgstr "Die Grenzen gelten für Anzahl und Alter der Sitzungen, nicht für Durch
 msgid "Limits you set on your own key. A turn is held to them in every mode: it stops on a question before a model call that could pass one, and a turn that works for its minutes is ended mid-call. Leave a field empty for its default, or for no limit. The cost limit needs prices on the active profile (Settings › Providers). In Accept edits and Auto, a turn is also held to {defaultTokens} tokens and {defaultSteps} steps when those are empty."
 msgstr "Limits, die Sie für Ihren eigenen Schlüssel festlegen. Jeder Zug wird in jedem Modus an sie gehalten: Er stoppt bei einer Frage, bevor ein Modell-Aufruf eines überschreiten könnte, und ein Zug, der seine Minuten arbeitet, wird mitten im Aufruf beendet. Lassen Sie ein Feld leer für den Standardwert oder für kein Limit. Das Kostenlimit benötigt Preise im aktiven Profil (Einstellungen › Anbieter). In „Änderungen akzeptieren“ und „Auto“ wird ein Zug außerdem an {defaultTokens} Token und {defaultSteps} Schritte gehalten, wenn diese leer sind."
 
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Line {line}: both the real name and the pseudonym need text."
+msgstr "Zeile {line}: Sowohl der echte Name als auch das Pseudonym brauchen Text."
+
+#. Interpolated values: name, number, event, tool, issuer, document, action, detail
+#: apps/desktop/src/components/HookSettings.tsx
+msgid "Line {line}: enter both sides of the party map as “real name = pseudonym”."
+msgstr "Zeile {line}: Geben Sie beide Seiten der Parteienzuordnung als „Echter Name = Pseudonym“ ein."
+
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Loading the interface…"

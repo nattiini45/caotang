@@ -30,7 +30,7 @@ import { runRoute, type RouteDeps } from './route.js';
 import { createGatewayCore, ZERO } from './gateway/core.js';
 import { createCallBuilder, settleOutput } from './gateway/request.js';
 import { createCallRunner, ITERATOR_ABANDONED } from './gateway/call.js';
-import { assertLocalOnly } from './confidentiality.js';
+import { assertLocalOnly, assertPolicyUsable } from './confidentiality.js';
 import type { Gateway, GatewayOptions } from './gateway-types.js';
 import type {
   ChatChunk,
@@ -63,7 +63,9 @@ export function createGateway(options: GatewayOptions): Gateway {
    * key material, and the target carries the revealed headers the transport scrubs.
    */
   const openRead = async (profile: ProfileView, model: string, path: string) => {
-    assertLocalOnly(core.confidentiality(), profile);
+    const policy = core.confidentiality();
+    assertLocalOnly(policy, profile);
+    assertPolicyUsable(policy, profile);
     assertEgress(deps, `${profile.baseUrl}${path}`, profile.id);
     const revealed = await secretsFor(profile);
     return { revealed, target: callTo(profile, model, path, revealed) };

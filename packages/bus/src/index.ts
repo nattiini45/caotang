@@ -189,6 +189,7 @@ export {
   HOOK_TEXT_MAX,
   HOOK_TOOLS_MAX,
   HOOK_WORDS_MAX,
+  CONFIDENTIALITY_MAP_CONFLICT,
   confidentialityPolicyOf,
   isHookCheckId,
   isHookId,

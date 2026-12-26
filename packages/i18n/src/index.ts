@@ -25,6 +25,7 @@ export {
   relativeTimeFormat,
 } from './format.js';
 export { defaultTitleOf, isDefaultTitle, type DefaultTitleKind } from './default-titles.js';
+export { foldForMatch } from './fold.js';
 
 /** First strong isolate (U+2068): opens a run whose direction comes from its own first strong character. */
 export const FSI = '\u2068';

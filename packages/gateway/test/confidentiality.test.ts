@@ -91,6 +91,14 @@ describe('the pseudonym map', () => {
     expect(restoreText('X_1, X2, X² and X.', [{ from: 'Acme', to: 'X' }])).toBe('X_1, X2, X² and Acme.');
   });
 
+  it('folds expanding capital spellings (ß → ss, ligatures) in both directions', () => {
+    const pairs = [{ from: 'Wei\u00DF', to: 'Party A' }, { from: 'Stra\u00DFe', to: 'Party B' }, { from: '\uFB01le', to: 'Party C' }];
+    expect(pseudonymiseText('WEISS, Weiss and wei\u00DF agree.', pairs)).toBe('Party A, Party A and Party A agree.');
+    expect(pseudonymiseText('STRASSE and Stra\u00DFe close.', pairs)).toBe('Party B and Party B close.');
+    expect(pseudonymiseText('FILE and \uFB01le open.', pairs)).toBe('Party C and Party C open.');
+    expect(restoreText('party a and PARTY B arrive.', pairs)).toBe('Wei\u00DF and Stra\u00DFe arrive.');
+  });
+
   it('treats a script written without spaces as a boundary, and matches inside one anywhere', () => {
     const latin = [{ from: 'Elena', to: 'Party A' }];
     expect(pseudonymiseText('Elena在 here', latin)).toBe('Party A在 here');
@@ -153,6 +161,21 @@ describe('the pseudonym map', () => {
     expect(() => pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'note', argumentsJson: '{not json' }] }] }, west)).toThrow(EgressDeniedError);
   });
 
+  it('refuses recorded tool-call arguments that repeat a JSON member instead of forwarding them unchecked', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    for (const argumentsJson of ['{"name":"Elena","name":"other"}', '{"outer":{"name":"Elena","name":"other"},"list":[{"x":"Elena","x":"other"}]}']) {
+      let error: unknown;
+      try {
+        pseudonymiseRequest({ messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'note', argumentsJson }] }] }, pairs);
+      } catch (thrown) {
+        error = thrown;
+      }
+      expect(error).toBeInstanceOf(EgressDeniedError);
+      expect(String((error as Error).message)).not.toContain('Elena');
+      expect(String((error as Error).message)).not.toContain('other');
+    }
+  });
+
   it('refuses a history tool call whose name carries a party name, even when that tool is not in this request', () => {
     const req = { messages: [{ role: 'assistant' as const, content: '', toolCalls: [{ id: 'c1', name: 'mcp__Acme__read', argumentsJson: '{}' }] }] };
     expect(() => pseudonymiseRequest(req, PAIRS)).toThrow(EgressDeniedError);
@@ -208,6 +231,40 @@ describe('the pseudonym map', () => {
     });
     expect(out.toolCalls?.[0]?.argumentsJson).toBe('{"party":"Acme GmbH"}');
     expect(out.reasoning?.[0]?.text).toBe('Acme objects');
+  });
+
+  it('keeps the left word boundary of a carried tail so a streamed reply agrees with whole-text restoration', () => {
+    const pairs = [{ from: 'Elena', to: 'X' }];
+    const text = 'AX' + ' '.repeat(19);
+    const stream = createRestoreStream(pairs);
+    const parts: string[] = [];
+    for (const chunk of [{ delta: 'AX' }, { delta: ' '.repeat(19) }, { finishReason: 'stop' as const }]) {
+      const out = stream.step(chunk);
+      if (out.delta !== undefined) parts.push(out.delta);
+    }
+    const tail = stream.end();
+    if (tail?.delta !== undefined) parts.push(tail.delta);
+    expect(parts.join('')).toBe(text);
+    expect(parts.join('')).toBe(restoreText(text, pairs));
+  });
+
+  it('agrees with whole-text restoration at every split of a reply', () => {
+    const pairs = [{ from: 'Elena', to: 'X' }, { from: 'Acme GmbH', to: 'Party A' }];
+    const samples = ['AX' + ' '.repeat(25), 'X Party A X', 'AXParty AY Party A.', 'Party A meets Party AX'];
+    for (const sample of samples) {
+      const expected = restoreText(sample, pairs);
+      for (let cut = 0; cut <= sample.length; cut += 1) {
+        const stream = createRestoreStream(pairs);
+        let out = '';
+        const firstOut = stream.step({ delta: sample.slice(0, cut) });
+        if (firstOut.delta !== undefined) out += firstOut.delta;
+        const secondOut = stream.step({ delta: sample.slice(cut), finishReason: 'stop' });
+        if (secondOut.delta !== undefined) out += secondOut.delta;
+        const tail = stream.end();
+        if (tail?.delta !== undefined) out += tail.delta;
+        expect(out, `cut ${cut} of ${JSON.stringify(sample)}`).toBe(expected);
+      }
+    }
   });
 
   it('passes unmatched streaming text through byte-for-byte, including decomposed characters', () => {
@@ -287,6 +344,20 @@ describe('the gateway under confidentiality mode', () => {
     const { error } = await collect(h.gateway.complete({ ...userMessage('x'), tools: [tool], profileId: cloud.id }));
     expect(error).toBeInstanceOf(EgressDeniedError);
     expect(String((error as Error).message)).toContain('Confidentiality mode');
+    expect(h.net.calls).toHaveLength(0);
+  });
+
+  it('refuses a cloud call when the merged party map conflicts under the matching fold, without naming a party', async () => {
+    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])) });
+    const cloud = await addEndpoint(h, { name: 'Cloud' });
+    const refusal = 'Confidentiality mode cannot send to a cloud provider: the project’s party map has two entries that become the same name or pseudonym after case folding, so a reply could be restored to the wrong party. Make each name and each pseudonym distinct in Settings › Hooks.';
+    h.gateway.setConfidentiality(() => ({ localOnly: false, pseudonyms: [{ from: 'Elena', to: 'Party A' }], refusal }));
+    const { error } = await collect(h.gateway.complete({ ...userMessage('x'), profileId: cloud.id }));
+    expect(error).toBeInstanceOf(EgressDeniedError);
+    expect(String((error as Error).message)).toBe(refusal);
+    expect(String((error as Error).message)).not.toContain('Elena');
+    expect(h.net.calls).toHaveLength(0);
+    await expect(h.gateway.listModels(cloud.id)).rejects.toBeInstanceOf(EgressDeniedError);
     expect(h.net.calls).toHaveLength(0);
   });
 

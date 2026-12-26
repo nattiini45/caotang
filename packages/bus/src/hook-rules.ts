@@ -9,6 +9,8 @@
  * exists) and the project (that a status is in the vocabulary) are the harness's, at the time the hook runs.
  */
 
+import { foldForMatch } from '@caotang/i18n';
+
 import { codePoints, invalid } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
 import { isCrockfordId, isPlainObject, unknownKeyOf } from './rule-shape.js';
@@ -82,16 +84,29 @@ export interface ProjectHook {
 }
 
 /**
+ * The fixed refusal for a merged map whose entries collide under the matching fold (two names, or two pseudonyms, that
+ * fold to the same text). It names no party and no identifier, because a refusal is stored on the turn and can be
+ * rendered into a later request.
+ */
+export const CONFIDENTIALITY_MAP_CONFLICT =
+  'Confidentiality mode cannot send to a cloud provider: the project’s party map has two entries that become the same name or pseudonym after case folding, so a reply could be restored to the wrong party. Make each name and each pseudonym distinct in Settings › Hooks.';
+
+/**
  * The confidentiality policy a project's hooks give the gateway (provider-gateway.md §10): `localOnly` when an enabled
  * `provider.before` hook with a `confidentiality` check sets it (whatever `onBlock` says — the lock does not soften),
- * and the pseudonym pairs every enabled `provider.before` confidentiality hook carries. Undefined when the project has
- * none, which is mode off.
+ * and the pseudonym pairs every enabled `provider.before` confidentiality hook carries. Entries are compared after the
+ * same folding the gateway matches with, so case- or composition-equivalent duplicates are caught; a collision between
+ * entries sets `refusal`, and the gateway refuses cloud calls rather than silently dropping one side. Undefined when
+ * the project has none, which is mode off.
  */
-export function confidentialityPolicyOf(hooks: readonly ProjectHook[] | undefined): { readonly localOnly: boolean; readonly pseudonyms: readonly PseudonymPair[] } | undefined {
+export function confidentialityPolicyOf(
+  hooks: readonly ProjectHook[] | undefined,
+): { readonly localOnly: boolean; readonly pseudonyms: readonly PseudonymPair[]; readonly refusal?: string } | undefined {
   let localOnly = false;
   const pseudonyms: PseudonymPair[] = [];
   const seenFrom = new Set<string>();
   const seenTo = new Set<string>();
+  let conflict = false;
   for (const hook of hooks ?? []) {
     if (!hook.enabled || hook.event !== 'provider.before') continue;
     const check = hook.handler.check;
@@ -99,13 +114,19 @@ export function confidentialityPolicyOf(hooks: readonly ProjectHook[] | undefine
     // The lock is the check's own meaning: localOnly refuses a non-local call whatever onBlock says.
     if (check.localOnly === true) localOnly = true;
     for (const pair of check.pseudonyms ?? []) {
-      if (seenFrom.has(pair.from) || seenTo.has(pair.to)) continue;
-      seenFrom.add(pair.from);
-      seenTo.add(pair.to);
+      const fromKey = foldForMatch(pair.from);
+      const toKey = foldForMatch(pair.to);
+      if (seenFrom.has(fromKey) || seenTo.has(toKey)) {
+        conflict = true;
+        continue;
+      }
+      seenFrom.add(fromKey);
+      seenTo.add(toKey);
       pseudonyms.push({ from: pair.from, to: pair.to });
     }
   }
-  return localOnly || pseudonyms.length > 0 ? { localOnly, pseudonyms } : undefined;
+  if (!localOnly && pseudonyms.length === 0 && !conflict) return undefined;
+  return { localOnly, pseudonyms, ...(conflict ? { refusal: CONFIDENTIALITY_MAP_CONFLICT } : {}) };
 }
 
 /** A hook as `hook.save` takes it: the store mints the id when there is none. */
@@ -265,9 +286,12 @@ function readCheck(raw: unknown): Result<HookCheck, CommandError> {
           const to = textField(item['to'], `${at}.to`, HOOK_PSEUDONYM_MAX, 'the pseudonym a cloud provider sees');
           if (!to.ok) return to;
           if (secretLike(from.value) || secretLike(to.value)) return invalid(`${at} looks like a key or token`, 'the map holds names only; keys and tokens never go into a project', at);
-          if (seenFrom.has(from.value) || seenTo.has(to.value)) return invalid(`${at} repeats a name or a pseudonym`, 'each name and each pseudonym appears once', at);
-          seenFrom.add(from.value);
-          seenTo.add(to.value);
+          // Compare the way the gateway matches: case- and composition-insensitively with full case folding.
+          const fromKey = foldForMatch(from.value);
+          const toKey = foldForMatch(to.value);
+          if (seenFrom.has(fromKey) || seenTo.has(toKey)) return invalid(`${at} repeats a name or a pseudonym`, 'each name and each pseudonym appears once, ignoring case and Unicode composition', at);
+          seenFrom.add(fromKey);
+          seenTo.add(toKey);
           pseudonyms.push({ from: from.value, to: to.value });
         }
       }
