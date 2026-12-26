@@ -70,6 +70,34 @@ export function AuthorField({ value, onSave }: { value: string; onSave: (author:
   );
 }
 
+/** One academic template title-page line (exporter.md §2): institution, course or supervisor. Empty prints nothing. */
+export function TitlePageLineField({
+  label,
+  value,
+  onSave,
+}: {
+  label: string;
+  value: string;
+  onSave: (value: string) => void;
+}): ReactNode {
+  useLingui();
+  const [draft, setDraft] = useState(value);
+  return (
+    <label className="export-field">
+      <span className="export-option-label">{label}</span>
+      <input
+        type="text"
+        value={draft}
+        maxLength={200}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          if (draft.trim() !== value.trim()) onSave(draft);
+        }}
+      />
+    </label>
+  );
+}
+
 /** The contents list's heading. Empty uses the word of the project's language, so a German book reads Inhalt without any setting. */
 export function ContentsLabelField({ value, onSave }: { value: string; onSave: (label: string) => void }): ReactNode {
   useLingui();

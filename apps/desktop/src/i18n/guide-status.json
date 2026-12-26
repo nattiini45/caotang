@@ -88,7 +88,7 @@
           "anchor": "der-kodex"
         },
         "findings": {
-          "hash": "345b9ee5",
+          "hash": "4e105aa7",
           "anchor": "feststellungen"
         },
         "prologues-and-epilogues": {
@@ -136,7 +136,7 @@
           "anchor": "hooks"
         },
         "export": {
-          "hash": "a666a968",
+          "hash": "7fa9b42f",
           "anchor": "export"
         },
         "caotang-for-desktop": {

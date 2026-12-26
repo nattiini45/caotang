@@ -10,16 +10,19 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import type { ReactNode } from 'react';
-import type { ExportFormat } from '@caotang/exporter';
+import { EXPORT_TEMPLATES, type ExportFormat } from '@caotang/exporter';
 import { CITATION_STYLE_IDS, RECIPE_SCRIPT_FONTS, SCENE_NUMBER_OPTIONS, type RecipeScriptFont, type SceneNumbersOption } from '@caotang/bus';
 
 import { withPictureMode, type PictureControlsShown, type PictureMode } from '../../app/export-picture-options.js';
 import { ModernFold } from '../shared.js';
-import { AuthorField, CharLimitField, ColourEmojiControl, ContentsLabelField, SiteUrlField, TeleprompterWidthField } from './fields.js';
-import { CITATION_STYLE_LABELS, NOTES_LABELS, PICTURE_MODE_LABELS, SCENE_NUMBER_LABELS, SCRIPT_FONT_LABELS, type ShownOptions } from './recipe-options.js';
+import { AuthorField, CharLimitField, ColourEmojiControl, ContentsLabelField, SiteUrlField, TeleprompterWidthField, TitlePageLineField } from './fields.js';
+import { CITATION_STYLE_LABELS, NOTES_LABELS, PICTURE_MODE_LABELS, SCENE_NUMBER_LABELS, SCRIPT_FONT_LABELS, TEMPLATE_LABELS, type ShownOptions } from './recipe-options.js';
 
 export interface RecipeSettingsProps {
   readonly format: ExportFormat;
+  /** The recipe's layout template id (exporter.md §2, Export templates); `default` when the recipe names none. */
+  readonly templateId: string;
+  readonly onSaveTemplate: (templateId: string) => void;
   readonly shown: ShownOptions;
   /** The chosen recipe's name; each draft field is keyed by it so it starts again from that recipe's value. */
   readonly recipeName: string | undefined;
@@ -33,7 +36,10 @@ export interface RecipeSettingsProps {
   readonly onSaveAsNew: () => void;
 }
 
-export function RecipeSettings({ format, shown, recipeName, disabled, pictureControls, newName, onChangeNewName, onSaveOptions, onInvalid, onSaveAsNew }: RecipeSettingsProps): ReactNode {
+export function RecipeSettings({ format, templateId, onSaveTemplate, shown, recipeName, disabled, pictureControls, newName, onChangeNewName, onSaveOptions, onInvalid, onSaveAsNew }: RecipeSettingsProps): ReactNode {
+  // The templates style the prose book formats (exporter.md §2, Export templates). A media format has its own rendering and keeps
+  // its templateId for the prompt pack's vendor, which the format picker offers instead.
+  const templatesOffered = format === 'md' || format === 'txt' || format === 'docx' || format === 'epub' || format === 'prose-pdf';
   return (
     <ModernFold label={t`Settings for this recipe`} className="export-recipe">
       <fieldset className="export-group" disabled={disabled}>
@@ -52,11 +58,45 @@ export function RecipeSettings({ format, shown, recipeName, disabled, pictureCon
         </label>
         {/* Each field is keyed by the recipe, so it starts again from that recipe's value when the recipe changes. The two are
             siblings, so each key also names its field: one key for both is React's duplicate-key warning. */}
+        {templatesOffered ? (
+          <label className="export-field">
+            <span className="export-option-label"><Trans>Template</Trans></span>
+            <select value={templateId} onChange={(event) => onSaveTemplate(event.target.value)}>
+              {EXPORT_TEMPLATES.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {TEMPLATE_LABELS[template.id] ?? template.id}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <AuthorField
           key={`author:${recipeName ?? ''}`}
           value={shown.author}
           onSave={(author) => onSaveOptions({ ...shown, author })}
         />
+        {templatesOffered && templateId === 'academic' ? (
+          <>
+            <TitlePageLineField
+              key={`institution:${recipeName ?? ''}`}
+              label={t`Institution`}
+              value={shown.institution}
+              onSave={(institution) => onSaveOptions({ ...shown, institution })}
+            />
+            <TitlePageLineField
+              key={`course:${recipeName ?? ''}`}
+              label={t`Course`}
+              value={shown.course}
+              onSave={(course) => onSaveOptions({ ...shown, course })}
+            />
+            <TitlePageLineField
+              key={`supervisor:${recipeName ?? ''}`}
+              label={t`Supervisor`}
+              value={shown.supervisor}
+              onSave={(supervisor) => onSaveOptions({ ...shown, supervisor })}
+            />
+          </>
+        ) : null}
         {shown.toc && (format === 'md' || format === 'docx' || format === 'epub') ? (
           <ContentsLabelField
             key={`contents:${recipeName ?? ''}`}
