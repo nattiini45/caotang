@@ -4767,10 +4767,6 @@ msgstr "an entry that is gone"
 msgid "An equation was kept as text."
 msgstr "An equation was kept as text."
 
-#: apps/desktop/src/app/recurring-draft.ts
-msgid "An instruction needs a plan before it can start by itself. Give this task a plan, or run it when it is offered."
-msgstr "An instruction needs a plan before it can start by itself. Give this task a plan, or run it when it is offered."
-
 #. Interpolated values: refusal
 #: apps/desktop/src/app/binder-model/refusals.ts
 msgid "An item cannot be moved into itself."
@@ -13421,8 +13417,8 @@ msgstr "Only {max} skills can be taken at once; the rest were left out."
 
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
-msgid "Only an eligible plan set to start by itself can be allowed. Model plans also need a call limit."
-msgstr "Only an eligible plan set to start by itself can be allowed. Model plans also need a call limit."
+msgid "Only an eligible plan or instruction set to start by itself can be allowed. Model tasks also need a call limit."
+msgstr "Only an eligible plan or instruction set to start by itself can be allowed. Model tasks also need a call limit."
 
 #. Macro problems. Interpolated values: label is a field's label, param is a param name, step is a step number, name is a macro name, and MACRO_SLUG_MAX, MACRO_NAME_MAX, MACRO_DESCRIPTION_MAX and MACRO_PARAMS_MAX are limits.
 #: apps/desktop/src/app/macro-model.ts
@@ -21510,10 +21506,6 @@ msgstr "This picture is no longer in the project"
 msgid "This picture is still used, so it cannot be deleted:"
 msgstr "This picture is still used, so it cannot be deleted:"
 
-#: apps/desktop/src/app/recurring-draft.ts
-msgid "This plan is offered when it is due. Allow it to start by itself to stage its drafts in the Inbox for your review."
-msgstr "This plan is offered when it is due. Allow it to start by itself to stage its drafts in the Inbox for your review."
-
 #. Interpolated values: calls, cap
 #: apps/desktop/src/components/PlanOfferCard.tsx
 msgid "This plan may use up to {calls} {calls, plural, one {model call} other {model calls}}"
@@ -21830,6 +21822,10 @@ msgstr "This task changed since you allowed it to start by itself, so it is offe
 #: apps/desktop/src/app/recurring-tasks.ts
 msgid "This task changed while its allowance was open. Review it again before allowing it."
 msgstr "This task changed while its allowance was open. Review it again before allowing it."
+
+#: apps/desktop/src/app/recurring-draft.ts
+msgid "This task is offered when it is due. Allow it to start by itself to stage its drafts in the Inbox for your review."
+msgstr "This task is offered when it is due. Allow it to start by itself to stage its drafts in the Inbox for your review."
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/manuscript-import-open.ts

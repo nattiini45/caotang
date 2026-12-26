@@ -3,7 +3,7 @@
 import { type CommandError, type Result, type UndoOutcome } from '@caotang/bus';
 import { type AssembledPrompt, type ContextMeter, type ContextOverrides, type AgentAttachment, type PromptPreview, type RecentTurn, type SessionSummary } from '@caotang/context';
 import { type AttemptTarget, type ChatMessage, type ThinkingLevel, type ToolCall as WireToolCall, type ToolDef } from '@caotang/gateway';
-import { type AskBack, type PlanStep } from '../../plan.js';
+import { type AskBack, type Plan, type PlanStep } from '../../plan.js';
 import type { SourcedRule } from '../../rules.js';
 import type { ToolName } from '../../metadata.js';
 import { type HookRun } from '../../hooks.js';
@@ -76,6 +76,21 @@ export interface StageOnlyResult {
   readonly revisions: readonly StepRevisions[];
   readonly refusals: readonly { readonly index: number; readonly tool: string; readonly message: string }[];
   /** The writer's stop (the signal) ended staging before it finished: the steps from the first one without an outcome did not run. */
+  readonly stopped: boolean;
+  /** The model calls made, and their tokens as the gateway's ledger counted them. */
+  readonly modelCalls: number;
+  readonly tokens: { readonly promptTokens: number; readonly completionTokens: number; readonly requests: number };
+}
+
+/** What planning an instruction without staging produced (`AgentSession.planOnly`). */
+export interface PlanOnlyResult {
+  /** The plan the planner returned, when it returned one. */
+  readonly plan?: Plan;
+  /** Why no plan was returned, in words: a plain answer, a reply that could not be parsed, or the call bound. */
+  readonly askBack?: AskBack;
+  /** The steps or reply the planner's last reply was refused for, in the order it refused them: a malformed call, a step the plan schema refused, or a reply that was not JSON. */
+  readonly refusals: readonly { readonly index: number; readonly tool: string; readonly message: string }[];
+  /** The writer's stop ended planning before a plan was returned. */
   readonly stopped: boolean;
   /** The model calls made, and their tokens as the gateway's ledger counted them. */
   readonly modelCalls: number;
@@ -189,6 +204,13 @@ export interface AgentSession {
    * runs this for each of its items. A step the stop cut short is not an outcome; the rest of the result is what was staged.
    */
   stageOnly(steps: readonly PlanStep[], options?: TurnOptions): Promise<StageOnlyResult>;
+  /**
+   * Plans an instruction and nothing else: planner request(s) under the session's role and call cap, with no card, no decision, no bus
+   * command, no staged draft, and no turn in the session's record or the planner's conversation memory. The reply is read the way a turn
+   * reads it, and one that does not parse is sent back to the model while calls remain. Returns the parsed plan, or the refusals and
+   * ask-back that ended it without one, and the calls and tokens the gateway's ledger counted for the turn.
+   */
+  planOnly(intent: string, options?: TurnOptions): Promise<PlanOnlyResult>;
   /**
    * Reviews a plan that was staged earlier (`stageOnly`) as a turn: its card is decided like any other and the ghost previews and the
    * apply are the normal path, but no step is staged again, so no model call is made for a draft already held. `proposals` and

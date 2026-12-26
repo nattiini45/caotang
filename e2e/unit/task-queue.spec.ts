@@ -75,6 +75,7 @@ async function openQueue(
     if (options.noProvider === true) return 'No provider is active, so this task could not be staged.';
     state.sessions.push({ id, cap });
     return {
+      planOnly: async () => ({ refusals: [], stopped: false, modelCalls: 0, tokens: { promptTokens: 0, completionTokens: 0, requests: 0 } }),
       stageOnly: async (steps, turn) => {
         const step = steps[0] as PlanStep;
         state.staged.push(step);
@@ -489,7 +490,7 @@ test('a database that fails costs the saved copy and nothing else: the task stil
   const queue = new TaskQueue({
     projectId: PROJECT,
     store: new TaskStore(broken),
-    agentFor: () => ({ stageOnly: async (steps) => staged(steps[0] as PlanStep) }),
+    agentFor: () => ({ planOnly: async () => ({ refusals: [], stopped: false, modelCalls: 0, tokens: { promptTokens: 0, completionTokens: 0, requests: 0 } }), stageOnly: async (steps) => staged(steps[0] as PlanStep) }),
     foregroundBusy: () => false,
     locksAvailable: () => true,
     sleep: async () => undefined,

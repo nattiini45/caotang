@@ -11,7 +11,7 @@ import { Trans } from '@lingui/react/macro';
 
 import { WEEKDAYS, readPlanText } from '@caotang/tasks';
 
-import { EMPTY_DRAFT, planSelfStartNote, planStarter, selfStartNote, type RecurringTasks, type RunView, type TaskDraft, type TaskRowView } from '../app/recurring-tasks.js';
+import { EMPTY_DRAFT, planSelfStartNote, planStarter, type RecurringTasks, type RunView, type TaskDraft, type TaskRowView } from '../app/recurring-tasks.js';
 import { ConfirmDialog } from './shared.js';
 import { DATE_AND_TIME, formatCount, formatDateTime } from '../i18n/locale.js';
 import './recurring-tasks.css';
@@ -371,7 +371,7 @@ function TaskForm({
           <option value="run"><Trans>Start it by itself</Trans></option>
         </select>
       </label>
-      {draft.whenDue === 'run' && draft.body !== 'scan' ? <p className="muted">{draft.body === 'plan' ? planSelfStartNote() : selfStartNote()}</p> : null}
+      {draft.whenDue === 'run' && draft.body !== 'scan' ? <p className="muted">{planSelfStartNote()}</p> : null}
       <label>
         <span><Trans>What it may do</Trans></span>
         <select aria-label={t`What it may do`} value={draft.permission} onChange={(event) => set({ permission: event.target.value as TaskDraft['permission'] })}>

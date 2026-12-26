@@ -43,7 +43,7 @@ export const FINISHED_STATUSES: ReadonlySet<TaskStatus> = new Set<TaskStatus>(['
 
 const STATUSES: ReadonlySet<string> = new Set<TaskStatus>(['queued', 'running', 'ready', 'failed', 'cancelled', 'interrupted', 'applied', 'completed']);
 
-export type TaskKind = 'draft' | 'review' | 'mixed' | 'unattended';
+export type TaskKind = 'draft' | 'review' | 'mixed' | 'unattended' | 'intent';
 
 export type TaskReviewPhase = 'extracting' | 'verifying' | 'publishing';
 
@@ -209,7 +209,7 @@ const REVIEW_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = {
 
 /** Each optional field a task record may carry, and the check its value must pass when present. */
 const OPTIONAL_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = {
-  kind: oneOf('draft', 'review', 'mixed', 'unattended'),
+  kind: oneOf('draft', 'review', 'mixed', 'unattended', 'intent'),
   ...REVIEW_FIELDS,
   acknowledged: (value) => typeof value === 'boolean',
   skills: oneOf('independent'),

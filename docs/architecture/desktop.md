@@ -234,10 +234,10 @@ The hidden window's renderer keeps its timers: `backgroundThrottling` is off for
 page treats the tray-held window as running for its recurring tasks — the whole rule is `ticksCount` in `native-os.ts` — so the
 once-a-minute due check still happens, and a task that becomes due is handled as it is with the window open.
 
-What that honestly means: a `scan` task whose file says `run`, and a `plan` task the writer allowed and capped, start by themselves,
-stage their drafts in the Inbox for review, and record the run in the task history as usual; nothing applies by itself. An `intent`
-task is always offered rather than started (#685), so it waits, in the tray as it would on screen. No project open means nothing is
-scheduled. Quitting stops all of it, and the tray's Quit says so. The tray's status line is the page's own sentence — no project
+What that honestly means: a `scan` task whose file says `run`, and a `plan` or `intent` task the writer allowed and capped, start by
+themselves, stage their drafts in the Inbox for review, and record the run in the task history as usual; nothing applies by itself.
+An instruction is planned first within its cap, and a run whose plan cannot be staged is recorded as failed. No project open means
+nothing is scheduled. Quitting stops all of it, and the tray's Quit says so. The tray's status line is the page's own sentence — no project
 open, tasks running while the window is open, or tasks keeping on while Caotang is in the tray — so the tray never claims a run that
 is not happening. Not built: a task runner in the main process (nothing runs with the app quit), a tray item that runs a task now,
 and a notification when a run finishes.

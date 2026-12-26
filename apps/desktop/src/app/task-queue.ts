@@ -20,7 +20,7 @@
 
 import { i18n, type MessageDescriptor } from '@lingui/core';
 import { msg, plural, t } from '@lingui/core/macro';
-import { backgroundEligibility, contextOverridesOk, type BackgroundEligibility, estimatedModelCalls, reviewCallBoundOk, type AgentSession, type ContextOverrides, type PlanStep, type ReviewCallBound, type StageOnlyResult } from '@caotang/harness';
+import { backgroundEligibility, contextOverridesOk, type BackgroundEligibility, estimatedModelCalls, reviewCallBoundOk, type AgentSession, type ContextOverrides, type PlanOnlyResult, type PlanStep, type ReviewCallBound, type StageOnlyResult } from '@caotang/harness';
 import type { ReviewCheckpoint } from '@caotang/coherence';
 import { canMove } from '@caotang/machine';
 import { messageOf, newId } from '@caotang/ids';
@@ -50,8 +50,8 @@ export const FOREGROUND_POLL_MS = 250;
 
 const newReviewRunId = (): string => newId('r');
 
-/** What the queue asks of an agent session: staging, and nothing else. */
-export type TaskAgent = Pick<AgentSession, 'stageOnly'>;
+/** What the queue asks of an agent session: planning an instruction and staging, and nothing else. */
+export type TaskAgent = Pick<AgentSession, 'stageOnly' | 'planOnly'>;
 
 /**
  * Builds the session a run stages with, or says why there is none. `sessionId` names the run's turns in the ledger, and `maxModelCalls`
@@ -86,6 +86,14 @@ export interface TaskQueueOptions {
   readonly newId?: () => string;
 }
 
+/** The consent and call cap of a recurring task's run (agent-harness §12), fixed when the queue takes it. */
+export interface ScheduledQueueTask {
+  readonly taskId: string;
+  readonly cap: number;
+  readonly hash: string;
+  readonly permission: 'read-only' | 'ask';
+}
+
 export type EnqueueResult = { readonly ok: true; readonly task: TaskRecord } | { readonly ok: false; readonly reason: string; readonly cancelled?: true };
 
 export interface TaskSnapshot extends TaskRecord {
@@ -96,6 +104,7 @@ export interface TaskSnapshot extends TaskRecord {
 
 const NO_LOCKS: MessageDescriptor = msg`Background tasks need a browser feature this one does not have, so this plan can only run now.`;
 const NO_STORAGE: MessageDescriptor = msg`This browser would not keep the task, so this plan can only run now.`;
+const planWouldGoPast = (cap: number): string => t`Planning needs a model call, which would go past the task's limit of ${{ cap }}.`;
 
 function browserHasLocks(): boolean {
   return (globalThis as { navigator?: { locks?: unknown } }).navigator?.locks !== undefined;
@@ -174,7 +183,7 @@ export class TaskQueue {
   }
 
   /** Queues a plan. It is refused, with the reason in words, when it cannot run unattended or the browser cannot guarantee one runner. */
-  async enqueue(intent: string, steps: readonly PlanStep[], contextOverrides?: ContextOverrides, review?: QueuedReviewApproval, signal?: AbortSignal, scheduled?: { readonly taskId: string; readonly cap: number; readonly hash: string; readonly permission: 'read-only' | 'ask' }): Promise<EnqueueResult> {
+  async enqueue(intent: string, steps: readonly PlanStep[], contextOverrides?: ContextOverrides, review?: QueuedReviewApproval, signal?: AbortSignal, scheduled?: ScheduledQueueTask): Promise<EnqueueResult> {
     const cancelled = (): boolean => signal?.aborted === true;
     if (cancelled()) return { ok: false, reason: t`Cancelled before it started.`, cancelled: true };
     const unavailable = this.unavailable();
@@ -225,6 +234,45 @@ export class TaskQueue {
         await this.options.store.save({ ...task, status: 'cancelled', updatedAt: this.now() });
       } catch {
         return { ok: false, reason: t`The review will not run here, but this browser could not keep that record. Check Tasks after reopening the project.` };
+      }
+      return { ok: false, reason, cancelled: true };
+    }
+    this.tasks = [...this.tasks, task];
+    this.notify();
+    this.start();
+    return { ok: true, task };
+  }
+
+  /**
+   * Queues an instruction to plan first and stage what the planner returns (agent-harness §2). The task's cap is the most model calls
+   * planning and staging together may make. Nothing is planned, staged or written until the task is admitted; it is refused on the
+   * same terms as a plan, and a browser that would not keep the run refuses it before any call.
+   */
+  async enqueueIntent(intent: string, scheduled: ScheduledQueueTask, signal?: AbortSignal): Promise<EnqueueResult> {
+    const cancelled = (): boolean => signal?.aborted === true;
+    if (cancelled()) return { ok: false, reason: t`Cancelled before it started.`, cancelled: true };
+    const unavailable = this.unavailable();
+    if (unavailable !== null) return { ok: false, reason: unavailable };
+    if (this.closed) return { ok: false, reason: t`The project is not open here, so the plan can only run now.` };
+    if (!Number.isInteger(scheduled.cap) || scheduled.cap < 1 || scheduled.taskId === '') {
+      return { ok: false, reason: t`The task's allowance could not be kept, so it stays offered when it is due.` };
+    }
+    const task = this.newRecord(intent, 'intent', scheduled.cap, {
+      recurringTaskId: scheduled.taskId,
+      recurringHash: scheduled.hash,
+      recurringPermission: scheduled.permission,
+    });
+    try {
+      await this.options.store.save(task);
+    } catch {
+      return { ok: false, reason: t`This browser would not keep the run, so it cannot start unattended.` };
+    }
+    if (cancelled() || this.closed) {
+      const reason = cancelled() ? t`Cancelled before it started.` : t`The project closed before the review could start.`;
+      try {
+        await this.options.store.save({ ...task, status: 'cancelled', updatedAt: this.now() });
+      } catch {
+        return { ok: false, reason: t`This browser would not keep the run, so it cannot start unattended.` };
       }
       return { ok: false, reason, cancelled: true };
     }
@@ -461,31 +509,57 @@ export class TaskQueue {
       const started = await this.update(id, { status: 'running', runs: (this.find(id)?.runs ?? 0) + 1 });
       if (started === undefined || abort.signal.aborted) return;
       const sessionId = started.runs === 1 ? started.id : started.id + '.run' + started.runs;
-      const bounds = started.steps.map((step) => (step.tool === 'coherence.review' ? started.review?.callBound : undefined));
-      const pending = started.items.filter((item) => item.state === 'pending');
-      const hasDrafts = pending.some((item) => started.steps[item.step]?.tool !== 'coherence.review');
-      const needsAgent = hasDrafts || started.recurringTaskId !== undefined;
-      const eligible: BackgroundEligibility = needsAgent && started.skills !== 'independent'
-        ? { eligible: false, reason: t`This task was queued by an earlier version of Caotang and could not show that it does not depend on a skill its turn had loaded, so its drafts were not made. Send the request again to run it in the foreground.` }
-        : backgroundEligibility(started.steps, bounds, { allowNoModelStep: started.recurringTaskId !== undefined });
-      if (!eligible.eligible) {
-        if (abort.signal.aborted) return;
-        for (const item of pending) await this.updateItem(id, item.key, { state: 'failed', error: eligible.reason });
+      // An intent task has no steps until it is planned; the planning call and the staging below use the one agent session.
+      const needsPlan = (started.kind ?? 'draft') === 'intent' && started.steps.length === 0;
+      const pendingBefore = started.items.filter((item) => item.state === 'pending');
+      const hasDrafts = pendingBefore.some((item) => started.steps[item.step]?.tool !== 'coherence.review');
+      const needsAgent = needsPlan || hasDrafts || started.recurringTaskId !== undefined;
+      if (!needsPlan) {
+        const bounds = started.steps.map((step) => (step.tool === 'coherence.review' ? started.review?.callBound : undefined));
+        const eligible: BackgroundEligibility = needsAgent && started.skills !== 'independent'
+          ? { eligible: false, reason: t`This task was queued by an earlier version of Caotang and could not show that it does not depend on a skill its turn had loaded, so its drafts were not made. Send the request again to run it in the foreground.` }
+          : backgroundEligibility(started.steps, bounds, { allowNoModelStep: started.recurringTaskId !== undefined });
+        if (!eligible.eligible) {
+          if (abort.signal.aborted) return;
+          for (const item of pendingBefore) await this.updateItem(id, item.key, { state: 'failed', error: eligible.reason });
+          return;
+        }
+      }
+      // Outstanding reservations from an interrupted call stay charged against the effective cap, for planning too: the writer
+      // approved a number of calls, and an uncertain earlier request may already have spent part of it.
+      const cap = Math.min(started.cap, this.options.callCap?.(started) ?? started.cap);
+      const remaining = Math.max(0, cap - started.used - (started.reservedCalls ?? 0));
+      if (needsPlan && remaining < 1) {
+        await this.failPlan(id, planWouldGoPast(cap));
         return;
       }
       let agent: TaskAgent | string | undefined;
       try {
-        if (needsAgent) agent = await this.options.agentFor(started, sessionId, Math.max(0, started.cap - started.used - (started.reservedCalls ?? 0)));
+        if (needsAgent) agent = await this.options.agentFor(started, sessionId, remaining);
       } catch (error) {
         agent = t`The agent could not be started: ${{ error: messageOf(error) }}`;
       }
       if (abort.signal.aborted) return;
       await this.move(id, 'agent-ready');
+      if (needsPlan) {
+        if (agent === undefined || typeof agent === 'string') {
+          await this.failPlan(id, agent ?? t`The agent could not be started.`);
+          return;
+        }
+        // Planning waits for a foreground turn, as staging does; a planner request is never sent while the writer's turn is busy.
+        await this.waitForForeground(abort.signal);
+        if (abort.signal.aborted) return;
+        const planned = await this.planIntent(id, started, agent, abort.signal);
+        if (planned === undefined || abort.signal.aborted) return;
+      }
+      const current = this.find(id);
+      if (current === undefined) return;
+      const pending = current.items.filter((item) => item.state === 'pending');
       for (const item of pending) {
         if (abort.signal.aborted) break;
         await this.waitForForeground(abort.signal);
         if (abort.signal.aborted) break;
-        const step = stepOfItem(started, item);
+        const step = stepOfItem(current, item);
         if (step.tool === 'coherence.review') {
           if (!(await this.runReviewItem(id, item.key, sessionId, abort.signal))) break;
           continue;
@@ -500,6 +574,70 @@ export class TaskQueue {
       await this.finish(id);
       this.active = null;
     }
+  }
+
+  /**
+   * Plans an intent task's instruction before anything is staged (agent-harness §2): the planner request(s) run under the Background
+   * role with the calls the task has left, the spend is put on the task's record, and the returned steps are checked as a queued plan's
+   * are and added as items for the ordinary staging loop. Resolves with the updated task, or `undefined` when a failed plan or a stop
+   * already settled the record.
+   */
+  private async planIntent(id: string, task: TaskRecord, agent: TaskAgent, signal: AbortSignal): Promise<TaskRecord | undefined> {
+    const cap = Math.min(task.cap, this.options.callCap?.(task) ?? task.cap);
+    // A reservation still standing from an interrupted planning call may already have been charged; it is never planned over.
+    const prior = task.reservedCalls ?? 0;
+    if (cap - task.used - prior < 1) {
+      await this.failPlan(id, planWouldGoPast(cap));
+      return undefined;
+    }
+    // The recurring consent rule: an uncertain interrupted call keeps the allowance reserved, so the remaining calls are saved first.
+    if (task.recurringTaskId !== undefined) {
+      try {
+        await this.update(id, { reservedCalls: Math.max(0, cap - task.used) }, true);
+      } catch {
+        await this.failPlan(id, t`The call allowance could not be saved, so no model request was sent. Try again after checking browser storage.`);
+        return undefined;
+      }
+    }
+    let result: PlanOnlyResult;
+    try {
+      result = await agent.planOnly(task.intent, { signal, ...(task.contextOverrides === undefined ? {} : { contextOverrides: copyContext(task.contextOverrides) }) });
+    } catch (error) {
+      await this.failPlan(id, t`The model call failed: ${{ error: messageOf(error) }}`);
+      return undefined;
+    }
+    const latest = this.find(id);
+    const spent: Partial<TaskRecord> = {
+      // A reservation left from an earlier uncertain call is charged to the task when this attempt settles, not wiped.
+      used: task.used + prior + result.modelCalls,
+      ...(task.recurringTaskId === undefined ? {} : { reservedCalls: 0 }),
+      promptTokens: (latest?.promptTokens ?? 0) + result.tokens.promptTokens,
+      completionTokens: (latest?.completionTokens ?? 0) + result.tokens.completionTokens,
+    };
+    if (result.stopped) {
+      await this.update(id, spent);
+      return undefined;
+    }
+    if (result.plan === undefined) {
+      await this.failPlan(id, result.refusals[0]?.message ?? result.askBack?.reason ?? t`The model returned no plan.`, spent);
+      return undefined;
+    }
+    const steps = result.plan.steps;
+    if (task.recurringTaskId !== undefined && steps.some((step) => step.tool === 'coherence.review')) {
+      await this.failPlan(id, t`A coherence review needs its own approved estimate each time, so this task stays offered when it is due.`, spent);
+      return undefined;
+    }
+    const eligible = backgroundEligibility(steps, undefined, { allowNoModelStep: task.recurringTaskId !== undefined });
+    if (!eligible.eligible) {
+      await this.failPlan(id, eligible.reason, spent);
+      return undefined;
+    }
+    return this.update(id, { ...spent, steps: steps.map((step) => structuredClone(step)), items: itemsOf(steps) });
+  }
+
+  /** Records why an intent task could not be planned: its one failed item carries the reason, and `extra` its spend. */
+  private async failPlan(id: string, reason: string, extra: Partial<TaskRecord> = {}): Promise<void> {
+    await this.update(id, { ...extra, items: [{ key: 'plan', step: 0, state: 'failed', error: reason }] });
   }
 
   private async runReviewItem(id: string, key: string, sessionId: string, signal: AbortSignal): Promise<boolean> {

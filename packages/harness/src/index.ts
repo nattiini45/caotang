@@ -47,7 +47,7 @@ export { computeScanWorker, projectScanInput, type ScanWorkerInput } from './sca
 // The Ink compiler loads on demand (dialogue ink-loader.ts); a Node host awaits this before it opens a project, so every dialogue tool and check can compile.
 export { loadInkCompiler } from '@caotang/dialogue';
 export { backgroundCoherenceModel, gatewayCoherenceModel, reviewContextOf, withReviewLanguages } from './coherence-review-context.js';
-export { askBackFor, parsePlan, type AskBack, type AskBackCode, type PlanPreflight, type PlanStep } from './plan.js';
+export { askBackFor, parsePlan, type AskBack, type AskBackCode, type Plan, type PlanPreflight, type PlanStep } from './plan.js';
 // Hooks (hooks.md): the writer's checks at a tool call, and the runner the harness builds from them.
 export {
   HOOK_SLOW_MS,
@@ -91,6 +91,7 @@ export {
   type OfferAnswer,
   type PlanOffer,
   type PlanOfferReview,
+  type PlanOnlyResult,
   type StageOnlyResult,
   type SubmitOptions,
   type TranscriptionGenerationInput,

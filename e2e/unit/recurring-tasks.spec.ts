@@ -7,7 +7,7 @@ import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { AgentController } from '../../apps/desktop/src/app/agent.js';
 import type { ProviderService } from '../../apps/desktop/src/app/providers.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
-import { EMPTY_DRAFT, planSelfStartNote, RecurringTasks, selfStartNote, type RecurringOptions } from '../../apps/desktop/src/app/recurring-tasks.js';
+import { EMPTY_DRAFT, planSelfStartNote, RecurringTasks, type RecurringOptions } from '../../apps/desktop/src/app/recurring-tasks.js';
 import { TaskRuns } from '../../apps/desktop/src/app/task-runs.js';
 import { attachCoherence } from '../../apps/desktop/src/app/coherence-io.js';
 import { openTasksHome } from '../../apps/desktop/src/app/tasks-io.js';
@@ -387,8 +387,8 @@ test.describe('a scan starts by itself and calls no model', () => {
   });
 });
 
-test.describe('a task that uses a model is only offered', () => {
-  test('saved as run, with a cap and even with a hash that looks like consent, it is offered and says so', async ({ track }) => {
+test.describe('a model task without an allowance is only offered', () => {
+  test('saved as run, with a cap and no allowance yet, an instruction is offered and says how to allow it', async ({ track }) => {
     const task = seedTask(1, {
       schedule: { kind: 'on-open' },
       whenDue: 'run',
@@ -399,7 +399,8 @@ test.describe('a task that uses a model is only offered', () => {
     await r.recurring.attach();
 
     const row = r.recurring.snapshot().tasks[0];
-    expect(row?.note).toBe(selfStartNote());
+    expect(row?.note).toBe(planSelfStartNote());
+    expect(row?.canAllow).toBe(true);
     expect(r.recurring.snapshot().offers.map((offer) => offer.id)).toEqual([task.id]);
     expect(r.agent.snapshot().turns).toEqual([]);
     expect(r.runs.history(task.id)).toEqual([]);
@@ -579,7 +580,7 @@ test.describe('the definitions', () => {
     expect(await r.recurring.save({ ...draft, name: 'Reader' })).toContain('limit on its model calls');
     expect(await r.recurring.save({ ...draft, name: 'Reader', maxModelCalls: 'many' })).toContain('whole number');
     expect(await r.recurring.save({ ...draft, name: 'Reader', maxModelCalls: '3' })).toBeNull();
-    expect(r.recurring.snapshot().tasks[0]?.note).toBe(selfStartNote());
+    expect(r.recurring.snapshot().tasks[0]?.note).toBe(planSelfStartNote());
   });
 
   test.describe('a plan body written in the panel', () => {

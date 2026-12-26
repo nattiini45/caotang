@@ -7,20 +7,15 @@ import { t } from '@lingui/core/macro';
 import type { PlanStep } from '@caotang/harness';
 import { planText, type AgentTask, type TaskBody, type TaskPermission, type TaskSchedule, type Weekday, type WhenDue } from '@caotang/tasks';
 
-/** The sentence an instruction saved as `run` gets in the panel: planning it unattended is not built yet. */
-export function selfStartNote(): string {
-  return t`An instruction needs a plan before it can start by itself. Give this task a plan, or run it when it is offered.`;
-}
-
 /** A valid first plan for the editor: a scan step, so a writer who chooses Run a plan starts from steps that parse and can edit them. */
 export function planStarter(): string {
   return planText([{ tool: 'coherence.scan', params: { scope: { mode: 'changed' } }, expect: t`A scan is recorded` }]);
 }
 
-/** What a plan saved as `run` is told about its allowance: none yet, or voided by an edit. */
+/** What a plan or instruction saved as `run` is told about its allowance: none yet, or voided by an edit. */
 export function planSelfStartNote(consent: 'none' | 'stale' = 'none'): string {
   return consent === 'none'
-    ? t`This plan is offered when it is due. Allow it to start by itself to stage its drafts in the Inbox for your review.`
+    ? t`This task is offered when it is due. Allow it to start by itself to stage its drafts in the Inbox for your review.`
     : t`This task changed since you allowed it to start by itself, so it is offered until you allow it again.`;
 }
 
