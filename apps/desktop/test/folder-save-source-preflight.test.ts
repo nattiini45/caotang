@@ -139,7 +139,7 @@ function countingWrites(root: DirectoryHandleLike, watched: string): { handle: D
 }
 
 /** A folder whose picture write replaces the file at `path` with `bytes`, as another program changing it during the picture copy. */
-function replacingPictureWrite(root: DirectoryHandleLike, path: string, bytes: Uint8Array): DirectoryHandleLike {
+function replacingPictureWrite(root: DirectoryHandleLike, path: string, bytes: Uint8Array, also: () => void = () => {}): DirectoryHandleLike {
   const wrap = (dir: DirectoryHandleLike, at: string): DirectoryHandleLike => ({
     ...dir,
     async getDirectoryHandle(child, options) {
@@ -148,6 +148,35 @@ function replacingPictureWrite(root: DirectoryHandleLike, path: string, bytes: U
     async getFileHandle(child, options) {
       const handle = await dir.getFileHandle(child, options);
       if (at !== 'assets/') return handle;
+      return {
+        ...handle,
+        async createWritable() {
+          const writable = await handle.createWritable();
+          return {
+            ...writable,
+            async close() {
+              await writable.close();
+              await folderArtifactFs(root).writeBytesAtomic(path, bytes);
+              also();
+            },
+          };
+        },
+      };
+    },
+  });
+  return wrap(root, '');
+}
+
+/** A folder where `path` appears holding `bytes` once the file at `trigger` is written, as another program adding it during the source copy. */
+function arrivingAfterWrite(root: DirectoryHandleLike, trigger: string, path: string, bytes: Uint8Array): DirectoryHandleLike {
+  const wrap = (dir: DirectoryHandleLike, at: string): DirectoryHandleLike => ({
+    ...dir,
+    async getDirectoryHandle(child, options) {
+      return wrap(await dir.getDirectoryHandle(child, options), `${at}${child}/`);
+    },
+    async getFileHandle(child, options) {
+      const handle = await dir.getFileHandle(child, options);
+      if (`${at}${child}` !== trigger) return handle;
       return {
         ...handle,
         async createWritable() {
@@ -445,6 +474,43 @@ it('reads newly copied sources once rather than rechecking them on each retry pa
     expect(reads).toEqual({ [SOURCE]: 1, [second]: 1 });
     expect(Array.from(await h.fs.readBytes(SOURCE))).toEqual(Array.from(h.sourceBytes));
     expect(await h.fs.readBytes(second)).toEqual(projection);
+  } finally {
+    await h.session.close();
+  }
+});
+
+it('leaves an identical source a shelf re-enumeration finds as it is and saves', async () => {
+  const h = await folderWithoutSource();
+  try {
+    const root = replacingPictureWrite(h.realRoot, SOURCE, h.sourceBytes, () => {
+      h.session.state.sources = structuredClone(h.session.state.sources);
+    });
+    holdFolderCopy(h.session, root, h.oldManifest, h.beforeDigests);
+    await h.session.assets.writeBytes(PICTURE, new Uint8Array([137, 80, 78, 71]));
+    const outcome = await saveFolder(h.session, root);
+    expect(outcome.kind).toBe('saved');
+    expect(Array.from(await h.fs.readBytes(SOURCE))).toEqual(Array.from(h.sourceBytes));
+  } finally {
+    await h.session.close();
+  }
+});
+
+it('does not read the sources it already wrote again when a later one collides during the copy', async () => {
+  const h = await folderWithoutSource();
+  const colliding = 'sources/s_0123456789.text.json';
+  const later = 'sources/s_2123456789.pdf';
+  const collidingBytes = new TextEncoder().encode('{"version":1}');
+  const laterBytes = new Uint8Array([4, 5, 6]);
+  await writeSourceFile(h.store, h.projectId, colliding, collidingBytes);
+  await writeSourceFile(h.store, h.projectId, later, laterBytes);
+  try {
+    const { handle: root, reads } = countingSourceReads(arrivingAfterWrite(h.realRoot, SOURCE, colliding, collidingBytes), [SOURCE, later]);
+    holdFolderCopy(h.session, root, h.oldManifest, h.beforeDigests);
+    const outcome = await saveFolder(h.session, root);
+    expect(outcome.kind).toBe('saved');
+    expect(reads).toEqual({ [SOURCE]: 1, [later]: 1 });
+    expect(Array.from(await h.fs.readBytes(colliding))).toEqual(Array.from(collidingBytes));
+    expect(Array.from(await h.fs.readBytes(later))).toEqual(Array.from(laterBytes));
   } finally {
     await h.session.close();
   }
@@ -784,3 +850,6 @@ it('copies and publishes a projection created during the first runtime sweep', a
     await session.close();
   }
 });
+
+
+

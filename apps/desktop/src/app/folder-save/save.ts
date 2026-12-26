@@ -153,43 +153,44 @@ async function writeFolder(
         sources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
         if (session.state.sources !== preflightShelf) continue;
       }
-      // The matched sources and any identical arrivals are rechecked before metadata is written: a file accepted as identical
-      // can change while another source is copied, which would leave the new shelf and manifest naming other bytes.
-      const verifiedSources = new Map(sources.matched);
+      const store = session.runtimeStore();
       const sweep = session.sourceProjectionSweep();
       // The destination folder's own shelf and recovery generations are protected during the runtime sweep, so a projection
       // only the folder's recovery shelf names survives to be copied back into the folder instead of being deleted first.
-      await shelf.sweepStoredSourceProjections(session.runtimeStore(), session.projectId, shelf.destinationSweepReader(watch.fs, sweep));
+      await shelf.sweepStoredSourceProjections(store, session.projectId, shelf.destinationSweepReader(watch.fs, sweep));
       // A shelf that changed during the sweep has projections the preflight did not enumerate yet: enumerate again.
       if (session.state.sources !== preflightShelf) continue;
       const reachable = session.sourceProjectionReach();
       // Copy a missing re-extraction projection only when the destination shelf, its recovery generations or the session's undo reach needs it.
       const toCopy = await shelf.missedSourceArtifactsForFolder(watch.fs, sources.missing, reachable);
-      // A missing artifact can appear while the pictures are copied: an identical arrival is left as it is and verified like a
-      // matched source; a differing or unreadable one stops the save as partial drift. Retry only on the guard's drift error.
-      let sourceCopy: FolderSaveOutcome | null = null;
-      for (let attempt = 0; attempt <= toCopy.length && sourceCopy === null; attempt += 1) {
-        const plan = await shelf.presentStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs, toCopy);
+      // A source artifact the preflight found missing can appear while the pictures are copied: one holding the stored bytes is left as it is
+      // (its digest joins the baseline); one holding other bytes, or unreadable, stops the save as partial drift before metadata is written.
+      // The matched sources and any identical arrivals are rechecked before metadata is written: a file accepted as identical
+      // can change while another source is copied, which would leave the new shelf and manifest naming other bytes.
+      const verifiedSources = new Map(sources.matched);
+      // A matched path the folder did not hold when the save began arrived identical since, and only a re-enumeration found it.
+      for (const [path, digest] of sources.matched) if (!before.has(path)) before.set(path, digest);
+      // The paths this save has yet to write. A retry after a collision looks only at these, so a source already written is not read again.
+      let pending: readonly string[] = toCopy;
+      for (let attempt = 0; pending.length > 0; attempt += 1) {
+        const plan = await shelf.presentStoredSourceFiles(store, session.projectId, watch.fs, pending);
         for (const { path, digest } of plan.identical) {
           before.set(path, digest);
           verifiedSources.set(path, digest);
         }
-        if (plan.differing.length > 0) {
-          sourceCopy = await partialDrift(plan.differing);
-          break;
-        }
-        // Every path to copy is now either copied or an identical file already in the folder: no further pass is needed.
-        if (plan.copy.length === 0) break;
+        if (plan.differing.length > 0) return partialDrift(plan.differing);
+        pending = plan.copy;
         try {
-          await shelf.copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs, plan.copy);
-          break;
+          while (pending.length > 0) {
+            await shelf.copyStoredSourceFiles(store, session.projectId, watch.fs, pending.slice(0, 1));
+            pending = pending.slice(1);
+          }
         } catch (error) {
           if (!(error instanceof FolderDriftError)) throw error;
           // A path appeared between the recheck and its write; the next pass compares it with the stored bytes, or reports the drift.
-          if (attempt === toCopy.length) sourceCopy = await partialDrift(error.paths);
+          if (attempt >= toCopy.length) return partialDrift(error.paths);
         }
       }
-      if (sourceCopy !== null) return sourceCopy;
       // A source artifact that matched at preflight (or arrived identical) but changed while the pictures or another source were copied
       // would leave the new shelf and manifest naming other bytes, so the save stops before writing them.
       const changedSources = await shelf.recheckStoredSourceFiles(watch.fs, verifiedSources);
