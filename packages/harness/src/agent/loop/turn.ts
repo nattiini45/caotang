@@ -351,18 +351,26 @@ export function createTurn(ctx: LoopContext): TurnApi {
         if (reply.cut) turn.cutReplies += 1;
         if (turn.native) {
           const calls = reply.toolCalls ?? [];
-          if (calls.length === 0) {
-            if (reply.cut) {
-              // A reply cut before it asked for any tool is incomplete, not an answer: retry within the call bound, or end on the cut
-              // ask-back, as for a cut reply whose calls parsed.
-              const cut = cutOf(turn, reply, cap);
-              const words = cutReplyWords(cut.atCap);
-              refusals = [{ index: 0, tool: 'agent.plan', message: words }];
-              turn.messages.push({ role: 'user', content: words });
-              const ended = afterCut(turn, cut);
-              if (ended !== undefined) { refusals = []; askBack = ended.askBack; if (ended.status === 'cancelled') stopped = true; break; }
-              continue;
+          if (reply.cut) {
+            // A reply the provider cut is incomplete however its calls look: its arguments may have stopped mid-way, it may hold
+            // more steps than a plan allows, or it may stop before calling anything. Handling the cut before any validation retry
+            // keeps it to the single retry a cut allows: every call it made is answered as not run (none when it made none), then
+            // the cut retry or the cut ask-back follows, never a validation retry loop.
+            const cut = cutOf(turn, reply, cap);
+            const words = cutReplyWords(cut.atCap);
+            if (calls.length > 0) {
+              const pending: WireReply = { calls, results: new Map() };
+              for (const call of calls) pending.results.set(call.id, { ok: false, body: words });
+              turn.wireReplies.push(pending);
+              flushWire(turn);
             }
+            refusals = [{ index: 0, tool: 'agent.plan', message: words }];
+            turn.messages.push({ role: 'user', content: words });
+            const ended = afterCut(turn, cut);
+            if (ended !== undefined) { refusals = []; askBack = ended.askBack; if (ended.status === 'cancelled') stopped = true; break; }
+            continue;
+          }
+          if (calls.length === 0) {
             refusals = [];
             askBack = noPlan(reply.text.trim() === '' ? 'the model returned no plan' : reply.text);
             break;
@@ -383,20 +391,9 @@ export function createTurn(ctx: LoopContext): TurnApi {
           }
           if (malformed.length > 0) {
             turn.malformedReplies += 1;
-            const truncated = reply.cut ? malformed.find((refused) => refused.index === calls.length - 1) : undefined;
-            const cut = truncated === undefined ? undefined : cutOf(turn, reply, cap);
-            if (truncated !== undefined && cut !== undefined) {
-              truncated.message = cutReplyWords(cut.atCap);
-              const call = calls[truncated.index];
-              if (call !== undefined) pending.results.set(call.id, { ok: false, body: truncated.message });
-            }
             refusals = malformed;
             flushWire(turn);
             turn.messages.push({ role: 'user', content: malformed.map((refused) => `Step ${refused.index + 1} (${refused.tool}) was refused: ${refused.message}`).join('\n') });
-            if (cut !== undefined) {
-              const ended = afterCut(turn, cut);
-              if (ended !== undefined) { refusals = []; askBack = ended.askBack; if (ended.status === 'cancelled') stopped = true; break; }
-            }
             continue;
           }
           const bounded = parsePlan({ steps });
@@ -406,20 +403,6 @@ export function createTurn(ctx: LoopContext): TurnApi {
             flushWire(turn);
             refusals = calls.map((call, index) => ({ index, tool: call.name, message: bounded.error.message }));
             turn.messages.push({ role: 'user', content: words });
-            continue;
-          }
-          if (reply.cut) {
-            // Every call parsed, but the reply was cut: the plan may be missing the steps after its last call, and there is no card
-            // here for the writer to accept a truncated plan. Answer the calls as not run and retry within the call bound, or end
-            // planning on the cut ask-back.
-            const cut = cutOf(turn, reply, cap);
-            const words = cutReplyWords(cut.atCap);
-            for (const call of calls) pending.results.set(call.id, { ok: false, body: words });
-            flushWire(turn);
-            refusals = [{ index: 0, tool: 'agent.plan', message: words }];
-            turn.messages.push({ role: 'user', content: words });
-            const ended = afterCut(turn, cut);
-            if (ended !== undefined) { refusals = []; askBack = ended.askBack; if (ended.status === 'cancelled') stopped = true; break; }
             continue;
           }
           refusals = [];

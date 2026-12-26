@@ -271,4 +271,56 @@ describe('planning with no staging (planOnly)', () => {
     expect(result.modelCalls).toBe(2);
     expect(textOf(retry.seen[1]!.messages.at(-1)!.content)).toContain('cut off');
   });
+
+  it('applies the single cut retry before validation, for malformed calls and for an over-bound plan', async () => {
+    // Two consecutive cut replies whose first call's arguments are malformed and whose last call is well formed.
+    const malformedCut: MockScript = {
+      match: (req) => isNativePlanner(req),
+      respond: (req) => {
+        const n = req.messages.filter((message) => message.role === 'assistant').length;
+        return {
+          content: '',
+          toolCalls: [
+            { id: `call_bad_${n}`, name: 'meta.set', argumentsJson: '{"targets":' },
+            { id: `call_ok_${n}`, name: 'meta.set', argumentsJson: JSON.stringify({ targets: [] }) },
+          ],
+          finishReason: 'length',
+        };
+      },
+    };
+    const malformed = await sessionOver([malformedCut], { maxModelCalls: 6, caps: { tools: true } });
+    const malformedResult = await malformed.session.planOnly(INTENT);
+    expect(malformed.seen).toHaveLength(2);
+    expect(malformedResult.plan).toBeUndefined();
+    expect(malformedResult.modelCalls).toBe(2);
+    expect(malformedResult.refusals).toEqual([]);
+    expect(malformedResult.askBack?.reason).toContain('cut off');
+    // Every call of the cut reply is answered before the feedback, and no third request is sent.
+    const second = malformed.seen[1]!;
+    const at = second.messages.findIndex((message) => message.role === 'assistant');
+    expect(second.messages.slice(at + 1).map((message) => message.role)).toEqual(['tool', 'tool', 'user']);
+
+    // Two consecutive cut replies with more than 30 valid steps: the same single retry, no third request.
+    const tooManyCut: MockScript = {
+      match: (req) => isNativePlanner(req),
+      respond: (req) => {
+        const n = req.messages.filter((message) => message.role === 'assistant').length;
+        return {
+          content: '',
+          toolCalls: Array.from({ length: 31 }, (_, index) => ({ id: `call_${n}_${index}`, name: 'meta.set', argumentsJson: '{}' })),
+          finishReason: 'length',
+        };
+      },
+    };
+    const overBound = await sessionOver([tooManyCut], { maxModelCalls: 6, caps: { tools: true } });
+    const overBoundResult = await overBound.session.planOnly(INTENT);
+    expect(overBound.seen).toHaveLength(2);
+    expect(overBoundResult.plan).toBeUndefined();
+    expect(overBoundResult.modelCalls).toBe(2);
+    expect(overBoundResult.refusals).toEqual([]);
+    expect(overBoundResult.askBack?.reason).toContain('cut off');
+    const overSecond = overBound.seen[1]!;
+    const overAt = overSecond.messages.findIndex((message) => message.role === 'assistant');
+    expect(overSecond.messages.slice(overAt + 1).filter((message) => message.role === 'tool')).toHaveLength(31);
+  });
 });
