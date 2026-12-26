@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { guideHref } from '../src/i18n/guide-links';
-import guideStatus from '../src/i18n/guide-status.json';
+import guideStatus from 'virtual:caotang/guide-status';
 
 describe('the localized guide link', () => {
   it('uses the translated anchor only for a current German section', () => {
