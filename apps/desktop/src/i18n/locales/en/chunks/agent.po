@@ -2888,6 +2888,10 @@ msgstr "This scope is over the document guard, so approve it only if you mean th
 msgid "This source has no extracted text to look the passage up in."
 msgstr "This source has no extracted text to look the passage up in."
 
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "This source is read in blocks, not pages, so a page number does not say where the passage is. Open the source on the Sources shelf and use Find in source."
+msgstr "This source is read in blocks, not pages, so a page number does not say where the passage is. Open the source on the Sources shelf and use Find in source."
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/previews/timeline-preview.tsx
 msgid "This step changes no scene’s day, duration, part or place."

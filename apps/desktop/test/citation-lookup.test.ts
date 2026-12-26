@@ -3,7 +3,7 @@
  * shelf source and the locator to the annotations on that page — one opens the reader at it, several open the picker,
  * none opens the page with its note. A lookup, not a check: nothing here verifies anything.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { Source, SourceAnnotation } from '@caotang/sources';
 
@@ -168,5 +168,21 @@ describe('resolveManuscriptCitation', () => {
 
   it('opens nothing when the count cannot be read', async () => {
     await expect(resolveManuscriptCitation({ key: 'doe2020', locator: 'S. 1' }, [uncounted], [], () => Promise.resolve(undefined))).resolves.toEqual({ kind: 'no-projection', sourceId: 's_one' });
+  });
+});
+
+describe('a source read in blocks', () => {
+  const web = source({ id: 's_CCCCCCCCCC', kind: 'html', bibliographyKey: 'doe2020', text: { extractor: 'html', sha256: 'sha', extractedAt: '2026-01-01T00:00:00.000Z', blocks: 3 } });
+  const refused = { kind: 'no-pages', sourceId: web.id };
+
+  it('opens nothing from a page locator or a bare key, because nothing in the citation names a block', () => {
+    expect(lookupManuscriptCitation({ key: 'doe2020', locator: 'S. 1' }, [web], [])).toEqual(refused);
+    expect(lookupManuscriptCitation({ key: 'doe2020' }, [web], [])).toEqual(refused);
+  });
+
+  it('reads no projection to count pages it cannot have', async () => {
+    const readPageCount = vi.fn(async () => undefined);
+    await expect(resolveManuscriptCitation({ key: 'doe2020', locator: 'S. 1' }, [web], [], readPageCount)).resolves.toEqual(refused);
+    expect(readPageCount).not.toHaveBeenCalled();
   });
 });

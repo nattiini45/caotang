@@ -178,6 +178,25 @@ test('a page without annotations opens with the nothing-highlighted note, and an
   await expect(refusal).toContainText('No source on the shelf carries this citation');
 });
 
+test('a source read in blocks says why a page number cannot open a passage in it', async ({ page }) => {
+  await createProject(page, 'Manuscript Block Source Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('The first paragraph of the notes.\n\nThe second one.', 'utf8') }]);
+  await expect(page.getByTestId('source-block-list')).toContainText('The first paragraph of the notes.');
+  const inspector = page.locator('.source-inspector');
+  await inspector.getByLabel('Bibliography key').fill('doe2020');
+  await inspector.getByRole('button', { name: 'Save details' }).click();
+  await expect(inspector.getByLabel('Bibliography key')).toHaveValue('doe2020');
+
+  await writeSceneWithCitation(page, '[@doe2020, S. 1]');
+  await selectCitationAndOpenMenu(page);
+  await page.getByRole('menuitem', { name: 'Go to source' }).click();
+
+  const refusal = page.getByTestId('editor-citation-refusal');
+  await expect(refusal).toContainText('This source is read in blocks, not pages');
+  await expect(page.locator('.source-reader-pane')).toHaveCount(0);
+});
+
 async function writeSceneWithCitation2(page: Page): Promise<void> {
   await page.locator('#center-editor').click();
   const surface = page.getByRole('textbox', { name: 'Document text' });

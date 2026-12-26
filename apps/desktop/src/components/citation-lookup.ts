@@ -5,7 +5,10 @@
  * reads as the 1-based page the reader counts, and what answers is what the writer highlighted there.
  */
 import { findCitations, type CitationMark } from '@caotang/csl';
-import type { Source, SourceAnnotation } from '@caotang/sources';
+import type { Source, SourceAnnotation, SourceKind } from '@caotang/sources';
+
+/** The kinds the shelf reads as blocks (sources-and-evidence.md §2.5): they have no pages for a locator to count. */
+const BLOCK_KINDS: ReadonlySet<SourceKind> = new Set(['html', 'epub', 'rtf', 'text', 'docx', 'odt']);
 
 /** Where the manuscript lookup navigates: the shelf opens the source at the page, focusing the `[start, end)` span when the passage carries one (sources-and-evidence.md §5.6). */
 export interface ManuscriptPassageTarget {
@@ -25,6 +28,7 @@ export type ManuscriptCitationLookup =
   | { readonly kind: 'pick'; readonly sourceId: string; readonly page: number; readonly annotations: readonly SourceAnnotation[] }
   | { readonly kind: 'none'; readonly sourceId: string; readonly page: number }
   | { readonly kind: 'no-projection'; readonly sourceId: string }
+  | { readonly kind: 'no-pages'; readonly sourceId: string }
   | { readonly kind: 'out-of-range'; readonly sourceId: string }
   | { readonly kind: 'no-locator'; readonly sourceId: string }
   | { readonly kind: 'ambiguous-key' }
@@ -63,7 +67,7 @@ export async function resolveManuscriptCitation(
   readPageCount: (source: Source) => Promise<number | undefined>,
 ): Promise<ManuscriptCitationLookup> {
   const [source, other] = sources.filter((entry) => entry.bibliographyKey === mark.key);
-  if (source?.text === undefined || source.text.pages !== undefined || other !== undefined) return lookupManuscriptCitation(mark, sources, annotations);
+  if (source?.text === undefined || source.text.pages !== undefined || BLOCK_KINDS.has(source.kind) || other !== undefined) return lookupManuscriptCitation(mark, sources, annotations);
   const pages = await readPageCount(source);
   if (pages === undefined) return { kind: 'no-projection', sourceId: source.id };
   return lookupManuscriptCitation(mark, [{ ...source, text: { ...source.text, pages } }], annotations);
@@ -88,6 +92,7 @@ export function lookupManuscriptCitation(
   const source = matches[0];
   if (source === undefined) return { kind: 'unknown-key' };
   if (source.text === undefined) return { kind: 'no-projection', sourceId: source.id };
+  if (BLOCK_KINDS.has(source.kind)) return { kind: 'no-pages', sourceId: source.id };
   const page = pageNumberOfLocator(mark.locator);
   if (page === undefined) return { kind: 'no-locator', sourceId: source.id };
   if (!Number.isSafeInteger(page) || (source.text.pages !== undefined && page > source.text.pages)) return { kind: 'out-of-range', sourceId: source.id };

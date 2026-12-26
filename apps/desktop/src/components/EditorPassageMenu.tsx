@@ -9,9 +9,12 @@ import { readSourceFile } from '@caotang/store';
 
 import type { ProjectSession } from '../app/session.js';
 import { CitationEvidencePicker } from './CitationEvidencePicker.js';
-import { citationMarkAt, resolveManuscriptCitation, type ManuscriptPassageTarget } from './citation-lookup.js';
+import { citationMarkAt, resolveManuscriptCitation, type ManuscriptCitationLookup, type ManuscriptPassageTarget } from './citation-lookup.js';
 import type { EvidenceOccurrence } from './citation-evidence.js';
 import { Modal, useModalDialog } from './modal.js';
+
+/** Why *Go to source* opened nothing. */
+type Refusal = Exclude<ManuscriptCitationLookup['kind'], 'open' | 'pick' | 'none'>;
 
 /**
  * The manuscript selection's menu (sources-and-evidence.md §4.1), lazy-loaded: the editor itself is first-load code, so the
@@ -59,7 +62,7 @@ export default function EditorPassageMenu({
 }): ReactNode {
   useLingui();
   const [picking, setPicking] = useState<{ readonly sourceId: string; readonly page: number; readonly quote: string; readonly occurrences: readonly EvidenceOccurrence[] } | null>(null);
-  const [refusal, setRefusal] = useState<'unknown-key' | 'ambiguous-key' | 'no-projection' | 'out-of-range' | 'no-locator' | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
 
   // The scan reads the whole scene, and the menu stays mounted while the writer types, so it runs once per capture.
   const navigable = onOpenPassage !== undefined;
@@ -93,7 +96,7 @@ export default function EditorPassageMenu({
     const request = lookup.current;
     const outcome = await resolveManuscriptCitation(mark, sources, annotations, readPageCount);
     if (request !== lookup.current) return;
-    if (outcome.kind === 'unknown-key' || outcome.kind === 'ambiguous-key' || outcome.kind === 'no-projection' || outcome.kind === 'out-of-range' || outcome.kind === 'no-locator') {
+    if (outcome.kind === 'unknown-key' || outcome.kind === 'ambiguous-key' || outcome.kind === 'no-projection' || outcome.kind === 'no-pages' || outcome.kind === 'out-of-range' || outcome.kind === 'no-locator') {
       setRefusal(outcome.kind);
       return;
     }
@@ -158,7 +161,7 @@ export default function EditorPassageMenu({
 }
 
 /** The lookup's refusal, its own component so the dialog opens as it mounts: `useModalDialog` reads the ref once, in its mount effect. */
-function CitationRefusal({ kind, onClose }: { readonly kind: 'unknown-key' | 'ambiguous-key' | 'no-projection' | 'out-of-range' | 'no-locator'; readonly onClose: () => void }): ReactNode {
+function CitationRefusal({ kind, onClose }: { readonly kind: Refusal; readonly onClose: () => void }): ReactNode {
   useLingui();
   const dialog = useRef<HTMLDialogElement>(null);
   useModalDialog(dialog);
@@ -175,6 +178,8 @@ function CitationRefusal({ kind, onClose }: { readonly kind: 'unknown-key' | 'am
           <Trans>More than one source on the shelf carries this citation's key. Give each source its own bibliography key in the source's inspector.</Trans>
         ) : kind === 'no-projection' ? (
           <Trans>This source has no extracted text to look the passage up in.</Trans>
+        ) : kind === 'no-pages' ? (
+          <Trans>This source is read in blocks, not pages, so a page number does not say where the passage is. Open the source on the Sources shelf and use Find in source.</Trans>
         ) : kind === 'out-of-range' ? (
           <Trans>This citation names a page this source does not have.</Trans>
         ) : (
