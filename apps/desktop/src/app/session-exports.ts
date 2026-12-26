@@ -16,6 +16,20 @@ import type { ProjectAssets } from './project-assets.js';
 import { retryingImport } from './retrying-import.js';
 import { exportNotReady, type SessionPictures } from './session-pictures.js';
 
+/**
+ * What the compile dialog shows for a blocking `export.before` hook: the hook's sentence and, when the check gave one, its
+ * detail lines (a coherence check's findings) after it. The detail never rides in the decision's reason, so a refusal handed
+ * to the model still carries counts and titles only (hooks.md §5).
+ */
+function blockedText(run: HookRun): string {
+  const said = hookMessages([run]).join(' ');
+  const lines = (run.detail ?? '')
+    .split('\n')
+    .map((line) => line.replace(/^- /, '').trim())
+    .filter((line) => line !== '');
+  return lines.length === 0 ? said : `${said} ${lines.join(' ')}`;
+}
+
 /** What the exporter reads of its session. */
 export interface ExportsHost {
   readonly state: ProjectState;
@@ -71,7 +85,7 @@ export class SessionExports {
     };
     try {
       return blocked !== undefined && !compileAnyway
-        ? err(refusal('permission-denied', hookMessages([blocked]).join(' '), { correctiveHint: t`change the hook in Settings › Hooks, or choose Compile anyway for this export`, details: { hookBlocked: true } }))
+        ? err(refusal('permission-denied', blockedText(blocked), { correctiveHint: t`change the hook in Settings › Hooks, or choose Compile anyway for this export`, details: { hookBlocked: true } }))
         : execute();
     } finally {
       this.hookNotes = previous;

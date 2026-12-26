@@ -38,6 +38,7 @@ export const chromiumOnlySpecs = [
   /[\\/]providers-cors\.spec\.ts$/,
   /[\\/]provider-smoke\.spec\.ts$/,
   /[\\/]mobile-shell\.spec\.ts$/,
+  /[\\/]ime-composition\.spec\.ts$/,
 ];
 
 /**

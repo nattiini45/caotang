@@ -112,9 +112,11 @@ async function writeFolder(
   if (!(await pauseProjectServer())) return refusal('locked', NO_DRIFT, session.state, heldTitles, beforeSnapshot);
   const stopped = await (async (): Promise<FolderSaveOutcome | null> => {
     const shelf = await sourceShelf();
+    // The shelf identity is captured before each source artifact preflight, so a change during it or later re-enumerates.
+    let preflightShelf = session.state.sources;
     // A stored source artifact the folder holds with other bytes refuses the save before the log or a picture is written, so the refusal
     // leaves the folder as it was (preflightStoredSourceFiles).
-    const sources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
+    let sources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
     // The session log is written first, so a log the folder cannot take refuses the save before any project file is written (writeFolderLog).
     if (!nativeAutosave) await writeFolderLog(session, fs);
     // What a save returns when another program changed a project file after the check above, before the file or metadata it would replace:
@@ -141,40 +143,62 @@ async function writeFolder(
     // The pictures are copied before the manifest names them, so the folder never holds a manifest without the files it names. A folder
     // holding a different file under one of those names is refused here, before anything is written (project-assets.ts).
     await session.assets.copyTo(root);
-    // A source artifact the preflight found missing can appear while the pictures are copied: one holding the stored bytes is left as it is
-    // (its digest joins the baseline); one holding other bytes, or unreadable, stops the save as partial drift before metadata is written.
-    const store = session.runtimeStore();
-    // The matched sources and any identical arrivals are rechecked before metadata is written: a file accepted as identical
-    // can change while another source is copied, which would leave the new shelf and manifest naming other bytes.
-    const verifiedSources = new Map(sources.matched);
-    let sourceCopy: FolderSaveOutcome | null = null;
-    for (let attempt = 0; attempt <= sources.missing.length && sourceCopy === null; attempt += 1) {
-      const plan = await shelf.presentStoredSourceFiles(store, session.projectId, watch.fs, sources.missing);
-      for (const { path, digest } of plan.identical) {
-        before.set(path, digest);
-        verifiedSources.set(path, digest);
+    // The shelf a preflight enumerated is the shelf the selection and publication snapshot must hold: a command that
+    // replaces the shelf during the preflight, the runtime sweep or the copy enumerates the stored artifacts again
+    // before anything is selected for publication.
+    let state: ProjectState | undefined;
+    for (;;) {
+      if (session.state.sources !== preflightShelf) {
+        preflightShelf = session.state.sources;
+        sources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
+        if (session.state.sources !== preflightShelf) continue;
       }
-      if (plan.differing.length > 0) {
-        sourceCopy = await partialDrift(plan.differing);
-        break;
+      // The matched sources and any identical arrivals are rechecked before metadata is written: a file accepted as identical
+      // can change while another source is copied, which would leave the new shelf and manifest naming other bytes.
+      const verifiedSources = new Map(sources.matched);
+      const sweep = session.sourceProjectionSweep();
+      // The destination folder's own shelf and recovery generations are protected during the runtime sweep, so a projection
+      // only the folder's recovery shelf names survives to be copied back into the folder instead of being deleted first.
+      await shelf.sweepStoredSourceProjections(session.runtimeStore(), session.projectId, shelf.destinationSweepReader(watch.fs, sweep));
+      // A shelf that changed during the sweep has projections the preflight did not enumerate yet: enumerate again.
+      if (session.state.sources !== preflightShelf) continue;
+      const reachable = session.sourceProjectionReach();
+      // Copy a missing re-extraction projection only when the destination shelf, its recovery generations or the session's undo reach needs it.
+      const toCopy = await shelf.missedSourceArtifactsForFolder(watch.fs, sources.missing, reachable);
+      // A missing artifact can appear while the pictures are copied: an identical arrival is left as it is and verified like a
+      // matched source; a differing or unreadable one stops the save as partial drift. Retry only on the guard's drift error.
+      let sourceCopy: FolderSaveOutcome | null = null;
+      for (let attempt = 0; attempt <= toCopy.length && sourceCopy === null; attempt += 1) {
+        const plan = await shelf.presentStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs, toCopy);
+        for (const { path, digest } of plan.identical) {
+          before.set(path, digest);
+          verifiedSources.set(path, digest);
+        }
+        if (plan.differing.length > 0) {
+          sourceCopy = await partialDrift(plan.differing);
+          break;
+        }
+        // Every path to copy is now either copied or an identical file already in the folder: no further pass is needed.
+        if (plan.copy.length === 0) break;
+        try {
+          await shelf.copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs, plan.copy);
+          break;
+        } catch (error) {
+          if (!(error instanceof FolderDriftError)) throw error;
+          // A path appeared between the recheck and its write; the next pass compares it with the stored bytes, or reports the drift.
+          if (attempt === toCopy.length) sourceCopy = await partialDrift(error.paths);
+        }
       }
-      // Every missing path is now either copied or an identical file already in the folder: no further pass is needed.
-      if (plan.copy.length === 0) break;
-      try {
-        await shelf.copyStoredSourceFiles(store, session.projectId, watch.fs, plan.copy);
-        break;
-      } catch (error) {
-        if (!(error instanceof FolderDriftError)) throw error;
-        // A path appeared between the recheck and its write; the next pass compares it with the stored bytes, or reports the drift.
-        if (attempt === sources.missing.length) sourceCopy = await partialDrift(error.paths);
-      }
+      if (sourceCopy !== null) return sourceCopy;
+      // A source artifact that matched at preflight (or arrived identical) but changed while the pictures or another source were copied
+      // would leave the new shelf and manifest naming other bytes, so the save stops before writing them.
+      const changedSources = await shelf.recheckStoredSourceFiles(watch.fs, verifiedSources);
+      if (changedSources.length > 0) return partialDrift(changedSources);
+      if (session.state.sources !== preflightShelf) continue;
+      state = copyState(session.state);
+      break;
     }
-    if (sourceCopy !== null) return sourceCopy;
-    // A source artifact that matched at preflight (or arrived identical) but changed while the pictures or another source were copied
-    // would leave the new shelf and manifest naming other bytes, so the save stops before writing them.
-    const changedSources = await shelf.recheckStoredSourceFiles(watch.fs, verifiedSources);
-    if (changedSources.length > 0) return partialDrift(changedSources);
-    const state = copyState(session.state);
+    if (state === undefined) throw new Error('the folder save did not capture the project state');
     // As with documents, only the copy's own folder can hold skill files and memory notes this session removed. Any other folder keeps every file it has.
     if (held === null) {
       state.removedSkillFiles.clear();
@@ -191,6 +215,22 @@ async function writeFolder(
         expectedDigests: before,
         report,
       });
+      // The new shelf is on disk, so only now does the copy's own folder drop an unreachable re-extraction projection; any other folder keeps every file it holds.
+      // The sweep reads the shelf this save wrote, and a removal that cannot be made leaves the file: the save has already completed and is not reported as failed.
+      if (held !== null) {
+        try {
+          await shelf.sweepFolderSourceProjections(watch.fs, session.sourceProjectionSweep(state.sources), session.projectId);
+        } catch {
+          // The unreachable projection stays in the folder; it costs room, not words.
+        }
+        try {
+          // The shelf write may have rotated the destination's oldest recovery generation out: sweep runtime projections again
+          // against the refreshed destination references and the saved snapshot, so the two stores stay equal on reopen.
+          await shelf.sweepStoredSourceProjections(session.runtimeStore(), session.projectId, shelf.destinationSweepReader(watch.fs, session.sourceProjectionSweep(state.sources)));
+        } catch {
+          // Best effort: a runtime projection left behind is removed by the next save.
+        }
+      }
       return null;
     } catch (error) {
       if (!(error instanceof FolderDriftError)) throw error;

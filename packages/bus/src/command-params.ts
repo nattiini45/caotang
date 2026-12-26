@@ -599,6 +599,10 @@ export type RecipeOptionsParams = {
   titlePage?: boolean;
   toc?: boolean;
   author?: string;
+  /** The academic template's title-page lines (exporter.md §2). Absent: not printed. */
+  institution?: string;
+  course?: string;
+  supervisor?: string;
   charLimit?: number;
   /** The screenplay PDF's scene numbers (screenplay.md §5.3). */
   sceneNumbers?: SceneNumbersOption;
