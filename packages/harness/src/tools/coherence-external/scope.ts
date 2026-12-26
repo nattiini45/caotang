@@ -12,6 +12,7 @@ import {
   resolveScope,
   reviewExtractionPrompt,
   snapshotManuscript,
+  threadsByPayoff,
   type LlmCategory,
   type ReviewContext,
   type ReviewPlan,
@@ -96,11 +97,12 @@ export function buildReviewInput(state: ProjectState, params: CallParams, withhe
     ...(excluded === undefined ? {} : { isExcluded: excluded }),
   });
   const scenes = new Map(snapshot.scanned.map((scene) => [scene.docId, scene] as const));
+  const threads = plan.categories.includes('timeline-plot') ? threadsByPayoff(state, file, excluded) : undefined;
   const prompts: ExtractionPrompt[] = [];
   for (const docId of plan.scopeDocIds) {
     const scene = scenes.get(docId);
     if (scene === undefined) return failure(invalidParams('a document in the review scope is no longer readable, so no brief was made', undefined, 'params.scope'));
-    const prompt = reviewExtractionPrompt(scene, plan.categories, context);
+    const prompt = reviewExtractionPrompt(scene, plan.categories, context, threads?.get(docId) ?? []);
     prompts.push({
       docId,
       title: scene.title,

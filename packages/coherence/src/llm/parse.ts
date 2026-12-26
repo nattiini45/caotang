@@ -15,7 +15,8 @@ import { EVIDENCE_QUOTE_LIMIT, LLM_CATEGORIES, type Evidence, type LlmCategory }
 import { MalformedReplyError } from '../errors.js';
 import { codePointLength, codePointPrefix } from '../text.js';
 
-import { SPANS_PER_DOCUMENT } from './prompts.js';
+import { foreshadowingOf } from './foreshadowing.js';
+import { SPANS_PER_DOCUMENT, type PromptThread } from './prompts.js';
 
 type Obj = Record<string, unknown>;
 
@@ -96,10 +97,15 @@ export function pairLabelOf(pair: { readonly ordinal?: number } | undefined): st
  * Stage 1 reply. Each span is checked on its own, so one bad span costs one span
  * and the note says which. Duplicates of the same range are dropped, and the
  * spec's per-document cap of twenty is enforced here as well as in the prompt.
+ * A span whose note names a thread declaration listed for the document (§5.5) is
+ * deduplicated by its range and that declaration, separately from ordinary spans:
+ * two thread reports over one passage survive as two findings, and an ordinary
+ * span beside a thread report still becomes a verification candidate.
  */
 export function parseExtraction(
   content: string,
   document: { readonly docId: string; readonly body: string; readonly title?: string },
+  threads: readonly PromptThread[] = [],
 ): ExtractionParse {
   const root = parseJsonReply(content, 'extraction');
   if (!Array.isArray(root.spans)) throw new MalformedReplyError('extraction', 'spans is not a list');
@@ -110,7 +116,8 @@ export function parseExtraction(
     if (spans.length >= SPANS_PER_DOCUMENT) return;
     const span = readSpan(raw, document, index, notes);
     if (span === undefined) return;
-    const key = `${span.from}:${span.to}`;
+    const thread = foreshadowingOf(span, threads);
+    const key = thread === undefined ? `span:${span.from}:${span.to}` : `thread:${span.from}:${span.to}:${thread.ref.toLowerCase()}`;
     if (seen.has(key)) return;
     seen.add(key);
     spans.push(span);

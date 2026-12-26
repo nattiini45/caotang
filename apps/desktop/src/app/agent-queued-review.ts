@@ -18,7 +18,7 @@ import {
   type TurnReport,
 } from '@caotang/harness';
 import { unaskedEffort } from '@caotang/gateway';
-import { computeReview, emptyCoherenceFile, emptyReviewCheckpoint, planReview, publishReview, reviewExecutionPlanOf, type CoherenceRun, type ReviewCheckpoint, type ReviewComputed, type ReviewExecutionPlan, type ReviewPlan } from '@caotang/coherence';
+import { computeReview, emptyCoherenceFile, emptyReviewCheckpoint, planReview, publishReview, reviewExecutionPlanOf, threadsByPayoff, type CoherenceRun, type ReviewCheckpoint, type ReviewComputed, type ReviewExecutionPlan, type ReviewPlan } from '@caotang/coherence';
 import { messageOf, newId } from '@caotang/ids';
 import { getRevision } from '@caotang/store';
 import { textDigest } from '@caotang/bus';
@@ -196,6 +196,14 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     const view = withheldState(this.session.state, withheld);
     const context = reviewContextOf(view, contextOverrides);
     const tree = this.session.state.manifest.tree;
+    // §5.5 (D13): the thread declarations each scoped payoff's Stage 1 prompt will list, with the same exclusions the
+    // review runs with, so a note added or changed after approval requires a new preview before any provider call.
+    const threads = categories.includes('timeline-plot')
+      ? (() => {
+          const byPayoff = threadsByPayoff(this.session.state, this.session.coherenceFile() ?? emptyCoherenceFile(), excludedBy(withheld));
+          return scopeDocIds.map((id) => byPayoff.get(id) ?? []);
+        })()
+      : undefined;
     const effective = scopeDocIds.map((id) => {
       const node = tree.find((candidate) => candidate.id === id);
       return {
@@ -208,6 +216,8 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     const languages = this.languagePolicy();
     return textDigest(JSON.stringify({
       effective,
+      // Omitted while no scoped payoff has declarations, so approvals made before declarations were bound stay valid.
+      ...(threads?.some((list) => list.length > 0) ? { threads } : {}),
       categories: [...categories].sort(),
       maxFindings,
       route: [route.profileId, route.model, route.thinking ?? null, route.shownThinking ?? null, endpoint],
@@ -424,6 +434,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
         const problem = this.reviewBoundaryProblem(approval);
         if (problem !== null) throw new Error(problem);
       };
+      revalidate();
       const withheld = harness.withheld('coherence.review');
       const excluded = excludedBy(withheld);
       const model = backgroundCoherenceModel(gateway, profile, { turnId, sessionId, model: approval.route.model, ...(approval.route.thinking === undefined ? {} : { thinking: approval.route.thinking }), languages }, () => { revalidate(); host.fence(); });
