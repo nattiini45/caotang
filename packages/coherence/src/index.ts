@@ -35,6 +35,7 @@ export * from './type-labels.js';
 export * from './world-rules.js';
 export * from './knowledge.js';
 export * from './canon.js';
+export * from './placeholders.js';
 export * from './errors.js';
 export { DETERMINISTIC_CHECKS, runChecks, type CheckInput, type CheckOutput, type DialogueFacts, type DialogueSpeaker, type DraftFinding } from './checks/index.js';
 export * from './cues.js';
