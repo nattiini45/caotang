@@ -5,6 +5,7 @@ import {
   COMPOSITION_SCRIPTS,
   IME_SURFACES,
   TOTAL_COMPOSITIONS,
+  WORD_TABLE_SIZES,
   scriptsFor,
   type CompositionScript,
   type ImeLanguage,
@@ -299,6 +300,10 @@ test('the scripted corpus is 500 pinyin, kana and Hangul compositions across the
   for (const script of COMPOSITION_SCRIPTS) counts[script.language] += 1;
   expect(counts).toEqual({ pinyin: 167, kana: 167, hangul: 166 });
   for (const surface of IME_SURFACES) expect(scriptsFor(surface).length, surface).toBeGreaterThanOrEqual(54);
+  for (const language of ['pinyin', 'kana', 'hangul'] as const) {
+    const words = new Set(COMPOSITION_SCRIPTS.filter((script) => script.language === language).map((script) => script.commit));
+    expect(words.size, language + ' commits every word in its table').toBe(WORD_TABLE_SIZES[language]);
+  }
   for (const script of COMPOSITION_SCRIPTS) {
     expect(script.commit, 'script ' + script.id).not.toBe('');
     expect(script.preedit.length, 'script ' + script.id).toBeGreaterThanOrEqual(1);

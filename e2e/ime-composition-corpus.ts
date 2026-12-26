@@ -105,12 +105,21 @@ function prefixes(reading: string): readonly string[] {
 
 const LANGUAGES: readonly ImeLanguage[] = ['pinyin', 'kana', 'hangul'];
 
+/** The number of distinct words each language's table holds; the corpus must commit every one of them. */
+export const WORD_TABLE_SIZES: Readonly<Record<ImeLanguage, number>> = {
+  pinyin: PINYIN.length,
+  kana: KANA.length,
+  hangul: HANGUL.length,
+};
+
 function build(): readonly CompositionScript[] {
   const scripts: CompositionScript[] = [];
   for (let id = 0; id < TOTAL_COMPOSITIONS; id += 1) {
     const language = LANGUAGES[id % LANGUAGES.length] ?? 'pinyin';
     const surface = IME_SURFACES[Math.floor(id / LANGUAGES.length) % IME_SURFACES.length] ?? 'paragraph';
-    const word = Math.floor(id / LANGUAGES.length) + id;
+    // The script's ordinal in its own language, used directly as the word index: each language has more scripts than its table
+    // has words (167, 167 and 166 against 40, 40 and 32), so a direct index reaches every word and stays deterministic.
+    const word = Math.floor(id / LANGUAGES.length);
     if (language === 'hangul') {
       const entry = HANGUL[word % HANGUL.length] ?? HANGUL[0]!;
       scripts.push({ id, language, surface, preedit: entry.preedit, commit: entry.commit });
