@@ -96,7 +96,7 @@ export interface WorkspaceRegionsDeps {
   readonly corkboardOf: (scope: { readonly folderId?: string }) => ReactNode;
   readonly codexShown: string | null;
   readonly discussPassage: (attachment: SourcePassageAttachment | ManuscriptPassageAttachment) => void;
-  readonly shelfPassage: { readonly sourceId: string; readonly page: number; readonly span?: { readonly from: number; readonly to: number } } | null;
+  readonly shelfPassage: ({ readonly sourceId: string; readonly span?: { readonly from: number; readonly to: number } } & ({ readonly page: number } | { readonly block: string })) | null;
   readonly agentProps: Omit<AgentPanelProps, 'open'> | null;
   readonly openProviders: () => void;
   readonly storageBanner: ReactNode;

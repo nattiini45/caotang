@@ -156,10 +156,9 @@ const PURE_PACKAGE_SOURCE = /[\\/]packages[\\/](harness|gateway|mcp-client|conte
 const EDITOR_PACKAGES = new Set(['linkifyjs', 'orderedmap', 'rope-sequence']);
 const MARKDOWN_PACKAGES = new Set([
   'unified', 'trough', 'bail', 'is-plain-obj', 'ccount', 'longest-streak', 'markdown-table', 'zwitch', 'devlop',
-  'decode-named-character-reference', 'parse5', 'entities', 'property-information', 'hastscript', 'web-namespaces',
-  'trim-lines', 'fastest-levenshtein',
+  'decode-named-character-reference', 'trim-lines', 'fastest-levenshtein',
 ]);
-const MARKDOWN_PREFIXES = ['micromark', 'mdast-util-', 'remark-', 'unist-', 'vfile', 'character-entities', 'hast-util-', 'comma-separated-tokens', 'space-separated-tokens'];
+const MARKDOWN_PREFIXES = ['micromark', 'mdast-util-', 'remark-', 'unist-', 'vfile', 'character-entities'];
 
 /**
  * The vendor chunk a module goes in: React, the editor (tiptap and ProseMirror), the Markdown pipeline, or the project store. Everything
