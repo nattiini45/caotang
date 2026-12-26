@@ -88,6 +88,9 @@ import {
   pruneRuns,
   readRuns,
   readSourceFile,
+  reachableSourceProjectionPaths,
+  sourceProjectionPathsOf,
+  undoGroupSourceProjections,
   getRevision,
   resolveRetentionConfig,
   systemCommandClock,
@@ -101,6 +104,7 @@ import {
   type RuntimeStore,
   type SkillStaging,
   type SessionTracker,
+  type SourceProjectionReachReader,
   type SourceStaging,
   type WriteDocumentResult,
 } from '@caotang/store';
@@ -226,6 +230,30 @@ export abstract class SessionCore {
   private readonly detachSignals: (() => void)[];
 
   protected readonly appRules: () => readonly PermissionRule[];
+
+  /**
+   * The re-extraction projections the live shelf's records or an open undo group's captured shelf still name
+   * (sources-and-evidence.md §5.4): what a bundle carries.
+   */
+  sourceProjectionReach(): ReadonlySet<string> {
+    return reachableSourceProjectionPaths(this.state.sources, undoGroupSourceProjections(this.undo.groups(), this.undoRetention, this.undo.registeredCommandIds()));
+  }
+
+  /**
+   * A reader of reachability for the sweep (§5.4): each call reads the live shelf (`this.state.sources`) and the ledger
+   * revision, so any shelf replacement stops the sweep. A save that passes the shelf snapshot it wrote keeps that
+   * snapshot's named projections as additional protected paths on every read.
+   */
+  sourceProjectionSweep(snapshot?: ProjectState['sources']): SourceProjectionReachReader {
+    const pinned = snapshot === undefined ? [] : sourceProjectionPathsOf(snapshot.sources);
+    return () => ({
+      shelf: this.state.sources,
+      retained: undoGroupSourceProjections(this.undo.groups(), this.undoRetention, this.undo.registeredCommandIds()),
+      revision: this.undoRetention.revision,
+      preserved: pinned,
+      complete: true,
+    });
+  }
 
   constructor(options: SessionOptions) {
     this.options = options;
