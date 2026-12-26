@@ -115,3 +115,53 @@ test('a prompt pack recipe keeps its vendor, and compiling it downloads the thre
   const json = names.find((name) => name.endsWith('.json')) ?? '';
   expect(() => JSON.parse(new TextDecoder().decode(files[json]))).not.toThrow();
 });
+
+test('the export dialog offers the templates, and an academic recipe keeps its title-page lines', async ({ page }) => {
+  await createProject(page, 'Academic Template');
+  await manuscriptWithScene(page);
+  let dialog = await openExport(page);
+  await expect(dialog.getByRole('combobox', { name: 'Template' })).toHaveValue('default');
+  await dialog.getByRole('combobox', { name: 'Template' }).selectOption('academic');
+  await dialog.getByRole('textbox', { name: 'Institution' }).fill('University of the Coast');
+  await dialog.getByRole('textbox', { name: 'Institution' }).blur();
+  await dialog.getByRole('textbox', { name: 'Course' }).fill('MA Creative Writing');
+  await dialog.getByRole('textbox', { name: 'Course' }).blur();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  dialog = await openExport(page);
+  await expect(dialog.getByRole('combobox', { name: 'Template' })).toHaveValue('academic');
+  await expect(dialog.getByRole('textbox', { name: 'Institution' })).toHaveValue('University of the Coast');
+  await dialog.getByRole('radio', { name: /^Markdown \(\.md\)/ }).check();
+  const book = await compileIn(page, dialog);
+  const text = new TextDecoder().decode(book.bytes);
+  expect(text).toContain('# Academic Template');
+  expect(text).toContain('University of the Coast');
+  expect(text).toContain('MA Creative Writing');
+});
+
+test('a prose template chosen on a prompt-pack recipe keeps the saved vendor', async ({ page }) => {
+  await createProject(page, 'Pack Layout');
+  await manuscriptWithScene(page);
+  let dialog = await openExport(page);
+  const vendor = VIDEO_TEMPLATE_IDS[0] ?? '';
+  await dialog.getByRole('radio', { name: /^Prompt pack \(video\)/ }).check();
+  await dialog.getByLabel('Vendor template').selectOption(vendor);
+  await dialog.getByRole('textbox', { name: 'Save these settings as a new recipe' }).fill('Video pack');
+  await dialog.getByRole('button', { name: 'Save as recipe' }).click();
+  await expect(dialog.getByRole('combobox', { name: 'Recipe' })).toHaveValue('Video pack');
+
+  // Choosing a prose layout while the pack recipe is selected is temporary: it must not overwrite the saved vendor.
+  await dialog.getByRole('radio', { name: /^Markdown \(\.md\)/ }).check();
+  await expect(dialog.getByRole('combobox', { name: 'Template' })).toHaveValue('default');
+  await dialog.getByRole('combobox', { name: 'Template' }).selectOption('academic');
+  await dialog.getByRole('textbox', { name: 'Institution' }).fill('University of the Coast');
+  await dialog.getByRole('textbox', { name: 'Institution' }).blur();
+  const book = await compileIn(page, dialog);
+  expect(new TextDecoder().decode(book.bytes)).toContain('University of the Coast');
+
+  dialog = await openExport(page);
+  await dialog.getByRole('combobox', { name: 'Recipe' }).selectOption('Video pack');
+  await expect(dialog.getByRole('radio', { name: /^Prompt pack \(video\)/ })).toBeChecked();
+  await expect(dialog.getByLabel('Vendor template')).toHaveValue(vendor);
+});

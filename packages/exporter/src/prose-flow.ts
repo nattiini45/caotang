@@ -36,8 +36,8 @@ import type { FlatBlock, LineTag } from '@caotang/screenplay';
 import { placementCaptionOf } from '@caotang/pictures';
 
 import { generatedChapterHeading } from './boilerplate.js';
-import { parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
-import { boilerplateOf, headingsByBlock, sectionTitle, type RenderInput } from './render-input.js';
+import { isNumberedParagraph, parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
+import { boilerplateOf, outlineOf, type RenderInput } from './render-input.js';
 
 /**
  * The manuscript grid. The text block is 468 points wide — Letter's page less its one-inch
@@ -429,8 +429,9 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
   const separator = input.template.separator.plain;
   const columns = PROSE_LAYOUT.columns;
 
-  const para = (runs: readonly Run[], defs: ParsedProse['notes'], indents: readonly number[], centred = false, tag?: LineTag): void => {
-    const tokens = tokensOf(runs, (noteId) => number(defs, noteId));
+  const para = (runs: readonly Run[], defs: ParsedProse['notes'], indents: readonly number[], centred = false, tag?: LineTag, lead?: string): void => {
+    const baseTokens = tokensOf(runs, (noteId) => number(defs, noteId));
+    const tokens = lead === undefined ? baseTokens : [{ text: lead, notes: [] }, ...baseTokens];
     const text = tokens.map((token) => token.text).join(' ');
     const dir = paragraphDirection(text, neutral);
     for (const wrapped of wrapTokens(tokens, columns, indents)) {
@@ -438,12 +439,15 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
     }
   };
 
-  const blocksFlow = (blocks: readonly ProseBlock[], defs: ParsedProse['notes'], indent: number, tag?: LineTag): void => {
+  const blocksFlow = (blocks: readonly ProseBlock[], defs: ParsedProse['notes'], indent: number, tag?: LineTag, numbers?: readonly string[]): void => {
+    let ordinal = 0;
     for (const block of blocks) {
       switch (block.kind) {
-        case 'paragraph':
-          para(block.runs, defs, [indent + 5, indent], false, tag ?? 'P');
+        case 'paragraph': {
+          const number = isNumberedParagraph(block) ? numbers?.[ordinal++] : undefined;
+          para(block.runs, defs, [indent + 5, indent], false, tag ?? 'P', number);
           break;
+        }
         case 'heading':
           blank();
           para(block.runs, defs, [0], true, 'H2');
@@ -498,7 +502,8 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
   };
 
   const words = boilerplateOf(input);
-  const byBlock = headingsByBlock(input);
+  const outline = outlineOf(input);
+  const byBlock = new Map(outline.headings.map((heading) => [heading.blockIndex, heading] as const));
   // The compile's bibliography is the book's last page (csl.md §14), a block of its own the way the DOCX and the EPUB write it.
   const blocks: readonly FlatBlock[] =
     input.bibliography !== undefined && input.bibliography.markdown.trim() !== ''
@@ -512,20 +517,23 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
         page();
         for (let i = 0; i < PROSE_LAYOUT.chapterRow; i++) blank();
         const heading = byBlock.get(index)?.label ?? block.title;
-        const text = block.part === true || block.title.trim() === '' ? heading.toUpperCase() : `${generatedChapterHeading(words, block.number)}. ${block.title.trim()}`.toUpperCase();
+        const text = input.template.numberedHeadings || block.part === true || block.title.trim() === ''
+          ? heading.toUpperCase()
+          : `${generatedChapterHeading(words, block.number)}. ${block.title.trim()}`.toUpperCase();
         para([{ text }], new Map(), [0], true, 'H1');
         blank();
         break;
       }
       case 'scene': {
-        const section = sectionTitle(block, words.untitled);
+        const section = outline.sections.get(block);
         if (section !== undefined) {
           blank();
-          para([{ text: section.toUpperCase() }], new Map(), [0], true, 'H2');
+          para([{ text: section.label.toUpperCase() }], new Map(), [0], true, 'H2');
           blank();
         }
         const parsed = parseProse(block.body);
-        blocksFlow(parsed.blocks, parsed.notes, 0);
+        const numbers = input.template.paragraphNumbers ? outline.paragraphNumbers.get(block) : undefined;
+        blocksFlow(parsed.blocks, parsed.notes, 0, undefined, numbers);
         blank();
         break;
       }

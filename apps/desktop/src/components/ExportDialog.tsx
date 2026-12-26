@@ -17,6 +17,7 @@ import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import {
+  DEFAULT_TEMPLATE_ID,
   EXPORT_MIME,
   recipesOf,
   type ExportCommandDigest,
@@ -76,6 +77,9 @@ export function ExportDialog({
   const format = narrow ? narrowExportFormat(chosenFormat) : chosenFormat;
   // The vendor template a prompt pack is written for. Empty until chosen, and a compile of the pack without one is refused.
   const [vendor, setVendor] = useState(vendorOf(recipe));
+  // A prompt-pack recipe's templateId is its vendor, so a prose layout chosen while such a recipe is selected is kept
+  // here temporarily: it serves prose preview, compile and Save As without overwriting the saved vendor.
+  const [layoutOverride, setLayoutOverride] = useState<string | null>(null);
   // The whole manuscript unless the writer chooses a part: a selection is a choice to make, not a default.
   const [scope, setScope] = useState<'manuscript' | 'selection'>('manuscript');
   const [newName, setNewName] = useState('');
@@ -94,6 +98,11 @@ export function ExportDialog({
     storeNotice(next);
   };
   const shown = shownOptionsOf(recipe);
+  const packRecipe = recipe !== undefined && recipe.format === 'promptpack';
+  const recipeLayout = packRecipe ? DEFAULT_TEMPLATE_ID : recipe?.templateId ?? DEFAULT_TEMPLATE_ID;
+  // The layout template (exporter.md §2, Export templates): default when the recipe names none, as the seeded Manuscript
+  // recipe does; a prompt-pack recipe's templateId is its vendor, never its prose layout.
+  const layoutTemplateId = layoutOverride ?? recipeLayout;
   // A comic compile takes one book, so the format is offered while a comic or one of its pages is the selected item.
   const comicSelected = selection !== null && comicBookOf(session.state.manifest.tree, selection.id) !== undefined;
   // What the compile and the Preview both ask for, so the Preview is of the compile that Compile makes. A part compiles with the recipe's
@@ -101,9 +110,11 @@ export function ExportDialog({
   // With none chosen the recipe is left off too, so the refusal is the bus's one about the vendor and not about the layout id.
   const partId = scope === 'selection' && selection !== null ? selection.id : null;
   const pack = format === 'promptpack';
-  const templateId = pack && vendor !== '' ? vendor : undefined;
+  const bookFormat = format === 'md' || format === 'txt' || format === 'docx' || format === 'epub' || format === 'prose-pdf';
+  // The pack's vendor, the chosen prose layout on a prose book format, or nothing for the other formats.
+  const templateId = pack ? (vendor !== '' ? vendor : undefined) : bookFormat ? layoutTemplateId : undefined;
   const recipeFor = pack && vendor === '' ? undefined : recipe?.name;
-  const requestKey = JSON.stringify({ format, scope, selection: selection?.id, recipe, vendor });
+  const requestKey = JSON.stringify({ format, scope, selection: selection?.id, recipe, vendor, templateId });
   const activeNotice = compileState.kind === 'failed' ? { ...compileState.failure, tone: 'error' as const } : notice;
   const currentNotice = activeNotice?.hookRequest === undefined || activeNotice.hookRequest === requestKey ? activeNotice : null;
 
@@ -165,6 +176,7 @@ export function ExportDialog({
   const pickRecipe = (picked: string): void => {
     const next = recipes.find((candidate) => candidate.name === picked);
     setRecipeName(picked);
+    setLayoutOverride(null);
     if (next !== undefined) {
       setFormat(next.format);
       setVendor(vendorOf(next));
@@ -201,6 +213,26 @@ export function ExportDialog({
     else setNotice({ text: explain(outcome.error), tone: 'error' });
   };
 
+  /** Saves the recipe's layout template (`recipe.save`), keeping its selection, format and options. A refusal is said in the dialog. */
+  const saveTemplate = (templateId: string): void => {
+    // A prompt-pack recipe's templateId is its vendor: a prose layout chosen for it is a temporary choice, never saved over it.
+    if (packRecipe) {
+      setLayoutOverride(templateId);
+      setNotice(null);
+      return;
+    }
+    if (recipe === undefined) return;
+    const outcome = saveRecipe(session, {
+      name: recipe.name,
+      includeRootIds: [...recipe.includeRootIds],
+      format: recipe.format,
+      templateId,
+      options: recipeOptionsOf(shown),
+    });
+    if (outcome.ok) setNotice(null);
+    else setNotice({ text: explain(outcome.error), tone: 'error' });
+  };
+
   /** Saves the current settings as a new recipe, and selects it. */
   const saveAsNew = (): void => {
     const name = newName.trim();
@@ -216,11 +248,12 @@ export function ExportDialog({
       name,
       includeRootIds: ['manuscript'],
       format,
-      ...(format === 'promptpack' ? { templateId: vendor } : {}),
+      templateId: format === 'promptpack' ? vendor : layoutTemplateId,
       options: recipeOptionsOf(shown),
     });
     if (outcome.ok) {
       setRecipeName(name);
+      setLayoutOverride(null);
       setNewName('');
       setNotice({ text: t`Saved the recipe “${{ name: isolate(name) }}”.`, tone: 'info' });
     } else {
@@ -370,6 +403,8 @@ export function ExportDialog({
         {/* Modern (#363): the recipe's settings and "Save as recipe" fold under one line, so the Preview is near the formats. */}
         <RecipeSettings
           format={format}
+          templateId={layoutTemplateId}
+          onSaveTemplate={saveTemplate}
           shown={shown}
           recipeName={recipe?.name}
           disabled={!optionsEnabled}

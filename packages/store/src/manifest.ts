@@ -74,6 +74,13 @@ export interface ExportRecipeOptions {
   toc?: boolean;
   /** Overrides the project author for this recipe only. */
   author?: string;
+  /**
+   * The academic template's title-page lines (exporter.md §2, Export templates). Each is printed under the title when it has
+   * text and left out when it does not; the title page's date is always the compile day.
+   */
+  institution?: string;
+  course?: string;
+  supervisor?: string;
   /** The dialogue table's character limit (dialogue-narrative.md §4). Absent = no limit. */
   charLimit?: number;
   /** The screenplay PDF's scene numbers (screenplay.md §5.3). Absent = off. */
