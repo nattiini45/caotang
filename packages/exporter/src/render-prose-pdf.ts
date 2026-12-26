@@ -106,25 +106,27 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
   const pageHeight = geometry.pageHeight;
   const footRoom = (rows: number): number => pageHeight - geometry.marginBottom - PROSE_LAYOUT.marginTop - rows * PROSE_LAYOUT.leading;
 
-  // The flow into pages: a 'page' marker starts a new page, a 'blank' a skipped row, a line a row of the 27.
-  const pagesOf = (flowList: readonly Flow[]): { rows: FlowLine[] }[] => {
-    const pages: { rows: FlowLine[] }[] = [];
-    const open = (): { rows: FlowLine[] } => {
-      const page = { rows: [] };
+  // The flow into pages: a 'page' marker starts a new page, a 'blank' a skipped row, a line a row of the 27. A page a
+  // 'page' marker opened is hard: footnote reflow never moves a row or carried note across it.
+  type FlowPage = { rows: FlowLine[]; hard?: boolean };
+  const pagesOf = (flowList: readonly Flow[]): FlowPage[] => {
+    const pages: FlowPage[] = [];
+    const open = (hard: boolean): FlowPage => {
+      const page: FlowPage = hard ? { rows: [], hard: true } : { rows: [] };
       pages.push(page);
       return page;
     };
-    let current = open();
+    let current = open(true);
     for (const flow of flowList) {
       if (flow.kind === 'page') {
-        current = open();
+        current = open(true);
         continue;
       }
       if (flow.kind === 'blank') {
         if (current.rows.length < PROSE_LAYOUT.rows) current.rows.push({ kind: 'line', text: '', col: 0, notes: [] });
         continue;
       }
-      if (current.rows.length >= PROSE_LAYOUT.rows) current = open();
+      if (current.rows.length >= PROSE_LAYOUT.rows) current = open(false);
       current.rows.push(flow);
     }
     return pages;
@@ -133,52 +135,62 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
   // The footnote pass: a page's notes sit at its foot, single-spaced under a short rule. A note
   // that does not fit pushes the last body rows down to the next page — which may carry the
   // marker's own note with it — and what still does not fit on a page of notes alone continues
-  // at the next page's foot.
-  const placeFootnotes = (pages: { rows: FlowLine[] }[]): void => {
+  // at the next page's foot. Each hard page break starts its own group: rows and carried notes
+  // never cross a forced break, so a full abstract or appendix cannot spill onto the page a forced
+  // break reserved for the scene or declaration after it.
+  const placeFootnotes = (pages: FlowPage[]): void => {
     if ((opts.notes ?? 'footnote') !== 'footnote') return;
-    const carried = new Map<number, FlowLine[]>();
-    // Rows pushed past a page's row limit move on to the page that follows, so no page is drawn
-    // with more rows than it has. A page past the end is made when it is needed.
-    const openPage = (): { rows: FlowLine[] } => {
-      const page = { rows: [] };
-      pages.push(page);
-      return page;
-    };
-    const pushForward = (index: number): void => {
-      const over = pages[index];
-      if (over === undefined || over.rows.length <= PROSE_LAYOUT.rows) return;
-      const spill = over.rows.splice(PROSE_LAYOUT.rows);
-      const next = index + 1 < pages.length ? (pages[index + 1] ?? openPage()) : openPage();
-      next.rows.unshift(...spill);
-      pushForward(index + 1);
-    };
-    for (let i = 0; i < pages.length; i++) {
-      const page = pages[i] ?? { rows: [] };
-      let lines = footnoteLines(page.rows, carried.get(i) ?? [], book, noteNumber, input.template.separator.plain, input.pictures === 'drop' ? 'drop' : 'placeholder', neutral);
-      const need = (): number => (lines.length === 0 ? 0 : lines.length * PROSE_LAYOUT.noteLeading + PROSE_LAYOUT.leading);
-      // A row that marks no note is movable to the next page. A marker row is movable only while
-      // the page's notes still fit on an otherwise-empty page: a note bigger than that is split
-      // (the marker stays, the note continues at the next pages' feet) rather than its marker
-      // pushed to a new page again and again.
-      const fitsEmpty = need() <= footRoom(0);
-      while (need() > footRoom(page.rows.length)) {
-        const last = page.rows.findLastIndex((row) => row.foot !== true && row.text !== '' && (fitsEmpty || row.notes.length === 0));
-        if (last === -1) break;
-        const moved = page.rows.splice(last);
-        const next = i + 1 < pages.length ? (pages[i + 1] ?? openPage()) : openPage();
-        next.rows.unshift(...moved);
-        pushForward(i + 1);
-        lines = footnoteLines(page.rows, carried.get(i) ?? [], book, noteNumber, input.template.separator.plain, input.pictures === 'drop' ? 'drop' : 'placeholder', neutral);
-      }
-      const room = Math.max(0, Math.floor((footRoom(page.rows.length) - PROSE_LAYOUT.leading) / PROSE_LAYOUT.noteLeading));
-      const placed = lines.slice(0, room).map((row) => ({ ...row, foot: true as const }));
-      const rest = lines.slice(room);
-      if (rest.length > 0) {
-        if (i + 1 >= pages.length) openPage();
-        carried.set(i + 1, [...rest, ...(carried.get(i + 1) ?? [])]);
-      }
-      page.rows.push(...placed);
+    const groups: FlowPage[][] = [];
+    for (const page of pages) {
+      if (page.hard === true || groups.length === 0) groups.push([]);
+      groups[groups.length - 1]?.push(page);
     }
+    for (const group of groups) {
+      const carried = new Map<number, FlowLine[]>();
+      // Rows pushed past a page's row limit move on to the page that follows in this group, so no page is drawn
+      // with more rows than it has. A continuation page is made inside the group when it is needed.
+      const openPage = (): FlowPage => {
+        const page: FlowPage = { rows: [] };
+        group.push(page);
+        return page;
+      };
+      const pushForward = (index: number): void => {
+        const over = group[index];
+        if (over === undefined || over.rows.length <= PROSE_LAYOUT.rows) return;
+        const spill = over.rows.splice(PROSE_LAYOUT.rows);
+        const next = index + 1 < group.length ? (group[index + 1] ?? openPage()) : openPage();
+        next.rows.unshift(...spill);
+        pushForward(index + 1);
+      };
+      for (let i = 0; i < group.length; i++) {
+        const page = group[i] ?? { rows: [] };
+        let lines = footnoteLines(page.rows, carried.get(i) ?? [], book, noteNumber, input.template.separator.plain, input.pictures === 'drop' ? 'drop' : 'placeholder', neutral);
+        const need = (): number => (lines.length === 0 ? 0 : lines.length * PROSE_LAYOUT.noteLeading + PROSE_LAYOUT.leading);
+        // A row that marks no note is movable to the next page. A marker row is movable only while
+        // the page's notes still fit on an otherwise-empty page: a note bigger than that is split
+        // (the marker stays, the note continues at the next pages' feet) rather than its marker
+        // pushed to a new page again and again.
+        const fitsEmpty = need() <= footRoom(0);
+        while (need() > footRoom(page.rows.length)) {
+          const last = page.rows.findLastIndex((row) => row.foot !== true && row.text !== '' && (fitsEmpty || row.notes.length === 0));
+          if (last === -1) break;
+          const moved = page.rows.splice(last);
+          const next = i + 1 < group.length ? (group[i + 1] ?? openPage()) : openPage();
+          next.rows.unshift(...moved);
+          pushForward(i + 1);
+          lines = footnoteLines(page.rows, carried.get(i) ?? [], book, noteNumber, input.template.separator.plain, input.pictures === 'drop' ? 'drop' : 'placeholder', neutral);
+        }
+        const room = Math.max(0, Math.floor((footRoom(page.rows.length) - PROSE_LAYOUT.leading) / PROSE_LAYOUT.noteLeading));
+        const placed = lines.slice(0, room).map((row) => ({ ...row, foot: true as const }));
+        const rest = lines.slice(room);
+        if (rest.length > 0) {
+          if (i + 1 >= group.length) openPage();
+          carried.set(i + 1, [...rest, ...(carried.get(i + 1) ?? [])]);
+        }
+        page.rows.push(...placed);
+      }
+    }
+    pages.splice(0, pages.length, ...groups.flat());
   };
 
   // The drawn pages: the title page, then the script pages with their headers and footnotes.

@@ -147,15 +147,17 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
   }
 
   const byBlock = headingsByBlock(input);
-  // The notes the document's markers name: a marker's id is document-wide (footnotes.xml numbers continuously), so the
-  // scope is keyed by each body's own `notes` map — two scenes may both write `[^1]`.
-  const endnote = input.notes === 'endnote';
+  // The notes the document's markers name: a marker's id is document-wide within its own note part (footnotes.xml and
+  // endnotes.xml number from 1 separately), so the scope is keyed by each body's own `notes` map — two scenes may both
+  // write `[^1]`.
   const noteNumbers = new WeakMap<ParsedProse['notes'], Map<string, number>>();
   const footnotes = new Map<number, Docx.Paragraph[]>();
   const endnotes = new Map<number, Docx.Paragraph[]>();
-  let nextNoteId = 1;
+  let nextFootnoteId = 1;
+  let nextEndnoteId = 1;
   /** The `w:id` a marker in this body's `notes` refers to, assigning it and building the note's paragraphs on first ask. */
-  const noteIdOf =
+  const makeNoteIdOf =
+    (asEndnote: boolean): NoteIdOf =>
     (defs: ParsedProse['notes']) =>
     (noteId: string): { readonly id: number; readonly endnote: boolean } | undefined => {
       const blocks = defs.get(noteId);
@@ -164,14 +166,15 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
       if (scoped === undefined) noteNumbers.set(defs, (scoped = new Map()));
       let num = scoped.get(noteId);
       if (num === undefined) {
-        num = nextNoteId++;
+        num = asEndnote ? nextEndnoteId++ : nextFootnoteId++;
         scoped.set(noteId, num);
-        const resolve = noteIdOf(defs);
+        const resolve = makeNoteIdOf(asEndnote)(defs);
         const content = blocks.flatMap((inner) => proseParagraphs(docx, inner, 0, input.figures, resolve));
-        (endnote ? endnotes : footnotes).set(num, content);
+        (asEndnote ? endnotes : footnotes).set(num, content);
       }
-      return { id: num, endnote };
+      return { id: num, endnote: asEndnote };
     };
+  const noteIdOf = makeNoteIdOf(input.notes === 'endnote');
 
   const outline = outlineOf(input);
   /** The level of the heading the text is under, so a `section` scene's heading sits one level below it. */
@@ -251,17 +254,42 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
     }
   }
 
-  // The back matter follows the bibliography, so the declaration stays the book's last page (exporter.md §2).
-  for (const block of backMatter) children.push(...matterParagraphs(docx, input, block, noteIdOf));
+  // The back matter follows the bibliography, so the declaration stays the book's last page (exporter.md §2). In endnote
+  // mode the declaration is a section of its own after the sections whose endnotes print at their ends, and notes inside
+  // the declaration's own wording are footnotes on its page, so no Word endnote can print after the signature.
+  const declarationNoteIdOf = makeNoteIdOf(false);
+  const declarationBlocks = backMatter.filter((block) => block.bmKind === 'declaration');
+  for (const block of backMatter) {
+    if (block.bmKind === 'declaration') continue;
+    children.push(...matterParagraphs(docx, input, block, noteIdOf));
+  }
+  const declarationChildren: Block[] = declarationBlocks.flatMap((block) => matterParagraphs(docx, input, block, declarationNoteIdOf));
+  const separateDeclaration = input.notes === 'endnote' && declarationChildren.length > 0;
+  if (!separateDeclaration) children.push(...declarationChildren);
 
   const notesRecord = (record: Map<number, Docx.Paragraph[]>): Record<string, { readonly children: readonly Docx.Paragraph[] }> | undefined =>
     record.size === 0 ? undefined : Object.fromEntries([...record].map(([id, children]) => [String(id), { children }]));
 
   const size = input.pageSize === undefined ? undefined : DOCX_PAGE_SIZES[input.pageSize];
+  const pageProps = size === undefined ? {} : { page: { size } };
+  // Section-end endnotes with continuous numbering: every endnote referenced before the declaration prints at the end of
+  // the section that holds it, ahead of the declaration section.
+  const endnoteProperties = separateDeclaration
+    ? { position: docx.EndnotePosition.SECTION_END, restart: docx.NoteNumberRestart.CONTINUOUS }
+    : undefined;
+  const endnoteProps = endnoteProperties === undefined ? {} : { endnoteProperties };
   const sections =
     input.pageNumbering === 'roman-arabic'
-      ? romanArabicSections(docx, input, children, frontCount, size)
-      : [{ properties: size === undefined ? {} : { page: { size } }, children }];
+      ? [
+          ...romanArabicSections(docx, input, children, frontCount, size, endnoteProperties),
+          ...(separateDeclaration ? [{ properties: { ...pageProps }, children: declarationChildren }] : []),
+        ]
+      : separateDeclaration
+        ? [
+            { properties: { ...pageProps, ...endnoteProps }, children },
+            { properties: { ...pageProps }, children: declarationChildren },
+          ]
+        : [{ properties: pageProps, children }];
 
   const document = new docx.Document({
     // The core properties are XML too (docProps/core.xml), so they get the same cleaning.
@@ -334,10 +362,12 @@ function romanArabicSections(
   children: readonly Block[],
   frontCount: number,
   size: { readonly width: number; readonly height: number } | undefined,
+  endnoteProperties: Docx.ISectionPropertiesOptions['endnoteProperties'],
 ): Docx.ISectionOptions[] {
   const front = children.slice(0, frontCount);
   const body = children.slice(frontCount);
   const sizeProps = size === undefined ? {} : { size };
+  const endnoteProps = endnoteProperties === undefined ? {} : { endnoteProperties };
   const footer = pageNumberFooter(docx);
   const sections: Docx.ISectionOptions[] = [];
   if (front.length > 0) {
@@ -346,6 +376,7 @@ function romanArabicSections(
       properties: {
         page: { ...sizeProps, pageNumbers: { start: 1, formatType: docx.NumberFormat.LOWER_ROMAN } },
         ...(titled ? { titlePage: true } : {}),
+        ...endnoteProps,
       },
       footers: { default: footer, ...(titled ? { first: emptyFooter(docx) } : {}) },
       children: front,
@@ -353,7 +384,7 @@ function romanArabicSections(
   }
   if (body.length > 0) {
     sections.push({
-      properties: { page: { ...sizeProps, pageNumbers: { start: 1, formatType: docx.NumberFormat.DECIMAL } } },
+      properties: { page: { ...sizeProps, pageNumbers: { start: 1, formatType: docx.NumberFormat.DECIMAL } }, ...endnoteProps },
       footers: { default: footer },
       children: body,
     });

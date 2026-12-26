@@ -63,6 +63,11 @@ function numberedParagraphs(body: string, numbers: readonly string[]): string {
   return out;
 }
 
+/** Escapes the Markdown punctuation of generated list text (a caption or a table header), so it stays literal when rendered. */
+function escapeMarkdownText(text: string): string {
+  return text.replace(/[\\`*_[\]<>()!#~+-]/g, '\\$&');
+}
+
 /** One front- or back-matter page as Markdown: a bold heading, the writer's own words, a list's entries, the signature line. */
 function writeMarkdownMatter(input: RenderInput, block: MatterBlock, lines: string[], notes: string[]): void {
   const heading = matterHeading(input, block);
@@ -71,19 +76,20 @@ function writeMarkdownMatter(input: RenderInput, block: MatterBlock, lines: stri
   if (text !== '') lines.push(rewriteBody(input, text, notes), '');
   const entries = matterEntries(block);
   if (entries.length > 0) {
-    for (const entry of entries) lines.push(`- ${entry}`);
+    for (const entry of entries) lines.push(`- ${escapeMarkdownText(entry)}`);
     lines.push('');
   }
   if (block.kind === 'backmatter' && block.signatureLine === true) lines.push(signatureLineText(input), '');
 }
 
 /** One front- or back-matter page as plain text: an uppercase heading, the prose without marks, lists as `- ` lines. */
-function writeTextMatter(input: RenderInput, block: MatterBlock, lines: string[], separator: string, pictures: 'drop' | 'placeholder'): void {
+function writeTextMatter(input: RenderInput, block: MatterBlock, lines: string[], separator: string, pictures: 'drop' | 'placeholder', marks: (defs: ParsedProse['notes'], noteId: string) => string): void {
   const heading = matterHeading(input, block);
   if (heading !== '') lines.push(heading.toUpperCase(), '');
   const text = matterText(block);
   if (text !== '') {
-    const rendered = plainProse(parseProse(text).blocks, separator, pictures).trim();
+    const parsed = parseProse(text);
+    const rendered = plainProse(parsed.blocks, separator, pictures, (noteId) => marks(parsed.notes, noteId)).trim();
     if (rendered !== '') lines.push(rendered, '');
   }
   const entries = matterEntries(block);
@@ -218,7 +224,7 @@ export function renderText(input: RenderInput): string {
           lines.push(input.title, '');
           for (const line of titlePageLines(input)) lines.push(line, '');
         } else {
-          writeTextMatter(input, block, lines, separator, pictures);
+          writeTextMatter(input, block, lines, separator, pictures, mark);
         }
         break;
       case 'chapter': {
@@ -254,6 +260,10 @@ export function renderText(input: RenderInput): string {
         break;
     }
   });
+  // The back matter is rendered into a buffer before the final note flush: its notes are drained into the notes section
+  // above the bibliography, and the buffer follows the bibliography so the declaration and its signature stay last.
+  const backLines: string[] = [];
+  for (const block of backMatter) writeTextMatter(input, block, backLines, separator, pictures, mark);
   flushNotes();
   if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
     lines.push(input.bibliography.heading.toUpperCase(), '');
@@ -265,6 +275,6 @@ export function renderText(input: RenderInput): string {
       if (text !== '') lines.push(text, '');
     }
   }
-  for (const block of backMatter) writeTextMatter(input, block, lines, separator, pictures);
+  lines.push(...backLines);
   return `${lines.join('\n').trimEnd()}\n`;
 }

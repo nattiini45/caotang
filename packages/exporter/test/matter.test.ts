@@ -359,3 +359,75 @@ describe('the review findings on the academic recipe', () => {
     expect(usedAssetFilesOf([matter])).toEqual([pngFile(ID_A)]);
   });
 });
+
+describe('the second review findings on the academic recipe', () => {
+  it('keeps the notes in plain-text front and back matter and drains them before the declaration', () => {
+    const blocks = matterBlocks().map((block) =>
+      block.kind === 'backmatter' && block.bmKind === 'appendix' ? { ...block, text: 'Claim[^1].\n\n[^1]: Supporting evidence.' } : block,
+    );
+    for (const notes of ['footnote', 'endnote'] as const) {
+      const text = renderText(matterInput({ blocks, notes }));
+      expect(text).toContain('Claim[1].');
+      expect(text).toContain('Supporting evidence.');
+      expect(text.indexOf('Supporting evidence.')).toBeLessThan(text.indexOf('DECLARATION'));
+      expect(text.trimEnd().endsWith(`Signature: ${SIGNATURE_LINE}`)).toBe(true);
+    }
+  });
+
+  it('keeps Word endnotes ahead of the declaration and puts the declaration’s own notes at its page foot', async () => {
+    const blocks = matterBlocks().map((block) => {
+      if (block.kind === 'scene') return { ...block, body: 'The tide rose.[^1]\n\n[^1]: A note before the declaration.' };
+      if (block.kind === 'backmatter' && block.bmKind === 'declaration') {
+        return { ...block, text: 'I wrote this thesis myself.[^1]\n\n[^1]: Declaration evidence.' };
+      }
+      return block;
+    });
+    const { xml, files } = await docxParts(matterInput({ blocks, notes: 'endnote', pageNumbering: 'roman-arabic' }));
+    const sections = xml.match(/<w:sectPr[^>]*>[\s\S]*?<\/w:sectPr>/g) ?? [];
+    expect(sections.length).toBe(3);
+    const endnoteProp = '<w:endnotePr><w:pos w:val="sectEnd"/><w:numRestart w:val="continuous"/></w:endnotePr>';
+    for (const section of sections.slice(0, -1)) expect(section).toContain(endnoteProp);
+    expect(sections.at(-1) ?? '').not.toContain('<w:endnotePr');
+    const signature = `Signature: ${SIGNATURE_LINE}`;
+    expect(xml.indexOf(signature)).toBeGreaterThan(xml.lastIndexOf('<w:endnotePr'));
+    expect(xml).toContain('<w:endnoteReference w:id="1"/>');
+    expect(xml).not.toContain('endnoteReference w:id="2"');
+    expect(xml).toContain('<w:footnoteReference w:id="1"/>');
+    expect(strFromU8(files['word/endnotes.xml'] ?? new Uint8Array())).toContain('A note before the declaration.');
+    expect(strFromU8(files['word/footnotes.xml'] ?? new Uint8Array())).toContain('Declaration evidence.');
+  });
+
+  it('keeps a full footnote page from spilling across a forced page break in the prose PDF', () => {
+    const paragraphs = ['First paragraph.[^1]', ...Array.from({ length: 18 }, (_, index) => `Line ${index + 2}.`)].join('\n\n');
+    const note = `[^1]: ${'Supporting evidence '.repeat(12).trim()}.`;
+    const blocks: FlatBlock[] = [
+      { kind: 'frontmatter', fmKind: 'titlepage' },
+      { kind: 'frontmatter', fmKind: 'abstract', text: `${paragraphs}\n\n${note}` },
+      { kind: 'scene', docId: 'n_1', title: 'Opening', number: 1, body: 'The tide rose.' },
+    ];
+    const layout = layoutProsePdf(matterInput({ blocks }), { pageSize: 'Letter' });
+    const pages = layout.pages.map((page) => page.lines.map((line) => line.text).join('\n'));
+    const sceneAt = pages.findIndex((text) => text.includes('The tide rose.'));
+    expect(sceneAt).toBeGreaterThanOrEqual(0);
+    expect(pages[sceneAt] ?? '').not.toContain('Line ');
+    expect(pages[sceneAt] ?? '').not.toContain('First paragraph');
+    expect(pages[sceneAt] ?? '').not.toContain('Supporting evidence');
+    expect(pages.join('\n---\n')).toContain('Supporting evidence');
+  });
+
+  it('escapes generated Markdown list entries so a caption or table header stays literal text', () => {
+    const blocks = matterBlocks().map((block) =>
+      block.kind === 'frontmatter' && block.fmKind === 'list-of-tables' ? { ...block, entries: ['![chart](assets/chart.png) | Value'] } : block,
+    );
+    const markdown = renderMarkdown(matterInput({ blocks, pictures: 'drop' }));
+    expect(markdown).not.toContain('![chart](assets/chart.png)');
+    expect(markdown).toContain('- \\!\\[chart\\]\\(assets/chart.png\\) | Value');
+  });
+
+  it('lists a picture placed in a referenced scene note', () => {
+    const blocks: FlatBlock[] = [
+      { kind: 'scene', docId: 'n_1', title: 'Facts', number: 1, body: 'Claim.[^1]\n\n[^1]: See ![Chart](chart.png "The chart").' },
+    ];
+    expect(figureEntriesOf(blocks)).toEqual(['The chart']);
+  });
+});

@@ -84,14 +84,18 @@ function walkProse(blocks: readonly ProseBlock[], visit: (block: ProseBlock) => 
 /** Every picture placed in the compiled scenes, by its caption (the placement caption, else the alt text, else its address). */
 export function figureEntriesOf(blocks: readonly FlatBlock[]): string[] {
   const entries: string[] = [];
+  const visit = (inner: ProseBlock): void => {
+    if (inner.kind !== 'figure') return;
+    const caption = placementCaptionOf(inner.image.title);
+    const text = (caption !== '' ? caption : inner.image.alt !== '' ? inner.image.alt : inner.image.url).trim();
+    if (text !== '') entries.push(text);
+  };
   for (const block of blocks) {
     if (block.kind !== 'scene') continue;
-    walkProse(parseProse(block.body).blocks, (inner) => {
-      if (inner.kind !== 'figure') return;
-      const caption = placementCaptionOf(inner.image.title);
-      const text = (caption !== '' ? caption : inner.image.alt !== '' ? inner.image.alt : inner.image.url).trim();
-      if (text !== '') entries.push(text);
-    });
+    // Each scene is parsed once: a picture in the scene's body and one in a referenced note are both in the scene.
+    const parsed = parseProse(block.body);
+    walkProse(parsed.blocks, visit);
+    for (const note of parsed.notes.values()) walkProse(note, visit);
   }
   return entries;
 }
