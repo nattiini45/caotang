@@ -10,8 +10,9 @@
  * `PLACEHOLDER_MARKERS` here.
  *
  * Fenced code blocks, inline code spans and web addresses are not read: a literal there is not prose the document leaves
- * with. An inline code span ends with its paragraph or heading, a web address stops at its Markdown destination, and a
- * scheme may be written in any capitals. A heading is read, so `## Chapter XX` is still a placeholder where it stands.
+ * with. An inline code span ends with its paragraph, heading or list item; a web address stops at whitespace, at its
+ * Markdown destination or at an angle-bracket `>`; and a scheme may be written in any capitals. A heading is read, so
+ * `## Chapter XX` is still a placeholder where it stands.
  */
 
 import type { HookDraft } from '@caotang/bus';
@@ -93,6 +94,8 @@ function endsParagraph(body: string, index: number): boolean {
 }
 
 const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+/** A Markdown list item: up to three spaces, a bullet or an ordered marker, then a space, a tab or the line's end. */
+const LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
 
 /** The line that starts at `index`, without its line ending. */
 function lineAt(body: string, index: number): string {
@@ -101,12 +104,27 @@ function lineAt(body: string, index: number): string {
 }
 
 /**
- * Whether an inline code span must not cross the newline at `index`: the next line is blank or opens an ATX heading, or
- * the line that just ended is itself an ATX heading. A heading is its own block, with or without a blank line around it.
+ * Whether an inline code span must not cross the newline at `index`: the next line is blank, opens an ATX heading or
+ * opens a list item, or the line that just ended is itself an ATX heading. A heading or a list item is its own block,
+ * with or without a blank line around it; a soft line break within one paragraph or one list item is no boundary.
  */
 function endsBlock(body: string, index: number): boolean {
   const current = body.lastIndexOf('\n', Math.max(0, index - 1)) + 1;
-  return HEADING.test(lineAt(body, current)) || HEADING.test(lineAt(body, index + 1)) || endsParagraph(body, index);
+  const next = lineAt(body, index + 1);
+  return HEADING.test(lineAt(body, current)) || HEADING.test(next) || LIST_ITEM.test(next) || endsParagraph(body, index);
+}
+
+/** Whether the character at `index` is escaped: an odd run of backslashes sits right before it. */
+function isEscapedAt(body: string, index: number): boolean {
+  let backslashes = 0;
+  for (let at = index - 1; at >= 0 && body.charAt(at) === '\\'; at -= 1) backslashes += 1;
+  return backslashes % 2 === 1;
+}
+
+/** ASCII punctuation, the characters a Markdown backslash may escape. */
+function isEscapable(char: string): boolean {
+  const code = char.charCodeAt(0);
+  return (code >= 0x21 && code <= 0x2f) || (code >= 0x3a && code <= 0x40) || (code >= 0x5b && code <= 0x60) || (code >= 0x7b && code <= 0x7e);
 }
 
 /** Whether an `http://` or `https://` address starts at `index`, whatever capitals its scheme uses. */
@@ -116,21 +134,27 @@ function startsWebAddress(body: string, index: number): boolean {
 }
 
 /**
- * Where the web address that starts at `index` ends: at whitespace, at the closing parenthesis of a Markdown destination
- * (parentheses balanced inside the address, and backslash escapes skipped), or at the `>` of an angle-bracket
- * destination. Text after that delimiter is prose again and is scanned like any other.
+ * Where the web address that starts at `index` ends. A backslash escapes the next character only when that character is
+ * ASCII punctuation; a backslash before whitespace is not an escape, so a Markdown hard break (a backslash then a line
+ * break) or a backslash and a space still ends the address at the whitespace. After that the address ends at the closing
+ * parenthesis of a Markdown destination (parentheses balanced inside the address), or, in an angle-bracket destination
+ * (a `<` right before the scheme), at the first unescaped `>` whatever parentheses it holds. Text after the delimiter is
+ * prose again and is scanned like any other.
  */
 function webAddressEnd(body: string, index: number, limit: number): number {
+  const angled = index > 0 && body.charAt(index - 1) === '<';
   let depth = 0;
   let at = index;
   while (at < limit) {
     const char = body.charAt(at);
     if (/\s/.test(char)) break;
-    if (char === '\\' && at + 1 < limit) {
+    if (char === '\\' && at + 1 < limit && isEscapable(body.charAt(at + 1))) {
       at += 2;
       continue;
     }
-    if (char === '(') {
+    if (angled) {
+      if (char === '>') break;
+    } else if (char === '(') {
       depth += 1;
     } else if (char === ')') {
       if (depth === 0) break;
@@ -174,15 +198,87 @@ function fencedRanges(body: string): [number, number][] {
   return fences;
 }
 
+/** One run of consecutive backticks in a body: where it starts and how many backticks it holds. */
+interface BacktickRun {
+  readonly start: number;
+  readonly length: number;
+}
+
+/** The runs of consecutive backticks in `body` from `from` to `to`. */
+function backtickRunsIn(body: string, from: number, to: number): BacktickRun[] {
+  const runs: BacktickRun[] = [];
+  let at = from;
+  while (at < to) {
+    if (body.charAt(at) === '`') {
+      let length = 1;
+      while (at + length < to && body.charAt(at + length) === '`') length += 1;
+      runs.push({ start: at, length });
+      at += length;
+      continue;
+    }
+    at += 1;
+  }
+  return runs;
+}
+
+/**
+ * Indexes one block's backtick runs in a reverse pass: for each run, the start of the next run of the same length in the
+ * block, or nothing when none follows. An opener then finds its closer by lookup, so unmatched runs are never rescanned.
+ */
+function indexBlockRuns(runs: readonly BacktickRun[], next: Map<number, number>): void {
+  const nearest = new Map<number, number>();
+  const closers: (number | undefined)[] = [];
+  for (let k = runs.length - 1; k >= 0; k -= 1) {
+    const run = runs[k];
+    if (run === undefined) continue;
+    closers[k] = nearest.get(run.length);
+    nearest.set(run.length, k);
+  }
+  for (let k = 0; k < runs.length; k += 1) {
+    const run = runs[k];
+    const closer = runs[closers[k] ?? -1];
+    if (run !== undefined && closer !== undefined) next.set(run.start, closer.start);
+  }
+}
+
+/**
+ * For every backtick run outside the fences, the start of the next run of the same length in its own block (a blank
+ * line, a heading or a list item ends the block): what an inline code span's opening run closes on. Runs inside a real
+ * code span are found the same way whatever sits before them, so a backslash inside code stays literal.
+ */
+function nextBacktickClosers(body: string, fences: readonly ExcludedRange[]): Map<number, number> {
+  const next = new Map<number, number>();
+  let segmentStart = 0;
+  for (const [fenceFrom, fenceTo] of [...fences, [body.length, body.length] as const]) {
+    if (fenceFrom > segmentStart) {
+      let blockStart = segmentStart;
+      let at = segmentStart;
+      while (at < fenceFrom) {
+        if (body.charAt(at) === '\n' && endsBlock(body, at)) {
+          indexBlockRuns(backtickRunsIn(body, blockStart, at), next);
+          blockStart = at + 1;
+        }
+        at += 1;
+      }
+      indexBlockRuns(backtickRunsIn(body, blockStart, fenceFrom), next);
+    }
+    segmentStart = Math.max(segmentStart, fenceTo);
+  }
+  return next;
+}
+
 /**
  * The parts of a body the sweep does not read: fenced code blocks (a line opening with three backticks or tildes, up to
  * three spaces in, to its closing fence or the end), inline code spans (a run of backticks to the next run of the same
- * length, ending at the end of its paragraph or heading at the latest) and web addresses (`http://` or `https://` in any
- * capitals, to whitespace or the closing delimiter of a Markdown destination). Read once per document in one linear
- * pass; the ranges come out in document order and do not overlap, so a match lookup walks them with one cursor.
+ * length in its block, ending at the end of its paragraph, heading or list item at the latest) and web addresses
+ * (`http://` or `https://` in any capitals, to whitespace or the closing delimiter of a Markdown destination). The runs
+ * are indexed by length in a reverse pass per block and every opening run, fence and address is walked once in document
+ * order; the ranges come out sorted and disjoint, so a match lookup walks them with one cursor. A backtick escaped in
+ * prose opens nothing; inside a real code span a backslash is literal, so a backtick after one still closes it.
  */
 export function excludedRanges(body: string): ExcludedRange[] {
   const fences = fencedRanges(body);
+  const closers = nextBacktickClosers(body, fences);
   const ranges: [number, number][] = [];
   let i = 0;
   let f = 0;
@@ -202,26 +298,11 @@ export function excludedRanges(body: string): ExcludedRange[] {
     if (body.charAt(i) === '`') {
       let run = 1;
       while (i + run < limit && body.charAt(i + run) === '`') run += 1;
-      let j = i + run;
-      let closed = -1;
-      while (j < limit) {
-        const char = body.charAt(j);
-        if (char === '\n' && endsBlock(body, j)) break;
-        if (char === '`') {
-          let close = 1;
-          while (j + close < limit && body.charAt(j + close) === '`') close += 1;
-          if (close === run) {
-            closed = j + close;
-            break;
-          }
-          j += close;
-          continue;
-        }
-        j += 1;
-      }
-      if (closed > 0) {
-        ranges.push([i, closed]);
-        i = closed;
+      const closer = isEscapedAt(body, i) ? undefined : closers.get(i);
+      if (closer !== undefined) {
+        const end = closer + run;
+        ranges.push([i, end]);
+        i = end;
         continue;
       }
       i += run;

@@ -182,4 +182,48 @@ describe('the placeholder sweep', () => {
     // 401 candidate matches against 400 ranges: a linear walk reads each range about once; per-match scans read tens of thousands.
     expect(reads).toBeLessThanOrEqual(12 * (urls + 400));
   });
+
+  it('ends a web address at a Markdown hard break or a backslash before a space, so the text after it is swept', () => {
+    const hardBreak = ['See https://example.com/a', '\\', '\n', 'TODO on the next line.'].join('');
+    expect(draftsOf([{ id: 'one', title: 'Break', body: hardBreak }]).map((draft) => draft.factGroup)).toEqual(['one|placeholder:todo']);
+    const backslashSpace = ['See https://example.com/a', '\\', ' TODO after the space.'].join('');
+    expect(draftsOf([{ id: 'two', title: 'Space', body: backslashSpace }]).map((draft) => draft.factGroup)).toEqual(['two|placeholder:todo']);
+  });
+
+  it('treats parentheses as literal inside an angle-bracket destination and ends it at the unescaped `>`', () => {
+    const todo = PLACEHOLDER_MARKERS.find((marker) => marker.id === 'todo');
+    if (todo === undefined) throw new Error('fixture: the TODO marker');
+    const open = '[a](<https://example.com/a(b>)[TODO](https://x.test)';
+    expect(matchesOf(open, todo, excludedRanges(open))).toEqual([open.indexOf('[TODO]') + 1]);
+    const close = '[a](<https://example.com/a)TODO>)[TODO](https://x.test)';
+    expect(matchesOf(close, todo, excludedRanges(close))).toEqual([close.indexOf('[TODO]') + 1]);
+    expect(draftsOf([{ id: 'one', title: 'Link', body: 'See <https://example.com/TODO> here.' }])).toEqual([]);
+  });
+
+  it('keeps an inline code span inside its list item', () => {
+    const unordered = ['- first item has a `stray opener', '- TODO in the second item', '- and a ` closer in the third'].join('\n');
+    expect(draftsOf([{ id: 'one', title: 'List', body: unordered }]).map((draft) => draft.factGroup)).toEqual(['one|placeholder:todo']);
+    const ordered = ['1. first item with a `stray opener', '2. TODO in the second item', '3. and a ` closer'].join('\n');
+    expect(draftsOf([{ id: 'two', title: 'Ordered', body: ordered }]).map((draft) => draft.factGroup)).toEqual(['two|placeholder:todo']);
+    // A soft line break inside one list item is still one block, so the span holds.
+    expect(draftsOf([{ id: 'three', title: 'Soft', body: '- an item with `TODO\n  continued` code' }])).toEqual([]);
+  });
+
+  it('ignores backticks escaped in prose when opening an inline code span', () => {
+    const escaped = ['Write ', '\\`', 'TODO', '\\`', ' to mark one.'].join('');
+    expect(draftsOf([{ id: 'one', title: 'Escapes', body: escaped }]).map((draft) => draft.factGroup)).toEqual(['one|placeholder:todo']);
+    // Two backslashes leave the backtick unescaped, so it opens a real span and the TODO inside is code.
+    const even = ['Write ', '\\\\', '`', 'TODO', '`', ' as code.'].join('');
+    expect(draftsOf([{ id: 'two', title: 'Even', body: even }])).toEqual([]);
+    // Inside a real code span a backslash is literal, so the backtick after it still closes the span.
+    const inCode = ['`code', '\\', '` TODO after the span.'].join('');
+    expect(draftsOf([{ id: 'three', title: 'Closer', body: inCode }]).map((draft) => draft.factGroup)).toEqual(['three|placeholder:todo']);
+  });
+
+  it('pairs backtick runs only with the next run of the same length in their own block', () => {
+    const body = ['`` unmatched two', '', '`TODO visible', '', '```` unmatched four', '', 'end `single` word'].join('\n');
+    const drafts = draftsOf([{ id: 'one', title: 'Runs', body }]);
+    expect(drafts.map((draft) => draft.factGroup)).toEqual(['one|placeholder:todo']);
+    expect(drafts[0]?.evidence[0]?.quote).toBe('`TODO visible');
+  });
 });
