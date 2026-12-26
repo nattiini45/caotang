@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { SourcesFileData } from '@caotang/sources';
 import {
   SESSIONS_FILE,
   appendSession,
   createEmptyManifest,
   createProjectState,
   projectFileDigests,
+  readSourceFile,
   writeProject,
   writeProjectState,
   writeSourceFile,
@@ -18,6 +20,60 @@ import { ProjectSession } from '../src/app/session.js';
 
 const SOURCE = 'sources/s_0123456789.pdf';
 const PICTURE = 'assets/a_0123456789.png';
+const ID = 's_0123456789';
+const CURRENT = `sources/${ID}.text.${'a'.repeat(64)}.json`;
+const FOLDER_ONLY = `sources/${ID}.text.${'b'.repeat(64)}.json`;
+const RUNTIME_ONLY = `sources/${ID}.text.${'c'.repeat(64)}.json`;
+const STAMP = '2026-12-25T00:00:00.000Z';
+
+/** A shelf whose one source names `artifact` as its reading projection. */
+function shelfNaming(artifact: string): SourcesFileData {
+  return {
+    version: 1,
+    sources: [{
+      id: ID,
+      kind: 'pdf',
+      title: 'A paper',
+      origin: { importedAt: STAMP, via: 'file' },
+      file: SOURCE,
+      text: { extractor: 'test-1', sha256: 'a'.repeat(64), extractedAt: STAMP, artifact },
+      addedAt: STAMP,
+      updatedAt: STAMP,
+    }],
+    annotations: [],
+  };
+}
+
+/** A folder handle that counts how many times the file at `watched` is written through it. */
+function countingWrites(root: DirectoryHandleLike, watched: string): { handle: DirectoryHandleLike; writes: () => number } {
+  let writes = 0;
+  const wrap = (dir: DirectoryHandleLike, at: string): DirectoryHandleLike => ({
+    ...dir,
+    async getDirectoryHandle(child, options) {
+      return wrap(await dir.getDirectoryHandle(child, options), `${at}${child}/`);
+    },
+    async getFileHandle(child, options) {
+      const handle = await dir.getFileHandle(child, options);
+      if (`${at}${child}` !== watched) return handle;
+      return {
+        ...handle,
+        async createWritable() {
+          const writable = await handle.createWritable();
+          return {
+            async write(data) {
+              await writable.write(data);
+            },
+            async close() {
+              writes += 1;
+              await writable.close();
+            },
+          };
+        },
+      };
+    },
+  });
+  return { handle: wrap(root, ''), writes: () => writes };
+}
 
 /** A folder whose picture write replaces the file at `path` with `bytes`, as another program changing it during the picture copy. */
 function replacingPictureWrite(root: DirectoryHandleLike, path: string, bytes: Uint8Array): DirectoryHandleLike {
@@ -151,3 +207,70 @@ it('refuses a matching source changed during picture copy before writing the she
     await session.close();
   }
 });
+
+it('protects a projection the folder shelf names until it is copied back, even as that shelf rotates into recovery', async () => {
+  const now = new Date(STAMP);
+  const store = await openTestStore();
+  const state = createProjectState(createEmptyManifest('Project', now));
+  const projectId = state.manifest.project.id;
+  state.sources = shelfNaming(CURRENT);
+  await writeProjectState(store, state);
+  // The folder was partly copied: its shelf still names FOLDER_ONLY, which only the runtime copy holds, and the folder lacks the file.
+  const folderState = createProjectState(createEmptyManifest('Project', now));
+  folderState.manifest.project.id = projectId;
+  folderState.sources = shelfNaming(FOLDER_ONLY);
+  const { handle: root } = memoryFolder();
+  const fs = folderArtifactFs(root);
+  await writeProject(fs, folderState);
+  const bytes = new TextEncoder().encode('{"version":1}');
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, FOLDER_ONLY, bytes);
+  const oldManifest = await fs.read('caotang.json');
+  const beforeDigests = await projectFileDigests(fs);
+  const session = new ProjectSession({ store, projectId, state, shadow: null });
+  try {
+    holdFolderCopy(session, root, oldManifest, beforeDigests);
+    const outcome = await saveFolder(session, root);
+    expect(outcome.kind).toBe('saved');
+    // The folder shelf written by this save becomes sources.json.bak.1; the projection it names was copied back, not deleted first.
+    expect(await fs.exists(FOLDER_ONLY)).toBe(true);
+    expect(await readSourceFile(store, projectId, FOLDER_ONLY)).toEqual(bytes);
+    const recovery = JSON.parse(await fs.read('sources.json.bak.1')) as SourcesFileData;
+    expect(recovery.sources[0]?.text?.artifact).toBe(FOLDER_ONLY);
+  } finally {
+    await session.close();
+  }
+});
+
+it('does not copy a projection retained only by the runtime backup on consecutive saves', async () => {
+  const now = new Date(STAMP);
+  const store = await openTestStore();
+  const state = createProjectState(createEmptyManifest('Project', now));
+  const projectId = state.manifest.project.id;
+  state.sources = shelfNaming(CURRENT);
+  await writeProjectState(store, state);
+  const { handle: baseRoot } = memoryFolder();
+  const baseFs = folderArtifactFs(baseRoot);
+  await writeProject(baseFs, state);
+  const bytes = new TextEncoder().encode('{"version":1}');
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, RUNTIME_ONLY, bytes);
+  // Only the runtime's own recovery shelf names RUNTIME_ONLY; the folder's shelf and recovery generations do not.
+  await writeSourceFile(store, projectId, 'sources.json.bak.1', new TextEncoder().encode(JSON.stringify(shelfNaming(RUNTIME_ONLY))));
+  const { handle: root, writes } = countingWrites(baseRoot, RUNTIME_ONLY);
+  const fs = folderArtifactFs(baseRoot);
+  const oldManifest = await fs.read('caotang.json');
+  const beforeDigests = await projectFileDigests(fs);
+  const session = new ProjectSession({ store, projectId, state, shadow: null });
+  try {
+    holdFolderCopy(session, root, oldManifest, beforeDigests);
+    expect((await saveFolder(session, root)).kind).toBe('saved');
+    expect((await saveFolder(session, root)).kind).toBe('saved');
+    expect(writes()).toBe(0);
+    expect(await fs.exists(RUNTIME_ONLY)).toBe(false);
+    expect(await readSourceFile(store, projectId, RUNTIME_ONLY)).toEqual(bytes);
+  } finally {
+    await session.close();
+  }
+});
+

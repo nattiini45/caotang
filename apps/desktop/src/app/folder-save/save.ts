@@ -121,8 +121,12 @@ async function writeFolder(
     // holding a different file under one of those names is refused here, before anything is written (project-assets.ts).
     await session.assets.copyTo(root);
     const sweep = session.sourceProjectionSweep();
-    await shelf.sweepStoredSourceProjections(session.runtimeStore(), session.projectId, sweep);
-    await shelf.copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs, sources.missing);
+    // The destination folder's own shelf and recovery generations are protected during the runtime sweep, so a projection
+    // only the folder's recovery shelf names survives to be copied back into the folder instead of being deleted first.
+    await shelf.sweepStoredSourceProjections(session.runtimeStore(), session.projectId, shelf.destinationSweepReader(watch.fs, sweep));
+    // Copy a missing re-extraction projection only when the destination shelf, its recovery generations or the session's undo reach needs it.
+    const toCopy = await shelf.missedSourceArtifactsForFolder(watch.fs, sources.missing, session.sourceProjectionReach());
+    await shelf.copyStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs, toCopy);
     // What a save returns when another program changed a project file after the check above, before the file or metadata it would replace:
     // the write stopped partly, the copy keeps the digests of what this save did write and of no other, and nothing it changed is overwritten.
     const partialDrift = async (paths: readonly string[]): Promise<FolderSaveOutcome> => {

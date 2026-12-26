@@ -8,6 +8,7 @@ import {
   digestOfFile,
   dropUnreachableSourceProjections,
   isSourceArtifactPath,
+  isSourceRetextProjectionPath,
   listSourceFilePaths,
   readSourceFile,
   readSourceFiles,
@@ -54,7 +55,7 @@ async function readShelfBytes(fs: ArtifactFs): Promise<Uint8Array | undefined> {
  * `loadSources` restores from when the live file is damaged, so a sweep keeps what they name until they rotate out
  * (§5.4); a generation that exists but cannot be read completely makes the sweep keep every projection.
  */
-async function sweepShelfReferences(fs: ArtifactFs): Promise<ShelfProjectionReferences> {
+export async function sweepShelfReferences(fs: ArtifactFs): Promise<ShelfProjectionReferences> {
   const live = shelfSnapshotReferences(await readShelfBytes(fs));
   if (!live.complete) return live;
   const paths = new Set(live.paths);
@@ -120,6 +121,50 @@ export async function sweepFolderSourceProjections(fs: ArtifactFs, read: SourceP
       return { ...base, complete: false };
     }
   }, projectId);
+}
+
+/**
+ * A sweep reader that also protects the destination folder's own shelf and retained recovery generations (§5.4). A
+ * folder save sweeps runtime storage before repairing missing destination files, and these are the references the
+ * folder keeps; if the destination shelf or a retained generation cannot be read completely, the sweep keeps every
+ * projection.
+ */
+export function destinationSweepReader(fs: ArtifactFs, read: SourceProjectionReachReader): SourceProjectionReachReader {
+  return async () => {
+    const base = await read();
+    if (!base.complete) return base;
+    try {
+      const destination = await sweepShelfReferences(fs);
+      if (!destination.complete) return { ...base, complete: false };
+      const preserved = new Set([...base.preserved, ...destination.paths]);
+      return { ...base, preserved: [...preserved].sort(), complete: true };
+    } catch {
+      return { ...base, complete: false };
+    }
+  };
+}
+
+/**
+ * The missing source artifacts a folder save copies: every original and canonical projection, and a re-extraction
+ * projection only when `required` (the session's live shelf and undo reach) or the destination folder's own shelf and
+ * recovery generations name it. A projection retained only by the runtime's backups is therefore not copied and pruned
+ * again on every unchanged save. An incomplete destination reference list copies every missing artifact.
+ */
+export async function missedSourceArtifactsForFolder(
+  fs: ArtifactFs,
+  missing: readonly string[],
+  required: ReadonlySet<string>,
+): Promise<string[]> {
+  if (!missing.some(isSourceRetextProjectionPath)) return [...missing];
+  let destination: ShelfProjectionReferences;
+  try {
+    destination = await sweepShelfReferences(fs);
+  } catch {
+    return [...missing];
+  }
+  if (!destination.complete) return [...missing];
+  const keep = new Set<string>([...required, ...destination.paths]);
+  return missing.filter((path) => !isSourceRetextProjectionPath(path) || keep.has(path));
 }
 
 /** The runtime artifact set for a bundle's exact shelf bytes and artifact bytes. */

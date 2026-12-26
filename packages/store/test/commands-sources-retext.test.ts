@@ -1,6 +1,6 @@
 /** `source.retext` end to end (sources-and-evidence.md §5.4). */
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createActivityLog,
   createIdempotencyCache,
@@ -30,6 +30,28 @@ import {
   type StagedSource,
 } from '../src/index.js';
 import { createMemorySourceStaging } from '../src/source-staging.js';
+import type * as SourceProjectionsModule from '../src/source-projections.js';
+
+const lockSignals = vi.hoisted(() => ({ waiters: [] as Array<() => void> }));
+vi.mock('../src/source-projections.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof SourceProjectionsModule>();
+  return {
+    ...actual,
+    async withSourceProjectionLock<T>(projectId: string, path: string, work: () => Promise<T> | T): Promise<T> {
+      const pending = actual.withSourceProjectionLock(projectId, path, work);
+      // The request is queued now: release any test waiting to know the command reached the lock.
+      for (const release of lockSignals.waiters.splice(0)) release();
+      return pending;
+    },
+  };
+});
+
+/** Resolves once the next projection-lock request has queued. */
+function lockQueued(): Promise<void> {
+  return new Promise((resolve) => {
+    lockSignals.waiters.push(resolve);
+  });
+}
 
 const NOW = new Date('2026-12-07T10:00:00.000Z');
 const clock = { now: () => NOW.getTime() };
@@ -300,16 +322,10 @@ describe('source.retext', () => {
     }), h.state.manifest.project.id);
     await started.promise;
     // The writer re-extracts the identical text while the removal waits for its gate: it reuses the same path.
-    let settled = false;
-    const retexting = executeAsync(command('source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, rewritten)) }), h.bus, h.registry)
-      .then((result) => {
-        settled = true;
-        return result;
-      });
-    // The per-path lock holds the re-extraction until the removal finishes: it cannot publish while the orphan is being deleted.
-    const until = Date.now() + 250;
-    while (!settled && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(settled).toBe(false);
+    const queued = lockQueued();
+    const retexting = executeAsync(command('source.retext', { sourceId, stagingId: h.staging.stage(staged(PDF, rewritten)) }), h.bus, h.registry);
+    // The lock request is queued behind the paused removal: the per-path lock holds the re-extraction until the removal finishes.
+    await queued;
     gate.resolve();
     const [, result] = await Promise.all([sweeping, retexting]);
     expect(result.ok).toBe(true);
@@ -347,15 +363,10 @@ describe('source.retext', () => {
     }), h.state.manifest.project.id);
     await started.promise;
     const stagingId = h.staging.stage(staged(PDF, rewritten));
-    let settled = false;
-    const retexting = executeAsync(command('source.retext', { sourceId, stagingId }), h.bus, h.registry).then((result) => {
-      settled = true;
-      return result;
-    });
-    // The re-extraction queues on the lock while the removal is paused; it has passed the pre-lock checks when the writer cancels.
-    const until = Date.now() + 250;
-    while (!settled && Date.now() < until) await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(settled).toBe(false);
+    const queued = lockQueued();
+    const retexting = executeAsync(command('source.retext', { sourceId, stagingId }), h.bus, h.registry);
+    // The command has requested the lock and is queued behind the paused removal, past its pre-lock checks; the writer cancels now.
+    await queued;
     h.staging.cancel([stagingId]);
     gate.resolve();
     const [, result] = await Promise.all([sweeping, retexting]);
