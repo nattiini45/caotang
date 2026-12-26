@@ -305,6 +305,27 @@ describe('term.capitalisation (coherence.md §5.1)', () => {
     expect(found).toHaveLength(1);
     expect(found[0]?.evidence.map((passage) => passage.docId)).toEqual(['inside']);
   });
+
+  it('keeps one finding per affected document so a later full scan does not clear one that is still wrong', () => {
+    const state = buildState({
+      scenes: [
+        { id: 'a', title: 'A', body: 'The flux applies.' },
+        { id: 'b', title: 'B', body: 'The flux agrees.' },
+      ],
+      entries: [term('c_FLUX000001', 'Flux')],
+    });
+    const checks = ['term.capitalisation'] as const;
+    const scoped = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'doc', docIds: ['b'] }, now: NOW, detector: detect, checks: [...checks] });
+    expect(scoped.file.findings).toHaveLength(1);
+    expect(scoped.file.findings[0]?.evidence.map((passage) => passage.docId)).toEqual(['b']);
+    const full = runDeterministic(state, scoped.file, { scope: { mode: 'full' }, now: LATER, detector: detect, checks: [...checks] });
+    expect(
+      full.file.findings
+        .filter((finding) => finding.checkId === 'term.capitalisation')
+        .map((finding) => finding.evidence[0]?.docId)
+        .sort(),
+    ).toEqual(['a', 'b']);
+  });
 });
 
 describe('the defined-term check words (coherence.md §5.1)', () => {
@@ -500,5 +521,31 @@ describe('count-based term findings under incomplete coverage (coherence.md §6.
     expect(second.run.status).toBe('partial');
     expect(second.file.findings.map((finding) => finding.id).sort()).toEqual(ids);
     expect(second.file.findings.filter((finding) => finding.status === 'open')).toHaveLength(3);
+  });
+
+  it('keeps a manuscript-wide term finding when a full scan withholds the only document that uses the term', () => {
+    const state = buildState({
+      scenes: [
+        { id: 'a', title: 'A', body: 'The Fee is due.' },
+        { id: 'b', title: 'B', body: 'Nothing here.' },
+      ],
+      entries: [entry('c_FEE0000001', 'Fee', { type: 'term' })],
+    });
+    const complete = runDeterministic(state, emptyCoherenceFile(), {
+      scope: { mode: 'full' },
+      now: NOW,
+      detector: detect,
+      checks: ['term.used-not-defined'],
+    });
+    expect(complete.file.findings).toHaveLength(1);
+    const withheld = runDeterministic(state, complete.file, {
+      scope: { mode: 'full' },
+      now: LATER,
+      detector: detect,
+      checks: ['term.used-not-defined'],
+      excludedDocIds: ['a'],
+      isExcluded: (node) => node.id === 'a',
+    });
+    expect(withheld.file.findings.filter((finding) => finding.checkId === 'term.used-not-defined')).toHaveLength(1);
   });
 });

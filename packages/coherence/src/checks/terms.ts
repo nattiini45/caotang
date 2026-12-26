@@ -193,37 +193,46 @@ export function checkTermCapitalisation(input: CheckInput): CheckOutput {
   const declaredById = new Map(entries.map((entry) => [entry.id, termsOf(entry)] as const));
   const formsById = new Map(entries.map((entry) => [entry.id, new Set(termsOf(entry).map((term) => canonical(term)))] as const));
   const compiled = compileCodex(input.entries);
-  const variants = new Map<string, { readonly scene: ScannedScene; readonly surface: string; readonly bodyOffset: number }>();
+  const variants = new Map<
+    string,
+    Map<string, { readonly scene: ScannedScene; readonly surface: string; readonly bodyOffset: number }>
+  >();
   const scenes = input.scopeDocIds === undefined ? input.scenes : input.scenes.filter((scene) => input.scopeDocIds?.has(scene.docId) === true);
   for (const scene of scenes) {
-    if (variants.size === entries.length) break;
     const cues = cueTermsOf(scene.kind, scene.body, input.entries);
     for (const match of scanMentions(scene.body, compiled, cues).matches) {
       const entry = byId.get(match.entryId);
-      if (entry === undefined || variants.has(entry.id)) continue;
+      if (entry === undefined) continue;
+      const byScene = variants.get(entry.id) ?? new Map<string, { readonly scene: ScannedScene; readonly surface: string; readonly bodyOffset: number }>();
+      if (byScene.has(scene.docId)) continue;
       if (formsById.get(entry.id)?.has(match.surface) === true) continue;
-      variants.set(entry.id, { scene, surface: match.surface, bodyOffset: match.start });
+      byScene.set(scene.docId, { scene, surface: match.surface, bodyOffset: match.start });
+      variants.set(entry.id, byScene);
     }
   }
   const drafts: DraftFinding[] = [];
   for (const entry of entries) {
-    const variant = variants.get(entry.id);
-    if (variant === undefined) continue;
-    const folded = caseFold(canonical(variant.surface));
-    const declared = (declaredById.get(entry.id) ?? []).find((term) => caseFold(canonical(term)) === folded) ?? labelOf(entry);
-    drafts.push({
-      checkId: 'term.capitalisation',
-      type: 'inconsistent-capitalisation',
-      severity: 'warning',
-      factGroup: groupKey(entry.id, 'term:capitalisation'),
-      evidence: [aroundEvidence(variant.scene, variant.bodyOffset)],
-      ...stated({
-        id: 'coherence.term.capitalisation',
-        message: '"{term}" is written "{found}" in "{sceneTitle}", not "{declared}"',
-        values: { term: labelOf(entry), found: variant.surface, sceneTitle: variant.scene.title, declared },
-      }),
-      expected: 'write the term as its codex entry spells it',
-    });
+    const byScene = variants.get(entry.id);
+    if (byScene === undefined) continue;
+    for (const scene of scenes) {
+      const variant = byScene.get(scene.docId);
+      if (variant === undefined) continue;
+      const folded = caseFold(canonical(variant.surface));
+      const declared = (declaredById.get(entry.id) ?? []).find((term) => caseFold(canonical(term)) === folded) ?? labelOf(entry);
+      drafts.push({
+        checkId: 'term.capitalisation',
+        type: 'inconsistent-capitalisation',
+        severity: 'warning',
+        factGroup: groupKey(entry.id, 'term:capitalisation'),
+        evidence: [aroundEvidence(variant.scene, variant.bodyOffset)],
+        ...stated({
+          id: 'coherence.term.capitalisation',
+          message: '"{term}" is written "{found}" in "{sceneTitle}", not "{declared}"',
+          values: { term: labelOf(entry), found: variant.surface, sceneTitle: variant.scene.title, declared },
+        }),
+        expected: 'write the term as its codex entry spells it',
+      });
+    }
   }
   return { drafts, notes: [] };
 }

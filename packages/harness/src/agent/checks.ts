@@ -271,6 +271,7 @@ export function agentScan(
       runDeterministic(view, held, {
         scope,
         excludedDocIds: projected?.excludedDocIds,
+        termDefinitionSites: projected?.termDefinitionSites,
         checks,
         now,
         detector: countIn,

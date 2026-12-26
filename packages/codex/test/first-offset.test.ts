@@ -76,6 +76,15 @@ describe('first-mention offsets — the body coordinates the appearance view rev
     expect(scan.matches).toEqual([{ entryId: syllable.id, start, end: start + 3, surface: '각' }]);
     expect(body.slice(scan.matches[0]?.start, scan.matches[0]?.end)).toBe('\u1100\u1161\u11A8');
   });
+
+  it('maps a match after an L V Jamo pair to the raw boundary the bot reported', () => {
+    const body = '\u1100\u1161 Company';
+    const company = entry('Company');
+    const scan = scanMentions(body, compileCodex([company]));
+    expect(scan.firstOffsets.get(company.id)).toBe(3);
+    expect(scan.matches).toEqual([{ entryId: company.id, start: 3, end: 10, surface: 'Company' }]);
+    expect(body.slice(scan.matches[0]?.start, scan.matches[0]?.end)).toBe('Company');
+  });
 });
 
 describe('MentionIndex.firstOffsets — cached with the counts (codex.md §4)', () => {

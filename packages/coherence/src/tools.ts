@@ -276,6 +276,8 @@ export interface CoherenceToolContext {
   readonly signal?: AbortSignal;
   /** Documents a read rule keeps from the agent (agent-harness §4): they are not scanned or reviewed. Absent, only archived documents are left out. */
   readonly isExcluded?: (node: TreeNode) => boolean;
+  /** Definition sites the worker scan verified before projection, passed through to the term checks (§5.1). */
+  readonly termDefinitionSites?: VerifiedDefinitionSites;
 }
 
 export interface ToolSuccess<T> {

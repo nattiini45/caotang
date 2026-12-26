@@ -6,6 +6,7 @@ import { loadInkCompiler } from '@caotang/dialogue';
 import { withheldState } from '@caotang/context';
 import { addDocument, addFolder, createEmptyManifest, createProjectState, nodeById, type CodexEntry, type ProjectState } from '@caotang/store';
 
+import { agentScan } from '../src/agent/checks.js';
 import { computeScanWorker, countIn, projectScanInput } from '../src/index.js';
 import { dialogueFactsOf } from '../src/coherence-facts.js';
 
@@ -269,6 +270,47 @@ describe('the worker scan computes what the synchronous scan computes', () => {
     file.knowledge.push({ id: 'k_FACT000001', text: 'The light is kept.', entryId: ENTRY, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' });
     file.sceneMeta[DOC] = { learns: [{ entryId: ENTRY, factId: 'k_FACT000001' }] } as never;
     expect(await workerCompute(state, file, undefined, { mode: 'full' })).toEqual(syncCompute(state, file, { mode: 'full' }));
+  });
+
+  it('a projected synchronous scan keeps verified definition sites, matching the worker under a withholding policy', async () => {
+    const visible = 'n_VISIBLE001';
+    const hidden = 'n_HIDDEN0001';
+    const state = createProjectState(createEmptyManifest('Term Withheld'));
+    addDocument(state, { parentId: 'manuscript', title: 'Visible', id: visible, body: 'Flux is useful. Flux means flow.' });
+    addDocument(state, { parentId: 'manuscript', title: 'Hidden', id: hidden, body: 'Nothing here.' });
+    state.manifest.codex = [
+      {
+        id: 'c_FLUX000001',
+        name: 'Flux',
+        aliases: [],
+        type: 'term',
+        description: '',
+        includePolicy: 'detected',
+        caseSensitive: false,
+        exclude: [],
+        attachments: [],
+        keywords: [],
+        origin: 'manual',
+        details: { definition: 'A flowing quantity.' },
+        sources: [{ docId: visible, quote: 'Flux means flow.' }],
+      },
+    ];
+    const withheld = new Set([hidden]);
+    const file = emptyFile();
+    const scan = agentScan(state, withheld, { mode: 'full' });
+    const sync = scan.run(['term.used-before-definition'], new Date(0));
+    const projected = projectScanInput(state, file, withheld, { mode: 'full' });
+    const worker = await computeScanWorker({
+      ...projected,
+      params: { scope: { mode: 'full' }, checks: ['term.used-before-definition'] },
+      approvedLargeScope: true,
+    });
+    expect(sync.file.findings).toHaveLength(1);
+    expect(sync.file.findings[0]).toMatchObject({ checkId: 'term.used-before-definition' });
+    expect(sync.file.findings[0]?.evidence.map((passage) => passage.docId)).toEqual([visible]);
+    expect(worker.ok).toBe(true);
+    if (!worker.ok) return;
+    expect(worker.compute.drafts.map((draft) => draft.message)).toEqual(sync.file.findings.map((finding) => finding.message));
   });
 
   it('a full scan with a dialogue container matches, carrying the container body', async () => {

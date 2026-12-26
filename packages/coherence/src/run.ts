@@ -112,8 +112,15 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
 
   // Without a full count for every scanned document, a codex-wide total is not a fact, so that check does not run.
   const neverEvaluated = assembled.snapshot.scanned.length === 0 || unavailable.size > 0;
-  // Count-based term findings quote no document, so only a full scan with usable counts may clear them by their absence.
-  const coverageComplete = options.scope.mode === 'full' && assembled.snapshot.scanned.length > 0 && unavailable.size === 0;
+  // Count-based term findings quote no document, so only an unrestricted full scan with usable counts may clear them by
+  // their absence. Policy exclusions (read rules) are tracked apart from archival exclusions, which a full scan always has.
+  const archivedIds = new Set(state.manifest.tree.filter((node) => node.status === 'archived').map((node) => node.id));
+  const policyExcluded = new Set([
+    ...(options.excludedDocIds ?? []),
+    ...assembled.snapshot.excludedDocIds.filter((id) => !archivedIds.has(id)),
+  ]);
+  const coverageComplete =
+    options.scope.mode === 'full' && assembled.snapshot.scanned.length > 0 && unavailable.size === 0 && policyExcluded.size === 0;
   const ranIds = requested.filter(
     (id) =>
       !(id === 'codex.never-mentioned' && neverEvaluated) &&

@@ -170,6 +170,7 @@ export class SessionFindings {
       state: view,
       file,
       excludedDocIds: projected?.excludedDocIds,
+      termDefinitionSites: projected?.termDefinitionSites,
       now: new Date(),
       detector: countInEntries,
       approvedLargeScope: options.approvedLargeScope,
