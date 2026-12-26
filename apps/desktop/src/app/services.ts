@@ -13,6 +13,7 @@ import type { McpSettings, WireFactory } from '@caotang/mcp-client';
 
 import { sweepHistory } from './history-store.js';
 import { desktopEgress, egressTargets } from './native-egress.js';
+import { desktopStdio } from './native-stdio.js';
 import { openDesktopKeys, type TokenCopy } from './native-vault.js';
 import { APP_KEYS, openAppDb, setActiveAppDb, type AppDb } from './app-db.js';
 import { ElicitationStore } from './elicitation.js';
@@ -146,6 +147,8 @@ export async function openAppServices(factory: IDBFactory | null, options: OpenS
   // where a browser could not read it (desktop.md). Published addresses come from the profiles themselves, read before each
   // call, so a profile saved a moment ago is reachable on its first request.
   const egress = desktopEgress();
+  // A local-process (stdio) MCP server is started by the desktop shell, after the writer allows the command in a native dialog.
+  const stdio = desktopStdio();
   // A key from an earlier build moves in, or is placed, for the address its own record names; a key whose record is gone stays
   // where it is, because a host that cannot bind a key could never send it (native-vault.ts, #864).
   const keys = await openDesktopKeys(factory, await migrationOrigins(db, initial.mcp), await sharedTokenCopies(initial.mcp));
@@ -189,6 +192,7 @@ export async function openAppServices(factory: IDBFactory | null, options: OpenS
     settings: { current: () => settings.current().mcp, update: (patch, options) => settings.update(patch, options) },
     keys: service.keys,
     elicit: (ask, signal) => elicitation.ask(ask, signal),
+    ...(stdio === undefined ? {} : { stdio }),
     ...(options.mcpWire === undefined ? {} : { wire: options.mcpWire }),
     // A server's token lives in the keychain with the provider keys, so a call to it is made by the process that holds it. Where
     // the fetch is the page's own there is nothing to hand over and no CORS refusal to explain away.
@@ -235,7 +239,7 @@ export async function migrationOrigins(db: Pick<AppDb, 'get'> | null, mcp: McpSe
     }
   }
   for (const server of mcp.servers) {
-    if (server.auth.kind !== 'bearer') continue;
+    if (server.transport !== 'http' || server.auth.kind !== 'bearer') continue;
     // First claim wins: the settings are read in their own order, and a later server at another address must not move the entry.
     const { tokenRef } = server.auth;
     if (!origins.has(tokenRef)) origins.set(tokenRef, serverOrigin(server.url));
@@ -252,7 +256,7 @@ export async function sharedTokenCopies(mcp: McpSettings): Promise<TokenCopy[]> 
   const first = new Map<string, string>();
   const further = new Map<string, { from: string; origin: string; servers: string[] }>();
   for (const server of mcp.servers) {
-    if (server.auth.kind !== 'bearer') continue;
+    if (server.transport !== 'http' || server.auth.kind !== 'bearer') continue;
     const { tokenRef } = server.auth;
     const origin = serverOrigin(server.url);
     const placed = first.get(tokenRef);

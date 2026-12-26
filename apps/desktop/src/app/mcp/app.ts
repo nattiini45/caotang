@@ -5,7 +5,7 @@
  */
 import { t } from '@lingui/core/macro';
 import { messageOf, toHex } from '@caotang/ids';
-import { createMcpClient, exportServers, parseServerImport, type ImportRefusal, type McpAuth, type McpClient, type McpServerHealth } from '@caotang/mcp-client';
+import { canonicalJson, createMcpClient, exportServers, newServerKey, parseServerImport, STDIO_DESKTOP_ONLY, type ImportRefusal, type McpAuth, type McpClient, type McpServerHealth, type StdioHost } from '@caotang/mcp-client';
 import { KeyStoredElsewhere } from '../native-vault.js';
 import { BEARER_REF_PREFIX, serverOrigin, type AddServerInput, type AddServerOutcome, type ImportOutcome, type McpAppOptions, type McpKeyPort, type McpSettingsPort } from './types.js';
 
@@ -15,11 +15,13 @@ export class McpApp {
   readonly client: McpClient;
   private readonly keys: McpKeyPort;
   private readonly settings: McpSettingsPort;
+  private readonly stdio: StdioHost | undefined;
   private tokenWrites: Promise<unknown> = Promise.resolve();
 
   constructor(options: McpAppOptions) {
     this.keys = options.keys;
     this.settings = options.settings;
+    this.stdio = options.stdio;
     this.client = createMcpClient({
       settings: options.settings.current(),
       ...(options.wire === undefined ? {} : { wire: options.wire }),
@@ -27,6 +29,7 @@ export class McpApp {
       ...(options.probe === undefined ? {} : { probe: options.probe }),
       resolveBearer: (ref) => options.keys.reveal(ref),
       ...(options.elicit === undefined ? {} : { elicit: options.elicit }),
+      ...(options.stdio === undefined ? {} : { stdio: options.stdio }),
       onChange: (mcp) => this.settings.update({ mcp }, { publishAfterSave: true }),
       // A token nothing names would be kept for ever. The removal is awaited, so a vault that cannot be written is the caller's to see.
       onTokenDropped: (ref) => options.keys.remove(ref),
@@ -40,7 +43,7 @@ export class McpApp {
 
   /** The configured servers, for a caller that must not duplicate one (extensions.md §3.5). */
   configuredServers(): readonly { readonly name: string; readonly url: string }[] {
-    return this.client.settings().servers.map((server) => ({ name: server.name, url: server.url }));
+    return this.client.settings().servers.map((server) => ({ name: server.name, url: server.transport === 'http' ? server.url : server.command }));
   }
 
   /** Checks the server again: lists its tools and compares them with the reviewed pins. */
@@ -53,6 +56,7 @@ export class McpApp {
    * stores. If the server is refused, the token is taken back out of the vault, so nothing is left behind.
    */
   async addServer(input: AddServerInput): Promise<AddServerOutcome> {
+    if (input.transport === 'stdio') return this.addStdioServer(input);
     const token = input.token?.trim() ?? '';
     const ref = token === '' ? undefined : `${BEARER_REF_PREFIX}${randomRef()}`;
     const auth: McpAuth = ref === undefined ? { kind: 'none' } : { kind: 'bearer', tokenRef: ref };
@@ -71,6 +75,69 @@ export class McpApp {
     return { ok: true, server: result.value };
   }
 
+  /**
+   * Adds a local-process server: the writer allows the exact command in the desktop app's native dialog first, and a command
+   * they cancel is not saved. Without a stdio port (the browser build) the client refuses the server with its clear message.
+   */
+  private async addStdioServer(input: Extract<AddServerInput, { readonly transport: 'stdio' }>): Promise<AddServerOutcome> {
+    if (this.stdio === undefined) return { ok: false, message: STDIO_DESKTOP_ONLY };
+    const cwd = input.cwd === undefined || input.cwd.trim() === '' ? undefined : input.cwd;
+    const args = [...(input.args ?? [])];
+    // The key is minted here, before the dialog, so the saved approval is bound to this server's own key and survives a restart.
+    const key = newServerKey(new Set(this.client.settings().servers.map((server) => server.key)));
+    const duplicate = this.client.settings().servers.some(
+      (server) => server.transport === 'stdio'
+        && canonicalJson({ command: server.command, args: server.args ?? [], cwd: server.cwd ?? '' }) === canonicalJson({ command: input.command.trim(), args, cwd: cwd ?? '' }),
+    );
+    if (duplicate) return { ok: false, message: t`a server with this command is already configured` };
+    let approved: boolean;
+    try {
+      approved = await this.stdio.approve({
+        serverKey: key,
+        command: input.command,
+        args,
+        env: { ...(input.env ?? {}) },
+        ...(cwd === undefined ? {} : { cwd }),
+      });
+    } catch (error) {
+      return { ok: false, message: messageOf(error) };
+    }
+    if (!approved) return { ok: false, message: t`The local server was not approved, so nothing was added.` };
+    let result;
+    try {
+      result = await this.client.addServer({
+        name: input.name,
+        transport: 'stdio',
+        key,
+        command: input.command,
+        ...(input.args === undefined ? {} : { args: [...input.args] }),
+        ...(input.env === undefined ? {} : { env: { ...input.env } }),
+        ...(cwd === undefined ? {} : { cwd }),
+        ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
+      });
+    } catch (error) {
+      // The approval was granted for a server that was never saved: take it back before rethrowing, so no grant is left
+      // behind with no settings entry through which the writer could remove it.
+      await this.rollbackStdioApproval(key);
+      throw error;
+    }
+    if (!result.ok) {
+      await this.rollbackStdioApproval(key);
+      return { ok: false, message: result.error };
+    }
+    return { ok: true, server: result.value };
+  }
+
+  /** Takes back an approval granted for a local server that could not be saved. Best effort: the add already failed. */
+  private async rollbackStdioApproval(key: string): Promise<void> {
+    try {
+      await this.stdio?.revoke?.(key);
+    } catch {
+      // The approval record is unreachable or could not be written; the writer is told about the failed add, and the same
+      // command added again asks in the dialog before it can run.
+    }
+  }
+
   /** Replaces a server's bearer token. The reference stays the same; the server must connect again to check the tool list. */
   setToken(key: string, token: string): Promise<{ ok: true } | { ok: false; message: string }> {
     const pending = this.tokenWrites.then(() => this.replaceToken(key, token));
@@ -81,6 +148,7 @@ export class McpApp {
   private async replaceToken(key: string, token: string): Promise<{ ok: true } | { ok: false; message: string }> {
     const server = this.client.serverFor(key);
     if (server === undefined) return { ok: false, message: t`no MCP server with key ${{ key }} is configured` };
+    if (server.transport !== 'http') return { ok: false, message: t`a local-process server has no token` };
     const trimmed = token.trim();
     if (trimmed === '') return { ok: false, message: t`the token is empty — enter the token the server gave you` };
     const ref = server.auth.kind === 'bearer' ? server.auth.tokenRef : `${BEARER_REF_PREFIX}${randomRef()}`;
@@ -111,15 +179,21 @@ export class McpApp {
     return { ok: false, message };
   }
 
-  /** Removes a server, its tools and its token. The client hands the token back when the server is gone. */
+  /**
+   * Removes a server, its tools and its token. A local server's saved approval is revoked first: if the shell cannot
+   * remove the record, the server stays in the settings and the writer sees why, so a removal that was refused is never
+   * reported as done. The client hands the token back when the server is gone.
+   */
   async removeServer(key: string): Promise<void> {
+    const server = this.client.serverFor(key);
+    if (server?.transport === 'stdio') await this.stdio?.revoke?.(key);
     await this.client.removeServer(key);
   }
 
   /** Whether a server's bearer token is in the vault. A server with no bearer auth never needs one, so it reports true. */
   async tokenPresent(key: string): Promise<boolean> {
     const server = this.client.serverFor(key);
-    if (server === undefined || server.auth.kind !== 'bearer') return true;
+    if (server === undefined || server.transport !== 'http' || server.auth.kind !== 'bearer') return true;
     return this.keys.has(server.auth.tokenRef);
   }
 

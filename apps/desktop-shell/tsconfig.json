@@ -5,8 +5,12 @@
     "moduleResolution": "NodeNext",
     "verbatimModuleSyntax": false,
     "types": ["node"],
+    "paths": {
+      "@caotang/mcp-client/stdio-node": ["./src/mcp-stdio-node.d.mts"]
+    },
     "rootDir": "src",
     "outDir": "dist",
+    "noEmit": true,
     "declaration": false,
     "declarationMap": false
   },

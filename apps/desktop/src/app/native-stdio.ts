@@ -1,0 +1,186 @@
+/**
+ * Local-process (stdio) MCP servers from the page's side: the desktop shell's `stdio` bridge
+ * ([desktop.md §Local tool servers (stdio MCP)](../../../docs/architecture/desktop.md)).
+ *
+ * The page never starts a program. It asks the main process to show the native approval dialog and to run an approved
+ * command, then talks JSON-RPC over the channel the main process gives back. The browser build has no bridge, so
+ * `stdioAvailable()` is false and the add form offers remote servers alone; the client refuses a stdio server there.
+ */
+
+import type { StdioChannel, StdioConnectSpec, StdioHost } from '@caotang/mcp-client';
+import type { NativeStdioBridge, StdioLaunchSpec, StdioProcessStatus, StdioReply } from '../../../desktop-shell/src/stdio-contract.cjs';
+
+export type { StdioProcessStatus } from '../../../desktop-shell/src/stdio-contract.cjs';
+
+function bridge(): NativeStdioBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const desktop = window.caotangDesktop;
+  return desktop !== undefined && desktop.version >= 9 ? desktop.stdio : undefined;
+}
+
+type StatusListener = (status: StdioProcessStatus) => void;
+
+const statuses = new Map<string, StdioProcessStatus>();
+const statusListeners = new Set<StatusListener>();
+const messageHandlers = new Map<string, Set<(message: unknown) => void>>();
+const closeHandlers = new Map<string, Set<(info: { readonly detail?: string }) => void>>();
+let subscribed: (() => void) | undefined;
+
+/**
+ * Clears children a previous page left behind. The shell keeps a process alive while this page holds its channel; a reload
+ * or a crash ends that page, so the new page closes every process it did not start rather than leaving it untracked.
+ */
+async function clearStaleProcesses(api: NativeStdioBridge): Promise<void> {
+  try {
+    const reply = await api.status();
+    if (!reply.ok) return;
+    for (const status of reply.value) {
+      statuses.set(status.serverKey, { serverKey: status.serverKey, state: 'stopped' });
+      if (status.state === 'running') await api.close(status.serverKey);
+    }
+  } catch {
+    // A shell that does not answer leaves nothing to clear.
+  }
+}
+
+/** Listens to the bridge's process status and message events once per page. */
+function ensureSubscribed(): void {
+  if (subscribed !== undefined) return;
+  const api = bridge();
+  if (api === undefined) return;
+  void clearStaleProcesses(api);
+  const offStatus = api.onStatus((status) => {
+    statuses.set(status.serverKey, status);
+    for (const listener of statusListeners) listener(status);
+    if (status.state !== 'running') {
+      for (const handler of closeHandlers.get(status.serverKey) ?? []) {
+        handler({ ...(status.detail === undefined ? {} : { detail: status.detail }) });
+      }
+    }
+  });
+  const offMessage = api.onMessage(({ serverKey, message }) => {
+    for (const handler of messageHandlers.get(serverKey) ?? []) handler(message);
+  });
+  subscribed = () => {
+    offStatus();
+    offMessage();
+  };
+}
+
+/** Whether this build can start a local-process (stdio) MCP server: only Caotang for desktop can. */
+export function stdioAvailable(): boolean {
+  const available = bridge() !== undefined;
+  if (available) ensureSubscribed();
+  return available;
+}
+
+/** The latest status of one local process, or undefined when none is known yet. */
+export function stdioStatusOf(serverKey: string): StdioProcessStatus | undefined {
+  return statuses.get(serverKey);
+}
+
+/** Watches every local process's status: a start, a crash, a stop. */
+export function subscribeStdioStatus(listener: StatusListener): () => void {
+  ensureSubscribed();
+  statusListeners.add(listener);
+  return () => {
+    statusListeners.delete(listener);
+  };
+}
+
+function failure(reply: Extract<StdioReply<unknown>, { ok: false }>): Error {
+  switch (reply.error) {
+    case 'unapproved':
+      return new Error(reply.detail ?? 'This local server was not approved in the native dialog. Add it again and choose Allow.');
+    case 'spawn-failed':
+      return new Error(reply.detail ?? 'The local program could not be started.');
+    case 'not-running':
+      return new Error(reply.detail ?? 'The local tool server is not running.');
+    case 'invalid':
+      return new Error(reply.detail ?? 'Caotang for desktop refused this local server request.');
+    case 'save-failed':
+      return new Error(reply.detail ?? 'Caotang for desktop could not save the change to its local-server approvals.');
+  }
+}
+
+function toLaunch(spec: StdioConnectSpec): StdioLaunchSpec {
+  return {
+    serverKey: spec.serverKey,
+    command: spec.command,
+    args: [...spec.args],
+    env: { ...spec.env },
+    ...(spec.cwd === undefined ? {} : { cwd: spec.cwd }),
+  };
+}
+
+/** The stdio port for this page, or undefined in a browser build (and on a shell older than version 9). */
+export function desktopStdio(): StdioHost | undefined {
+  const api = bridge();
+  if (api === undefined) return undefined;
+  ensureSubscribed();
+  return {
+    async approve(spec: StdioConnectSpec): Promise<boolean> {
+      const reply = await api.approve(toLaunch(spec));
+      if (!reply.ok) throw failure(reply);
+      return reply.value.approved;
+    },
+    async revoke(serverKey: string): Promise<void> {
+      const reply = await api.revoke(serverKey);
+      if (!reply.ok) throw failure(reply);
+    },
+    async connect(spec: StdioConnectSpec): Promise<StdioChannel> {
+      const reply = await api.connect(toLaunch(spec));
+      if (!reply.ok) throw failure(reply);
+      const serverKey = spec.serverKey;
+      const messages = messageHandlers.get(serverKey) ?? new Set<(message: unknown) => void>();
+      messageHandlers.set(serverKey, messages);
+      const closes = closeHandlers.get(serverKey) ?? new Set<(info: { readonly detail?: string }) => void>();
+      closeHandlers.set(serverKey, closes);
+      return {
+        ...(reply.value.pid === undefined ? {} : { pid: reply.value.pid }),
+        async send(message: unknown): Promise<void> {
+          const sent = await api.send(serverKey, message);
+          if (!sent.ok) throw failure(sent);
+        },
+        async close(): Promise<void> {
+          await api.close(serverKey);
+        },
+        onMessage(listener) {
+          messages.add(listener);
+          return () => {
+            messages.delete(listener);
+          };
+        },
+        onClose(listener) {
+          closes.add(listener);
+          const current = statuses.get(serverKey);
+          // A process that stopped just before the wire attached its close listener is still told, once.
+          if (current !== undefined && current.state !== 'running') {
+            listener({ ...(current.detail === undefined ? {} : { detail: current.detail }) });
+          }
+          return () => {
+            closes.delete(listener);
+          };
+        },
+      };
+    },
+  };
+}
+
+/** Arguments typed one per line in the add form: blank lines are skipped, and a line is kept whole. */
+export function stdioArgsFromText(text: string): string[] {
+  return text.split(/\r?\n/).filter((line) => line.trim() !== '');
+}
+
+/** Environment lines typed as NAME=value in the add form. Returns the first malformed line, if any. */
+export function stdioEnvFromText(text: string): { readonly env: Record<string, string>; readonly invalid?: string } {
+  const env: Record<string, string> = {};
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === '') continue;
+    const at = line.indexOf('=');
+    if (at <= 0) return { env, invalid: line };
+    env[line.slice(0, at).trim()] = line.slice(at + 1);
+  }
+  return { env };
+}

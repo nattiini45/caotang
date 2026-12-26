@@ -3686,6 +3686,11 @@ msgstr "A line on page {page} was lettered from a script that is not the one thi
 msgid "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
 msgstr "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
 
+#. Interpolated values: key
+#: apps/desktop/src/app/mcp/app.ts
+msgid "a local-process server has no token"
+msgstr "a local-process server has no token"
+
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "A lock file appeared in this folder while Caotang was saving, so another program, such as the Caotang MCP server, may have read the folder part way through the save. The save was written. Saving again now can overwrite what that program writes. Save again anyway?"
@@ -3964,6 +3969,11 @@ msgstr "a segment of the episode"
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "A selected check is off in Settings. Deselect it here, or enable it there."
 msgstr "A selected check is off in Settings. Deselect it here, or enable it there."
+
+#. Interpolated values: key
+#: apps/desktop/src/app/mcp/app.ts
+msgid "a server with this command is already configured"
+msgstr "a server with this command is already configured"
 
 #. Prompt pack rows and checks. Interpolated values: name, shot and problem are a codex entry name, a shot label and a record problem; vendor is a video model's name; reason and failure are failure messages; where and the reasons come from the pack engine; the count is a number.
 #: apps/desktop/src/media/prompt-pack-model.ts
@@ -19672,6 +19682,11 @@ msgstr "The latest words are not in browser storage. Export a backup to keep the
 #: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "The linked dialogue container is archived, outside the manuscript or gone, so this scene is not compared with it."
 msgstr "The linked dialogue container is archived, outside the manuscript or gone, so this scene is not compared with it."
+
+#. Interpolated values: key
+#: apps/desktop/src/app/mcp/app.ts
+msgid "The local server was not approved, so nothing was added."
+msgstr "The local server was not approved, so nothing was added."
 
 #. Interpolated values: applied is the applied step count; total is the planned step count; steps is localized progress; spend is localized recorded usage; action is the pending run-log operation.
 #: apps/desktop/src/components/InterruptedRuns.tsx

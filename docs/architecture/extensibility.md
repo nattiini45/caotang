@@ -8,7 +8,7 @@
 | Capability | Ships | Gate / rationale |
 |---|---|---|
 | **Minimal MCP client** — Streamable-HTTP-only, panel-first config, Tier-2 search-then-load | **v0.2** | registry stable; the Claude-connector shape (URL-based) is the market's most-used path |
-| **stdio transport** (child-process servers) | desktop build (Electron main process, MCP SDK stdio transport) | structurally impossible in a browser tab; desktop shell makes it trivial and keeps tool I/O local |
+| **stdio transport** (local-process servers) | **built in Caotang for desktop** (Electron main process, MCP SDK `StdioClientTransport`, #145) | structurally impossible in a browser tab; desktop shell makes it trivial and keeps tool I/O local; each command is allowed in a native dialog |
 | **Caotang as an MCP server** (registry exposed outward) | **post-v0.2** | needs the registry stable and the app running as a host process (desktop); SDK/packaging mechanics in §9 |
 | **Skills** (writer-owned instructions for the agent) | **built, in part** | **the open SKILL.md standard, in the project's `.agents/skills/` only (§10)**; no Caotang pack format (a planned extension bundle wraps these folders and adds no skill format, [extensions.md](extensions.md)); installs and edits are the writer's alone (§4 rule 7). reference reads and narrowing `allowed-tools` lists are built; personal skills and running scripts are not in this build |
 | **Macros** (writer-authored plan templates) | **built, in part** | **plan data over the registry's own native tools, in the manifest's `macros[]` (§10)**; run by the writer from Settings › Macros or a plan card's "Save as macro…", and callable by the agent once the writer has reviewed the macro's exact bytes (§10); not offered by the MCP server. Script macros (a sandboxed interpreter) are not in this build (§12 D21) |
@@ -50,9 +50,13 @@ Server config lives in **Caotang's own settings store** (same app-level class as
 interface McpServerConfig {                       // persisted (app settings)
   key: string;                                    // "s_" + 10 chars Crockford base32; assigned once at connect, immutable, never reused (rug-pull defense + namespacing root)
   name: string;                                   // display label, user-editable ("Story Bible Tools")
-  transport: 'http';                              // v0.2 enum has exactly this value; 'stdio' joins with the desktop transport (§1)
-  url: string;                                    // Streamable-HTTP endpoint; validated at save (https or http://localhost*, no trailing slash)
-  auth: { kind: 'none' } | { kind: 'bearer'; tokenRef: string } /* OAuth: documented, not built, §3.6 */;
+  transport: 'http' | 'stdio';                    // 'stdio' only in Caotang for desktop; the browser build refuses it
+  url?: string;                                   // http only: Streamable-HTTP endpoint; validated at save (https or http://localhost*, no trailing slash)
+  command?: string;                               // stdio only: the executable, started without a shell
+  args?: string[];                                // stdio only: arguments passed literally, one array element each
+  env?: Record<string, string>;                   // stdio only: variables added to the host's safe environment; app settings only, never exported
+  cwd?: string;                                   // stdio only: the child's working folder
+  auth: { kind: 'none' } | { kind: 'bearer'; tokenRef: string } /* OAuth: documented, not built, §3.6; stdio is always 'none' */;
   enabled: boolean;                               // default true after connect; disabled = excluded from discovery + search
   enabledTools?: string[];                        // tool names kept enabled; absent = all discovered tools enabled (§8)
   trustReads: boolean;                            // per-server "trusted for reads" opt-in; default false; toggle disabled until first tool-list review completed (§3.4 step 4a)
@@ -61,6 +65,17 @@ interface McpServerConfig {                       // persisted (app settings)
   pinnedTemplates?: Record<string, ToolPin>;      // resource-template URI → content pin; absent likewise
   addedAt: string;                                // ISO-8601
 }
+
+// A stdio server (extensibility §1, §3.2, #145) has no URL. Configs are created only in the desktop UI; an imported list
+// that names a transport, a command, arguments, an environment or a working folder is refused by name, an export leaves
+// stdio servers out, and the browser build refuses to add or connect one with a clear message. The desktop main process
+// spawns the program with the MCP SDK's StdioClientTransport only after the writer allows that exact command, arguments,
+// environment and folder in a native (non-webview) dialog; the shell keeps that approval per server key in its own user-data
+// store (never in a project, bundle, export or log). A saved server reconnects after a restart, a changed spawn key asks in
+// the dialog again, and removing the server revokes the approval. The child is killed
+// when the server is closed or removed, when its connection ends and when the app quits; a crash is told on the card,
+// which also shows the running process and its id. Every tool, prompt and resource goes through the same pins, review,
+// trust and approval path as an HTTP server, and a stdio server makes no network request through the egress port.
 
 interface ToolPin { hash: string; firstSeen: string; lastReviewedAt: string; }
 // hash = SHA-256 over canonical JSON of { toolName, description, inputSchema, annotations, outputSchema } (assumption A4, §12):
@@ -214,7 +229,7 @@ Caotang is the worst-case MCP client: an agent with write access to a manuscript
 7. **No agent-driven installs.** The agent may never install, enable, or configure an MCP server; installation is a human settings action, full stop. Cline's `llms-install.md` path (agent autonomously clones/installs/configures from the server's own README — confirmed in its marketplace FAQ as optional *agent guidance*) is rejected as the precise channel an attacker writes for. Applies to any future pack format too (§10), and to the planned extension bundles ([extensions.md](extensions.md) §4). Hooks obey it: the agent has no tool or command that adds, edits, enables or removes a hook (`hook.save` and `hook.delete` are `agentRisk: never`), and a project file holds only the pure `check` handler, so a shared folder cannot carry one that runs anything.
 8. **Resources and prompts are writer-initiated.** The agent never reads a resource and never runs a prompt: no tool, no `tool.search` result and no bus call it may issue reaches either. `mcp.readResource` is `agentRisk: 'never'` and is also refused without `pickedBy: 'writer'`, so both the bus gate and the command's own check close it to the agent (§6). The URI it reads is one the server currently lists, or one that arrives through a listed resource template whose pin is verified, so a template that changed is refused until the writer has reviewed it; Caotang does not match a URI against a template's variables. A resource's contents are untrusted data exactly like a tool result, are not pinned, and are text or JSON only, and no more than 8,000 tokens, with a blob refused by its MIME type and an over-cap answer refused with the cap named and never trimmed. The names, descriptions and arguments of prompts and the URI templates and descriptions of resource templates are attacker-controlled text and are pinned and shown in full (§3.5). A server answer of `input_required` opens the input card of §8.5; a host without it (the headless CLI) answers decline, which is a refusal that names the server. In the composer, `@` lists plain resources of enabled connected servers beside binder documents and codex entries; the picker refreshes the resource list when it opens, within the server's TTL. Choosing one runs `mcp.readResource` as the writer, shows the resource chip with its server and token count, and attaches at most eight resources to the next turn. The turn's L7 carries each resource verbatim in its untrusted envelope, never trimmed, and the typed prompt preview names it. A request cannot be sent while a chosen resource is still being read; the composer says to wait, so a picked resource is never silently left out. A command that runs a fixed plan without a planner call (a macro, a built-in plan) does not consume the chips: they stay for the next request that does. A `/` prompt read opens a preview card with the returned messages in full; opening the card sends nothing, dismissing it sends nothing, and only its **Send these messages** click submits them as that turn's outside user message.
 
-**Desktop shell (planned, not built).** The constraints the desktop app (decisions.md, epic #16) must meet when it arrives; the browser build is unchanged. Egress stays the allowlist in item 6: native calls go https only, to configured profile origins and connected server URLs, a server on this computer only as a `local` entry, and no key is readable from the webview. A stdio server is spawned only by native code, only for a command the writer approved in a native (non-webview) dialog, and can be created only from the desktop UI; an imported or project-file config that asks for stdio is still refused. Caotang as a server stays its own process (§9, D16); no sidecar is built.
+**Desktop shell (being built; stdio MCP built, #145).** The constraints the desktop app (decisions.md, epic #16) must meet; the browser build is unchanged. Egress stays the allowlist in item 6: native calls go https only, to configured profile origins and connected server URLs, a server on this computer only as a `local` entry, and no key is readable from the webview. A stdio server is spawned only by native code, only for a command the writer approved in a native (non-webview) dialog, and can be created only from the desktop UI; an imported or project-file config that asks for stdio is still refused. Caotang as a server stays its own process (§9, D16); no sidecar is built.
 
 ## 5. Tier-2: search-then-load — the `tool.search` meta-tool
 

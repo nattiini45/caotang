@@ -21,6 +21,7 @@ function server(overrides: Partial<McpServerConfig> & { readonly url: string }):
   return {
     key: 'srv-one',
     name: 'One',
+    transport: 'http',
     enabled: true,
     auth: { kind: 'none' },
     ...overrides,
