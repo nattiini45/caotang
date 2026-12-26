@@ -101,6 +101,7 @@ export const DETERMINISTIC_CHECK_IDS = [
   'av.untimed-segment',
   'av.speaker-unknown',
   'av.runtime-overrun',
+  'draft.placeholders',
 ] as const;
 export type DeterministicCheckId = (typeof DETERMINISTIC_CHECK_IDS)[number];
 
@@ -138,6 +139,7 @@ export const DETERMINISTIC_CHECK_LABELS: Readonly<Record<DeterministicCheckId, s
   'av.untimed-segment': 'An AV segment has no timing and is left out of the episode total',
   'av.speaker-unknown': 'An AV speaker matches no codex entry',
   'av.runtime-overrun': 'An AV episode runs over its target runtime',
+  'draft.placeholders': 'A placeholder such as TODO or XX is left in the text',
 };
 
 /** §5.3's five ConStory categories. The enum is closed; subtypes are model-proposed strings. */

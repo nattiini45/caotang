@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { SourcesFileData } from '@caotang/sources';
 import {
   SESSIONS_FILE,
   appendSession,
   createEmptyManifest,
   createProjectState,
   projectFileDigests,
+  readSourceFile,
   writeProject,
   writeProjectState,
   writeSourceFile,
@@ -15,9 +17,126 @@ import { memoryFolder } from '../../../e2e/unit/memory-folder.js';
 import { holdFolderCopy, saveFolder } from '../src/app/folder-save.js';
 import { folderArtifactFs, type DirectoryHandleLike } from '../src/app/fs-access.js';
 import { ProjectSession } from '../src/app/session.js';
+import { deferred } from './support/async.js';
+
+const pdfHost = vi.hoisted(() => ({ lines: 'Passage 1.' }));
+vi.mock('../src/source-pdf/host.js', () => ({
+  SourcePdfHost: class {
+    async extract(): Promise<unknown> {
+      return {
+        projection: { version: 1, extractor: 'test', pages: [{ width: 100, height: 100, lines: [pdfHost.lines] }] },
+        metadata: { title: 'A paper' },
+        scan: false,
+      };
+    }
+    dispose(): void {}
+  },
+}));
 
 const SOURCE = 'sources/s_0123456789.pdf';
 const PICTURE = 'assets/a_0123456789.png';
+const ID = 's_0123456789';
+const CURRENT = `sources/${ID}.text.${'a'.repeat(64)}.json`;
+const FOLDER_ONLY = `sources/${ID}.text.${'b'.repeat(64)}.json`;
+const RUNTIME_ONLY = `sources/${ID}.text.${'c'.repeat(64)}.json`;
+const ROTATED_OUT = `sources/${ID}.text.${'d'.repeat(64)}.json`;
+const STAMP = '2026-12-25T00:00:00.000Z';
+
+/** A shelf whose one source names `artifact` as its reading projection. */
+function shelfNaming(artifact: string, title = 'A paper'): SourcesFileData {
+  return {
+    version: 1,
+    sources: [{
+      id: ID,
+      kind: 'pdf',
+      title,
+      origin: { importedAt: STAMP, via: 'file' },
+      file: SOURCE,
+      text: { extractor: 'test-1', sha256: 'a'.repeat(64), extractedAt: STAMP, artifact },
+      addedAt: STAMP,
+      updatedAt: STAMP,
+    }],
+    annotations: [],
+  };
+}
+
+
+/** A folder handle whose read of `path` pauses once when `armed` reports true. */
+function pausingShelfRead(
+  root: DirectoryHandleLike,
+  path: string,
+  armed: () => boolean,
+): { handle: DirectoryHandleLike; started: Promise<void>; release: () => void } {
+  const started = deferred<void>();
+  const gate = deferred<void>();
+  let fired = false;
+  const wrap = (dir: DirectoryHandleLike, at: string): DirectoryHandleLike => ({
+    ...dir,
+    async getDirectoryHandle(child, options) {
+      return wrap(await dir.getDirectoryHandle(child, options), `${at}${child}/`);
+    },
+    async getFileHandle(child, options) {
+      if (!fired && `${at}${child}` === path && armed()) {
+        fired = true;
+        started.resolve();
+        await gate.promise;
+      }
+      return dir.getFileHandle(child, options);
+    },
+  });
+  return { handle: wrap(root, ''), started: started.promise, release: () => gate.resolve() };
+}
+
+/** A session that arms a destination read pause when a sweep or the selection reach is requested. */
+class ReachArmedSession extends ProjectSession {
+  onReach: (() => void) | undefined;
+  onSweep: (() => void) | undefined;
+  override sourceProjectionReach(): ReadonlySet<string> {
+    const reach = super.sourceProjectionReach();
+    const arm = this.onReach;
+    this.onReach = undefined;
+    arm?.();
+    return reach;
+  }
+  override sourceProjectionSweep(...args: Parameters<ProjectSession['sourceProjectionSweep']>): ReturnType<ProjectSession['sourceProjectionSweep']> {
+    const reader = super.sourceProjectionSweep(...args);
+    const arm = this.onSweep;
+    this.onSweep = undefined;
+    arm?.();
+    return reader;
+  }
+}
+
+/** A folder handle that counts how many times the file at `watched` is written through it. */
+function countingWrites(root: DirectoryHandleLike, watched: string): { handle: DirectoryHandleLike; writes: () => number } {
+  let writes = 0;
+  const wrap = (dir: DirectoryHandleLike, at: string): DirectoryHandleLike => ({
+    ...dir,
+    async getDirectoryHandle(child, options) {
+      return wrap(await dir.getDirectoryHandle(child, options), `${at}${child}/`);
+    },
+    async getFileHandle(child, options) {
+      const handle = await dir.getFileHandle(child, options);
+      if (`${at}${child}` !== watched) return handle;
+      return {
+        ...handle,
+        async createWritable() {
+          const writable = await handle.createWritable();
+          return {
+            async write(data) {
+              await writable.write(data);
+            },
+            async close() {
+              writes += 1;
+              await writable.close();
+            },
+          };
+        },
+      };
+    },
+  });
+  return { handle: wrap(root, ''), writes: () => writes };
+}
 
 /** A folder whose picture write replaces the file at `path` with `bytes`, as another program changing it during the picture copy. */
 function replacingPictureWrite(root: DirectoryHandleLike, path: string, bytes: Uint8Array): DirectoryHandleLike {
@@ -151,3 +270,250 @@ it('refuses a matching source changed during picture copy before writing the she
     await session.close();
   }
 });
+
+it('protects a projection the folder shelf names until it is copied back, even as that shelf rotates into recovery', async () => {
+  const now = new Date(STAMP);
+  const store = await openTestStore();
+  const state = createProjectState(createEmptyManifest('Project', now));
+  const projectId = state.manifest.project.id;
+  state.sources = shelfNaming(CURRENT);
+  await writeProjectState(store, state);
+  // The folder was partly copied: its shelf still names FOLDER_ONLY, which only the runtime copy holds, and the folder lacks the file.
+  const folderState = createProjectState(createEmptyManifest('Project', now));
+  folderState.manifest.project.id = projectId;
+  folderState.sources = shelfNaming(FOLDER_ONLY);
+  const { handle: root } = memoryFolder();
+  const fs = folderArtifactFs(root);
+  await writeProject(fs, folderState);
+  const bytes = new TextEncoder().encode('{"version":1}');
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, FOLDER_ONLY, bytes);
+  const oldManifest = await fs.read('caotang.json');
+  const beforeDigests = await projectFileDigests(fs);
+  const session = new ProjectSession({ store, projectId, state, shadow: null });
+  try {
+    holdFolderCopy(session, root, oldManifest, beforeDigests);
+    const outcome = await saveFolder(session, root);
+    expect(outcome.kind).toBe('saved');
+    // The folder shelf written by this save becomes sources.json.bak.1; the projection it names was copied back, not deleted first.
+    expect(await fs.exists(FOLDER_ONLY)).toBe(true);
+    expect(await readSourceFile(store, projectId, FOLDER_ONLY)).toEqual(bytes);
+    const recovery = JSON.parse(await fs.read('sources.json.bak.1')) as SourcesFileData;
+    expect(recovery.sources[0]?.text?.artifact).toBe(FOLDER_ONLY);
+  } finally {
+    await session.close();
+  }
+});
+
+it('does not copy a projection retained only by the runtime backup on consecutive saves', async () => {
+  const now = new Date(STAMP);
+  const store = await openTestStore();
+  const state = createProjectState(createEmptyManifest('Project', now));
+  const projectId = state.manifest.project.id;
+  state.sources = shelfNaming(CURRENT);
+  await writeProjectState(store, state);
+  const { handle: baseRoot } = memoryFolder();
+  const baseFs = folderArtifactFs(baseRoot);
+  await writeProject(baseFs, state);
+  const bytes = new TextEncoder().encode('{"version":1}');
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, RUNTIME_ONLY, bytes);
+  // Only the runtime's own recovery shelf names RUNTIME_ONLY; the folder's shelf and recovery generations do not.
+  await writeSourceFile(store, projectId, 'sources.json.bak.1', new TextEncoder().encode(JSON.stringify(shelfNaming(RUNTIME_ONLY))));
+  const { handle: root, writes } = countingWrites(baseRoot, RUNTIME_ONLY);
+  const fs = folderArtifactFs(baseRoot);
+  const oldManifest = await fs.read('caotang.json');
+  const beforeDigests = await projectFileDigests(fs);
+  const session = new ProjectSession({ store, projectId, state, shadow: null });
+  try {
+    holdFolderCopy(session, root, oldManifest, beforeDigests);
+    expect((await saveFolder(session, root)).kind).toBe('saved');
+    expect((await saveFolder(session, root)).kind).toBe('saved');
+    expect(writes()).toBe(0);
+    expect(await fs.exists(RUNTIME_ONLY)).toBe(false);
+    expect(await readSourceFile(store, projectId, RUNTIME_ONLY)).toEqual(bytes);
+  } finally {
+    await session.close();
+  }
+});
+
+it('keeps the saved shelf snapshot consistent with the copied projections when a re-extraction lands during the destination read', async () => {
+  const now = new Date(STAMP);
+  const store = await openTestStore();
+  const state = createProjectState(createEmptyManifest('Project', now));
+  const projectId = state.manifest.project.id;
+  await writeProjectState(store, state);
+  const pdf = new TextEncoder().encode('%PDF-1.7\nfixture\n');
+  const { handle: baseRoot } = memoryFolder();
+  const folderFs = folderArtifactFs(baseRoot);
+  const armed = { value: false };
+  const pause = pausingShelfRead(baseRoot, 'sources.json', () => armed.value);
+  const session = new ReachArmedSession({ store, projectId, state, shadow: null });
+  try {
+    const imported = await session.importStagedSources([{ stagingId: await session.stageSourcePdf(pdf), fileName: 'paper.pdf' }]);
+    expect(imported.ok).toBe(true);
+    const source = session.state.sources?.sources[0];
+    if (source === undefined) throw new Error('no source was imported');
+    pdfHost.lines = 'Passage 2.';
+    expect((await session.retextSource({ sourceId: source.id, stagingId: await session.stageSourcePdf(pdf) })).ok).toBe(true);
+    const republished = session.state.sources?.sources[0]?.text?.artifact;
+    if (republished === undefined) throw new Error('the re-extraction did not repoint the record');
+    const newest = session.undo.groups().at(-1);
+    if (newest === undefined) throw new Error('no undo group for the re-extraction');
+    expect((await session.undoGroup(newest.id)).kind).toBe('done');
+    // The undone projection is retained only by the runtime's recovery shelf.
+    const current = session.state.sources;
+    if (current === undefined) throw new Error('the shelf disappeared');
+    const backup: SourcesFileData = { ...current, sources: current.sources.map((entry) => ({ ...entry, text: { ...entry.text!, artifact: republished } })), annotations: [] };
+    await writeSourceFile(store, projectId, 'sources.json.bak.1', new TextEncoder().encode(JSON.stringify(backup)));
+    // The folder was saved before the undo: its live shelf is the canonical shelf and it holds no re-extraction projection.
+    const folderState = createProjectState(createEmptyManifest('Project', now));
+    folderState.manifest.project.id = projectId;
+    folderState.sources = JSON.parse(JSON.stringify(current)) as SourcesFileData;
+    await writeProject(folderFs, folderState);
+    const oldManifest = await folderFs.read('caotang.json');
+    const beforeDigests = await projectFileDigests(folderFs);
+    holdFolderCopy(session, pause.handle, oldManifest, beforeDigests);
+    session.onReach = () => {
+      armed.value = true;
+    };
+    const saving = saveFolder(session, pause.handle);
+    await pause.started;
+    // The destination read is paused after reachability was captured; republish the same projection so the live shelf names it.
+    pdfHost.lines = 'Passage 2.';
+    expect((await session.retextSource({ sourceId: source.id, stagingId: await session.stageSourcePdf(pdf) })).ok).toBe(true);
+    expect(session.state.sources?.sources[0]?.text?.artifact).toBe(republished);
+    armed.value = false;
+    pause.release();
+    const outcome = await saving;
+    expect(outcome.kind).toBe('saved');
+    expect(await folderFs.exists(republished)).toBe(true);
+    const saved = JSON.parse(await folderFs.read('sources.json')) as SourcesFileData;
+    expect(saved.sources[0]?.text?.artifact).toBe(republished);
+    expect(Array.from(await folderFs.readBytes(republished))).toEqual(Array.from((await readSourceFile(store, projectId, republished)) ?? []));
+  } finally {
+    await session.close();
+  }
+});
+
+it('restores a projection only an existing destination recovery shelf names', async () => {
+  const now = new Date(STAMP);
+  const store = await openTestStore();
+  const state = createProjectState(createEmptyManifest('Project', now));
+  const projectId = state.manifest.project.id;
+  state.sources = shelfNaming(CURRENT);
+  await writeProjectState(store, state);
+  const folderState = createProjectState(createEmptyManifest('Project', now));
+  folderState.manifest.project.id = projectId;
+  folderState.sources = shelfNaming(CURRENT);
+  const { handle: root } = memoryFolder();
+  const fs = folderArtifactFs(root);
+  await writeProject(fs, folderState);
+  // Both live shelves name CURRENT; only the destination's existing recovery shelf names FOLDER_ONLY, whose bytes live only in runtime storage.
+  await fs.writeAtomic('sources.json.bak.1', JSON.stringify(shelfNaming(FOLDER_ONLY)));
+  const bytes = new TextEncoder().encode('{"version":1}');
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, FOLDER_ONLY, bytes);
+  await fs.writeBytesAtomic(CURRENT, bytes);
+  const oldManifest = await fs.read('caotang.json');
+  const beforeDigests = await projectFileDigests(fs);
+  const session = new ProjectSession({ store, projectId, state, shadow: null });
+  try {
+    holdFolderCopy(session, root, oldManifest, beforeDigests);
+    const outcome = await saveFolder(session, root);
+    expect(outcome.kind).toBe('saved');
+    expect(await fs.exists(FOLDER_ONLY)).toBe(true);
+    expect(Array.from(await fs.readBytes(FOLDER_ONLY))).toEqual(Array.from(bytes));
+    expect(Array.from((await readSourceFile(store, projectId, FOLDER_ONLY)) ?? [])).toEqual(Array.from(bytes));
+  } finally {
+    await session.close();
+  }
+});
+
+it('removes a runtime projection after the destination rotates out its last recovery reference', async () => {
+  const now = new Date(STAMP);
+  const store = await openTestStore();
+  const state = createProjectState(createEmptyManifest('Project', now));
+  const projectId = state.manifest.project.id;
+  state.sources = shelfNaming(CURRENT, 'Saved');
+  await writeProjectState(store, state);
+  const folderState = createProjectState(createEmptyManifest('Project', now));
+  folderState.manifest.project.id = projectId;
+  folderState.sources = shelfNaming(CURRENT, 'Earlier');
+  const { handle: root } = memoryFolder();
+  const fs = folderArtifactFs(root);
+  await writeProject(fs, folderState);
+  const bytes = new TextEncoder().encode('{"version":1}');
+  await writeSourceFile(store, projectId, CURRENT, bytes);
+  await writeSourceFile(store, projectId, ROTATED_OUT, bytes);
+  await fs.writeBytesAtomic(CURRENT, bytes);
+  // Only the folder's oldest recovery generation names ROTATED_OUT, which is missing from the folder and copied in by this save; runtime has already rotated that generation out.
+  await fs.writeAtomic('sources.json.bak.1', JSON.stringify(shelfNaming(CURRENT, 'Earlier')));
+  await fs.writeAtomic('sources.json.bak.2', JSON.stringify(shelfNaming(CURRENT, 'Earlier')));
+  await fs.writeAtomic('sources.json.bak.3', JSON.stringify(shelfNaming(ROTATED_OUT, 'Earlier')));
+  const oldManifest = await fs.read('caotang.json');
+  const beforeDigests = await projectFileDigests(fs);
+  const session = new ProjectSession({ store, projectId, state, shadow: null });
+  try {
+    holdFolderCopy(session, root, oldManifest, beforeDigests);
+    const outcome = await saveFolder(session, root);
+    expect(outcome.kind).toBe('saved');
+    // The shelf write rotated that generation out: both stores drop the projection it was the last reference to.
+    expect(await fs.exists(ROTATED_OUT)).toBe(false);
+    expect(await readSourceFile(store, projectId, ROTATED_OUT)).toBeUndefined();
+  } finally {
+    await session.close();
+  }
+});
+
+it('copies and publishes a projection created during the first runtime sweep', async () => {
+  const now = new Date(STAMP);
+  const store = await openTestStore();
+  const state = createProjectState(createEmptyManifest('Project', now));
+  const projectId = state.manifest.project.id;
+  await writeProjectState(store, state);
+  const pdf = new TextEncoder().encode('%PDF-1.7\nfixture\n');
+  const { handle: baseRoot } = memoryFolder();
+  const folderFs = folderArtifactFs(baseRoot);
+  const armed = { value: false };
+  const pause = pausingShelfRead(baseRoot, 'sources.json', () => armed.value);
+  const session = new ReachArmedSession({ store, projectId, state, shadow: null });
+  try {
+    const imported = await session.importStagedSources([{ stagingId: await session.stageSourcePdf(pdf), fileName: 'paper.pdf' }]);
+    expect(imported.ok).toBe(true);
+    const source = session.state.sources?.sources[0];
+    if (source === undefined) throw new Error('no source was imported');
+    // The folder is saved with the canonical shelf, which names no re-extraction projection.
+    const folderState = createProjectState(createEmptyManifest('Project', now));
+    folderState.manifest.project.id = projectId;
+    folderState.sources = JSON.parse(JSON.stringify(session.state.sources)) as SourcesFileData;
+    await writeProject(folderFs, folderState);
+    const oldManifest = await folderFs.read('caotang.json');
+    const beforeDigests = await projectFileDigests(folderFs);
+    holdFolderCopy(session, pause.handle, oldManifest, beforeDigests);
+    session.onSweep = () => {
+      armed.value = true;
+    };
+    const saving = saveFolder(session, pause.handle);
+    await pause.started;
+    // The first runtime sweep is paused with the preflight already done; re-extracting now creates a projection it never enumerated.
+    pdfHost.lines = 'Passage 2.';
+    expect((await session.retextSource({ sourceId: source.id, stagingId: await session.stageSourcePdf(pdf) })).ok).toBe(true);
+    const created = session.state.sources?.sources[0]?.text?.artifact;
+    if (created === undefined) throw new Error('the re-extraction did not repoint the record');
+    expect(await readSourceFile(store, projectId, created)).toBeDefined();
+    armed.value = false;
+    pause.release();
+    const outcome = await saving;
+    expect(outcome.kind).toBe('saved');
+    expect(await folderFs.exists(created)).toBe(true);
+    const saved = JSON.parse(await folderFs.read('sources.json')) as SourcesFileData;
+    expect(saved.sources[0]?.text?.artifact).toBe(created);
+    expect(Array.from(await folderFs.readBytes(created))).toEqual(Array.from((await readSourceFile(store, projectId, created)) ?? []));
+  } finally {
+    await session.close();
+  }
+});
+
+
+

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { CoherenceModel, ModelRequest } from '@caotang/coherence';
 import type { ApplyContext } from '@caotang/bus';
-import type { ChatChunk } from '@caotang/gateway';
+import { EgressDeniedError, ProviderError, type ChatChunk } from '@caotang/gateway';
 import { isPlannerCall, userTextOf, type MockScript } from '@caotang/gateway/mock';
 import { createProjectCommandRegistry, type ProjectState } from '@caotang/store';
 
@@ -24,6 +24,8 @@ import {
   type PendingCard,
   type TurnReport,
 } from '../../src/index.js';
+import { stoppedBy } from '../../src/agent/loop/stop.js';
+import { GenerationStopped } from '../../src/agent/drafting.js';
 import { FRIEND, STORM, clock, makeState, snapshotOf } from '../fixtures.js';
 import { mockGateway } from './gateway.js';
 import { prose, steps, transcript } from './scripts.js';
@@ -350,5 +352,32 @@ describe('the signal reaches the awaited steps', () => {
     expect(report.status).toBe('applied');
     expect(signals).toHaveLength(2);
     expect(signals.every((signal) => signal === f.stop.signal)).toBe(true);
+  });
+});
+
+
+describe('what counts as a provider failure (agent-harness §14)', () => {
+  it('marks a ProviderError raised at the gateway boundary as a provider failure', () => {
+    const provider = stoppedBy(new ProviderError('network', 'Could not reach the provider.'));
+    expect(provider).toMatchObject({
+      status: 'failed',
+      providerFailure: true,
+      askBack: { code: 'needs_input', reason: 'the model call failed: Could not reach the provider.' },
+    });
+  });
+
+  it.each([
+    ['a local storage failure', new Error('The required run log could not be saved, so no further goal work was started.')],
+    ['a refused egress request', new EgressDeniedError('Refused a request to another host.')],
+    ['a generation the provider ended on an error finish', new GenerationStopped('the provider ended the answer on an error after 3 characters')],
+  ])('does not count %s toward the provider pause', (_name, error) => {
+    const settled = stoppedBy(error);
+    expect(settled.status).toBe('failed');
+    expect(settled.providerFailure).toBeUndefined();
+  });
+
+  it('keeps a local failure in the ask-back without blaming the model call', () => {
+    const settled = stoppedBy(new Error('The required run log could not be saved, so no further goal work was started.'));
+    expect(settled.askBack?.reason).toBe('the turn stopped on a local failure: The required run log could not be saved, so no further goal work was started.');
   });
 });
