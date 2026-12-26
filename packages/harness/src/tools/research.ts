@@ -7,7 +7,7 @@
 import { ok, type CommandError, type Result } from '@caotang/bus';
 import { gapStatusOf, recordsSupersededBy, type ResearchRecord } from '@caotang/sources';
 
-import { failure, notFound } from '../errors.js';
+import { failure, invalidParams, notFound } from '../errors.js';
 import { capOf } from '../metadata.js';
 import { param, type ObjectSpec } from '../schema.js';
 import { fitsCap } from '../tokens.js';
@@ -19,7 +19,7 @@ const citationAddress = param.freeObject('The passage address: {page} is 0-based
 export const researchCitationParams: ObjectSpec = param.object(
   'One citation of a stored passage.',
   {
-    id: param.string('The citation id, c_….', { nonBlank: true, maxLength: 40 }),
+    id: param.string('The citation id, c_1, c_2, …: c_ followed by digits, unique within the record.', { nonBlank: true, maxLength: 40 }),
     sourceId: param.string('The shelf id of the source cited.', { nonBlank: true, maxLength: 64 }),
     annotationId: param.string('The shelf annotation that settles this passage, when there is one.', { nonBlank: true, maxLength: 40 }),
     address: citationAddress,
@@ -37,7 +37,8 @@ export const researchCitationParams: ObjectSpec = param.object(
 export const researchReadParams: ObjectSpec = param.object(
   'The research record to read, or nothing to list it.',
   {
-    id: param.string('The id of one record (r_…) to read whole. Leave it out to list records.', { nonBlank: true }),
+    id: param.string('The id of one record (r_…) to read. Leave it out to list records.', { nonBlank: true }),
+    offset: param.integer('The character offset into a record body to start reading from, for a continuation. Omit to start at the beginning.', { minimum: 0 }),
     kind: param.choice('List only records of this kind.', ['answer', 'finding', 'gap']),
     status: param.choice('List only gaps with this status.', ['open', 'resolved', 'dropped']),
   },
@@ -98,12 +99,13 @@ export const researchReadResult = param.object('The records read.', {
     supersedes: param.list('The gaps this record supersedes.', param.string('A gap id.')),
     citations: param.integer('How many citations it holds.'),
     excerpt: param.string('The first characters of the body.'),
-    body: param.string('The whole body, when one record was asked for by id.'),
+    body: param.string('The body from offset, when one record was asked for by id.'),
     sessionId: param.string('The conversation an answer came from.'),
     turnId: param.string('The turn an answer came from.'),
   }, ['id', 'kind', 'title', 'origin', 'citations', 'excerpt'])),
   total: param.integer('How many records matched before the response cap.'),
   note: param.string('A note when the list was cut to fit the response cap.'),
+  nextOffset: param.integer('Where a continuation starts when the response cap cut the record body short; pass it back as offset. Absent when the body is fully read.'),
 }, ['records', 'total']);
 
 function excerptOf(body: string): string {
@@ -132,25 +134,51 @@ function recordRow(record: ResearchRecord, all: readonly ResearchRecord[], whole
 export function prepareResearchRead(params: CallParams, context: PrepareContext): Result<PreparedCall, CommandError> {
   const all = [...(context.state.research?.records ?? [])].reverse();
   const id = typeof params['id'] === 'string' ? params['id'] : undefined;
+  const cap = capOf('research.read');
   if (id !== undefined) {
     const record = all.find((candidate) => candidate.id === id);
     if (record === undefined) {
       return failure(notFound(`there is no research record "${id}"`, 'call research.read with no id to list the records', 'id')) as Result<PreparedCall, CommandError>;
     }
-    return ok(readOnly(readAnswer({ records: [recordRow(record, all, true)], total: 1 }, `read the research ${record.kind} “${record.title}”`)));
+    const offset = typeof params['offset'] === 'number' ? params['offset'] : 0;
+    const chars = [...record.body];
+    if (offset > chars.length) {
+      return failure(invalidParams(`params.offset (${offset}) is past the end of the record body (${chars.length} characters).`, 'continue from the nextOffset the previous read returned', 'offset')) as Result<PreparedCall, CommandError>;
+    }
+    const rest = chars.slice(offset);
+    const bodyRead = (count: number, nextOffset: number | undefined): Record<string, unknown> => ({
+      records: [{ ...recordRow(record, all, true), body: rest.slice(0, count).join('') }],
+      total: 1,
+      ...(nextOffset === undefined ? {} : { nextOffset }),
+    });
+    const summary = `read the research ${record.kind} “${record.title}”`;
+    if (fitsCap(bodyRead(rest.length, undefined), cap)) return ok(readOnly(readAnswer(bodyRead(rest.length, undefined), summary)));
+    // The whole body is over the cap: return the longest leading range that fits beside the offset that continues it.
+    let low = 0;
+    let high = rest.length - 1;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (fitsCap(bodyRead(middle, offset + middle), cap)) low = middle;
+      else high = middle - 1;
+    }
+    return ok(readOnly(readAnswer(bodyRead(low, offset + low), summary)));
   }
   const kind = typeof params['kind'] === 'string' ? params['kind'] : undefined;
   const status = typeof params['status'] === 'string' ? params['status'] : undefined;
   let matched = all;
   if (kind !== undefined) matched = matched.filter((record) => record.kind === kind);
   if (status !== undefined) matched = matched.filter((record) => record.kind === 'gap' && gapStatusOf(record) === status);
-  const cap = capOf('research.read');
   const rows = matched.map((record) => recordRow(record, all, false));
   const data: Record<string, unknown> = { records: rows, total: matched.length };
   const notes: string[] = [];
   if (!fitsCap(data, cap)) {
-    while (rows.length > 0 && !fitsCap(data, cap)) rows.pop();
-    const note = `The list is longer than the ${cap}-token cap, so it stops at ${rows.length} records. Read one by its id.`;
+    // The note is part of the response, so it is measured too and its row count is restated as rows are dropped.
+    const truncationNote = (count: number) => `The list is longer than the ${cap}-token cap, so it stops at ${count} records. Read one by its id.`;
+    let note = truncationNote(rows.length);
+    while (rows.length > 0 && !fitsCap({ ...data, note }, cap)) {
+      rows.pop();
+      note = truncationNote(rows.length);
+    }
     data['note'] = note;
     notes.push(note);
   }

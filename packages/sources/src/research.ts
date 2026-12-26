@@ -48,7 +48,7 @@ export interface ResearchRecord {
 }
 
 export const RESEARCH_ID_PATTERN = /^r_[0-9A-HJKMNP-TV-Z]{10}$/;
-export const CITATION_ID_PATTERN = /^c_[A-Za-z0-9_]+$/;
+export const CITATION_ID_PATTERN = /^c_[0-9]+$/;
 
 export const RESEARCH_LIMITS = {
   titleChars: 200,

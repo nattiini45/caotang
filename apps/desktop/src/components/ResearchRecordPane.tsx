@@ -246,7 +246,7 @@ export function ResearchRecordPane({ session, recordTarget = null, onOpenPassage
                     </SelectContent>
                   </Select>
                   {supersededBy === undefined ? null : (
-                    <button type="button" className="button is-quiet" data-testid="superseded-by-link" onClick={() => setSelectedId(supersededBy.id)}>
+                    <button type="button" className="button is-quiet" data-testid="superseded-by-link" onClick={() => { setFilter('all'); setSelectedId(supersededBy.id); }}>
                       <Trans>Superseded by</Trans>: <bdi>{supersededBy.title}</bdi>
                     </button>
                   )}
@@ -256,7 +256,7 @@ export function ResearchRecordPane({ session, recordTarget = null, onOpenPassage
                 <p className="research-supersedes" data-testid="supersedes">
                   <Trans>Supersedes:</Trans>{' '}
                   {supersedes.map((gap) => (
-                    <button key={gap.id} type="button" className="button is-quiet" data-testid={`supersedes-${gap.id}`} onClick={() => setSelectedId(gap.id)}>
+                    <button key={gap.id} type="button" className="button is-quiet" data-testid={`supersedes-${gap.id}`} onClick={() => { setFilter('all'); setSelectedId(gap.id); }}>
                       <bdi>{gap.title}</bdi>
                     </button>
                   ))}

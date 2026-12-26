@@ -98,7 +98,8 @@ describe('the tool-level permission matrix', () => {
   // write-auto shots.annotate; and the dialogue module's dialogue.draft (write-confirm,
   // dialogue-narrative.md §7); its read, dialogue.table, is not in either list. The allowlisted bus primitives add
   // notes.replace, vocabulary.upsert and timeline.edit (write-confirm), and synopsis.set, filter.save and goal.save (write-auto). The two
-  // rows issue #71 names, memory.write and instructions.propose, are write-confirm too; memory.read is a read.
+  // rows issue #71 names, memory.write and instructions.propose, are write-confirm too; memory.read is a read. The research
+  // record's writes are research.save and research.gap (write-confirm, sources-and-evidence.md §6.1); research.read is a read.
   it('lists the write-confirm and write-auto tools the matrix covers', () => {
     expect(writeConfirm.sort()).toEqual([
       'binder.restructure',
@@ -119,6 +120,8 @@ describe('the tool-level permission matrix', () => {
       'pictures.transcribe',
       'prompt.apply',
       'prompt.draft',
+      'research.gap',
+      'research.save',
       'scene.apply',
       'scene.draft',
       'shots.apply',
@@ -134,8 +137,9 @@ describe('the tool-level permission matrix', () => {
   it('refuses every write-confirm tool when neither a plan nor a confirmation is present, and names the tool', async () => {
     // The LLM-backed ports are injected here, so the gate, not the not-wired refusal, is what answers.
     // A port with no implementation is refused as not wired first: `coherence.review` has no default port
-    // (its model call is async), and `shots.derive` and `prompt.draft` need a staged proposal or a model, so they
-    // are injected for this matrix the same way the LLM ports are.
+    // (its model call is async), `shots.derive` and `prompt.draft` need a staged proposal or a model, and the
+    // research record's writes are async ports the host wires, so they are injected for this matrix the same way the
+    // LLM ports are.
     const implemented = () => ({ ok: true as const, value: { data: {}, summary: '', affected: [] } });
     const harness = makeHarness(
       {
@@ -153,13 +157,19 @@ describe('the tool-level permission matrix', () => {
           'prompt.brief': implemented,
           'prompt.apply': implemented,
         },
-        asyncPorts: { 'pictures.import': async () => implemented(), 'pictures.transcribe': async () => implemented() },
+        asyncPorts: {
+          'pictures.import': async () => implemented(),
+          'pictures.transcribe': async () => implemented(),
+          'research.save': async () => implemented(),
+          'research.gap': async () => implemented(),
+        },
         additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries()]),
       },
       gateState(),
     );
+    const asyncPort = (name: string) => name === 'pictures.import' || name === 'pictures.transcribe' || name === 'research.save' || name === 'research.gap';
     for (const name of writeConfirm) {
-      const outcome = name === 'pictures.import' || name === 'pictures.transcribe' ? await runAsync(harness, name, minimalParams(name)) : run(harness, name, minimalParams(name));
+      const outcome = asyncPort(name) ? await runAsync(harness, name, minimalParams(name)) : run(harness, name, minimalParams(name));
       const error = refusalOf(outcome);
       expect(error.code, name).toBe('permission-denied');
       expect(error.message, name).toContain(`"${name}" is a write-confirm tool`);
@@ -200,7 +210,12 @@ describe('a delegated agent’s calls (agent-harness §2, "Delegate")', () => {
           'prompt.brief': implemented,
           'prompt.apply': implemented,
         },
-        asyncPorts: { 'pictures.import': async () => implemented(), 'pictures.transcribe': async () => implemented() },
+        asyncPorts: {
+          'pictures.import': async () => implemented(),
+          'pictures.transcribe': async () => implemented(),
+          'research.save': async () => implemented(),
+          'research.gap': async () => implemented(),
+        },
         additionalEntries: new Map([...synopsisToolEntries(), ...promptToolEntries()]),
       },
       state,
@@ -213,9 +228,10 @@ describe('a delegated agent’s calls (agent-harness §2, "Delegate")', () => {
       ['notes.append', { doc: LANDING, text: 'Hello.' }],
     ];
     expect(writes.length).toBeGreaterThan(10);
+    const asyncPort = (name: string) => name === 'pictures.import' || name === 'pictures.transcribe' || name === 'research.save' || name === 'research.gap';
     for (const [name, params] of writes) {
       const context = { agentPath: 'turn-1/reader#1', permission: approved };
-      const outcome = name === 'pictures.import' || name === 'pictures.transcribe' ? await runAsync(harness, name, params, context) : run(harness, name, params, context);
+      const outcome = asyncPort(name) ? await runAsync(harness, name, params, context) : run(harness, name, params, context);
       const error = refusalOf(outcome);
       expect(error.code, name).toBe('permission-denied');
       expect(error.message, name).toContain('a delegated agent can only read; return the change as a proposed step');
@@ -325,6 +341,10 @@ function minimalParams(name: string): Record<string, unknown> {
       return { assetId: 'a_0000000001', doc: LANDING, anchor: LANDING_BODY };
     case 'pictures.transcribe':
       return { assetIds: ['a_0000000001'] };
+    case 'research.save':
+      return { kind: 'finding', title: 'A finding', body: 'x' };
+    case 'research.gap':
+      return { title: 'Which instrument?', body: 'x' };
     case 'comic.derive':
     case 'comic.scriptFromPages':
       return { book: 'Comic' };

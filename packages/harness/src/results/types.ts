@@ -335,6 +335,7 @@ export interface ToolResults {
     }[];
     readonly total: number;
     readonly note?: string;
+    readonly nextOffset?: number;
   };
   'research.save': { readonly recordId: string; readonly kind: 'answer' | 'finding'; readonly title: string; readonly citations: number; readonly created: boolean };
   'research.gap': { readonly recordId: string; readonly status: 'open' | 'resolved' | 'dropped'; readonly created: boolean };

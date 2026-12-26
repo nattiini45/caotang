@@ -172,6 +172,23 @@ describe('research.save', () => {
     h.state.research = { version: 1, records: Array.from({ length: 2000 }, (_, index) => gapRecord({ id: idOf(index) })) };
     await expect(h.run(command('research.gap', { title: 'One too many', body: 'x' }))).rejects.toThrow(/2000 records/);
   });
+
+  it('refuses two citations that share an id, naming the second', async () => {
+    const h = harness();
+    const citations = [
+      { ...citation, id: 'c_1', start: 0, end: 5, quote: 'first' },
+      { ...citation, id: 'c_1', start: 6, end: 10, quote: 'cond' },
+    ];
+    await expect(h.run(command('research.save', { kind: 'answer', title: 'Duplicate evidence', body: 'x c_1.', citations }))).rejects.toThrow(/citations\[1\]\.id "c_1"/);
+    expect(h.state.research?.records ?? []).toHaveLength(0);
+  });
+
+  it('accepts only numeric c_N citation ids, the form the answer markers use', async () => {
+    const h = harness();
+    await expect(h.run(command('research.save', { kind: 'answer', title: 'Nonnumeric id', body: 'x', citations: [{ ...citation, id: 'c_alpha' }] }))).rejects.toThrow(/not a citation/);
+    await h.run(command('research.save', { kind: 'answer', title: 'Numeric id', body: 'x c_12.', citations: [{ ...citation, id: 'c_12' }] }));
+    expect(h.state.research?.records[0]?.citations[0]?.id).toBe('c_12');
+  });
 });
 
 describe('research.gap', () => {
@@ -222,6 +239,16 @@ describe('research.gap', () => {
     const record = h.state.research?.records[0];
     expect((outcome.result as { recordId: string }).recordId).toBe(record?.id);
     expect(record?.citations[0]).toMatchObject({ quote: 'first', stance: 'counter' });
+  });
+
+  it('refuses two citations that share an id', async () => {
+    const h = harness();
+    const citations = [
+      { ...citation, id: 'c_1', start: 0, end: 5, quote: 'first' },
+      { ...citation, id: 'c_1', start: 6, end: 10, quote: 'cond' },
+    ];
+    await expect(h.run(command('research.gap', { title: 'Which?', body: 'x c_1.', citations }))).rejects.toThrow(/citations\[1\]\.id "c_1"/);
+    expect(h.state.research?.records ?? []).toHaveLength(0);
   });
 });
 

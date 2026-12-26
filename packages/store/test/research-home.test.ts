@@ -157,4 +157,27 @@ describe('research.json in a folder', () => {
     await expect(writeProject(fs, openedState, { now: LATER })).rejects.toMatchObject({ code: 'read-only' });
     expect(await fs.readBytes('research.json')).toEqual(newer);
   });
+
+  it('saves an unrelated edit when research.json is unreadable text opened from a backup, and recovers it only on a record edit', async () => {
+    const fs = new MemoryArtifactFs();
+    await writeProject(fs, fixtureProject(), { now: OPENED });
+    const backup = new TextEncoder().encode(`${JSON.stringify({ version: 1, records: [record()] }, null, 2)}\n`);
+    await fs.writeBytesAtomic('research.json.bak.1', backup);
+    const damaged = new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]);
+    await fs.writeBytesAtomic('research.json', damaged);
+    const openedState = (await readProject(fs)).state;
+    expect(openedState.research?.records.map((item) => item.id)).toEqual(['r_0123456789']);
+    const doc = openedState.documents.get('n_7K2QX9M4A1')!;
+    doc.body = 'A scene with one more line.';
+    doc.revision += 1;
+    const unrelated = await writeProject(fs, openedState, { now: LATER });
+    expect(unrelated.written).toContain('docs/n_7K2QX9M4A1.md');
+    expect(unrelated.written).not.toContain('research.json');
+    expect(await fs.readBytes('research.json')).toEqual(damaged);
+    openedState.research!.records.push(record({ id: 'r_BBBBBBBBBB', title: 'Second record' }));
+    const changed = await writeProject(fs, openedState, { now: LATER });
+    expect(changed.written).toContain('research.json');
+    const saved = JSON.parse(new TextDecoder().decode(await fs.readBytes('research.json'))) as { records: { id: string }[] };
+    expect(saved.records.map((item) => item.id)).toEqual(['r_0123456789', 'r_BBBBBBBBBB']);
+  });
 });

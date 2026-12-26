@@ -2,6 +2,8 @@
 
 import { describe, expect, it } from 'vitest';
 import type { ReadingProjection, ResearchRecord } from '@caotang/sources';
+import { capOf } from '../../src/metadata.js';
+import { fitsCap } from '../../src/tokens.js';
 import { createResearchWritePorts } from '../../src/tools/research-write-port.js';
 import { makeHarness, makeState, run, runAsync, valueOf, refusalOf } from '../fixtures.js';
 
@@ -63,6 +65,13 @@ function stateWithResearch() {
 function writeHarness() {
   const host = { readProjection: async (sourceId: string) => (sourceId === SOURCE_ID ? PAGE : undefined) };
   return makeHarness({ asyncPorts: createResearchWritePorts(host) }, stateWithResearch());
+}
+
+function readHarness(records: ResearchRecord[]) {
+  const state = stateWithResearch();
+  state.research = { version: 1, records };
+  const host = { readProjection: async (sourceId: string) => (sourceId === SOURCE_ID ? PAGE : undefined) };
+  return makeHarness({ asyncPorts: createResearchWritePorts(host) }, state);
 }
 
 describe('the research record rows', () => {
@@ -172,5 +181,48 @@ describe('the research record rows', () => {
     const harness = writeHarness();
     const refused = await runAsync(harness, 'research.gap', { id: 'r_AAAAAAAAAA', supersededBy: 'r_ZZZZZZZZZZ' }, { permission: { confirmed: true } });
     expect(refusalOf(refused).message).toContain('another record');
+  });
+
+  it('research.read keeps a cut list, its truncation note and its row count within the response cap', () => {
+    const cap = capOf('research.read');
+    const state = stateWithResearch();
+    const harness = makeHarness({ asyncPorts: createResearchWritePorts({ readProjection: async (sourceId: string) => (sourceId === SOURCE_ID ? PAGE : undefined) }) }, state);
+    for (let titleLength = 100; titleLength <= 200; titleLength += 1) {
+      state.research = {
+        version: 1,
+        records: Array.from({ length: 120 }, (_, index) => record({ id: `r_${String(index).padStart(10, '0')}`, title: 'T'.repeat(titleLength), body: 'B'.repeat(180) })),
+      };
+      const outcome = run(harness, 'research.read', {});
+      expect(outcome.ok).toBe(true);
+      const data = valueOf(outcome).data as { records: unknown[]; total: number; note?: string };
+      expect(data.records.length).toBeLessThan(120);
+      expect(data.note).toBe(`The list is longer than the ${cap}-token cap, so it stops at ${data.records.length} records. Read one by its id.`);
+      expect(fitsCap(data, cap)).toBe(true);
+    }
+  });
+
+  it('research.read reads a record body longer than the response cap in ranges that continue at nextOffset', () => {
+    const body = '\n'.repeat(20_000);
+    const harness = readHarness([record({ body })]);
+    let offset: number | undefined;
+    let assembled = '';
+    let reads = 0;
+    for (; reads < 20; reads += 1) {
+      const outcome = run(harness, 'research.read', offset === undefined ? { id: 'r_0123456789' } : { id: 'r_0123456789', offset });
+      expect(outcome.ok).toBe(true);
+      const data = valueOf(outcome).data as { records: { body?: string }[]; total: number; nextOffset?: number };
+      expect(fitsCap(data, capOf('research.read'))).toBe(true);
+      assembled += data.records[0]?.body ?? '';
+      if (data.nextOffset === undefined) break;
+      expect(data.nextOffset).toBeGreaterThan(offset ?? 0);
+      offset = data.nextOffset;
+    }
+    expect(reads).toBeLessThan(20);
+    expect(assembled).toBe(body);
+  });
+
+  it('research.read refuses an offset past the end of the body', () => {
+    const harness = readHarness([record({ body: 'short' })]);
+    expect(refusalOf(run(harness, 'research.read', { id: 'r_0123456789', offset: 6 })).code).toBe('invalid-params');
   });
 });

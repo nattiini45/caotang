@@ -328,7 +328,7 @@ const sourceReanchor = defineCommand<SourceReanchorParams>('source.reanchor', {
  * ------------------------------------------------------------------ */
 
 const RECORD_ID_PATTERN = /^r_[0-9A-HJKMNP-TV-Z]{10}$/;
-const CITATION_ID_PATTERN = /^c_[A-Za-z0-9_]+$/;
+const CITATION_ID_PATTERN = /^c_[0-9]+$/;
 const RESEARCH_TITLE_MAX = 200;
 const RESEARCH_BODY_MAX = 20_000;
 const RESEARCH_RECORDS_MAX = 2_000;
@@ -395,10 +395,15 @@ function citationList(value: unknown, field: string): Result<ResearchCitationPar
   if (value === undefined) return ok([]);
   if (!Array.isArray(value)) return invalid(`params.${field} must be a list of citations`, 'pass citations as an array', field);
   const out: ResearchCitationParams[] = [];
+  const seen = new Set<string>();
   for (const [index, item] of value.entries()) {
     if (!validCitationInput(item)) {
-      return invalid(`params.${field}[${index}] is not a citation: id c_…, sourceId, address, start, end and a quote of at most 4000 characters are required`, 'pass each citation with its source, address, span, quote and status', `${field}[${index}]`);
+      return invalid(`params.${field}[${index}] is not a citation: id c_N (c_ followed by digits), sourceId, address, start, end and a quote of at most 4000 characters are required`, 'pass each citation with its source, address, span, quote and status', `${field}[${index}]`);
     }
+    if (seen.has(item.id)) {
+      return invalid(`params.${field}[${index}].id "${item.id}" is already used by another citation in this record`, 'give each citation its own id, so an answer’s markers resolve to one passage', `${field}[${index}]`);
+    }
+    seen.add(item.id);
     out.push(normalizeCitation(item));
   }
   return ok(out);

@@ -8,6 +8,11 @@ import type { WriteReport } from './write.js';
 
 const BACKUPS = ['research.json.bak.1', 'research.json.bak.2', 'research.json.bak.3'] as const;
 
+function sameBytes(a: Uint8Array | undefined, b: Uint8Array | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return a.length === b.length && a.every((byte, index) => byte === b[index]);
+}
+
 /** Rehydrate the research record and surface the record parser's notices as ordinary project-load notices. */
 export async function readProjectResearch(fs: ArtifactFs, state: ProjectState, notices: LoadNotice[]): Promise<void> {
   const { loadResearch } = await import('@caotang/sources');
@@ -29,13 +34,15 @@ export async function writeProjectResearchFolder(
   const stored = await fs.exists('research.json');
   // An undone first record leaves an explicit empty set behind; with no file to update there is nothing to write.
   if (!stored && research.records.length === 0) return;
-  const before = stored ? await fs.read('research.json') : undefined;
+  // Bytes, not text: a damaged file the load recovered from a backup must not abort an unrelated save, and its bytes are
+  // still left alone when the record did not change.
+  const before = stored ? await fs.readBytes('research.json') : undefined;
   const load = await loadResearch(fs, { readOnly: true });
   // A folder write that did not change the record leaves its bytes alone, including a BOM, foreign JSON, a newer format and
   // unreadable text; an actual edit to a file this build may not save still refuses inside saveResearch.
   if (!sameResearchFileData(load.file, research)) await saveResearch(fs, load, research);
-  const after = (await fs.exists('research.json')) ? await fs.read('research.json') : undefined;
-  if (before === after) return;
+  const after = (await fs.exists('research.json')) ? await fs.readBytes('research.json') : undefined;
+  if (sameBytes(before, after)) return;
   report.written.push('research.json');
   for (const path of BACKUPS) {
     if (await fs.exists(path)) report.rotated.push(path);

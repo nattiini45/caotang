@@ -87,6 +87,21 @@ test('a gap is opened, cited and resolved, and a superseded record links both wa
   await expect(record.getByTestId('record-title')).toHaveText('Cohort answer');
   await expect(record.getByTestId('supersedes')).toContainText('Which instrument?');
 
+  // The supersession links cross the kind filter: the gap under Gaps opens the answer, and the answer under Answers
+  // opens the gap again, instead of each staying on a record its own filter showed.
+  await record.getByRole('combobox', { name: 'Filter records' }).click();
+  await page.getByRole('option', { name: 'Gaps' }).click();
+  await record.locator('.research-record-row', { hasText: 'Which instrument?' }).click();
+  await expect(record.getByTestId('record-title')).toHaveText('Which instrument?');
+  await record.getByTestId('superseded-by-link').click();
+  await expect(record.getByTestId('record-title')).toHaveText('Cohort answer');
+  await record.getByRole('combobox', { name: 'Filter records' }).click();
+  await page.getByRole('option', { name: 'Answers' }).click();
+  await record.locator('.research-record-row', { hasText: 'Cohort answer' }).click();
+  await expect(record.getByTestId('record-title')).toHaveText('Cohort answer');
+  await record.getByTestId('supersedes').getByRole('button', { name: 'Which instrument?' }).click();
+  await expect(record.getByTestId('record-title')).toHaveText('Which instrument?');
+
   // A gap is never listed as a finding: the Findings list holds findings alone, and the answer's own back-link is
   // in the detail pane, not the list.
   await record.getByRole('combobox', { name: 'Filter records' }).click();
