@@ -25,7 +25,16 @@ import {
   type MentionDetector,
 } from '@caotang/coherence';
 import type { CoherenceReportInput } from '@caotang/exporter/coherence-report';
-import { DOCS_DIR, bodyNamesOf, readProject, type ArtifactFs, type ProjectState } from '@caotang/store';
+import {
+  DOCS_DIR,
+  bodyNamesOf,
+  readProject,
+  sourceProjectionArtifactPath,
+  validProjection,
+  type ArtifactFs,
+  type ProjectState,
+  type ReadingProjection,
+} from '@caotang/store';
 
 import { DEFAULT_FAIL_ON, exitCodeFor, severityRank, type FailOn, type ScanExitCode } from './exit.js';
 import { bodyStartOf, placeFinding } from './place.js';
@@ -114,6 +123,30 @@ function mentionDetector(): MentionDetector {
   };
 }
 
+/**
+ * The reading projection of every source a citation annotation links to, by source id (sources-and-evidence.md §3.1, §5.6). A source
+ * whose projection file is absent or unreadable is left out, so the ladder answers `missing` for its citation rather than guessing.
+ */
+async function sourceProjectionsOf(fs: ArtifactFs, state: ProjectState): Promise<Map<string, ReadingProjection>> {
+  const projections = new Map<string, ReadingProjection>();
+  const shelf = state.sources;
+  if (shelf === undefined) return projections;
+  const cited = new Set(shelf.annotations.filter((annotation) => annotation.kind === 'citation').map((annotation) => annotation.sourceId));
+  for (const source of shelf.sources) {
+    if (!cited.has(source.id) || source.text === undefined) continue;
+    const path = sourceProjectionArtifactPath(source);
+    if (!isContainedPath(path) || !path.startsWith('sources/')) continue;
+    try {
+      if (!(await fs.exists(path))) continue;
+      const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await fs.readBytes(path)));
+      if (validProjection(parsed)) projections.set(source.id, parsed);
+    } catch {
+      // Missing or unreadable: the ladder treats the anchor as missing.
+    }
+  }
+  return projections;
+}
+
 interface HeldFile {
   readonly path: string;
   readonly text: string;
@@ -166,6 +199,7 @@ async function placeAll(fs: ArtifactFs, state: ProjectState, open: readonly Find
 export async function runScan(fs: ArtifactFs, options: ScanOptions = {}, deps: ScanDeps = {}): Promise<ScanResult> {
   const now = options.now ?? new Date();
   const requested = [...new Set(options.checks ?? DETERMINISTIC_CHECK_IDS)];
+  const wantsQuotes = requested.includes('citation.quote-mismatch') || requested.includes('citation.pinpoint-missing');
 
   const { state, notices: loaded, encodingIssues } = await readProject(fs, { now });
   const unread = encodingIssues.filter((issue) => issue.kind === 'document' || issue.kind === 'codex').map((issue) => issue.path);
@@ -173,6 +207,7 @@ export async function runScan(fs: ArtifactFs, options: ScanOptions = {}, deps: S
   const load = await loadCoherence(fs, { readOnly: true });
   const reconciled = reconcileCoherence(load.file, state);
   const dialogue = deps.dialogueFacts?.(state);
+  const sourceProjections = wantsQuotes ? await sourceProjectionsOf(fs, state) : undefined;
 
   const { file, run } = runDeterministic(state, reconciled.file, {
     scope: { mode: options.scope ?? 'full' },
@@ -180,6 +215,7 @@ export async function runScan(fs: ArtifactFs, options: ScanOptions = {}, deps: S
     now,
     detector: mentionDetector(),
     ...(dialogue !== undefined ? { dialogue } : {}),
+    ...(sourceProjections !== undefined ? { sourceProjections } : {}),
   });
 
   const open = file.findings.filter((finding) => finding.status === 'open');

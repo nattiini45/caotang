@@ -11,7 +11,7 @@
 
 import { param, type ObjectSpec } from '@caotang/bus';
 import { messageOf, type RandomBytes } from '@caotang/ids';
-import type { ProjectState, TreeNode } from '@caotang/store';
+import type { ProjectState, ReadingProjection, TreeNode } from '@caotang/store';
 
 import { groupFindings, type FindingGroup } from './groups.js';
 import { computeDeterministic, publishDeterministic, type CoherenceCheckFile, type DeterministicComputeResult } from './run.js';
@@ -351,6 +351,8 @@ export interface ScanComputeContext {
   readonly mentions?: MentionCacheSource;
   readonly detector?: MentionDetector;
   readonly dialogue?: DialogueFacts;
+  /** The shelf's reading projections, by source id, when the caller read them (sources-and-evidence.md §3.1). */
+  readonly sourceProjections?: ReadonlyMap<string, ReadingProjection>;
   readonly isExcluded?: (node: TreeNode) => boolean;
 }
 
@@ -382,6 +384,7 @@ export function scanCompute(params: Readonly<Record<string, unknown>>, context: 
       mentions: context.mentions,
       detector: context.detector,
       dialogue: context.dialogue,
+      sourceProjections: context.sourceProjections,
     });
     return { ok: true, compute, count };
   } catch (error) {

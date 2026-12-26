@@ -46,6 +46,10 @@ const CHECK_LABELS: Readonly<Record<DeterministicCheckId, MessageDescriptor>> = 
   'av.untimed-segment': msg`An AV segment has no timing and is left out of the episode total`,
   'av.speaker-unknown': msg`An AV speaker matches no codex entry`,
   'av.runtime-overrun': msg`An AV episode runs over its target runtime`,
+  'citation.unregistered': msg`A citation key matches no source or authority in the register`,
+  'citation.uncited': msg`A source or authority in the register is never cited`,
+  'citation.quote-mismatch': msg`A linked quote does not match the stored text of its source`,
+  'citation.pinpoint-missing': msg`A linked quote’s passage is missing from its source`,
 };
 
 export const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
@@ -80,6 +84,12 @@ export const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
   staleDocument: msg`Lettered from another script`,
   'untimed-segment': msg`Segment without a timing`,
   'runtime-overrun': msg`Over the target runtime`,
+  'citation-unregistered': msg`Citation key not in the register`,
+  'citation-uncited': msg`Registered source or authority never cited`,
+  'quote-drifted': msg`Linked quote no longer matches`,
+  'quote-moved': msg`Linked quote moved`,
+  'quote-ambiguous': msg`Linked quote appears more than once`,
+  'pinpoint-missing': msg`Linked passage missing`,
 };
 
 const REASON_LABELS: Readonly<Record<(typeof DISMISSAL_REASONS)[number]['id'], MessageDescriptor>> = {

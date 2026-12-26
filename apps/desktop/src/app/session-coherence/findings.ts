@@ -8,6 +8,7 @@ import { messageOf } from '@caotang/ids';
 import { publishScan, scanTool, type CoherenceFile, type ScanComputeOutcome, type ScanData, type ScopeSpec, type ToolFailure, type ToolResult } from '@caotang/coherence';
 import { InkCompilerNotLoaded } from '@caotang/dialogue';
 import { dialogueFactsOf, excludedBy, projectScanInput } from '@caotang/harness';
+import { sourceProjectionArtifactPath, validProjection, type ProjectState, type ReadingProjection } from '@caotang/store';
 import type { DirectoryHandleLike } from '../fs-access.js';
 import { requestInkCompiler } from '../ink-compiler.js';
 import { SaveChannel } from '../save-channel.js';
@@ -15,6 +16,26 @@ import { countInEntries } from './detector.js';
 import { CoherenceFolderError, type CoherencePort, type CoherenceStatus, type FindingsHost, type ScanOptions } from './types.js';
 
 /* lingui-set comment="Interpolated values: error is why the findings file could not be saved." */
+
+/** The reading projection of every source a citation annotation links to, read for a worker scan (sources-and-evidence.md §3.1, §5.6). */
+async function sourceProjectionsOf(host: FindingsHost, state: ProjectState): Promise<Record<string, ReadingProjection>> {
+  const out: Record<string, ReadingProjection> = {};
+  const shelf = state.sources;
+  if (shelf === undefined) return out;
+  const cited = new Set(shelf.annotations.filter((annotation) => annotation.kind === 'citation').map((annotation) => annotation.sourceId));
+  for (const source of shelf.sources) {
+    if (!cited.has(source.id) || source.text === undefined) continue;
+    const bytes = await host.readSourceArtifact(sourceProjectionArtifactPath(source));
+    if (bytes === undefined) continue;
+    try {
+      const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      if (validProjection(parsed)) out[source.id] = parsed;
+    } catch {
+      // An unreadable projection is left out: the ladder treats the anchor as missing.
+    }
+  }
+  return out;
+}
 
 const refused = {
   noFile: (): ToolFailure => ({ ok: false, code: 'no-file', message: t`No findings file is open for this project.` }),
@@ -220,10 +241,12 @@ export class SessionFindings {
         excludedDocIds: input.excludedDocIds,
       });
       const version = inputVersion(projected);
+      const sourceProjections = await sourceProjectionsOf(this.host, projected.state);
+      if (controller.signal.aborted) return refused.cancelled();
       let outcome: ScanComputeOutcome;
       try {
         outcome = await this.host.worker().scan(
-          { ...projected, params, ...(options.approvedLargeScope ? { approvedLargeScope: true } : {}) },
+          { ...projected, params, sourceProjections, ...(options.approvedLargeScope ? { approvedLargeScope: true } : {}) },
           controller.signal,
         );
       } catch {

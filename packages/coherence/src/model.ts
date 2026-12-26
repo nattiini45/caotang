@@ -101,6 +101,10 @@ export const DETERMINISTIC_CHECK_IDS = [
   'av.untimed-segment',
   'av.speaker-unknown',
   'av.runtime-overrun',
+  'citation.unregistered',
+  'citation.uncited',
+  'citation.quote-mismatch',
+  'citation.pinpoint-missing',
 ] as const;
 export type DeterministicCheckId = (typeof DETERMINISTIC_CHECK_IDS)[number];
 
@@ -138,6 +142,10 @@ export const DETERMINISTIC_CHECK_LABELS: Readonly<Record<DeterministicCheckId, s
   'av.untimed-segment': 'An AV segment has no timing and is left out of the episode total',
   'av.speaker-unknown': 'An AV speaker matches no codex entry',
   'av.runtime-overrun': 'An AV episode runs over its target runtime',
+  'citation.unregistered': 'A citation key matches no source or authority in the register',
+  'citation.uncited': 'A source or authority in the register is never cited',
+  'citation.quote-mismatch': 'A linked quote does not match the stored text of its source',
+  'citation.pinpoint-missing': 'A linked quote’s passage is missing from its source',
 };
 
 /** §5.3's five ConStory categories. The enum is closed; subtypes are model-proposed strings. */

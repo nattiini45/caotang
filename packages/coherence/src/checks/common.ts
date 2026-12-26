@@ -9,7 +9,7 @@
 
 import type { MessageRef } from '@caotang/i18n';
 import type { ParsedEpisode } from '@caotang/script';
-import type { CodexEntry } from '@caotang/store';
+import type { CodexEntry, ReadingProjection, Source, SourceAnnotation } from '@caotang/store';
 
 import type { CueFacts } from '../cues.js';
 import { effectiveMode } from '../scene-meta.js';
@@ -65,6 +65,17 @@ export interface AvScriptFact {
   readonly episode: ParsedEpisode;
 }
 
+/**
+ * The source shelf's records, annotations and reading projections, as the citation checks read them (sources-and-evidence.md §2.2, §5.6;
+ * #437). `sources` and `annotations` are `sources.json` as loaded; `projections` is absent when the run did not read the shelf's
+ * reading projections (a synchronous scan with no artifact port), and the quote checks then say so rather than guess.
+ */
+export interface ShelfFacts {
+  readonly sources: readonly Source[];
+  readonly annotations: readonly SourceAnnotation[];
+  readonly projections?: ReadonlyMap<string, ReadingProjection>;
+}
+
 export interface CheckInput {
   /** Scanned scenes in binder order. */
   readonly scenes: readonly ScannedScene[];
@@ -101,6 +112,8 @@ export interface CheckInput {
   readonly treeDocuments?: ReadonlyMap<string, string>;
   /** The knowledge facts of the file (§4.4). `knowledge.leak` resolves each `knows` pair against them. Absent is the same as none. */
   readonly knowledge?: readonly KnowledgeFact[];
+  /** The source shelf's records and annotations, with its reading projections when the run read them (#437). Absent is the same as none. */
+  readonly shelf?: ShelfFacts;
 }
 
 export interface CheckOutput {
