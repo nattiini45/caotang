@@ -7,7 +7,7 @@ import { err, ok, type Result } from '@caotang/bus';
 
 import { canonicalJson } from './canonical.js';
 import type { AddServerInput, UpdateServerPatch } from './client-types.js';
-import { checkServerUrl, checkStdioSpec, MCP_NAME_MAX, MCP_SERVER_LIMIT, MCP_TOKEN_REF_MAX, MCP_TOOL_NAME_MAX, toolNameList, type McpAuth, type McpHttpServerConfig, type McpServerConfig, type McpSettings, type McpStdioServerConfig } from './config.js';
+import { checkServerUrl, checkStdioSpec, MCP_KEY_PATTERN, MCP_NAME_MAX, MCP_SERVER_LIMIT, MCP_TOKEN_REF_MAX, MCP_TOOL_NAME_MAX, toolNameList, type McpAuth, type McpHttpServerConfig, type McpServerConfig, type McpSettings, type McpStdioServerConfig } from './config.js';
 import { STDIO_DESKTOP_ONLY } from './stdio-port.js';
 
 export const MASTER_OFF = 'MCP & tools is off — turn it on in Settings › MCP & tools';
@@ -75,8 +75,11 @@ export function newServer(
     if (draft.servers.some((server) => server.transport === 'stdio' && canonicalJson({ command: server.command, args: server.args ?? [], cwd: server.cwd ?? '' }) === commandKey)) {
       return err('a server with this command is already configured');
     }
+    if (input.key !== undefined && (!MCP_KEY_PATTERN.test(input.key) || draft.servers.some((server) => server.key === input.key))) {
+      return err('that server key is not available — try adding the server again');
+    }
     const server: McpStdioServerConfig = {
-      key: mintKey(),
+      key: input.key ?? mintKey(),
       name,
       transport: 'stdio',
       command: spec.command,

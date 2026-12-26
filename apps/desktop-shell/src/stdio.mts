@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { BrowserWindow as ElectronWindow, dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 
-import { StdioClientTransport, getDefaultEnvironment } from '../../../packages/mcp-client/node_modules/@modelcontextprotocol/client/dist/stdio.mjs';
+import { StdioClientTransport, getDefaultEnvironment } from '@caotang/mcp-client/stdio-node';
 
 import { fromStudioFrame } from './ipc-guard.mjs';
 import type { StdioError, StdioLaunchSpec, StdioProcessStatus, StdioReply } from './stdio-contract.cjs';
@@ -10,15 +13,21 @@ import type { StdioError, StdioLaunchSpec, StdioProcessStatus, StdioReply } from
  * Local-process (stdio) MCP servers — [extensibility.md §3.2, §4 rule 6](../../../docs/architecture/extensibility.md),
  * [desktop.md §Local tool servers (stdio MCP)](../../../docs/architecture/desktop.md).
  *
- * Only native code starts a program, and only one the writer allowed in a native dialog: a command is approved by hash of its
- * exact command, arguments, environment and working folder, kept in this process's memory for this run. The child is spawned
- * with the MCP SDK's StdioClientTransport (no shell, host-safe environment plus the server's own variables), its stderr is
- * kept only as a bounded tail for a failure sentence, and it is killed when the server is closed, removed or disconnected, and
- * when the app quits. The page talks raw JSON-RPC over the channel; protocol handling, pins, trust and review stay above the wire.
+ * Only native code starts a program, and only one the writer allowed in a native dialog. An approval is kept in the shell's
+ * own user-data store (`stdio-approvals.json`), one record per server key, hashed over that key and the exact command,
+ * arguments, sorted environment and working folder; it never lives in a project, a bundle, an export or a log. A saved
+ * server connects again after a restart with no second dialog; connecting asks again only when that spawn key changed,
+ * and removing a server revokes its record. The child is spawned with the MCP SDK's StdioClientTransport (no shell,
+ * host-safe environment plus the server's own variables), its stderr is kept only as a bounded tail for a failure
+ * sentence, and it is killed when the server is closed, removed or disconnected, and when the app quits.
  */
 
 /** The largest stderr tail kept for a failure sentence. */
 const STDERR_TAIL = 2000;
+/** How many saved approvals are kept at most. */
+const APPROVAL_LIMIT = 64;
+/** The file this shell keeps its approvals in, inside the app's user-data folder. */
+const APPROVAL_FILE = 'stdio-approvals.json';
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -61,10 +70,14 @@ function checkSpec(raw: unknown): { readonly ok: true; readonly spec: StdioLaunc
   return { ok: true, spec: { serverKey: key, command: command.trim(), args, env, ...(cwd === undefined ? {} : { cwd }) } };
 }
 
-/** The hash of exactly what the writer allowed: command, arguments, sorted environment and working folder. */
-function specHash(spec: StdioLaunchSpec): string {
+/**
+ * The hash of the spawn key: the server's own key, its command, arguments, sorted environment and working folder. One
+ * character or variable changed is a different hash, so the writer is asked again; the same saved server hashes alike
+ * across restarts.
+ */
+export function specHash(spec: StdioLaunchSpec): string {
   const env = Object.keys(spec.env).sort().map((name) => [name, spec.env[name]]);
-  return createHash('sha256').update(JSON.stringify({ command: spec.command, args: spec.args, env, cwd: spec.cwd ?? '' })).digest('hex');
+  return createHash('sha256').update(JSON.stringify({ serverKey: spec.serverKey, command: spec.command, args: spec.args, env, cwd: spec.cwd ?? '' })).digest('hex');
 }
 
 interface Running {
@@ -79,6 +92,8 @@ export interface StdioHostOptions {
   readonly entryUrl: string;
   /** The one window the events go to, or null before one is open. */
   readonly window: () => BrowserWindow | null;
+  /** The app's own user-data folder, where the approval records live (`stdio-approvals.json`). */
+  readonly userDataDir: string;
 }
 
 export interface StdioHost {
@@ -88,8 +103,33 @@ export interface StdioHost {
 
 /** Registers the `stdio` channels for the studio's own top frame. */
 export function registerStdioIpc(options: StdioHostOptions): StdioHost {
-  /** Hashes of the commands the writer allowed in a native dialog in this run. Nothing is approved before a dialog. */
-  const approved = new Set<string>();
+  /** serverKey → spawn-key hash the writer allowed in a native dialog. Saved in the shell's own user-data folder. */
+  const approvals = new Map<string, string>();
+  const approvalPath = join(options.userDataDir, APPROVAL_FILE);
+  try {
+    const stored: unknown = JSON.parse(readFileSync(approvalPath, 'utf8'));
+    if (isRecord(stored)) {
+      let kept = 0;
+      for (const [key, hash] of Object.entries(stored)) {
+        if (kept >= APPROVAL_LIMIT) break;
+        if (/^s_[0-9A-HJKMNP-TV-Z]{10}$/.test(key) && typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash)) {
+          approvals.set(key, hash);
+          kept += 1;
+        }
+      }
+    }
+  } catch {
+    // No record yet, or one that cannot be read: nothing is approved until the writer allows a command in a dialog.
+  }
+  const saveApprovals = (): void => {
+    try {
+      mkdirSync(options.userDataDir, { recursive: true });
+      const body = Object.fromEntries([...approvals.entries()].slice(-APPROVAL_LIMIT));
+      writeFileSync(approvalPath, `${JSON.stringify(body, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+    } catch (error) {
+      console.warn('Caotang could not save the local-server approval.', error);
+    }
+  };
   const running = new Map<string, Running>();
 
   const refuse = <T,>(error: StdioError, detail?: string): StdioReply<T> => ({ ok: false, error, ...(detail === undefined ? {} : { detail }) });
@@ -105,12 +145,10 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
     ));
   };
 
-  register('approve', async (event, raw) => {
-    const checked = checkSpec(raw);
-    if (!checked.ok) return refuse<{ readonly approved: boolean }>('invalid', checked.reason);
-    const { spec } = checked;
+  /** The writer's answer, asked in a native dialog that shows the exact command. 'error' when the dialog cannot open. */
+  const ask = async (event: IpcMainInvokeEvent, spec: StdioLaunchSpec): Promise<'allow' | 'cancel' | 'error'> => {
     const window = ElectronWindow.fromWebContents(event.sender);
-    if (window === null) return refuse<{ readonly approved: boolean }>('invalid');
+    if (window === null) return 'error';
     const commandLine = [spec.command, ...spec.args].join(' ');
     const envNames = Object.keys(spec.env).sort();
     const detail = [
@@ -118,7 +156,6 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
       ...(spec.cwd === undefined ? [] : [`Working folder: ${spec.cwd}`]),
       ...(envNames.length === 0 ? [] : [`Environment: ${envNames.join(', ')}`]),
     ].join('\n');
-    let answer: number;
     try {
       const result = await dialog.showMessageBox(window, {
         type: 'warning',
@@ -130,15 +167,35 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
         cancelId: 1,
         noLink: true,
       });
-      answer = result.response;
+      return result.response === 0 ? 'allow' : 'cancel';
     } catch (error) {
       console.warn('Caotang could not open the approval dialog.', error);
-      return refuse<{ readonly approved: boolean }>('invalid', 'The approval dialog could not be opened.');
+      return 'error';
     }
-    if (answer !== 0) return { ok: true, value: { approved: false } };
-    approved.add(specHash(spec));
-    return { ok: true, value: { approved: true } };
+  };
+
+  /** The writer's answer to a new spawn key: stored for this server key, and written to the shell's own store. */
+  const approve = async (event: IpcMainInvokeEvent, spec: StdioLaunchSpec): Promise<'allow' | 'cancel' | 'error'> => {
+    const answer = await ask(event, spec);
+    if (answer !== 'allow') return answer;
+    approvals.delete(spec.serverKey);
+    approvals.set(spec.serverKey, specHash(spec));
+    saveApprovals();
+    return 'allow';
+  };
+
+  register('approve', async (event, raw) => {
+    const checked = checkSpec(raw);
+    if (!checked.ok) return refuse<{ readonly approved: boolean }>('invalid', checked.reason);
+    const answer = await approve(event, checked.spec);
+    if (answer === 'error') return refuse<{ readonly approved: boolean }>('invalid', 'The approval dialog could not be opened.');
+    return { ok: true, value: { approved: answer === 'allow' } };
   });
+
+  /** Forgets one server's saved approval, so the next start asks in the dialog again. */
+  const revoke = (serverKey: string): void => {
+    if (approvals.delete(serverKey)) saveApprovals();
+  };
 
   const end = async (serverKey: string, state: 'stopped' | 'failed', detail?: string): Promise<void> => {
     const entry = running.get(serverKey);
@@ -154,12 +211,16 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
     broadcastStatus(status);
   };
 
-  register('connect', async (_event, raw) => {
+  register('connect', async (event, raw) => {
     const checked = checkSpec(raw);
     if (!checked.ok) return refuse<StdioProcessStatus>('invalid', checked.reason);
     const { spec } = checked;
-    if (!approved.has(specHash(spec))) {
-      return refuse<StdioProcessStatus>('unapproved', 'This local server was not approved in the native dialog. Add it again and choose Allow.');
+    // A saved server whose spawn key is unchanged starts with no dialog; a new key asks the writer once, in the native dialog.
+    if (approvals.get(spec.serverKey) !== specHash(spec)) {
+      const answer = await approve(event, spec);
+      if (answer !== 'allow') {
+        return refuse<StdioProcessStatus>('unapproved', 'The local server was not approved in the native dialog.');
+      }
     }
     // One child per configured server: a connect while one runs ends the old one first.
     if (running.has(spec.serverKey)) await end(spec.serverKey, 'stopped', 'replaced by a new connection');
@@ -180,11 +241,11 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
     stderr?.on('data', (chunk: Buffer | string) => {
       entry.stderrTail = `${entry.stderrTail}${String(chunk)}`.slice(-STDERR_TAIL);
     });
-    transport.onmessage = (message) => {
+    transport.onmessage = (message: unknown) => {
       const window = options.window();
       if (window !== null && !window.isDestroyed()) window.webContents.send('stdio:message', { serverKey: spec.serverKey, message });
     };
-    transport.onerror = (error) => {
+    transport.onerror = (error: Error) => {
       entry.stderrTail = `${entry.stderrTail}\n${messageOf(error)}`.trim().slice(-STDERR_TAIL);
     };
     transport.onclose = () => {
@@ -221,6 +282,13 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
   register('close', async (_event, serverKey) => {
     if (typeof serverKey !== 'string') return refuse<null>('invalid');
     await end(serverKey, 'stopped');
+    return { ok: true, value: null };
+  });
+
+  register('revoke', async (_event, serverKey) => {
+    if (typeof serverKey !== 'string') return refuse<null>('invalid');
+    await end(serverKey, 'stopped');
+    revoke(serverKey);
     return { ok: true, value: null };
   });
 

@@ -61,6 +61,8 @@ let accountHost: AccountHost | null = null;
 let os: OsIntegration | null = null;
 /** The local-process tool servers this run started, so quitting kills every child. */
 let localTools: StdioHost | null = null;
+/** Set once quitting has begun and the local tools are being closed, so the quit after that is not held again. */
+let localToolsClosed = false;
 /** What the system handed this launch before the integration existed, in order: macOS delivers a link or a folder that opened the app before it is ready. */
 const early: string[] = [];
 
@@ -190,7 +192,7 @@ async function start(): Promise<void> {
   // The project's own MCP server: the bundle beside this one, the folder grant the writer already gave, and the pause a save takes.
   host.mcp = registerMcpIpc({ entryUrl: ENTRY, bundle: resolve(import.meta.dirname, 'mcp/caotang-mcp.mjs'), rootOf: (id) => folders.rootOf(id) });
   // Local-process (stdio) tool servers: the writer allows each command in a native dialog, and quitting kills every child.
-  localTools = registerStdioIpc({ entryUrl: ENTRY, window: () => mainWindow });
+  localTools = registerStdioIpc({ entryUrl: ENTRY, window: () => mainWindow, userDataDir: app.getPath('userData') });
   os = registerOsIpc({
     entryUrl: ENTRY,
     own: [process.execPath, app.getAppPath()],
@@ -244,9 +246,14 @@ if (app.commandLine.hasSwitch('no-sandbox')) {
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
     quitting = true;
-    void localTools?.closeAll();
+    if (localToolsClosed || localTools === null) return;
+    localToolsClosed = true;
+    event.preventDefault();
+    void localTools.closeAll().finally(() => {
+      app.quit();
+    });
   });
   app.on('second-instance', (_event, argv) => {
     showWindow();

@@ -5,7 +5,7 @@
  */
 import { t } from '@lingui/core/macro';
 import { messageOf, toHex } from '@caotang/ids';
-import { createMcpClient, exportServers, parseServerImport, STDIO_DESKTOP_ONLY, type ImportRefusal, type McpAuth, type McpClient, type McpServerHealth, type StdioHost } from '@caotang/mcp-client';
+import { canonicalJson, createMcpClient, exportServers, newServerKey, parseServerImport, STDIO_DESKTOP_ONLY, type ImportRefusal, type McpAuth, type McpClient, type McpServerHealth, type StdioHost } from '@caotang/mcp-client';
 import { KeyStoredElsewhere } from '../native-vault.js';
 import { BEARER_REF_PREFIX, serverOrigin, type AddServerInput, type AddServerOutcome, type ImportOutcome, type McpAppOptions, type McpKeyPort, type McpSettingsPort } from './types.js';
 
@@ -82,13 +82,20 @@ export class McpApp {
   private async addStdioServer(input: Extract<AddServerInput, { readonly transport: 'stdio' }>): Promise<AddServerOutcome> {
     if (this.stdio === undefined) return { ok: false, message: STDIO_DESKTOP_ONLY };
     const cwd = input.cwd === undefined || input.cwd.trim() === '' ? undefined : input.cwd;
+    const args = [...(input.args ?? [])];
+    // The key is minted here, before the dialog, so the saved approval is bound to this server's own key and survives a restart.
+    const key = newServerKey(new Set(this.client.settings().servers.map((server) => server.key)));
+    const duplicate = this.client.settings().servers.some(
+      (server) => server.transport === 'stdio'
+        && canonicalJson({ command: server.command, args: server.args ?? [], cwd: server.cwd ?? '' }) === canonicalJson({ command: input.command.trim(), args, cwd: cwd ?? '' }),
+    );
+    if (duplicate) return { ok: false, message: t`a server with this command is already configured` };
     let approved: boolean;
     try {
-      // The approval is bound to the command, arguments, environment and folder; the server key is minted when it is added.
       approved = await this.stdio.approve({
-        serverKey: 's_0000000000',
+        serverKey: key,
         command: input.command,
-        args: [...(input.args ?? [])],
+        args,
         env: { ...(input.env ?? {}) },
         ...(cwd === undefined ? {} : { cwd }),
       });
@@ -99,6 +106,7 @@ export class McpApp {
     const result = await this.client.addServer({
       name: input.name,
       transport: 'stdio',
+      key,
       command: input.command,
       ...(input.args === undefined ? {} : { args: [...input.args] }),
       ...(input.env === undefined ? {} : { env: { ...input.env } }),
@@ -149,9 +157,20 @@ export class McpApp {
     return { ok: false, message };
   }
 
-  /** Removes a server, its tools and its token. The client hands the token back when the server is gone. */
+  /**
+   * Removes a server, its tools and its token. The client hands the token back when the server is gone, and a local
+   * server's saved approval is revoked with it so the process can only start again after the writer allows it anew.
+   */
   async removeServer(key: string): Promise<void> {
+    const server = this.client.serverFor(key);
     await this.client.removeServer(key);
+    if (server?.transport === 'stdio') {
+      try {
+        await this.stdio?.revoke?.(key);
+      } catch {
+        // The server is already gone from the settings; a bridge that cannot be reached keeps its approval record for the next save.
+      }
+    }
   }
 
   /** Whether a server's bearer token is in the vault. A server with no bearer auth never needs one, so it reports true. */

@@ -41,4 +41,6 @@ export interface StdioHost {
   approve(spec: StdioConnectSpec): Promise<boolean>;
   /** Starts the command if it was approved, and answers the message channel of the running process. */
   connect(spec: StdioConnectSpec): Promise<StdioChannel>;
+  /** Forgets the saved approval for one server, so it must be allowed again: called when the server is removed. */
+  revoke?(serverKey: string): Promise<void>;
 }

@@ -251,6 +251,8 @@ export type AddServerInput =
   | {
       readonly name: string;
       readonly transport: 'stdio';
+      /** A key the caller minted before the native approval, so the saved approval binds to this server's own key. */
+      readonly key?: string;
       readonly command: string;
       readonly args?: readonly string[];
       readonly env?: Readonly<Record<string, string>>;

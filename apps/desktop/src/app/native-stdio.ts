@@ -26,11 +26,29 @@ const messageHandlers = new Map<string, Set<(message: unknown) => void>>();
 const closeHandlers = new Map<string, Set<(info: { readonly detail?: string }) => void>>();
 let subscribed: (() => void) | undefined;
 
+/**
+ * Clears children a previous page left behind. The shell keeps a process alive while this page holds its channel; a reload
+ * or a crash ends that page, so the new page closes every process it did not start rather than leaving it untracked.
+ */
+async function clearStaleProcesses(api: NativeStdioBridge): Promise<void> {
+  try {
+    const reply = await api.status();
+    if (!reply.ok) return;
+    for (const status of reply.value) {
+      statuses.set(status.serverKey, { serverKey: status.serverKey, state: 'stopped' });
+      if (status.state === 'running') await api.close(status.serverKey);
+    }
+  } catch {
+    // A shell that does not answer leaves nothing to clear.
+  }
+}
+
 /** Listens to the bridge's process status and message events once per page. */
 function ensureSubscribed(): void {
   if (subscribed !== undefined) return;
   const api = bridge();
   if (api === undefined) return;
+  void clearStaleProcesses(api);
   const offStatus = api.onStatus((status) => {
     statuses.set(status.serverKey, status);
     for (const listener of statusListeners) listener(status);
@@ -103,6 +121,10 @@ export function desktopStdio(): StdioHost | undefined {
       const reply = await api.approve(toLaunch(spec));
       if (!reply.ok) throw failure(reply);
       return reply.value.approved;
+    },
+    async revoke(serverKey: string): Promise<void> {
+      const reply = await api.revoke(serverKey);
+      if (!reply.ok) throw failure(reply);
     },
     async connect(spec: StdioConnectSpec): Promise<StdioChannel> {
       const reply = await api.connect(toLaunch(spec));

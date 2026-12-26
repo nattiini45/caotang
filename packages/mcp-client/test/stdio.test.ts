@@ -170,6 +170,16 @@ describe('stdio on the client', () => {
     expect(result.value).toMatchObject({ name: 'Local', transport: 'stdio', command: 'node', args: ['server.js'], env: { A: '1' }, cwd: 'C:/tools' });
   });
 
+  it('keeps the key the desktop app minted before the native approval', async () => {
+    const host = nodeHost();
+    const client = createMcpClient({ settings: { enabled: true, servers: [] }, stdio: host });
+    const result = await client.addServer({ name: 'Local', transport: 'stdio', key: 's_ZZZZZZZZZZ', command: 'node', args: ['server.js'] });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.value.key).toBe('s_ZZZZZZZZZZ');
+    const taken = await client.addServer({ name: 'Other', transport: 'stdio', key: 's_ZZZZZZZZZZ', command: 'other' });
+    expect(taken.ok).toBe(false);
+  });
+
   it('connects, reviews and calls a tool over a local stdio server', async () => {
     const host = nodeHost();
     const client = createMcpClient({ settings: { enabled: true, servers: [stdioConfig()] }, stdio: host });

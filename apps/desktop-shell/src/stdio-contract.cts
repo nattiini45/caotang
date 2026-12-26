@@ -52,6 +52,8 @@ export interface NativeStdioBridge {
   send(serverKey: string, message: unknown): Promise<StdioReply<null>>;
   /** Ends the connection and kills the child process. */
   close(serverKey: string): Promise<StdioReply<null>>;
+  /** Forgets the saved approval for one server, so it must be allowed in the dialog again: called when it is removed. */
+  revoke(serverKey: string): Promise<StdioReply<null>>;
   status(): Promise<StdioReply<readonly StdioProcessStatus[]>>;
   onMessage(listener: (message: StdioMessage) => void): () => void;
   onStatus(listener: (status: StdioProcessStatus) => void): () => void;

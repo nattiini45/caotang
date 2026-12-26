@@ -70,7 +70,9 @@ interface McpServerConfig {                       // persisted (app settings)
 // that names a transport, a command, arguments, an environment or a working folder is refused by name, an export leaves
 // stdio servers out, and the browser build refuses to add or connect one with a clear message. The desktop main process
 // spawns the program with the MCP SDK's StdioClientTransport only after the writer allows that exact command, arguments,
-// environment and folder in a native (non-webview) dialog; the approval is kept for that run only. The child is killed
+// environment and folder in a native (non-webview) dialog; the shell keeps that approval per server key in its own user-data
+// store (never in a project, bundle, export or log). A saved server reconnects after a restart, a changed spawn key asks in
+// the dialog again, and removing the server revokes the approval. The child is killed
 // when the server is closed or removed, when its connection ends and when the app quits; a crash is told on the card,
 // which also shows the running process and its id. Every tool, prompt and resource goes through the same pins, review,
 // trust and approval path as an HTTP server, and a stdio server makes no network request through the egress port.
