@@ -4,6 +4,7 @@ import { CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
 import type { ValidationSnapshot } from './command.js';
 import { defineCommand, invalid, isRecord, limitExceeded, notFound, requireNonBlankString } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
+import { SOURCE_ADDRESS_MAX, validSourceAddress } from './source-url.js';
 import type { SourceAnchorParams, SourceAnnotationCreateOp, SourceAnnotationDeleteOp, SourceAnnotationOp, SourceAnnotationUpdateOp, SourceAnnotateParams, SourceDeleteParams, SourceMetaPatch, SourceReanchorParams, SourceRenameParams, SourceRetextParams, SourceSetMetaParams } from './descriptors-sources.js';
 
 const SOURCE_HINT = 'choose a source from the shelf';
@@ -213,8 +214,8 @@ const sourceSetMeta = defineCommand<SourceSetMetaParams>('source.setMeta', {
     if (!found.ok) return found;
     const raw = p['patch'];
     if (!isRecord(raw)) return invalid('params.patch must be an object', 'pass the metadata fields to change', 'patch');
-    const extra = extraKeys(raw, ['authors', 'year', 'bibliographyKey', 'tags']);
-    if (extra.length > 0) return invalid(`a source metadata patch does not take ${extra.map((key) => `"${key}"`).join(', ')}`, 'pass only authors, year, bibliographyKey and tags', 'patch');
+    const extra = extraKeys(raw, ['authors', 'year', 'bibliographyKey', 'tags', 'url']);
+    if (extra.length > 0) return invalid(`a source metadata patch does not take ${extra.map((key) => `"${key}"`).join(', ')}`, 'pass only authors, year, bibliographyKey, tags and url', 'patch');
     if (Object.keys(raw).length === 0) return invalid('a source metadata patch is empty', 'pass at least one metadata field', 'patch');
     const source = found.value.source;
     const patch: Record<string, unknown> = {};
@@ -236,6 +237,12 @@ const sourceSetMeta = defineCommand<SourceSetMetaParams>('source.setMeta', {
       if (value !== null && (typeof value !== 'string' || value.trim() === '' || !SOURCE_KEY_PATTERN.test(value.trim()))) return invalid('params.patch.bibliographyKey must be a citation key or null', 'use letters, digits and _ : . # $ % & + ? < > ~ / - only, or pass null to remove it', 'bibliographyKey');
       patch['bibliographyKey'] = typeof value === 'string' ? value.trim() : null;
       if (patch['bibliographyKey'] !== source.bibliographyKey) changed.push('bibliographyKey');
+    }
+    if (raw['url'] !== undefined) {
+      const value = raw['url'];
+      if (value !== null && (typeof value !== 'string' || !validSourceAddress(value))) return invalid(`params.patch.url must be an http or https address of at most ${SOURCE_ADDRESS_MAX.toLocaleString('en-US')} characters, or null`, 'pass the page’s address as the writer knows it, or null to remove it', 'url');
+      patch['url'] = typeof value === 'string' ? value.trim() : null;
+      if ((patch['url'] ?? null) !== (source.origin?.url ?? null)) changed.push('url');
     }
     if (raw['tags'] !== undefined) {
       const value = raw['tags'];
