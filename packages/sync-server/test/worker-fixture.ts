@@ -1,10 +1,11 @@
 import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
-import { Miniflare, Response } from 'miniflare';
-import type { Log, MiniflareOptions, Request as RuntimeRequest } from 'miniflare';
+import { Response } from 'miniflare';
+import type { Log, Miniflare, MiniflareOptions, Request as RuntimeRequest } from 'miniflare';
 import WebSocketClient from 'ws';
 import { accountOperatorSql } from '../account-policy.mjs';
 import { applyMigrations } from './d1-fixture.js';
+import { sharedRuntime } from './miniflare-shared.js';
 import { workerModules } from './worker-modules.js';
 
 /** The Worker as the Miniflare suites run it: one local origin, a test-only secret, and GitHub answered in process. */
@@ -49,7 +50,7 @@ export type WorkerOptions = {
 };
 
 export function workerOptions(options: WorkerOptions = {}): MiniflareOptions {
-  const hubs = { ACCOUNT_HUBS: { className: options.hub ? 'TestAccountHub' : 'AccountHub', useSQLite: true } };
+  const hubs = { ACCOUNT_HUBS: { className: options.hub ? 'TestAccountHub' : 'AccountHub', useSQLite: true, unsafeUniqueKey: `hubs-${crypto.randomUUID()}` } };
   const database = options.allowlist === undefined && options.database !== false;
   return {
     ...(options.log ? { log: options.log } : {}),
@@ -63,7 +64,9 @@ export function workerOptions(options: WorkerOptions = {}): MiniflareOptions {
     },
     ...(database ? { d1Databases: { ACCOUNT_DB: `accounts-${crypto.randomUUID()}` } } : {}),
     ...(options.storage && options.bucket !== false ? { r2Buckets: { PROJECT_STORE: `projects-${crypto.randomUUID()}` } } : {}),
-    durableObjects: options.storage ? { ...hubs, STORAGE_COORDINATOR: { className: 'StorageCoordinator', useSQLite: true } } : hubs,
+    durableObjects: options.storage
+      ? { ...hubs, STORAGE_COORDINATOR: { className: 'StorageCoordinator', useSQLite: true, unsafeUniqueKey: `coordinator-${crypto.randomUUID()}` } }
+      : hubs,
     serviceBindings: { ASSETS: () => new Response('static shell') },
     outboundService: options.outbound ?? github,
   };
@@ -72,18 +75,32 @@ export function workerOptions(options: WorkerOptions = {}): MiniflareOptions {
 type Init = { method?: string; headers?: Record<string, string>; body?: Uint8Array | ReadableStream | string; duplex?: 'half' };
 export type Usage = { limitBytes: number; usedBytes: number; reservedBytes: number };
 
-const open: Miniflare[] = [];
-
-/** Disposes every Worker `startWorker` started; the suites call it after each case. */
-export async function disposeWorkers(): Promise<void> {
-  await Promise.all(open.splice(0).map((instance) => instance.dispose()));
-}
+/**
+ * One Miniflare runtime for the whole suite file, re-deployed per `startWorker` call through `set()` instead of a fresh
+ * `new Miniflare` per case — the per-case boot is what timed these suites out on Windows (#815). Every call gives the
+ * worker a fresh D1 database name, R2 bucket name and Durable Object `unsafeUniqueKey` through `workerOptions`, so no
+ * case's state carries into the next. A case that needs two differently-configured runtimes at once gets a real extra
+ * Miniflare for every `startWorker` after the first, disposed at the end of the case.
+ */
+const shared = sharedRuntime(() => workerOptions());
 
 /** Starts the Worker, applies `migrations` to its database, and returns what a case drives it with. */
 export async function startWorker(options: WorkerOptions = {}, migrations: readonly string[] = []) {
-  const instance = new Miniflare(workerOptions(options));
-  open.push(instance);
-  const address = String(await instance.ready);
+  const instance = await shared.set(workerOptions(options));
+  return harness(instance, shared.address, options, migrations);
+}
+
+/**
+ * Re-deploys the suite's shared runtime in place with fresh state and returns the harness, for a case that changes
+ * configuration or starts from a clean Worker without keeping the runtime it used before.
+ */
+export async function resetWorker(options: WorkerOptions = {}, migrations: readonly string[] = []) {
+  const instance = await shared.setShared(workerOptions(options));
+  return harness(instance, shared.address, options, migrations);
+}
+
+/** Builds what a case drives the Worker with, for `instance` at `address`, after applying `migrations` to its database. */
+async function harness(instance: Miniflare, address: string, options: WorkerOptions, migrations: readonly string[]) {
   const db = options.allowlist === undefined && options.database !== false ? await instance.getD1Database('ACCOUNT_DB') : undefined;
   if (db && migrations.length) await applyMigrations(db, [...migrations]);
   const invite = (login: string, limitBytes = 1_000) => db!.prepare(accountOperatorSql({ type: 'invite', identity: { id: `github:${IDS[login]}`, login }, limitBytes })).run();
@@ -100,18 +117,25 @@ export async function startWorker(options: WorkerOptions = {}, migrations: reado
     return { finish, session };
   };
   const account = async (session: string) => await (await dispatch('/v1/account', { headers: { Cookie: session } })).json() as { id: string; usage: Usage };
-  /** Signs in an invited login and reads its account id. */
+  /** The account id an account-mode session ticket names: its own server-side account, without another round trip. */
+  const sessionAccount = (session: string): string => {
+    const value = session.slice(session.indexOf('=') + 1);
+    const ticket = JSON.parse(Buffer.from(value.split('.')[0]!, 'base64url').toString()) as { account?: { id?: string } };
+    if (typeof ticket.account?.id !== 'string') throw new Error('The session ticket names no account.');
+    return ticket.account.id;
+  };
+  /** Signs in an invited login and reads its account id from the session ticket. */
   const signInAccount = async (login: string) => {
     const session = (await signIn(login)).session!;
-    return { session, accountId: (await account(session)).id };
+    return { session, accountId: sessionAccount(session) };
   };
   const connect = async (session: string, profile?: string) => {
     const url = new URL('/v1/live', address);
     url.protocol = 'ws:';
     if (profile) url.searchParams.set('presence', profile);
     // ws reads closeTimeout though its types do not list it, so the options are not a checked literal.
-    const options = { headers: { Cookie: session, Origin: ORIGIN }, closeTimeout: 100 };
-    const socket = new WebSocketClient(url.href, options);
+    const clientOptions = { headers: { Cookie: session, Origin: ORIGIN }, closeTimeout: 100 };
+    const socket = shared.track(new WebSocketClient(url.href, clientOptions));
     const messages: string[] = [];
     let closeCode: number | undefined;
     socket.on('message', (data) => messages.push(String(data)));

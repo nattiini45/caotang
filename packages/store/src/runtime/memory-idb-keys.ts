@@ -87,6 +87,16 @@ export function readPath(value: unknown, path: string[]): unknown {
   return cursor;
 }
 
+/**
+ * Whether `query` is a key range rather than one key. A browser's `IDBKeyRange` is a global absent in Node, so the four
+ * members every range carries are what the check reads; a valid key (a number, string, date, buffer or array of them)
+ * carries none of them.
+ */
+export function isKeyRange(query: unknown): query is IDBKeyRange {
+  if (typeof query !== 'object' || query === null) return false;
+  return 'lower' in query && 'upper' in query && 'lowerOpen' in query && 'upperOpen' in query;
+}
+
 export function makeStringList(values: string[]): DOMStringList {
   const list: Record<string, unknown> = {
     length: values.length,
