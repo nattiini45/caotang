@@ -231,8 +231,38 @@ for (const variant of [
     await expect.poll(() => context.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
     // The ring reaches 5 px past the box: its 3 px width at a 2 px offset.
     await expect.poll(async () => (await input.boundingBox())!.y - await context.evaluate((element) => element.getBoundingClientRect().bottom)).toBeGreaterThan(5);
+    const places = await watchControls(page);
+    const preview = context.locator('details.context-preview > summary');
+    await preview.click();
+    await context.locator('details.context-accounting > summary').click();
+    await preview.click();
+    await expect(context.locator('details.context-preview')).not.toHaveAttribute('open');
+    await expect.poll(() => context.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
+    expect(await places()).toHaveLength(1);
   });
 }
+
+test("the windowed desktop's short home agent keeps Send inside the window with the request preview open", { tag: '@modern' }, async ({ page }) => {
+  await fakeEndpoint(page, () => JSON.stringify({ reply: 'Answered.' }));
+  await useFakeEndpoint(page);
+  await page.evaluate(() => {
+    localStorage.setItem('caotang.interface', 'modern');
+    localStorage.setItem('caotang.modern.windows', 'on');
+  });
+  // At this height the window is about 320 px tall.
+  await page.setViewportSize({ width: 1440, height: 420 });
+  await page.goto('/');
+  const agent = win(page, 'agent');
+  await agent.getByRole('combobox', { name: 'Intent' }).fill('Cite the first line.');
+  const send = agent.getByRole('button', { name: 'Send', exact: true });
+  const estimate = agent.getByTestId('request-context');
+  await expect(estimate).toHaveAttribute('aria-busy', 'false');
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await estimate.locator('details.context-preview > summary').click();
+  await estimate.locator('details.context-accounting > summary').click();
+  await expect(estimate.locator('.context-layers')).toBeAttached();
+  await expect(send).toBeInViewport({ ratio: 1 });
+});
 
 for (const host of ['home agent', 'project agent'] as const) {
   test(`the windowed desktop's ${host} keeps Send in place while the estimate arrives, changes and goes`, { tag: '@modern' }, async ({ page }) => {

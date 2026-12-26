@@ -530,20 +530,27 @@
 }
 
 :root[data-shell='modern'] .wm-home-agent-panel .agent-foot {
-  flex: none;
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-block-size: 0;
   padding: var(--space-2) var(--space-4);
 }
 
-/* The context block sits above the Intent box here (anchored-foot.ts): empty, it takes no room, and the box keeps the space
-   the block's margins left under it. */
+/* The context block sits above the Intent box here (anchored-foot.ts). In a short window it gives way, so the box and Send
+   stay inside; empty, it takes no room, and the box keeps the space the block's margins left under it. */
 :root[data-shell='modern'] .wm-home-agent-panel .agent-foot .agent-intent {
   margin: 0 0 var(--space-4);
+  flex: none;
 }
 
 :root[data-shell='modern'] .wm-home-agent-panel .agent-foot .composer-context {
+  flex: 0 1 auto;
+  min-block-size: 0;
   margin-block-end: var(--space-4);
 }
 
+:root[data-shell='modern'] .wm-home-agent-panel .agent-foot[hidden],
 :root[data-shell='modern'] .wm-home-agent-panel .agent-foot .composer-context:empty {
   display: none;
 }
