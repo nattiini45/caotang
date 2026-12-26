@@ -516,6 +516,50 @@ describe('term.used-before-definition (coherence.md §5.1)', () => {
     });
     expect(second.file.findings.filter((finding) => finding.checkId === 'term.used-before-definition')).toHaveLength(1);
   });
+
+  it('keeps an unread ordering warning for one term without keeping another term’s corrected warning', () => {
+    const alphaDef = 'Alpha means first.';
+    const betaDef = 'Beta means second.';
+    const alpha = term('c_ALPHA00001', 'Alpha', { sources: [{ docId: 'defA', quote: alphaDef }] });
+    const beta = term('c_BETA000001', 'Beta', { sources: [{ docId: 'defB', quote: betaDef }] });
+    const initial = buildState({
+      scenes: [
+        { id: 'useA', title: 'Use A', body: 'Alpha is useful.' },
+        { id: 'useB', title: 'Use B', body: 'Beta is useful.' },
+        { id: 'defA', title: 'Definition A', body: alphaDef },
+        { id: 'defB', title: 'Definition B', body: betaDef },
+      ],
+      entries: [alpha, beta],
+    });
+    const first = runDeterministic(initial, emptyCoherenceFile(), {
+      scope: { mode: 'full' },
+      now: NOW,
+      detector: detect,
+      checks: ['term.used-before-definition'],
+    });
+    expect(first.file.findings.map((finding) => finding.factGroup).sort()).toEqual([
+      'c_alpha00001|term:before-definition',
+      'c_beta000001|term:before-definition',
+    ]);
+    const corrected = buildState({
+      scenes: [
+        { id: 'defA', title: 'Definition A', body: alphaDef },
+        { id: 'useA', title: 'Use A', body: 'Alpha is useful.' },
+        { id: 'useB', title: 'Use B', body: 'Beta is useful.' },
+        { id: 'defB', title: 'Definition B', body: betaDef, status: 'archived' },
+      ],
+      entries: [alpha, beta],
+    });
+    const second = runDeterministic(corrected, first.file, {
+      scope: { mode: 'full' },
+      now: LATER,
+      detector: detect,
+      checks: ['term.used-before-definition'],
+    });
+    expect(second.file.findings.filter((finding) => finding.checkId === 'term.used-before-definition').map((finding) => finding.factGroup)).toEqual([
+      'c_beta000001|term:before-definition',
+    ]);
+  });
 });
 
 describe('count-based term findings under incomplete coverage (coherence.md §6.1)', () => {

@@ -69,8 +69,10 @@ export type DeterministicComputeOptions = Omit<DeterministicOptions, 'now' | 'ra
 export interface DeterministicComputeResult {
   /** Full-manuscript coverage with usable mention counts and no read-policy restriction: a count-based finding's absence means it is gone. */
   readonly coverageComplete: boolean;
-  /** A visible defined term names a definition document that this scan did not read (withheld, archived, empty or out of scope). */
-  readonly definitionSourceWithheld: boolean;
+  /** A read-policy restriction applied to this scan (withheld documents, folders or codex entries). */
+  readonly policyRestricted: boolean;
+  /** Defined term entry ids whose declared definition source this scan did not read (withheld, archived, empty or out of scope). */
+  readonly unreadDefinitionEntryIds: readonly string[];
   /** Codex entries read policy withheld before projection, so the term checks did not evaluate them. */
   readonly withheldCodexIds: readonly string[];
   readonly drafts: readonly DraftFinding[];
@@ -130,11 +132,13 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
     options.scope.mode === 'full' && assembled.snapshot.scanned.length > 0 && unavailable.size === 0 && !policyRestricted;
   const scannedDocIds = new Set(assembled.snapshot.scanned.map((scene) => scene.docId));
   const withheldCodexIds = options.withheldCodexIds ?? [];
-  const definitionSourceWithheld = assembled.input.entries.some(
-    (entry) =>
-      entry.type === 'term' &&
-      (entry.sources ?? []).some((source) => !scannedDocIds.has(source.docId) || policyExcluded.has(source.docId)),
-  );
+  const unreadDefinitionEntryIds = assembled.input.entries
+    .filter(
+      (entry) =>
+        entry.type === 'term' &&
+        (entry.sources ?? []).some((source) => !scannedDocIds.has(source.docId) || policyExcluded.has(source.docId)),
+    )
+    .map((entry) => entry.id);
   const ranIds = requested.filter(
     (id) =>
       !(id === 'codex.never-mentioned' && neverEvaluated) &&
@@ -144,7 +148,8 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
 
   return {
     coverageComplete,
-    definitionSourceWithheld,
+    policyRestricted,
+    unreadDefinitionEntryIds,
     withheldCodexIds: [...withheldCodexIds],
     drafts,
     ranIds,
@@ -173,8 +178,8 @@ export function publishDeterministic(
   const unavailable = new Set(compute.unavailable);
   const clearCheckIds = new Set(compute.ranIds);
   if (!compute.coverageComplete) for (const id of COUNT_BASED_TERM_CHECKS) clearCheckIds.delete(id);
-  if (compute.definitionSourceWithheld) clearCheckIds.delete('term.used-before-definition');
   const unevaluatedEntryIds = new Set(compute.withheldCodexIds.map((id) => id.toLowerCase()));
+  const unevaluatedDefinitionEntryIds = new Set(compute.unreadDefinitionEntryIds.map((id) => id.toLowerCase()));
   const next = structuredClone(file);
   const runId = mintCoherenceId('r', new Set(next.runs.map((run) => run.id)), options.randomBytes);
   const at = options.now.toISOString();
@@ -190,6 +195,7 @@ export function publishDeterministic(
         scopeDocIds,
         unevaluatedDocIds: unavailable,
         ...(unevaluatedEntryIds.size === 0 ? {} : { unevaluatedEntryIds }),
+        ...(unevaluatedDefinitionEntryIds.size === 0 ? {} : { unevaluatedDefinitionEntryIds }),
       },
     },
   );
@@ -221,7 +227,13 @@ export function publishDeterministic(
     notes.push(`mention counts unavailable for ${unavailable.size} document(s); presence and coverage checks skipped for them`);
   }
   if (report.redetectedDismissed > 0) notes.push(`${report.redetectedDismissed} previously dismissed finding(s) still present`);
-  if (report.redetectedFixed.length > 0) notes.push(recurredAfterFixedNote(next, report.redetectedFixed));
+  if (report.redetectedFixed.length > 0) {
+    notes.push(
+      compute.policyRestricted
+        ? `recurred after marked fixed: ${report.redetectedFixed.length} ${report.redetectedFixed.length === 1 ? 'finding' : 'findings'}`
+        : recurredAfterFixedNote(next, report.redetectedFixed),
+    );
+  }
   if (report.cleared > 0) notes.push(`${report.cleared} open finding(s) no longer detected were cleared`);
 
   const run: CoherenceRun = {

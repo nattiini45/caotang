@@ -60,6 +60,11 @@ export interface ClearOptions {
    * because the term checks did not evaluate that entry.
    */
   readonly unevaluatedEntryIds?: ReadonlySet<string>;
+  /**
+   * Codex entry ids of defined terms whose definition source this scan did not read (lowercased). Their
+   * `term.used-before-definition` findings are kept, because the ordering could not be evaluated.
+   */
+  readonly unevaluatedDefinitionEntryIds?: ReadonlySet<string>;
 }
 
 export interface UpsertOptions {
@@ -168,6 +173,7 @@ export function upsertFindings(file: CoherenceFile, drafts: readonly UpsertDraft
       if (!quotesScope) return true;
       if (finding.evidence.some((passage) => clear.unevaluatedDocIds?.has(passage.docId) === true)) return true;
       if (namesWithheldEntry(finding, clear.unevaluatedEntryIds)) return true;
+      if (finding.checkId === 'term.used-before-definition' && namesWithheldEntry(finding, clear.unevaluatedDefinitionEntryIds)) return true;
       if (detected.has(identityOf(finding))) return true;
       cleared += 1;
       return false;
