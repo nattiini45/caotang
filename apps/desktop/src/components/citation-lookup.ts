@@ -53,6 +53,23 @@ export function citationMarkAt(body: string, selection: { readonly from: number;
 }
 
 /**
+ * The lookup, for a shelf whose record may lack a page count: the count then comes from the stored projection before anything
+ * navigates, so a page past the end is still refused. A count that cannot be read opens nothing, as a missing projection does.
+ */
+export async function resolveManuscriptCitation(
+  mark: { readonly key: string; readonly locator?: string },
+  sources: readonly Source[],
+  annotations: readonly SourceAnnotation[],
+  readPageCount: (source: Source) => Promise<number | undefined>,
+): Promise<ManuscriptCitationLookup> {
+  const [source, other] = sources.filter((entry) => entry.bibliographyKey === mark.key);
+  if (source?.text === undefined || source.text.pages !== undefined || other !== undefined) return lookupManuscriptCitation(mark, sources, annotations);
+  const pages = await readPageCount(source);
+  if (pages === undefined) return { kind: 'no-projection', sourceId: source.id };
+  return lookupManuscriptCitation(mark, [{ ...source, text: { ...source.text, pages } }], annotations);
+}
+
+/**
  * The lookup itself: key to source by `bibliographyKey` — a key two sources share is ambiguous and opens nothing —
  * locator number to the 1-based page, the page to its annotations in reading order — one opens the reader at it,
  * several go to the picker (§5.3's one surface), none opens the page with its "nothing highlighted" note. A page number

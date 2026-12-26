@@ -140,6 +140,7 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSo
         }}
         body={passageBody.body}
         selection={passageBody.selection ?? undefined}
+        session={session}
         sources={session.state.sources?.sources ?? []}
         annotations={session.state.sources?.annotations ?? []}
         onOpenPassage={onOpenSourcePassage}

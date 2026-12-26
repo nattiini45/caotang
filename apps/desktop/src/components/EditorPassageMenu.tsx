@@ -1,13 +1,15 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Menu, MenuContent, MenuItem } from '@ui-sdk/react/menu';
-import type { Source, SourceAnnotation } from '@caotang/sources';
+import { sourceProjectionArtifactPath, validProjection, type Source, type SourceAnnotation } from '@caotang/sources';
+import { readSourceFile } from '@caotang/store';
 
+import type { ProjectSession } from '../app/session.js';
 import { CitationEvidencePicker } from './CitationEvidencePicker.js';
-import { citationMarkAt, lookupManuscriptCitation, type ManuscriptPassageTarget } from './citation-lookup.js';
+import { citationMarkAt, resolveManuscriptCitation, type ManuscriptPassageTarget } from './citation-lookup.js';
 import type { EvidenceOccurrence } from './citation-evidence.js';
 import { Modal, useModalDialog } from './modal.js';
 
@@ -37,6 +39,7 @@ export default function EditorPassageMenu({
   sources = [],
   annotations = [],
   onOpenPassage,
+  session,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -51,20 +54,36 @@ export default function EditorPassageMenu({
   readonly annotations?: readonly SourceAnnotation[];
   /** The lookup's navigation: the shelf opens the source at the page, focusing the passage's span, with the nothing-highlighted note when the page is empty. */
   readonly onOpenPassage?: (target: ManuscriptPassageTarget) => void;
+  /** Reads a source's stored projection when its record carries no page count. */
+  readonly session: ProjectSession;
 }): ReactNode {
   useLingui();
   const [picking, setPicking] = useState<{ readonly sourceId: string; readonly page: number; readonly quote: string; readonly occurrences: readonly EvidenceOccurrence[] } | null>(null);
   const [refusal, setRefusal] = useState<'unknown-key' | 'ambiguous-key' | 'no-projection' | 'out-of-range' | 'no-locator' | null>(null);
 
-  const mark = body !== undefined && selection !== undefined && onOpenPassage !== undefined
-    ? citationMarkAt(body, selection)
-    : undefined;
+  // The scan reads the whole scene, and the menu stays mounted while the writer types, so it runs once per capture.
+  const navigable = onOpenPassage !== undefined;
+  const mark = useMemo(
+    () => (body !== undefined && selection !== undefined && navigable ? citationMarkAt(body, selection) : undefined),
+    [body, selection, navigable],
+  );
 
   const collapseWhitespace = (text: string): string => text.replaceAll(/\s+/g, ' ').trim();
 
-  const goToSource = (): void => {
+  const readPageCount = async (source: Source): Promise<number | undefined> => {
+    try {
+      const bytes = await readSourceFile(session.runtimeStore(), session.projectId, sourceProjectionArtifactPath(source));
+      if (bytes === undefined) return undefined;
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+      return validProjection(parsed) ? parsed.pages?.length : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const goToSource = async (): Promise<void> => {
     if (mark === undefined || onOpenPassage === undefined) return;
-    const outcome = lookupManuscriptCitation(mark, sources, annotations);
+    const outcome = await resolveManuscriptCitation(mark, sources, annotations, readPageCount);
     if (outcome.kind === 'unknown-key' || outcome.kind === 'ambiguous-key' || outcome.kind === 'no-projection' || outcome.kind === 'out-of-range' || outcome.kind === 'no-locator') {
       setRefusal(outcome.kind);
       return;
@@ -100,7 +119,7 @@ export default function EditorPassageMenu({
         if (value === 'cut') onCut();
         if (value === 'copy') onCopy();
         if (value === 'discuss') onDiscuss();
-        if (value === 'go-to-source') goToSource();
+        if (value === 'go-to-source') void goToSource();
       }}>
         <MenuContent className="editor-passage-menu" aria-label={t`Selected passage`} anchor={anchor}>
           <MenuItem value="cut"><Trans>Cut</Trans></MenuItem>

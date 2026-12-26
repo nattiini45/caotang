@@ -11,6 +11,7 @@ import {
   citationMarkAt,
   lookupManuscriptCitation,
   pageNumberOfLocator,
+  resolveManuscriptCitation,
 } from '../src/components/citation-lookup.js';
 
 function source(overrides: Partial<Source> & { readonly id: string }): Source {
@@ -153,5 +154,19 @@ describe('lookupManuscriptCitation', () => {
     const noText = source({ id: 's_b', bibliographyKey: 'dup' });
     expect(lookupManuscriptCitation({ key: 'dup', locator: 'S. 1' }, [withText, noText], notes)).toEqual({ kind: 'ambiguous-key' });
     expect(lookupManuscriptCitation({ key: 'dup', locator: 'S. 1' }, [noText, withText], notes)).toEqual({ kind: 'ambiguous-key' });
+  });
+});
+
+describe('resolveManuscriptCitation', () => {
+  const uncounted = source({ id: 's_one', bibliographyKey: 'doe2020', text: { extractor: 'pdf', sha256: 'sha', extractedAt: '2026-01-01T00:00:00.000Z' } });
+  const onePage = () => Promise.resolve(1);
+
+  it('takes a missing page count from the projection, so a page past the end is refused', async () => {
+    await expect(resolveManuscriptCitation({ key: 'doe2020', locator: 'S. 42' }, [uncounted], [], onePage)).resolves.toEqual({ kind: 'out-of-range', sourceId: 's_one' });
+    await expect(resolveManuscriptCitation({ key: 'doe2020', locator: 'S. 1' }, [uncounted], [], onePage)).resolves.toEqual({ kind: 'none', sourceId: 's_one', page: 1 });
+  });
+
+  it('opens nothing when the count cannot be read', async () => {
+    await expect(resolveManuscriptCitation({ key: 'doe2020', locator: 'S. 1' }, [uncounted], [], () => Promise.resolve(undefined))).resolves.toEqual({ kind: 'no-projection', sourceId: 's_one' });
   });
 });
