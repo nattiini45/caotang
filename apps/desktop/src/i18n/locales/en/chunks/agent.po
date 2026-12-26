@@ -227,10 +227,10 @@ msgstr "A coherence review needs its own approved estimate each time, so this ta
 msgid "A delegated agent proposed this step as it stands. It is in your plan, and it only runs if you approve the plan."
 msgstr "A delegated agent proposed this step as it stands. It is in your plan, and it only runs if you approve the plan."
 
-#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
-#: apps/desktop/src/app/agent-unattended.ts
-msgid "A goal cannot run unattended in this build yet."
-msgstr "A goal cannot run unattended in this build yet."
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "A goal job needs at least one coherence check enabled in Settings."
+msgstr "A goal job needs at least one coherence check enabled in Settings."
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -929,6 +929,21 @@ msgstr "Failed"
 #: apps/desktop/src/components/OvernightRuns.tsx
 msgid "failed: {reason}"
 msgstr "failed: {reason}"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "failed: {reason} — {applied} applied"
+msgstr "failed: {reason} — {applied} applied"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "failed: {reason} — {staged} staged for review"
+msgstr "failed: {reason} — {staged} staged for review"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "failed: {reason} — {staged} staged for review, {applied} applied"
+msgstr "failed: {reason} — {staged} staged for review, {applied} applied"
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/previews/timeline-preview.tsx
@@ -1964,6 +1979,11 @@ msgstr "Spent: {tokens} tokens"
 #: apps/desktop/src/components/OvernightRuns.tsx
 msgid "Spent: {tokens} tokens · ${cost}"
 msgstr "Spent: {tokens} tokens · ${cost}"
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Start a line with goal: to queue a goal over the whole manuscript instead of one instruction."
+msgstr "Start a line with goal: to queue a goal over the whole manuscript instead of one instruction."
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/ask-back.tsx
@@ -3022,6 +3042,11 @@ msgstr "Working…"
 #: apps/desktop/src/components/OvernightRuns.tsx
 msgid "Write at least one job, one per line."
 msgstr "Write at least one job, one per line."
+
+#. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
+#: apps/desktop/src/components/OvernightRuns.tsx
+msgid "Write what the goal should do after goal:."
+msgstr "Write what the goal should do after goal:."
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/turn-block.tsx

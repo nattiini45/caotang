@@ -28,7 +28,7 @@ export const MAX_CARD_HITS = 8;
 /** The reason a native call's tool message reports when the call never ran (the step was cancelled or edited away). */
 export const NOT_RUN = 'the call did not run: its step was cancelled or changed before it ran';
 // The answer a staged step's wire call carries: the planner is told the truth about a deferred step,
-// in words close to the review it waits for (agent-harness §11).
+// in words close to the review it waits for (agent-harness §14).
 export const STAGED_STEP = 'staged for the writer’s review, not applied; do not rely on its result in later steps';
 export const STAGED_PLAN_MESSAGE = 'The steps on that card were staged for the writer’s review, not applied. Nothing they would have written exists. Each is staged for the writer’s review, not applied; do not rely on its result in later steps. Continue with steps that do not rely on their results; if every remaining step depends on them, end the turn.';
 

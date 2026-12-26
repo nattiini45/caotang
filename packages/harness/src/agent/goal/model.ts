@@ -141,6 +141,11 @@ export interface GoalOptions {
   readonly saveIteration?: (checkpoint: GoalCheckpoint, record: IterationRecord) => Promise<void>;
   /** Where the one coherence run goes. Default: the project's held coherence file. */
   readonly recordCoherence?: (file: CoherenceFile) => void;
+  /**
+   * Whether the closing coherence scan may be recorded into the project (`state.coherence` or `recordCoherence`). Default true.
+   * An unattended run sets it false: it applies nothing before the morning review, and a scan that cannot be recorded is not run.
+   */
+  readonly recordScan?: boolean;
 }
 
 export interface GoalRunner {
