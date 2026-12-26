@@ -209,29 +209,40 @@ function wordsCheck(check: Extract<HookCheck, { kind: 'words' }>, input: HookInp
     if (check.min !== undefined && words < check.min) return `is ${words} words, under the ${check.min} this hook asks for`;
     return undefined;
   };
+  // A limits-only check scans no aggregate text: a call whose whole export exceeds the prose cap still runs its section
+  // limits, which read only the limited sections. A combined check also defers an aggregate scan error until the section
+  // limits have had their say, and a failure the ordinary bounds already prove is returned first so a section over the scan
+  // cap (which raises) cannot turn that proven violation into a warning.
+  const bounded = check.max !== undefined || check.min !== undefined;
   const reasons: string[] = [];
-  if (input.event !== 'tool.after') {
-    const text = checkedText(input, deps);
-    if (!(text === '' && input.event === 'tool.before')) {
-      if (text.length > HOOK_TEXT_CAP) throw new Error(`the text is over ${HOOK_TEXT_CAP} characters`);
-      const problem = bounds(countBody(text).words);
-      if (problem !== undefined) reasons.push(`The text ${problem}.`);
+  let scanError: { readonly error: unknown } | undefined;
+  if (bounded) {
+    try {
+      if (input.event !== 'tool.after') {
+        const text = checkedText(input, deps);
+        if (!(text === '' && input.event === 'tool.before')) {
+          if (text.length > HOOK_TEXT_CAP) throw new Error(`the text is over ${HOOK_TEXT_CAP} characters`);
+          const problem = bounds(countBody(text).words);
+          if (problem !== undefined) reasons.push(`The text ${problem}.`);
+        }
+      } else {
+        const problems: string[] = [];
+        for (const node of readable(state, input, deps)) {
+          const problem = bounds(countBody(getBody(state, node.id)).words);
+          if (problem !== undefined) problems.push(`${quote(node.title)} ${problem}`);
+        }
+        if (problems.length > 0) reasons.push(`${problems.slice(0, 3).join('; ')}.`);
+      }
+    } catch (error) {
+      scanError = { error };
     }
-  } else {
-    const problems: string[] = [];
-    for (const node of readable(state, input, deps)) {
-      const problem = bounds(countBody(getBody(state, node.id)).words);
-      if (problem !== undefined) problems.push(`${quote(node.title)} ${problem}`);
-    }
-    if (problems.length > 0) reasons.push(`${problems.slice(0, 3).join('; ')}.`);
   }
-  // A failure the ordinary bounds already prove is returned before the section scan runs, so a section over the scan cap
-  // (which raises) cannot turn that proven violation into a warning.
   if (reasons.length > 0) return { reason: reasons.join(' ') };
   if (check.limits === true) {
     const limit = limitsCheck(input, deps);
     if (limit !== undefined) return { reason: limit };
   }
+  if (scanError !== undefined) throw scanError.error;
   return undefined;
 }
 

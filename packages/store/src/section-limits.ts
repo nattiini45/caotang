@@ -8,7 +8,8 @@
  *
  * Markdown is read, not counted away: fenced code blocks and inline code spans (also across a soft line break) and
  * backslash escapes are literal text, so footnote syntax inside them is not a footnote, and a reference-style image's
- * caption is the title of the first definition its label resolves to, on the same line or a continuation line.
+ * caption is the title of the first definition its label resolves to, on the same line or a continuation line. Line endings
+ * are normalised to LF before any offset is taken.
  *
  * Pages are an estimate: one page for each 250 counted words (the double-spaced manuscript page), so the count never
  * depends on fonts, paper or a layout pass.
@@ -30,6 +31,11 @@ export const LIMIT_WORDS_PER_PAGE = 250;
 
 const FOOTNOTE_DEFINITION = /^ {0,3}\[\^[^\]\s]+\]:/;
 const INDENTED = /^(?: {4}|\t)/;
+
+/** CRLF and lone CR line endings become LF, so offsets and slices agree whatever the body's line endings are. */
+function normaliseNewlines(body: string): string {
+  return body.replace(/\r\n?/g, '\n');
+}
 
 interface Fence {
   readonly char: string;
@@ -74,10 +80,16 @@ function fencedLines(lines: readonly string[]): boolean[] {
   return mask;
 }
 
+/** A run of contiguous non-blank lines outside any fence, both endpoints included. */
+interface Paragraph {
+  readonly fromLine: number;
+  readonly toLine: number;
+}
+
 /**
- * A body laid out for reading: its lines and the absolute start of each, which lines are fenced code, and the absolute
- * [start, end) ranges of its inline code spans. A code span may cross a soft line break inside one paragraph (contiguous
- * non-fenced, non-blank lines), but never a blank line or a fence.
+ * A body laid out for reading: its LF-normalised text, its lines and each line's absolute start, which lines are fenced
+ * code, the absolute [start, end) ranges of its inline code spans, and its paragraphs. A code span may cross a soft line
+ * break inside one paragraph, but never a blank line or a fence.
  */
 interface BodyLayout {
   readonly text: string;
@@ -85,6 +97,7 @@ interface BodyLayout {
   readonly starts: readonly number[];
   readonly fenced: readonly boolean[];
   readonly code: ReadonlyArray<readonly [number, number]>;
+  readonly paragraphs: readonly Paragraph[];
 }
 
 /** The matched backtick code spans of one paragraph, as absolute ranges. */
@@ -92,7 +105,7 @@ function findCodeSpans(text: string, from: number, to: number, out: Array<[numbe
   let at = from;
   while (at < to) {
     const ch = text[at];
-    if (ch === '\\' && at + 1 < to) {
+    if (ch === '\\' && at + 1 < to && text[at + 1] !== '\n') {
       at += 2;
       continue;
     }
@@ -127,7 +140,8 @@ function findCodeSpans(text: string, from: number, to: number, out: Array<[numbe
 }
 
 function layoutBody(body: string): BodyLayout {
-  const lines = body.split(/\r?\n/);
+  const text = normaliseNewlines(body);
+  const lines = text.split('\n');
   const fenced = fencedLines(lines);
   const starts: number[] = [];
   let offset = 0;
@@ -136,6 +150,7 @@ function layoutBody(body: string): BodyLayout {
     offset += line.length + 1;
   }
   const code: Array<[number, number]> = [];
+  const paragraphs: Paragraph[] = [];
   let index = 0;
   while (index < lines.length) {
     if (fenced[index] === true || (lines[index] ?? '').trim() === '') {
@@ -144,12 +159,13 @@ function layoutBody(body: string): BodyLayout {
     }
     let end = index;
     while (end + 1 < lines.length && fenced[end + 1] !== true && (lines[end + 1] ?? '').trim() !== '') end += 1;
+    paragraphs.push({ fromLine: index, toLine: end });
     const from = starts[index] ?? 0;
     const to = (starts[end] ?? 0) + (lines[end]?.length ?? 0);
-    findCodeSpans(body, from, to, code);
+    findCodeSpans(text, from, to, code);
     index = end + 1;
   }
-  return { text: body, lines, starts, fenced, code };
+  return { text, lines, starts, fenced, code, paragraphs };
 }
 
 /** The line-relative [start, end) ranges of a line that sit inside an inline code span. */
@@ -204,30 +220,110 @@ function outsideCodeRanges(line: string, ranges: readonly (readonly [number, num
   return out;
 }
 
+/** The second character of every backslash escape in `text`; a backslash before a line break is not an escape. */
+function escapeMask(text: string): Uint8Array {
+  const escaped = new Uint8Array(text.length);
+  for (let at = 0; at < text.length; at += 1) {
+    if (text[at] === '\\' && at + 1 < text.length && text[at + 1] !== '\n') {
+      escaped[at + 1] = 1;
+      at += 1;
+    }
+  }
+  return escaped;
+}
+
+/** The next unescaped occurrence of `char` at or after each index, or -1. */
+function nextUnescaped(text: string, escaped: Uint8Array, char: string): Int32Array {
+  const next = new Int32Array(text.length + 1).fill(-1);
+  for (let at = text.length - 1; at >= 0; at -= 1) {
+    next[at] = text[at] === char && escaped[at] !== 1 ? at : (next[at + 1] ?? -1);
+  }
+  return next;
+}
+
+/** The next unescaped whitespace character at or after each index, or the text's length. */
+function nextWhitespace(text: string, escaped: Uint8Array): Int32Array {
+  const next = new Int32Array(text.length + 1);
+  next[text.length] = text.length;
+  for (let at = text.length - 1; at >= 0; at -= 1) {
+    const whitespace = escaped[at] !== 1 && /\s/.test(text[at] ?? '');
+    next[at] = whitespace ? at : (next[at + 1] ?? text.length);
+  }
+  return next;
+}
+
+/** The next line break at or after each index, or the text's length. */
+function nextNewline(text: string): Int32Array {
+  const next = new Int32Array(text.length + 1);
+  next[text.length] = text.length;
+  for (let at = text.length - 1; at >= 0; at -= 1) {
+    next[at] = text[at] === '\n' ? at : (next[at + 1] ?? text.length);
+  }
+  return next;
+}
+
+/** Every pair of `opener`…`closer` in one pass, skipping escapes and, when given, protected code ranges. */
+function pairMap(
+  text: string,
+  escaped: Uint8Array,
+  ranges: readonly (readonly [number, number])[] | undefined,
+  opener: string,
+  closer: string,
+): Map<number, number> {
+  const pairs = new Map<number, number>();
+  const open: number[] = [];
+  for (let at = 0; at < text.length; at += 1) {
+    if (ranges !== undefined && ranges.length > 0 && inProtectedRange(ranges, at)) continue;
+    if (escaped[at] === 1) continue;
+    const ch = text[at];
+    if (ch === opener) open.push(at);
+    else if (ch === closer) {
+      const start = open.pop();
+      if (start !== undefined) pairs.set(start, at);
+    }
+  }
+  return pairs;
+}
+
 /**
  * A chunk of prose without its GFM footnote markers: `[^label]` is dropped (with an empty replacement, so `word[^1].`
- * stays one word), while an escaped `\[^label]` stays as written.
+ * stays one word), while an escaped `\[^label]` stays as written. The next closing bracket and the next whitespace are
+ * found from one index pass, so neither an unclosed opener nor many invalid labels sharing one closer rescan the chunk.
  */
 function stripMarkersInChunk(chunk: string): string {
+  if (!chunk.includes('[^')) return chunk;
+  const escaped = escapeMask(chunk);
+  const nextClose = nextUnescaped(chunk, escaped, ']');
+  const nextSpace = new Int32Array(chunk.length + 1);
+  nextSpace[chunk.length] = chunk.length;
+  for (let at = chunk.length - 1; at >= 0; at -= 1) {
+    nextSpace[at] = /\s/.test(chunk[at] ?? '') ? at : (nextSpace[at + 1] ?? chunk.length);
+  }
   let out = '';
-  for (let index = 0; index < chunk.length; index += 1) {
+  let index = 0;
+  while (index < chunk.length) {
     const ch = chunk[index] ?? '';
-    if (ch === '\\' && index + 1 < chunk.length) {
+    if (ch === '\\' && index + 1 < chunk.length && chunk[index + 1] !== '\n') {
       out += ch + (chunk[index + 1] ?? '');
-      index += 1;
+      index += 2;
       continue;
     }
     if (ch === '[' && chunk[index + 1] === '^') {
-      const close = chunk.indexOf(']', index + 2);
-      if (close !== -1) {
-        const label = chunk.slice(index + 2, close);
-        if (label !== '' && !/\s/.test(label)) {
-          index = close;
-          continue;
-        }
+      const close = nextClose[index + 2] ?? -1;
+      if (close === -1) {
+        // No closing bracket remains anywhere after this opener, so no marker can close: the rest is literal text.
+        out += chunk.slice(index);
+        break;
+      }
+      const empty = close === index + 2;
+      const hasWhitespace = (nextSpace[index + 2] ?? chunk.length) < close;
+      if (!empty && !hasWhitespace) {
+        index = close + 1;
+        continue;
       }
     }
     out += ch;
+    index += 1;
   }
   return out;
 }
@@ -271,27 +367,32 @@ function escapedAt(text: string, index: number): boolean {
   return backslashes % 2 === 1;
 }
 
-/**
- * Every bracket pair of a line in one pass: each unescaped `[` outside the protected code ranges maps to the `]` that
- * closes it. Unmatched openers are left out, so looking one up costs nothing beyond the single pass.
- */
-function bracketPairs(text: string, ranges: readonly (readonly [number, number])[]): Map<number, number> {
-  const pairs = new Map<number, number>();
-  const open: number[] = [];
-  for (let at = 0; at < text.length; at += 1) {
-    if (ranges.length > 0 && inProtectedRange(ranges, at)) continue;
-    const ch = text[at];
-    if (ch === '\\' && at + 1 < text.length) {
-      at += 1;
-      continue;
-    }
-    if (ch === '[') open.push(at);
-    else if (ch === ']') {
-      const start = open.pop();
-      if (start !== undefined) pairs.set(start, at);
-    }
-  }
-  return pairs;
+/** The lookups one paragraph's inline images share: bracket and parenthesis pairs, escapes and next delimiters. */
+interface InlineIndex {
+  readonly escaped: Uint8Array;
+  readonly brackets: ReadonlyMap<number, number>;
+  readonly parens: ReadonlyMap<number, number>;
+  readonly doubles: Int32Array;
+  readonly singles: Int32Array;
+  readonly closes: Int32Array;
+  readonly angles: Int32Array;
+  readonly spaces: Int32Array;
+  readonly newlines: Int32Array;
+}
+
+function inlineIndex(text: string, ranges: readonly (readonly [number, number])[]): InlineIndex {
+  const escaped = escapeMask(text);
+  return {
+    escaped,
+    brackets: pairMap(text, escaped, ranges, '[', ']'),
+    parens: pairMap(text, escaped, undefined, '(', ')'),
+    doubles: nextUnescaped(text, escaped, '"'),
+    singles: nextUnescaped(text, escaped, "'"),
+    closes: nextUnescaped(text, escaped, ')'),
+    angles: nextUnescaped(text, escaped, '>'),
+    spaces: nextWhitespace(text, escaped),
+    newlines: nextNewline(text),
+  };
 }
 
 interface InlineImage {
@@ -302,16 +403,13 @@ interface InlineImage {
 
 /**
  * An inline image `![alt](destination "title")` starting at `start`, or undefined. The alt text may hold inline code
- * (whose brackets are not paired in `pairs`); the destination may hold balanced parentheses and backslash escapes, and is
- * either `<…>` or bare; the optional title is quoted or parenthesized.
+ * (whose brackets are not paired in `index.brackets`); the destination may hold balanced parentheses and backslash escapes
+ * and is either `<…>` (on one line) or bare; a soft line break may separate the destination from its title, and the
+ * title is quoted or parenthesized and may itself cross a soft line break.
  */
-function parseInlineImage(
-  text: string,
-  start: number,
-  pairs: ReadonlyMap<number, number>,
-): InlineImage | undefined {
+function parseInlineImage(text: string, start: number, index: InlineIndex): InlineImage | undefined {
   if (text[start] !== '!' || text[start + 1] !== '[') return undefined;
-  const closeAlt = pairs.get(start + 1);
+  const closeAlt = index.brackets.get(start + 1);
   if (closeAlt === undefined || text[closeAlt + 1] !== '(') return undefined;
   const alt = text.slice(start + 2, closeAlt);
   let cursor = closeAlt + 2;
@@ -319,46 +417,43 @@ function parseInlineImage(
   const destinationStart = cursor;
   let destination: string;
   if (text[cursor] === '<') {
-    cursor += 1;
-    while (cursor < text.length && text[cursor] !== '>' && text[cursor] !== '\n') {
-      if (text[cursor] === '\\' && cursor + 1 < text.length) cursor += 2;
-      else cursor += 1;
-    }
-    if (text[cursor] !== '>') return undefined;
-    destination = text.slice(destinationStart, cursor + 1);
-    cursor += 1;
+    const contentStart = cursor + 1;
+    const close = index.angles[contentStart] ?? -1;
+    if (close === -1) return undefined;
+    const newline = index.newlines[contentStart] ?? text.length;
+    if (newline < close) return undefined;
+    destination = text.slice(destinationStart, close + 1);
+    cursor = close + 1;
   } else {
-    let depth = 0;
-    while (cursor < text.length) {
-      const ch = text[cursor] ?? '';
-      if (ch === '\\' && cursor + 1 < text.length) {
-        cursor += 2;
+    const limit = cursor < text.length ? (index.spaces[cursor] ?? text.length) : text.length;
+    let at = cursor;
+    while (at < limit) {
+      const ch = text[at] ?? '';
+      if (index.escaped[at] === 1) {
+        at += 1;
         continue;
       }
-      if (/\s/.test(ch)) break;
-      if (ch === '(') depth += 1;
-      else if (ch === ')') {
-        if (depth === 0) break;
-        depth -= 1;
+      if (ch === '(') {
+        const close = index.parens.get(at);
+        if (close === undefined || close >= limit) return undefined;
+        at = close + 1;
+        continue;
       }
-      cursor += 1;
+      if (ch === ')') break;
+      at += 1;
     }
-    if (depth !== 0) return undefined;
-    destination = text.slice(destinationStart, cursor);
+    destination = text.slice(destinationStart, at);
+    cursor = at;
   }
   if (destination === '') return undefined;
   const titleStart = cursor;
   while (cursor < text.length && /\s/.test(text[cursor] ?? '')) cursor += 1;
   const opener = text[cursor];
   if (cursor > titleStart && (opener === '"' || opener === "'" || opener === '(')) {
-    const closer = opener === '(' ? ')' : opener;
-    cursor += 1;
-    while (cursor < text.length && text[cursor] !== closer) {
-      if (text[cursor] === '\\' && cursor + 1 < text.length) cursor += 2;
-      else cursor += 1;
-    }
-    if (text[cursor] !== closer) return undefined;
-    cursor += 1;
+    const closers = opener === '"' ? index.doubles : opener === "'" ? index.singles : index.closes;
+    const closer = closers[cursor + 1] ?? -1;
+    if (closer === -1) return undefined;
+    cursor = closer + 1;
   }
   while (cursor < text.length && /\s/.test(text[cursor] ?? '')) cursor += 1;
   if (text[cursor] !== ')') return undefined;
@@ -366,55 +461,56 @@ function parseInlineImage(
 }
 
 /**
- * A line with its inline images reduced to alt text and destination and its image reference labels collected: inline
- * `![alt](destination "title")`, full `![alt][label]`, collapsed `![alt][]` and shortcut `![label]`. Escaped openers
- * (an odd number of backslashes before `!`) and code ranges are literal, the brackets of a full or collapsed reference
- * must be adjacent, and a shortcut image before a separate link (`![Map] [guide]`) is the image's own label only.
+ * A paragraph with its inline images reduced to alt text and destination and its image reference labels collected:
+ * inline `![alt](destination "title")` (across soft line breaks too), full `![alt][label]`, collapsed `![alt][]` and
+ * shortcut `![label]`. Escaped openers (an odd number of backslashes before `!`) and code ranges are literal, the
+ * brackets of a full or collapsed reference must be adjacent, and a shortcut image before a separate link
+ * (`![Map] [guide]`) is the image's own label only.
  */
-function rewriteImages(line: string, ranges: readonly (readonly [number, number])[], labels: Set<string>): string {
-  const pairs = bracketPairs(line, ranges);
+function rewriteImages(text: string, ranges: readonly (readonly [number, number])[], labels: Set<string>): string {
+  const index = inlineIndex(text, ranges);
   let out = '';
-  let index = 0;
-  while (index < line.length) {
-    const ch = line[index] ?? '';
-    if (ch !== '!' || escapedAt(line, index) || (ranges.length > 0 && inProtectedRange(ranges, index))) {
+  let at = 0;
+  while (at < text.length) {
+    const ch = text[at] ?? '';
+    if (ch !== '!' || escapedAt(text, at) || (ranges.length > 0 && inProtectedRange(ranges, at))) {
       out += ch;
-      index += 1;
+      at += 1;
       continue;
     }
-    const inline = parseInlineImage(line, index, pairs);
+    const inline = parseInlineImage(text, at, index);
     if (inline !== undefined) {
       out += `![${inline.alt}](${inline.destination})`;
-      index = inline.end;
+      at = inline.end;
       continue;
     }
-    if (line[index + 1] === '[') {
-      const closeAlt = pairs.get(index + 1);
+    if (text[at + 1] === '[') {
+      const closeAlt = index.brackets.get(at + 1);
       if (closeAlt !== undefined) {
-        const alt = line.slice(index + 2, closeAlt);
+        const alt = text.slice(at + 2, closeAlt);
         let label: string | undefined;
         let end = closeAlt + 1;
-        if (line[closeAlt + 1] === '[') {
-          const closeLabel = pairs.get(closeAlt + 1);
+        if (text[closeAlt + 1] === '[') {
+          const closeLabel = index.brackets.get(closeAlt + 1);
           if (closeLabel !== undefined) {
-            const raw = line.slice(closeAlt + 2, closeLabel);
+            const raw = text.slice(closeAlt + 2, closeLabel);
             label = raw.trim() === '' ? alt : raw;
             end = closeLabel + 1;
           }
         }
-        if (label === undefined && line[closeAlt + 1] !== '(' && line[closeAlt + 1] !== '[') {
+        if (label === undefined && text[closeAlt + 1] !== '(' && text[closeAlt + 1] !== '[') {
           label = alt;
         }
         if (label !== undefined) {
           if (label.trim() !== '') labels.add(normalizeLabel(label));
-          out += line.slice(index, end);
-          index = end;
+          out += text.slice(at, end);
+          at = end;
           continue;
         }
       }
     }
     out += ch;
-    index += 1;
+    at += 1;
   }
   return out;
 }
@@ -429,7 +525,8 @@ interface ReferenceDefinition {
  * The reference definition that starts on `startLine`, with its label, its title's absolute span when it has one (on the
  * same line or a continuation line) and the line it ends on, or undefined when the line does not begin a valid definition.
  * The destination may hold escapes and either angle brackets or balanced parentheses; a title may span lines but not a
- * blank line or a fence.
+ * blank line or a fence. A tentative continuation title that does not parse leaves a valid titleless definition ending on
+ * the destination line; a malformed tail on the destination line itself is still refused.
  */
 function parseReferenceDefinition(layout: BodyLayout, startLine: number): ReferenceDefinition | undefined {
   const text = layout.text;
@@ -502,6 +599,7 @@ function parseReferenceDefinition(layout: BodyLayout, startLine: number): Refere
     if (depth !== 0 || at === destinationStart) return undefined;
   }
   const afterDestination = at;
+  const withoutTitle = (): ReferenceDefinition => ({ label: normalizeLabel(label), endLine: line });
   while (at < destinationEnd && (text[at] === ' ' || text[at] === '\t')) at += 1;
   let titleLine = line;
   let titleAt = at;
@@ -552,20 +650,22 @@ function parseReferenceDefinition(layout: BodyLayout, startLine: number): Refere
         }
         if (closed) break;
         const next = lastLine + 1;
-        if (next >= layout.lines.length || layout.fenced[next] === true || (layout.lines[next] ?? '').trim() === '') return undefined;
+        if (next >= layout.lines.length || layout.fenced[next] === true || (layout.lines[next] ?? '').trim() === '') {
+          return titleOnNextLine ? withoutTitle() : undefined;
+        }
         lastLine = next;
         cursor = layout.starts[lastLine] ?? 0;
       }
-      if (!closed || cursor >= lineEndAt(lastLine)) return undefined;
+      if (!closed || cursor >= lineEndAt(lastLine)) return titleOnNextLine ? withoutTitle() : undefined;
       let tail = cursor + 1;
       const tailEnd = lineEndAt(lastLine);
       while (tail < tailEnd && (text[tail] === ' ' || text[tail] === '\t')) tail += 1;
-      if (tail < tailEnd) return undefined;
+      if (tail < tailEnd) return titleOnNextLine ? withoutTitle() : undefined;
       return { label: normalizeLabel(label), title: [titleStart, cursor + 1], endLine: lastLine };
     }
   }
   if (at < destinationEnd) return undefined;
-  return { label: normalizeLabel(label), endLine: line };
+  return withoutTitle();
 }
 
 /** The text with every given [start, end) range cut out. */
@@ -608,7 +708,7 @@ function withoutReferenceTitles(body: string, labels: ReadonlySet<string>): stri
     }
     index = definition.endLine + 1;
   }
-  return removals.length === 0 ? body : cutRanges(body, removals);
+  return removals.length === 0 ? layout.text : cutRanges(layout.text, removals);
 }
 
 /**
@@ -620,12 +720,30 @@ function withoutReferenceTitles(body: string, labels: ReadonlySet<string>): stri
 function withoutCaptions(body: string): string {
   const layout = layoutBody(body);
   const labels = new Set<string>();
-  const inline = layout.lines
-    .map((line, index) => {
-      if (layout.fenced[index] === true) return line;
-      return rewriteImages(line, protectedRanges(layout, index), labels);
-    })
-    .join('\n');
+  const out: string[] = [];
+  let lineIndex = 0;
+  for (const paragraph of layout.paragraphs) {
+    while (lineIndex < paragraph.fromLine) {
+      out.push(layout.lines[lineIndex] ?? '');
+      lineIndex += 1;
+    }
+    const from = layout.starts[paragraph.fromLine] ?? 0;
+    const to = (layout.starts[paragraph.toLine] ?? 0) + (layout.lines[paragraph.toLine]?.length ?? 0);
+    const text = layout.text.slice(from, to);
+    const ranges: Array<[number, number]> = [];
+    for (const span of layout.code) {
+      if (span[1] <= from) continue;
+      if (span[0] >= to) break;
+      ranges.push([Math.max(span[0], from) - from, Math.min(span[1], to) - from]);
+    }
+    out.push(rewriteImages(text, ranges, labels));
+    lineIndex = paragraph.toLine + 1;
+  }
+  while (lineIndex < layout.lines.length) {
+    out.push(layout.lines[lineIndex] ?? '');
+    lineIndex += 1;
+  }
+  const inline = out.join('\n');
   if (labels.size === 0) return inline;
   return withoutReferenceTitles(inline, labels);
 }

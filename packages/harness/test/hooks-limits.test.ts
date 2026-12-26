@@ -267,6 +267,34 @@ describe('the words check with section limits (hooks.md §5)', () => {
     expect(run?.decision).toMatchObject({ action: 'warn', reason: expect.stringContaining('The hook could not run') });
   });
 
+  it('runs a limits-only check when the aggregate export text is over the prose cap', () => {
+    const state = makeState();
+    state.manifest.goals = [limit({ target: 5 })];
+    addDocument(state, { id: 'n_OTHER00001', parentId: 'manuscript', title: 'Other chapter', body: 'x'.repeat(2_000_001), now: OPENED });
+    const block = hook({ event: 'export.before', onBlock: 'block' });
+    const [run] = createHookRunner([block], { state }).run({
+      event: 'export.before',
+      tool: 'export.compile',
+      params: {},
+      affected: [LANDING, 'n_OTHER00001'],
+    });
+    expect(run?.decision).toEqual({ action: 'block', reason: '“Chapter 1” is 11 words, over the 5-word limit.' });
+  });
+
+  it('defers an aggregate scan cap error until a combined check has run its section limits', () => {
+    const state = makeState();
+    state.manifest.goals = [limit({ target: 5 })];
+    addDocument(state, { id: 'n_OTHER00001', parentId: 'manuscript', title: 'Other chapter', body: 'x'.repeat(2_000_001), now: OPENED });
+    const combined = hook({ event: 'export.before', onBlock: 'block', handler: { kind: 'check', check: { kind: 'words', max: 20, limits: true } } });
+    const [run] = createHookRunner([combined], { state }).run({
+      event: 'export.before',
+      tool: 'export.compile',
+      params: {},
+      affected: [LANDING, 'n_OTHER00001'],
+    });
+    expect(run?.decision).toEqual({ action: 'block', reason: '“Chapter 1” is 11 words, over the 5-word limit.' });
+  });
+
   it('leaves a section that has no at-most goal or does not contain the touched document alone', () => {
     const state = makeState();
     state.manifest.goals = [limit({ nodeId: 'n_OTHERCELL', target: 1 })];

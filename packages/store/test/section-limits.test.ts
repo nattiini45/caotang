@@ -156,6 +156,43 @@ describe('the text a limited goal counts (goals-progress §11)', () => {
     }
     expect(caught).toMatchObject({ name: 'SectionLimitCapError', count: 3 });
   });
+
+  it('keeps code-span offsets aligned in a CRLF body', () => {
+    const body = 'Intro\r\n\u0060[^1]\u0060';
+    expect(limitBodyText(body, ['footnotes'])).toContain('\u0060[^1]\u0060');
+  });
+
+  it('leaves out an inline image title across a soft line break', () => {
+    const body = 'See ![Map](map.png\n  "A long caption") here.';
+    const counted = limitBodyText(body, ['captions']);
+    expect(counted).not.toContain('A long caption');
+    expect(counted).toContain('![Map](map.png)');
+  });
+
+  it('keeps a titleless definition when the next line is quoted prose', () => {
+    const body = '![Map][map]\n\n[map]: first.png\n"A quotation" follows.\n\n[map]: second.png "Unused caption"';
+    const counted = limitBodyText(body, ['captions']);
+    expect(counted).toContain('second.png "Unused caption"');
+    expect(counted).toContain('[map]: first.png');
+  });
+
+  it('reads paired alt brackets with unclosed image destinations in one pass', () => {
+    const bare = '![a]('.repeat(25_000);
+    const started = performance.now();
+    expect(limitBodyText(bare, ['captions'])).toBe(bare);
+    expect(performance.now() - started).toBeLessThan(1000);
+    const angle = '![a](<'.repeat(20_000);
+    const angleStarted = performance.now();
+    expect(limitBodyText(angle, ['captions'])).toBe(angle);
+    expect(performance.now() - angleStarted).toBeLessThan(1000);
+  });
+
+  it('reads unclosed footnote openers in one pass', () => {
+    const body = '[^'.repeat(500_000);
+    const started = performance.now();
+    expect(limitBodyText(body, ['footnotes'])).toBe(body);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe('a section count with exclusions', () => {
