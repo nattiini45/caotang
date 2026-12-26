@@ -23,6 +23,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import './companion.css';
 
 import { isImeEnter, isTextFieldTarget, keyFacts, MODAL_DIALOG_SELECTOR, resolveKey } from '../../../app/keymap.js';
+import { AnchoredFoot } from '../../agent/anchored-foot.js';
 import { LazyBoundary } from '../../lazy-view.js';
 import type { ShellView } from '../regions.js';
 import { ASK_ID, COMPANION_ID, noteCompanionOpener, takeCompanionOpener, toggleCompanion } from './companion-actions.js';
@@ -168,7 +169,9 @@ export function CompanionWindow({ regions, pageId }: ModernSlotProps): ReactNode
         hidden={!open}
         tabIndex={-1}
       >
-        <LazyBoundary label={t`the agent`}>{regions.agentWindow}</LazyBoundary>
+        <AnchoredFoot.Provider value={true}>
+          <LazyBoundary label={t`the agent`}>{regions.agentWindow}</LazyBoundary>
+        </AnchoredFoot.Provider>
       </aside>
     </>
   );

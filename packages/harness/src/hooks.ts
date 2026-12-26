@@ -113,6 +113,7 @@ export function createHookRunner(source: HookSource, deps: HookDeps): HookRunner
       const started = clock();
       let decision: HookDecision;
       let failed: string | undefined;
+      let detail: string | undefined;
       try {
         const dead = deadNames(spec);
         if (dead.length > 0) {
@@ -121,6 +122,7 @@ export function createHookRunner(source: HookSource, deps: HookDeps): HookRunner
           decision = { action: 'warn', reason: `No tool is named ${dead.map(quote).join(', ')}, so this hook never fires. Check the spelling.` };
         } else {
           const failure = runCheck(spec.handler.check, input, deps);
+          detail = failure?.detail;
           decision = failure === undefined ? { action: 'allow' } : decisionOf(spec, input, failure);
         }
       } catch (thrown) {
@@ -140,7 +142,7 @@ export function createHookRunner(source: HookSource, deps: HookDeps): HookRunner
         ...defined({ callId: input.callId }),
         decision,
         ms,
-        ...defined({ failed }),
+        ...defined({ failed, detail }),
       });
       if (decision.action === 'block') break;
     }
