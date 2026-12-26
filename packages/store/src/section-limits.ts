@@ -515,6 +515,18 @@ function rewriteImages(text: string, ranges: readonly (readonly [number, number]
   return out;
 }
 
+/** The line whose start is at or just before `offset`, found by a binary search over the line starts. */
+function lineOfOffset(layout: BodyLayout, offset: number): number {
+  let low = 0;
+  let high = layout.lines.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if ((layout.starts[mid] ?? 0) <= offset) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+
 interface ReferenceDefinition {
   readonly label: string;
   readonly title?: readonly [number, number];
@@ -528,7 +540,12 @@ interface ReferenceDefinition {
  * blank line or a fence. A tentative continuation title that does not parse leaves a valid titleless definition ending on
  * the destination line; a malformed tail on the destination line itself is still refused.
  */
-function parseReferenceDefinition(layout: BodyLayout, startLine: number): ReferenceDefinition | undefined {
+function parseReferenceDefinition(
+  layout: BodyLayout,
+  startLine: number,
+  paragraphEnd: Int32Array,
+  closers: Readonly<Record<string, Int32Array>>,
+): ReferenceDefinition | undefined {
   const text = layout.text;
   const lineEndAt = (index: number): number => (layout.starts[index] ?? 0) + (layout.lines[index]?.length ?? 0);
   let line = startLine;
@@ -632,36 +649,18 @@ function parseReferenceDefinition(layout: BodyLayout, startLine: number): Refere
       if (!titleOnNextLine && titleAt === afterDestination) return undefined;
       const closer = opener === '(' ? ')' : opener;
       const titleStart = titleAt;
-      let cursor = titleAt + 1;
-      let lastLine = titleLine;
-      let closed = false;
-      while (lastLine < layout.lines.length) {
-        const end = lineEndAt(lastLine);
-        while (cursor < end) {
-          if (text[cursor] === '\\' && cursor + 1 < end) {
-            cursor += 2;
-            continue;
-          }
-          if (text[cursor] === closer) {
-            closed = true;
-            break;
-          }
-          cursor += 1;
-        }
-        if (closed) break;
-        const next = lastLine + 1;
-        if (next >= layout.lines.length || layout.fenced[next] === true || (layout.lines[next] ?? '').trim() === '') {
-          return titleOnNextLine ? withoutTitle() : undefined;
-        }
-        lastLine = next;
-        cursor = layout.starts[lastLine] ?? 0;
-      }
-      if (!closed || cursor >= lineEndAt(lastLine)) return titleOnNextLine ? withoutTitle() : undefined;
-      let tail = cursor + 1;
+      // A title may cross the soft breaks of its paragraph but not a blank line or a fence. The next unescaped closer was
+      // indexed once for the whole body, so an unclosed title costs one lookup rather than a scan of every line after it.
+      const lastParagraphLine = paragraphEnd[titleLine] ?? titleLine;
+      const titleLimit = lineEndAt(lastParagraphLine);
+      const closerAt = closers[closer]?.[titleAt + 1] ?? -1;
+      if (closerAt === -1 || closerAt >= titleLimit) return titleOnNextLine ? withoutTitle() : undefined;
+      const lastLine = lineOfOffset(layout, closerAt);
+      let tail = closerAt + 1;
       const tailEnd = lineEndAt(lastLine);
       while (tail < tailEnd && (text[tail] === ' ' || text[tail] === '\t')) tail += 1;
       if (tail < tailEnd) return titleOnNextLine ? withoutTitle() : undefined;
-      return { label: normalizeLabel(label), title: [titleStart, cursor + 1], endLine: lastLine };
+      return { label: normalizeLabel(label), title: [titleStart, closerAt + 1], endLine: lastLine };
     }
   }
   if (at < destinationEnd) return undefined;
@@ -688,6 +687,17 @@ function cutRanges(text: string, ranges: readonly (readonly [number, number])[])
  */
 function withoutReferenceTitles(body: string, labels: ReadonlySet<string>): string {
   const layout = layoutBody(body);
+  const paragraphEnd = new Int32Array(layout.lines.length);
+  for (let line = 0; line < layout.lines.length; line += 1) paragraphEnd[line] = line;
+  for (const paragraph of layout.paragraphs) {
+    for (let line = paragraph.fromLine; line <= paragraph.toLine; line += 1) paragraphEnd[line] = paragraph.toLine;
+  }
+  const escaped = escapeMask(layout.text);
+  const closers: Record<string, Int32Array> = {
+    ')': nextUnescaped(layout.text, escaped, ')'),
+    '"': nextUnescaped(layout.text, escaped, '"'),
+    "'": nextUnescaped(layout.text, escaped, "'"),
+  };
   const seen = new Set<string>();
   const removals: Array<readonly [number, number]> = [];
   let index = 0;
@@ -697,7 +707,7 @@ function withoutReferenceTitles(body: string, labels: ReadonlySet<string>): stri
       index += 1;
       continue;
     }
-    const definition = parseReferenceDefinition(layout, index);
+    const definition = parseReferenceDefinition(layout, index, paragraphEnd, closers);
     if (definition === undefined) {
       index += 1;
       continue;
@@ -722,6 +732,9 @@ function withoutCaptions(body: string): string {
   const labels = new Set<string>();
   const out: string[] = [];
   let lineIndex = 0;
+  // The span cursor advances monotonically across paragraphs: each paragraph consumes only the code spans from there on,
+  // so the whole walk through the body's spans is linear.
+  let spanIndex = 0;
   for (const paragraph of layout.paragraphs) {
     while (lineIndex < paragraph.fromLine) {
       out.push(layout.lines[lineIndex] ?? '');
@@ -730,9 +743,11 @@ function withoutCaptions(body: string): string {
     const from = layout.starts[paragraph.fromLine] ?? 0;
     const to = (layout.starts[paragraph.toLine] ?? 0) + (layout.lines[paragraph.toLine]?.length ?? 0);
     const text = layout.text.slice(from, to);
+    while (spanIndex < layout.code.length && (layout.code[spanIndex]?.[1] ?? 0) <= from) spanIndex += 1;
     const ranges: Array<[number, number]> = [];
-    for (const span of layout.code) {
-      if (span[1] <= from) continue;
+    for (let at = spanIndex; at < layout.code.length; at += 1) {
+      const span = layout.code[at];
+      if (span === undefined) continue;
       if (span[0] >= to) break;
       ranges.push([Math.max(span[0], from) - from, Math.min(span[1], to) - from]);
     }

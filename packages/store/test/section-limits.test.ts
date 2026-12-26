@@ -193,6 +193,20 @@ describe('the text a limited goal counts (goals-progress §11)', () => {
     expect(limitBodyText(body, ['footnotes'])).toBe(body);
     expect(performance.now() - started).toBeLessThan(1000);
   });
+
+  it('advances through code spans once across many paragraphs', () => {
+    const body = 'A \u0060code\u0060 span.\n\n'.repeat(60_000).trimEnd();
+    const started = performance.now();
+    expect(limitBodyText(body, ['captions'])).toBe(body);
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+
+  it('bounds repeated unclosed parenthesized reference titles', () => {
+    const body = ['![X][x]', '', ...Array.from({ length: 25_000 }, (_, index) => '[r' + index + ']: x (')].join('\n');
+    const started = performance.now();
+    expect(limitBodyText(body, ['captions'])).toBe(body);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
 });
 
 describe('a section count with exclusions', () => {
