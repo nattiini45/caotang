@@ -59,7 +59,16 @@ describe('readClaudePlugin', () => {
   it('refuses a folder with no plugin manifest', () => {
     const read = readClaudePlugin(new Map([['commands/x.md', text('do x')]]));
     expect(read.bundle).toBeUndefined();
-    expect(read.errors[0]).toMatchObject({ code: 'bad_manifest' });
+    expect(read.errors[0]).toMatchObject({ code: 'bad_manifest', problem: { id: 'missing_plugin_manifest' } });
+  });
+
+  it('refuses a plugin manifest that is not JSON or has no name with a translatable problem', () => {
+    const badJson = goodPlugin();
+    badJson.set('.claude-plugin/plugin.json', text('{ not json'));
+    expect(readClaudePlugin(badJson).errors).toEqual([{ code: 'bad_manifest', message: '.claude-plugin/plugin.json is not JSON', problem: { id: 'plugin_manifest_not_json' } }]);
+    const noName = goodPlugin();
+    noName.set('.claude-plugin/plugin.json', text(JSON.stringify({ version: '1.0.0' })));
+    expect(readClaudePlugin(noName).errors).toEqual([{ code: 'bad_manifest', message: '.claude-plugin/plugin.json has no name', problem: { id: 'plugin_manifest_no_name' } }]);
   });
 
   it('lists the agents, the shell hooks, the stdio servers, the LSP servers and the rest, and imports none of them', () => {
