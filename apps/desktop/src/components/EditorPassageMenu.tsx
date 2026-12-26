@@ -1,7 +1,7 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Menu, MenuContent, MenuItem } from '@ui-sdk/react/menu';
 import { sourceProjectionArtifactPath, validProjection, type Source, type SourceAnnotation } from '@caotang/sources';
@@ -68,6 +68,10 @@ export default function EditorPassageMenu({
     [body, selection, navigable],
   );
 
+  // A lookup can wait on a stored projection. A newer capture, activation or unmount makes it stale, and it then does nothing.
+  const lookup = useRef(0);
+  useEffect(() => () => { lookup.current += 1; }, [body, selection]);
+
   const collapseWhitespace = (text: string): string => text.replaceAll(/\s+/g, ' ').trim();
 
   const readPageCount = async (source: Source): Promise<number | undefined> => {
@@ -83,7 +87,10 @@ export default function EditorPassageMenu({
 
   const goToSource = async (): Promise<void> => {
     if (mark === undefined || onOpenPassage === undefined) return;
+    lookup.current += 1;
+    const request = lookup.current;
     const outcome = await resolveManuscriptCitation(mark, sources, annotations, readPageCount);
+    if (request !== lookup.current) return;
     if (outcome.kind === 'unknown-key' || outcome.kind === 'ambiguous-key' || outcome.kind === 'no-projection' || outcome.kind === 'out-of-range' || outcome.kind === 'no-locator') {
       setRefusal(outcome.kind);
       return;
@@ -130,7 +137,7 @@ export default function EditorPassageMenu({
       </Menu>
       {picking === null ? null : (
         <CitationEvidencePicker
-          sourceTitle={sources.find((entry) => entry.bibliographyKey === mark?.key)?.title ?? ''}
+          sourceTitle={sources.find((entry) => entry.id === picking.sourceId)?.title ?? ''}
           quote={picking.quote}
           occurrences={picking.occurrences}
           variant="locate"
