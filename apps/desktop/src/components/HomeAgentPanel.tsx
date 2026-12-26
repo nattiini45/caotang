@@ -13,6 +13,7 @@ import type { ProjectSession } from '../app/session.js';
 import { contextConfigOf } from '../app/settings.js';
 import { LazyBoundary, lazyView } from './lazy-view.js';
 import { AgentPanel } from './AgentPanel.js';
+import { AnchoredFoot } from './agent/anchored-foot.js';
 
 interface HomeEntry {
   readonly ready: Promise<{ readonly session: ProjectSession; readonly controller: AgentController }>;
@@ -136,19 +137,21 @@ export function HomeAgentPanel({ store, services, actions, onClose }: HomeAgentP
 
   return (
     <div className="wm-home-agent-panel" data-testid="home-agent-panel">
-      <AgentPanel
-        agent={ready.controller}
-        session={ready.session}
-        startIntent={null}
-        open={true}
-        onToggle={() => undefined}
-        sample={false}
-        placement="window"
-        onClose={onClose}
-        onOpenProviders={() => void stableActions().openProviderSettings()}
-        allowGoals={false}
-        beforeTurns={providerSetup}
-      />
+      <AnchoredFoot.Provider value={true}>
+        <AgentPanel
+          agent={ready.controller}
+          session={ready.session}
+          startIntent={null}
+          open={true}
+          onToggle={() => undefined}
+          sample={false}
+          placement="window"
+          onClose={onClose}
+          onOpenProviders={() => void stableActions().openProviderSettings()}
+          allowGoals={false}
+          beforeTurns={providerSetup}
+        />
+      </AnchoredFoot.Provider>
     </div>
   );
 }

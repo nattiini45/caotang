@@ -1,7 +1,9 @@
 import { chooseInterfaceLanguage, closeSettings, openSettings } from './support.js';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
 import { fakeEndpoint, useFakeEndpoint } from './endpoint.js';
+import { discussPassage, FIRST_LINE, openShelf } from './source-shelf-flow.js';
+import { win } from './windows/windows-support.js';
 
 async function visibleTurnLines(page: Page): Promise<number> {
   return page.locator('.agent-body').evaluate((body) => {
@@ -111,5 +113,181 @@ for (const width of [390, 1440]) {
     await toggle.click();
     await menu.getByRole('button', { name: /^Restore both/ }).click();
     await expect(page.getByRole('dialog', { name: 'Restore the project and rewind the conversation?' })).toBeVisible();
+  });
+}
+
+/** Waits out the estimate's arrival, one update of it and its going, with \`input\` already holding a request. */
+async function estimateComesAndGoes(panel: Locator, input: Locator): Promise<void> {
+  const estimate = panel.getByTestId('request-context');
+  await expect(estimate).toHaveAttribute('aria-busy', 'false');
+  // The replacement estimate can be ready before a poll looks, so the page records that it was busy.
+  const update = await estimate.evaluateHandle((element) => {
+    const seen = { busy: false };
+    new MutationObserver((changes) => {
+      if (element.getAttribute('aria-busy') === 'true' || changes.some((change) => change.oldValue === 'true')) seen.busy = true;
+    }).observe(element, { attributeFilter: ['aria-busy'], attributeOldValue: true });
+    return seen;
+  });
+  await input.fill('Cite the first line of the page, and say in a sentence or two what else supports it.');
+  await expect.poll(() => update.evaluate((seen) => seen.busy)).toBe(true);
+  await expect(estimate).toHaveAttribute('aria-busy', 'false');
+  await input.fill('');
+  await expect(estimate).toHaveCount(0);
+}
+
+/**
+ * Records every place the Intent box and the controls beside it take from now on. Layout offsets, less any scrolling, not
+ * screen boxes: the window grows open on a transform, which moves what is drawn and nothing in the layout.
+ */
+async function watchControls(page: Page): Promise<() => Promise<string[]>> {
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    (window as unknown as { controlPlaces: Set<string> }).controlPlaces = seen;
+    const place = (element: HTMLElement): string => {
+      let x = 0;
+      let y = 0;
+      for (let node: HTMLElement | null = element; node !== null; node = node.offsetParent as HTMLElement | null) {
+        x += node.offsetLeft;
+        y += node.offsetTop;
+      }
+      for (let node = element.parentElement; node !== null; node = node.parentElement) {
+        x -= node.scrollLeft;
+        y -= node.scrollTop;
+      }
+      return `${x},${y} ${element.offsetWidth}x${element.offsetHeight}`;
+    };
+    const sample = (): void => {
+      const form = document.querySelector<HTMLElement>('.agent-intent');
+      if (form !== null && form.offsetWidth > 0) seen.add(Array.from(form.querySelectorAll<HTMLElement>('input, button'), place).join(' | '));
+    };
+    const eachFrame = (): void => {
+      sample();
+      requestAnimationFrame(eachFrame);
+    };
+    // A busy machine can go seconds without drawing a frame, so every change to the document is sampled as well.
+    new MutationObserver(sample).observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
+    eachFrame();
+  });
+  return () => page.evaluate(() => [...(window as unknown as { controlPlaces: Set<string> }).controlPlaces]);
+}
+
+for (const variant of [
+  { shell: 'modern', language: 'en', width: 1600, height: 1000, entry: 'discuss' },
+  { shell: 'modern', language: 'de', width: 390, height: 844, entry: 'shortcut' },
+  { shell: 'classic', language: 'de', width: 1280, height: 900, entry: 'shortcut' },
+  { shell: 'classic', language: 'en', width: 390, height: 844, entry: 'discuss' },
+] as const) {
+  test(`${variant.shell} ${variant.language} at ${variant.width}px keeps Send in place while the estimate arrives, changes and goes (${variant.entry})`, { tag: variant.shell === 'modern' ? '@modern' : [] }, async ({ page }) => {
+    await page.addInitScript((shell) => localStorage.setItem('caotang.interface', shell), variant.shell);
+    await fakeEndpoint(page, () => JSON.stringify({ reply: 'Answered.' }));
+    await useFakeEndpoint(page);
+    await openShelf(page, 'Steady Send Book');
+    await expect(page.locator('.source-text-layer')).toContainText(FIRST_LINE, { timeout: 15000 });
+    if (variant.language === 'de') {
+      const settings = await openSettings(page, { shell: variant.shell, tab: 'appearance' });
+      await chooseInterfaceLanguage(page, settings, 'de');
+      await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+      await closeSettings(settings);
+    }
+    await page.setViewportSize({ width: variant.width, height: variant.height });
+    // Narrowed after load, Modern fetches its narrow layout and stylesheet; a phone has them before its first frame.
+    if (variant.shell === 'modern' && variant.width < 960) await expect(page.getByTestId('modern-narrow-scrim')).toBeAttached();
+    const places = await watchControls(page);
+    const panel = page.getByTestId('agent-panel');
+    const input = page.getByRole('combobox', { name: variant.language === 'de' ? 'Absicht' : 'Intent' });
+    if (variant.entry === 'discuss') await discussPassage(page);
+    else {
+      if (variant.shell === 'modern') await page.keyboard.press('Control+j');
+      else await panel.locator('.agent-toggle').click();
+      await input.fill('Cite the first line.');
+    }
+    await estimateComesAndGoes(panel, input);
+    expect(await places()).toHaveLength(1);
+  });
+}
+
+for (const variant of [
+  { language: 'de', width: 1440 },
+  { language: 'de', width: 1280 },
+  { language: 'en', width: 1280 },
+] as const) {
+  test(`modern ${variant.language} at ${variant.width}x900 shows the whole estimate, clear of the Intent box`, { tag: '@modern' }, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
+    await fakeEndpoint(page, () => JSON.stringify({ reply: 'Answered.' }));
+    await useFakeEndpoint(page);
+    await openShelf(page, 'Steady Send Book');
+    if (variant.language === 'de') {
+      const settings = await openSettings(page, { shell: 'modern', tab: 'appearance' });
+      await chooseInterfaceLanguage(page, settings, 'de');
+      await closeSettings(settings);
+    }
+    await page.setViewportSize({ width: variant.width, height: 900 });
+    await page.keyboard.press('Control+j');
+    const panel = page.getByTestId('agent-panel');
+    const input = page.getByRole('combobox', { name: variant.language === 'de' ? 'Absicht' : 'Intent' });
+    await input.fill('Cite the first line.');
+    await expect(panel.getByTestId('request-context')).toHaveAttribute('aria-busy', 'false');
+    const context = panel.locator('.composer-context');
+    await expect.poll(() => context.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
+    // The ring reaches 5 px past the box: its 3 px width at a 2 px offset.
+    await expect.poll(async () => (await input.boundingBox())!.y - await context.evaluate((element) => element.getBoundingClientRect().bottom)).toBeGreaterThan(5);
+    const places = await watchControls(page);
+    const preview = context.locator('details.context-preview > summary');
+    await preview.click();
+    await context.locator('details.context-accounting > summary').click();
+    await preview.click();
+    await expect(context.locator('details.context-preview')).not.toHaveAttribute('open');
+    await expect.poll(() => context.evaluate((element) => element.scrollHeight - element.clientHeight)).toBeLessThanOrEqual(0);
+    expect(await places()).toHaveLength(1);
+  });
+}
+
+test("the windowed desktop's short home agent keeps Send inside the window with the request preview open", { tag: '@modern' }, async ({ page }) => {
+  await fakeEndpoint(page, () => JSON.stringify({ reply: 'Answered.' }));
+  await useFakeEndpoint(page);
+  await page.evaluate(() => {
+    localStorage.setItem('caotang.interface', 'modern');
+    localStorage.setItem('caotang.modern.windows', 'on');
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  const agent = win(page, 'agent');
+  await agent.getByRole('combobox', { name: 'Intent' }).fill('Cite the first line.');
+  const send = agent.getByRole('button', { name: 'Send', exact: true });
+  const estimate = agent.getByTestId('request-context');
+  await expect(estimate).toHaveAttribute('aria-busy', 'false');
+  await estimate.locator('details.context-preview > summary').click();
+  await estimate.locator('details.context-accounting > summary').click();
+  await expect(estimate.locator('.context-layers')).toBeVisible();
+  // At this height the window is about 320 px tall.
+  await page.setViewportSize({ width: 1440, height: 420 });
+  await expect(send).toBeInViewport({ ratio: 1 });
+});
+
+for (const host of ['home agent', 'project agent'] as const) {
+  test(`the windowed desktop's ${host} keeps Send in place while the estimate arrives, changes and goes`, { tag: '@modern' }, async ({ page }) => {
+    await fakeEndpoint(page, () => JSON.stringify({ reply: 'Answered.' }));
+    await useFakeEndpoint(page);
+    await page.evaluate(() => {
+      localStorage.setItem('caotang.interface', 'modern');
+      localStorage.setItem('caotang.modern.windows', 'on');
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/');
+    if (host === 'project agent') {
+      await page.getByLabel('Project name').fill('Steady Send Book');
+      await page.getByRole('button', { name: 'Create project' }).click();
+      await expect(win(page, 'binder')).toBeVisible();
+      // The storage notice above the desktop, where a browser shows one, is taller than its loading line: it moves every window down.
+      await expect(page.getByText('Loading Browser storage…')).toHaveCount(0);
+      await page.keyboard.press('Control+j');
+    }
+    const agent = win(page, 'agent');
+    const input = agent.getByRole('combobox', { name: 'Intent' });
+    await expect(input).toBeEnabled();
+    const places = await watchControls(page);
+    await input.fill('Cite the first line.');
+    await estimateComesAndGoes(agent, input);
+    expect(await places()).toHaveLength(1);
   });
 }
