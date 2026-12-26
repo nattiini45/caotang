@@ -32,3 +32,35 @@ it('clears a stale process by its connection id and binds channel calls to their
     vi.unstubAllGlobals();
   }
 });
+
+it('does not overwrite a replacement live status when a stale snapshot is cleared', async () => {
+  type Status = { readonly serverKey: string; readonly connectionId: string; readonly state: 'running' | 'stopped' | 'failed'; readonly pid?: number; readonly detail?: string };
+  let resolveStatus: ((value: { ok: true; value: Status[] }) => void) | undefined;
+  let statusListener: ((status: Status) => void) | undefined;
+  const bridge = {
+    status: vi.fn(() => new Promise<{ ok: true; value: Status[] }>((resolve) => { resolveStatus = resolve; })),
+    close: vi.fn(async (..._args: unknown[]) => ({ ok: true as const, value: null })),
+    send: vi.fn(async (..._args: unknown[]) => ({ ok: true as const, value: null })),
+    connect: vi.fn(async () => ({ ok: true as const, value: { serverKey: 's_AAAAAAAAAA', connectionId: 'conn-2', state: 'running' as const, pid: 77 } })),
+    approve: vi.fn(async () => ({ ok: true as const, value: { approved: true } })),
+    revoke: vi.fn(async () => ({ ok: true as const, value: null })),
+    onMessage: () => () => undefined,
+    onStatus: (listener: (status: Status) => void) => {
+      statusListener = listener;
+      return () => undefined;
+    },
+  };
+  vi.stubGlobal('window', { caotangDesktop: { version: 9, stdio: bridge } });
+  vi.resetModules();
+  try {
+    const { desktopStdio, stdioStatusOf } = await import('../src/app/native-stdio.js');
+    expect(desktopStdio()).toBeDefined();
+    // The replacement reports itself running before the old snapshot comes back.
+    statusListener!({ serverKey: 's_AAAAAAAAAA', connectionId: 'conn-2', state: 'running', pid: 77 });
+    resolveStatus!({ ok: true, value: [{ serverKey: 's_AAAAAAAAAA', connectionId: 'conn-1', state: 'running', pid: 42 }] });
+    await vi.waitFor(() => expect(bridge.close).toHaveBeenCalledWith('s_AAAAAAAAAA', 'conn-1'));
+    expect(stdioStatusOf('s_AAAAAAAAAA')).toMatchObject({ connectionId: 'conn-2', state: 'running', pid: 77 });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

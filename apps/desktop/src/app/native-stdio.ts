@@ -36,7 +36,11 @@ async function clearStaleProcesses(api: NativeStdioBridge): Promise<void> {
     const reply = await api.status();
     if (!reply.ok) return;
     for (const status of reply.value) {
-      statuses.set(status.serverKey, { serverKey: status.serverKey, state: 'stopped' });
+      const current = statuses.get(status.serverKey);
+      // Show this start as stopped only when nothing newer reported for the key; a replacement's live status is kept.
+      if (current === undefined || current.connectionId === undefined || status.connectionId === undefined || current.connectionId === status.connectionId) {
+        statuses.set(status.serverKey, { serverKey: status.serverKey, state: 'stopped' });
+      }
       // Name the start this snapshot saw: a replacement started since then has another connection id and is left alone.
       if (status.state === 'running') await api.close(status.serverKey, status.connectionId);
     }
@@ -52,10 +56,17 @@ function ensureSubscribed(): void {
   if (api === undefined) return;
   void clearStaleProcesses(api);
   const offStatus = api.onStatus((status) => {
-    statuses.set(status.serverKey, status);
-    for (const listener of statusListeners) listener(status);
+    const current = statuses.get(status.serverKey);
+    // A stop or failure reported for an older start never overwrites a replacement's live status.
+    const staleForAnother = status.state !== 'running' && current !== undefined && current.state === 'running'
+      && current.connectionId !== undefined && status.connectionId !== undefined && current.connectionId !== status.connectionId;
+    if (!staleForAnother) {
+      statuses.set(status.serverKey, status);
+      for (const listener of statusListeners) listener(status);
+    }
     if (status.state !== 'running') {
       const connectionId = status.connectionId;
+      // Close listeners are already scoped by connection id, so an older start's channel is still told it ended.
       const handlers = connectionId === undefined
         ? [...closeHandlers.values()].flatMap((set) => [...set])
         : [...(closeHandlers.get(connectionId) ?? [])];

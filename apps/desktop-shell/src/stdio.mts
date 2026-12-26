@@ -141,21 +141,52 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
   /** serverKey → spawn-key hash the writer allowed in a native dialog. Saved in the shell's own user-data folder. */
   const approvals = new Map<string, string>();
   const approvalPath = join(options.userDataDir, APPROVAL_FILE);
-  try {
-    const stored: unknown = JSON.parse(readFileSync(approvalPath, 'utf8'));
+  /** True once the saved approvals were read reliably; a missing file is an empty store, any other failure leaves it unknown. */
+  let storeLoaded = false;
+  /**
+   * Reads the saved approvals into `approvals`. Only a missing file (ENOENT) counts as an empty store; an unreadable
+   * path or a file that is not valid JSON leaves the store unknown with its reason, so a missing grant is never
+   * inferred from a store that could not be read and a revocation cannot claim success it did not achieve.
+   */
+  const readApprovals = (): { readonly ok: true } | { readonly ok: false; readonly detail: string } => {
+    let text: string;
+    try {
+      text = readFileSync(approvalPath, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+        replaceMap(approvals, new Map());
+        storeLoaded = true;
+        return { ok: true };
+      }
+      storeLoaded = false;
+      return { ok: false, detail: `The saved local-server approvals could not be read: ${messageOf(error)}` };
+    }
+    let stored: unknown;
+    try {
+      stored = JSON.parse(text);
+    } catch (error) {
+      storeLoaded = false;
+      return { ok: false, detail: `The saved local-server approvals could not be read: ${messageOf(error)}` };
+    }
+    const next = new Map<string, string>();
     if (isRecord(stored)) {
       let kept = 0;
       for (const [key, hash] of Object.entries(stored)) {
         if (kept >= APPROVAL_LIMIT) break;
         if (/^s_[0-9A-HJKMNP-TV-Z]{10}$/.test(key) && typeof hash === 'string' && /^[0-9a-f]{64}$/.test(hash)) {
-          approvals.set(key, hash);
+          next.set(key, hash);
           kept += 1;
         }
       }
     }
-  } catch {
-    // No record yet, or one that cannot be read: nothing is approved until the writer allows a command in a dialog.
-  }
+    replaceMap(approvals, next);
+    storeLoaded = true;
+    return { ok: true };
+  };
+  readApprovals();
+  /** The store as it stands, reloading it when an earlier read failed; a grant is trusted or missing only on a reliable read. */
+  const ensureStore = (): { readonly ok: true } | { readonly ok: false; readonly detail: string } =>
+    storeLoaded ? { ok: true } : readApprovals();
   /** Writes the approval file atomically: a temporary file in the same folder, then one rename over the old copy. */
   const writeApprovals = (next: Map<string, string>): void => {
     mkdirSync(options.userDataDir, { recursive: true });
@@ -231,6 +262,9 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
 
   /** The writer's answer to a new spawn key: written to the shell's own store before the approval counts here. */
   const approve = async (event: IpcMainInvokeEvent, spec: StdioLaunchSpec): Promise<ApproveResult> => {
+    // A store that cannot be read is not overwritten with a new grant that would drop records it could not see.
+    const loaded = ensureStore();
+    if (!loaded.ok) return { ok: false, error: 'save-failed', detail: loaded.detail };
     const asked = await ask(event, spec);
     if (asked.kind === 'refused') return { ok: false, error: 'invalid', detail: asked.detail };
     if (asked.kind === 'cancel') return { ok: true, approved: false };
@@ -255,8 +289,13 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
     return { ok: true, value: { approved: outcome.approved } };
   });
 
-  /** Removes one server's saved approval: the file is written before memory changes, and a write failure leaves it approved. */
+  /**
+   * Removes one server's saved approval: the store is reloaded when it was unreadable (a missing key is only trusted
+   * after a reliable read), the file is written before memory changes, and a failure leaves it approved.
+   */
   const removeApproval = (serverKey: string): { readonly ok: true } | { readonly ok: false; readonly detail: string } => {
+    const loaded = ensureStore();
+    if (!loaded.ok) return { ok: false, detail: loaded.detail };
     if (!approvals.has(serverKey)) return { ok: true };
     const next = new Map(approvals);
     next.delete(serverKey);
@@ -292,6 +331,8 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
     if (shuttingDown) return quitRefusal();
     return serialize(spec.serverKey, async (): Promise<StdioReply<StdioProcessStatus>> => {
       if (shuttingDown) return quitRefusal();
+      const loaded = ensureStore();
+      if (!loaded.ok) return refuse<StdioProcessStatus>('save-failed', loaded.detail);
       // A saved server whose spawn key is unchanged starts with no dialog; a new key asks the writer once, in the dialog.
       if (approvals.get(spec.serverKey) !== specHash(spec)) {
         const outcome = await approve(event, spec);
@@ -302,6 +343,8 @@ export function registerStdioIpc(options: StdioHostOptions): StdioHost {
       if (shuttingDown) return quitRefusal();
       // One child per configured server: a connect while one runs ends the old one first.
       if (running.has(spec.serverKey)) await end(spec.serverKey, 'stopped', 'replaced by a new connection');
+      // Quitting can begin while the old child is closing: the replacement never starts once shutdown has begun.
+      if (shuttingDown) return quitRefusal();
       const transport = new StdioClientTransport({
         command: spec.command,
         args: [...spec.args],

@@ -4,12 +4,14 @@
  * a server revokes the approval, the child's messages reach the page, its running status shows its pid, closing and
  * quitting kill it, a crash is reported as failed, and another frame is refused.
  */
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type * as StdioNodeModule from '@caotang/mcp-client/stdio-node';
 
 const mock = vi.hoisted(() => {
   type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
@@ -44,6 +46,24 @@ vi.mock('electron', () => ({
   },
 }));
 
+const slow = vi.hoisted(() => ({ delayNextClose: false, releaseClose: null as null | (() => void) }));
+
+vi.mock('@caotang/mcp-client/stdio-node', async (importOriginal) => {
+  const actual = await importOriginal<typeof StdioNodeModule>();
+  class SlowCloseTransport extends actual.StdioClientTransport {
+    async close(): Promise<void> {
+      if (slow.delayNextClose) {
+        slow.delayNextClose = false;
+        await new Promise<void>((resolve) => {
+          slow.releaseClose = resolve;
+        });
+      }
+      return super.close();
+    }
+  }
+  return { ...actual, StdioClientTransport: SlowCloseTransport };
+});
+
 const { registerStdioIpc } = await import('../src/stdio.mjs');
 
 const ENTRY = 'app://caotang/';
@@ -67,6 +87,8 @@ afterEach(() => {
   mock.state.details.length = 0;
   mock.state.holdNext = false;
   mock.state.release = null;
+  slow.delayNextClose = false;
+  slow.releaseClose = null;
 });
 
 describe('stdio host', () => {
@@ -311,6 +333,42 @@ describe('stdio host', () => {
     // The start that was waiting in its dialog when quit began is refused before it spawns anything.
     expect(started).toMatchObject({ ok: false, error: 'not-running' });
     expect((await call<Status[]>('status')).value).toEqual([]);
+  });
+
+  it('refuses a replacement connect that was closing the old child when quitting began', async () => {
+    const host = start(freshDir());
+    mock.state.response = 0;
+    expect((await call<Status>('connect', spec())).ok).toBe(true);
+    slow.delayNextClose = true;
+    const replacing = call<Status>('connect', spec());
+    await vi.waitFor(() => expect(slow.releaseClose).not.toBeNull());
+    // Quit begins while the serialized connect is awaiting the old child's close, just before it would spawn a replacement.
+    const closing = host.closeAll();
+    slow.releaseClose!();
+    slow.releaseClose = null;
+    const [started] = await Promise.all([replacing, closing]);
+    expect(started).toMatchObject({ ok: false, error: 'not-running' });
+    expect((await call<Status[]>('status')).value).toEqual([]);
+  });
+
+  it('does not acknowledge revocation when the saved approvals cannot be read', async () => {
+    const dir = freshDir();
+    const host = start(dir);
+    mock.state.response = 0;
+    await call('approve', spec());
+    await call('close', KEY);
+    await host.closeAll();
+    // Replace the saved approvals file with a directory: reading it fails with something other than ENOENT.
+    renameSync(join(dir, 'stdio-approvals.json'), join(dir, 'stdio-approvals.json.saved'));
+    mkdirSync(join(dir, 'stdio-approvals.json'));
+    mock.handlers.clear();
+    mock.sent.length = 0;
+    // A fresh run cannot read the store: revoking must not report a missing key as success.
+    const second = start(dir);
+    const refused = await call<null>('revoke', KEY);
+    expect(refused).toMatchObject({ ok: false, error: 'save-failed' });
+    expect(refused.detail).toContain('could not be read');
+    await second.closeAll();
   });
 
   it('refuses a call from another frame', async () => {
