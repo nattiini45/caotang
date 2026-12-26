@@ -156,6 +156,51 @@ export async function recheckStoredSourceFiles(fs: ArtifactFs, matched: Readonly
   return mismatched.sort();
 }
 
+/** What a save must still copy among the source artifacts its preflight found missing, and what now interrupts it. */
+export interface StoredSourceCopyPlan {
+  /** The paths the folder still lacks, to copy as the preflight planned. */
+  readonly copy: readonly string[];
+  /** A path that appeared with other bytes than the stored artifact, or cannot be read, so the save stops before metadata. */
+  readonly differing: readonly string[];
+  /** A path that appeared holding the stored bytes, whose digest joins the save's baseline without a write. */
+  readonly identical: readonly { readonly path: string; readonly digest: string }[];
+}
+
+/**
+ * Rechecks paths a preflight found missing before copying them: one the folder still lacks is copied; one that appeared
+ * since holding the stored bytes is left as it is; one that appeared with other bytes, or cannot be read, is reported as
+ * differing so the save can stop before the shelf metadata and manifest.
+ */
+export async function presentStoredSourceFiles(store: RuntimeStore, projectId: string, fs: ArtifactFs, paths: readonly string[]): Promise<StoredSourceCopyPlan> {
+  const copy: string[] = [];
+  const differing: string[] = [];
+  const identical: { readonly path: string; readonly digest: string }[] = [];
+  for (const path of paths) {
+    let present: boolean;
+    try {
+      present = await fs.exists(path);
+    } catch {
+      differing.push(path);
+      continue;
+    }
+    if (!present) {
+      copy.push(path);
+      continue;
+    }
+    const stored = await readSourceFile(store, projectId, path);
+    if (stored === undefined) continue;
+    let held: Uint8Array | undefined;
+    try {
+      held = await fs.readBytes(path);
+    } catch {
+      held = undefined;
+    }
+    if (held !== undefined && sameBytes(held, stored)) identical.push({ path, digest: await digestOfBytes(held) });
+    else differing.push(path);
+  }
+  return { copy, differing, identical };
+}
+
 function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
   if (left.byteLength !== right.byteLength) return false;
   for (let index = 0; index < left.byteLength; index += 1) if (left[index] !== right[index]) return false;

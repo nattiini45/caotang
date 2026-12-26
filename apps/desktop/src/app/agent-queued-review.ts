@@ -190,7 +190,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     };
   }
 
-  private reviewFingerprint(scopeDocIds: readonly string[], categories: readonly string[], maxFindings: number, route: QueuedReviewRoute, contextOverrides?: ContextOverrides): string {
+  private reviewFingerprint(scopeDocIds: readonly string[], categories: readonly string[], maxFindings: number, route: QueuedReviewRoute, contextOverrides?: ContextOverrides, legacy = false): string {
     const harness = this.session.harness;
     const withheld = harness.withheld('coherence.review');
     const view = withheldState(this.session.state, withheld);
@@ -210,7 +210,9 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
       effective,
       categories: [...categories].sort(),
       maxFindings,
-      route: [route.profileId, route.model, route.thinking ?? null, route.shownThinking ?? null, endpoint],
+      route: legacy
+        ? [route.profileId, route.model, route.thinking ?? null, endpoint]
+        : [route.profileId, route.model, route.thinking ?? null, route.shownThinking ?? null, endpoint],
       readPolicy: harness.readPolicy() ?? null,
       withheld: [...withheld].sort(),
       language: [languages.ui, languages.project],
@@ -250,7 +252,15 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     if (!status.writable) return t`The findings file is read-only, so the review cannot publish to it.`;
     const route = this.reviewRoute();
     if (route === undefined) return noProviderText();
-    if (route.profileId !== approval.route.profileId || route.model !== approval.route.model || (route.thinking ?? null) !== (approval.route.thinking ?? null) || (route.shownThinking ?? null) !== (approval.route.shownThinking ?? null)) {
+    const sameRoute = route.profileId === approval.route.profileId && route.model === approval.route.model
+      && (route.thinking ?? null) === (approval.route.thinking ?? null)
+      && (route.shownThinking ?? null) === (approval.route.shownThinking ?? null);
+    // An approval saved before shownThinking joined the route carries a four-element fingerprint and no shownThinking. Its original
+    // thinking level is both what it requested and what it displayed, so a resume needs both current values to match it.
+    const legacyThinking = approval.route.thinking ?? null;
+    const legacyRoute = route.profileId === approval.route.profileId && route.model === approval.route.model
+      && (route.thinking ?? null) === legacyThinking && (route.shownThinking ?? null) === legacyThinking;
+    if (!sameRoute && !legacyRoute) {
       return t`The Background route changed since this review was approved. Approve the queue preview again.`;
     }
     const withheld = this.session.harness.withheld('coherence.review');
@@ -261,7 +271,9 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     if (denied !== undefined) {
       return t`A rule now refuses this review: ${{ reason: denied.message }} Approve the queue preview again.`;
     }
-    if (this.reviewFingerprint(approval.scopeDocIds, approval.categories, approval.maxFindings, approval.route, approval.contextOverrides) !== approval.fingerprint) {
+    const matches = (sameRoute && this.reviewFingerprint(approval.scopeDocIds, approval.categories, approval.maxFindings, approval.route, approval.contextOverrides) === approval.fingerprint)
+      || (legacyRoute && this.reviewFingerprint(approval.scopeDocIds, approval.categories, approval.maxFindings, approval.route, approval.contextOverrides, true) === approval.fingerprint);
+    if (!matches) {
       return t`The review's documents or read rules changed since it was approved. Approve the queue preview again.`;
     }
     return null;

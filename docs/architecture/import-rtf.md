@@ -1,6 +1,6 @@
 # The RTF reader 🧭
 
-> Status: the package `packages/import-rtf` (`@caotang/import-rtf`) is **built** (#274) and tested in Node, on the main thread and in a `'self'` Worker. **Import RTF…** and **Import RTFD…** in the binder call it through the preview's splitter source (#267, import-core.md §5.1) in the `'self'` Worker host with a hard timeout and cancel (#390); the Scrivener import (#275) reaches it the same way: `@caotang/import-scrivener` reads each document's `content.rtf` and `notes.rtf` with `readRtf`, and **Import Scrivener project…** runs in the same `'self'` Worker host (`scrivener-source.ts`). It emits the block list of import-core.md §2 (#266), whose types it re-exports from `@caotang/import-core` (`src/model.ts`). Epic: #263.
+> Status: the package `packages/import-rtf` (`@caotang/import-rtf`) is **built** (#274) and tested in Node, on the main thread and in a `'self'` Worker. **Import RTF…** and **Import RTFD…** in the binder call it through the preview's splitter source (#267, import-core.md §5.1) in the `'self'` Worker host with a hard timeout and cancel (#390); the Scrivener import (#275) shares the RTF reader and Worker host but builds its preview from the binder: `@caotang/import-scrivener` reads each document's `content.rtf` and `notes.rtf` with `readRtf`, and **Import Scrivener project…** runs in the same `'self'` Worker host (`scrivener-source.ts`). It emits the block list of import-core.md §2 (#266), whose types it re-exports from `@caotang/import-core` (`src/model.ts`). Epic: #263.
 
 ## 1. Purpose
 
