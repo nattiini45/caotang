@@ -32,10 +32,9 @@ export function useFolderSave(session: ProjectSession, report: (message: StatusM
       const outcome = await saveFolder(session, folder, answers);
       if (outcome.kind === 'refused') {
         const overwriteSnapshot = folderOverwriteSnapshotFor(outcome);
-        if (overwriteSnapshot === undefined) throw new Error('The folder save question no longer matches the folder state. Save again to review it.');
         const previewBatch = await previewFolderChanges(session, folder, outcome.previewFiles ?? [], outcome.omittedPreviewFiles ?? 0);
         send({ type: 'ask', question: { kind: 'overwrite', offer: {
-          folder, reason: outcome.reason, overwriteSnapshot, files: outcome.files,
+          folder, reason: outcome.reason, ...(overwriteSnapshot === undefined ? {} : { overwriteSnapshot }), files: outcome.files,
           previews: previewBatch.previews, omittedPreviews: previewBatch.omitted,
           partial: outcome.partial === true, after: outcome.after === true, removed: outcome.removed === true, answers,
         } } });
@@ -81,9 +80,10 @@ export function useFolderSave(session: ProjectSession, report: (message: StatusM
     const now = current.current;
     if (now.kind !== 'asking' || now.question.kind !== 'overwrite') return;
     const { folder, reason, answers, overwriteSnapshot } = now.question.offer;
-    void write(folder, reason === 'locked'
+    const next: FolderSaveAnswers = reason === 'locked'
       ? { ...answers, lockConfirmed: true }
-      : { ...answers, overwriteConfirmed: true, overwriteSnapshot });
+      : { ...answers, overwriteConfirmed: true, ...(overwriteSnapshot === undefined ? {} : { overwriteSnapshot }) };
+    void write(folder, next);
   };
 
   const writeNow = useRef(write);

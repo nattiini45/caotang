@@ -131,7 +131,8 @@ describe('a refused extension pick', () => {
       await view.render(<ExtensionsSection services={services()} />);
       await pickZip(view.host, await brokenBundleZip());
       const text = await refusalSaying(view.host, 'das Manifest ist kein Paketmanifest');
-      expect(text).not.toContain('the manifest is not a bundle manifest');
+      expect(text).toBe('das Manifest ist kein Paketmanifest: \u2068das Manifest ist kein JSON\u2069.');
+      expect(text).not.toContain('the manifest is not');
     } finally {
       await view.unmount();
     }
