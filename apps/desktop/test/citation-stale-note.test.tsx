@@ -52,6 +52,12 @@ async function show(passage: SourcePassageRequest, sha: string, annotations: rea
 
 const marked = (): string[] => [...view.host.querySelectorAll('[data-focus-passage]')].map((item) => item.textContent!.trim());
 
+it('says nothing when the landing marks its passage', async () => {
+  await show(request({ annotationId: 'a_1' }), 'one', [highlight('one', 6)]);
+  expect(marked()).toEqual(['beta']);
+  expect(report).not.toHaveBeenCalled();
+});
+
 it('follows a highlight a re-extraction moved, and marks nothing while the page text is still the old one', async () => {
   const passage = request({ annotationId: 'a_1' });
   await show(passage, 'one', [highlight('one', 6)]);
