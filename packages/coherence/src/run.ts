@@ -28,6 +28,8 @@ import { recurredAfterFixedNote, upsertFindings, type UpsertDraft } from './upse
 export interface DeterministicOptions extends AssembleOptions {
   readonly scope: ScopeSpec;
   readonly excludedDocIds?: readonly string[];
+  /** Codex entry ids read policy withheld before projection, so term findings naming them are not cleared. */
+  readonly withheldCodexIds?: readonly string[];
   /** Defaults to all eight checks (§7 tool 15). */
   readonly checks?: readonly DeterministicCheckId[];
   readonly now: Date;
@@ -42,6 +44,9 @@ export interface DeterministicResult {
 const EMPTY_DOC_NAMING = 10;
 
 const SPEAKER_PARITY = 'medium.speaker-parity';
+
+/** Count-based term checks whose findings quote no document; their absence proves nothing without full count coverage. */
+const COUNT_BASED_TERM_CHECKS = ['term.used-not-defined', 'term.defined-not-used'] as const;
 
 function toUpsertDraft(draft: DraftFinding): UpsertDraft {
   return {
@@ -62,6 +67,14 @@ export type CoherenceCheckFile = Pick<CoherenceFile, 'sceneMeta' | 'reviewState'
 export type DeterministicComputeOptions = Omit<DeterministicOptions, 'now' | 'randomBytes'>;
 
 export interface DeterministicComputeResult {
+  /** Full-manuscript coverage with usable mention counts and no read-policy restriction: a count-based finding's absence means it is gone. */
+  readonly coverageComplete: boolean;
+  /** A read-policy restriction applied to this scan (withheld documents, folders or codex entries). */
+  readonly policyRestricted: boolean;
+  /** Defined term entry ids whose ordering comparison was inconclusive (no readable definition source, or an unresolved same-document position). */
+  readonly inconclusiveOrderingEntryIds: readonly string[];
+  /** Codex entries read policy withheld before projection, so the term checks did not evaluate them. */
+  readonly withheldCodexIds: readonly string[];
   readonly drafts: readonly DraftFinding[];
   readonly ranIds: readonly DeterministicCheckId[];
   readonly scopeDocIds: readonly string[];
@@ -99,7 +112,7 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
   const parityRequested = requested.includes(SPEAKER_PARITY);
   const parityReads = parityRequested && options.scope.mode === 'full' && assembled.input.dialogue?.speakersByContainer !== undefined;
 
-  const output = runChecks(assembled.input, requested.filter((id) => id !== SPEAKER_PARITY || parityReads));
+  const output = runChecks({ ...assembled.input, scopeDocIds }, requested.filter((id) => id !== SPEAKER_PARITY || parityReads));
   // A draft is kept when the run reads at least one of its quoted documents, or when it quotes none.
   const drafts = output.drafts.filter(
     (draft) => draft.evidence.length === 0 || draft.evidence.some((passage) => scopeDocIds.has(passage.docId)),
@@ -107,6 +120,18 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
 
   // Without a full count for every scanned document, a codex-wide total is not a fact, so that check does not run.
   const neverEvaluated = assembled.snapshot.scanned.length === 0 || unavailable.size > 0;
+  // Count-based term findings quote no document, so only an unrestricted full scan with usable counts may clear them by
+  // their absence. Policy exclusions (read rules) are tracked apart from archival exclusions, which a full scan always has.
+  const archivedIds = new Set(state.manifest.tree.filter((node) => node.status === 'archived').map((node) => node.id));
+  const policyExcluded = new Set([
+    ...(options.excludedDocIds ?? []),
+    ...assembled.snapshot.excludedDocIds.filter((id) => !archivedIds.has(id)),
+  ]);
+  const policyRestricted = options.policyRestricted === true || policyExcluded.size > 0;
+  const coverageComplete =
+    options.scope.mode === 'full' && assembled.snapshot.scanned.length > 0 && unavailable.size === 0 && !policyRestricted;
+  const withheldCodexIds = options.withheldCodexIds ?? [];
+  const inconclusiveOrderingEntryIds = output.inconclusiveEntryIds ?? [];
   const ranIds = requested.filter(
     (id) =>
       !(id === 'codex.never-mentioned' && neverEvaluated) &&
@@ -115,6 +140,10 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
   );
 
   return {
+    coverageComplete,
+    policyRestricted,
+    inconclusiveOrderingEntryIds,
+    withheldCodexIds: [...withheldCodexIds],
     drafts,
     ranIds,
     scopeDocIds: [...scopeDocIds],
@@ -140,6 +169,10 @@ export function publishDeterministic(
 ): DeterministicResult {
   const scopeDocIds = new Set(compute.scopeDocIds);
   const unavailable = new Set(compute.unavailable);
+  const clearCheckIds = new Set(compute.ranIds);
+  if (!compute.coverageComplete) for (const id of COUNT_BASED_TERM_CHECKS) clearCheckIds.delete(id);
+  const unevaluatedEntryIds = new Set(compute.withheldCodexIds.map((id) => id.toLowerCase()));
+  const unevaluatedDefinitionEntryIds = new Set(compute.inconclusiveOrderingEntryIds.map((id) => id.toLowerCase()));
   const next = structuredClone(file);
   const runId = mintCoherenceId('r', new Set(next.runs.map((run) => run.id)), options.randomBytes);
   const at = options.now.toISOString();
@@ -151,9 +184,11 @@ export function publishDeterministic(
       now: at,
       randomBytes: options.randomBytes,
       clear: {
-        checkIds: new Set(compute.ranIds),
+        checkIds: clearCheckIds,
         scopeDocIds,
         unevaluatedDocIds: unavailable,
+        ...(unevaluatedEntryIds.size === 0 ? {} : { unevaluatedEntryIds }),
+        ...(unevaluatedDefinitionEntryIds.size === 0 ? {} : { unevaluatedDefinitionEntryIds }),
       },
     },
   );
@@ -185,7 +220,13 @@ export function publishDeterministic(
     notes.push(`mention counts unavailable for ${unavailable.size} document(s); presence and coverage checks skipped for them`);
   }
   if (report.redetectedDismissed > 0) notes.push(`${report.redetectedDismissed} previously dismissed finding(s) still present`);
-  if (report.redetectedFixed.length > 0) notes.push(recurredAfterFixedNote(next, report.redetectedFixed));
+  if (report.redetectedFixed.length > 0) {
+    notes.push(
+      compute.policyRestricted
+        ? `recurred after marked fixed: ${report.redetectedFixed.length} ${report.redetectedFixed.length === 1 ? 'finding' : 'findings'}`
+        : recurredAfterFixedNote(next, report.redetectedFixed),
+    );
+  }
   if (report.cleared > 0) notes.push(`${report.cleared} open finding(s) no longer detected were cleared`);
 
   const run: CoherenceRun = {
