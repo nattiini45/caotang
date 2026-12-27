@@ -77,6 +77,9 @@ it('turns to the page a re-extraction moved the highlight to, and back when that
   projection = first;
   await show(passage, 'one', [highlight('one', 6)]);
   expect(marked()).toEqual(['beta']);
+  // The record changes before the new text is loaded: the reader stays put until it is, because the old file is closed meanwhile.
+  await show(passage, 'two', [highlight('two', 10, 1)]);
+  expect(view.host.textContent).toContain('PreviousPage 1Next');
   projection = twoPagesOf('alpha gamma', 'delta new beta');
   loadedSha = 'two';
   await show(passage, 'two', [highlight('two', 10, 1)]);
@@ -107,6 +110,22 @@ it('says why a landing on such a highlight marks nothing, once', async () => {
   await show(passage, 'two', [highlight('one', 6)]);
   expect(marked()).toEqual([]);
   expect(report).toHaveBeenCalledExactlyOnceWith(changed);
+});
+
+it('says so again when the highlight comes back and is then lost a second time', async () => {
+  const passage = request({ annotationId: 'a_1' });
+  await show(passage, 'one', [highlight('one', 6)]);
+  projection = after;
+  loadedSha = 'two';
+  await show(passage, 'two', [highlight('one', 6)]);
+  projection = before;
+  loadedSha = 'one';
+  await show(passage, 'one', [highlight('one', 6)]);
+  expect(marked()).toEqual(['beta']);
+  projection = after;
+  loadedSha = 'two';
+  await show(passage, 'two', [highlight('one', 6)]);
+  expect(report).toHaveBeenCalledTimes(2);
 });
 
 it('marks a citation only while its quote is still at the recorded span', async () => {

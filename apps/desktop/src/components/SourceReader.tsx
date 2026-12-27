@@ -158,8 +158,9 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
       setFocus(passageRequest.mark === undefined ? null : { page: passageRequest.page, mark: passageRequest.mark });
       setPage(passageRequest.page);
     }
-  } else if (focus !== null && followed !== undefined && !isStale(followed, source) && 'page' in followed.anchor.address && followed.anchor.address.page + 1 !== focus.page) {
-    // A re-extraction, or its undo, can place the highlight on another page (§5.4): the reader turns there with it.
+  } else if (textLoaded && focus !== null && followed !== undefined && !isStale(followed, source) && 'page' in followed.anchor.address && followed.anchor.address.page + 1 !== focus.page) {
+    // A re-extraction, or its undo, can place the highlight on another page (§5.4): the reader turns there with it, once
+    // the new text is loaded, because the file it was drawing from is closed meanwhile.
     const next = followed.anchor.address.page + 1;
     setPassage(null);
     setPassageMenuOpen(false);
@@ -180,6 +181,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   const lost = followed !== undefined && isStale(followed, source);
   const told = useRef<typeof focus>(null);
   useEffect(() => {
+    if (!lost) told.current = null;
     if (!lost || told.current === focus) return;
     told.current = focus;
     report({ text: t`The page text has changed, so the cited passage could not be located.`, tone: 'info' });
