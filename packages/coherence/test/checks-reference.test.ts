@@ -371,6 +371,10 @@ describe('the label and reference scanner', () => {
     // A tab after the list marker starts the item's content at the next four-column stop.
     const markerTab = '-\t~~~~\n\t@fig:inside\n\t~~~~\n\nSee @fig:outside.';
     expect(referencesOfBody(markerTab).map((ref) => ref.written)).toEqual(['@fig:outside']);
+    // A tab after the quote marker before a list marker is container indentation, measured in columns.
+    const quoted = '>\t- ~~~~\n>\t  @fig:inside\n>\t  ~~~~\n\n## Scope {#clause:scope}\n\nSee @fig:outside.';
+    expect(labelsOfBody(quoted).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(quoted).map((ref) => ref.written)).toEqual(['@fig:outside']);
   });
 
   it('masks a quoted destination that starts on the continuation line', () => {
@@ -379,6 +383,13 @@ describe('the label and reference scanner', () => {
     expect(referencesOfBody(link).map((ref) => ref.written)).toEqual(['@fig:text', '@fig:title', '@fig:outside']);
     const definition = '> [ref]:\n> ../notes/@fig:dest.png "@fig:title"\n\nSee @fig:outside.';
     expect(referencesOfBody(definition).map((ref) => ref.written)).toEqual(['@fig:title', '@fig:outside']);
+    // A link opened inside a list-item blockquote keeps its destination across the continuation line.
+    const inList = '- > [see @fig:dest](\n  > ../notes/@fig:dest.png) for @fig:dest.';
+    expect(maskedMarkdown(inList)).toHaveLength(inList.length);
+    expect(referencesOfBody(inList).map((ref) => ref.from)).toEqual([inList.indexOf('@fig:dest'), inList.lastIndexOf('@fig:dest')]);
+    const inQuoteList = '> - [see @fig:dest](\n>   ../notes/@fig:dest.png) for @fig:dest.';
+    expect(maskedMarkdown(inQuoteList)).toHaveLength(inQuoteList.length);
+    expect(referencesOfBody(inQuoteList).map((ref) => ref.from)).toEqual([inQuoteList.indexOf('@fig:dest'), inQuoteList.lastIndexOf('@fig:dest')]);
   });
 });
 

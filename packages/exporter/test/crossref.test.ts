@@ -437,6 +437,24 @@ describe('resolveCrossReferences — a literal comment opener, pipe-led prose an
     expect(body).toContain('links Clause 1.1.');
   });
 
+  it('keeps a quoted tab-indented list fence as code and resolves the references after it', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'One', level: 1, number: 1 },
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '>\t- ~~~~\n>\t  @clause:scope\n>\t  ~~~~\n\n## Scope {#clause:scope}\n\nSee @clause:scope.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = result.bodies.get('a') ?? '';
+    expect(body).toContain('>\t  @clause:scope');
+    expect(body).toContain('## 1.1 Scope');
+    expect(body).toContain('See Clause 1.1.');
+  });
+
   it('keeps a tab-indented list fence as code and resolves the references after it', () => {
     const blocks: readonly FlatBlock[] = [
       { kind: 'chapter', title: 'One', level: 1, number: 1 },
@@ -469,6 +487,22 @@ describe('resolveCrossReferences — a literal comment opener, pipe-led prose an
     const body = result.bodies.get('a') ?? '';
     expect(body).toContain('> [see Figure 1](\n> ../notes/@fig:dest.png) for Figure 1.');
     expect(result.plan.items.get('fig:dest')?.display).toBe('Figure 1');
+  });
+
+  it('keeps a list-item blockquote multiline link target while resolving its references', () => {
+    const blocks: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Dest](https://example.org/dest.png){#fig:dest}\n\n- > [see @fig:dest](\n  > ../notes/@fig:dest.png) for @fig:dest.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = result.bodies.get('a') ?? '';
+    expect(body).toContain('  > ../notes/@fig:dest.png) for Figure 1.');
+    expect(body).toContain('- > [see Figure 1](');
   });
 });
 

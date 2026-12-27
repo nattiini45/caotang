@@ -114,58 +114,21 @@ function quoteMarkers(text: string, limit = Number.POSITIVE_INFINITY): { readonl
 /** A list item marker opening a container's content: a bullet or an ordered marker, then whitespace or the line's end. */
 const LIST_MARKER = /^( {0,3})([-+*]|\d{1,9}[.)])([ \t]+|$)/;
 
-/** The column reached after scanning `text` from column `from`, with four-column tab stops. */
-function columnsOf(text: string, from = 0): number {
-  let col = from;
-  for (const ch of text) {
-    if (ch === '\t') col += 4 - (col % 4);
-    else col += 1;
-  }
-  return col;
-}
-
-/** The column of the first non-whitespace character in `text`, with four-column tab stops. */
-function indentColumns(text: string): number {
+/** `text` with each tab replaced by spaces to the next four-column stop (CommonMark expands tabs before block parsing). */
+function expandTabs(text: string): string {
+  let out = '';
   let col = 0;
   for (const ch of text) {
-    if (ch === ' ') col += 1;
-    else if (ch === '\t') col += 4 - (col % 4);
-    else break;
+    if (ch === '\t') {
+      const width = 4 - (col % 4);
+      out += ' '.repeat(width);
+      col += width;
+    } else {
+      out += ch;
+      col += 1;
+    }
   }
-  return col;
-}
-
-/**
- * The content of `text` after removing `need` columns of indentation, its remaining leading whitespace expanded to
- * spaces (a tab that crosses the boundary keeps its leftover columns), or undefined when `text` is indented less.
- */
-function contentAfterColumns(text: string, need: number): string | undefined {
-  let col = 0;
-  let i = 0;
-  while (i < text.length && col < need) {
-    const ch = text[i];
-    if (ch === ' ') col += 1;
-    else if (ch === '\t') col += 4 - (col % 4);
-    else return undefined;
-    i += 1;
-  }
-  if (col < need) return undefined;
-  let prefix = ' '.repeat(col - need);
-  let jcol = col;
-  while (i < text.length) {
-    const ch = text[i];
-    if (ch === ' ') {
-      prefix += ' ';
-      jcol += 1;
-      i += 1;
-    } else if (ch === '\t') {
-      const width = 4 - (jcol % 4);
-      prefix += ' '.repeat(width);
-      jcol += width;
-      i += 1;
-    } else break;
-  }
-  return prefix + text.slice(i);
+  return out;
 }
 
 /**
@@ -229,25 +192,25 @@ export function maskedMarkdown(
    * items for the lines that follow.
    */
   const containerOf = (text: string): { readonly quoteDepth: number; readonly listIndent: number; readonly content: string } => {
-    const quotes = quoteMarkers(text);
-    const rest = text.slice(quotes.contentStart);
+    const expanded = expandTabs(text);
+    const quotes = quoteMarkers(expanded);
+    const rest = expanded.slice(quotes.contentStart);
     if (rest.trim() === '') return { quoteDepth: quotes.depth, listIndent: 0, content: rest };
     const marker = LIST_MARKER.exec(rest);
     if (marker !== null) {
       const markerStart = (marker[1] ?? '').length;
       const markerText = marker[2] ?? '';
-      const gap = marker[3] ?? '';
-      const endOfMarker = markerStart + markerText.length;
-      const contentCol = gap === '' ? endOfMarker + 1 : columnsOf(gap, endOfMarker);
+      const gap = (marker[3] ?? '').length;
+      const contentCol = markerStart + markerText.length + (gap === 0 ? 1 : gap);
       while (listIndents.length > 0 && (listIndents[listIndents.length - 1] ?? 0) > markerStart) listIndents.pop();
       listIndents.push(contentCol);
-      return { quoteDepth: quotes.depth, listIndent: contentCol, content: rest.slice(endOfMarker + gap.length) };
+      return { quoteDepth: quotes.depth, listIndent: contentCol, content: rest.slice(Math.min(contentCol, rest.length)) };
     }
-    const indentation = indentColumns(rest);
+    const indentation = (/^ */.exec(rest)?.[0] ?? '').length;
     while (listIndents.length > 0 && indentation < (listIndents[listIndents.length - 1] ?? 0)) listIndents.pop();
     const listIndent = listIndents[listIndents.length - 1] ?? 0;
     if (listIndent === 0) return { quoteDepth: quotes.depth, listIndent: 0, content: rest };
-    return { quoteDepth: quotes.depth, listIndent, content: contentAfterColumns(rest, listIndent) ?? rest };
+    return { quoteDepth: quotes.depth, listIndent, content: rest.slice(listIndent) };
   };
   let indentedCode = false;
   let inComment = false;
@@ -259,12 +222,14 @@ export function maskedMarkdown(
     // inside it is plain code and starts neither a comment nor a span. A fence opened inside a blockquote or list item
     // is tracked at that container's depth and ends when its container does.
     if (fence !== undefined) {
-      const quotes = quoteMarkers(line.text, fenceQuoteDepth);
+      const expanded = expandTabs(line.text);
+      const quotes = quoteMarkers(expanded, fenceQuoteDepth);
       let ended = quotes.depth < fenceQuoteDepth;
-      let content = line.text.slice(quotes.contentStart);
+      let content = expanded.slice(quotes.contentStart);
       if (!ended && fenceListIndent > 0 && content.trim() !== '') {
-        if (indentColumns(content) < fenceListIndent) ended = true;
-        else content = contentAfterColumns(content, fenceListIndent) ?? content;
+        const indentation = (/^ */.exec(content)?.[0] ?? '').length;
+        if (indentation < fenceListIndent) ended = true;
+        else content = content.slice(fenceListIndent);
       }
       if (ended) {
         fence = undefined;
@@ -495,11 +460,32 @@ function inlineDestinationEnd(text: string, from: number, limit: number): number
  */
 function markdownDestinations(text: string): readonly { readonly from: number; readonly to: number }[] {
   const spans: { readonly from: number; readonly to: number }[] = [];
+  /** How many blockquote markers a line opens with, through any list markers that precede or separate them. */
+  const quoteDepthOfLine = (line: string): number => {
+    let i = 0;
+    let depth = 0;
+    while (i < line.length) {
+      let j = i;
+      while (j < line.length && j - i < 3 && line[j] === ' ') j += 1;
+      if (line[j] === '>') {
+        depth += 1;
+        i = j + 1;
+        if (line[i] === ' ') i += 1;
+        continue;
+      }
+      const marker = LIST_MARKER.exec(line.slice(i));
+      if (marker === null) break;
+      const gap = (marker[3] ?? '').length;
+      if (gap === 0) break;
+      i += (marker[1] ?? '').length + (marker[2] ?? '').length + gap;
+    }
+    return depth;
+  };
   const quoteDepthAt = (pos: number): number => {
     const lineStart = text.lastIndexOf('\n', Math.max(0, pos - 1)) + 1;
     const newline = text.indexOf('\n', pos);
     const lineEnd = newline < 0 ? text.length : newline;
-    return quoteMarkers(text.slice(lineStart, lineEnd)).depth;
+    return quoteDepthOfLine(text.slice(lineStart, lineEnd));
   };
   const consumeQuotes = (from: number, depth: number): number => {
     let i = from;
@@ -520,6 +506,7 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
     if (text[i] === '\r' && text[i + 1] === '\n') i += 2;
     else if (text[i] === '\n' || text[i] === '\r') i += 1;
     else return i;
+    while (i < text.length && (text[i] === ' ' || text[i] === '\t')) i += 1;
     i = consumeQuotes(i, quoteDepth);
     while (i < text.length && (text[i] === ' ' || text[i] === '\t')) i += 1;
     return i;
