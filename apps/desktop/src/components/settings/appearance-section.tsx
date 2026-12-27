@@ -24,7 +24,7 @@ import { readListedLanguages, recordListedLanguages } from '../../i18n/listed-la
 import { activeTag } from '../../i18n/runtime.js';
 import { guideHref } from '../../i18n/guide-links.js';
 import { languageChoices, type InterfaceLanguageStats } from '../../i18n/picker.js';
-import languageStats from '../../i18n/locales/stats.json';
+import languageStats from 'virtual:caotang/i18n-stats';
 import { FormMessage } from './form-message.js';
 
 // Modern's wallpaper choice names the wallpaper assets, so it loads only while Modern is chosen (modern-interface.md §5.3).

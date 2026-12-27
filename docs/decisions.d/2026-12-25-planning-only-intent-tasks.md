@@ -1,0 +1,5 @@
+---
+section: Agent and tools
+---
+
+- Recurring tasks whose body is an instruction (**Ask the agent**) may start when due on the same terms as native plans: a separate per-task allowance kept on this machine that matches the body, schedule, permission and call-cap hash, and an explicit call cap. A planning-only call on `AgentSession` (`planOnly`) runs the planner request(s) under the Background role and the call cap and returns the parsed plan, its refusals or ask-back and the ledger's calls and tokens, with no card, no bus command and no staged draft; the background queue plans an intent task first within its cap, puts the planning spend on the task's record, checks the returned steps as a queued plan's and stages them inside the same cap. A reply that yields no plan, or a plan the queue cannot run unattended, fails that run with the reason, as a failed staging does; nothing is applied automatically, drafts still wait in the Inbox for ordinary approval, and a coherence review still needs its own costed queue approval. This extends the recurring-task owner rule to instructions without widening it to general autonomous runs. [delegated 2026-12-25]
