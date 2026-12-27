@@ -64,11 +64,38 @@ export function crossRefName(kind: CrossRefKind, local: string): string {
 }
 
 /**
+ * A fence opener: up to three columns of indentation, then a run of three or more backticks or tildes. A backtick
+ * opener's info string may not contain a backtick (CommonMark), so a line like ```` ```a`b ```` is paragraph text, not
+ * a fence. Openers and closers both take at most three columns; a deeper line is indented code or a lazy continuation.
+ */
+const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+function fenceOpener(text: string): string | undefined {
+  const match = FENCE_OPEN.exec(text);
+  const run = match?.[1];
+  if (run === undefined) return undefined;
+  if (run[0] === '`' && (match?.[2] ?? '').includes('`')) return undefined;
+  return run;
+}
+
+/** A fence closer: up to three columns of indentation, the opener's character at least as many times, then only spaces or tabs. */
+const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+
+/**
+ * A line that opens a new block, so an inline code span inside a paragraph cannot cross onto it: a fence opener, a
+ * heading, a blockquote, a list item, a thematic break or an HTML comment.
+ */
+const BLOCK_START =
+  /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|<!--|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})[ \t]*$)/;
+function startsBlock(text: string): boolean {
+  return fenceOpener(text) !== undefined || BLOCK_START.test(text);
+}
+
+/**
  * The body with fenced code blocks, indented code blocks, HTML comments, inline code spans and URLs turned into spaces.
  * Length and every offset are kept, so a match on the masked text is a match on the body at the same index. An inline
  * code span may cross a soft line break inside one block, so it is matched across the lines of its block.
  */
-export function maskedMarkdown(body: string): string {
+export function maskedMarkdown(body: string, options: { readonly urlPlaceholder?: boolean } = {}): string {
   // One entry per UTF-16 code unit, so every offset is the body's own (an astral character is two entries, as it is two code units).
   const chars = body.split('');
   const blank = (from: number, to: number): void => {
@@ -84,18 +111,13 @@ export function maskedMarkdown(body: string): string {
     lines.push({ start, end, text });
     offset = end + 1;
   }
-  const FENCE = /^(`{3,}|~{3,})/;
-  // A line that opens a new block, so an inline code span inside a paragraph cannot cross onto it: a fence, a heading,
-  // a blockquote, a list item, a thematic break or an HTML comment.
-  const BLOCK_START =
-    /^ {0,3}(?:`{3,}|~{3,}|#{1,6}(?:[ \t]|$)|>|<!--|(?:[-+*]|\d{1,9}[.)])(?:[ \t]|$)|(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})[ \t]*$)/;
   // The closing backtick run of an inline code span opened after `from` on line `lineIndex`, or undefined. The span
   // stays in its block: it may cross a soft line break, never a blank line, a code line or a line that opens a block.
   const findCodeEnd = (lineIndex: number, from: number, open: number): { readonly at: number; readonly lineIndex: number } | undefined => {
     let last = lineIndex;
     while (last + 1 < lines.length) {
       const next = lines[last + 1];
-      if (next === undefined || next.text.trim() === '' || BLOCK_START.test(next.text)) break;
+      if (next === undefined || next.text.trim() === '' || startsBlock(next.text)) break;
       last += 1;
     }
     for (let index = lineIndex; index <= last; index += 1) {
@@ -127,9 +149,8 @@ export function maskedMarkdown(body: string): string {
     // inside it is plain code and starts neither a comment nor a span.
     if (fence !== undefined) {
       blank(line.start, line.end);
-      const trimmed = line.text.trimStart();
-      const run = FENCE.exec(trimmed)?.[1];
-      if (run !== undefined && run[0] === fence[0] && run.length >= fence.length && trimmed.slice(run.length).trim() === '') fence = undefined;
+      const run = FENCE_CLOSE.exec(line.text)?.[1];
+      if (run !== undefined && run[0] === fence[0] && run.length >= fence.length) fence = undefined;
       blankBefore = false;
       indentedCode = false;
       lineIndex += 1;
@@ -138,7 +159,7 @@ export function maskedMarkdown(body: string): string {
     // Outside a comment, a fence line or an indented code line is code from its first character. A fence line inside
     // an HTML comment is comment text, not a fence: the comment state decides.
     if (!inComment) {
-      const run = FENCE.exec(line.text.trimStart())?.[1];
+      const run = fenceOpener(line.text);
       if (run !== undefined) {
         blank(line.start, line.end);
         fence = run;
@@ -216,15 +237,20 @@ export function maskedMarkdown(body: string): string {
   }
 
   // A label or a reference is never part of a URL (`https://example.com/@fig:coast`): mask each URL's span too. A URL
-  // may hold balanced parentheses (`https://example.org/wiki/Foo_(bar)`); an unmatched `)` ends it. The scan reads the
-  // line as masked so far, so a URL inside code, a comment or an inline code span is already spaces.
+  // may hold balanced parentheses (`https://example.org/wiki/Foo_(bar)`) and backslash-escaped parentheses; an unmatched
+  // `)` ends it. The scan reads the line as masked so far, so a URL inside code, a comment or an inline code span is
+  // already spaces. Only a GFM table row splits at its cells: a pipe inside an ordinary link destination is part of
+  // the URL.
   const URL_START = /https?:\/\//gi;
-  for (const line of lines) {
+  const tableRows = tableRowLines(lines);
+  for (const [lineIndex, line] of lines.entries()) {
     const maskedLine = chars.slice(line.start, line.end).join('');
     // A table cell ends at an unescaped pipe, so a URL masks nothing in the next cell. An escaped pipe stays in its cell.
     const bounds: number[] = [-1];
-    for (let at = 0; at < maskedLine.length; at += 1) {
-      if (maskedLine[at] === '|' && !isEscapedAt(maskedLine, at)) bounds.push(at);
+    if (tableRows.has(lineIndex)) {
+      for (let at = 0; at < maskedLine.length; at += 1) {
+        if (maskedLine[at] === '|' && !isEscapedAt(maskedLine, at)) bounds.push(at);
+      }
     }
     bounds.push(maskedLine.length);
     for (let cellIndex = 0; cellIndex + 1 < bounds.length; cellIndex += 1) {
@@ -234,12 +260,24 @@ export function maskedMarkdown(body: string): string {
       for (let match = URL_START.exec(cell); match !== null; match = URL_START.exec(cell)) {
         const start = cellStart + match.index;
         const end = cellStart + urlEnd(cell, match.index + match[0].length);
-        if (end > start + match[0].length) blank(line.start + start, line.start + end);
+        if (end > start + match[0].length) {
+          // The attachment check keeps a placeholder where the destination stood, so a labelled image still reads as
+          // an image; the matching scan itself blanks the URL so no reference or label inside it is ever read.
+          if (options.urlPlaceholder === true) chars.fill('x', line.start + start, line.start + end);
+          else blank(line.start + start, line.start + end);
+        }
         URL_START.lastIndex = end > start ? end - cellStart : match.index + match[0].length;
       }
     }
   }
   return chars.join('');
+}
+
+/** Whether `text[index]` starts a backslash-escaped parenthesis or backslash: literal characters in a URL destination. */
+function escapedDestinationChar(text: string, index: number): boolean {
+  if (text[index] !== '\\') return false;
+  const next = text[index + 1];
+  return next === '(' || next === ')' || next === '\\';
 }
 
 /** Where a URL destination ends in a masked line: balanced parentheses stay in it, an unmatched `)` ends it. */
@@ -248,12 +286,20 @@ function urlEnd(text: string, from: number): number {
   while (i < text.length) {
     const ch = text[i];
     if (ch === undefined || ch === '<' || ch === '>' || ch === ')' || /\s/.test(ch)) break;
+    if (escapedDestinationChar(text, i)) {
+      i += 2;
+      continue;
+    }
     if (ch === '(') {
       let depth = 1;
       let j = i + 1;
       while (j < text.length && depth > 0) {
         const inner = text[j];
         if (inner === undefined || inner === '<' || inner === '>' || /\s/.test(inner)) break;
+        if (escapedDestinationChar(text, j)) {
+          j += 2;
+          continue;
+        }
         if (inner === '(') depth += 1;
         else if (inner === ')') depth -= 1;
         j += 1;
@@ -324,6 +370,43 @@ function tableRowCells(line: string): string[] | undefined {
 const DELIMITER_CELL = /^\s*:?-+:?\s*$/;
 
 /**
+ * The line indexes that belong to a GFM table: the header line directly above a delimiter row of the same cell count,
+ * its delimiter row, and the body rows that follow before a blank line or another block start. Pipe boundaries for the
+ * URL mask apply only on these lines; an ordinary line is scanned as a whole, so a pipe inside a link destination stays
+ * part of its URL.
+ */
+function tableRowLines(lines: readonly { readonly text: string }[]): ReadonlySet<number> {
+  const rows = new Set<number>();
+  let index = 0;
+  while (index < lines.length) {
+    const headerText = lines[index]?.text ?? '';
+    const delimiterText = lines[index + 1]?.text ?? '';
+    const header = headerText.trim() === '' ? undefined : tableRowCells(headerText);
+    const delimiter = delimiterText.trim() === '' ? undefined : tableRowCells(delimiterText);
+    if (
+      header !== undefined &&
+      delimiter !== undefined &&
+      delimiter.length === header.length &&
+      delimiter.every((cell) => DELIMITER_CELL.test(cell))
+    ) {
+      rows.add(index);
+      rows.add(index + 1);
+      let body = index + 2;
+      while (body < lines.length) {
+        const text = lines[body]?.text ?? '';
+        if (text.trim() === '' || startsBlock(text)) break;
+        rows.add(body);
+        body += 1;
+      }
+      index = body;
+      continue;
+    }
+    index += 1;
+  }
+  return rows;
+}
+
+/**
  * Whether the first non-blank line after an offset opens a GFM table: a header row with a delimiter row of the same cell
  * count directly under it (`| A | B |` then `| --- | --- |`). Pipe-led prose is not a table.
  */
@@ -370,6 +453,9 @@ function labelIsAttached(body: string, masked: string, label: { readonly kind: C
 /** Every label a body declares on the construct it names, in body order. */
 export function labelsOfBody(body: string): CrossRefLabel[] {
   const masked = maskedMarkdown(body);
+  // Attachment checks see a placeholder where a URL destination stands, so a labelled image with an `https:` source
+  // still reads as an image, while nothing inside the URL can be read as a label or a reference.
+  const attachment = maskedMarkdown(body, { urlPlaceholder: true });
   const out: CrossRefLabel[] = [];
   for (const match of masked.matchAll(LABEL)) {
     const kind = match[1] ?? '';
@@ -378,7 +464,7 @@ export function labelsOfBody(body: string): CrossRefLabel[] {
     const from = match.index ?? 0;
     if (isEscapedAt(masked, from)) continue;
     const to = from + match[0].length;
-    if (!labelIsAttached(body, masked, { kind, from, to })) continue;
+    if (!labelIsAttached(body, attachment, { kind, from, to })) continue;
     out.push({ kind, local, name: crossRefName(kind, local), from, to, line: lineOfOffset(body, from) });
   }
   return out;

@@ -202,13 +202,16 @@ function blocksOf(
         // A `Table: caption {#tbl:name}` line directly above a GFM table is that table's labelled caption (exporter.md §2).
         // A caption that follows prose without a blank line shares the paragraph node: split its line off the prose.
         const tableFollows = nodes[nodeIndex + 1]?.type === 'table';
-        const caption = tableFollows ? tableCaptionOf(runs, labels) : undefined;
-        const split = caption === undefined && tableFollows ? splitTableCaptionLine(runs, labels) : undefined;
+        // Try the validated caption-line split first: a paragraph that opens with `Table:` prose and holds a second
+        // `Table: … {#tbl:name}` line directly above the table keeps the preliminary prose as its own paragraph, and
+        // whole-paragraph matching only applies when no caption line splits off.
+        const split = tableFollows ? splitTableCaptionLine(runs, labels) : undefined;
+        const caption = split === undefined && tableFollows ? tableCaptionOf(runs, labels) : undefined;
         const produced =
-          caption !== undefined
-            ? [caption]
-            : split !== undefined
-              ? [...paragraphBlocks(split.before, labels), split.caption]
+          split !== undefined
+            ? [...paragraphBlocks(split.before, labels), split.caption]
+            : caption !== undefined
+              ? [caption]
               : paragraphBlocks(runs, labels);
         out.push(...produced);
         // A top-level paragraph the shared model numbers contributes its source offset, for the Markdown renderer.
@@ -472,7 +475,10 @@ function splitTableCaptionLine(
           cursor = itemEnd;
           if (index === breakIndex) continue;
           if (itemLen === 0) {
-            if (itemStart < captionStart) before.push(item);
+            // A zero-width run before the separator (a footnote marker closing the prose line) stays with the prose; one
+            // at or after it (a marker inside the caption) belongs to the caption.
+            const inProse = breakIndex >= 0 ? index < breakIndex : itemStart < captionStart;
+            if (inProse) before.push(item);
             else captionRuns.push(item);
             continue;
           }

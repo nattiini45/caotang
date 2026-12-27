@@ -201,17 +201,38 @@ describe('the label and reference scanner', () => {
     expect(labelsOfBody('Table: Votes {#tbl:x}\n\n|\n|')).toEqual([]);
   });
 
-  it('keeps URL masking inside its table cell, respecting escaped pipes', () => {
-    const body = '|https://example.org/a|@fig:map|';
+  it('keeps URL masking inside its table cell on a real table row, respecting escaped pipes', () => {
+    const table = (row: string): string => '| A | B |\n| --- | --- |\n' + row;
+    const body = table('| https://example.org/a | @fig:map |');
     expect(maskedMarkdown(body)).toHaveLength(body.length);
     expect(referencesOfBody(body).map((ref) => [ref.written, ref.from])).toEqual([['@fig:map', body.indexOf('@fig:map')]]);
     // A missing target in the next cell is still read, so the unresolved check can report it.
-    expect(referencesOfBody('|https://example.org/a|@fig:missing|').map((ref) => ref.written)).toEqual(['@fig:missing']);
+    expect(referencesOfBody(table('| https://example.org/a | @fig:missing |')).map((ref) => ref.written)).toEqual(['@fig:missing']);
     // An escaped pipe stays in the cell: the URL mask runs across it and the next cell's reference is still read.
-    const escaped = '|https://example.org/a\\|b|@fig:map|';
+    const escaped = table('| https://example.org/a\\|b | @fig:map |');
     expect(referencesOfBody(escaped).map((ref) => ref.written)).toEqual(['@fig:map']);
     // Outside a table, a URL in prose still masks its whole destination.
     expect(referencesOfBody('See https://example.org/@fig:inside and @fig:ok.').map((ref) => ref.written)).toEqual(['@fig:ok']);
+  });
+
+  it('scans an ordinary link as a whole, so a pipe in its destination does not expose a reference', () => {
+    const body = 'Open [the map](https://example.org/a|b/@fig:coast) and @fig:coast.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(referencesOfBody(body).map((ref) => ref.from)).toEqual([body.lastIndexOf('@fig:coast')]);
+    // The same pipe on a table row still bounds its cell: the URL ends at the cell's pipe and the next cell is read.
+    const row = '| A | B |\n| --- | --- |\n| https://example.org/a | @fig:coast |';
+    expect(referencesOfBody(row).map((ref) => ref.written)).toEqual(['@fig:coast']);
+  });
+
+  it('consumes backslash-escaped parentheses in a URL destination', () => {
+    const flat = 'See [x](https://example.org/a\\)b/@fig:coast) and @fig:coast.';
+    expect(maskedMarkdown(flat)).toHaveLength(flat.length);
+    expect(referencesOfBody(flat).map((ref) => ref.from)).toEqual([flat.lastIndexOf('@fig:coast')]);
+    const nested = 'See [x](https://example.org/a(bar\\)baz/@fig:coast)) and @fig:coast.';
+    expect(maskedMarkdown(nested)).toHaveLength(nested.length);
+    expect(referencesOfBody(nested).map((ref) => ref.from)).toEqual([nested.lastIndexOf('@fig:coast')]);
+    // A plain closing parenthesis still ends the destination, so a reference right after it is read.
+    expect(referencesOfBody('See [x](https://example.org/a)@fig:after').map((ref) => ref.written)).toEqual(['@fig:after']);
   });
 
   it('does not let an escaped comment opener open an HTML comment', () => {
@@ -223,11 +244,40 @@ describe('the label and reference scanner', () => {
     expect(referencesOfBody('<!-- @fig:hidden --> @fig:seen').map((ref) => ref.written)).toEqual(['@fig:seen']);
   });
 
+  it('attaches a figure label after an https image destination without reading the URL as a reference', () => {
+    const body = '![Map](https://example.org/map.png){#fig:map}\n\nSee @fig:map and ![other](https://example.org/@fig:inside){#fig:other}.';
+    expect(labelsOfBody(body).map((label) => label.name)).toEqual(['fig:map', 'fig:other']);
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@fig:map']);
+  });
+
   it('does not attach a table caption across a code block to a table', () => {
     expect(labelsOfBody('Table: Votes {#tbl:x}\n\n```\ncode\n```\n\n| A |\n| - |\n| 1 |')).toEqual([]);
     expect(labelsOfBody('Table: Votes {#tbl:x}\n\n    code\n\n| A |\n| - |\n| 1 |')).toEqual([]);
     // A genuinely blank line between the caption and its table is still allowed.
     expect(labelsOfBody('Table: Votes {#tbl:x}\n\n| A |\n| - |\n| 1 |').map((label) => label.name)).toEqual(['tbl:x']);
+  });
+
+  it('keeps labels and references after a literal fence example', () => {
+    // Four columns of indentation is an indented code block, not a fence: the example is masked and scanning goes on.
+    const indented = 'Example:\n\n    ```\n    code\n\n## Scope {#clause:scope}\n\nSee @clause:scope and @fig:lamp.';
+    expect(maskedMarkdown(indented)).toHaveLength(indented.length);
+    expect(labelsOfBody(indented).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(indented).map((ref) => ref.written)).toEqual(['@clause:scope', '@fig:lamp']);
+    // A backtick opener whose info string holds a backtick is not a fence either.
+    const backtickInfo = 'Type\n\n```a`b\n\n## Scope {#clause:scope}\n\nSee @clause:scope and @fig:lamp.';
+    expect(maskedMarkdown(backtickInfo)).toHaveLength(backtickInfo.length);
+    expect(labelsOfBody(backtickInfo).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(backtickInfo).map((ref) => ref.written)).toEqual(['@clause:scope', '@fig:lamp']);
+    // A closer indented by four columns does not close the fence: that line stays code.
+    const closer = '```\n    ```\ncode\n```\n\n## Scope {#clause:scope}\n\nSee @clause:scope.';
+    expect(labelsOfBody(closer).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(closer).map((ref) => ref.written)).toEqual(['@clause:scope']);
+  });
+
+  it('uses the same fence opener rule for an inline span’s block boundary', () => {
+    const body = 'Open ``code\n```a`b\nhidden @fig:hidden`` end, see @fig:seen.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@fig:seen']);
   });
 });
 

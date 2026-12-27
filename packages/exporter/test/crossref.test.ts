@@ -335,6 +335,33 @@ describe('resolveCrossReferences — a literal comment opener, pipe-led prose an
     expect(result.bodies.get('a')).toContain(`![@fig:absent](${urlOf(pngFile(ID_B))} "Figure 2: Gone")`);
     expect(result.notes.some((note) => note.includes('"@fig:absent"'))).toBe(true);
   });
+
+  it('keeps numbering and references after a literal fence example', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'One', level: 1, number: 1 },
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: 'Example:\n\n    ```\n\n## Scope {#clause:scope}\n\nSee @clause:scope.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    expect(result.bodies.get('a')).toContain('## 1.1 Scope');
+    expect(result.bodies.get('a')).toContain('See Clause 1.1.');
+    expect(result.plan.items.get('clause:scope')?.display).toBe('Clause 1.1');
+  });
+
+  it('numbers and resolves a labelled figure whose image is an https URL', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'scene', docId: 'a', title: 'A', number: 1, body: '![Map](https://example.org/map.png){#fig:map}\n\nSee @fig:map.' },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    expect([...result.plan.items.values()].map((item) => [item.name, item.display])).toEqual([['fig:map', 'Figure 1']]);
+    expect(result.bodies.get('a')).toContain('"Figure 1: Map"');
+    expect(result.bodies.get('a')).toContain('See Figure 1.');
+  });
 });
 
 describe('resolveCrossReferences — clause numbering across parts, and a title-less figure', () => {
@@ -473,6 +500,27 @@ describe('parseProse — labels attach to their construct', () => {
       expect(blocks[1]).toMatchObject({ kind: 'paragraph', label: 'tbl:votes' });
       expect(blocks[1]?.kind === 'paragraph' ? blocks[1].runs.map((run) => run.text).join('') : '').toBe('Votes');
     }
+  });
+
+  it('keeps a footnote marker on the prose before a hard-break caption', () => {
+    const blocks = parseProse('Some prose[^1]  \nTable: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |\n\n[^1]: The count.').blocks;
+    expect(blocks[0]).toMatchObject({ kind: 'paragraph' });
+    const prose = blocks[0]?.kind === 'paragraph' ? blocks[0].runs : [];
+    expect(prose.map((run) => run.text).join('')).toBe('Some prose');
+    expect(prose.some((run) => run.noteId === '1')).toBe(true);
+    expect(blocks[1]).toMatchObject({ kind: 'paragraph', label: 'tbl:votes' });
+    const caption = blocks[1]?.kind === 'paragraph' ? blocks[1].runs : [];
+    expect(caption.map((run) => run.text).join('')).toBe('Votes');
+    expect(caption.some((run) => run.noteId !== undefined)).toBe(false);
+  });
+
+  it('keeps prose that starts with Table: separate from the caption line below it', () => {
+    const blocks = parseProse('Table: preliminary discussion\nTable: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |').blocks;
+    expect(blocks[0]).toMatchObject({ kind: 'paragraph' });
+    expect(blocks[0]?.kind === 'paragraph' ? blocks[0].runs.map((run) => run.text).join('') : '').toBe('Table: preliminary discussion');
+    expect(blocks[0]?.kind === 'paragraph' ? blocks[0].label : 'labelled').toBeUndefined();
+    expect(blocks[1]).toMatchObject({ kind: 'paragraph', label: 'tbl:votes' });
+    expect(blocks[1]?.kind === 'paragraph' ? blocks[1].runs.map((run) => run.text).join('') : '').toBe('Votes');
   });
 });
 
@@ -726,6 +774,36 @@ describe('a cross-referenced compile', () => {
     expect(caption).toContain('Votes');
     expect(xml).not.toContain('{#tbl:votes}');
     expect(xml).toContain('Some prose');
+  });
+
+  it('keeps the footnote on the prose paragraph before a hard-break table caption in Word', async () => {
+    const body = 'Some prose[^1]  \nTable: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |\n\n[^1]: The count.';
+    const docx = await compile(rig(body), 'docx');
+    const xml = docx.docx?.['word/document.xml'] ?? '';
+    const paragraphs = xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? [];
+    const prose = paragraphs.find((paragraph) => paragraph.includes('Some prose'));
+    expect(prose).toBeDefined();
+    expect(prose).toContain('footnoteReference');
+    const caption = paragraphs.find((paragraph) => paragraph.includes('SEQ Table'));
+    expect(caption).toBeDefined();
+    expect(caption).toContain('Votes');
+    expect(caption).not.toContain('footnoteReference');
+    expect(docx.docx?.['word/footnotes.xml'] ?? '').toContain('The count.');
+  });
+
+  it('keeps prose that starts with Table: out of the Word table caption', async () => {
+    const body = 'Table: preliminary discussion\nTable: Votes {#tbl:votes}\n\n| A |\n| - |\n| 1 |\n\nSee @tbl:votes.';
+    const docx = await compile(rig(body), 'docx');
+    const xml = docx.docx?.['word/document.xml'] ?? '';
+    const paragraphs = xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? [];
+    const caption = paragraphs.find((paragraph) => paragraph.includes('SEQ Table'));
+    expect(caption).toBeDefined();
+    expect(caption).toContain('Votes');
+    expect(caption).not.toContain('preliminary discussion');
+    const prose = paragraphs.find((paragraph) => paragraph.includes('preliminary discussion'));
+    expect(prose).toBeDefined();
+    expect(prose).not.toContain('SEQ Table');
+    expect(xml).not.toContain('{#tbl:votes}');
   });
 
   it('keeps a picture in a labelled table caption in Word, with its alt text, and one numbered table caption', async () => {
