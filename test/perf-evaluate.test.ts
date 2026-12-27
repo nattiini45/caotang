@@ -23,6 +23,11 @@ describe('compareMetric', () => {
     expect(compareMetric({ value: 11.01, base: 10, budget: budgets.typingP95Ms, ...rules }).status).toBe('regression');
   });
 
+  it('accepts a decimal reading exactly at the 10% tolerance and fails one above it', () => {
+    expect(compareMetric({ value: 1.1, base: 1.0, budget: budgets.typingP95Ms, ...rules }).status).toBe('within');
+    expect(compareMetric({ value: 1.2, base: 1.0, budget: budgets.typingP95Ms, ...rules }).status).toBe('regression');
+  });
+
   it('fails the 1.5x absolute ceiling with no base to compare against', () => {
     expect(compareMetric({ value: 25, base: null, budget: budgets.typingP95Ms, ...rules }).status).toBe('ceiling');
   });

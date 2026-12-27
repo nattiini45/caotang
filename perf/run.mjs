@@ -153,7 +153,10 @@ const exitCode = await new Promise((resolveExit) => {
     console.error(error);
     resolveExit(1);
   });
-  child.on('exit', (code, signal) => resolveExit(code ?? (signal === null ? 1 : 0)));
+  child.on('exit', (code, signal) => {
+    if (signal !== null) console.error('Playwright was killed by signal ' + signal + '; reporting failure.');
+    resolveExit(code ?? 1);
+  });
 });
 if (server !== null) server.close();
 process.exit(exitCode);

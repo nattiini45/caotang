@@ -6,7 +6,8 @@
  * rule. Nothing here asserts a budget, so a loaded runner reports numbers rather than failing on noise.
  */
 
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { arch, cpus, platform, release, tmpdir, totalmem } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -68,7 +69,13 @@ export function machineInfo(): MachineInfo {
   };
 }
 
-export function commitOf(): string | null {
+/** The measured checkout's commit: an explicit CAOTANG_PERF_COMMIT, else HEAD in appDir, else the workflow's event SHA. */
+export function commitOf(appDir: string): string | null {
+  const explicit = process.env['CAOTANG_PERF_COMMIT'];
+  if (explicit !== undefined && explicit !== '') return explicit;
+  const resolved = spawnSync('git', ['-C', appDir, 'rev-parse', 'HEAD'], { encoding: 'utf8' });
+  const head = resolved.status === 0 ? resolved.stdout.trim() : '';
+  if (head !== '') return head;
   return process.env['GITHUB_SHA'] ?? null;
 }
 
@@ -298,18 +305,25 @@ export interface MemorySample {
 export async function measureWebMemory(cdp: Cdp): Promise<MemorySample> {
   await cdp.send('Performance.enable');
   const metrics = await cdp.send('Performance.getMetrics');
-  const heap = metrics.metrics.find((metric) => metric.name === 'JSHeapUsedSize')?.value ?? 0;
+  const heap = metrics.metrics.find((metric) => metric.name === 'JSHeapUsedSize')?.value;
+  if (typeof heap !== 'number' || !Number.isFinite(heap) || heap < 0) {
+    throw new Error('The web build did not report a JSHeapUsedSize measurement.');
+  }
   return { memoryMb: round1(heap / (1024 * 1024)) };
 }
 
 /** The desktop shell's memory: the working set of every Electron process, summed from app.getAppMetrics() (KB to MB). */
 export async function measureElectronMemory(electron: ElectronApplication): Promise<MemorySample> {
   const processes = await electron.evaluate(({ app }) =>
-    app.getAppMetrics().map((metric) => ({ type: metric.type, workingSetKb: metric.memory?.workingSetSize ?? 0 })),
+    app.getAppMetrics().map((metric) => ({ type: metric.type, workingSetKb: metric.memory?.workingSetSize ?? null })),
   );
+  if (processes.length === 0) throw new Error('Electron reported no process metrics.');
   let totalKb = 0;
   const byType = new Map<string, number>();
   for (const item of processes) {
+    if (typeof item.workingSetKb !== 'number' || !Number.isFinite(item.workingSetKb) || item.workingSetKb < 0) {
+      throw new Error('Electron did not report a working set size for the ' + item.type + ' process.');
+    }
     totalKb += item.workingSetKb;
     byType.set(item.type, (byType.get(item.type) ?? 0) + item.workingSetKb);
   }
@@ -361,14 +375,31 @@ export interface DesktopSession {
   readonly page: Page;
   readonly cdp: Cdp;
   readonly version: string;
-  /** The temporary user-data folder in the OS temp directory, removed by closeDesktop. */
-  readonly profile: string;
+  /** The temporary folder in the OS temp directory holding the user-data profile and the fixture copy, removed by closeDesktop. */
+  readonly scratch: string;
 }
 
 export async function openElectronProject(ctx: PerfContext, name = 'desktop'): Promise<DesktopSession> {
-  // The profile lives in the OS temp directory, not under the results folder the workflow uploads as an artifact.
-  const profile = mkdtempSync(join(tmpdir(), 'caotang-perf-' + name + '-'));
-  const electron = await launchShell(ctx.appDir, profile);
+  // The profile and the fixture copy live in the OS temp directory, not under the results folder the workflow uploads as an
+  // artifact. Each session opens its own copy of the pristine fixture: desktop autosave edits (and a soak's typing) then
+  // never change the input of a later measurement.
+  const scratch = mkdtempSync(join(tmpdir(), 'caotang-perf-' + name + '-'));
+  const profile = join(scratch, 'profile');
+  const fixture = join(scratch, 'fixture');
+  mkdirSync(profile, { recursive: true });
+  try {
+    cpSync(ctx.fixtureDir, fixture, { recursive: true });
+  } catch (error) {
+    removeQuietly(scratch);
+    throw error;
+  }
+  let electron: ElectronApplication;
+  try {
+    electron = await launchShell(ctx.appDir, profile);
+  } catch (error) {
+    removeQuietly(scratch);
+    throw error;
+  }
   try {
     const page = await electron.firstWindow();
     await waitForHome(page);
@@ -376,23 +407,23 @@ export async function openElectronProject(ctx: PerfContext, name = 'desktop'): P
     await page.evaluate(() => localStorage.setItem('caotang.interface', 'classic'));
     await page.reload();
     await waitForHome(page);
-    await chooseFolder(electron, ctx.fixtureDir);
+    await chooseFolder(electron, fixture);
     await openFolderInPage(page);
     await openLargestScene(page, ctx.summary.largestScene.title);
     const cdp = await electron.context().newCDPSession(page);
     const version = await electronVersion(electron);
-    return { electron, page, cdp, version, profile };
+    return { electron, page, cdp, version, scratch };
   } catch (error) {
     await closeShell(electron).catch(() => undefined);
-    removeQuietly(profile);
+    removeQuietly(scratch);
     throw error;
   }
 }
 
-/** Ends a shell session and removes its temporary profile folder (tolerating a brief lock on Windows). */
+/** Ends a shell session and removes its temporary profile and fixture copy (tolerating a brief lock on Windows). */
 export async function closeDesktop(session: DesktopSession): Promise<void> {
   await closeShell(session.electron);
-  removeQuietly(session.profile);
+  removeQuietly(session.scratch);
 }
 
 /* ---------- cold start to interactive ---------- */

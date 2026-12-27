@@ -7,7 +7,7 @@
 #     over its 1.5x absolute ceiling (when main is already over that ceiling, only the regression fails), then posts
 #     the table as a pull-request comment (same-repository pull requests: a fork's token cannot comment) and in the
 #     job summary. An Electron upgrade is a pull request like any other, so it gets the same desktop A/B run.
-#   - `nightly` (schedule and workflow_dispatch): the light profile plus the 30-minute soak on ubuntu-latest,
+#   - `nightly` (schedule and workflow_dispatch): the light profile plus the 30-minute soak on ubuntu-22.04,
 #     windows-latest and macos-14, writing one history-entry.jsonl per operating system. The soak keeps the web build
 #     and the desktop shell open side by side, so the 30 minutes is paid once per leg.
 #   - `history`: merges the three legs' entries into perf/history.jsonl on the `perf/history` branch and opens or
@@ -17,7 +17,7 @@
 #     the setting. The uploaded result folders hold JSON and markdown only: Electron profiles live in the OS temp dir.
 #
 # Cost: the pull-request job installs and builds four trees (main's and the pull request's web app, MCP bundle and
-# shell), installs Chromium and Electron, and runs both scenarios on both sides: about 12-15 minutes of ubuntu-latest
+# shell), installs Chromium and Electron, and runs both scenarios on both sides: about 12-15 minutes of ubuntu-22.04
 # time per pull request. The nightly matrix is about 45 minutes per leg (installs, builds and the 30-minute soak),
 # roughly 2.25 runner-hours a night — about 9.75 billable hours at GitHub's 1x Linux / 2x Windows / 10x macOS rates
 # if the repository were private (public repositories' standard runners are not billed). The nightly run reports
@@ -41,7 +41,9 @@ jobs:
   pull-request:
     name: perf A/B against main (Linux)
     if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    # ubuntu-22.04, like desktop-smoke.yml: Electron runs with Chromium's sandbox on, and ubuntu-24.04's
+    # unprivileged-userns restriction stops the npm-installed chrome-sandbox helper from starting.
+    runs-on: ubuntu-22.04
     timeout-minutes: 40
     permissions:
       contents: read
@@ -141,7 +143,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-14]
+        os: [ubuntu-22.04, windows-latest, macos-14]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -213,7 +215,7 @@ jobs:
   history:
     name: perf history pull request
     needs: nightly
-    if: always() && needs.nightly.result != 'cancelled'
+    if: always() && github.event_name != 'pull_request' && needs.nightly.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -255,14 +257,20 @@ jobs:
           node perf/merge-history.mjs --entries history-artifacts --history perf/history.jsonl
           if git diff --quiet -- perf/history.jsonl; then
             echo "No new history entries this night."
+          else
+            git add perf/history.jsonl
+            git commit -m "Nightly performance soak history for $(date -u +%F)"
+            git push origin perf/history
+          fi
+          # A previous run may have pushed the branch and then failed to open the pull request (the setting was off); the
+          # branch still differs from main, so check for and open the pull request whether or not this run added entries.
+          if git diff --quiet origin/main perf/history -- perf/history.jsonl; then
+            echo "The perf/history branch carries no history that main lacks."
             exit 0
           fi
-          git add perf/history.jsonl
-          git commit -m "Nightly performance soak history for $(date -u +%F)"
-          git push origin perf/history
           existing="$(gh pr list --head perf/history --state open --json number --jq '.[0].number // ""')"
           if [ -z "$existing" ]; then
-            if ! gh pr create --base main --head perf/history --title "Nightly performance soak history" --body "Appends the nightly soak measurements for web and desktop (ubuntu-latest, windows-latest, macos-14) to perf/history.jsonl from $RUN_URL. Merge when convenient; the next nightly adds to this branch while the pull request stays open."; then
+            if ! gh pr create --base main --head perf/history --title "Nightly performance soak history" --body "Appends the nightly soak measurements for web and desktop (ubuntu-22.04, windows-latest, macos-14) to perf/history.jsonl from $RUN_URL. Merge when convenient; the next nightly adds to this branch while the pull request stays open."; then
               echo "::error title=perf history pull request::The perf/history branch has this night's history, but the workflow could not open its pull request. Enable 'Allow GitHub Actions to create and approve pull requests' under Settings -> Actions -> General -> Workflow permissions, then open a pull request from perf/history by hand or re-run this job."
               exit 1
             fi

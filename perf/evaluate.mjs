@@ -43,7 +43,17 @@ export function compareMetric({ value, base = null, budget = null, regressionTol
   const overCeiling = value > ceiling && !(finite(base) && base > ceiling);
   // A zero base cannot be expressed as a percentage: any non-zero value against a zero base is a regression, not silence.
   const baseZero = finite(base) && base === 0;
-  const regressed = baseZero ? value > 0 : deltaPct !== null && deltaPct > regressionTolerance;
+  // A decimal reading exactly at the tolerance (1.0 → 1.1 is 10 %) passes: compare the increase against the limit with an
+  // epsilon scaled to the operands, so the floating-point rounding of the subtraction and multiplication never turns the
+  // boundary itself into a regression.
+  let regressed = false;
+  if (baseZero) {
+    regressed = value > 0;
+  } else if (deltaPct !== null) {
+    const limit = base * regressionTolerance;
+    const epsilon = Math.max(Math.abs(base), Math.abs(value)) * Number.EPSILON * 16;
+    regressed = value - base > limit + epsilon;
+  }
   let status = 'within';
   if (overCeiling) status = 'ceiling';
   else if (regressed) status = 'regression';

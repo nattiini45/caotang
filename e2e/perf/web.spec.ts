@@ -35,7 +35,7 @@ test('@perf web: cold start, typing latency and memory on the 300k-word fixture'
     writeResult(ctx.outDir, 'web', {
       suite: 'web',
       measuredAt: new Date().toISOString(),
-      commit: commitOf(),
+      commit: commitOf(ctx.appDir),
       machine: machineInfo(),
       profile: ctx.profile,
       runtime: 'chromium ' + session.version,

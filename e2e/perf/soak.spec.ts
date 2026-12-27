@@ -35,7 +35,7 @@ test('@perf soak: memory stays within 450 MB and flat between the 10-minute and 
     writeResult(ctx.outDir, 'soak', {
       suite: 'soak',
       measuredAt: new Date().toISOString(),
-      commit: commitOf(),
+      commit: commitOf(ctx.appDir),
       machine: machineInfo(),
       profile: ctx.profile,
       soakMinutes: schedule.totalMs / 60_000,

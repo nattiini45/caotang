@@ -6,7 +6,7 @@
  *
  *   node perf/merge-history.mjs --entries history-entries --history perf/history.jsonl
  */
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 function parseArgs(argv) {
@@ -23,7 +23,16 @@ function parseArgs(argv) {
 const args = parseArgs(process.argv.slice(2));
 const entriesDir = resolve(args.entries ?? 'history-entries');
 const historyFile = resolve(args.history ?? 'perf/history.jsonl');
-const existing = existsSync(historyFile) ? readFileSync(historyFile, 'utf8').split(/\r?\n/).filter((line) => line.trim() !== '') : [];
+function readHistoryLines() {
+  try {
+    return readFileSync(historyFile, 'utf8').split(/\r?\n/).filter((line) => line.trim() !== '');
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
+}
+
+const existing = readHistoryLines();
 const seen = new Set(existing);
 const added = [];
 
@@ -43,7 +52,11 @@ function walk(dir) {
   }
 }
 
-if (existsSync(entriesDir)) walk(entriesDir);
+try {
+  walk(entriesDir);
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
 const total = [...existing, ...added];
 writeFileSync(historyFile, total.join('\n') + (total.length > 0 ? '\n' : ''), 'utf8');
 console.log('history: ' + added.length + ' new line(s), ' + total.length + ' total');

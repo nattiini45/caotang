@@ -34,7 +34,7 @@ test('@perf desktop: cold start, typing latency and memory on the 300k-word fixt
     writeResult(ctx.outDir, 'desktop', {
       suite: 'desktop',
       measuredAt: new Date().toISOString(),
-      commit: commitOf(),
+      commit: commitOf(ctx.appDir),
       machine: machineInfo(),
       profile: ctx.profile,
       runtime: 'electron ' + session.version,
