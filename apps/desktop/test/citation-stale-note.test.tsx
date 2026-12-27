@@ -33,7 +33,7 @@ const highlight = (textSha: string, from: number): SourceAnnotation => ({
   updatedAt: '2026-01-01T00:00:00.000Z',
 });
 const session = {} as ProjectSession;
-const changed = { text: 'The text of this page has changed since the passage was highlighted, so nothing is marked.', tone: 'info' };
+const changed = { text: 'The page text has changed, so the cited passage could not be located.', tone: 'info' };
 
 beforeEach(() => {
   report.mockClear();

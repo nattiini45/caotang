@@ -173,7 +173,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   useEffect(() => {
     if (!lost || told.current === focus) return;
     told.current = focus;
-    report({ text: t`The text of this page has changed since the passage was highlighted, so nothing is marked.`, tone: 'info' });
+    report({ text: t`The page text has changed, so the cited passage could not be located.`, tone: 'info' });
   }, [lost, focus, report]);
 
   const goToMatch = (): void => {
@@ -299,8 +299,12 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
                 aria-label={t`Page text`}
                 onKeyDown={(event) => {
                   if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
-                  if (passage === null) return;
+                  // Read from the page, not only remembered: `selectionchange` can trail the key.
+                  const now = capturePassage(textLayer.current, globalThis.getSelection(), selectionModel);
+                  const selected = now.action === 'set' ? now.passage : now.action === 'keep' ? passage : null;
+                  if (selected === null) return;
                   event.preventDefault();
+                  setPassage(selected);
                   setPassageMenuOpen(true);
                 }}
               >

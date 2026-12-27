@@ -486,6 +486,11 @@ msgstr "Die Datei für diese Quelle ist nicht im Projekt."
 msgid "The import did not finish. The PDFs are still ready to try again."
 msgstr "Der Import wurde nicht abgeschlossen. Die PDFs sind weiterhin bereit für einen erneuten Versuch."
 
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceReader.tsx
+msgid "The page text has changed, so the cited passage could not be located."
+msgstr "Der Seitentext hat sich geändert, daher konnte die zitierte Passage nicht gefunden werden."
+
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceRetextSection.tsx
 msgid "The re-extraction found no text, so nothing changed."
@@ -510,11 +515,6 @@ msgstr "Der gespeicherte Text fehlt."
 #: apps/desktop/src/components/SourceBlockReader.tsx
 msgid "The stored text is not in a form this build can read."
 msgstr "Der gespeicherte Text hat ein Format, das diese Version nicht lesen kann."
-
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceReader.tsx
-msgid "The text of this page has changed since the passage was highlighted, so nothing is marked."
-msgstr "Der Text dieser Seite hat sich geändert, seit die Passage markiert wurde, daher ist nichts hervorgehoben."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.

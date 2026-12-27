@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { longSourcePdfFixtureBytes, sourcePdfFixtureBytes, twoPageSourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
 
-import { createProject, hook, waitForSaved } from './support.js';
+import { createProject, waitForSaved } from './support.js';
 
 /**
  * The manuscript's citation lookup (sources-and-evidence.md §5.6): a selection inside an inline `[@key, S. 1]` carries
@@ -37,8 +37,6 @@ async function highlightSpan(page: Page, spanIndex: number): Promise<void> {
     selection?.addRange(range);
   });
   await page.locator('.source-text-layer').evaluate((node) => node.focus());
-  // The reader learns of a selection a moment after the page holds it: its Highlight button says when it has.
-  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
   await page.keyboard.press('Shift+F10');
   const item = page.getByRole('menuitem', { name: 'Highlight' });
   await expect(item).toBeVisible();
@@ -74,8 +72,6 @@ async function selectCitationAndOpenMenu(page: Page): Promise<void> {
     selection?.addRange(range);
   });
   await surface.evaluate((element) => element.focus());
-  // The editor learns of a selection a moment after the page holds it, and the menu opens only on a selection the editor has.
-  await expect.poll(() => hook(page, 'selection')).not.toBeNull();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menuitem', { name: 'Discuss selection' })).toBeVisible();
 }
@@ -101,7 +97,6 @@ test('a selection without a citation carries no Go to source', async ({ page }) 
     selection?.addRange(range);
   });
   await surface.evaluate((element) => element.focus());
-  await expect.poll(() => hook(page, 'selection')).not.toBeNull();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menuitem', { name: 'Discuss selection' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Go to source' })).toHaveCount(0);
@@ -121,7 +116,7 @@ test('one annotation on the locator page opens the reader at it', async ({ page 
   await item.click();
 
   // The centre switches to the shelf and the reader stands at the passage's page, its annotation visible.
-  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.source-reader-pane')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Annotations', exact: true })).toContainText('The first line of the page.');
   await expect(page.locator('.source-reader-tools')).toContainText('Page 1 of 1');
   // The chosen annotation's span reaches the reader, so the passage itself is highlighted and focused.
@@ -152,7 +147,7 @@ test('several annotations open the picker, and choosing one opens the page witho
   await page.keyboard.press('Enter');
   await expect(picker).toBeHidden();
 
-  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.source-reader-pane')).toBeVisible();
   await expect(page.locator('.source-reader-tools')).toContainText('Page 1 of 1');
   await expect(page.locator('.source-text-layer [data-focus-passage]')).toHaveText(second);
   await expect(page.getByRole('list', { name: 'Annotations', exact: true }).getByRole('listitem')).toHaveCount(2);
@@ -166,7 +161,7 @@ test('a page without annotations opens with the nothing-highlighted note, and an
   await writeSceneWithCitation(page, '[@doe2020, S. 1]');
   await selectCitationAndOpenMenu(page);
   await page.getByRole('menuitem', { name: 'Go to source' }).click();
-  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.source-reader-pane')).toBeVisible();
   await expect(page.locator('.status-line')).toContainText('Nothing is highlighted on this page yet.');
 
   // A key no source carries opens nothing and names the reason.
@@ -226,7 +221,7 @@ test('reopening the shelf does not replay a citation landing', async ({ page }) 
   await writeSceneWithCitation(page, '[@doe2020, S. 1]');
   await selectCitationAndOpenMenu(page);
   await page.getByRole('menuitem', { name: 'Go to source' }).click();
-  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.source-reader-pane')).toBeVisible();
   await expect(page.locator('.status-line')).toContainText('Nothing is highlighted on this page yet.');
   await page.locator('.status-line').getByRole('button', { name: 'Dismiss' }).click();
   await expect(page.locator('.status-line')).toHaveCount(0);
@@ -234,7 +229,7 @@ test('reopening the shelf does not replay a citation landing', async ({ page }) 
   await page.locator('#center-editor').click();
   await expect(page.locator('.source-reader-pane')).toHaveCount(0);
   await page.locator('#center-sources').click();
-  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.source-reader-pane')).toBeVisible();
   await page.waitForTimeout(500);
   await expect(page.locator('.status-line')).toHaveCount(0);
 });
@@ -260,7 +255,7 @@ test('a below-fold passage is scrolled into view and focuses the page on arrival
   await writeSceneWithCitation(page, '[@long2020, S. 1]');
   await selectCitationAndOpenMenu(page);
   await page.getByRole('menuitem', { name: 'Go to source' }).click();
-  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.source-reader-pane')).toBeVisible();
   // A fresh reader draws the page in stages: the passage is brought into view and the text layer focused once the viewport is ready.
   await expect(page.locator('.source-text-layer [data-focus-passage]').first()).toBeInViewport();
   await expect(page.locator('.source-text-layer')).toBeFocused();
@@ -273,7 +268,7 @@ test('switching sources manually clears an empty-page landing', async ({ page })
   await writeSceneWithCitation(page, '[@doe2020, S. 1]');
   await selectCitationAndOpenMenu(page);
   await page.getByRole('menuitem', { name: 'Go to source' }).click();
-  await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
+  await expect(page.locator('.source-reader-pane')).toBeVisible();
   await expect(page.locator('.status-line')).toContainText('Nothing is highlighted on this page yet.');
   await page.locator('.status-line').getByRole('button', { name: 'Dismiss' }).click();
   await expect(page.locator('.status-line')).toHaveCount(0);

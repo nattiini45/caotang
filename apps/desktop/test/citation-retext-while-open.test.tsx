@@ -130,7 +130,7 @@ it('marks nothing and says so when the re-extraction cannot place the highlight 
   await view.render(<SourceReader session={session} source={sourceWith('sha-v2')} annotations={[annotationWith('sha-v1', 0, 10)]} passageRequest={landed} />);
   await view.render(<SourceReader session={session} source={sourceWith('sha-v2')} annotations={[annotationWith('sha-v1', 0, 10)]} passageRequest={landed} />);
   expect(focusedText()).toEqual([]);
-  expect(report).toHaveBeenCalledExactlyOnceWith({ text: 'The text of this page has changed since the passage was highlighted, so nothing is marked.', tone: 'info' });
+  expect(report).toHaveBeenCalledExactlyOnceWith({ text: 'The page text has changed, so the cited passage could not be located.', tone: 'info' });
 });
 
 it('marks the moved words when the writer looks the citation up again after the re-extraction', async () => {
