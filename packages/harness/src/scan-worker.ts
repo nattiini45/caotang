@@ -1,6 +1,17 @@
 import { entryWithheld } from '@caotang/context';
 import { loadComicBook } from '@caotang/comic';
-import { scanCompute, type CoherenceCheckFile, type KnowledgeFact, type ReviewStateEntry, type SceneMeta, type ScanComputeOutcome, type ScopeSpec } from '@caotang/coherence';
+import {
+  resolveDefinitionOffset,
+  scanCompute,
+  type CoherenceCheckFile,
+  type KnowledgeFact,
+  type ReviewStateEntry,
+  type SceneMeta,
+  type ScanComputeOutcome,
+  type ScopeSpec,
+  type VerifiedDefinitionSite,
+  type VerifiedDefinitionSites,
+} from '@caotang/coherence';
 import { loadInkCompiler } from '@caotang/dialogue';
 import type { ReadingProjection } from '@caotang/sources';
 import { emptyAgentFiles, type CodexEntry, type DocumentRecord, type ProjectState, type TreeNode } from '@caotang/store';
@@ -16,6 +27,9 @@ export interface ScanWorkerInput {
   readonly excludedDocIds?: readonly string[];
   /** The shelf's reading projections by source id, when the host read them (sources-and-evidence.md §3.1, §5.6). */
   readonly sourceProjections?: Record<string, ReadingProjection>;
+  readonly termDefinitionSites?: VerifiedDefinitionSites;
+  readonly policyRestricted?: boolean;
+  readonly withheldCodexIds?: readonly string[];
 }
 
 function kindOf(node: TreeNode): string | undefined {
@@ -121,6 +135,32 @@ function projectScanNode(node: TreeNode, hidden: ReadonlySet<string>): TreeNode 
   };
 }
 
+/** A term entry's `definition` detail, the only detail the defined-term checks read; no other entry carries details across. */
+function projectTermDefinition(entry: CodexEntry): CodexEntry['details'] {
+  if (entry.type !== 'term') return undefined;
+  const definition = entry.details?.['definition'];
+  return typeof definition === 'string' && definition.trim() !== '' ? { definition } : undefined;
+}
+
+/** A term entry's declared sources after projection: the document ids only, never the provenance quote or stale offset. */
+function projectTermSources(entry: CodexEntry): CodexEntry['sources'] {
+  if (entry.type !== 'term') return [];
+  return (entry.sources ?? []).map((source) => ({ docId: source.docId, quote: '' }));
+}
+
+/**
+ * A term entry's definition sites, verified against the current body before projection and carried beside the persisted
+ * sources: the document id and the verified (or uniquely relocated) offset only. An unresolved position carries no
+ * offset, so the check compares documents and never assumes zero.
+ */
+function projectTermSites(entry: CodexEntry, documents: ReadonlyMap<string, DocumentRecord>): readonly VerifiedDefinitionSite[] {
+  return (entry.sources ?? []).map((source) => {
+    const body = documents.get(source.docId)?.body;
+    const offset = body === undefined ? undefined : resolveDefinitionOffset(body, source);
+    return offset === undefined ? { docId: source.docId } : { docId: source.docId, offset };
+  });
+}
+
 function projectScanEntry(entry: CodexEntry): CodexEntry {
   return {
     id: entry.id,
@@ -135,7 +175,8 @@ function projectScanEntry(entry: CodexEntry): CodexEntry {
     keywords: [],
     ...(entry.citation === undefined ? {} : { citation: { ...entry.citation } }),
     origin: 'manual',
-    sources: [],
+    ...defined({ details: projectTermDefinition(entry) }),
+    sources: projectTermSources(entry),
   };
 }
 
@@ -191,7 +232,11 @@ function scanBodyIds(state: ProjectState, hidden: ReadonlySet<string>, scope: Sc
   return ids;
 }
 
-function projectScanState(state: ProjectState, hidden: ReadonlySet<string>, scope: ScopeSpec | undefined): ProjectState {
+function projectScanState(
+  state: ProjectState,
+  hidden: ReadonlySet<string>,
+  scope: ScopeSpec | undefined,
+): { readonly state: ProjectState; readonly termDefinitionSites: VerifiedDefinitionSites; readonly withheldCodexIds: readonly string[] } {
   const tree = state.manifest.tree.filter((node) => !hidden.has(node.id)).map((node) => projectScanNode(node, hidden));
   const bodyIds = scanBodyIds(state, hidden, scope);
   const documents = new Map<string, DocumentRecord>();
@@ -199,28 +244,39 @@ function projectScanState(state: ProjectState, hidden: ReadonlySet<string>, scop
     const record = state.documents.get(id);
     if (record !== undefined) documents.set(id, { id: record.id, body: record.body, revision: record.revision });
   }
+  const allCodex = state.manifest.codex ?? [];
+  const visibleCodex = allCodex.filter((entry) => !entryWithheld(entry, hidden));
+  const withheldCodexIds = allCodex.filter((entry) => entryWithheld(entry, hidden)).map((entry) => entry.id);
+  const termDefinitionSites = new Map<string, readonly VerifiedDefinitionSite[]>();
+  for (const entry of visibleCodex) {
+    if (entry.type === 'term' && (entry.sources?.length ?? 0) > 0) termDefinitionSites.set(entry.id, projectTermSites(entry, documents));
+  }
   const identity = state.manifest.project;
   return {
-    manifest: {
-      app: state.manifest.app,
-      formatVersion: state.manifest.formatVersion,
-      project: { id: identity.id, name: identity.name, createdAt: identity.createdAt, modifiedAt: identity.modifiedAt, ...defined({ language: identity.language }) },
-      vocabulary: { statuses: [], labels: [] },
-      tree,
-      derived: { wordCounts: {}, computedAt: state.manifest.derived.computedAt },
-      codex: (state.manifest.codex ?? []).filter((entry) => !entryWithheld(entry, hidden)).map(projectScanEntry),
+    state: {
+      manifest: {
+        app: state.manifest.app,
+        formatVersion: state.manifest.formatVersion,
+        project: { id: identity.id, name: identity.name, createdAt: identity.createdAt, modifiedAt: identity.modifiedAt, ...defined({ language: identity.language }) },
+        vocabulary: { statuses: [], labels: [] },
+        tree,
+        derived: { wordCounts: {}, computedAt: state.manifest.derived.computedAt },
+        codex: visibleCodex.map(projectScanEntry),
+      },
+      documents,
+      ...(state.sources === undefined ? {} : { sources: state.sources }),
+      revisionFloors: new Map(),
+      declinedCodexFiles: new Set(),
+      declinedDocFiles: new Set(),
+      declinedText: new Map(),
+      skills: new Map(),
+      carriedExtensions: new Map(),
+      removedSkillFiles: new Set(),
+      agentFiles: emptyAgentFiles(),
+      removedAgentFiles: new Set(),
     },
-    documents,
-    ...(state.sources === undefined ? {} : { sources: state.sources }),
-    revisionFloors: new Map(),
-    declinedCodexFiles: new Set(),
-    declinedDocFiles: new Set(),
-    declinedText: new Map(),
-    skills: new Map(),
-    carriedExtensions: new Map(),
-    removedSkillFiles: new Set(),
-    agentFiles: emptyAgentFiles(),
-    removedAgentFiles: new Set(),
+    termDefinitionSites,
+    withheldCodexIds,
   };
 }
 
@@ -239,7 +295,14 @@ export function projectScanInput(
   file: CoherenceCheckFile,
   withheld: ReadonlySet<string> | undefined,
   scope?: ScopeSpec,
-): { readonly state: ProjectState; readonly file: CoherenceCheckFile; readonly excludedDocIds?: readonly string[] } {
+): {
+  readonly state: ProjectState;
+  readonly file: CoherenceCheckFile;
+  readonly termDefinitionSites: VerifiedDefinitionSites;
+  readonly excludedDocIds?: readonly string[];
+  readonly policyRestricted?: boolean;
+  readonly withheldCodexIds?: readonly string[];
+} {
   const hidden = withheld ?? new Set<string>();
   const visible = new Set(state.manifest.tree.filter((node) => !hidden.has(node.id)).map((node) => node.id));
   const sceneMeta: Record<string, SceneMeta> = {};
@@ -247,10 +310,14 @@ export function projectScanInput(
   const reviewState: Record<string, ReviewStateEntry> = {};
   for (const [id, entry] of Object.entries(file.reviewState)) if (visible.has(id)) reviewState[id] = projectReviewState(entry);
   const excludedDocIds = excludedDocIdsOf(state, hidden, scope);
+  const projected = projectScanState(state, hidden, scope);
   return {
-    state: projectScanState(state, hidden, scope),
+    state: projected.state,
     file: { sceneMeta, reviewState, knowledge: file.knowledge.map(projectKnowledge) },
+    termDefinitionSites: projected.termDefinitionSites,
     ...defined({ excludedDocIds: excludedDocIds.length === 0 ? undefined : excludedDocIds }),
+    ...defined({ policyRestricted: hidden.size > 0 ? true : undefined }),
+    ...defined({ withheldCodexIds: projected.withheldCodexIds.length === 0 ? undefined : projected.withheldCodexIds }),
   };
 }
 
@@ -262,7 +329,13 @@ export async function computeScanWorker(input: ScanWorkerInput): Promise<ScanCom
   return scanCompute(input.params, {
     state: input.state,
     file: input.file,
-    ...defined({ approvedLargeScope: input.approvedLargeScope, excludedDocIds: input.excludedDocIds }),
+    ...defined({
+      approvedLargeScope: input.approvedLargeScope,
+      excludedDocIds: input.excludedDocIds,
+      termDefinitionSites: input.termDefinitionSites,
+      policyRestricted: input.policyRestricted,
+      withheldCodexIds: input.withheldCodexIds,
+    }),
     detector: countIn,
     ...defined({ dialogue, sourceProjections }),
   });

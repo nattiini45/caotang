@@ -21,11 +21,14 @@ import { clampCodePoints, isGiven, isWholeNumber } from './guards.js';
 import {
   GOAL_COMPARATORS,
   GOAL_KINDS,
+  GOAL_METRICS,
+  LIMIT_EXCLUSIONS,
   isResetDayOf,
   sessionGoalProblems,
   type GoalComparator,
   type GoalKind,
   type GoalMetric,
+  type LimitExclusion,
   type ProjectGoal,
 } from './goal.js';
 import type { SavedFilter } from './filter-load.js';
@@ -147,12 +150,14 @@ export interface ProjectGoalDraft {
   /** Absent for a new goal; present for an update by id, or a new goal with a chosen id. */
   readonly id?: string;
   readonly nodeId: string;
-  /** `words` (the default) or `chars` (goals-progress §9.2). */
+  /** `words` (the default), `chars` (goals-progress §9.2) or `pages` (goals-progress §11). */
   readonly metric?: string;
   /** `project` (the default), `weekly` or `monthly` (goals-progress §9.3). */
   readonly kind?: string | null;
   /** A weekly goal's reset weekday (0 Sunday to 6 Saturday) or a monthly goal's reset day (1 to 28, or `last`); goals-progress §9.3. */
   readonly resetDay?: number | string | null;
+  /** What a section limit leaves out of its count (goals-progress §11); null or absent for none. */
+  readonly exclude?: readonly string[] | null;
   readonly comparator: string;
   readonly target: number;
   readonly deadline?: string | null;
@@ -184,8 +189,12 @@ export function prepareProjectGoal(draft: ProjectGoalDraft, context: ProjectGoal
     errors.push(`goal target "${draft.nodeId}" must be the manuscript root or a folder`);
   }
   const metric: GoalMetric | undefined =
-    draft.metric === undefined || draft.metric === 'words' ? 'words' : draft.metric === 'chars' ? 'chars' : undefined;
-  if (metric === undefined) errors.push(`unknown metric "${draft.metric}"; goals measure words or characters`);
+    draft.metric === undefined || draft.metric === 'words'
+      ? 'words'
+      : (GOAL_METRICS as readonly string[]).includes(draft.metric)
+        ? (draft.metric as GoalMetric)
+        : undefined;
+  if (metric === undefined) errors.push(`unknown metric "${draft.metric}"; goals measure words, characters or pages`);
   let kind: GoalKind = 'project';
   if (isGiven(draft.kind)) {
     if ((GOAL_KINDS as readonly string[]).includes(draft.kind)) kind = draft.kind as GoalKind;
@@ -206,6 +215,17 @@ export function prepareProjectGoal(draft: ProjectGoalDraft, context: ProjectGoal
   if (isGiven(draft.archived) && typeof draft.archived !== 'boolean') {
     errors.push('archived must be true or false');
   }
+  // goals-progress §11: exclusions are a non-empty list of the four names with no repeats.
+  let exclude: LimitExclusion[] | undefined;
+  if (isGiven(draft.exclude)) {
+    const list = draft.exclude;
+    const known = (value: unknown): boolean => typeof value === 'string' && (LIMIT_EXCLUSIONS as readonly string[]).includes(value);
+    if (!Array.isArray(list) || list.length === 0 || !list.every(known) || new Set(list).size !== list.length) {
+      errors.push(`exclude must be a non-empty list of ${LIMIT_EXCLUSIONS.join(', ')} with no repeats`);
+    } else {
+      exclude = list as LimitExclusion[];
+    }
+  }
   errors.push(
     ...sessionGoalProblems({
       kind,
@@ -214,6 +234,7 @@ export function prepareProjectGoal(draft: ProjectGoalDraft, context: ProjectGoal
       comparator: draft.comparator,
       hasDeadline: isGiven(draft.deadline),
       resetDay: draft.resetDay,
+      exclude: draft.exclude,
     }),
   );
   const resetDay =
@@ -230,6 +251,7 @@ export function prepareProjectGoal(draft: ProjectGoalDraft, context: ProjectGoal
     metric,
     ...(kind !== 'project' ? { kind } : {}),
     ...(resetDay !== undefined ? { resetDay } : {}),
+    ...(exclude !== undefined ? { exclude } : {}),
     comparator,
     target: draft.target,
     ...(deadline !== undefined ? { deadline } : {}),

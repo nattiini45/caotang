@@ -11,6 +11,7 @@ import type { CheckInput, DialogueFacts } from './checks/common.js';
 import { resolveMentions, type MentionCacheSource, type MentionDetector } from './mentions.js';
 import { entriesOf, snapshotManuscript, type ManuscriptSnapshot, type SnapshotOptions } from './scope.js';
 import type { CoherenceFile } from './model.js';
+import type { VerifiedDefinitionSites } from './term-sources.js';
 
 export interface AssembleOptions extends SnapshotOptions {
   readonly mentions?: MentionCacheSource;
@@ -19,6 +20,10 @@ export interface AssembleOptions extends SnapshotOptions {
   readonly dialogue?: DialogueFacts;
   /** The shelf's reading projections, by source id, when the caller read them (a file-backed scan, sources-and-evidence.md §3.1). */
   readonly sourceProjections?: ReadonlyMap<string, ReadingProjection>;
+  /** Definition sites the worker scan verified before projection, passed through to the term checks (§5.1). */
+  readonly termDefinitionSites?: VerifiedDefinitionSites;
+  /** True when a read rule withheld project content, so absence of a manuscript-wide finding proves nothing. */
+  readonly policyRestricted?: boolean;
 }
 
 export interface AssembledInput {
@@ -58,6 +63,7 @@ export function assembleInput(state: ProjectState, file: CoherenceFile, options:
         : {}),
       treeDocuments: new Map(state.manifest.tree.filter((node) => node.type === 'document').map((node) => [node.id, node.title || node.id])),
       ...(options.dialogue !== undefined ? { dialogue: options.dialogue } : {}),
+      ...(options.termDefinitionSites !== undefined ? { termDefinitionSites: options.termDefinitionSites } : {}),
     },
     unavailable: resolved.unavailable,
     rebuilt: resolved.rebuilt,

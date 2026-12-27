@@ -15,6 +15,7 @@
 
 import { egressAllowed } from './egress.js';
 import type { McpServerConfig } from './config.js';
+import { STDIO_DESKTOP_ONLY } from './stdio-port.js';
 import { WireError, WireLoadError } from './wire-error.js';
 import type {
   McpWire,
@@ -89,11 +90,19 @@ class LazyWire implements McpWire {
 
   private wire(): Promise<McpWire> {
     if (this.inner !== undefined) return this.inner;
-    if (!egressAllowed(this.server.url, { providerEndpoints: [], mcpServerUrls: [this.server.url] })) {
+    if (this.server.transport === 'stdio') {
+      if (this.deps.stdio === undefined) return Promise.reject(new WireError('local', STDIO_DESKTOP_ONLY));
+    } else if (!egressAllowed(this.server.url, { providerEndpoints: [], mcpServerUrls: [this.server.url] })) {
       return Promise.reject(new WireError('network', `request to ${this.server.url} is outside the connected server`));
     }
+    // The wrapper is what the client holds as its wire, so an unexpected close is reported as this wrapper rather than
+    // the inner SDK wire, letting the client tell the current connection from one already replaced.
+    const deps: WireDeps = {
+      ...this.deps,
+      onUnexpectedClose: (_wire, serverKey, detail) => this.deps.onUnexpectedClose?.(this, serverKey, detail),
+    };
     const loading = this.load().then(
-      (module) => module.createSdkWire(this.server, this.deps),
+      (module) => module.createSdkWire(this.server, deps),
       (error: unknown) => {
         this.inner = undefined;
         throw new WireLoadError(error);

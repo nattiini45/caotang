@@ -10,7 +10,7 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
-import { MONTHLY_RESET_MAX, goalProgress, localDayOf, localeFirstWeekday, type ProjectGoal } from '@caotang/furniture';
+import { LIMIT_EXCLUSIONS, MONTHLY_RESET_MAX, goalProgress, localDayOf, localeFirstWeekday, type LimitExclusion, type ProjectGoal } from '@caotang/furniture';
 import type { TreeNode } from '@caotang/store';
 
 import {
@@ -32,31 +32,50 @@ import { formatCount, useComposingEnter, useReport, useSession } from './shared.
 
 /* lingui-set comment="Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day." */
 type Comparator = 'at-least' | 'at-most' | 'about';
-type Measure = 'words' | 'chars';
+type Measure = 'words' | 'chars' | 'pages';
 type Kind = 'project' | 'weekly' | 'monthly';
 
-/** The form's fields for one goal, as its controls hold them. `reset` is '' for the default, a weekday or day number, or 'last' (§9.3). */
+/**
+ * The form's fields for one goal, as its controls hold them. `reset` is '' for the default, a weekday or day number, or 'last'
+ * (§9.3), and `exclude` is the section limit's exclusions (§11).
+ */
 interface GoalDraft {
   readonly comparator: Comparator;
   readonly metric: Measure;
   readonly kind: Kind;
   readonly reset: string;
+  readonly exclude: readonly LimitExclusion[];
   readonly target: string;
   readonly deadline: string;
 }
 
-const EMPTY_DRAFT: GoalDraft = { comparator: 'at-least', metric: 'words', kind: 'project', reset: '', target: '', deadline: '' };
+const EMPTY_DRAFT: GoalDraft = { comparator: 'at-least', metric: 'words', kind: 'project', reset: '', exclude: [], target: '', deadline: '' };
 
 /** A goal loaded into the form. A monthly reset on the 1st is the default, which the select offers once, as the default. */
 function draftOf(goal: ProjectGoal): GoalDraft {
   return {
     comparator: goal.comparator,
-    metric: goal.metric === 'chars' ? 'chars' : 'words',
+    metric: goal.metric === 'chars' ? 'chars' : goal.metric === 'pages' ? 'pages' : 'words',
     kind: goal.kind ?? 'project',
     reset: goal.resetDay === undefined || (goal.kind === 'monthly' && goal.resetDay === 1) ? '' : String(goal.resetDay),
+    exclude: goal.exclude ?? [],
     target: String(goal.target),
     deadline: goal.deadline ?? '',
   };
+}
+
+/** An exclusion's name in the form (goals-progress §11). */
+function exclusionName(name: LimitExclusion): string {
+  switch (name) {
+    case 'footnotes':
+      return t`Footnotes`;
+    case 'references':
+      return t`References`;
+    case 'appendix':
+      return t`Appendix`;
+    case 'captions':
+      return t`Captions`;
+  }
 }
 
 function paceSentence(goal: ProjectGoal, pace: string): string {
@@ -76,7 +95,7 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
   // The form holds one goal's fields: a new goal, or the goal being changed (`editing` names its id).
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState<GoalDraft>(EMPTY_DRAFT);
-  const { comparator, metric, kind, reset, target, deadline } = draft;
+  const { comparator, metric, kind, reset, exclude, target, deadline } = draft;
   const change = (patch: Partial<GoalDraft>): void => setDraft((now) => ({ ...now, ...patch }));
   const figure = useRef<HTMLInputElement>(null);
   /** The Edit button that opened the form: Cancel hands the focus back to it, since the Cancel button leaves the page with the form. */
@@ -91,7 +110,7 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
   // A weekly or monthly goal is the manuscript's, a minimum in words with no date (goals-progress §9.3), so only the manuscript offers them.
   const onManuscript = node.id === 'manuscript';
   const windowed = kind !== 'project';
-  const measured = metric === 'chars' && !windowed ? 'characters' : 'words';
+  const measured = windowed ? 'words' : metric === 'chars' ? 'characters' : metric === 'pages' ? 'pages' : 'words';
   // A weekly goal with no reset day of its own starts on the first day of the week in the writer's locale (goals-progress §9.3).
   // The week a goal resets on follows the formatter locale, not the system locale (i18n.md §4.2): a German UI on an American
   // machine starts its weeks on Monday.
@@ -145,15 +164,25 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
     if (ime.takesSubmit()) return;
     const amount = Number(target);
     if (!Number.isInteger(amount) || amount <= 0) {
-      report({ text: measured === 'characters' ? t`A goal needs a whole number of characters above zero.` : t`A goal needs a whole number of words above zero.`, tone: 'error' });
+      report({
+        text:
+          measured === 'characters'
+            ? t`A goal needs a whole number of characters above zero.`
+            : measured === 'pages'
+              ? t`A goal needs a whole number of pages above zero.`
+              : t`A goal needs a whole number of words above zero.`,
+        tone: 'error',
+      });
       return;
     }
+    const excluded = windowed ? [] : LIMIT_EXCLUSIONS.filter((name) => exclude.includes(name));
     const outcome = store.saveGoal({
       ...(editing === null ? {} : { id: editing }),
       nodeId: windowed ? 'manuscript' : node.id,
       metric: windowed ? 'words' : metric,
       kind,
       resetDay: !windowed || reset === '' ? null : reset === 'last' ? 'last' : Number(reset),
+      exclude: excluded.length === 0 ? null : excluded,
       comparator: windowed ? 'at-least' : comparator,
       target: amount,
       deadline: windowed || deadline === '' ? null : deadline,
@@ -235,6 +264,7 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
           >
             <option value="words"><Trans>Words</Trans></option>
             <option value="chars"><Trans>Characters</Trans></option>
+            <option value="pages"><Trans>Pages (estimated)</Trans></option>
           </select>
         </label>
         <label>
@@ -279,12 +309,12 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
           </label>
         ) : null}
         <label>
-          <span>{windowed || metric === 'words' ? t`Words` : t`Characters`}</span>
+          <span>{windowed || metric === 'words' ? t`Words` : metric === 'pages' ? t`Pages` : t`Characters`}</span>
           <input
             ref={figure}
             type="number"
             min={1}
-            aria-label={windowed || metric === 'words' ? t`Inspector goal words` : t`Inspector goal characters`}
+            aria-label={windowed || metric === 'words' ? t`Inspector goal words` : metric === 'pages' ? t`Inspector goal pages` : t`Inspector goal characters`}
             value={target}
             onChange={(event) => change({ target: event.target.value })}
           />
@@ -299,6 +329,23 @@ export function InspectorGoals({ session, node }: { session: ProjectSession; nod
             onChange={(event) => change({ deadline: event.target.value })}
           />
         </label>
+        {windowed ? null : (
+          <fieldset className="goal-exclusions">
+            <legend>{t`Leave out of the count`}</legend>
+            {LIMIT_EXCLUSIONS.map((name) => (
+              <label key={name}>
+                <input
+                  type="checkbox"
+                  checked={exclude.includes(name)}
+                  onChange={(event) =>
+                    change({ exclude: event.target.checked ? [...exclude, name] : exclude.filter((item) => item !== name) })
+                  }
+                />
+                <span>{exclusionName(name)}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <div className="goal-form-actions">
           <button type="submit" className="button">
             {editing === null ? t`Add goal` : t`Save goal`}

@@ -24,11 +24,12 @@ describe('the check registry', () => {
     expect(Object.keys(DETERMINISTIC_CHECKS)).toEqual([...DETERMINISTIC_CHECK_IDS]);
   });
 
-  it('holds thirty checks, the last of them citation.pinpoint-missing, and gives each a label', () => {
-    expect(DETERMINISTIC_CHECK_IDS).toHaveLength(30);
+  it('holds thirty-five checks, the last of them citation.pinpoint-missing, and gives each a label', () => {
+    expect(DETERMINISTIC_CHECK_IDS).toHaveLength(35);
     expect(DETERMINISTIC_CHECK_IDS.at(-1)).toBe('citation.pinpoint-missing');
     expect(DETERMINISTIC_CHECK_IDS).toContain('av.runtime-overrun');
     expect(DETERMINISTIC_CHECK_IDS).toContain('draft.placeholders');
+    expect(DETERMINISTIC_CHECK_IDS).toContain('term.used-before-definition');
     for (const id of DETERMINISTIC_CHECK_IDS) expect(DETERMINISTIC_CHECK_LABELS[id], id).not.toBe('');
     expect(DETERMINISTIC_CHECK_LABELS['plot.unresolved-thread']).toBe('A thread’s declared payoff is not in the manuscript');
     expect(DETERMINISTIC_CHECK_LABELS['knowledge.leak']).toBe('A character knows something before they learn it');

@@ -174,7 +174,7 @@ test('a model task saved to start by itself is offered instead, and says so', as
   await form.getByLabel('What to ask').fill('Look over the newest scene.');
   await form.getByLabel('When', { exact: true }).selectOption({ label: 'Each time the project opens' });
   await form.getByLabel('When it is due').selectOption({ label: 'Start it by itself' });
-  await expect(form).toContainText('An instruction needs a plan before it can start by itself');
+  await expect(form).toContainText('This task is offered when it is due. Allow it to start by itself');
   // A model task that starts by itself needs its limit on model calls.
   await form.getByRole('button', { name: 'Save task' }).click();
   await expect(form.getByRole('alert')).toContainText('limit on its model calls');
@@ -182,7 +182,7 @@ test('a model task saved to start by itself is offered instead, and says so', as
   await form.getByRole('button', { name: 'Save task' }).click();
   // The task is a row of its own once it is saved. The note alone proves nothing: the form shows the same sentence before the save.
   const saved = taskRow(page, 'Self-start read');
-  await expect(saved).toContainText('An instruction needs a plan before it can start by itself');
+  await expect(saved).toContainText('This task is offered when it is due. Allow it to start by itself');
 
   await reopen(page, 'Consent Book');
   await expect(page.getByTestId('task-offers').getByRole('group', { name: 'Task due: Self-start read' })).toBeVisible({ timeout: LOADED });

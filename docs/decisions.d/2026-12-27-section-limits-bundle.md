@@ -1,0 +1,5 @@
+---
+section: Project format and storage
+---
+
+- The raw `package-shared` chunk cap rises to 543,000 bytes for section limits (#443): 537.0 kB raw (537,033 bytes) measured on the merge of main at 7e84973de, where main measures 527.8 kB. What grew is the new goal-metric and exclusion validation in `@caotang/furniture` and `@caotang/bus` — the estimated-pages metric, the `exclude` forms and the hooks `limits` field, with their messages — which start-up module imports evaluate synchronously. The section-limit scanner itself rides `vendor-store`, which measures 713.6 kB under its unchanged 745.0 kB cap, and `app-shared` rises 1.5 kB to 738.4 kB under its 812.0 kB cap. Optimisations checked and not available: goal and hook-rule validation run synchronously on project load and every command, so they cannot move to an on-use chunk; the scanner is one shared module and no dependency was added. The first load stays under its 1,127,000-byte gzip ceiling (1,068.5 kB measured) and all JS under 11,845,000 bytes (11,439.0 kB measured); the cap is the measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-27]

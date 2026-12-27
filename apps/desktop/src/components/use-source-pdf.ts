@@ -24,6 +24,8 @@ export type LoadedProjection = ReturnType<typeof readableProjection>;
 export interface SourcePdfState {
   readonly pdfDocument: SourcePdfDocument | null;
   readonly projection: LoadedProjection | null;
+  /** The projection hash of the source record whose PDF and projection were loaded together; null until a load lands. */
+  readonly loadedSha: string | null;
   readonly viewport: SourcePdfViewport | null;
   readonly loading: boolean;
 }
@@ -48,10 +50,14 @@ export function useSourcePdf({
   readonly zoom: number;
   readonly canvas: RefObject<HTMLCanvasElement | null>;
 }): SourcePdfState {
-  const [pdfDocument, setPdfDocument] = useState<SourcePdfDocument | null>(null);
-  const [projection, setProjection] = useState<LoadedProjection | null>(null);
+  // The document, its projection and the hash of the record that projection was read for land in one state update: a
+  // reader comparing a citation span against the loaded text must never pair one record's hash with another projection.
+  const [loadedPdf, setLoadedPdf] = useState<{ readonly pdfDocument: SourcePdfDocument; readonly projection: LoadedProjection | null; readonly sha: string | null } | null>(null);
   const [viewport, setViewport] = useState<SourcePdfViewport | null>(null);
   const [loading, setLoading] = useState(true);
+  const pdfDocument = loadedPdf?.pdfDocument ?? null;
+  const projection = loadedPdf?.projection ?? null;
+  const loadedSha = loadedPdf?.sha ?? null;
 
   useEffect(() => {
     let cancelled = false;
@@ -78,8 +84,7 @@ export function useSourcePdf({
           await opened.destroy().catch(() => undefined);
           return;
         }
-        setPdfDocument(opened);
-        setProjection(loaded);
+        setLoadedPdf({ pdfDocument: opened, projection: loaded, sha: source.text?.sha256 ?? null });
         setLoading(false);
       } catch (error) {
         await opened?.destroy().catch(() => undefined);
@@ -116,5 +121,5 @@ export function useSourcePdf({
     };
   }, [page, pdfDocument, report, zoom, canvas]);
 
-  return { pdfDocument, projection, viewport, loading };
+  return { pdfDocument, projection, loadedSha, viewport, loading };
 }

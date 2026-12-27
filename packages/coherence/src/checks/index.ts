@@ -18,6 +18,13 @@ import { checkSpeakerParity } from './medium.js';
 import { checkComicCoverage, checkComicLint } from './comic.js';
 import { checkAvRuntimeOverrun, checkAvSpeakerUnknown, checkAvUntimedSegment } from './av.js';
 import { checkCitationPinpointMissing, checkCitationQuoteMismatch, checkCitationUncited, checkCitationUnregistered } from './citations.js';
+import {
+  checkTermCapitalisation,
+  checkTermDefinedNotUsed,
+  checkTermDefinedTwice,
+  checkTermUsedBeforeDefinition,
+  checkTermUsedNotDefined,
+} from './terms.js';
 import { checkPlaceholders } from './placeholders.js';
 
 export type { CheckInput, CheckOutput, DialogueFacts, DialogueSpeaker, DraftFinding } from './common.js';
@@ -49,6 +56,11 @@ export const DETERMINISTIC_CHECKS: Readonly<Record<DeterministicCheckId, (input:
   'av.untimed-segment': checkAvUntimedSegment,
   'av.speaker-unknown': checkAvSpeakerUnknown,
   'av.runtime-overrun': checkAvRuntimeOverrun,
+  'term.used-not-defined': checkTermUsedNotDefined,
+  'term.defined-not-used': checkTermDefinedNotUsed,
+  'term.defined-twice': checkTermDefinedTwice,
+  'term.capitalisation': checkTermCapitalisation,
+  'term.used-before-definition': checkTermUsedBeforeDefinition,
   'draft.placeholders': checkPlaceholders,
   'citation.unregistered': checkCitationUnregistered,
   'citation.uncited': checkCitationUncited,
@@ -76,12 +88,14 @@ export function runChecks(input: CheckInput, ids: readonly DeterministicCheckId[
       : input;
   const drafts: DraftFinding[] = [];
   const notes: string[] = [];
+  const inconclusiveEntryIds: string[] = [];
   for (const id of DETERMINISTIC_CHECK_IDS) {
     if (!wanted.has(id)) continue;
     const output = DETERMINISTIC_CHECKS[id](shared);
     drafts.push(...output.drafts);
     // Two timeline checks count the same unscheduled scenes; a note a run already holds is not said twice.
     for (const note of output.notes) if (!notes.includes(note)) notes.push(note);
+    for (const entryId of output.inconclusiveEntryIds ?? []) if (!inconclusiveEntryIds.includes(entryId)) inconclusiveEntryIds.push(entryId);
   }
-  return { drafts, notes };
+  return { drafts, notes, ...(inconclusiveEntryIds.length === 0 ? {} : { inconclusiveEntryIds }) };
 }
