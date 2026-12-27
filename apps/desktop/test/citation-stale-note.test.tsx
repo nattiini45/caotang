@@ -23,11 +23,12 @@ const pageOf = (line: string): unknown => ({ pages: [{ lines: [line], items: lin
 const before = pageOf('alpha beta gamma');
 const after = pageOf('new alpha beta gamma');
 const sourceAt = (sha256: string): Source => ({ id: 's_AAAAAAAAAA', kind: 'pdf', title: 'A study', origin: { fileName: 'study.pdf' }, text: { sha256 } }) as unknown as Source;
-const highlight = (textSha: string, from: number): SourceAnnotation => ({
+const twoPagesOf = (first: string, second: string): unknown => ({ pages: [first, second].map((line) => (pageOf(line) as { pages: unknown[] }).pages[0]) });
+const highlight = (textSha: string, from: number, page = 0): SourceAnnotation => ({
   id: 'a_1',
   sourceId: 's_AAAAAAAAAA',
   kind: 'highlight',
-  anchor: { address: { page: 0 }, from, to: from + 4, exact: 'beta', prefix: '', suffix: '', sourceSha: 'bytes', textSha },
+  anchor: { address: { page }, from, to: from + 4, exact: 'beta', prefix: '', suffix: '', sourceSha: 'bytes', textSha },
   origin: 'writer',
   createdAt: '2026-01-01T00:00:00.000Z',
   updatedAt: '2026-01-01T00:00:00.000Z',
@@ -68,6 +69,25 @@ it('follows a highlight a re-extraction moved, and marks nothing while the page 
   loadedSha = 'two';
   await show(passage, 'two', [highlight('two', 10)]);
   expect(marked()).toEqual(['beta']);
+});
+
+it('turns to the page a re-extraction moved the highlight to, and back when that is undone', async () => {
+  const passage = request({ annotationId: 'a_1' });
+  const first = twoPagesOf('alpha beta gamma', 'delta');
+  projection = first;
+  await show(passage, 'one', [highlight('one', 6)]);
+  expect(marked()).toEqual(['beta']);
+  projection = twoPagesOf('alpha gamma', 'delta new beta');
+  loadedSha = 'two';
+  await show(passage, 'two', [highlight('two', 10, 1)]);
+  expect(view.host.textContent).toContain('PreviousPage 2Next');
+  expect(marked()).toEqual(['beta']);
+  projection = first;
+  loadedSha = 'one';
+  await show(passage, 'one', [highlight('one', 6)]);
+  expect(view.host.textContent).toContain('PreviousPage 1Next');
+  expect(marked()).toEqual(['beta']);
+  expect(report).not.toHaveBeenCalled();
 });
 
 it('drops the mark when a re-extraction could not place the highlight', async () => {

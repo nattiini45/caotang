@@ -148,6 +148,8 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   // A passage request is a prop change the reader answers during render (react.dev's adjust-state-when-props-change
   // pattern): each click carries a new serial, so answering the same annotation twice still navigates.
   const [seenPassageRequest, setSeenPassageRequest] = useState(passageRequest);
+  const followedId = focus !== null && 'annotationId' in focus.mark ? focus.mark.annotationId : undefined;
+  const followed = annotations.find((candidate) => candidate.id === followedId);
   if (passageRequest !== seenPassageRequest) {
     setSeenPassageRequest(passageRequest);
     if (passageRequest?.sourceId === source.id && 'page' in passageRequest) {
@@ -156,6 +158,13 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
       setFocus(passageRequest.mark === undefined ? null : { page: passageRequest.page, mark: passageRequest.mark });
       setPage(passageRequest.page);
     }
+  } else if (focus !== null && followed !== undefined && !isStale(followed, source) && 'page' in followed.anchor.address && followed.anchor.address.page + 1 !== focus.page) {
+    // A re-extraction, or its undo, can place the highlight on another page (§5.4): the reader turns there with it.
+    const next = followed.anchor.address.page + 1;
+    setPassage(null);
+    setPassageMenuOpen(false);
+    setFocus({ page: next, mark: focus.mark });
+    setPage(next);
   }
 
   // The manuscript lookup's empty landing (§5.6): the note is a report, not shelf state, because it belongs to the
@@ -168,7 +177,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   }, [passageRequest, source.id, report]);
 
   // The highlight the landing named may be one a re-extraction could not place, already or while the reader stays open.
-  const lost = focus !== null && 'annotationId' in focus.mark && annotations.some((candidate) => 'annotationId' in focus.mark && candidate.id === focus.mark.annotationId && isStale(candidate, source));
+  const lost = followed !== undefined && isStale(followed, source);
   const told = useRef<typeof focus>(null);
   useEffect(() => {
     if (!lost || told.current === focus) return;
