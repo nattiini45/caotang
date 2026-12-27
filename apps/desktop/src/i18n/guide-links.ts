@@ -1,4 +1,4 @@
-import guideStatus from './guide-status.json';
+import guideStatus from 'virtual:caotang/guide-status';
 
 const GUIDE_ROOT = 'https://github.com/nattiini45/caotang/blob/main/';
 
@@ -8,7 +8,7 @@ interface GuideSectionStatus {
 }
 
 /**
- * Links to a translation only for a section whose source hash was current when the status file was generated.
+ * Links to a translation only for a section whose source hash was current when the link table was derived.
  * Missing, stale, renamed and pseudo-locale sections use the authoritative English guide instead.
  */
 export function guideHref(tag: string, sectionId: string): string {

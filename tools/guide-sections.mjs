@@ -10,14 +10,13 @@
  *   node tools/guide-sections.mjs --stamp de            stamp the markers into docs/i18n/de/USER-GUIDE.md (never creates the file)
  *   node tools/guide-sections.mjs --stamp              stamp every locale found under docs/i18n/
  *   node tools/guide-sections.mjs --mark-stale          add visible per-section stale notices, without changing markers
- *   node tools/guide-sections.mjs --write-status        write the current-section data used by in-app help links
  *   node tools/guide-sections.mjs --root <dir>          read the guides under <dir> instead of the repository root
  *   node tools/guide-sections.mjs --help                usage
  *
  * The human-readable report is the CLI's; tests import the functions and feed fixtures. Nothing here contacts a service.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -28,9 +27,6 @@ export const ENGLISH_GUIDE_PATH = 'docs/USER-GUIDE.md';
 
 /** The directory translated guides live in, relative to the repository root: `docs/i18n/<lang>/USER-GUIDE.md`. */
 export const GUIDES_ROOT = 'docs/i18n';
-
-/** The generated current-section link data consumed by the app's help resolver. */
-export const GUIDE_STATUS_PATH = 'apps/desktop/src/i18n/guide-status.json';
 
 /** Every status the report gives a section. `stale` and `renamed` are the stale class: never current. */
 export const SECTION_STATUSES = ['current', 'stale', 'missing', 'renamed'];
@@ -271,6 +267,31 @@ export function guideStatusDocument(locales) {
   return { sourceLocale: 'en', locales: result };
 }
 
+/**
+ * The current-section link table for the app's help resolver, derived from a checkout's guides at dev, build and test
+ * time so there is no committed status file to keep in step. Throws when the English guide is missing, so a build never
+ * ships an empty table.
+ */
+export function deriveGuideStatus(root) {
+  const englishFile = join(root, ENGLISH_GUIDE_PATH);
+  if (!existsSync(englishFile)) throw new Error(`No English guide at ${ENGLISH_GUIDE_PATH} under ${root}`);
+  const englishMarkdown = readFileSync(englishFile, 'utf8');
+  const guidesRoot = join(root, GUIDES_ROOT);
+  const found = existsSync(guidesRoot)
+    ? readdirSync(guidesRoot, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort()
+    : [];
+  const entries = found.map((locale) => {
+    const path = translatedGuidePath(locale);
+    const exists = existsSync(join(root, path));
+    const translation = exists ? readFileSync(join(root, path), 'utf8') : null;
+    return { locale, path, translation, report: reportSections(englishMarkdown, translation) };
+  });
+  return guideStatusDocument(entries);
+}
+
 /** The Markdown report for the English guide and one entry per locale: its path, whether the file exists, its report. */
 export function renderReport({ englishPath, englishMarkdown, locales }) {
   const english = assignSectionIds(splitSections(englishMarkdown));
@@ -313,7 +334,6 @@ Usage:
   node tools/guide-sections.mjs --stamp <lang>         stamp <!-- source: <hash> --> markers into docs/i18n/<lang>/USER-GUIDE.md
                                                        (never creates the file); --stamp without a locale stamps every locale found
   node tools/guide-sections.mjs --mark-stale           add visible notices to stale sections and remove notices now current
-  node tools/guide-sections.mjs --write-status         write apps/desktop/src/i18n/guide-status.json for current help links
   node tools/guide-sections.mjs --root <dir>           read the guides under <dir> instead of the repository root
   node tools/guide-sections.mjs --help                 this text
 
@@ -336,7 +356,6 @@ function main() {
   let root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   let locale = null;
   let check = false;
-  let writeStatus = false;
   let markStale = false;
   let stamp;
   for (let index = 0; index < args.length; index += 1) {
@@ -355,8 +374,6 @@ function main() {
       check = true;
     } else if (arg === '--mark-stale') {
       markStale = true;
-    } else if (arg === '--write-status') {
-      writeStatus = true;
     } else if (arg === '--stamp') {
       const value = args[index + 1];
       if (value !== undefined && !value.startsWith('--')) {
@@ -422,12 +439,6 @@ function main() {
   }
 
   const locales = entries.map((entry) => ({ ...entry, report: reportSections(englishMarkdown, entry.translation) }));
-  if (writeStatus) {
-    const statusFile = join(root, GUIDE_STATUS_PATH);
-    mkdirSync(dirname(statusFile), { recursive: true });
-    writeFileSync(statusFile, `${JSON.stringify(guideStatusDocument(locales), null, 2)}\n`);
-    process.stdout.write(`wrote ${GUIDE_STATUS_PATH}\n`);
-  }
   process.stdout.write(renderReport({ englishPath: ENGLISH_GUIDE_PATH, englishMarkdown, locales }));
 
   if (check) {
