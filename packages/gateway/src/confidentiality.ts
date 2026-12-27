@@ -611,13 +611,37 @@ function schemaSuffixOf(line: string): { readonly prefix: string; readonly json:
  * envelope text that does not parse.
  */
 function beginsLikeJson(text: string): boolean {
-  if (/^\{\s*(?:"|\})/.test(text)) return true;
-  if (!text.startsWith('[')) return false;
-  // A JSON array that could encode a name holds a string or an object; a numbered citation (`[1] Smith`,
-  // `[1, 2] argues`) or a Markdown link (`[1](…)`, `[text](…)`) has neither before its closing bracket, so it is prose.
-  const close = text.indexOf(']');
-  const inside = close < 0 ? text : text.slice(0, close);
-  return inside.includes('"') || inside.includes('{');
+  const opener = text[0];
+  if (opener !== '{' && opener !== '[') return false;
+  // Scan the outer container to its matching bracket, tracking nesting and JSON strings: a malformed object or
+  // array that holds a string or nested object anywhere inside (even after a nested numeric array) could hide a
+  // name from prose matching and is refused. A Markdown link (`[…]` followed by `(`) and a numbered citation
+  // (`[1] Smith`, `[1, 2] argues`) are prose.
+  const closer = opener === '{' ? '}' : ']';
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let string = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      string = true;
+      inString = true;
+      continue;
+    }
+    if (ch === opener) depth += 1;
+    else if (ch === closer) {
+      depth -= 1;
+      if (depth === 0) return opener === '[' && text[i + 1] === '(' ? false : string;
+    }
+  }
+  return string;
 }
 
 /**

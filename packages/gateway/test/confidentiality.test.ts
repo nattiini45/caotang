@@ -527,15 +527,25 @@ describe('the pseudonym map', () => {
     expect(lines[open + 2]).toContain('hook:Party A');
   });
 
-  it('keeps numbered citations and Markdown links at the start of prose envelopes as prose (F37)', () => {
+  it('keeps numbered citations and Markdown links at the start of prose envelopes as prose (F37, F39)', () => {
     const pairs = [{ from: 'Elena', to: 'Party A' }];
-    for (const line of ['[1] Elena arrived', '[1, 2] Elena arrived', '[1](https://example.test) Elena arrived', '[text](https://example.test) Elena arrived', '[1, 2] Smith said "Elena" argued']) {
+    for (const line of ['[1] Elena arrived', '[1, 2] Elena arrived', '[1](https://example.test) Elena arrived', '[text](https://example.test) Elena arrived', '[1, 2] Smith said "Elena" argued', '["quoted label"](https://example.test) Elena arrived', '[the "Elena" chapter](https://example.test) arrived']) {
       const envelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${line}\n<</untrusted id="ABC">>`;
       const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs).messages[0]?.content as string;
       expect(out).toContain('Party A');
       expect(out).toContain(line.slice(0, line.indexOf('Elena')));
       expect(out).not.toContain('Elena');
     }
+  });
+
+  it('refuses a malformed nested-array envelope whose later string hides a protected name (F38)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    // The trailing comma keeps the array from parsing; the nested numeric array comes before the string.
+    const brokenInner = `[[1], ${JSON.stringify('First line\nElena arrived')},]`;
+    expect(brokenInner).toContain('\\nElena');
+    expect(() => JSON.parse(brokenInner)).toThrow();
+    const envelope = `<<untrusted source="mcp:srv/read" id="ABC">>\n${brokenInner}\n<</untrusted id="ABC">>`;
+    expect(() => pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs)).toThrow(EgressDeniedError);
   });
 
   it('splits a very long pretty-printed JSON array off an appended envelope in one pass (F31)', () => {
