@@ -53,7 +53,8 @@ export interface PassageMenu {
 /** The passage menu's state, capture and handlers for one editor. */
 export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSourcePassage, session, visible }: PassageMenuOptions): PassageMenu {
   // Whether the writer has a passage selected, which is what the Discuss-selection menu opens on (sources-and-evidence.md §4.1).
-  const [hasPassage, setHasPassage] = useState(false);
+  // A ref, so the key handler reads what it has just asked the editor without waiting for a redraw.
+  const hasPassage = useRef(false);
   const [open, setOpen] = useState(false);
   // The scene's body as the menu opened: the citation lookup (§5.6) reads marks from this capture, so a keystroke
   // that lands while the menu is open never moves the mark out from under the activation.
@@ -74,9 +75,9 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSo
   const askedRange = useRef<Range | null>(null);
 
   // Stable across renders (it touches only refs and the state setter), so the pane's mount effect may depend on it without remounting.
-  const noteSelection = useCallback((caret: EditorCaret | null): void => {
+  const noteSelection = useCallback((caret: Pick<EditorCaret, 'from' | 'to'> | null): void => {
     const expanded = caret !== null && caret.from !== caret.to;
-    setHasPassage(expanded);
+    hasPassage.current = expanded;
     if (caret === null || !expanded) return;
     selection.current = { from: caret.from, to: caret.to };
     const dom = document.getSelection();
@@ -110,7 +111,7 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSo
 
   const hostHandlers = {
     onContextMenu: (event: MouseEvent<HTMLDivElement>): void => {
-      if (onDiscussPassage === undefined || !hasPassage) return;
+      if (onDiscussPassage === undefined || !hasPassage.current) return;
       event.preventDefault();
       point.current = { x: event.clientX, y: event.clientY };
       setPassageBody({ body: editor?.getContent() ?? '', selection: selection.current });
@@ -120,7 +121,9 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSo
     onKeyDown: (event: KeyboardEvent<HTMLDivElement>): void => {
       if (onDiscussPassage === undefined) return;
       if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
-      if (!hasPassage) return;
+      // Asked of the editor, not only remembered: the selection is announced on `selectionchange`, which can trail the key.
+      if (editor !== null) noteSelection(editor.getSelection());
+      if (!hasPassage.current) return;
       event.preventDefault();
       point.current = null;
       const live = document.getSelection();

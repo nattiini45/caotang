@@ -113,20 +113,15 @@ async function follow(annotations: readonly SourceAnnotation[]): Promise<void> {
   await goToSource();
 }
 
-it('focuses the highlight whose text is still the one it was made on', async () => {
+it('names the sole highlight for the reader to place', async () => {
   await follow([highlight('a_1', 'sha', 2)]);
-  expect(opened).toHaveBeenCalledExactlyOnceWith({ sourceId: 's_BBBBBBBBBB', page: 1, start: 2, end: 6 });
+  expect(opened).toHaveBeenCalledExactlyOnceWith({ sourceId: 's_BBBBBBBBBB', page: 1, annotationId: 'a_1' });
 });
 
-it('marks nothing for a highlight a re-extraction could not place, and says so', async () => {
-  await follow([highlight('a_1', 'older', 2)]);
-  expect(opened).toHaveBeenCalledExactlyOnceWith({ sourceId: 's_BBBBBBBBBB', page: 1, staleNote: true });
-});
-
-it('marks nothing for such a highlight chosen from the picker', async () => {
-  await follow([highlight('a_1', 'sha', 2), highlight('a_2', 'older', 9)]);
+it('names the highlight chosen from the picker', async () => {
+  await follow([highlight('a_1', 'sha', 2), highlight('a_2', 'sha', 9)]);
   await act(async () => document.querySelectorAll<HTMLElement>('[data-testid="citation-evidence-hit"]')[1]!.click());
-  expect(opened).toHaveBeenCalledExactlyOnceWith({ sourceId: 's_BBBBBBBBBB', page: 1, staleNote: true });
+  expect(opened).toHaveBeenCalledExactlyOnceWith({ sourceId: 's_BBBBBBBBBB', page: 1, annotationId: 'a_2' });
 });
 
 it('lets the latest choice win when it came from another document window', async () => {

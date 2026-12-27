@@ -30,18 +30,36 @@ import { useSourcePdf } from './use-source-pdf.js';
 
 /* lingui-set comment="The Sources shelf and PDF reader. count is a number of sources, pages or annotations." */
 
+/**
+ * What a page request marks: a highlight of the writer's by id, or a citation's recorded span with the quote it must still
+ * read. The reader finds either in the shelf and the page text as they are now, so a re-extraction never leaves old offsets marked.
+ */
+export type PassageMark = { readonly annotationId: string } | { readonly from: number; readonly to: number; readonly quote: string };
+
 /** Where the shelf is asked to open a source: a page or a block of it, as the source is read. */
 export type SourcePassageTarget = {
   readonly sourceId: string;
-  /** The span of the page's joined projection the request highlights, when the caller knows it — a citation's span (sources-and-evidence.md §5.2); page requests only. */
-  readonly span?: { readonly from: number; readonly to: number };
+  /** The passage to highlight and focus (sources-and-evidence.md §5.2, §5.6); page requests only. */
+  readonly mark?: PassageMark;
   /** The manuscript citation lookup landed here because the page carries no annotation (sources-and-evidence.md §5.6). */
   readonly emptyNote?: boolean;
-  /** The lookup landed on a highlight whose text a re-extraction changed, so nothing is marked (§5.6). */
-  readonly staleNote?: boolean;
 } & ({ readonly page: number } | { readonly block: string });
 
 export type SourcePassageRequest = SourcePassageTarget & { readonly serial: number };
+
+/** A highlight whose text a re-extraction changed: it could not be placed, so it kept the older text's hash and offsets (§5.4). */
+function isStale(annotation: SourceAnnotation, source: Source): boolean {
+  return annotation.anchor.textSha !== source.text?.sha256;
+}
+
+/** The span of the page's joined projection the mark covers, or none when the text there no longer reads as the passage did. */
+function markedSpan(mark: PassageMark, page: number, lines: readonly string[], source: Source, annotations: readonly SourceAnnotation[]): { readonly from: number; readonly to: number } | undefined {
+  if (!('annotationId' in mark)) return joined(lines).slice(mark.from, mark.to) === mark.quote ? mark : undefined;
+  const annotation = annotations.find((candidate) => candidate.id === mark.annotationId);
+  if (annotation === undefined || isStale(annotation, source)) return undefined;
+  const { address, from, to, exact } = annotation.anchor;
+  return 'page' in address && address.page === page - 1 && joined(lines).slice(from, to) === exact ? annotation.anchor : undefined;
+}
 
 export function SourceReader({ session, source, annotations, passageRequest, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest; readonly onDiscussPassage?: (attachment: SourcePassageAttachment) => void }): ReactNode {
   useLingui();
@@ -58,8 +76,8 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   const [editingNote, setEditingNote] = useState<{ readonly id: string; readonly text: string } | null>(null);
   const [annotationBusy, setAnnotationBusy] = useState(false);
   const [passageMenuOpen, setPassageMenuOpen] = useState(false);
-  const [focusSpan, setFocusSpan] = useState<{ readonly page: number; readonly span: { readonly from: number; readonly to: number } } | null>(
-    () => passageRequest?.sourceId === source.id && 'page' in passageRequest && passageRequest.span !== undefined ? { page: passageRequest.page, span: passageRequest.span } : null,
+  const [focus, setFocus] = useState<{ readonly page: number; readonly mark: PassageMark } | null>(
+    () => passageRequest?.sourceId === source.id && 'page' in passageRequest && passageRequest.mark !== undefined ? { page: passageRequest.page, mark: passageRequest.mark } : null,
   );
 
   const currentProjection = projection?.pages?.[page - 1];
@@ -74,10 +92,14 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     };
   }, [currentProjection]);
 
+  const span = focus === null || focus.page !== page || selectionModel === undefined ? undefined : markedSpan(focus.mark, page, selectionModel.lines, source, annotations);
+  const from = span?.from;
+  const to = span?.to;
+  // Keyed on the offsets, not the annotation list: an unrelated shelf change must not pull focus back to the passage.
   const focusedItems = useMemo(() => {
-    if (focusSpan === null || focusSpan.page !== page || selectionModel === undefined) return undefined;
-    return new Set(itemsInSpan(selectionModel.lines, selectionModel.items, selectionModel.offsets, focusSpan.span.from, focusSpan.span.to));
-  }, [focusSpan, page, selectionModel]);
+    if (focus === null || from === undefined || to === undefined || selectionModel === undefined) return undefined;
+    return new Set(itemsInSpan(selectionModel.lines, selectionModel.items, selectionModel.offsets, from, to));
+  }, [focus, from, to, selectionModel]);
 
   useEffect(() => {
     const capture = (): void => {
@@ -116,7 +138,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     if (next === page) return;
     setPassage(null);
     setPassageMenuOpen(false);
-    setFocusSpan(null);
+    setFocus(null);
     setPage(next);
   };
 
@@ -128,22 +150,26 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     if (passageRequest?.sourceId === source.id && 'page' in passageRequest) {
       setPassage(null);
       setPassageMenuOpen(false);
-      setFocusSpan(passageRequest.span === undefined ? null : { page: passageRequest.page, span: passageRequest.span });
+      setFocus(passageRequest.mark === undefined ? null : { page: passageRequest.page, mark: passageRequest.mark });
       setPage(passageRequest.page);
     }
   }
 
-  // The manuscript lookup's empty landing (§5.6): the note is a report, not shelf state, because it belongs to the
-  // navigation — the writer who turns to the same page by hand is not asked anything.
+  // The manuscript lookup's empty and stale landings (§5.6): the note is a report, not shelf state, because it belongs to
+  // the navigation — the writer who turns to the same page by hand is not asked anything.
+  const noted = useRef<SourcePassageRequest | undefined>(undefined);
   useEffect(() => {
-    if (passageRequest?.sourceId === source.id && passageRequest.emptyNote === true) {
-      report({ text: t`Nothing is highlighted on this page yet.`, tone: 'info' });
-    }
-    if (passageRequest?.sourceId === source.id && passageRequest.staleNote === true) {
+    // One note per landing: a repeat navigation is a new object, and a later shelf change says nothing again.
+    if (passageRequest?.sourceId !== source.id || noted.current === passageRequest) return;
+    noted.current = passageRequest;
+    if (passageRequest.emptyNote === true) report({ text: t`Nothing is highlighted on this page yet.`, tone: 'info' });
+    const { mark } = passageRequest;
+    if (mark === undefined || !('annotationId' in mark)) return;
+    const annotation = annotations.find((candidate) => candidate.id === mark.annotationId);
+    if (annotation !== undefined && isStale(annotation, source)) {
       report({ text: t`The text of this page has changed since the passage was highlighted, so nothing is marked.`, tone: 'info' });
     }
-    // The request object is the whole signal: a repeat navigation is a new object, so the note answers each landing.
-  }, [passageRequest, source.id, report]);
+  }, [passageRequest, source, annotations, report]);
 
   const goToMatch = (): void => {
     const next = matches.find((candidate) => candidate > page) ?? matches[0];

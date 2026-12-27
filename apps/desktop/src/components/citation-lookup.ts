@@ -14,24 +14,10 @@ const BLOCK_KINDS: ReadonlySet<SourceKind> = new Set(['html', 'epub', 'rtf', 'te
 export interface ManuscriptPassageTarget {
   readonly sourceId: string;
   readonly page: number;
-  /** The passage's first character in the page's joined projection text, when the lookup found one. */
-  readonly start?: number;
-  /** One past its last character. */
-  readonly end?: number;
+  /** The highlight to mark there, when the lookup settled on one; the reader places it from its current anchor. */
+  readonly annotationId?: string;
   /** The page carries no annotation at all: the reader opens it and says nothing is highlighted there yet. */
   readonly emptyNote?: boolean;
-  /** The passage's text has changed under its highlight: the reader opens the page, marks nothing and says so. */
-  readonly staleNote?: boolean;
-}
-
-/**
- * Where an annotation opens. A re-extraction stamps the new text's hash on every annotation it can still place (§5.4), so
- * one carrying another hash has offsets into text that is gone, and marking them would show words the writer never chose.
- */
-export function annotationTarget(source: Source | undefined, annotation: SourceAnnotation, page: number): ManuscriptPassageTarget {
-  return annotation.anchor.textSha === source?.text?.sha256
-    ? { sourceId: annotation.sourceId, page, start: annotation.anchor.from, end: annotation.anchor.to }
-    : { sourceId: annotation.sourceId, page, staleNote: true };
 }
 
 /** The outcome of looking one inline citation up, every failure named so the panel can say why nothing opened. */
