@@ -30,12 +30,32 @@ import { useSourcePdf } from './use-source-pdf.js';
 
 /* lingui-set comment="The Sources shelf and PDF reader. count is a number of sources, pages or annotations." */
 
-export type SourcePassageRequest = {
-  readonly serial: number;
+/** Where the shelf is asked to open a source: a page or a block of it, as the source is read. */
+export type SourcePassageTarget = {
   readonly sourceId: string;
   /** The span of the page's joined projection the request highlights, when the caller knows it — a citation's span (sources-and-evidence.md §5.2); page requests only. */
   readonly span?: { readonly from: number; readonly to: number };
+  /** The projection hash the span's offsets were measured in: a re-extraction replaces the projection's hash and the text under those offsets, and the reader then marks nothing (sources-and-evidence.md §5.6). */
+  readonly textSha?: string;
+  /** The manuscript citation lookup landed here because the page carries no annotation (sources-and-evidence.md §5.6). */
+  readonly emptyNote?: boolean;
+  /** The lookup landed on a highlight whose text a re-extraction changed, so nothing is marked (§5.6). */
+  readonly staleNote?: boolean;
 } & ({ readonly page: number } | { readonly block: string });
+
+export type SourcePassageRequest = SourcePassageTarget & { readonly serial: number };
+
+/** The passage span the reader marks, and the projection hash its offsets were measured in when the request named one. */
+interface ReaderFocusSpan {
+  readonly page: number;
+  readonly span: { readonly from: number; readonly to: number };
+  readonly textSha?: string;
+}
+
+function focusSpanOf(request: SourcePassageRequest | undefined, sourceId: string): ReaderFocusSpan | null {
+  if (request?.sourceId !== sourceId || !('page' in request) || request.span === undefined) return null;
+  return { page: request.page, span: request.span, ...(request.textSha === undefined ? {} : { textSha: request.textSha }) };
+}
 
 export function SourceReader({ session, source, annotations, passageRequest, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest; readonly onDiscussPassage?: (attachment: SourcePassageAttachment) => void }): ReactNode {
   useLingui();
@@ -45,16 +65,14 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   // a mounted reader answers later requests through the adjust-during-render below.
   const [page, setPage] = useState(() => passageRequest?.sourceId === source.id && 'page' in passageRequest ? passageRequest.page : 1);
   const [zoom, setZoom] = useState(1);
-  const { pdfDocument, projection, viewport, loading } = useSourcePdf({ source, session, report, page, zoom, canvas });
+  const { pdfDocument, projection, loadedSha, viewport, loading } = useSourcePdf({ source, session, report, page, zoom, canvas });
   const [find, setFind] = useState('');
   const textLayer = useRef<HTMLDivElement | null>(null);
   const [passage, setPassage] = useState<{ readonly exact: string; readonly rects: readonly SourceRect[]; readonly approximateStart?: number } | null>(null);
   const [editingNote, setEditingNote] = useState<{ readonly id: string; readonly text: string } | null>(null);
   const [annotationBusy, setAnnotationBusy] = useState(false);
   const [passageMenuOpen, setPassageMenuOpen] = useState(false);
-  const [focusSpan, setFocusSpan] = useState<{ readonly page: number; readonly span: { readonly from: number; readonly to: number } } | null>(
-    () => passageRequest?.sourceId === source.id && 'page' in passageRequest && passageRequest.span !== undefined ? { page: passageRequest.page, span: passageRequest.span } : null,
-  );
+  const [focusSpan, setFocusSpan] = useState<ReaderFocusSpan | null>(() => focusSpanOf(passageRequest, source.id));
 
   const currentProjection = projection?.pages?.[page - 1];
   const selectionModel = useMemo(() => {
@@ -68,10 +86,16 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     };
   }, [currentProjection]);
 
+  const recordSha = source.text?.sha256 ?? null;
   const focusedItems = useMemo(() => {
     if (focusSpan === null || focusSpan.page !== page || selectionModel === undefined) return undefined;
+    // The offsets were measured in one projection's text. The current record's hash is not enough: after a re-extraction or
+    // its undo the projection loaded here can still be the other text until the new load lands (or when it fails), where the
+    // same offsets sit on other words (sources-and-evidence.md §5.6).
+    if (loadedSha !== recordSha) return undefined;
+    if (focusSpan.textSha !== undefined && focusSpan.textSha !== recordSha) return undefined;
     return new Set(itemsInSpan(selectionModel.lines, selectionModel.items, selectionModel.offsets, focusSpan.span.from, focusSpan.span.to));
-  }, [focusSpan, page, selectionModel]);
+  }, [focusSpan, page, selectionModel, loadedSha, recordSha]);
 
   useEffect(() => {
     const capture = (): void => {
@@ -83,15 +107,18 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     return () => document.removeEventListener('selectionchange', capture);
   }, [selectionModel]);
 
+  const viewportReady = viewport !== null;
   useEffect(() => {
-    if (focusedItems === undefined || focusedItems.size === 0) return;
+    // The viewport arriving can be the last stage of a fresh reader: the text layer exists only once it is ready, so
+    // focus runs again when the viewport becomes ready as well as when the passage's items change.
+    if (!viewportReady || focusedItems === undefined || focusedItems.size === 0) return;
     const layer = textLayer.current;
     if (layer === null) return;
     // Landing focus in the page is part of the navigation (sources-and-evidence.md §5.2): the writer's next
     // keystroke and the screen reader's next announcement start at the passage the citation named.
     layer.querySelector('[data-focus-passage]')?.scrollIntoView({ block: 'center' });
     layer.focus();
-  }, [focusedItems]);
+  }, [focusedItems, viewportReady]);
 
   const pages = pdfDocument?.numPages ?? pageCount(source) ?? 0;
   const matches = useMemo(() => {
@@ -119,10 +146,22 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     if (passageRequest?.sourceId === source.id && 'page' in passageRequest) {
       setPassage(null);
       setPassageMenuOpen(false);
-      setFocusSpan(passageRequest.span === undefined ? null : { page: passageRequest.page, span: passageRequest.span });
+      setFocusSpan(focusSpanOf(passageRequest, source.id));
       setPage(passageRequest.page);
     }
   }
+
+  // The manuscript lookup's empty landing (§5.6): the note is a report, not shelf state, because it belongs to the
+  // navigation — the writer who turns to the same page by hand is not asked anything.
+  useEffect(() => {
+    if (passageRequest?.sourceId === source.id && passageRequest.emptyNote === true) {
+      report({ text: t`Nothing is highlighted on this page yet.`, tone: 'info' });
+    }
+    if (passageRequest?.sourceId === source.id && passageRequest.staleNote === true) {
+      report({ text: t`The text of this page has changed since the passage was highlighted, so nothing is marked.`, tone: 'info' });
+    }
+    // The request object is the whole signal: a repeat navigation is a new object, so the note answers each landing.
+  }, [passageRequest, source.id, report]);
 
   const goToMatch = (): void => {
     const next = matches.find((candidate) => candidate > page) ?? matches[0];
