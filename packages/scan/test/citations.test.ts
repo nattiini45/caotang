@@ -4,7 +4,7 @@
  * and no network.
  */
 
-import { writeProject, type ReadingProjection, type Source, type SourceAnchor, type SourceAnnotation } from '@caotang/store';
+import { SOURCE_LIMITS, writeProject, type ReadingProjection, type Source, type SourceAnchor, type SourceAnnotation } from '@caotang/store';
 import { codexEntry } from '@caotang/store/testing';
 import { describe, expect, it } from 'vitest';
 
@@ -123,5 +123,17 @@ describe('runScan citation register and quote checks', () => {
     // Every annotation is missing now: the Act's two (the verified one and the drifted one) and the other two already were.
     expect(result.findings.filter((finding) => finding.checkId === 'citation.pinpoint-missing')).toHaveLength(4);
     expect(result.findings.filter((finding) => finding.checkId === 'citation.quote-mismatch')).toHaveLength(0);
+  });
+
+  it('treats a projection larger than the shelf cap as unreadable instead of decoding it', async () => {
+    const { fs } = await seeded();
+    const pad = 'x'.repeat(SOURCE_LIMITS.projectionBytes);
+    const oversized = JSON.stringify({ version: 1, extractor: 'test', pages: [{ width: 612, height: 792, lines: ['A plain sentence.', pad] }] });
+    expect(new TextEncoder().encode(oversized).byteLength).toBeGreaterThan(SOURCE_LIMITS.projectionBytes);
+    fs.putFile(`sources/${ACT}.text.json`, oversized);
+    const result = await runScan(fs, { now: NOW, checks: ['citation.quote-mismatch', 'citation.pinpoint-missing'] });
+    // The Act's verified annotation counts as missing too now, so all four annotations are missing and none is a mismatch.
+    expect(result.findings.filter((finding) => finding.checkId === 'citation.quote-mismatch')).toHaveLength(0);
+    expect(result.findings.filter((finding) => finding.checkId === 'citation.pinpoint-missing')).toHaveLength(4);
   });
 });

@@ -419,6 +419,7 @@ export type { ProjectSourcePort } from './commands-sources-import.js';
 // The shelf's pure quote verification and record shapes (sources-and-evidence.md §3.2, §5.6): exported through the store for packages
 // that already depend on it (the coherence citation checks), so no second dependency edge is needed.
 export {
+  SOURCE_LIMITS,
   projectionLines,
   sourceProjectionArtifactPath,
   validProjection,

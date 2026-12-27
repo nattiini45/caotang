@@ -20915,6 +20915,11 @@ msgstr "The snapshot “{title}” could not be read and stays out."
 msgid "coherence.citation.sourceGone"
 msgstr "The source \"{sourceId}\" linked to the quote \"{quote}\" is no longer on the shelf"
 
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence/findings.ts
+msgid "The source text needed for the citation checks could not be read. Nothing was written. Try the scan again."
+msgstr "The source text needed for the citation checks could not be read. Nothing was written. Try the scan again."
+
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/center-views.tsx
 msgid "the sources"

@@ -27,6 +27,7 @@ import {
 import type { CoherenceReportInput } from '@caotang/exporter/coherence-report';
 import {
   DOCS_DIR,
+  SOURCE_LIMITS,
   bodyNamesOf,
   readProject,
   sourceProjectionArtifactPath,
@@ -138,7 +139,10 @@ async function sourceProjectionsOf(fs: ArtifactFs, state: ProjectState): Promise
     if (!isContainedPath(path) || !path.startsWith('sources/')) continue;
     try {
       if (!(await fs.exists(path))) continue;
-      const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await fs.readBytes(path)));
+      const bytes = await fs.readBytes(path);
+      // A projection larger than the shelf's cap is not one this build wrote: treat it as unreadable, never decode it.
+      if (bytes.byteLength > SOURCE_LIMITS.projectionBytes) continue;
+      const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
       if (validProjection(parsed)) projections.set(source.id, parsed);
     } catch {
       // Missing or unreadable: the ladder treats the anchor as missing.

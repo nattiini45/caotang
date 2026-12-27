@@ -8,7 +8,7 @@
 import type { ReadingProjection, Source, SourceAnchor, SourceAnnotation } from '@caotang/store';
 import { describe, expect, it } from 'vitest';
 
-import { assembleInput, emptyCoherenceFile, runChecks, type DeterministicCheckId } from '../src/index.js';
+import { assembleInput, dismissFinding, emptyCoherenceFile, runChecks, runDeterministic, setFindingStatusForAgent, type DeterministicCheckId } from '../src/index.js';
 
 import { NOW, buildState, detect, entry } from './fixtures.js';
 
@@ -197,3 +197,109 @@ describe('citation.quote-mismatch and citation.pinpoint-missing', () => {
     expect(out.notes).toContain('shelf quote checks not evaluated: the reading projections were not read for this run');
   });
 });
+
+describe('the register checks over repeated and restricted runs (#437)', () => {
+  it('keeps [@Smith] and [@smith] as two findings and dismisses them independently', () => {
+    const state = buildState({ scenes: [{ id: 'one', title: 'Chapter One', body: 'See [@Smith] and [@smith].' }] });
+    const first = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'full' }, checks: ['citation.unregistered'], now: NOW, detector: detect });
+    const open = first.file.findings.filter((finding) => finding.checkId === 'citation.unregistered');
+    expect(open).toHaveLength(2);
+    const upper = open.find((finding) => finding.message.includes('[@Smith]'));
+    const lower = open.find((finding) => finding.message.includes('[@smith]'));
+    if (upper === undefined || lower === undefined) throw new Error('fixture: expected both keys');
+    expect(upper.factGroup).not.toBe(lower.factGroup);
+    const dismissed = dismissFinding(first.file, upper.id, { reason: 'intentional' }, NOW);
+    const again = runDeterministic(state, dismissed, { scope: { mode: 'full' }, checks: ['citation.unregistered'], now: NOW, detector: detect });
+    expect(again.file.findings.find((finding) => finding.id === upper.id)?.status).toBe('dismissed');
+    expect(again.file.findings.find((finding) => finding.id === lower.id)?.status).toBe('open');
+  });
+
+  it('does not run the quote checks or clear their findings when no projections were read', () => {
+    const state = buildState({ scenes: [{ id: 'one', title: 'Chapter One', body: 'Quoted.' }] });
+    state.sources = { version: 1, sources: [shelfSource()], annotations: [annotation('h_7K2QX9M4A1', anchor('Gone words.'))] };
+    const checks: DeterministicCheckId[] = ['citation.quote-mismatch', 'citation.pinpoint-missing'];
+    const first = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'full' }, checks, now: NOW, detector: detect, sourceProjections: new Map([[SOURCE_ID, PROJECTION]]) });
+    const warning = first.file.findings.find((finding) => finding.checkId === 'citation.quote-mismatch' && finding.status === 'open');
+    if (warning === undefined) throw new Error('fixture: expected a quote warning');
+    const blind = runDeterministic(state, first.file, { scope: { mode: 'full' }, checks, now: NOW, detector: detect });
+    expect(blind.run.checkIds).toEqual([]);
+    expect(blind.run.notes).toContain('shelf quote checks not evaluated: the reading projections were not read for this run');
+    expect(blind.file.findings.find((finding) => finding.id === warning.id)?.status).toBe('open');
+    // A supplied empty map is an evaluated scan: the missing projection is reported and the old warning clears.
+    const empty = runDeterministic(state, first.file, { scope: { mode: 'full' }, checks, now: NOW, detector: detect, sourceProjections: new Map() });
+    expect(empty.run.checkIds).toEqual(checks);
+    expect(empty.file.findings.find((finding) => finding.id === warning.id)).toBeUndefined();
+    expect(empty.file.findings.filter((finding) => finding.checkId === 'citation.pinpoint-missing' && finding.status === 'open')).toHaveLength(1);
+  });
+
+  it('refuses the agent’s fixed verdict for a quote finding when verification is unavailable, and accepts it once the annotation is gone', () => {
+    const state = buildState({ scenes: [{ id: 'one', title: 'Chapter One', body: 'Quoted.' }] });
+    state.sources = { version: 1, sources: [shelfSource()], annotations: [annotation('h_7K2QX9M4A1', anchor('Gone words.'))] };
+    const first = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'full' }, checks: ['citation.quote-mismatch'], now: NOW, detector: detect, sourceProjections: new Map([[SOURCE_ID, PROJECTION]]) });
+    const warning = first.file.findings.find((finding) => finding.checkId === 'citation.quote-mismatch');
+    if (warning === undefined) throw new Error('fixture: expected a quote warning');
+    const request = { findingId: warning.id, status: 'fixed' };
+    const blind = setFindingStatusForAgent(state, first.file, request, { now: NOW, detector: detect });
+    expect(!blind.ok && blind.refusal).toBe('cannot-verify');
+    const seen = setFindingStatusForAgent(state, first.file, request, { now: NOW, detector: detect, sourceProjections: new Map([[SOURCE_ID, PROJECTION]]) });
+    expect(!seen.ok && seen.refusal).toBe('evidence-still-present');
+    state.sources = { version: 1, sources: [shelfSource()], annotations: [] };
+    const repaired = setFindingStatusForAgent(state, first.file, request, { now: NOW, detector: detect });
+    expect(repaired.ok).toBe(true);
+  });
+
+  it('keeps an uncited finding when the scan is restricted or reads no document', () => {
+    const entryFixture = entry(KEYED, 'The Act', { type: 'authority', citation: { bibliographyKey: 'act1997' } });
+    const state = buildState({ scenes: [{ id: 'one', title: 'Chapter One', body: 'Nothing cited.' }], entries: [entryFixture] });
+    const first = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'full' }, checks: ['citation.uncited'], now: NOW, detector: detect });
+    const card = first.file.findings.find((finding) => finding.checkId === 'citation.uncited' && finding.status === 'open');
+    if (card === undefined) throw new Error('fixture: expected an uncited finding');
+    const restricted = runDeterministic(state, first.file, { scope: { mode: 'full' }, checks: ['citation.uncited'], now: NOW, detector: detect, policyRestricted: true });
+    expect(restricted.run.checkIds).toEqual(['citation.uncited']);
+    expect(restricted.file.findings.find((finding) => finding.id === card.id)?.status).toBe('open');
+    const empty = buildState({ scenes: [], entries: [entryFixture] });
+    const noScenes = runDeterministic(empty, first.file, { scope: { mode: 'full' }, checks: ['citation.uncited'], now: NOW, detector: detect });
+    expect(noScenes.run.checkIds).not.toContain('citation.uncited');
+    expect(noScenes.file.findings.find((finding) => finding.id === card.id)?.status).toBe('open');
+  });
+
+  it('does not conclude a key is unregistered against a partial codex and preserves the earlier warning', () => {
+    const state = buildState({
+      scenes: [{ id: 'one', title: 'Chapter One', body: 'See [@smith2020] and [@ghost].' }],
+      entries: [entry(KEYED, 'Smith', { type: 'authority', citation: { bibliographyKey: 'smith2020' } })],
+    });
+    const full = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'full' }, checks: ['citation.unregistered'], now: NOW, detector: detect });
+    const ghost = full.file.findings.find((finding) => finding.checkId === 'citation.unregistered');
+    if (ghost === undefined) throw new Error('fixture: expected the ghost key warning');
+    expect(ghost.message).toContain('[@ghost]');
+    // A read rule withheld the authority: the visible codex no longer carries smith2020, but the register is only partial.
+    state.manifest.codex = [];
+    const partial = runDeterministic(state, full.file, {
+      scope: { mode: 'full' }, checks: ['citation.unregistered'], now: NOW, detector: detect, withheldCodexIds: [KEYED], policyRestricted: true,
+    });
+    expect(partial.run.checkIds).not.toContain('citation.unregistered');
+    expect(partial.run.notes?.some((note) => note.includes('not evaluated: codex entries were withheld'))).toBe(true);
+    expect(partial.file.findings.find((finding) => finding.id === ghost.id)?.status).toBe('open');
+    expect(partial.file.findings.filter((finding) => finding.checkId === 'citation.unregistered')).toHaveLength(1);
+  });
+
+  it('caps quotes and evidence at code-point boundaries', () => {
+    const exact = '😀'.repeat(100);
+    const state = buildState({ scenes: [{ id: 'one', title: 'Chapter One', body: 'Quoted.' }] });
+    state.sources = { version: 1, sources: [shelfSource()], annotations: [annotation('h_7K2QX9M4A1', anchor(exact))] };
+    const mismatch = draftsOf(state, ['citation.quote-mismatch'], new Map([[SOURCE_ID, PROJECTION]])).drafts[0];
+    expect(mismatch?.message).toContain(`${'😀'.repeat(79)}…`);
+    expect(mismatch?.message).not.toContain('😀'.repeat(80));
+    expect(mismatch?.message).not.toContain('\uFFFD');
+    const prefix = '😀'.repeat(299);
+    const body = `[${prefix}@key]`;
+    const unregistered = draftsOf(buildState({ scenes: [{ id: 'one', title: 'Chapter One', body }] }), ['citation.unregistered']).drafts[0];
+    const evidence = unregistered?.evidence[0];
+    expect(evidence).toBeDefined();
+    expect([...(evidence?.quote ?? '')].length).toBe(300);
+    expect(evidence?.quote.endsWith('😀')).toBe(true);
+    expect(evidence?.to).toBe((evidence?.from ?? 0) + (evidence?.quote.length ?? 0));
+    expect(unregistered?.message).not.toContain('\uFFFD');
+  });
+});
+

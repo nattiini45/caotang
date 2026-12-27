@@ -24,15 +24,27 @@ import {
 } from '@caotang/store';
 
 import { citationKeys } from '../citation-keys.js';
-import { DETERMINISTIC_CHECK_LABELS } from '../model.js';
+import { DETERMINISTIC_CHECK_LABELS, EVIDENCE_QUOTE_LIMIT } from '../model.js';
+import { codePointLength, codePointPrefix } from '../text.js';
 import { groupKey, labelOf, stated, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
 
 const QUOTE_BRIEF = 80;
 
-/** A quote in a finding's one-line message: whitespace folded and capped, so a 4,000-character passage does not fill the card. */
+/** A quote in a finding's one-line message: whitespace folded and capped at code-point boundaries, so a 4,000-character passage does not fill the card. */
 function brief(text: string): string {
   const folded = text.replace(/\s+/gu, ' ').trim();
-  return folded.length <= QUOTE_BRIEF ? folded : `${folded.slice(0, QUOTE_BRIEF - 1)}…`;
+  return codePointLength(folded) <= QUOTE_BRIEF ? folded : `${codePointPrefix(folded, QUOTE_BRIEF - 1)}…`;
+}
+
+/**
+ * The finding identity token for a bibliography key: its code points as fixed-width lowercase hex. A key is case-sensitive in the
+ * register, while a fact group is lowercased; encoding the exact key keeps `Smith` and `smith` two findings without changing the
+ * group's lowercase rule.
+ */
+function keyToken(key: string): string {
+  let token = '';
+  for (const character of key) token += (character.codePointAt(0) ?? 0).toString(16).padStart(6, '0');
+  return token;
 }
 
 interface RegisterEntry {
@@ -64,6 +76,9 @@ function sourceTitleOf(source: Source): string {
 
 /** A `[@key]` in a scanned body whose key no register entry carries. One finding per document and key, quoting the bracket. */
 export function checkCitationUnregistered(input: CheckInput): CheckOutput {
+  const label = `“${DETERMINISTIC_CHECK_LABELS['citation.unregistered']}”`;
+  // A partial codex (entries a read rule withheld) cannot prove a key unregistered; the run keeps its earlier findings instead.
+  if (input.registerIncomplete === true) return { drafts: [], notes: [`${label} not evaluated: codex entries were withheld from this scan`] };
   const registered = new Set(registerEntries(input).map((entry) => entry.key));
   const drafts: DraftFinding[] = [];
   for (const scene of input.scenes) {
@@ -71,12 +86,12 @@ export function checkCitationUnregistered(input: CheckInput): CheckOutput {
     for (const mark of citationKeys(scene.body)) {
       if (registered.has(mark.key) || seen.has(mark.key)) continue;
       seen.add(mark.key);
-      const quote = scene.body.slice(mark.start, mark.end).slice(0, 300);
+      const quote = codePointPrefix(scene.body.slice(mark.start, mark.end), EVIDENCE_QUOTE_LIMIT);
       drafts.push({
         checkId: 'citation.unregistered',
         type: 'citation-unregistered',
         severity: 'warning',
-        factGroup: groupKey(`${scene.docId}|${mark.key}`, 'citation-unregistered'),
+        factGroup: groupKey(`${scene.docId}|${keyToken(mark.key)}`, 'citation-unregistered'),
         evidence: [{ docId: scene.docId, quote, from: mark.start, to: mark.start + quote.length }],
         ...stated({
           id: 'coherence.citation.unregistered',

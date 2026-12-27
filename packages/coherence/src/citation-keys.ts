@@ -5,6 +5,9 @@
  * module cannot depend on the csl engine (the engine is its own lazy chunk, csl.md §14, while this module is in the first-load
  * graph), so the scan below is a mirror of csl's reader. `test/coherence-citation-syntax.test.ts` holds the two readers to the same
  * marks on one corpus, so a syntax change cannot land in only one of them.
+ *
+ * The mirror reads a body in one forward pass: the nearest `]`, `@`, newline and the end of each key-character run are tabulated
+ * once, so a candidate bracket is judged in constant time and a malformed body of unmatched `[` costs linear time, not quadratic.
  */
 
 /** One citation a body writes: the key it names and the body offsets of the bracket. */
@@ -16,17 +19,18 @@ export interface CitationKey {
   readonly end: number;
 }
 
-/** The `[` a citation bracket would start at, or null when the text there is not a citation. */
-function readCitationKey(markdown: string, start: number): CitationKey | null {
-  const close = markdown.indexOf(']', start);
-  if (close === -1) return null;
-  const inner = markdown.slice(start + 1, close);
-  // `[-@key]`, `[@key]`, `[@see @key, p. 12]` — one citation per bracket (csl.md §13).
-  const match = /^(?<prefix>(?:[^@\n]*?))(?<suppress>-)?@(?<key>[A-Za-z0-9_:.#$%&+?<>~/-]+)(?<rest>(?:,[^@\n]*)?)$/u.exec(inner);
-  if (match === null) return null;
-  const key = match.groups?.['key'] ?? '';
-  if (key === '') return null;
-  return { key, start, end: close + 1 };
+/** The characters csl's key class admits: ASCII letters and digits, plus `_:.#$%&+?<>~/-`. */
+const KEY_PUNCTUATION = '_:.#$%&+?<>~/-';
+
+function isKeyChar(character: string | undefined): boolean {
+  if (character === undefined) return false;
+  const code = character.charCodeAt(0);
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    KEY_PUNCTUATION.includes(character)
+  );
 }
 
 /**
@@ -45,35 +49,103 @@ function closingFence(markdown: string, from: number, length: number): number {
   return -1;
 }
 
+interface ScanTables {
+  /** The first `]` at or after each index, or -1. */
+  readonly nextClose: Int32Array;
+  /** The first `@` at or after each index, or -1. */
+  readonly nextAt: Int32Array;
+  /** The first newline at or after each index, or -1. */
+  readonly nextNewline: Int32Array;
+  /** Just past the run of key characters that starts at each index (the index itself when it is not a key character). */
+  readonly keyEnd: Int32Array;
+}
+
+/** One backward pass tabulating what a candidate bracket needs, so each `[` is judged in O(1). */
+function scanTables(markdown: string): ScanTables {
+  const length = markdown.length;
+  const nextClose = new Int32Array(length + 1).fill(-1);
+  const nextAt = new Int32Array(length + 1).fill(-1);
+  const nextNewline = new Int32Array(length + 1).fill(-1);
+  const keyEnd = new Int32Array(length + 1);
+  keyEnd[length] = length;
+  let close = -1;
+  let at = -1;
+  let newline = -1;
+  for (let index = length - 1; index >= 0; index -= 1) {
+    const character = markdown[index];
+    if (character === ']') close = index;
+    else if (character === '@') at = index;
+    else if (character === '\n') newline = index;
+    nextClose[index] = close;
+    nextAt[index] = at;
+    nextNewline[index] = newline;
+    keyEnd[index] = isKeyChar(character) ? (isKeyChar(markdown[index + 1]) ? (keyEnd[index + 1] ?? index + 1) : index + 1) : index;
+  }
+  return { nextClose, nextAt, nextNewline, keyEnd };
+}
+
+/**
+ * The key a bracket starting at `start` and closing at `close` (the first `]` after it) names, or null when the text between them
+ * is not a citation. The rule is csl's `readCitation` exactly: no newline, exactly one `@`, a non-empty key run right after it,
+ * and nothing after the key but an optional `,…` locator.
+ */
+function readCitationKeyAt(markdown: string, start: number, close: number, tables: ScanTables): CitationKey | null {
+  const from = start + 1;
+  if (from >= close) return null;
+  const newline = tables.nextNewline[from] ?? -1;
+  if (newline !== -1 && newline < close) return null;
+  const at = tables.nextAt[from] ?? -1;
+  if (at === -1 || at >= close) return null;
+  const secondAt = tables.nextAt[at + 1] ?? -1;
+  if (secondAt !== -1 && secondAt < close) return null;
+  const keyStart = at + 1;
+  if (keyStart >= close || !isKeyChar(markdown[keyStart])) return null;
+  const keyStop = tables.keyEnd[keyStart] ?? close;
+  if (keyStop < close && markdown[keyStop] !== ',') return null;
+  return { key: markdown.slice(keyStart, keyStop), start, end: close + 1 };
+}
+
 /** The citations in a Markdown body, in reading order. Code — a fenced block or a code span — is not a citation (csl.md §13). */
 export function citationKeys(markdown: string): CitationKey[] {
   const found: CitationKey[] = [];
+  const length = markdown.length;
+  let tables: ScanTables | undefined;
   let index = 0;
-  while (index < markdown.length) {
-    const char = markdown[index];
-    if (char === '`') {
-      const run = /^`+/.exec(markdown.slice(index))?.[0] ?? '`';
+  while (index < length) {
+    const character = markdown[index];
+    if (character === '`') {
+      let runLength = 0;
+      while (index + runLength < length && markdown[index + runLength] === '`') runLength += 1;
       const atLineStart = index === 0 || markdown[index - 1] === '\n';
-      const lineEnd = markdown.indexOf('\n', index);
-      const alone = (lineEnd === -1 ? markdown.slice(index + run.length) : markdown.slice(index + run.length, lineEnd)).trim() === '';
-      if (run.length >= 3 && atLineStart && alone) {
-        const closing = closingFence(markdown, index + run.length, run.length);
-        if (closing !== -1) {
-          index = closing;
-          continue;
+      if (runLength >= 3 && atLineStart) {
+        const lineEnd = markdown.indexOf('\n', index);
+        const rest = (lineEnd === -1 ? markdown.slice(index + runLength) : markdown.slice(index + runLength, lineEnd)).trim();
+        if (rest === '') {
+          const closing = closingFence(markdown, index + runLength, runLength);
+          if (closing !== -1) {
+            index = closing;
+            continue;
+          }
         }
       }
-      const closing = markdown.indexOf(run, index + run.length);
-      index = closing === -1 ? markdown.length : closing + run.length;
+      const run = '`'.repeat(runLength);
+      const closing = markdown.indexOf(run, index + runLength);
+      index = closing === -1 ? length : closing + runLength;
       continue;
     }
-    const mark = char === '[' ? readCitationKey(markdown, index) : null;
-    if (mark === null) {
-      index += 1;
-      continue;
+    if (character === '[') {
+      tables ??= scanTables(markdown);
+      const close = tables.nextClose[index + 1] ?? -1;
+      // No closing bracket remains anywhere after this point, so no later bracket can close either.
+      if (close === -1) break;
+      const mark = readCitationKeyAt(markdown, index, close, tables);
+      if (mark !== null) {
+        found.push(mark);
+        index = mark.end;
+        continue;
+      }
     }
-    found.push(mark);
-    index = mark.end;
+    index += 1;
   }
   return found;
 }

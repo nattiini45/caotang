@@ -92,7 +92,8 @@ export function runChecks(input: CheckInput, ids: readonly DeterministicCheckId[
   for (const id of DETERMINISTIC_CHECK_IDS) {
     if (!wanted.has(id)) continue;
     const output = DETERMINISTIC_CHECKS[id](shared);
-    drafts.push(...output.drafts);
+    // Appended one by one: a check with many drafts (a high-cardinality citation scan) would overflow the call stack with a spread.
+    for (const draft of output.drafts) drafts.push(draft);
     // Two timeline checks count the same unscheduled scenes; a note a run already holds is not said twice.
     for (const note of output.notes) if (!notes.includes(note)) notes.push(note);
     for (const entryId of output.inconclusiveEntryIds ?? []) if (!inconclusiveEntryIds.includes(entryId)) inconclusiveEntryIds.push(entryId);

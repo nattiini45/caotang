@@ -116,6 +116,11 @@ export interface CheckInput {
   /** The source shelf's records and annotations, with its reading projections when the run read them (#437). Absent is the same as none. */
   readonly shelf?: ShelfFacts;
   /**
+   * True when a read rule withheld codex entries, so the register this run sees is only part of the whole: a missing key then proves
+   * nothing and the negative registration check must not run (#437). Carried as a flag, never as the withheld keys themselves.
+   */
+  readonly registerIncomplete?: boolean;
+  /**
    * The documents the run's scope resolved to (§6.2), when the caller narrowed it. Absent means every scanned scene. The
    * capitalisation check picks its example among these scenes so a document-scoped scan reports what is wrong in its scope.
    */

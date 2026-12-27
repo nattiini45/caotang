@@ -8,7 +8,7 @@ import { messageOf } from '@caotang/ids';
 import { publishScan, scanTool, type CoherenceFile, type ScanComputeOutcome, type ScanData, type ScopeSpec, type ToolFailure, type ToolResult } from '@caotang/coherence';
 import { InkCompilerNotLoaded } from '@caotang/dialogue';
 import { dialogueFactsOf, excludedBy, projectScanInput } from '@caotang/harness';
-import { sourceProjectionArtifactPath, validProjection, type ProjectState, type ReadingProjection } from '@caotang/store';
+import { SOURCE_LIMITS, sourceProjectionArtifactPath, validProjection, type ProjectState, type ReadingProjection } from '@caotang/store';
 import type { DirectoryHandleLike } from '../fs-access.js';
 import { requestInkCompiler } from '../ink-compiler.js';
 import { SaveChannel } from '../save-channel.js';
@@ -17,16 +17,22 @@ import { CoherenceFolderError, type CoherencePort, type CoherenceStatus, type Fi
 
 /* lingui-set comment="Interpolated values: error is why the findings file could not be saved." */
 
-/** The reading projection of every source a citation annotation links to, read for a worker scan (sources-and-evidence.md §3.1, §5.6). */
-async function sourceProjectionsOf(host: FindingsHost, state: ProjectState): Promise<Record<string, ReadingProjection>> {
+/**
+ * The reading projection of every source a citation annotation links to, read for a worker scan (sources-and-evidence.md §3.1, §5.6).
+ * A cancelled scan stops before the next read and before decoding what it last awaited; a projection over the shelf cap is unreadable.
+ */
+async function sourceProjectionsOf(host: FindingsHost, state: ProjectState, signal?: AbortSignal): Promise<Record<string, ReadingProjection>> {
   const out: Record<string, ReadingProjection> = {};
   const shelf = state.sources;
   if (shelf === undefined) return out;
   const cited = new Set(shelf.annotations.filter((annotation) => annotation.kind === 'citation').map((annotation) => annotation.sourceId));
+  const aborted = (): boolean => signal?.aborted === true;
   for (const source of shelf.sources) {
+    if (aborted()) break;
     if (!cited.has(source.id) || source.text === undefined) continue;
     const bytes = await host.readSourceArtifact(sourceProjectionArtifactPath(source));
-    if (bytes === undefined) continue;
+    if (aborted()) break;
+    if (bytes === undefined || bytes.byteLength > SOURCE_LIMITS.projectionBytes) continue;
     try {
       const parsed: unknown = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
       if (validProjection(parsed)) out[source.id] = parsed;
@@ -242,14 +248,34 @@ export class SessionFindings {
         manifest: input.state.manifest,
         documents: [...input.state.documents].map(([id, document]) => [id, document.revision]),
         excludedDocIds: input.excludedDocIds,
+        // Shelf records, annotations and projection references: an edit or undo while the scan runs makes its result stale.
+        sources: input.state.sources ?? null,
       });
       const version = inputVersion(projected);
-      const sourceProjections = await sourceProjectionsOf(this.host, projected.state);
-      if (controller.signal.aborted) return refused.cancelled();
+      const requestedChecks = options.checks;
+      const wantsQuotes = requestedChecks === undefined || requestedChecks.some((id) => id === 'citation.quote-mismatch' || id === 'citation.pinpoint-missing');
+      let sourceProjections: Record<string, ReadingProjection> | undefined;
+      if (wantsQuotes) {
+        try {
+          sourceProjections = await sourceProjectionsOf(this.host, projected.state, controller.signal);
+        } catch {
+          // A storage failure while reading the shelf's projections is a refusal, not a rejected scan; nothing is published.
+          if (controller.signal.aborted) return refused.cancelled();
+          if (this.host.stopped()) return refused.closed();
+          return { ok: false, code: 'storage-failed', message: t`The source text needed for the citation checks could not be read. Nothing was written. Try the scan again.` };
+        }
+        if (controller.signal.aborted) return refused.cancelled();
+        if (this.host.stopped()) return refused.closed();
+      }
       let outcome: ScanComputeOutcome;
       try {
         outcome = await this.host.worker().scan(
-          { ...projected, params, sourceProjections, ...(options.approvedLargeScope ? { approvedLargeScope: true } : {}) },
+          {
+            ...projected,
+            params,
+            ...(sourceProjections === undefined ? {} : { sourceProjections }),
+            ...(options.approvedLargeScope ? { approvedLargeScope: true } : {}),
+          },
           controller.signal,
         );
       } catch {
