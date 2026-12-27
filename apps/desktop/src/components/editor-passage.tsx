@@ -32,6 +32,8 @@ export interface PassageMenuOptions {
   readonly docId: string;
   readonly onDiscussPassage: ((attachment: ManuscriptPassageAttachment) => void) | undefined;
   readonly session: ProjectSession;
+  /** Whether the editor is the view in front. */
+  readonly visible: boolean;
   /** Opens the shelf's reader at a passage the manuscript citation lookup resolved (sources-and-evidence.md §5.6). */
   readonly onOpenSourcePassage?: ((target: ManuscriptPassageTarget) => void) | undefined;
 }
@@ -49,7 +51,7 @@ export interface PassageMenu {
 }
 
 /** The passage menu's state, capture and handlers for one editor. */
-export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSourcePassage, session }: PassageMenuOptions): PassageMenu {
+export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSourcePassage, session, visible }: PassageMenuOptions): PassageMenu {
   // Whether the writer has a passage selected, which is what the Discuss-selection menu opens on (sources-and-evidence.md §4.1).
   const [hasPassage, setHasPassage] = useState(false);
   const [open, setOpen] = useState(false);
@@ -145,6 +147,7 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSo
         body={passageBody.body}
         selection={passageBody.selection ?? undefined}
         session={session}
+        editorHidden={!visible}
         sources={session.state.sources?.sources ?? []}
         annotations={session.state.sources?.annotations ?? []}
         onOpenPassage={onOpenSourcePassage}

@@ -45,15 +45,16 @@ export function pageNumberOfLocator(locator: string | undefined): number | undef
 
 /**
  * The citation mark a caret or selection sits in, or undefined. A collapsed caret counts inside the brackets; a
- * selection counts when it overlaps the mark at all, so selecting part of the citation is enough. Code spans and
- * fences hold no citations because `findCitations` already skips them.
+ * selection counts when it overlaps the mark at all, so selecting part of the citation is enough, and names none when it
+ * overlaps two. Code spans and fences hold no citations because `findCitations` already skips them.
  */
 export function citationMarkAt(body: string, selection: { readonly from: number; readonly to: number }): CitationMark | undefined {
-  return findCitations(body).find((mark) =>
+  const [mark, other] = findCitations(body).filter((found) =>
     selection.from === selection.to
-      ? mark.start <= selection.from && selection.from < mark.end
-      : selection.from < mark.end && selection.to > mark.start,
+      ? found.start <= selection.from && selection.from < found.end
+      : selection.from < found.end && selection.to > found.start,
   );
+  return other === undefined ? mark : undefined;
 }
 
 /**

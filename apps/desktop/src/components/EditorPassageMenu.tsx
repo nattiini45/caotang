@@ -43,6 +43,7 @@ export default function EditorPassageMenu({
   annotations = [],
   onOpenPassage,
   session,
+  editorHidden,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -59,6 +60,8 @@ export default function EditorPassageMenu({
   readonly onOpenPassage?: (target: ManuscriptPassageTarget) => void;
   /** Reads a source's stored projection when its record carries no page count. */
   readonly session: ProjectSession;
+  /** The writer is on another view. The editor stays mounted behind it, and a lookup still waiting must not pull them back. */
+  readonly editorHidden: boolean;
 }): ReactNode {
   useLingui();
   const [picking, setPicking] = useState<{ readonly sourceId: string; readonly page: number; readonly quote: string; readonly occurrences: readonly EvidenceOccurrence[] } | null>(null);
@@ -71,10 +74,11 @@ export default function EditorPassageMenu({
     [body, selection, navigable],
   );
 
-  // A lookup can wait on a stored projection. Opening the menu again, another activation or unmount makes it stale, and it then
-  // does nothing. A reopening on the same selection hands over the same capture, so the opening itself has to count.
+  // A lookup can wait on a stored projection. Opening the menu again, another activation, hiding the editor or unmounting makes
+  // it stale, and it then does nothing. A reopening on the same selection hands over the same capture, so the opening itself has to count.
   const lookup = useRef(0);
   useEffect(() => { if (open) lookup.current += 1; }, [open, body, selection]);
+  useEffect(() => { if (editorHidden) lookup.current += 1; }, [editorHidden]);
   useEffect(() => () => { lookup.current += 1; }, []);
 
   const collapseWhitespace = (text: string): string => text.replaceAll(/\s+/g, ' ').trim();

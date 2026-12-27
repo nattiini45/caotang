@@ -40,9 +40,9 @@ beforeEach(() => {
 
 const view = setupView({ stubs: ['dialog', 'layout'] });
 
-async function render(key: string, open: boolean, selection = selectionOf(key)): Promise<void> {
+async function render(key: string, open: boolean, selection = selectionOf(key), editorHidden = false): Promise<void> {
   await view.render(
-    <EditorPassageMenu open={open} onOpenChange={() => {}} anchor={anchor} onCut={() => {}} onCopy={() => {}} onDiscuss={() => {}}
+    <EditorPassageMenu editorHidden={editorHidden} open={open} onOpenChange={() => {}} anchor={anchor} onCut={() => {}} onCopy={() => {}} onDiscuss={() => {}}
       body={bodyOf(key)} selection={selection} sources={sources} annotations={[]} onOpenPassage={opened} session={session} />,
   );
 }
@@ -83,4 +83,14 @@ it('keeps a lookup whose menu only closed after the choice', async () => {
   await render('slow2020', false, selection);
   await act(async () => reads[0]!(projection));
   expect(opened).toHaveBeenCalledExactlyOnceWith({ sourceId: 's_AAAAAAAAAA', page: 1, emptyNote: true });
+});
+
+it('drops a lookup once the writer has left the editor for another view', async () => {
+  const selection = selectionOf('slow2020');
+  await render('slow2020', true, selection);
+  await goToSource();
+  await render('slow2020', false, selection);
+  await render('slow2020', false, selection, true);
+  await act(async () => reads[0]!(projection));
+  expect(opened).not.toHaveBeenCalled();
 });

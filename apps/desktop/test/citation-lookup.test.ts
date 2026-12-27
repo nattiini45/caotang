@@ -68,6 +68,10 @@ describe('citationMarkAt', () => {
     expect(mark?.locator).toBe('S. 42');
   });
 
+  it('finds none for a selection across two citations, which names no single one', () => {
+    expect(citationMarkAt(body, { from: 8, to: body.indexOf('roe1999') + 3 })).toBeUndefined();
+  });
+
   it('finds the mark a selection overlaps, and nothing outside one', () => {
     expect(citationMarkAt(body, { from: 8, to: 11 })?.key).toBe('doe2020');
     expect(citationMarkAt(body, { from: 0, to: 5 })).toBeUndefined();
