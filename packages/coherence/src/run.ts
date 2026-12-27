@@ -34,6 +34,12 @@ export interface DeterministicOptions extends AssembleOptions {
   readonly checks?: readonly DeterministicCheckId[];
   readonly now: Date;
   readonly randomBytes?: RandomBytes;
+  /**
+   * True for a run whose notes an agent reads (the coherence.scan answer, a goal check): a recurrence note then gives only the count,
+   * never the finding messages, which can name a shelf source or codex entry outside the agent's context. The writer's runs keep the
+   * detailed messages.
+   */
+  readonly countOnlyRecurrences?: boolean;
 }
 
 export interface DeterministicResult {
@@ -165,7 +171,8 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
     ranIds,
     scopeDocIds: [...scopeDocIds],
     unavailable: [...unavailable],
-    reviewed: scope.map((scene) => ({ docId: scene.docId, revision: scene.revision })),
+    // A run that ran nothing reviewed nothing: marking a document reviewed would hide its next edit from a changed scan.
+    reviewed: ranIds.length === 0 ? [] : scope.map((scene) => ({ docId: scene.docId, revision: scene.revision })),
     emptyDocIds: assembled.snapshot.emptyDocIds,
     excludedDocIds: [...new Set([...assembled.snapshot.excludedDocIds, ...(options.excludedDocIds ?? [])])],
     checkNotes: output.notes,
@@ -182,7 +189,7 @@ export function publishDeterministic(
   state: ProjectState,
   file: CoherenceFile,
   compute: DeterministicComputeResult,
-  options: { readonly now: Date; readonly randomBytes?: RandomBytes },
+  options: { readonly now: Date; readonly randomBytes?: RandomBytes; readonly countOnlyRecurrences?: boolean },
 ): DeterministicResult {
   const scopeDocIds = new Set(compute.scopeDocIds);
   const unavailable = new Set(compute.unavailable);
@@ -242,7 +249,7 @@ export function publishDeterministic(
   if (report.redetectedDismissed > 0) notes.push(`${report.redetectedDismissed} previously dismissed finding(s) still present`);
   if (report.redetectedFixed.length > 0) {
     notes.push(
-      compute.policyRestricted
+      compute.policyRestricted || options.countOnlyRecurrences === true
         ? `recurred after marked fixed: ${report.redetectedFixed.length} ${report.redetectedFixed.length === 1 ? 'finding' : 'findings'}`
         : recurredAfterFixedNote(next, report.redetectedFixed),
     );
@@ -271,5 +278,9 @@ export function publishDeterministic(
 
 export function runDeterministic(state: ProjectState, file: CoherenceFile, options: DeterministicOptions): DeterministicResult {
   const compute = computeDeterministic(state, file, options);
-  return publishDeterministic(state, file, compute, { now: options.now, randomBytes: options.randomBytes });
+  return publishDeterministic(state, file, compute, {
+    now: options.now,
+    randomBytes: options.randomBytes,
+    ...(options.countOnlyRecurrences === true ? { countOnlyRecurrences: true } : {}),
+  });
 }

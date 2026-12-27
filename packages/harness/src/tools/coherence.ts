@@ -229,6 +229,8 @@ export function coherencePorts(clock: () => number, source: CoherenceSource = {}
       termDefinitionSites: projected?.termDefinitionSites,
       policyRestricted: projected?.policyRestricted,
       withheldCodexIds: projected?.withheldCodexIds,
+      // An agent reads this answer: recurrence notes stay count-only, so they cannot carry a private register label or key.
+      countOnlyRecurrences: true,
       now: new Date(clock()),
       approvedLargeScope,
       detector: countIn,

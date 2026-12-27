@@ -3,9 +3,11 @@
  *
  * The register checks read the whole codex and shelf, so a finding may name a shelf source or a codex entry that is not in the
  * agent's context: a shelf source is visible only when the turn pins it (sources-and-evidence.md §4.1), and a codex entry only when
- * its inclusion policy would put it in the prompt (never is never; manual only when pinned or attached to a visible node; a withheld
- * entry never). A finding whose subject is not visible is redacted before its message or group identity reaches an agent — the goal
- * check's failures and the coherence.scan answer both ask here.
+ * its inclusion policy would put it in the prompt (never is never; a withheld entry never; a manual entry only when the step pins
+ * it — the context projection admits a manual entry only through the turn's focus scopes, which a goal check and a scan answer do
+ * not have, so a readable document elsewhere in the project does not authorize it). A finding whose subject is not visible is
+ * redacted before its message or group identity reaches an agent — the goal check's failures and the coherence.scan answer both
+ * ask here.
  */
 
 import { entryWithheld, pinnedSourceIds, type ContextOverrides } from '@caotang/context';
@@ -44,9 +46,8 @@ export function citationFindingIsPrivate(
       if (entry.includePolicy === 'never') return true;
       if (chosenIds(overrides, 'exclude', 'codex').has(entry.id)) return true;
       if (entry.includePolicy === 'manual') {
-        const pinned = chosenIds(overrides, 'include', 'codex').has(entry.id);
-        const attached = entry.attachments.some((nodeId) => !withheld.has(nodeId));
-        return !pinned && !attached;
+        // No focus scopes are available here, so an attached manual entry is not authorized by a readable document: only a pin is.
+        return !chosenIds(overrides, 'include', 'codex').has(entry.id);
       }
       return false;
     }

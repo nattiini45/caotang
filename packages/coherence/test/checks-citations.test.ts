@@ -303,3 +303,41 @@ describe('the register checks over repeated and restricted runs (#437)', () => {
   });
 });
 
+describe('reviewed scope and the agent’s verdict on uncited findings (#437)', () => {
+  it('marks no document reviewed when every requested check was skipped', () => {
+    const state = buildState({ scenes: [{ id: 'one', title: 'Chapter One', body: 'Old text.' }] });
+    state.sources = { version: 1, sources: [shelfSource()], annotations: [annotation('h_7K2QX9M4A1', anchor('Gone words.'))] };
+    const base = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'full' }, checks: ['citation.unregistered'], now: NOW, detector: detect });
+    const reviewedBefore = base.file.reviewState['one']?.lastReviewedRevision;
+    expect(reviewedBefore).toBeDefined();
+    const doc = state.documents.get('one');
+    if (doc === undefined) throw new Error('fixture: missing scene');
+    doc.body = 'New [@ghost] text.';
+    doc.revision += 1;
+    // A changed scan that asks only for a quote check with no projections runs nothing: the edit must stay unreviewed.
+    const skipped = runDeterministic(state, base.file, { scope: { mode: 'changed' }, checks: ['citation.quote-mismatch'], now: NOW, detector: detect });
+    expect(skipped.run.checkIds).toEqual([]);
+    expect(skipped.file.reviewState['one']?.lastReviewedRevision).toBe(reviewedBefore);
+    // The next unrestricted changed scan still reads the edited scene and reports its new citation.
+    const changed = runDeterministic(state, skipped.file, { scope: { mode: 'changed' }, checks: ['citation.unregistered'], now: NOW, detector: detect });
+    expect(changed.run.scope.docIds).toContain('one');
+    expect(changed.file.findings.some((finding) => finding.checkId === 'citation.unregistered' && finding.message.includes('[@ghost]'))).toBe(true);
+  });
+
+  it('refuses to verify an uncited finding when no document was scanned', () => {
+    const entryFixture = entry(KEYED, 'The Act', { type: 'authority', citation: { bibliographyKey: 'act1997' } });
+    const state = buildState({ scenes: [{ id: 'one', title: 'Chapter One', body: 'Nothing cited.' }], entries: [entryFixture] });
+    const first = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'full' }, checks: ['citation.uncited'], now: NOW, detector: detect });
+    const card = first.file.findings.find((finding) => finding.checkId === 'citation.uncited');
+    if (card === undefined) throw new Error('fixture: expected an uncited finding');
+    const request = { findingId: card.id, status: 'fixed' };
+    const empty = buildState({ scenes: [], entries: [entryFixture] });
+    const blind = setFindingStatusForAgent(empty, first.file, request, { now: NOW, detector: detect });
+    expect(!blind.ok && blind.refusal).toBe('cannot-verify');
+    const cited = buildState({ scenes: [{ id: 'one', title: 'Chapter One', body: 'See [@act1997].' }], entries: [entryFixture] });
+    const fixed = setFindingStatusForAgent(cited, first.file, request, { now: NOW, detector: detect });
+    expect(fixed.ok).toBe(true);
+  });
+});
+
+

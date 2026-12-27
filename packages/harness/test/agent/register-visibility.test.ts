@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { emptyCoherenceFile, runDeterministic } from '@caotang/coherence';
+import { emptyCoherenceFile, markFindingFixed, runDeterministic } from '@caotang/coherence';
 import type { ProjectState } from '@caotang/store';
 
 import type { ContextOverrides } from '@caotang/context';
@@ -66,6 +66,19 @@ function scanFor(state: ProjectState): ReturnType<typeof runDeterministic> {
 
 const SPEC: CheckSpec = { kind: 'coherence.clean', scope: FULL, checks: ['citation.uncited'], minSeverity: 'info' };
 
+function portContext(state: ProjectState, overrides?: ContextOverrides): PortContext {
+  return {
+    state,
+    turnId: 'turn-1',
+    dispatch: () => { throw new Error('unused'); },
+    dispatchInherited: () => { throw new Error('unused'); },
+    dispatchAsync: async () => { throw new Error('unused'); },
+    recordEffect: () => {},
+    logRow: () => {},
+    ...(overrides === undefined ? {} : { contextOverrides: overrides }),
+  } as unknown as PortContext;
+}
+
 describe('citation register privacy in agent goals', () => {
   it('keeps an unpinned shelf source and a never-included authority out of the goal failures and intent', () => {
     const state = stateWithPrivateRegister();
@@ -123,30 +136,68 @@ describe('citation register privacy in agent goals', () => {
     const state = stateWithPrivateRegister();
     const port = coherencePorts(() => NOW.getTime())['coherence.scan'];
     if (port === undefined) throw new Error('fixture: no coherence.scan port');
-    const context = (overrides?: ContextOverrides): PortContext =>
-      ({
-        state,
-        turnId: 'turn-1',
-        dispatch: () => { throw new Error('unused'); },
-        dispatchInherited: () => { throw new Error('unused'); },
-        dispatchAsync: async () => { throw new Error('unused'); },
-        recordEffect: () => {},
-        logRow: () => {},
-        ...(overrides === undefined ? {} : { contextOverrides: overrides }),
-      }) as unknown as PortContext;
 
-    const unpinned = port({ scope: { mode: 'full' }, checks: ['citation.uncited'] }, context());
+    const unpinned = port({ scope: { mode: 'full' }, checks: ['citation.uncited'] }, portContext(state));
     expect(unpinned.ok).toBe(true);
     const hiddenAnswer = JSON.stringify(unpinned);
     for (const secret of ['Private Report', 'privkey2020', 'Hidden Authority', 'secretkey2020', 's_secret0001', 'c_secret0001']) {
       expect(hiddenAnswer).not.toContain(secret);
     }
 
-    const pinned = port({ scope: { mode: 'full' }, checks: ['citation.uncited'] }, context({ include: [{ kind: 'source', id: SOURCE_ID }] }));
+    const pinned = port({ scope: { mode: 'full' }, checks: ['citation.uncited'] }, portContext(state, { include: [{ kind: 'source', id: SOURCE_ID }] }));
     expect(pinned.ok).toBe(true);
     const pinnedAnswer = JSON.stringify(pinned);
     expect(pinnedAnswer).toContain('s_secret0001');
     expect(pinnedAnswer).not.toContain('c_secret0001');
     expect(pinnedAnswer).not.toContain('secretkey2020');
+  });
+
+  it('does not let a readable document outside the focus scope authorize an attached manual entry', () => {
+    const state = stateWithPrivateRegister();
+    const docId = state.manifest.tree.find((node) => node.type === 'document')?.id ?? '';
+    state.manifest.codex?.push({
+      id: 'c_MANUAL0001',
+      name: 'Manual Authority',
+      aliases: [],
+      type: 'authority',
+      description: '',
+      includePolicy: 'manual',
+      caseSensitive: false,
+      exclude: [],
+      attachments: [docId],
+      keywords: [],
+      origin: 'manual',
+      sources: [],
+      citation: { bibliographyKey: 'manualkey2020' },
+    });
+    state.coherence = scanFor(state).file;
+    const unpinned = evaluateCheck(SPEC, state, { now: NOW });
+    expect(JSON.stringify(unpinned)).not.toContain('Manual Authority');
+    expect(JSON.stringify(unpinned)).not.toContain('manualkey2020');
+    const pinned = evaluateCheck(SPEC, state, { now: NOW, overrides: { include: [{ kind: 'codex', id: 'c_MANUAL0001' }] } });
+    expect(JSON.stringify(pinned)).toContain('Manual Authority');
+    expect(JSON.stringify(pinned)).not.toContain('Hidden Authority');
+  });
+
+  it('returns count-only recurrence notes in the coherence.scan answer and keeps the detailed note for the writer', () => {
+    const state = stateWithPrivateRegister();
+    const first = scanFor(state);
+    let fixedFile = first.file;
+    for (const finding of fixedFile.findings) fixedFile = markFindingFixed(fixedFile, finding.id, undefined, NOW);
+
+    const writer = runDeterministic(state, fixedFile, { scope: FULL, checks: ['citation.uncited'], now: NOW, detector: countIn });
+    expect(writer.run.notes?.join(' ')).toContain('Private Report');
+    expect(writer.run.notes?.join(' ')).toContain('Hidden Authority');
+
+    state.coherence = fixedFile;
+    const port = coherencePorts(() => NOW.getTime())['coherence.scan'];
+    if (port === undefined) throw new Error('fixture: no coherence.scan port');
+    const result = port({ scope: { mode: 'full' }, checks: ['citation.uncited'] }, portContext(state));
+    expect(result.ok).toBe(true);
+    const answer = JSON.stringify(result);
+    expect(answer).toContain('recurred after marked fixed: 2 findings');
+    for (const secret of ['Private Report', 'privkey2020', 'Hidden Authority', 'secretkey2020']) {
+      expect(answer).not.toContain(secret);
+    }
   });
 });

@@ -284,6 +284,7 @@ export function agentScan(
         checks,
         now,
         detector: countIn,
+        countOnlyRecurrences: true,
         ...defined({ dialogue }),
         ...exclusionOf(withheld),
       }),
