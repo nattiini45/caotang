@@ -16,10 +16,13 @@ const choices = () => ({ include: [{ kind: 'codex' as const, id: 'c_KEEPER0001' 
 function setup() {
   const db = memoryDb();
   const seen: (ContextOverrides | undefined)[] = [];
-  const agent: TaskAgent = { stageOnly: async (_steps, options) => {
-    seen.push(structuredClone(options?.contextOverrides));
-    return { proposals: [{ text: 'A draft.', words: 2, revision: 0 }], revisions: [{}], refusals: [], stopped: false, modelCalls: 1, tokens: { promptTokens: 10, completionTokens: 2, requests: 1 } };
-  } };
+  const agent: TaskAgent = {
+    planOnly: async () => ({ refusals: [], stopped: false, modelCalls: 0, tokens: { promptTokens: 0, completionTokens: 0, requests: 0 } }),
+    stageOnly: async (_steps, options) => {
+      seen.push(structuredClone(options?.contextOverrides));
+      return { proposals: [{ text: 'A draft.', words: 2, revision: 0 }], revisions: [{}], refusals: [], stopped: false, modelCalls: 1, tokens: { promptTokens: 10, completionTokens: 2, requests: 1 } };
+    },
+  };
   const store = new TaskStore(db);
   let busy = false;
   const queue = () => new TaskQueue({ projectId: PROJECT, store, agentFor: () => agent, foregroundBusy: () => busy, locksAvailable: () => true, newId: () => 'task_CONTEXT001' });
