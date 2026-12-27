@@ -17,7 +17,7 @@ export default defineConfig({
   plugins: [derivedI18nPlugin({ repoRoot: REPO_ROOT }), lingui({ macroTransform: true, failOnCompileError: true })],
   resolve: {
     alias: {
-      '@caotang/mcp-client/stdio-node': new URL('./packages/mcp-client/src/stdio-node.ts', import.meta.url).pathname,
+      '@caotang/mcp-client/stdio-node': fileURLToPath(new URL('./packages/mcp-client/src/stdio-node.ts', import.meta.url)),
     },
   },
   test: {
