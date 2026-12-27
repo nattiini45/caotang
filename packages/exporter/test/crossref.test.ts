@@ -401,6 +401,41 @@ describe('resolveCrossReferences — a literal comment opener, pipe-led prose an
     expect(body).toContain('    See @clause:scope.');
     expect(result.plan.items.get('clause:scope')?.display).toBe('Clause 1.1');
   });
+
+  it('numbers and resolves after a fenced example written in a list item', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'One', level: 1, number: 1 },
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '- ~~~~\n  @clause:scope\n  ~~~~\n\n## Scope {#clause:scope}\n\nSee @clause:scope.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = result.bodies.get('a') ?? '';
+    expect(body).toContain('- ~~~~\n  @clause:scope\n  ~~~~');
+    expect(body).toContain('## 1.1 Scope');
+    expect(body).toContain('See Clause 1.1.');
+  });
+
+  it('keeps a relative link target that starts on a new line while resolving the prose reference beside it', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'One', level: 1, number: 1 },
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '## Scope {#clause:scope}\n\n[the clause](\n  ../notes/@clause:scope.md) links @clause:scope.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = result.bodies.get('a') ?? '';
+    expect(body).toContain('[the clause](\n  ../notes/@clause:scope.md)');
+    expect(body).toContain('links Clause 1.1.');
+  });
 });
 
 describe('resolveCrossReferences — clause numbering across parts, and a title-less figure', () => {

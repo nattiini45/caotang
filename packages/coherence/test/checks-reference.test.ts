@@ -338,6 +338,30 @@ describe('the label and reference scanner', () => {
     // A lazy paragraph continuation is still prose.
     expect(referencesOfBody('Prose\n    @fig:afterlabel').map((ref) => ref.written)).toEqual(['@fig:afterlabel']);
   });
+
+  it('masks a fence opened on a list item line and ends an unclosed fence with its list item', () => {
+    const fenced = '- ~~~~\n  @fig:inside\n  ~~~~\n\n## Scope {#clause:scope}\n\nSee @fig:outside.';
+    expect(maskedMarkdown(fenced)).toHaveLength(fenced.length);
+    expect(labelsOfBody(fenced).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(fenced).map((ref) => ref.written)).toEqual(['@fig:outside']);
+    // The opener and closer are read relative to the list item's content column.
+    const ordered = '1. ```\n   @fig:inside\n   ```\n\nSee @fig:outside.';
+    expect(referencesOfBody(ordered).map((ref) => ref.written)).toEqual(['@fig:outside']);
+    // An unclosed fence ends when its list item ends, so the heading and reference after it are scanned.
+    const open = '- ~~~\n  @fig:inside\n\n## Scope {#clause:scope}\n\nSee @fig:outside.';
+    expect(labelsOfBody(open).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(open).map((ref) => ref.written)).toEqual(['@fig:outside']);
+  });
+
+  it('masks a relative destination that starts on the line after ]( or a definition colon', () => {
+    const link = '[see @fig:text](\n  ../notes/@fig:dest.png "Title @fig:title") and @fig:outside.';
+    expect(maskedMarkdown(link)).toHaveLength(link.length);
+    expect(referencesOfBody(link).map((ref) => ref.written)).toEqual(['@fig:text', '@fig:title', '@fig:outside']);
+    const definition = '[ref]:\n  ../notes/@fig:dest.png "@fig:title"\n\nSee @fig:outside.';
+    expect(referencesOfBody(definition).map((ref) => ref.written)).toEqual(['@fig:title', '@fig:outside']);
+    // A plain destination on the next line leaves a reference after the link alone.
+    expect(referencesOfBody('[x](\n  ../notes/plain.md) and @fig:outside.').map((ref) => ref.written)).toEqual(['@fig:outside']);
+  });
 });
 
 describe('reference.unresolved (coherence.md §5.4)', () => {

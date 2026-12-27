@@ -111,6 +111,9 @@ function quoteMarkers(text: string, limit = Number.POSITIVE_INFINITY): { readonl
   return { depth, contentStart: i };
 }
 
+/** A list item marker opening a container's content: a bullet or an ordered marker, then whitespace or the line's end. */
+const LIST_MARKER = /^( {0,3})([-+*]|\d{1,9}[.)])([ \t]+|$)/;
+
 /**
  * The body with fenced code blocks, indented code blocks, HTML comments, inline code spans and URLs turned into spaces.
  * Length and every offset are kept, so a match on the masked text is a match on the body at the same index. An inline
@@ -162,8 +165,35 @@ export function maskedMarkdown(
     return undefined;
   };
   let fence: string | undefined;
-  let fenceDepth = 0;
+  let fenceQuoteDepth = 0;
+  let fenceListIndent = 0;
   let blankBefore = true;
+  const listIndents: number[] = [];
+  /**
+   * The container prefix of one line: its blockquote markers and, when the line opens or continues a list item, the
+   * content column of the innermost list item; `contentStart` is where that content begins. Updates the open list
+   * items for the lines that follow.
+   */
+  const containerOf = (text: string): { readonly quoteDepth: number; readonly listIndent: number; readonly contentStart: number } => {
+    const quotes = quoteMarkers(text);
+    const rest = text.slice(quotes.contentStart);
+    if (rest.trim() === '') return { quoteDepth: quotes.depth, listIndent: 0, contentStart: quotes.contentStart };
+    const marker = LIST_MARKER.exec(rest);
+    if (marker !== null) {
+      const markerStart = (marker[1] ?? '').length;
+      const markerText = marker[2] ?? '';
+      const gap = (marker[3] ?? '').length;
+      const contentCol = markerStart + markerText.length + (gap === 0 ? 1 : gap);
+      while (listIndents.length > 0 && (listIndents[listIndents.length - 1] ?? 0) > markerStart) listIndents.pop();
+      listIndents.push(contentCol);
+      return { quoteDepth: quotes.depth, listIndent: contentCol, contentStart: quotes.contentStart + contentCol };
+    }
+    const indentation = (/^[ \t]*/.exec(rest)?.[0] ?? '').length;
+    while (listIndents.length > 0 && indentation < (listIndents[listIndents.length - 1] ?? 0)) listIndents.pop();
+    const listIndent = listIndents[listIndents.length - 1] ?? 0;
+    if (listIndent === 0) return { quoteDepth: quotes.depth, listIndent: 0, contentStart: quotes.contentStart };
+    return { quoteDepth: quotes.depth, listIndent, contentStart: quotes.contentStart + listIndent };
+  };
   let indentedCode = false;
   let inComment = false;
   let lineIndex = 0;
@@ -171,20 +201,28 @@ export function maskedMarkdown(
     let line = lines[lineIndex];
     if (line === undefined) break;
     // A fenced code block: every line is code until the matching closing fence, so a comment marker or a backtick
-    // inside it is plain code and starts neither a comment nor a span. A fence opened inside a blockquote is tracked at
-    // that container's depth and ends with the quote.
+    // inside it is plain code and starts neither a comment nor a span. A fence opened inside a blockquote or list item
+    // is tracked at that container's depth and ends when its container does.
     if (fence !== undefined) {
-      if (fenceDepth > 0 && quoteMarkers(line.text, fenceDepth).depth < fenceDepth) {
-        fence = undefined;
-        fenceDepth = 0;
+      const quotes = quoteMarkers(line.text, fenceQuoteDepth);
+      let ended = quotes.depth < fenceQuoteDepth;
+      let content = line.text.slice(quotes.contentStart);
+      if (!ended && fenceListIndent > 0 && content.trim() !== '') {
+        const indentation = (/^[ \t]*/.exec(content)?.[0] ?? '').length;
+        if (indentation < fenceListIndent) ended = true;
+        else content = content.slice(fenceListIndent);
       }
-      if (fence !== undefined) {
+      if (ended) {
+        fence = undefined;
+        fenceQuoteDepth = 0;
+        fenceListIndent = 0;
+      } else {
         blank(line.start, line.end);
-        const content = fenceDepth > 0 ? line.text.slice(quoteMarkers(line.text, fenceDepth).contentStart) : line.text;
         const run = FENCE_CLOSE.exec(content)?.[1];
         if (run !== undefined && run[0] === fence[0] && run.length >= fence.length) {
           fence = undefined;
-          fenceDepth = 0;
+          fenceQuoteDepth = 0;
+          fenceListIndent = 0;
           blankBefore = true;
         } else {
           blankBefore = false;
@@ -197,12 +235,13 @@ export function maskedMarkdown(
     // Outside a comment, a fence line or an indented code line is code from its first character. A fence line inside
     // an HTML comment is comment text, not a fence: the comment state decides.
     if (!inComment) {
-      const container = quoteMarkers(line.text);
+      const container = containerOf(line.text);
       const run = fenceOpener(line.text.slice(container.contentStart));
       if (run !== undefined) {
         blank(line.start, line.end);
         fence = run;
-        fenceDepth = container.depth;
+        fenceQuoteDepth = container.quoteDepth;
+        fenceListIndent = container.listIndent;
         blankBefore = false;
         indentedCode = false;
         lineIndex += 1;
@@ -259,7 +298,8 @@ export function maskedMarkdown(
             // The attachment pass keeps a non-whitespace placeholder for inline code, and keeps line endings so the
             // line being measured stays the same; the matching pass blanks code like a comment.
             for (let k = at; k < end.at + open; k += 1) {
-              if (body[k] !== '\n' && body[k] !== '\r') chars[k] = 'x';
+              const ch = body[k];
+              if (ch !== '\n' && ch !== '\r') chars.fill('x', k, k + 1);
             }
           } else {
             blank(at, end.at + open);
@@ -289,10 +329,11 @@ export function maskedMarkdown(
   }
 
   // A label or a reference is never part of a link destination: mask every Markdown destination span (whatever its
-  // scheme), then each bare URL (`https://example.com/@fig:coast`). A destination may hold balanced parentheses
-  // (`https://example.org/wiki/Foo_(bar)`) and backslash-escaped parentheses; an unmatched `)` ends it. The scan reads
-  // the line as masked so far, so a URL inside code, a comment or an inline code span is already spaces. Only a GFM
-  // table row splits bare URLs at its cells: a pipe inside an ordinary link destination is part of the URL.
+  // scheme, and even when it starts on the line after `](` or a definition colon), then each bare URL
+  // (`https://example.com/@fig:coast`). A destination may hold balanced parentheses (`https://example.org/wiki/Foo_(bar)`)
+  // and backslash-escaped parentheses; an unmatched `)` ends it. The scan reads the body as masked so far, so a URL
+  // inside code, a comment or an inline code span is already spaces. Only a GFM table row splits bare URLs at its
+  // cells: a pipe inside an ordinary link destination is part of the URL.
   const URL_START = /https?:\/\//gi;
   const tableRows = tableRowLines(lines);
   // The attachment pass keeps a non-whitespace placeholder where a destination stood, so a labelled image still reads
@@ -301,9 +342,9 @@ export function maskedMarkdown(
     if (options.urlPlaceholder === true) chars.fill('x', from, to);
     else blank(from, to);
   };
+  const beforeUrls = chars.join('');
+  for (const span of markdownDestinations(beforeUrls)) maskSpan(span.from, span.to);
   for (const [lineIndex, line] of lines.entries()) {
-    const beforeDestinations = chars.slice(line.start, line.end).join('');
-    for (const span of markdownDestinations(beforeDestinations)) maskSpan(line.start + span.from, line.start + span.to);
     const maskedLine = chars.slice(line.start, line.end).join('');
     // A table cell ends at an unescaped pipe, so a URL masks nothing in the next cell. An escaped pipe stays in its cell.
     const bounds: number[] = [-1];
@@ -393,42 +434,58 @@ function inlineDestinationEnd(text: string, from: number, limit: number): number
 }
 
 /**
- * The destination spans of the Markdown links, images and link reference definitions on one line: the text after `](`
- * up to its closing or whitespace boundary (balanced parentheses and escapes included), and the destination after
- * `[label]:`. Link text, image alt text and titles stay untouched, so references written in them remain readable.
+ * The destination spans of the Markdown links, images and link reference definitions in a body: the text after `](`
+ * or after a definition's colon, which may start after the permitted line break. Link text, image alt text and titles
+ * stay untouched, so references written in them remain readable. Offsets are absolute in `text`.
  */
 function markdownDestinations(text: string): readonly { readonly from: number; readonly to: number }[] {
   const spans: { readonly from: number; readonly to: number }[] = [];
+  const destinationStart = (from: number): number => {
+    let i = from;
+    while (i < text.length && (text[i] === ' ' || text[i] === '\t')) i += 1;
+    if (text[i] === '\r' && text[i + 1] === '\n') i += 2;
+    else if (text[i] === '\n' || text[i] === '\r') i += 1;
+    else return i;
+    while (i < text.length && (text[i] === ' ' || text[i] === '\t')) i += 1;
+    return i;
+  };
   const addAngle = (start: number): boolean => {
     if (text[start] !== '<') return false;
     let j = start + 1;
-    while (j < text.length && text[j] !== '>') {
+    while (j < text.length && text[j] !== '>' && text[j] !== '\n' && text[j] !== '\r') {
       if (text[j] === '\\' && j + 1 < text.length) j += 1;
       j += 1;
     }
     if (text[j] === '>') spans.push({ from: start, to: j + 1 });
     return true;
   };
+  const addPlain = (start: number, balanced: boolean): void => {
+    let end = start;
+    if (balanced) end = inlineDestinationEnd(text, start, text.length);
+    else while (end < text.length && !/\s/.test(text[end] ?? '')) end += 1;
+    if (end > start) spans.push({ from: start, to: end });
+  };
   for (let i = 0; i + 1 < text.length; i += 1) {
     if (text[i] !== ']' || text[i + 1] !== '(' || isEscapedAt(text, i)) continue;
-    let start = i + 2;
-    while (start < text.length && (text[start] === ' ' || text[start] === '\t')) start += 1;
-    if (addAngle(start)) continue;
-    const end = inlineDestinationEnd(text, start, text.length);
-    if (end > start) spans.push({ from: start, to: end });
+    const start = destinationStart(i + 2);
+    if (start >= text.length) continue;
+    if (!addAngle(start)) addPlain(start, true);
   }
-  const definition = /^ {0,3}\[(?:[^\]\\]|\\.)*\]:[ \t]*/.exec(text);
-  if (definition !== null) {
-    const start = definition[0].length;
-    if (!addAngle(start)) {
-      let end = start;
-      while (end < text.length && !/\s/.test(text[end] ?? '')) end += 1;
-      if (end > start) spans.push({ from: start, to: end });
+  let lineStart = 0;
+  while (lineStart <= text.length) {
+    const newline = text.indexOf('\n', lineStart);
+    const lineEnd = newline < 0 ? text.length : newline;
+    const line = text.slice(lineStart, lineEnd);
+    const definition = /^ {0,3}\[(?:[^\]\\]|\\.)*\]:/.exec(line);
+    if (definition !== null) {
+      const start = destinationStart(lineStart + definition[0].length);
+      if (start < text.length && !addAngle(start)) addPlain(start, false);
     }
+    if (newline < 0) break;
+    lineStart = newline + 1;
   }
   return spans;
 }
-
 /** The 1-based line an offset is on. */
 export function lineOfOffset(body: string, offset: number): number {
   let line = 1;
