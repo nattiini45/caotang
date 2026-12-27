@@ -98,7 +98,7 @@ async function setup(model: CoherenceModel = reviewing(), published?: () => Prom
   const makeQueue = (m: CoherenceModel): TaskQueue => new TaskQueue({
     projectId: PROJECT,
     store,
-    agentFor: () => ({ stageOnly: async () => (published === undefined ? ONE_DRAFT : NO_DRAFTS) }),
+    agentFor: () => ({ planOnly: async () => ({ refusals: [], stopped: false, modelCalls: 0, tokens: { promptTokens: 0, completionTokens: 0, requests: 0 } }), stageOnly: async () => (published === undefined ? ONE_DRAFT : NO_DRAFTS) }),
     reviewFor: reviewRunnerFor(state, m, held, published),
     foregroundBusy: () => false,
     locksAvailable: () => true,
