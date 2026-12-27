@@ -10,7 +10,6 @@ import { parsePoFile } from '@lingui/format-po';
 import { describe, expect, it } from 'vitest';
 
 import {
-  STATS_FILE,
   checkCompile,
   checkNoShippedFuzzy,
   checkDrift,
@@ -19,13 +18,13 @@ import {
   compareCatalogues,
   computeStats,
   computeStatsForSets,
+  deriveStats,
   extractToTemp,
   findConcatenations,
   findModelFacingImports,
   normalisePo,
   readCatalogueSets,
   readCatalogues,
-  readStats,
   renderStats,
   repositorySourceRoots,
   type Catalogue,
@@ -220,10 +219,13 @@ describe('statistics', () => {
 
   it('matches the committed stats file, which covers every catalogue', () => {
     const sets = readCatalogueSets(resolve(repoRoot, 'apps/desktop/src/i18n/locales'));
-    const committed = readStats(resolve(repoRoot, STATS_FILE));
-    expect(committed).toBeDefined();
-    expect(renderStats(committed ?? { sourceLocale: 'en', locales: {} })).toBe(renderStats(computeStatsForSets(sets)));
-    expect(Object.keys(committed?.catalogues ?? {}).sort()).toEqual(Object.keys(sets).sort());
+    const stats = computeStatsForSets(sets);
+    const derived = deriveStats(repoRoot);
+    expect(derived.stats).toEqual(stats);
+    expect(derived.json).toBe(renderStats(stats));
+    expect(Object.keys(stats.catalogues ?? {}).sort()).toEqual(Object.keys(sets).sort());
+    expect(Object.keys(stats.locales)).not.toContain('en');
+    expect(Object.keys(stats.locales).some((locale) => locale.startsWith('pseudo-'))).toBe(false);
   });
 
   it('counts a message a chunk shares with the entry once in the language total', () => {

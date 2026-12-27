@@ -9,11 +9,11 @@ import type { TurnReport } from '../events.js';
 import { askBackFor, type PlanStep } from '../../plan.js';
 import { turnNonce } from '../untrusted.js';
 import { CONTEXT_PREVIEW_REQUEST } from './previews.js';
-import type { AgentSession, CompactionReport, ContextPreview, NoteRecord, Pins, RequestContextPreview, Settled, StageOnlyResult, SteerReceipt, SubmitOptions, TurnOptions } from './types.js';
+import type { AgentSession, CompactionReport, ContextPreview, NoteRecord, Pins, PlanOnlyResult, RequestContextPreview, Settled, StageOnlyResult, SteerReceipt, SubmitOptions, TurnOptions } from './types.js';
 import type { LoopContext } from './context.js';
 
 export function createSessionApi(ctx: LoopContext): AgentSession {
-  const { changeSummary, compactConversation, compaction, finished, gateway, givenPlanTurn, harness, loadEvery, markers, moveMarker, nativeToolsFor, now, options, parseStagingPlan, plannedTurn, plannerAddenda, plannerAssembly, previewWithPins, recentTurns, requestContext, resumeRun, runTurn, running, sessionName, stageSteps, stagedTurn, started, stepCalls } = ctx;
+  const { changeSummary, compactConversation, compaction, finished, gateway, givenPlanTurn, harness, loadEvery, markers, moveMarker, nativeToolsFor, now, options, parseStagingPlan, planOnly: planOnlyTurn, plannedTurn, plannerAddenda, plannerAssembly, previewWithPins, recentTurns, requestContext, resumeRun, runTurn, running, sessionName, stageSteps, stagedTurn, started, stepCalls } = ctx;
 
   /** The call id of the first step, from `stepId` on, that still has entries in the turn's undo group: where a restore to before `stepId` begins. */
   function firstWriting(turnId: string, groupId: string, stepId: string): string | undefined {
@@ -65,6 +65,8 @@ export function createSessionApi(ctx: LoopContext): AgentSession {
     },
 
     stageOnly: (steps: readonly PlanStep[], turnOptions: TurnOptions = {}): Promise<StageOnlyResult> => stageSteps(steps, turnOptions),
+
+    planOnly: (intent: string, turnOptions: TurnOptions = {}): Promise<PlanOnlyResult> => planOnlyTurn(intent, turnOptions),
 
     submitStaged(
       intent: string,
