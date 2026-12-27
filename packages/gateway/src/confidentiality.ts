@@ -509,8 +509,6 @@ function restoreReasoning(reasoning: readonly ReasoningBlock[], pairs: readonly 
   return reasoning.map((block) => ({ ...block, text: restoreText(block.text, pairs) }));
 }
 
-type JsonLineMode = 'any' | 'tool-results';
-
 /** Whether `text` is one complete JSON value (object, array or other), as JSON.parse reads it. */
 function isJsonText(text: string): boolean {
   try {
@@ -544,38 +542,51 @@ function mapJsonResult(text: string, pairs: readonly PseudonymPair[], site: stri
   });
 }
 
-/** An untrusted envelope opens with `<<untrusted …>>` and closes with `<</untrusted …>>` (context/untrusted.ts). */
-function isEnvelopeOpen(line: string): boolean {
-  const trimmed = line.trim();
-  return trimmed.startsWith('<<untrusted ') && trimmed.endsWith('>>');
+interface EnvelopeOpen {
+  readonly source: string;
+  readonly id: string;
 }
 
-function isEnvelopeClose(line: string): boolean {
-  const trimmed = line.trim();
-  return trimmed.startsWith('<</untrusted') && trimmed.endsWith('>>');
-}
-
-/** The `source="…"` label of an envelope's opening line, or undefined when the line does not carry one. */
-function envelopeSourceOf(line: string): string | undefined {
-  const marker = 'source="';
-  const at = line.indexOf(marker);
-  if (at < 0) return undefined;
-  const end = line.indexOf('"', at + marker.length);
-  if (end < 0) return undefined;
-  return line.slice(at + marker.length, end);
+interface EnvelopeClose {
+  readonly id: string;
 }
 
 /**
- * Refuses an envelope whose source label carries a party name. The label sits between quotes in the marker line and is
- * filled from a connector, hook, file or record name (context/untrusted.ts sourceLabel), so rewriting it could break the
- * envelope (a pseudonym may hold a quote or a newline) and forwarding it would leak the name. Refused, never echoed.
+ * Parses the complete opening marker an envelope generator writes (context/untrusted.ts openingOf):
+ * `<<untrusted source="…" id="…">>`. The source label holds no quote, angle bracket, backslash, control character or
+ * surrounding whitespace, and the id is letters and digits; labelOf writes at most 121 code units (120, or 121 when a
+ * surrogate pair crosses the bound). Anything else — extra fields, missing fields, a malformed value or trailing text —
+ * is not a marker and is handled as prose, never copied as a marker.
  */
-function checkEnvelopeSource(line: string, pairs: readonly PseudonymPair[]): void {
-  const label = envelopeSourceOf(line);
-  if (label === undefined) return;
-  if (!identifierHoldsName(label, pairs) && pseudonymiseText(label, pairs) === label) return;
+function parseEnvelopeOpen(line: string): EnvelopeOpen | undefined {
+  const match = /^<<untrusted source="([^"<>\\]+)" id="([A-Za-z0-9]+)">>$/.exec(line.trim());
+  if (match === null) return undefined;
+  const source = match[1]!;
+  if (source.length > 121 || source !== source.trim()) return undefined;
+  for (let i = 0; i < source.length; i += 1) {
+    const code = source.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) return undefined;
+  }
+  return { source, id: match[2]! };
+}
+
+/** Parses the complete closing marker `<</untrusted id="…">>`; anything else is prose. */
+function parseEnvelopeClose(line: string): EnvelopeClose | undefined {
+  const match = /^<<\/untrusted id="([A-Za-z0-9]+)">>$/.exec(line.trim());
+  if (match === null) return undefined;
+  return { id: match[1]! };
+}
+
+/**
+ * Refuses a recognized envelope marker whose preserved fields carry a party name. A source label is filled from a
+ * connector, hook, file or record name (context/untrusted.ts sourceLabel), and both marker lines are copied verbatim;
+ * rewriting a field could break the envelope (a pseudonym may hold a quote or a newline) and copying it would leak the
+ * name. Refused, never echoed.
+ */
+function checkEnvelopeField(field: string, pairs: readonly PseudonymPair[], where: 'source label' | 'id'): void {
+  if (!identifierHoldsName(field, pairs) && pseudonymiseText(field, pairs) === field) return;
   throw new EgressDeniedError(
-    'Confidentiality mode cannot send this message: an envelope\'s source label carries a redacted party, and rewriting the label would break the envelope. Rename the source, tool or file, or remove that name from the party map.',
+    `Confidentiality mode cannot send this message: an envelope marker's ${where} carries a redacted party, and rewriting the marker would break the envelope. Rename the source, tool or file, or remove that name from the party map.`,
   );
 }
 
@@ -594,13 +605,29 @@ function schemaSuffixOf(line: string): { readonly prefix: string; readonly json:
 }
 
 /**
+ * Whether trimmed envelope text begins like a serialized JSON object or array (a quoted key or `}` after `{`; a value
+ * start after `[`), rather than prose that merely opens with a bracket such as `[draft]` or `{note}`, or a Markdown
+ * link `[text](…)`. Used to refuse JSON-shaped envelope text that does not parse.
+ */
+function beginsLikeJson(text: string): boolean {
+  return /^\{\s*(?:"|\})/.test(text) || /^\[\s*(?:"|\{|\[|\]|-|\d)/.test(text);
+}
+
+/**
  * The text inside an untrusted envelope: serialized MCP content blocks (a whole JSON array or object) are rewritten
  * through the token walker so decoded strings match; a descriptor's `params:` schema is decoded the same way; any
- * other envelope text (a hook note, an external server's plain reply) is ordinary prose.
+ * other envelope text (a hook note, an external server's plain reply) is ordinary prose. Envelope text that begins
+ * like a JSON object or array but does not parse — a neutralised JSON body whose inserted backslashes broke an
+ * escape, say — is refused rather than matched as prose, where the escape could hide a protected name.
  */
 function mapEnvelopeContent(inner: string, pairs: readonly PseudonymPair[], site: string): string {
   const trimmed = inner.trim();
-  if ((trimmed.startsWith('{') || trimmed.startsWith('[')) && isJsonText(inner)) return mapJsonResult(inner, pairs, site);
+  if (beginsLikeJson(trimmed)) {
+    if (isJsonText(inner)) return mapJsonResult(inner, pairs, site);
+    throw new EgressDeniedError(
+      'Confidentiality mode cannot send this message: an envelope’s content looks like JSON but cannot be decoded safely, so its text cannot be checked for protected names. Change the tool output or remove that name from the party map, or turn the party map off.',
+    );
+  }
   const lines = inner.split('\n');
   if (!lines.some((line) => schemaSuffixOf(line) !== undefined)) return pseudonymiseText(inner, pairs);
   return lines
@@ -612,24 +639,16 @@ function mapEnvelopeContent(inner: string, pairs: readonly PseudonymPair[], site
     .join('\n');
 }
 
-/** A tool-result JSON line on the JSON wire (`modelResult` with `named` on): an object with a tool name and an ok flag. */
-function isToolResultLine(line: string): boolean {
-  if (!isJsonText(line)) return false;
-  const parsed = JSON.parse(line) as unknown;
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
-  const record = parsed as Record<string, unknown>;
-  return typeof record['tool'] === 'string' && typeof record['ok'] === 'boolean';
-}
-
 /**
  * Text that mixes ordinary prose with structured tool results: a tool message's JSON result and any appended
- * envelope, or a JSON-mode message. An untrusted envelope's content is decoded when it is serialized JSON (MCP
- * content blocks) and rewritten as prose otherwise; a JSON result line is rewritten through the token walker, so a
- * name after an escaped newline still matches (any JSON line for a tool result or an assistant/system message; a JSON
- * wire result line with a tool name and ok flag for a user message); a `params:` schema suffix is decoded the same
- * way; every other line is ordinary prose. Unmatched text passes through byte for byte.
+ * envelope, or a JSON-mode message. An untrusted envelope is recognized only when its opening and closing markers
+ * have the complete marker grammar and the same id; its preserved fields are checked and its content is decoded when
+ * it is serialized JSON (MCP content blocks) and rewritten as prose otherwise. A JSON line is rewritten through the
+ * token walker, so a name after an escaped newline still matches — any complete JSON object or array line on every
+ * role; a `params:` schema suffix is decoded the same way; every other line is ordinary prose. Unmatched text passes
+ * through byte for byte.
  */
-function mapMixedText(text: string, pairs: readonly PseudonymPair[], site: string, mode: JsonLineMode): string {
+function mapMixedText(text: string, pairs: readonly PseudonymPair[], site: string): string {
   if (text === '') return text;
   const lines = text.split('\n');
   const out: string[] = [];
@@ -642,11 +661,22 @@ function mapMixedText(text: string, pairs: readonly PseudonymPair[], site: strin
   let i = 0;
   while (i < lines.length) {
     const line = lines[i]!;
-    if (isEnvelopeOpen(line)) {
-      checkEnvelopeSource(line, pairs);
+    const open = parseEnvelopeOpen(line);
+    if (open !== undefined) {
       let close = i + 1;
-      while (close < lines.length && !isEnvelopeClose(lines[close]!)) close += 1;
-      if (close < lines.length) {
+      let closing: EnvelopeClose | undefined;
+      while (close < lines.length) {
+        const candidate = parseEnvelopeClose(lines[close]!);
+        if (candidate !== undefined && candidate.id === open.id) {
+          closing = candidate;
+          break;
+        }
+        close += 1;
+      }
+      if (closing !== undefined) {
+        checkEnvelopeField(open.source, pairs, 'source label');
+        checkEnvelopeField(open.id, pairs, 'id');
+        checkEnvelopeField(closing.id, pairs, 'id');
         flushProse();
         out.push(line);
         out.push(mapEnvelopeContent(lines.slice(i + 1, close).join('\n'), pairs, site));
@@ -658,8 +688,7 @@ function mapMixedText(text: string, pairs: readonly PseudonymPair[], site: strin
     const schema = schemaSuffixOf(line);
     const trimmed = line.trimStart();
     const looksJson = trimmed.startsWith('{') || trimmed.startsWith('[');
-    const jsonLine = mode === 'any' ? looksJson && isJsonText(line) : looksJson && isToolResultLine(line);
-    if (jsonLine) {
+    if (looksJson && isJsonText(line)) {
       flushProse();
       out.push(mapJsonResult(line, pairs, site));
       i += 1;
@@ -680,21 +709,41 @@ function mapMixedText(text: string, pairs: readonly PseudonymPair[], site: strin
 
 /**
  * The end of a complete JSON value at the start of `text` when a tool result is a (possibly pretty-printed) JSON value
- * followed by an appended note or envelope: the shortest prefix ending at a line boundary that JSON.parse accepts.
- * Undefined when the text does not begin with a JSON object or array.
+ * followed by an appended note or envelope: the end of the line holding the closing delimiter, when only JSON
+ * whitespace follows it on that line and the candidate parses. Scans nesting, strings and escapes once and validates
+ * the one candidate; undefined when the text does not begin with a JSON object or array, has no closing delimiter, or
+ * the candidate does not parse.
  */
 function leadingJsonEnd(text: string): number | undefined {
   const trimmed = text.trimStart();
   if (!(trimmed.startsWith('{') || trimmed.startsWith('['))) return undefined;
-  let at = 0;
-  while (at < text.length) {
-    const newline = text.indexOf('\n', at);
-    const end = newline < 0 ? text.length : newline;
-    if (end > 0 && isJsonText(text.slice(0, end))) return end;
-    if (newline < 0) break;
-    at = newline + 1;
+  let i = text.length - trimmed.length;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{' || ch === '[') depth += 1;
+    else if (ch === '}' || ch === ']') {
+      depth -= 1;
+      if (depth === 0) break;
+      if (depth < 0) return undefined;
+    }
   }
-  return undefined;
+  if (depth !== 0) return undefined;
+  let lineEnd = i + 1;
+  while (lineEnd < text.length && text[lineEnd] !== '\n') {
+    if (text[lineEnd] !== ' ' && text[lineEnd] !== '\t' && text[lineEnd] !== '\r') return undefined;
+    lineEnd += 1;
+  }
+  return isJsonText(text.slice(0, lineEnd)) ? lineEnd : undefined;
 }
 
 /**
@@ -704,20 +753,20 @@ function leadingJsonEnd(text: string): number | undefined {
  */
 function mapToolResultText(content: string, pairs: readonly PseudonymPair[]): string {
   const end = leadingJsonEnd(content);
-  if (end === undefined) return mapMixedText(content, pairs, 'a tool result', 'any');
+  if (end === undefined) return mapMixedText(content, pairs, 'a tool result');
   const head = mapJsonResult(content.slice(0, end), pairs, 'a tool result');
   const rest = content.slice(end);
-  return rest === '' ? head : head + mapMixedText(rest, pairs, 'a tool result', 'any');
+  return rest === '' ? head : head + mapMixedText(rest, pairs, 'a tool result');
 }
 
 /**
- * The JSON-aware mapping a message's text gets, by role: a tool message's text is a tool result (JSON-aware), a user
- * message decodes JSON wire result lines, and an assistant or system message decodes any JSON line. Cache parts get the
- * same mapping as the message's content.
+ * The JSON-aware mapping a message's text gets, by role: a tool message's text is a tool result (a leading JSON value
+ * decoded), and every other message decodes each complete JSON object or array line. Cache parts get the same mapping
+ * as the message's content.
  */
 function mapMessageText(text: string, pairs: readonly PseudonymPair[], role: ChatMessage['role']): string {
   if (role === 'tool') return mapToolResultText(text, pairs);
-  return mapMixedText(text, pairs, 'a conversation message', role === 'user' ? 'tool-results' : 'any');
+  return mapMixedText(text, pairs, 'a conversation message');
 }
 
 function mapMessageContent(content: string | readonly ContentPart[], pairs: readonly PseudonymPair[], role: ChatMessage['role']): string | readonly ContentPart[] {

@@ -16,8 +16,12 @@ import {
   type ChatChunk,
   type ProfileView,
 } from '../src/index.js';
+import { anthropicMessagesAdapter } from '../src/adapters/anthropic-messages.js';
+import { cacheSettingsFor } from '../src/adapters/cache.js';
+import type { AdapterContext } from '../src/adapters/types.js';
 import { wireMessages } from '../src/adapters/openai-chat.js';
-import { addEndpoint, collect, delta, finish, harness, ScriptedFetch, sseResponse, userMessage } from './helpers.js';
+import { resolveRoute } from '../src/presets/index.js';
+import { addEndpoint, bodyInput, collect, delta, finish, harness, ScriptedFetch, sseResponse, userMessage } from './helpers.js';
 
 const PAIRS = [
   { from: 'Acme GmbH', to: 'Party A' },
@@ -377,6 +381,106 @@ describe('the pseudonym map', () => {
     expect(assistant.messages[0]?.parts?.[0]?.text ?? '').not.toContain('Elena');
   });
 
+  it('maps marked cache parts through the same JSON-aware path as the content on every role, and in the adapter payload (F27)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    // The JSON object line keeps a name after an escaped newline: the `n` of `\n` would hide it from whole-word prose matching.
+    const json = JSON.stringify({ ok: true, data: { text: 'First line\nElena arrived' } });
+    expect(json).toContain('\\nElena');
+    for (const role of ['user', 'assistant', 'system'] as const) {
+      const line = 'First line\nElena arrived\n' + json;
+      const mapped = pseudonymiseRequest({ messages: [{ role, content: line, parts: [{ text: line, cacheBoundary: true }] }] }, pairs);
+      expect(mapped.messages[0]?.content).not.toContain('Elena');
+      expect(mapped.messages[0]?.content).toContain('Party A arrived');
+      expect(mapped.messages[0]?.parts?.[0]?.text ?? '').not.toContain('Elena');
+      expect(mapped.messages[0]?.parts?.[0]?.cacheBoundary).toBe(true);
+      expect(JSON.parse((mapped.messages[0]?.parts?.[0]?.text ?? '').split('\n').at(-1) ?? '')).toEqual({ ok: true, data: { text: 'First line\nParty A arrived' } });
+    }
+    const tool = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: json, parts: [{ text: json, cacheBoundary: true }] }] }, pairs);
+    expect(tool.messages[0]?.parts?.[0]?.text ?? '').not.toContain('Elena');
+    expect(tool.messages[0]?.parts?.[0]?.cacheBoundary).toBe(true);
+    // The Anthropic payload with explicit caching sends the marked user message as parts; the wire part is redacted too.
+    const spec = resolveRoute({ preset: 'anthropic', baseUrl: 'https://x.example/v1' }, 'claude-sonnet-5-5');
+    const ctx: AdapterContext = { baseUrl: 'https://x.example/v1', model: 'claude-sonnet-5-5', quirks: spec.quirks, caps: spec.caps };
+    const longContext = 'Context line.\n'.repeat(200) + json;
+    const req = pseudonymiseRequest({ messages: [{ role: 'user', content: longContext, parts: [{ text: longContext, cacheBoundary: true }] }] }, pairs);
+    const cache = cacheSettingsFor({ mode: 'auto' }, ctx.caps, 'profile-1', req);
+    expect(cache).toBeDefined();
+    const payload = JSON.stringify(anthropicMessagesAdapter.buildBody({ ...bodyInput(req, ctx), ...(cache === undefined ? {} : { cache }) }));
+    expect(payload).not.toContain('Elena');
+    expect(payload).toContain('Party A arrived');
+    expect(payload).toContain('cache_control');
+  });
+
+  it('refuses an envelope whose JSON-shaped body cannot be parsed, instead of matching it as prose (F29)', () => {
+    const pairs = [{ from: 'Acme "West"', to: 'Party A' }];
+    const inner = JSON.stringify([{ type: 'text', text: 'First line\nAcme "West" arrived' }]);
+    // A hidden character revealed by spotlight's neutralise becomes \u{E200B} inside the serialized array, breaking the escape.
+    const neutralised = inner.replace('First line', 'First line\u200B').replace('\u200B', '\\u{E200B}');
+    expect(neutralised).not.toBe(inner);
+    for (const source of ['mcp:srv/read', 'project:notes.md']) {
+      const envelope = `<<untrusted source="${source}" id="ABC">>\n${neutralised}\n<</untrusted id="ABC">>`;
+      let error: unknown;
+      try {
+        pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs);
+      } catch (thrown) {
+        error = thrown;
+      }
+      expect(error).toBeInstanceOf(EgressDeniedError);
+      expect(String((error as Error).message)).not.toContain('Acme');
+      expect(String((error as Error).message)).not.toContain('West');
+    }
+    // Envelope prose that merely opens with a bracket stays prose and is rewritten, not refused.
+    const prose = `<<untrusted source="mcp:Other/read" id="ABC">>\n[draft] Acme "West" arrived\n<</untrusted id="ABC">>`;
+    const mapped = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: prose }] }, pairs).messages[0]?.content as string;
+    expect(mapped).toContain('Party A arrived');
+  });
+
+  it('validates the complete envelope marker grammar and matching ids, and checks both markers before copying them (F30)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const header = JSON.stringify({ ok: true, data: { content: 'in the untrusted block below' } });
+    const refuse = (content: string): string => {
+      try {
+        pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content }] }, pairs);
+        return '';
+      } catch (error) {
+        expect(error).toBeInstanceOf(EgressDeniedError);
+        return String((error as Error).message);
+      }
+    };
+    // A recognized envelope whose closing marker id carries a party name is refused, not copied.
+    const closeMessage = refuse(header + '\n<<untrusted source="mcp-result:Other/read" id="Elena">>\nElena arrived\n<</untrusted id="Elena">>');
+    expect(closeMessage).not.toBe('');
+    expect(closeMessage).not.toContain('Elena');
+    // An extra field makes the opening marker malformed: it is prose, so names in the marker and content are redacted.
+    const extra = header + '\n<<untrusted source="mcp-result:Other/read" id="ABC" note="Elena">>\nElena arrived\n<</untrusted id="ABC">>';
+    const extraOut = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: extra }] }, pairs).messages[0]?.content as string;
+    expect(extraOut).not.toContain('Elena');
+    expect(extraOut).toContain('Party A arrived');
+    // Ids that do not match are not an envelope: the lines are prose and names in the marker or content are redacted.
+    const mismatched = header + '\n<<untrusted source="mcp-result:Other/read" id="ABC">>\nElena arrived\n<</untrusted id="XYZ">>';
+    const mismatchedOut = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: mismatched }] }, pairs).messages[0]?.content as string;
+    expect(mismatchedOut).not.toContain('Elena');
+    expect(mismatchedOut).toContain('Party A arrived');
+    // Only the closing marker with the matching id ends the envelope; a different-id close before it stays content.
+    const nested = header + '\n<<untrusted source="mcp-result:Other/read" id="ABC">>\n<</untrusted id="XYZ">\nElena arrived\n<</untrusted id="ABC">>';
+    const nestedOut = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: nested }] }, pairs).messages[0]?.content as string;
+    expect(nestedOut).not.toContain('Elena');
+    expect(nestedOut).toContain('Party A arrived');
+    expect(nestedOut).toContain('<</untrusted id="ABC">>');
+  });
+
+  it('splits a very long pretty-printed JSON array off an appended envelope in one pass (F31)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const bigObject = { ok: true, items: Array.from({ length: 4000 }, (_, i) => ({ i, text: 'row' })) };
+    const big = JSON.stringify(bigObject, null, 2);
+    const content = big + '\n<<untrusted source="mcp:Other/read" id="ABC">>\nElena arrived\n<</untrusted id="ABC">>';
+    const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content }] }, pairs).messages[0]?.content as string;
+    expect(out).not.toContain('Elena');
+    expect(out).toContain('Party A arrived');
+    const splitAt = out.indexOf('\n<<untrusted ');
+    expect(splitAt).toBeGreaterThan(0);
+    expect(JSON.parse(out.slice(0, splitAt))).toEqual(bigObject);
+  });
   it('refuses a substitution that forms another protected name with adjacent text', () => {
     const pairs = [{ from: 'Jane', to: 'Alice' }, { from: 'Alice Smith', to: 'Party B' }];
     let error: unknown;
