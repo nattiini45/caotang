@@ -49,8 +49,14 @@ export type BinderDeleteFilterParams = { readonly filterId: string };
 /** The comparators of goals-progress §2.2, which the bus names here so the goal shape reads from one place. */
 export type GoalComparatorParam = 'at-least' | 'at-most' | 'about';
 
-/** What a goal measures (goals-progress §2.2, §9.2): words, or characters counted as non-whitespace code points. */
-export type GoalMetricParam = 'words' | 'chars';
+/** What a goal measures (goals-progress §2.2, §9.2, §11): words, characters counted as non-whitespace code points, or estimated pages. */
+export type GoalMetricParam = 'words' | 'chars' | 'pages';
+
+/** What a section limit leaves out of its count (goals-progress §11). */
+export type GoalExclusionParam = 'footnotes' | 'references' | 'appendix' | 'captions';
+
+/** goals-progress §11: the exclusions a goal may name, in the order the form lists them. */
+export const LIMIT_EXCLUSIONS: readonly string[] = ['footnotes', 'references', 'appendix', 'captions'];
 
 /** The kinds a goal takes (goals-progress §9.3): a project goal, or a weekly or monthly session window attached to the manuscript. */
 export type GoalKindParam = 'project' | 'weekly' | 'monthly';
@@ -73,6 +79,8 @@ export interface ProjectGoalParams {
    * (1 to 28, or `last` for each month's last day). Absent means the default: the locale's first weekday, or the 1st.
    */
   readonly resetDay?: GoalResetDayParam;
+  /** goals-progress §11: the parts of the section the goal leaves out of its count. A project goal only. */
+  readonly exclude?: readonly GoalExclusionParam[];
   readonly comparator: GoalComparatorParam;
   readonly target: number;
   /** A calendar date, `YYYY-MM-DD`. Absent means open-ended. */
@@ -123,10 +131,10 @@ export const CRITERIA_KEYS: readonly string[] = [
 
 export const SEARCH_SURFACES: readonly string[] = ['title', 'synopsis', 'body'];
 export const GOAL_COMPARATORS: readonly string[] = ['at-least', 'at-most', 'about'];
-export const GOAL_METRICS: readonly string[] = ['words', 'chars'];
+export const GOAL_METRICS: readonly string[] = ['words', 'chars', 'pages'];
 export const GOAL_KINDS: readonly string[] = ['project', 'weekly', 'monthly'];
 const FILTER_KEYS: readonly string[] = ['id', 'name', 'root', 'criteria'];
-const GOAL_KEYS: readonly string[] = ['id', 'nodeId', 'metric', 'kind', 'resetDay', 'comparator', 'target', 'deadline', 'archived'];
+const GOAL_KEYS: readonly string[] = ['id', 'nodeId', 'metric', 'kind', 'resetDay', 'exclude', 'comparator', 'target', 'deadline', 'archived'];
 /** goals-progress §9.3: every month has a 28th, so a monthly goal resets on a day up to it, or on the month's last day. */
 export const MONTHLY_RESET_MAX = 28;
 
@@ -364,7 +372,7 @@ function readGoal(raw: unknown, snapshot: ValidationSnapshot): Result<ProjectGoa
   if (raw['metric'] !== undefined && (typeof raw['metric'] !== 'string' || !GOAL_METRICS.includes(raw['metric']))) {
     return invalid(`unknown metric "${String(raw['metric'])}"`, `a goal measures one of: ${GOAL_METRICS.join(', ')}`, 'goal.metric');
   }
-  const metric: GoalMetricParam = raw['metric'] === 'chars' ? 'chars' : 'words';
+  const metric: GoalMetricParam = raw['metric'] === 'chars' ? 'chars' : raw['metric'] === 'pages' ? 'pages' : 'words';
 
   let kind: GoalKindParam = 'project';
   if (raw['kind'] !== undefined) {
@@ -410,12 +418,36 @@ function readGoal(raw: unknown, snapshot: ValidationSnapshot): Result<ProjectGoa
     if (refused !== undefined) return invalid(refused.message, refused.hint, 'goal.resetDay');
   }
 
+  // goals-progress §11: exclusions are a non-empty list of the four names with no repeats, and only a project goal's.
+  let exclude: GoalExclusionParam[] | undefined;
+  if (raw['exclude'] !== undefined && raw['exclude'] !== null) {
+    const list = raw['exclude'];
+    if (!Array.isArray(list) || list.length === 0) {
+      return invalid('goal.exclude must list at least one exclusion', `name one or more of: ${LIMIT_EXCLUSIONS.join(', ')}`, 'goal.exclude');
+    }
+    const seen = new Set<string>();
+    for (const item of list as unknown[]) {
+      if (typeof item !== 'string' || !LIMIT_EXCLUSIONS.includes(item)) {
+        return invalid(`unknown exclusion "${String(item)}"`, `an exclusion is one of: ${LIMIT_EXCLUSIONS.join(', ')}`, 'goal.exclude');
+      }
+      if (seen.has(item)) {
+        return invalid(`goal.exclude names "${item}" twice`, 'name each exclusion once', 'goal.exclude');
+      }
+      seen.add(item);
+    }
+    if (kind !== 'project') {
+      return invalid(`a ${kind} goal takes no exclusions`, 'leave exclude out, or make it a project goal', 'goal.exclude');
+    }
+    exclude = list as GoalExclusionParam[];
+  }
+
   return ok({
     ...(id !== undefined ? { id } : {}),
     nodeId: node.id,
-    ...(metric === 'chars' ? { metric } : {}),
+    ...(metric !== 'words' ? { metric } : {}),
     ...(kind !== 'project' ? { kind } : {}),
     ...(resetDay !== undefined ? { resetDay: resetDay as GoalResetDayParam } : {}),
+    ...(exclude !== undefined ? { exclude } : {}),
     comparator: comparator as GoalComparatorParam,
     target: target as number,
     ...(deadline !== undefined ? { deadline } : {}),

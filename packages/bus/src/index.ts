@@ -308,6 +308,7 @@ export type {
   BinderSaveFilterParams,
   FurnitureRoot,
   GoalComparatorParam,
+  GoalExclusionParam,
   GoalKindParam,
   GoalMetricParam,
   GoalResetDayParam,
@@ -329,6 +330,7 @@ export {
   GOAL_COMPARATORS,
   GOAL_KINDS,
   GOAL_METRICS,
+  LIMIT_EXCLUSIONS,
   MONTHLY_RESET_MAX,
   SEARCH_SURFACES,
 } from './descriptors-furniture.js';

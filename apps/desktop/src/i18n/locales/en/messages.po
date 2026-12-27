@@ -1292,6 +1292,11 @@ msgstr "{count} {perDay, plural, one {character} other {characters}}"
 
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #: apps/desktop/src/app/footer-model.ts
+msgid "{count} {perDay, plural, one {page} other {pages}}"
+msgstr "{count} {perDay, plural, one {page} other {pages}}"
+
+#. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
+#: apps/desktop/src/app/footer-model.ts
 msgid "{count} {perDay, plural, one {word} other {words}}"
 msgstr "{count} {perDay, plural, one {word} other {words}}"
 
@@ -1479,6 +1484,16 @@ msgstr "{degree, select, least {at least} most {at most} other {about}} {count} 
 
 #. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
 #: apps/desktop/src/app/footer-model.ts
+msgid "{degree, select, least {at least} most {at most} other {about}} {count} {target, plural, one {page} other {pages}} on {title}"
+msgstr "{degree, select, least {at least} most {at most} other {about}} {count} {target, plural, one {page} other {pages}} on {title}"
+
+#. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
+#: apps/desktop/src/app/footer-model.ts
+msgid "{degree, select, least {at least} most {at most} other {about}} {count} {target, plural, one {page} other {pages}} on {title} by {by}"
+msgstr "{degree, select, least {at least} most {at most} other {about}} {count} {target, plural, one {page} other {pages}} on {title} by {by}"
+
+#. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
+#: apps/desktop/src/app/footer-model.ts
 msgid "{degree, select, least {at least} most {at most} other {about}} {count} {target, plural, one {word} other {words}} on {title}"
 msgstr "{degree, select, least {at least} most {at most} other {about}} {count} {target, plural, one {word} other {words}} on {title}"
 
@@ -1586,6 +1601,11 @@ msgstr "{entries, plural, one {# entry} other {# entries}} with {links, plural, 
 #: apps/desktop/src/app/coherence-io.ts
 msgid "{error} Findings are kept in this browser."
 msgstr "{error} Findings are kept in this browser."
+
+#. Interpolated values: key
+#: apps/desktop/src/app/mcp/app.ts
+msgid "{error} The native approval also could not be taken back: {cleanup}"
+msgstr "{error} The native approval also could not be taken back: {cleanup}"
 
 #. Interpolated values: cost, prompt, completion, requestsTotal, estimated, unpriced, provider
 #: apps/desktop/src/components/UsageBreakdown.tsx
@@ -3682,6 +3702,11 @@ msgstr "A goal needs a whole number of characters above zero."
 
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
+msgid "A goal needs a whole number of pages above zero."
+msgstr "A goal needs a whole number of pages above zero."
+
+#. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
+#: apps/desktop/src/components/InspectorGoals.tsx
 msgid "A goal needs a whole number of words above zero."
 msgstr "A goal needs a whole number of words above zero."
 
@@ -3726,6 +3751,11 @@ msgstr "A line on page {page} was lettered from a script that is not the one thi
 #: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
 msgstr "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
+
+#. Interpolated values: key
+#: apps/desktop/src/app/mcp/app.ts
+msgid "a local-process server has no token"
+msgstr "a local-process server has no token"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/workspace-folder-questions.tsx
@@ -4010,6 +4040,11 @@ msgstr "a segment of the episode"
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "A selected check is off in Settings. Deselect it here, or enable it there."
 msgstr "A selected check is off in Settings. Deselect it here, or enable it there."
+
+#. Interpolated values: key
+#: apps/desktop/src/app/mcp/app.ts
+msgid "a server with this command is already configured"
+msgstr "a server with this command is already configured"
 
 #. Prompt pack rows and checks. Interpolated values: name, shot and problem are a codex entry name, a shot label and a record problem; vendor is a video model's name; reason and failure are failure messages; where and the reasons come from the pack engine; the count is a number.
 #: apps/desktop/src/media/prompt-pack-model.ts
@@ -4983,6 +5018,11 @@ msgstr "Appearance"
 #: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Appears in"
 msgstr "Appears in"
+
+#. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
+#: apps/desktop/src/components/InspectorGoals.tsx
+msgid "Appendix"
+msgstr "Appendix"
 
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #: apps/desktop/src/app/activity-model.ts
@@ -5998,6 +6038,11 @@ msgstr "caption styling (bold, italic, colour) left out: a script line holds wor
 #: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Caption when there is no image"
 msgstr "Caption when there is no image"
+
+#. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
+#: apps/desktop/src/components/InspectorGoals.tsx
+msgid "Captions"
+msgstr "Captions"
 
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/ManuscriptImport.tsx
@@ -9345,6 +9390,11 @@ msgstr "Footnote {label}"
 msgid "Footnote without a marker"
 msgstr "Footnote without a marker"
 
+#. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
+#: apps/desktop/src/components/InspectorGoals.tsx
+msgid "Footnotes"
+msgstr "Footnotes"
+
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Footnotes, comments and deletions with no place in the text ({count}) are kept under “Unreferenced notes” in the notes of “{title}”."
@@ -10482,6 +10532,11 @@ msgstr "Inspector goal measure"
 
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #: apps/desktop/src/components/InspectorGoals.tsx
+msgid "Inspector goal pages"
+msgstr "Inspector goal pages"
+
+#. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
+#: apps/desktop/src/components/InspectorGoals.tsx
 msgid "Inspector goal words"
 msgstr "Inspector goal words"
 
@@ -11220,6 +11275,11 @@ msgstr "Leave out {name} from optional context for this request ({id})"
 #: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "Leave out manuscript text"
 msgstr "Leave out manuscript text"
+
+#. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
+#: apps/desktop/src/components/InspectorGoals.tsx
+msgid "Leave out of the count"
+msgstr "Leave out of the count"
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PromptPreview.tsx
@@ -13925,14 +13985,26 @@ msgstr "Page breaks ({count})"
 msgid "Page layout template"
 msgstr "Page layout template"
 
+#. Interpolated values: about, by, clock, count, day, degree, perDay, target, title
+#: apps/desktop/src/app/footer-model.ts
+msgid "pages"
+msgstr "pages"
+
+#. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
+#: apps/desktop/src/components/InspectorGoals.tsx
 #: apps/desktop/src/import-preview/yw7-source.ts
 #: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 #: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Pages"
 msgstr "Pages"
+
+#. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
+#: apps/desktop/src/components/InspectorGoals.tsx
+msgid "Pages (estimated)"
+msgstr "Pages (estimated)"
 
 #: apps/desktop/src/media/ScreenplayPreview.tsx
 msgid "Paginated preview"
@@ -15329,8 +15401,10 @@ msgstr "Reference"
 msgid "Reference title"
 msgstr "Reference title"
 
+#. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
+#: apps/desktop/src/components/InspectorGoals.tsx
 #: apps/desktop/src/media/ShotPromptEditor.tsx
 msgid "References"
 msgstr "References"
@@ -19749,6 +19823,11 @@ msgstr "The latest words are not in browser storage. Export a backup to keep the
 #: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "The linked dialogue container is archived, outside the manuscript or gone, so this scene is not compared with it."
 msgstr "The linked dialogue container is archived, outside the manuscript or gone, so this scene is not compared with it."
+
+#. Interpolated values: key
+#: apps/desktop/src/app/mcp/app.ts
+msgid "The local server was not approved, so nothing was added."
+msgstr "The local server was not approved, so nothing was added."
 
 #. Interpolated values: applied is the applied step count; total is the planned step count; steps is localized progress; spend is localized recorded usage; action is the pending run-log operation.
 #: apps/desktop/src/components/InterruptedRuns.tsx

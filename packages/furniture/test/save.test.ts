@@ -229,7 +229,7 @@ describe('saving a project goal (goals-progress §2.2, §4: project.saveGoal)', 
   it('refuses an unknown comparator, an unknown metric and a deadline that is not a date', () => {
     const base = { nodeId: 'act1', comparator: 'at-least', target: 100 };
     expect(prepareProjectGoal({ ...base, comparator: 'roughly' }, goalContext()).ok).toBe(false);
-    expect(prepareProjectGoal({ ...base, metric: 'pages' }, goalContext()).ok).toBe(false);
+    expect(prepareProjectGoal({ ...base, metric: 'sentences' }, goalContext()).ok).toBe(false);
     expect(prepareProjectGoal({ ...base, deadline: '2026-02-30' }, goalContext()).ok).toBe(false);
   });
 

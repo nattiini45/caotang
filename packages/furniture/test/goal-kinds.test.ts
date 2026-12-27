@@ -299,9 +299,9 @@ describe('saving a goal of either metric or kind (prepareProjectGoal)', () => {
   it('saves a chars goal, and refuses a metric the project does not measure', () => {
     const chars = prepareProjectGoal({ nodeId: 'act1', metric: 'chars', comparator: 'at-least', target: 5000 }, context);
     expect(chars.ok && chars.value.metric).toBe('chars');
-    const pages = prepareProjectGoal({ nodeId: 'act1', metric: 'pages', comparator: 'at-least', target: 5000 }, context);
-    expect(pages.ok).toBe(false);
-    if (!pages.ok) expect(pages.errors[0]).toContain('unknown metric "pages"');
+    const sentences = prepareProjectGoal({ nodeId: 'act1', metric: 'sentences', comparator: 'at-least', target: 5000 }, context);
+    expect(sentences.ok).toBe(false);
+    if (!sentences.ok) expect(sentences.errors[0]).toContain('unknown metric "sentences"');
   });
 
   it('saves a weekly goal on the manuscript with its kind, and a project goal with no kind key', () => {
