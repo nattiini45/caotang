@@ -19,6 +19,7 @@ What the sweep asserts:
 
 - `cors: 'ok'` — the chat route is readable, or the row is stale and the sweep fails. If the models route is not readable while chat is, the row stands and the test records a `cors-models-route` annotation naming both results. (Anthropic since 2026-10-26: `GET /v1/models` answers a bad key's 401 with no `Access-Control-Allow-Origin`, `POST /v1/messages` answers its 401 with one. The app then says the model list could not be read from the browser and chat may still work; see provider-gateway §9.)
 - `cors: 'blocked'` — the chat route really is blocked, so the disabled badge is the truth. The model list may be readable; it does not make the preset usable.
+- `cors: 'blocked'` with `corsVaries: true` — the provider answers its preflight differently from request to request, so `blocked` is the status a writer should expect rather than what every request does. The sweep still probes the preset and attaches its result, records a `cors-varies` annotation with the observed chat and models outcomes, and asserts nothing on that row.
 - `cors: 'unknown'` — recorded only.
 
 A key does not appear anywhere in this: a refused preflight fails before auth is consulted, and one that passes yields a 401/200 the sweep can read either way. What a keyless sweep cannot tell is whether a *valid* key's answer reads where the placeholder's does not (the Anthropic list is the live example, and Cerebras' and BytePlus' chat routes read as blocked for the same reason); the real-key round (§3) runs in Node and does not answer it, so that case is a manual check in a browser with a key. Run the sweep with:
@@ -27,7 +28,7 @@ A key does not appear anywhere in this: a refused preflight fails before auth is
 pnpm exec playwright test e2e/providers-cors.spec.ts
 ```
 
-The registry's `cors` field records the swept answer; presets that cannot answer a browser request carry a **"Desktop app or hosted only"** badge in Settings rather than pretending to work, and the desktop app, which makes the call itself, shows no such badge ([desktop.md §Native provider calls](desktop.md#native-provider-calls-405)). The local model presets (`cors: 'local'`) are not swept: they are on this computer, and §4 covers them.
+The registry's `cors` field records the swept answer; presets that cannot answer a browser request carry a **"Desktop app or hosted only"** badge in Settings rather than pretending to work, and the desktop app, which makes the call itself, shows no such badge ([desktop.md §Native provider calls](desktop.md#native-provider-calls-405)). A preset whose preflight answers differently request to request keeps `blocked` and that badge, and records `corsVaries: true` with a note so the sweep annotates it instead of asserting an outcome. The local model presets (`cors: 'local'`) are not swept: they are on this computer, and §4 covers them.
 
 ### The 2026-11-23 run
 
@@ -38,6 +39,14 @@ The sweep was run again and every row it could answer was recorded:
 - **Left `unknown`, because this run cannot claim either way:** Alibaba, whose preset address is a template with `{workspaceId}` and `{region}` placeholders and so resolves nowhere; Cerebras and BytePlus, whose chat preflights pass and whose answers then leave the allow-origin header off a wrong key's rejection, the case above where a real key may read; and the generic endpoint, whose reachability is whatever the writer types.
 
 The run's origin was a development server on loopback, which is what the sweep uses; a provider that allowlists `https://caotang.app` alone would read as blocked here and work there, so a `blocked` row is the browser's answer for that origin and not a statement about every origin.
+
+### The 2026-12-27 check
+
+Z.ai's chat route was probed again on 2026-12-27 from `https://caotang.app` and the sweep's loopback origin, with a placeholder key, after the sweep failed on a readable 401:
+
+- The chat preflight was answered differently from one request to the next: of 45 `OPTIONS` requests (a 15-round series on both origins plus a 15-request burst), 11 allowed the page (`Access-Control-Allow-Origin` for the request origin, `Access-Control-Allow-Methods: POST`, `Access-Control-Allow-Headers: authorization, content-type`) and 34 answered 200 with no `access-control-*` headers. Fresh Chromium contexts read the chat route in 2 of 14 attempts and failed CORS in the other 12.
+- The models preflight allowed both origins every time (30 of 30), and every actual chat `POST` (30 of 30) and models `GET` (30 of 30) answered 401 with `Access-Control-Allow-Origin` set to the request origin.
+- Z.ai stays `cors: 'blocked'`, now with `corsVaries: true` and its note, and the sweep records its observed outcome without asserting it. No other preset carries the flag.
 
 ## 3. The real-key round
 
