@@ -5,7 +5,10 @@
  * reads as the 1-based page the reader counts, and what answers is what the writer highlighted there.
  */
 import { findCitations, type CitationMark } from '@caotang/csl';
-import type { Source, SourceAnnotation } from '@caotang/sources';
+import type { Source, SourceAnnotation, SourceKind } from '@caotang/sources';
+
+/** The kinds the shelf reads as blocks (sources-and-evidence.md §2.5): they have no pages for a locator to count. */
+const BLOCK_KINDS: ReadonlySet<SourceKind> = new Set(['html', 'epub', 'rtf', 'text', 'docx', 'odt']);
 
 /** Where the manuscript lookup navigates: the shelf opens the source at the page, focusing the `[start, end)` span when the passage carries one (sources-and-evidence.md §5.6). */
 export interface ManuscriptPassageTarget {
@@ -17,6 +20,18 @@ export interface ManuscriptPassageTarget {
   readonly end?: number;
   /** The page carries no annotation at all: the reader opens it and says nothing is highlighted there yet. */
   readonly emptyNote?: boolean;
+  /** The passage's text has changed under its highlight: the reader opens the page, marks nothing and says so. */
+  readonly staleNote?: boolean;
+}
+
+/**
+ * Where an annotation opens. A re-extraction stamps the new text's hash on every annotation it can still place (§5.4), so
+ * one carrying another hash has offsets into text that is gone, and marking them would show words the writer never chose.
+ */
+export function annotationTarget(source: Source | undefined, annotation: SourceAnnotation, page: number): ManuscriptPassageTarget {
+  return annotation.anchor.textSha === source?.text?.sha256
+    ? { sourceId: annotation.sourceId, page, start: annotation.anchor.from, end: annotation.anchor.to }
+    : { sourceId: annotation.sourceId, page, staleNote: true };
 }
 
 /** The outcome of looking one inline citation up, every failure named so the panel can say why nothing opened. */
@@ -25,6 +40,7 @@ export type ManuscriptCitationLookup =
   | { readonly kind: 'pick'; readonly sourceId: string; readonly page: number; readonly annotations: readonly SourceAnnotation[] }
   | { readonly kind: 'none'; readonly sourceId: string; readonly page: number }
   | { readonly kind: 'no-projection'; readonly sourceId: string }
+  | { readonly kind: 'no-pages'; readonly sourceId: string }
   | { readonly kind: 'out-of-range'; readonly sourceId: string }
   | { readonly kind: 'no-locator'; readonly sourceId: string }
   | { readonly kind: 'ambiguous-key' }
@@ -41,15 +57,33 @@ export function pageNumberOfLocator(locator: string | undefined): number | undef
 
 /**
  * The citation mark a caret or selection sits in, or undefined. A collapsed caret counts inside the brackets; a
- * selection counts when it overlaps the mark at all, so selecting part of the citation is enough. Code spans and
- * fences hold no citations because `findCitations` already skips them.
+ * selection counts when it overlaps the mark at all, so selecting part of the citation is enough, and names none when it
+ * overlaps two. Code spans and fences hold no citations because `findCitations` already skips them.
  */
 export function citationMarkAt(body: string, selection: { readonly from: number; readonly to: number }): CitationMark | undefined {
-  return findCitations(body).find((mark) =>
+  const [mark, other] = findCitations(body).filter((found) =>
     selection.from === selection.to
-      ? mark.start <= selection.from && selection.from < mark.end
-      : selection.from < mark.end && selection.to > mark.start,
+      ? found.start <= selection.from && selection.from < found.end
+      : selection.from < found.end && selection.to > found.start,
   );
+  return other === undefined ? mark : undefined;
+}
+
+/**
+ * The lookup, for a shelf whose record may lack a page count: the count then comes from the stored projection before anything
+ * navigates, so a page past the end is still refused. A count that cannot be read opens nothing, as a missing projection does.
+ */
+export async function resolveManuscriptCitation(
+  mark: { readonly key: string; readonly locator?: string },
+  sources: readonly Source[],
+  annotations: readonly SourceAnnotation[],
+  readPageCount: (source: Source) => Promise<number | undefined>,
+): Promise<ManuscriptCitationLookup> {
+  const [source, other] = sources.filter((entry) => entry.bibliographyKey === mark.key);
+  if (source?.text === undefined || source.text.pages !== undefined || BLOCK_KINDS.has(source.kind) || other !== undefined) return lookupManuscriptCitation(mark, sources, annotations);
+  const pages = await readPageCount(source);
+  if (pages === undefined) return { kind: 'no-projection', sourceId: source.id };
+  return lookupManuscriptCitation(mark, [{ ...source, text: { ...source.text, pages } }], annotations);
 }
 
 /**
@@ -71,6 +105,7 @@ export function lookupManuscriptCitation(
   const source = matches[0];
   if (source === undefined) return { kind: 'unknown-key' };
   if (source.text === undefined) return { kind: 'no-projection', sourceId: source.id };
+  if (BLOCK_KINDS.has(source.kind)) return { kind: 'no-pages', sourceId: source.id };
   const page = pageNumberOfLocator(mark.locator);
   if (page === undefined) return { kind: 'no-locator', sourceId: source.id };
   if (!Number.isSafeInteger(page) || (source.text.pages !== undefined && page > source.text.pages)) return { kind: 'out-of-range', sourceId: source.id };

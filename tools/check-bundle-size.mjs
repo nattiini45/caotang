@@ -119,6 +119,9 @@ export const BUDGET = {
     // renderer. [bundle-raise rule 2026-12-04]
   },
   /** The first load, gzip: the entry chunk and the chunks index.html loads with it. */
+  // 1,059,822 bytes gzip measured (1,118,085 before it, on main f421be82): remark-prosemirror's stock raw-HTML handler, which Caotang's
+  // own replaces, imported an HTML parser and its entity tables into the first load; the pinned package is patched to leave them out
+  // (patches/). All JS went from 11,582,420 to 11,391,243 bytes. The ceiling stays.
   // 772.4 kB measured with Colour emoji, against 769.1 kB before it; 779.3 kB with Colour emoji and Agent rules together (Wave 14); 786.4 kB with the agent run log and resume.
   // 810.0 kB measured with the instructions layer, the agent files and recurring tasks (Wave 17).
   // 831.2 kB measured with the restore planner and rewind menus (#53) and the host-model rows (#81) together; the ceiling is that plus about 1%.
@@ -529,13 +532,13 @@ export const BUDGET = {
   // raw measured with the review's fixes (the retry a failed index read gets, and the writer's own sentence for a refused plan, in English
   // and German). It reads its definition through `app/hall-model.ts`, the reader the shells already use, so the parser is in the shared
   // `src` chunk rather than in a second copy here; the cap is the measurement plus about 1%.
-  // `SourceShelf` is the sources centre view (sources-and-evidence.md §5): 13,010 bytes raw measured with the passage span a citation
-  // chip's activation carries into the reader (§5.2); before that, 12,778 bytes raw measured with the re-extraction section (#833) on
-  // main a71a1873, whose own measurement is 11,880. The section's component, plan and hashing are separate lazy chunks behind
-  // `React.lazy` and a dynamic import, so what remains here is the section's English catalogue text, which i18n.md §3.3 lays statically
-  // into the feature chunk's own catalogue, and the lazy glue; splitting the catalogue below the centre view is not a seam the catalogue
-  // architecture has. The cap is the measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-08]
-  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200, SourceShelf: 14_000 },
+  // `SourceShelf` is the sources centre view (sources-and-evidence.md §5): measured 15,084 bytes raw on the merged six-slice chain (#838)
+  // over main 31971fc2 — the file-kind acceptance and import routing for plain text, saved web pages, ebooks and rich-text files, the
+  // matching wording, and their English catalogue text, which i18n.md §3.3 lays statically into the feature chunk's own catalogue; the
+  // block reader itself is a separate lazy chunk (8,420 bytes measured). Before the kinds, 14,162 bytes raw measured with the plain-text
+  // kind alone; before that, 13,010 bytes raw measured with the passage span a citation chip's activation carries into the reader (§5.2).
+  // The cap is the measurement plus about 1% (15,235), rounded up to the thousand: 16,000. [bundle-raise rule 2026-12-26]
+  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200, SourceShelf: 16_000 },
   css: {
     /**
      * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox

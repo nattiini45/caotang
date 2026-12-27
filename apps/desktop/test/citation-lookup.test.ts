@@ -3,7 +3,7 @@
  * shelf source and the locator to the annotations on that page — one opens the reader at it, several open the picker,
  * none opens the page with its note. A lookup, not a check: nothing here verifies anything.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { Source, SourceAnnotation } from '@caotang/sources';
 
@@ -11,6 +11,7 @@ import {
   citationMarkAt,
   lookupManuscriptCitation,
   pageNumberOfLocator,
+  resolveManuscriptCitation,
 } from '../src/components/citation-lookup.js';
 
 function source(overrides: Partial<Source> & { readonly id: string }): Source {
@@ -65,6 +66,10 @@ describe('citationMarkAt', () => {
     const mark = citationMarkAt(body, { from: 12, to: 12 });
     expect(mark?.key).toBe('doe2020');
     expect(mark?.locator).toBe('S. 42');
+  });
+
+  it('finds none for a selection across two citations, which names no single one', () => {
+    expect(citationMarkAt(body, { from: 8, to: body.indexOf('roe1999') + 3 })).toBeUndefined();
   });
 
   it('finds the mark a selection overlaps, and nothing outside one', () => {
@@ -153,5 +158,35 @@ describe('lookupManuscriptCitation', () => {
     const noText = source({ id: 's_b', bibliographyKey: 'dup' });
     expect(lookupManuscriptCitation({ key: 'dup', locator: 'S. 1' }, [withText, noText], notes)).toEqual({ kind: 'ambiguous-key' });
     expect(lookupManuscriptCitation({ key: 'dup', locator: 'S. 1' }, [noText, withText], notes)).toEqual({ kind: 'ambiguous-key' });
+  });
+});
+
+describe('resolveManuscriptCitation', () => {
+  const uncounted = source({ id: 's_one', bibliographyKey: 'doe2020', text: { extractor: 'pdf', sha256: 'sha', extractedAt: '2026-01-01T00:00:00.000Z' } });
+  const onePage = () => Promise.resolve(1);
+
+  it('takes a missing page count from the projection, so a page past the end is refused', async () => {
+    await expect(resolveManuscriptCitation({ key: 'doe2020', locator: 'S. 42' }, [uncounted], [], onePage)).resolves.toEqual({ kind: 'out-of-range', sourceId: 's_one' });
+    await expect(resolveManuscriptCitation({ key: 'doe2020', locator: 'S. 1' }, [uncounted], [], onePage)).resolves.toEqual({ kind: 'none', sourceId: 's_one', page: 1 });
+  });
+
+  it('opens nothing when the count cannot be read', async () => {
+    await expect(resolveManuscriptCitation({ key: 'doe2020', locator: 'S. 1' }, [uncounted], [], () => Promise.resolve(undefined))).resolves.toEqual({ kind: 'no-projection', sourceId: 's_one' });
+  });
+});
+
+describe('a source read in blocks', () => {
+  const web = source({ id: 's_CCCCCCCCCC', kind: 'html', bibliographyKey: 'doe2020', text: { extractor: 'html', sha256: 'sha', extractedAt: '2026-01-01T00:00:00.000Z', blocks: 3 } });
+  const refused = { kind: 'no-pages', sourceId: web.id };
+
+  it('opens nothing from a page locator or a bare key, because nothing in the citation names a block', () => {
+    expect(lookupManuscriptCitation({ key: 'doe2020', locator: 'S. 1' }, [web], [])).toEqual(refused);
+    expect(lookupManuscriptCitation({ key: 'doe2020' }, [web], [])).toEqual(refused);
+  });
+
+  it('reads no projection to count pages it cannot have', async () => {
+    const readPageCount = vi.fn(async () => undefined);
+    await expect(resolveManuscriptCitation({ key: 'doe2020', locator: 'S. 1' }, [web], [], readPageCount)).resolves.toEqual(refused);
+    expect(readPageCount).not.toHaveBeenCalled();
   });
 });

@@ -32,6 +32,8 @@ export interface PassageMenuOptions {
   readonly docId: string;
   readonly onDiscussPassage: ((attachment: ManuscriptPassageAttachment) => void) | undefined;
   readonly session: ProjectSession;
+  /** Whether the editor is the view in front. */
+  readonly visible: boolean;
   /** Opens the shelf's reader at a passage the manuscript citation lookup resolved (sources-and-evidence.md §5.6). */
   readonly onOpenSourcePassage?: ((target: ManuscriptPassageTarget) => void) | undefined;
 }
@@ -49,7 +51,7 @@ export interface PassageMenu {
 }
 
 /** The passage menu's state, capture and handlers for one editor. */
-export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSourcePassage, session }: PassageMenuOptions): PassageMenu {
+export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSourcePassage, session, visible }: PassageMenuOptions): PassageMenu {
   // Whether the writer has a passage selected, which is what the Discuss-selection menu opens on (sources-and-evidence.md §4.1).
   const [hasPassage, setHasPassage] = useState(false);
   const [open, setOpen] = useState(false);
@@ -67,6 +69,9 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSo
   const selection = useRef<{ readonly from: number; readonly to: number } | null>(null);
   // Where the menu was asked for: the pointer for a right-click, or `null` for the keyboard, which anchors at the selection.
   const point = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  // The range that was selected as the keyboard opened the menu. Pressing on an item takes the live selection away, and a menu
+  // that followed it would move out from under the pointer before the click landed.
+  const askedRange = useRef<Range | null>(null);
 
   // Stable across renders (it touches only refs and the state setter), so the pane's mount effect may depend on it without remounting.
   const noteSelection = useCallback((caret: EditorCaret | null): void => {
@@ -79,16 +84,15 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSo
     if (dom !== null && dom.anchorNode !== null && surface !== null && surface.contains(dom.anchorNode)) quote.current = dom.toString();
   }, [host]);
 
-  // The menu opens beside the selected passage itself: the live selection's first rectangle, read when the menu positions.
-  // The rectangle is read when the menu positions, not while rendering: the point or the selection it was opened on.
+  // The menu opens beside the selected passage itself. The rectangle is read when the menu positions, not while rendering,
+  // so it follows the passage as the page scrolls.
   const anchor = {
     getBoundingClientRect: () => {
       const at = point.current;
       if (at !== null) return new DOMRect(at.x, at.y, 1, 1);
-      const dom = document.getSelection();
-      if (dom === null || dom.rangeCount === 0) return host.current?.getBoundingClientRect() ?? new DOMRect();
-      const rect = dom.getRangeAt(0).getBoundingClientRect();
-      return rect.width === 0 && rect.height === 0 ? (host.current?.getBoundingClientRect() ?? rect) : rect;
+      const rect = askedRange.current?.getBoundingClientRect();
+      if (rect !== undefined && (rect.width !== 0 || rect.height !== 0)) return rect;
+      return host.current?.getBoundingClientRect() ?? new DOMRect();
     },
   };
 
@@ -119,6 +123,8 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSo
       if (!hasPassage) return;
       event.preventDefault();
       point.current = null;
+      const live = document.getSelection();
+      askedRange.current = live === null || live.rangeCount === 0 ? null : live.getRangeAt(0).cloneRange();
       setPassageBody({ body: editor?.getContent() ?? '', selection: selection.current });
       setPassageMenuMounted(true);
       setOpen(true);
@@ -140,6 +146,8 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSo
         }}
         body={passageBody.body}
         selection={passageBody.selection ?? undefined}
+        session={session}
+        editorHidden={!visible}
         sources={session.state.sources?.sources ?? []}
         annotations={session.state.sources?.annotations ?? []}
         onOpenPassage={onOpenSourcePassage}

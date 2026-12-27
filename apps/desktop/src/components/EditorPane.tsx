@@ -260,7 +260,7 @@ function DocumentEditor({
   const lastSelection = useRef<EditorCaret | null>(null);
   const visibleRef = useRef(visible);
   // The Discuss-selection menu, its capture of the live selection and the host's handlers (sources-and-evidence.md §4.1).
-  const passage = usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSourcePassage, session });
+  const passage = usePassageMenu({ editor, host, docId, onDiscussPassage, onOpenSourcePassage, session, visible });
 
   useEffect(() => {
     visibleRef.current = visible;

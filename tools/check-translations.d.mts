@@ -1,7 +1,6 @@
 /** Types for tools/check-translations.mjs, so the repository tests can import it. */
 
 export const LOCALES_ROOT: string;
-export const STATS_FILE: string;
 export const SOURCE_LOCALE: string;
 export const PSEUDO_LOCALES: ReadonlySet<string>;
 export const MODEL_FACING_MARKER: string;
@@ -64,7 +63,8 @@ export function repositorySourceRoots(repoRoot: string): readonly string[];
 export function localeStats(catalog: PoCatalog): LocaleStats;
 export function computeStats(catalogues: Readonly<Record<string, Catalogue>>): Stats;
 export function renderStats(stats: Stats): string;
-export function readStats(path: string): Stats | undefined;
+/** The picker's stats derived from the committed catalogues of a checkout; throws with what is missing. */
+export function deriveStats(repoRoot: string): { readonly stats: Stats; readonly json: string };
 /** Extracted catalogue text, keyed by catalogue name (`messages`, `chunks/<name>`) and then locale. */
 export function extractToTemp(repoRoot: string): Readonly<Record<string, Readonly<Record<string, string>>>>;
 export function checkDrift(repoRoot: string, generated?: Readonly<Record<string, Readonly<Record<string, string>>>>): readonly string[];

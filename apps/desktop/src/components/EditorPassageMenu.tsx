@@ -1,15 +1,23 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Menu, MenuContent, MenuItem } from '@ui-sdk/react/menu';
-import type { Source, SourceAnnotation } from '@caotang/sources';
+import { sourceProjectionArtifactPath, validProjection, type Source, type SourceAnnotation } from '@caotang/sources';
+import { readSourceFile } from '@caotang/store';
 
+import type { ProjectSession } from '../app/session.js';
 import { CitationEvidencePicker } from './CitationEvidencePicker.js';
-import { citationMarkAt, lookupManuscriptCitation, type ManuscriptPassageTarget } from './citation-lookup.js';
+import { annotationTarget, citationMarkAt, resolveManuscriptCitation, type ManuscriptCitationLookup, type ManuscriptPassageTarget } from './citation-lookup.js';
 import type { EvidenceOccurrence } from './citation-evidence.js';
 import { Modal, useModalDialog } from './modal.js';
+
+// Shared by every editor's menu, so the latest choice wins when two document windows have one waiting.
+let newestChoice = 0;
+
+/** Why *Go to source* opened nothing. */
+type Refusal = Exclude<ManuscriptCitationLookup['kind'], 'open' | 'pick' | 'none'>;
 
 /**
  * The manuscript selection's menu (sources-and-evidence.md §4.1), lazy-loaded: the editor itself is first-load code, so the
@@ -37,6 +45,8 @@ export default function EditorPassageMenu({
   sources = [],
   annotations = [],
   onOpenPassage,
+  session,
+  editorHidden,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
@@ -51,28 +61,59 @@ export default function EditorPassageMenu({
   readonly annotations?: readonly SourceAnnotation[];
   /** The lookup's navigation: the shelf opens the source at the page, focusing the passage's span, with the nothing-highlighted note when the page is empty. */
   readonly onOpenPassage?: (target: ManuscriptPassageTarget) => void;
+  /** Reads a source's stored projection when its record carries no page count. */
+  readonly session: ProjectSession;
+  /** The writer is on another view. The editor stays mounted behind it, and a lookup still waiting must not pull them back. */
+  readonly editorHidden: boolean;
 }): ReactNode {
   useLingui();
-  const [picking, setPicking] = useState<{ readonly sourceId: string; readonly page: number; readonly quote: string; readonly occurrences: readonly EvidenceOccurrence[] } | null>(null);
-  const [refusal, setRefusal] = useState<'unknown-key' | 'ambiguous-key' | 'no-projection' | 'out-of-range' | 'no-locator' | null>(null);
+  const [picking, setPicking] = useState<{ readonly sourceId: string; readonly page: number; readonly quote: string; readonly annotations: readonly SourceAnnotation[]; readonly occurrences: readonly EvidenceOccurrence[] } | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
 
-  const mark = body !== undefined && selection !== undefined && onOpenPassage !== undefined
-    ? citationMarkAt(body, selection)
-    : undefined;
+  // The scan reads the whole scene, and the menu stays mounted while the writer types, so it runs once per capture.
+  const navigable = onOpenPassage !== undefined;
+  const mark = useMemo(
+    () => (body !== undefined && selection !== undefined && navigable ? citationMarkAt(body, selection) : undefined),
+    [body, selection, navigable],
+  );
+
+  // A lookup can wait on a stored projection. Opening the menu again, another activation, hiding the editor or unmounting makes
+  // it stale, and it then does nothing. A reopening on the same selection hands over the same capture, so the opening itself has to count.
+  const lookup = useRef(0);
+  useEffect(() => { if (open) lookup.current += 1; }, [open, body, selection]);
+  useEffect(() => { if (editorHidden) lookup.current += 1; }, [editorHidden]);
+  useEffect(() => () => { lookup.current += 1; }, []);
 
   const collapseWhitespace = (text: string): string => text.replaceAll(/\s+/g, ' ').trim();
 
-  const goToSource = (): void => {
+  const readPageCount = async (source: Source): Promise<number | undefined> => {
+    try {
+      const bytes = await readSourceFile(session.runtimeStore(), session.projectId, sourceProjectionArtifactPath(source));
+      if (bytes === undefined) return undefined;
+      const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
+      return validProjection(parsed) ? parsed.pages?.length : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const goToSource = async (): Promise<void> => {
     if (mark === undefined || onOpenPassage === undefined) return;
-    const outcome = lookupManuscriptCitation(mark, sources, annotations);
-    if (outcome.kind === 'unknown-key' || outcome.kind === 'ambiguous-key' || outcome.kind === 'no-projection' || outcome.kind === 'out-of-range' || outcome.kind === 'no-locator') {
+    lookup.current += 1;
+    newestChoice += 1;
+    const request = lookup.current;
+    const choice = newestChoice;
+    const outcome = await resolveManuscriptCitation(mark, sources, annotations, readPageCount);
+    if (request !== lookup.current || choice !== newestChoice) return;
+    if (outcome.kind === 'unknown-key' || outcome.kind === 'ambiguous-key' || outcome.kind === 'no-projection' || outcome.kind === 'no-pages' || outcome.kind === 'out-of-range' || outcome.kind === 'no-locator') {
       setRefusal(outcome.kind);
       return;
     }
     if (outcome.kind === 'open') {
       // The sole annotation's offsets reach the reader, so the passage is highlighted and focused on arrival, not just its page.
       const sole = annotations.find((entry) => entry.id === outcome.annotationId);
-      onOpenPassage({ sourceId: outcome.sourceId, page: outcome.page, ...(sole === undefined ? {} : { start: sole.anchor.from, end: sole.anchor.to }) });
+      const source = sources.find((entry) => entry.id === outcome.sourceId);
+      onOpenPassage(sole === undefined ? { sourceId: outcome.sourceId, page: outcome.page } : annotationTarget(source, sole, outcome.page));
       return;
     }
     if (outcome.kind === 'pick') {
@@ -80,6 +121,7 @@ export default function EditorPassageMenu({
         sourceId: outcome.sourceId,
         page: outcome.page,
         quote: outcome.annotations[0]?.anchor.exact ?? '',
+        annotations: outcome.annotations,
         occurrences: outcome.annotations.map((entry) => ({
           page: outcome.page,
           from: entry.anchor.from,
@@ -100,7 +142,7 @@ export default function EditorPassageMenu({
         if (value === 'cut') onCut();
         if (value === 'copy') onCopy();
         if (value === 'discuss') onDiscuss();
-        if (value === 'go-to-source') goToSource();
+        if (value === 'go-to-source') void goToSource();
       }}>
         <MenuContent className="editor-passage-menu" aria-label={t`Selected passage`} anchor={anchor}>
           <MenuItem value="cut"><Trans>Cut</Trans></MenuItem>
@@ -111,7 +153,7 @@ export default function EditorPassageMenu({
       </Menu>
       {picking === null ? null : (
         <CitationEvidencePicker
-          sourceTitle={sources.find((entry) => entry.bibliographyKey === mark?.key)?.title ?? ''}
+          sourceTitle={sources.find((entry) => entry.id === picking.sourceId)?.title ?? ''}
           quote={picking.quote}
           occurrences={picking.occurrences}
           variant="locate"
@@ -119,7 +161,9 @@ export default function EditorPassageMenu({
             // Every row is an annotation on the looked-up page, so the choice only opens the reader at its span — the
             // manuscript's lookup writes nothing (§5.6: the resolution is a lookup, not a check).
             setPicking(null);
-            onOpenPassage?.({ sourceId: picking.sourceId, page: picking.page, start: occurrence.from, end: occurrence.to });
+            const chosen = picking.annotations[picking.occurrences.indexOf(occurrence)];
+            const source = sources.find((entry) => entry.id === picking.sourceId);
+            if (chosen !== undefined) onOpenPassage?.(annotationTarget(source, chosen, picking.page));
           }}
           onClose={() => setPicking(null)}
         />
@@ -130,7 +174,7 @@ export default function EditorPassageMenu({
 }
 
 /** The lookup's refusal, its own component so the dialog opens as it mounts: `useModalDialog` reads the ref once, in its mount effect. */
-function CitationRefusal({ kind, onClose }: { readonly kind: 'unknown-key' | 'ambiguous-key' | 'no-projection' | 'out-of-range' | 'no-locator'; readonly onClose: () => void }): ReactNode {
+function CitationRefusal({ kind, onClose }: { readonly kind: Refusal; readonly onClose: () => void }): ReactNode {
   useLingui();
   const dialog = useRef<HTMLDialogElement>(null);
   useModalDialog(dialog);
@@ -147,6 +191,8 @@ function CitationRefusal({ kind, onClose }: { readonly kind: 'unknown-key' | 'am
           <Trans>More than one source on the shelf carries this citation's key. Give each source its own bibliography key in the source's inspector.</Trans>
         ) : kind === 'no-projection' ? (
           <Trans>This source has no extracted text to look the passage up in.</Trans>
+        ) : kind === 'no-pages' ? (
+          <Trans>This source is read in blocks, not pages, so a page number does not say where the passage is. Open the source on the Sources shelf and use Find in source.</Trans>
         ) : kind === 'out-of-range' ? (
           <Trans>This citation names a page this source does not have.</Trans>
         ) : (

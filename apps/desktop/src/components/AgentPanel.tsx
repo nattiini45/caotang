@@ -491,12 +491,14 @@ export function AgentPanel({
   }, [inWindow, snapshot]);
   useRestoredScroll(inWindow ? bodyRef : null, bodyStuckToEnd, bodyTop, snapshot.sessionId);
 
+  // With no conversation yet there is no end to follow: the body holds setup sections and must open at its top.
+  const hasTurns = snapshot.turns.length > 0;
   useEffect(() => {
     // The transcript renders in stages after mount — the body div itself remounts when the session id arrives, and
     // the turns' lazy content resolves in commits the store snapshot never sees — so the mount-time snap above can
     // fire before any of it is measurable, and a reopened conversation would stay scrolled away from its end. While
     // the writer remains at the end, attach-time, growth and resize each re-snap; scrolling away stops it at once.
-    if (!inWindow || !open) return;
+    if (!inWindow || !open || !hasTurns) return;
     const body = bodyRef.current;
     if (body === null) return;
     const snap = (): void => {
@@ -508,8 +510,9 @@ export function AgentPanel({
     };
     snap();
     const resize = new ResizeObserver(snap);
-    // Observe the viewport itself as well as its children: shrinking a settled window vertically can leave every child's box unchanged.
-    resize.observe(body);
+    // Observe the panel as well as the body's children: shrinking a settled window vertically can leave every child's box
+    // unchanged. Not the body itself: the composer's context block growing under it must not pull the transcript away.
+    if (body.parentElement !== null) resize.observe(body.parentElement);
     const watch = (): void => {
       for (const child of Array.from(body.children)) resize.observe(child);
     };
@@ -524,7 +527,7 @@ export function AgentPanel({
       mutations.disconnect();
     };
     // The body div keys on the session id, so a session arriving after mount replaces it and the observers must reattach.
-  }, [inWindow, open, snapshot.sessionId]);
+  }, [inWindow, open, hasTurns, snapshot.sessionId]);
 
   const elicitationCard = elicitAsk !== undefined && elicitStore !== undefined
     ? <ElicitationCard key={elicitStore.getSerial()} ask={elicitAsk} answer={(answer) => elicitStore.answer(answer)} />

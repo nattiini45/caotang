@@ -1,7 +1,7 @@
 /**
  * The translation guardrails ([i18n.md §8.2](../docs/architecture/i18n.md), I8 / #195).
  *
- * Six checks, all read-only except `--write-stats`:
+ * Six checks, all read-only:
  *
  * 1. **Catalogue drift.** `lingui extract` is run into a temporary catalogue directory whose config
  *    imports the repository's own `lingui.config.ts` and changes only the output path. The generated
@@ -15,10 +15,11 @@
  * 3. **Placeholder parity.** A translation's named ICU arguments must be the source's arguments.
  * 4. **Translator hygiene.** A message with values has a translator comment, uses no positional
  *    placeholder (`{0}`, `%s`, `%1$s`), and is not built by concatenation (`t\`…\` + …`).
- * 5. **Statistics.** `locales/stats.json` records, for each shippable target locale, the translated,
- *    untranslated, missing, fuzzy and same-as-English counts. Fuzzy and missing count as
- *    untranslated; obsolete entries are omitted. The source locale and the dev/test pseudo
- *    catalogues are not picker entries and are omitted. The file is deterministic: sorted locale
+ * 5. **Statistics.** The picker's completion figures are derived from the committed catalogues at dev, build
+ *    and test time (tools/i18n-stats.mjs), never read from a committed file. For each shippable target locale
+ *    they record the translated, untranslated, missing, fuzzy and same-as-English counts. Fuzzy and missing
+ *    count as untranslated; obsolete entries are omitted. The source locale and the dev/test pseudo
+ *    catalogues are not picker entries and are omitted. The serialisation is deterministic: sorted locale
  *    keys, fixed field order, no timestamp.
  * 6. **Model-facing marker.** A file whose top says `// i18n: model-facing` may not import
  *    `@lingui/*`.
@@ -41,27 +42,50 @@ import { createCompiledCatalog } from '@lingui/cli/api';
 import { parsePoFile } from '@lingui/format-po';
 import ts from 'typescript';
 
+import {
+  activeItems,
+  catalogueNames,
+  computeStats,
+  computeStatsForSets,
+  deriveStats,
+  ENTRY_CATALOGUE,
+  formsOf,
+  isFuzzy,
+  isMissing,
+  itemLabel,
+  LOCALES_ROOT,
+  localeStats,
+  PSEUDO_LOCALES,
+  readCatalogues,
+  readCatalogueSets,
+  renderStats,
+  SOURCE_LOCALE,
+  sortedCatalogues,
+  STATS_FIELDS,
+  targetCatalogues,
+} from './i18n-stats.mjs';
 import { MODEL_FACING_MARKER, isMain, isModelFacingSource, posixPath, sourceFilesUnder } from './i18n-lib.mjs';
 
+export {
+  activeItems,
+  catalogueNames,
+  computeStats,
+  computeStatsForSets,
+  deriveStats,
+  ENTRY_CATALOGUE,
+  LOCALES_ROOT,
+  localeStats,
+  PSEUDO_LOCALES,
+  readCatalogues,
+  readCatalogueSets,
+  renderStats,
+  SOURCE_LOCALE,
+  STATS_FIELDS,
+};
 export { MODEL_FACING_MARKER };
-
-/** The committed catalogues, relative to the repository root. */
-export const LOCALES_ROOT = 'apps/desktop/src/i18n/locales';
-
-/** The generated statistics file, relative to the repository root. */
-export const STATS_FILE = 'apps/desktop/src/i18n/locales/stats.json';
-
-/** The source locale; its catalogue is compared for drift, never for completion. */
-export const SOURCE_LOCALE = 'en';
-
-/** Dev/test catalogues with no translators; they are not picker entries. */
-export const PSEUDO_LOCALES = new Set(['pseudo-LOCALE', 'pseudo-RTL']);
 
 /** A stable header value, so a run on another day compares equal. */
 const NORMALISED_POT_DATE = '"POT-Creation-Date: 1970-01-01 00:00+0000\\n"';
-
-/** The fields of one locale's statistics, in this order. */
-export const STATS_FIELDS = ['total', 'translated', 'untranslated', 'missing', 'fuzzy', 'sameAsEnglish', 'completion'];
 
 /** Normalises line endings and the one extraction header that changes on every run. */
 export function normalisePo(content) {
@@ -97,68 +121,8 @@ export function compareCatalogueIds(committed, generated) {
   return problems;
 }
 
-/** The entry catalogue's name; a lazy chunk's catalogue is `chunks/<name>`. */
-export const ENTRY_CATALOGUE = 'messages';
-
-/** Reads every committed `<locale>/<name>.po` of one catalogue, keyed by locale. */
-export function readCatalogues(cataloguesRoot, name = ENTRY_CATALOGUE) {
-  const catalogues = {};
-  for (const entry of readdirSync(cataloguesRoot, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    const path = join(cataloguesRoot, entry.name, `${name}.po`);
-    if (!existsSync(path)) continue;
-    catalogues[entry.name] = { path, catalog: parsePoFile(readFileSync(path, 'utf8')) };
-  }
-  return catalogues;
-}
-
-/** The catalogue names under a locales root: the entry catalogue, then every chunk catalogue the source locale has. */
-export function catalogueNames(cataloguesRoot) {
-  const chunks = join(cataloguesRoot, SOURCE_LOCALE, 'chunks');
-  const names = existsSync(chunks)
-    ? readdirSync(chunks).filter((file) => file.endsWith('.po')).map((file) => `chunks/${file.slice(0, -3)}`).sort()
-    : [];
-  return [ENTRY_CATALOGUE, ...names];
-}
-
-/** Every catalogue under a locales root, keyed by catalogue name, then by locale. */
-export function readCatalogueSets(cataloguesRoot) {
-  return Object.fromEntries(catalogueNames(cataloguesRoot).map((name) => [name, readCatalogues(cataloguesRoot, name)]));
-}
-
-/** The non-obsolete items of a parsed catalogue. */
-export function activeItems(catalog) {
-  return catalog.items.filter((item) => !item.obsolete);
-}
-
-/** The entries of one catalogue set, in locale order. */
-function sortedCatalogues(catalogues) {
-  return Object.entries(catalogues).sort(([a], [b]) => a.localeCompare(b));
-}
-
-/** The target locales: the source and the pseudo catalogues are checked for drift or compile, never counted as translations. */
-function targetCatalogues(catalogues) {
-  return sortedCatalogues(catalogues).filter(([locale]) => locale !== SOURCE_LOCALE && !PSEUDO_LOCALES.has(locale));
-}
-
-function formsOf(item) {
-  return Array.isArray(item.msgstr) ? item.msgstr : [String(item.msgstr ?? '')];
-}
-
-function isMissing(item) {
-  return formsOf(item).every((form) => form.trim() === '');
-}
-
-function isFuzzy(item) {
-  return item.flags.fuzzy === true || item.flags.fuzzy === 'true';
-}
-
 function sourceArgs(item) {
   return [...icuArguments(item.msgid), ...(item.msgid_plural ? icuArguments(item.msgid_plural) : [])];
-}
-
-function itemLabel(item) {
-  return item.msgctxt ? `${item.msgctxt}\u0004${item.msgid}` : item.msgid;
 }
 
 /**
@@ -491,91 +455,6 @@ export function repositorySourceRoots(repoRoot) {
   return roots;
 }
 
-/** Statistics for one parsed catalogue. */
-export function localeStats(catalog, sourceCatalog) {
-  const items = activeItems(catalog);
-  const sourceItems = new Map(activeItems(sourceCatalog ?? { items: [] }).map((item) => [itemLabel(item), item]));
-  let translated = 0;
-  let untranslated = 0;
-  let missing = 0;
-  let fuzzy = 0;
-  let sameAsEnglish = 0;
-  for (const item of items) {
-    const missingForm = isMissing(item);
-    const fuzzyForm = isFuzzy(item);
-    if (missingForm) missing += 1;
-    if (fuzzyForm) fuzzy += 1;
-    if (missingForm || fuzzyForm) {
-      untranslated += 1;
-      continue;
-    }
-    translated += 1;
-    const form = formsOf(item)[0] ?? '';
-    const sourceItem = sourceItems.get(itemLabel(item));
-    const english = sourceItem !== undefined && !isMissing(sourceItem) ? (formsOf(sourceItem)[0] ?? '') : item.msgid;
-    if (!item.msgid_plural && form === english) sameAsEnglish += 1;
-  }
-  const total = items.length;
-  const completion = total === 0 ? 0 : Math.round((translated / total) * 1000) / 10;
-  return { total, translated, untranslated, missing, fuzzy, sameAsEnglish, completion };
-}
-
-/** The statistics document: shippable target locales only, sorted, no timestamp. */
-export function computeStats(catalogues) {
-  const locales = {};
-  for (const [locale, { catalog }] of targetCatalogues(catalogues)) {
-    locales[locale] = localeStats(catalog, catalogues[SOURCE_LOCALE]?.catalog);
-  }
-  return { sourceLocale: SOURCE_LOCALE, locales };
-}
-
-/**
- * The statistics of every catalogue. `catalogues` keeps each catalogue's own counts; `locales` is what the picker
- * reads, and counts each message once even when a chunk shares it with the entry, so a language is complete only
- * when every catalogue is.
- */
-export function computeStatsForSets(sets) {
-  const catalogues = {};
-  for (const name of Object.keys(sets).sort()) catalogues[name] = computeStats(sets[name]).locales;
-  const merged = {};
-  for (const name of Object.keys(sets).sort()) {
-    for (const [locale, { path, catalog }] of Object.entries(sets[name])) {
-      const into = (merged[locale] ??= { path, catalog: { items: [] }, seen: new Set() });
-      for (const item of activeItems(catalog)) {
-        if (into.seen.has(itemLabel(item))) continue;
-        into.seen.add(itemLabel(item));
-        into.catalog.items.push(item);
-      }
-    }
-  }
-  return { ...computeStats(merged), catalogues };
-}
-
-/** The canonical stats serialisation: catalogue and locale keys sorted, fixed field order, two spaces, one newline. */
-export function renderStats(stats) {
-  const ordered = (perLocale) =>
-    Object.fromEntries(
-      Object.keys(perLocale)
-        .sort()
-        .map((locale) => [locale, Object.fromEntries(STATS_FIELDS.map((field) => [field, perLocale[locale][field]]))]),
-    );
-  const document = { sourceLocale: SOURCE_LOCALE, locales: ordered(stats.locales) };
-  if (stats.catalogues !== undefined) {
-    document.catalogues = Object.fromEntries(
-      Object.keys(stats.catalogues)
-        .sort()
-        .map((name) => [name, ordered(stats.catalogues[name])]),
-    );
-  }
-  return `${JSON.stringify(document, null, 2)}\n`;
-}
-
-/** Reads the committed statistics, or `undefined` when the file is absent. */
-export function readStats(path) {
-  if (!existsSync(path)) return undefined;
-  return JSON.parse(readFileSync(path, 'utf8'));
-}
-
 /** A temporary extraction, keyed by catalogue name and then locale; its directory is removed after reading. */
 export function extractToTemp(repoRoot) {
   const tempRoot = mkdtempSync(join(tmpdir(), 'caotang-lingui-'));
@@ -648,7 +527,6 @@ function main() {
   const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const cataloguesRoot = join(repoRoot, LOCALES_ROOT);
   const sets = readCatalogueSets(cataloguesRoot);
-  const statsPath = join(repoRoot, STATS_FILE);
   const problems = [...checkDrift(repoRoot)];
   for (const [name, catalogues] of Object.entries(sets)) {
     const prefix = name === ENTRY_CATALOGUE ? '' : `${name} `;
@@ -663,19 +541,7 @@ function main() {
   }
   problems.push(...findConcatenations(repositorySourceRoots(repoRoot)), ...findModelFacingImports(repositorySourceRoots(repoRoot)));
 
-  const stats = computeStatsForSets(sets);
-  const rendered = renderStats(stats);
-  if (process.argv.includes('--write-stats')) {
-    writeFileSync(statsPath, rendered);
-    console.log(`wrote ${STATS_FILE}`);
-  } else {
-    const committed = readStats(statsPath);
-    if (committed === undefined) {
-      problems.push(`${STATS_FILE} is missing; run \`node tools/check-translations.mjs --write-stats\``);
-    } else if (renderStats(committed) !== rendered) {
-      problems.push(`${STATS_FILE} is stale; run \`node tools/check-translations.mjs --write-stats\``);
-    }
-  }
+  const stats = deriveStats(repoRoot).stats;
 
   console.log(
     `${Object.values(sets).reduce((sum, catalogues) => sum + Object.keys(catalogues).length, 0)} catalogues; ${Object.keys(stats.locales).length} target locale(s); ${problems.length} problem(s)`,

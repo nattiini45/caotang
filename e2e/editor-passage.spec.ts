@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { createProject, newScene, waitForSaved } from './support.js';
+import { createProject, hook, newScene, waitForSaved } from './support.js';
 
 /**
  * The manuscript's Discuss-selection gesture (sources-and-evidence.md §4.1): a selection in the editor opens the agent
@@ -31,6 +31,8 @@ async function selectPassage(page: Page, surface: Locator): Promise<void> {
     selection?.addRange(range);
   });
   await surface.evaluate((element) => element.focus());
+  // The editor learns of a selection a moment after the page holds it, and the menu opens only on a selection the editor has.
+  await expect.poll(() => hook(page, 'selection')).not.toBeNull();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menuitem', { name: 'Discuss selection' })).toBeVisible();
 }
@@ -81,4 +83,12 @@ test("the selection menu's Copy and Cut run through the editor like the keyboard
   await intent.click();
   await page.keyboard.press('ControlOrMeta+v');
   await expect(intent).toHaveValue('mill wheel');
+});
+
+test('a menu opened from the keyboard stays under the pointer until the click lands', async ({ page }) => {
+  const surface = await millScene(page, 'Passage Pointer Book');
+  await selectPassage(page, surface);
+  // A press takes the selection away, and a person holds the button a moment before letting go.
+  await page.getByRole('menuitem', { name: 'Discuss selection' }).click({ delay: 200 });
+  await expect(page.getByRole('list', { name: 'Attached passages for the next request' })).toContainText('mill wheel');
 });

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { longSourcePdfFixtureBytes, sourcePdfFixtureBytes, twoPageSourcePdfFixtureBytes } from '../apps/desktop/test/source-pdf/fixture.js';
 
-import { createProject, waitForSaved } from './support.js';
+import { createProject, hook, waitForSaved } from './support.js';
 
 /**
  * The manuscript's citation lookup (sources-and-evidence.md §5.6): a selection inside an inline `[@key, S. 1]` carries
@@ -18,7 +18,7 @@ const secondFixture = { name: 'two-pages.pdf', mimeType: 'application/pdf', buff
 async function importKeyedSource(page: Page, key: string, file = fixture, expectedText = 'The first line of the page.'): Promise<void> {
   await page.locator('#center-sources').click();
   await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([file]);
-  await expect(page.locator('.source-text-layer')).toContainText(expectedText, { timeout: 20000 });
+  await expect(page.locator('.source-text-layer')).toContainText(expectedText);
   const inspector = page.locator('.source-inspector');
   await inspector.getByLabel('Bibliography key').fill(key);
   await inspector.getByRole('button', { name: 'Save details' }).click();
@@ -26,7 +26,10 @@ async function importKeyedSource(page: Page, key: string, file = fixture, expect
 }
 
 async function highlightSpan(page: Page, spanIndex: number): Promise<void> {
-  await page.locator('.source-text-layer span').nth(spanIndex).evaluate((node) => {
+  const span = page.locator('.source-text-layer span').nth(spanIndex);
+  // A writer selects a line they can see. Filling the details below leaves the line scrolled out of the shelf, and only Chromium's focus() scrolls it back.
+  await span.scrollIntoViewIfNeeded();
+  await span.evaluate((node) => {
     const range = document.createRange();
     range.selectNodeContents(node);
     const selection = globalThis.getSelection();
@@ -34,6 +37,8 @@ async function highlightSpan(page: Page, spanIndex: number): Promise<void> {
     selection?.addRange(range);
   });
   await page.locator('.source-text-layer').evaluate((node) => node.focus());
+  // The reader learns of a selection a moment after the page holds it: its Highlight button says when it has.
+  await expect(page.getByRole('button', { name: 'Highlight' })).toBeEnabled();
   await page.keyboard.press('Shift+F10');
   const item = page.getByRole('menuitem', { name: 'Highlight' });
   await expect(item).toBeVisible();
@@ -69,6 +74,8 @@ async function selectCitationAndOpenMenu(page: Page): Promise<void> {
     selection?.addRange(range);
   });
   await surface.evaluate((element) => element.focus());
+  // The editor learns of a selection a moment after the page holds it, and the menu opens only on a selection the editor has.
+  await expect.poll(() => hook(page, 'selection')).not.toBeNull();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menuitem', { name: 'Discuss selection' })).toBeVisible();
 }
@@ -94,6 +101,7 @@ test('a selection without a citation carries no Go to source', async ({ page }) 
     selection?.addRange(range);
   });
   await surface.evaluate((element) => element.focus());
+  await expect.poll(() => hook(page, 'selection')).not.toBeNull();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menuitem', { name: 'Discuss selection' })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'Go to source' })).toHaveCount(0);
@@ -137,13 +145,17 @@ test('several annotations open the picker, and choosing one opens the page witho
   await expect(picker).toBeVisible();
   await expect(picker.getByTestId('citation-evidence-hit')).toHaveCount(2);
   await expect(picker).toContainText('Choosing one opens it in the reader.');
+  // The second row, so a reader that always took the first annotation would show the other line.
+  const second = await picker.getByTestId('citation-evidence-hit').nth(1).locator('.citation-evidence-line').innerText();
   await picker.locator('[role="option"][tabindex="0"]').focus();
+  await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(picker).toBeHidden();
 
   await expect(page.locator('.source-reader-pane')).toBeVisible({ timeout: 20000 });
   await expect(page.locator('.source-reader-tools')).toContainText('Page 1 of 1');
-  await expect(page.locator('.source-text-layer [data-focus-passage]').first()).toBeVisible();
+  await expect(page.locator('.source-text-layer [data-focus-passage]')).toHaveText(second);
+  await expect(page.getByRole('list', { name: 'Annotations', exact: true }).getByRole('listitem')).toHaveCount(2);
 });
 
 test('a page without annotations opens with the nothing-highlighted note, and an unknown key says why nothing opened', async ({ page }) => {
@@ -164,6 +176,25 @@ test('a page without annotations opens with the nothing-highlighted note, and an
   const refusal = page.getByTestId('editor-citation-refusal');
   await expect(refusal).toBeVisible();
   await expect(refusal).toContainText('No source on the shelf carries this citation');
+});
+
+test('a source read in blocks says why a page number cannot open a passage in it', async ({ page }) => {
+  await createProject(page, 'Manuscript Block Source Book');
+  await page.locator('#center-sources').click();
+  await page.getByTestId('sources-file-input').locator('input[type="file"]').setInputFiles([{ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('The first paragraph of the notes.\n\nThe second one.', 'utf8') }]);
+  await expect(page.getByTestId('source-block-list')).toContainText('The first paragraph of the notes.');
+  const inspector = page.locator('.source-inspector');
+  await inspector.getByLabel('Bibliography key').fill('doe2020');
+  await inspector.getByRole('button', { name: 'Save details' }).click();
+  await expect(inspector.getByLabel('Bibliography key')).toHaveValue('doe2020');
+
+  await writeSceneWithCitation(page, '[@doe2020, S. 1]');
+  await selectCitationAndOpenMenu(page);
+  await page.getByRole('menuitem', { name: 'Go to source' }).click();
+
+  const refusal = page.getByTestId('editor-citation-refusal');
+  await expect(refusal).toContainText('This source is read in blocks, not pages');
+  await expect(page.locator('.source-reader-pane')).toHaveCount(0);
 });
 
 async function writeSceneWithCitation2(page: Page): Promise<void> {

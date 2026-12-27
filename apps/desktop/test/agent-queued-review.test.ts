@@ -2,7 +2,9 @@ import { expect, it, vi } from 'vitest';
 import { resolveRoute, type ChatRequest, type ThinkingLevel } from '@caotang/gateway';
 import type { MockScript } from '@caotang/gateway/mock';
 import { emptyCoherenceFile, planReview } from '@caotang/coherence';
-import type { ProjectState } from '@caotang/store';
+import { reviewContextOf, withheldState } from '@caotang/harness';
+import { textDigest } from '@caotang/bus';
+import { getRevision, type ProjectState } from '@caotang/store';
 
 import { AgentController } from '../src/app/agent.js';
 import { sampleProjectState } from '../src/app/demo.js';
@@ -445,6 +447,72 @@ function interruptedAfterFirstExtraction(stored: TaskRecord, withAccounting: boo
   const checkpoint = withAccounting ? { ...base, modelCalls: 1, usageSource: 'reported' as const } : base;
   return { ...stored, status: 'interrupted', items: stored.items.map((item) => ({ ...item, state: 'pending' as const })), reviewCheckpoint: checkpoint, used: 1, report: undefined };
 }
+
+type StoredReviewApproval = NonNullable<TaskRecord['review']>;
+
+/** The fingerprint an approval carried before shownThinking joined the route: the old four-element route, computed independently. */
+function legacyFingerprintOf(f: Awaited<ReturnType<typeof fixture>>, review: StoredReviewApproval, route: StoredReviewApproval['route']): string {
+  const controller = f.controller as unknown as {
+    session: { readonly state: ProjectState; readonly harness: { withheld(what: string): ReadonlySet<string>; readPolicy(): unknown } };
+    providers: { get(id: string): { readonly baseUrl?: string } | undefined };
+    languagePolicy(): { readonly ui: string; readonly project: string };
+  };
+  const withheld = controller.session.harness.withheld('coherence.review');
+  const view = withheldState(controller.session.state, withheld);
+  const context = reviewContextOf(view, review.contextOverrides);
+  const tree = controller.session.state.manifest.tree;
+  const effective = review.scopeDocIds.map((id) => {
+    const node = tree.find((candidate) => candidate.id === id);
+    return {
+      doc: [id, getRevision(controller.session.state, id), node?.title ?? '', node?.status === 'archived'],
+      codex: (context.codex?.(id) ?? []).map((block) => [block.key, block.text]),
+      story: (context.storySoFar?.(id) ?? []).map((block) => [block.key, block.text]),
+    };
+  });
+  const endpoint = controller.providers.get(route.profileId)?.baseUrl ?? null;
+  const languages = controller.languagePolicy();
+  return textDigest(JSON.stringify({
+    effective,
+    categories: [...review.categories].sort(),
+    maxFindings: review.maxFindings,
+    route: [route.profileId, route.model, route.thinking ?? null, endpoint],
+    readPolicy: controller.session.harness.readPolicy() ?? null,
+    withheld: [...withheld].sort(),
+    language: [languages.ui, languages.project],
+  }));
+}
+
+/** The route and fingerprint an approval carried before shownThinking joined the route: four elements, thinking alone. */
+function legacyApprovalOf(f: Awaited<ReturnType<typeof fixture>>, review: StoredReviewApproval): { readonly route: StoredReviewApproval['route']; readonly fingerprint: string } {
+  const route = { profileId: review.route.profileId, model: review.route.model, ...(review.route.thinking === undefined ? {} : { thinking: review.route.thinking }), label: review.route.label };
+  return { route, fingerprint: legacyFingerprintOf(f, review, route) };
+}
+
+it('resumes an interrupted review approval saved before shownThinking joined the route when no effort is set', async () => {
+  const f = await fixture();
+  const { key, id, stored } = await completedReview(f);
+  const total = stored.reviewCheckpoint!.modelCalls!;
+  const review = stored.review!;
+  f.db.rows.set(key, interruptedAfterFirstExtraction({ ...stored, review: { ...review, ...legacyApprovalOf(f, review) } }, true));
+  const { task } = await resumedAfterReopen(f, id, true);
+  expect(task?.status).toBe('completed');
+  expect(task?.report?.usage.modelCalls).toBe(total);
+});
+
+it('refuses to resume a pre-update review approval when the effort has changed', async () => {
+  const f = await fixture(undefined, undefined, 'low');
+  const { key, id, stored } = await completedReview(f);
+  const review = stored.review!;
+  const noEffortRoute = { profileId: review.route.profileId, model: review.route.model, label: review.route.label };
+  f.db.rows.set(key, interruptedAfterFirstExtraction({ ...stored, review: { ...review, route: noEffortRoute, fingerprint: legacyFingerprintOf(f, review, noEffortRoute) } }, true));
+  const again = await f.reopen(true);
+  await vi.waitFor(() => { expect(again.controller.taskViews().some((view) => view.id === id)).toBe(true); });
+  await again.controller.resumeTask(id);
+  await again.controller.tasksIdle();
+  const task = again.controller.taskViews().find((view) => view.id === id);
+  expect(task?.status).not.toBe('completed');
+  expect(again.session.coherenceFile()?.runs ?? []).toHaveLength(0);
+});
 
 it('reports the provider’s actual request count and persists it at the checkpoint', async () => {
   const f = await fixture();

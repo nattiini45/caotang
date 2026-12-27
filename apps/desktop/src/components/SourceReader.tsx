@@ -8,6 +8,7 @@ import { Field, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
 import { Menu, MenuContent, MenuContextTrigger, MenuItem } from '@ui-sdk/react/menu';
 import type { SourcePassageAttachment } from '@caotang/harness';
+import { validSourceAddress } from '@caotang/bus/source-url';
 import { Textarea } from '@ui-sdk/react/textarea';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
@@ -29,16 +30,18 @@ import { useSourcePdf } from './use-source-pdf.js';
 
 /* lingui-set comment="The Sources shelf and PDF reader. count is a number of sources, pages or annotations." */
 
-export interface SourcePassageRequest {
-  readonly serial: number;
+/** Where the shelf is asked to open a source: a page or a block of it, as the source is read. */
+export type SourcePassageTarget = {
   readonly sourceId: string;
-  readonly page: number;
-  /** The span of the page's joined projection the request highlights, when the caller knows it — a citation's span (sources-and-evidence.md §5.2). */
+  /** The span of the page's joined projection the request highlights, when the caller knows it — a citation's span (sources-and-evidence.md §5.2); page requests only. */
   readonly span?: { readonly from: number; readonly to: number };
-
   /** The manuscript citation lookup landed here because the page carries no annotation (sources-and-evidence.md §5.6). */
   readonly emptyNote?: boolean;
-}
+  /** The lookup landed on a highlight whose text a re-extraction changed, so nothing is marked (§5.6). */
+  readonly staleNote?: boolean;
+} & ({ readonly page: number } | { readonly block: string });
+
+export type SourcePassageRequest = SourcePassageTarget & { readonly serial: number };
 
 export function SourceReader({ session, source, annotations, passageRequest, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest; readonly onDiscussPassage?: (attachment: SourcePassageAttachment) => void }): ReactNode {
   useLingui();
@@ -46,7 +49,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   const canvas = useRef<HTMLCanvasElement | null>(null);
   // A remount for another source opens on the passage the shelf asked for, if the request names this source;
   // a mounted reader answers later requests through the adjust-during-render below.
-  const [page, setPage] = useState(() => passageRequest?.sourceId === source.id ? passageRequest.page : 1);
+  const [page, setPage] = useState(() => passageRequest?.sourceId === source.id && 'page' in passageRequest ? passageRequest.page : 1);
   const [zoom, setZoom] = useState(1);
   const { pdfDocument, projection, viewport, loading } = useSourcePdf({ source, session, report, page, zoom, canvas });
   const [find, setFind] = useState('');
@@ -56,7 +59,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   const [annotationBusy, setAnnotationBusy] = useState(false);
   const [passageMenuOpen, setPassageMenuOpen] = useState(false);
   const [focusSpan, setFocusSpan] = useState<{ readonly page: number; readonly span: { readonly from: number; readonly to: number } } | null>(
-    () => passageRequest?.sourceId === source.id && passageRequest.span !== undefined ? { page: passageRequest.page, span: passageRequest.span } : null,
+    () => passageRequest?.sourceId === source.id && 'page' in passageRequest && passageRequest.span !== undefined ? { page: passageRequest.page, span: passageRequest.span } : null,
   );
 
   const currentProjection = projection?.pages?.[page - 1];
@@ -122,7 +125,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   const [seenPassageRequest, setSeenPassageRequest] = useState(passageRequest);
   if (passageRequest !== seenPassageRequest) {
     setSeenPassageRequest(passageRequest);
-    if (passageRequest?.sourceId === source.id) {
+    if (passageRequest?.sourceId === source.id && 'page' in passageRequest) {
       setPassage(null);
       setPassageMenuOpen(false);
       setFocusSpan(passageRequest.span === undefined ? null : { page: passageRequest.page, span: passageRequest.span });
@@ -135,6 +138,9 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   useEffect(() => {
     if (passageRequest?.sourceId === source.id && passageRequest.emptyNote === true) {
       report({ text: t`Nothing is highlighted on this page yet.`, tone: 'info' });
+    }
+    if (passageRequest?.sourceId === source.id && passageRequest.staleNote === true) {
+      report({ text: t`The text of this page has changed since the passage was highlighted, so nothing is marked.`, tone: 'info' });
     }
     // The request object is the whole signal: a repeat navigation is a new object, so the note answers each landing.
   }, [passageRequest, source.id, report]);
@@ -217,6 +223,9 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
         <div className="source-reader-counts">
           {annotations.length === 0 ? null : <span>{countAnnotations(annotations.length)}</span>}
           <span>{source.origin.fileName}</span>
+          {source.origin.url === undefined || !validSourceAddress(source.origin.url) ? null : (
+            <a className="source-origin-link" href={source.origin.url} target="_blank" rel="noreferrer" title={t`Caotang keeps the file you imported; it does not open the address later.`}><Trans>Open the saved address</Trans></a>
+          )}
         </div>
       </header>
       <div className="source-reader-tools">

@@ -18,12 +18,12 @@ The German interface and user guide are **machine-assisted translations and have
 3. **Edit the `.po` file** for your language. Fill in `msgstr`; leave `msgid` alone. A new language also needs its tag in
    `lingui.config.ts` (`locales`), a row in `apps/desktop/src/i18n/catalogues.ts` and a loader in `apps/desktop/src/i18n/runtime.ts`;
    ask in the pull request and a maintainer will do that wiring with you.
-4. **Run the checks**: `node tools/check-translations.mjs --write-stats`. It extracts again and compares, compiles every message,
-   checks that your placeholders match the English ones, and rewrites `locales/stats.json`. Fix what it reports; missing translations
-   are not an error.
-5. **Look at it running**: `pnpm dev`, then Settings › Appearance. A language below 95 % is marked Preview; below 60 % it is hidden
-   unless you add `?pseudo=1` in a development build.
-6. **Open a pull request** with the `.po` file and `stats.json`. A second reader of the language reviews meaning and placeholders, not
+4. **Run the checks**: `node tools/check-translations.mjs`. It extracts again and compares, compiles every message,
+   checks that your placeholders match the English ones and reports catalogue and hygiene problems. Fix what it reports; missing
+   translations are not an error.
+5. **Look at it running**: `pnpm dev`, then Settings › Appearance. The completion figures are computed from the catalogues as the
+   app runs; a language below 95 % is marked Preview, below 60 % it is hidden unless you add `?pseudo=1` in a development build.
+6. **Open a pull request** with the `.po` file. A second reader of the language reviews meaning and placeholders, not
    only the completion figure.
 
 To see what the release will say about your language: `node tools/translation-report.mjs` (completion per language and credits from Git).
@@ -66,15 +66,16 @@ translation falls back to English rather than blocking the guide.
 4. **Mark stale sections visibly**: `node tools/guide-sections.mjs --mark-stale --locale <language>` inserts a notice inside every
    stale or renamed section without changing its old source marker, and removes notices from sections that are current again. The
    plain report remains non-failing; the notice makes drift visible to a reader of the translated guide too.
-5. **Refresh help links**: `node tools/guide-sections.mjs --write-status` writes `apps/desktop/src/i18n/guide-status.json`. Only
-   current sections appear, with their translated anchors. Run the guide-section and desktop guide-link tests after changing it.
+5. **Help links follow automatically**: the app's link table is derived from the English and translated guides at dev, build and
+   test time, so there is no status file to refresh. Only current sections appear, with their translated anchors. Run the
+   guide-section and desktop guide-link tests after changing the guide.
 
 A **stale** section means the English changed since you translated it — a renamed heading counts, because the hash covers the
 heading line. Re-translate the section and re-run `--stamp`. A **renamed** section means its marker names a different English
 section, usually because sections shifted; check the order, then re-run `--stamp`. The tool never invents a marker: a section
 without a well-formed one reports `missing`.
 
-The in-app help link uses the generated table: it points at the translated section when its marker matches the English and at the English
+The in-app help link uses the derived table: it points at the translated section when its marker matches the English and at the English
 section otherwise. `resolveGuideSection` in `tools/guide-sections.mjs` provides the same rule for rendered sections; `guide-links.ts`
 provides the browser href.
 

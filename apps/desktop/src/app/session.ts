@@ -173,7 +173,102 @@ export class ProjectSession extends SessionCore {
       this.sourcePdfHost ??= new module.SourcePdfHost();
     }
     const extraction = await this.sourcePdfHost.extract(bytes, signal);
-    return { stagingId: this.sourceStaging.stage({ bytes, extraction }), extraction };
+    return { stagingId: this.sourceStaging.stage({ bytes, kind: 'pdf', extraction }), extraction };
+  }
+
+  /**
+   * Reads one chosen plain-text file into blocks and stages it for a later `source.import` (sources-and-evidence.md §2.5). The
+   * readers the import preview uses are pure, so no worker is needed; an undecodable encoding reads as the detection's best
+   * candidate, the same pick the import preview pre-selects.
+   */
+  async stageSourceText(bytes: Uint8Array): Promise<string> {
+    const { decodePlainText, plainTextBlocks } = await import('@caotang/import-read/text');
+    let decoded = decodePlainText(bytes);
+    if (decoded.status === 'ask') {
+      // The import dialog cannot pick an encoding in this slice, so the detection's best candidate reads the file —
+      // the same pick the import preview pre-selects in its picker.
+      if (decoded.suggested === undefined) throw new Error('the encoding of this text file cannot be read');
+      decoded = decodePlainText(bytes, { encoding: decoded.suggested });
+    }
+    if (decoded.status !== 'decoded') throw new Error('the text file could not be read');
+    const read = plainTextBlocks(decoded.text);
+    const { projectionFromBlocks } = await import('@caotang/sources');
+    const extraction: StagedSourceExtraction = {
+      projection: projectionFromBlocks(read.doc.blocks, 'plaintext-1'),
+      metadata: {},
+      scan: false,
+    };
+    return this.sourceStaging.stage({ bytes, kind: 'text', extraction });
+  }
+
+  /**
+   * Reads one chosen HTML page into blocks and stages it for a later `source.import` (sources-and-evidence.md §2.5). The walk is the
+   * same XHTML walker the import preview uses — no script runs, no image is fetched — but a source keeps only the text: pictures
+   * are not resolved because the projection never quotes them. The encoding follows the plain-text rule: what decodes straight
+   * decodes, an exotic encoding reads as the detection's suggested candidate, and what even that cannot read is refused.
+   */
+  async stageSourceHtml(bytes: Uint8Array): Promise<string> {
+    const { decodePlainText } = await import('@caotang/import-read/text');
+    const { htmlToBlocks } = await import('@caotang/import-html');
+    let decoded = decodePlainText(bytes);
+    if (decoded.status === 'ask') {
+      if (decoded.suggested === undefined) throw new Error('the encoding of this HTML file cannot be read');
+      decoded = decodePlainText(bytes, { encoding: decoded.suggested });
+    }
+    if (decoded.status !== 'decoded') throw new Error('the HTML file could not be read');
+    const walked = htmlToBlocks(decoded.text);
+    if (!walked.ok) throw new Error('the HTML file could not be read');
+    // The page's <title> is the source's title metadata, as the import preview's reader answers it; the file name is the fallback.
+    const titleMatch = decoded.text.match(/<title[^>]*>([\s\S]*?)<\/title>/iu);
+    const title = (titleMatch?.[1] ?? '').replace(/\s+/gu, ' ').trim();
+    const { projectionFromBlocks } = await import('@caotang/sources');
+    const extraction: StagedSourceExtraction = {
+      projection: projectionFromBlocks(walked.value.blocks, 'xhtml-walker-1'),
+      metadata: title === '' ? {} : { title },
+      scan: false,
+    };
+    return this.sourceStaging.stage({ bytes, kind: 'html', extraction });
+  }
+
+  /**
+   * Stages an EPUB for the shelf (sources-and-evidence.md §2.5): the shared EPUB reader walks the spine in reading
+   * order — no script runs, no picture is fetched — and its blocks are the projection, so the block reader, the
+   * highlights and the agent's tools work as they do for any block source. The book's title names the source. A
+   * DRM-protected book is refused with the protection named; what the reader cannot parse is refused unread.
+   */
+  async stageSourceEpub(bytes: Uint8Array): Promise<string> {
+    const { readEpub } = await import('@caotang/import-epub');
+    const result = await readEpub(bytes);
+    if (!result.ok) {
+      if (result.error.kind === 'drm') throw new Error('This ebook is protected by DRM, so it cannot be read.');
+      throw new Error('The ebook could not be read.');
+    }
+    const { projectionFromBlocks } = await import('@caotang/sources');
+    const extraction: StagedSourceExtraction = {
+      projection: projectionFromBlocks(result.value.document.blocks, 'epub-1'),
+      metadata: result.value.title === '' ? {} : { title: result.value.title },
+      scan: false,
+    };
+    return this.sourceStaging.stage({ bytes, kind: 'epub', extraction });
+  }
+
+  /**
+   * Stages an RTF file for the shelf (sources-and-evidence.md §2.5): the shared RTF reader answers its blocks — the
+   * same reader the manuscript import uses — and they are the projection, so the block reader, the highlights and the
+   * agent's tools work as they do for any block source. RTF carries no script and fetches nothing. What the reader
+   * cannot parse is refused with its reason.
+   */
+  async stageSourceRtf(bytes: Uint8Array): Promise<string> {
+    const { readRtf } = await import('@caotang/import-rtf');
+    const result = readRtf(bytes);
+    if (!result.ok) throw new Error(result.error.message);
+    const { projectionFromBlocks } = await import('@caotang/sources');
+    const extraction: StagedSourceExtraction = {
+      projection: projectionFromBlocks(result.value.document.blocks, 'rtf-1'),
+      metadata: {},
+      scan: false,
+    };
+    return this.sourceStaging.stage({ bytes, kind: 'rtf', extraction });
   }
 
   /** Lets go of staged source PDFs: the writer cancelled, or the import was refused for good. Safe for an id already imported. */

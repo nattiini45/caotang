@@ -9,6 +9,7 @@ import { defineConfig, minifySync, type Plugin } from 'vite';
 // The notices generator and the size budget are plain modules with types beside them (tools/*.d.mts).
 import { BUDGET } from '../../tools/check-bundle-size.mjs';
 import { generateNotices, NOTICES_FILE } from '../../tools/third-party-notices.mjs';
+import { derivedI18nPlugin } from '../../tools/vite-plugin-derived-i18n.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -156,10 +157,9 @@ const PURE_PACKAGE_SOURCE = /[\\/]packages[\\/](harness|gateway|mcp-client|conte
 const EDITOR_PACKAGES = new Set(['linkifyjs', 'orderedmap', 'rope-sequence']);
 const MARKDOWN_PACKAGES = new Set([
   'unified', 'trough', 'bail', 'is-plain-obj', 'ccount', 'longest-streak', 'markdown-table', 'zwitch', 'devlop',
-  'decode-named-character-reference', 'parse5', 'entities', 'property-information', 'hastscript', 'web-namespaces',
-  'trim-lines', 'fastest-levenshtein',
+  'decode-named-character-reference', 'trim-lines', 'fastest-levenshtein',
 ]);
-const MARKDOWN_PREFIXES = ['micromark', 'mdast-util-', 'remark-', 'unist-', 'vfile', 'character-entities', 'hast-util-', 'comma-separated-tokens', 'space-separated-tokens'];
+const MARKDOWN_PREFIXES = ['micromark', 'mdast-util-', 'remark-', 'unist-', 'vfile', 'character-entities'];
 
 /**
  * The vendor chunk a module goes in: React, the editor (tiptap and ProseMirror), the Markdown pipeline, or the project store. Everything
@@ -256,6 +256,7 @@ export default defineConfig(({ command, mode }) => ({
   // app's `.tsx` and turns import of a `.po` file into that locale's compiled message catalogue. The same
   // option is set in vitest.config.ts, so the macro contract is one transform in both pipelines.
   plugins: [
+    derivedI18nPlugin({ repoRoot: REPO_ROOT }),
     lingui({ macroTransform: true, failOnCompileError: true }), react(), thirdPartyNotices(), minifyPdfWorkerAsset(),
     retryChunkUrl('src/i18n/de-catalogue-url.ts', 'src/i18n/locales/de/messages.po', 'deCatalogueUrl', 'messages'),
     retryChunkUrl('src/app/run-recovery-url.ts', 'src/app/run-recovery.ts', 'runRecoveryUrl', 'run-recovery'),
