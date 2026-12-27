@@ -1018,7 +1018,11 @@
             "term.defined-twice",
             "term.capitalisation",
             "term.used-before-definition",
-            "draft.placeholders"
+            "draft.placeholders",
+            "citation.unregistered",
+            "citation.uncited",
+            "citation.quote-mismatch",
+            "citation.pinpoint-missing"
           ],
           "description": "A deterministic check id."
         },
