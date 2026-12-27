@@ -1013,6 +1013,11 @@
             "av.untimed-segment",
             "av.speaker-unknown",
             "av.runtime-overrun",
+            "term.used-not-defined",
+            "term.defined-not-used",
+            "term.defined-twice",
+            "term.capitalisation",
+            "term.used-before-definition",
             "draft.placeholders"
           ],
           "description": "A deterministic check id."

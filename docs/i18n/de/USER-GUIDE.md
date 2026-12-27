@@ -434,7 +434,7 @@ Die Liste **Erscheint in** zeigt jedes Dokument, in dem der Name oder ein Alias 
 **Visuelle Referenzen.** Der Abschnitt **Visuelle Referenzen** wählt Bilder aus, die bereits im Projekt vorhanden sind, über das Menü **Bild hinzufügen**, und jedes kann entfernt werden. Das Prompt-Pack nennt diese Bilder für die Szenen, in denen der Eintrag erscheint, damit Sie sie in Ihrem Video-Werkzeug anhängen können. Caotang lädt keines davon hoch. Wenn der Agent einen Eintrag mit visuellen Referenzen vorschlägt, nennt seine Karte jedes Bild mit seinem Dateinamen und sagt Bescheid, wenn ein Bild nicht mehr im Projekt ist.
 
 ## Feststellungen
-<!-- source: 29ef5325 -->
+<!-- source: 601b1bd3 -->
 
 Die Registerkarte **Feststellungen** prüft das Manuskript. Sie hat zwei Arten von Prüfungen:
 
@@ -450,6 +450,8 @@ Kann ein Wechsel zu Modern seinen Code nicht laden, sagt Erscheinungsbild das ne
 Wählen Sie den **Umfang**: **Dieses Dokument**, **Seit dem letzten Scan geändert** oder **Ganzes Manuskript**. Ein Umfang mit mehr als 20 Dokumenten fragt zuerst: die Statuszeile fragt, und das Panel zeigt **Trotzdem scannen**. **Trotzdem scannen** führt den Umfang aus, der gefragt hat, und **Erneut ausführen** bei einem großen Umfang fragt ebenso.
 
 Ein Scan prüft auch die Stränge, die Sie deklariert haben. Wenn die Szene, in der ein Strang **Abgezahlt in** wird, inzwischen gelöscht wurde, warnt der Scan und sagt, was die Szene deklariert, statt zu sagen, dass die Geschichte falsch ist. Wenn diese Szene existiert, der Scan sie aber nicht gelesen hat (sie ist leer oder archiviert), vermerkt der Scan das stattdessen. Der Scan-Bericht sagt, wie viele Szenen einen Strang deklarieren, damit ein stilles Ergebnis nicht für ein sauberes gehalten wird.
+
+Ein Scan liest außerdem die **Begriffe** des Kodex: Einträge, deren Typ **Begriff** ist. Ein Begriff, den das Manuskript verwendet, dessen Eintrag aber keine Definition hat, ist eine Warnung, und ebenso ein Begriff, der in einer anderen Groß- und Kleinschreibung als sein Eintrag geschrieben ist, etwa "company" für "Company"; diese Feststellung zitiert die Passage. Zwei Begriffseinträge, die dasselbe Wort definieren, sind eine Warnung, und ein definierter Begriff, den das Manuskript nie verwendet, ist ein Hinweis. Wenn ein Begriffseintrag eine Textstelle als seine Definition zitiert, warnt der Scan, wenn der Begriff im Binder vor dieser Textstelle verwendet wird. Der Scan leitet nie eine Definition aus dem Prosatext ab: Ein Begriff ohne Kodex-Eintrag oder eine Definition, die Sie nicht festgehalten haben, wird nicht geraten.
 
 Ein Scan sucht außerdem nach Platzhaltern, die im Text zurückgeblieben sind: `[Party to confirm]`, `NTD:`, `TODO`, `TBD`, `XX`, `[insert …]` und `____`. Jeden Marker, den er findet, meldet er als Warnung und zitiert die Zeile, in der er steht. Diese Wörter stehen auf einer festen Liste und sind kein Raten über den Text; ein Marker in einem längeren Wort (wie `XX` in XXL) wird daher nicht gemeldet, und auf Groß- und Kleinschreibung kommt es nicht an. Wenn Sie nach anderen Wörtern suchen möchten, fügen Sie unter Einstellungen › Hooks einen Hook **Wörter oder Wortgruppen** hinzu.
 
