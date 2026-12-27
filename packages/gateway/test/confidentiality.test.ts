@@ -527,9 +527,9 @@ describe('the pseudonym map', () => {
     expect(lines[open + 2]).toContain('hook:Party A');
   });
 
-  it('keeps numbered citations and Markdown links at the start of prose envelopes as prose (F37, F39)', () => {
+  it('keeps numbered citations, plain quoted annotations, inch marks and Markdown links on the prose path (F37, F39, F41)', () => {
     const pairs = [{ from: 'Elena', to: 'Party A' }];
-    for (const line of ['[1] Elena arrived', '[1, 2] Elena arrived', '[1](https://example.test) Elena arrived', '[text](https://example.test) Elena arrived', '[1, 2] Smith said "Elena" argued', '["quoted label"](https://example.test) Elena arrived', '[the "Elena" chapter](https://example.test) arrived']) {
+    for (const line of ['[1] Elena arrived', '[1, 2] Elena arrived', '[1](https://example.test) Elena arrived', '[text](https://example.test) Elena arrived', '[1, 2] Smith said "Elena" argued', '["quoted label"](https://example.test) Elena arrived', '[the "Elena" chapter](https://example.test) arrived', '[Note: "Elena" is here]', '[12" screen for Elena]', '[the 12" Elena screen](https://example.test)', '[He said \\"hi\\" to Elena](https://example.test)']) {
       const envelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${line}\n<</untrusted id="ABC">>`;
       const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs).messages[0]?.content as string;
       expect(out).toContain('Party A');
@@ -546,6 +546,35 @@ describe('the pseudonym map', () => {
     expect(() => JSON.parse(brokenInner)).toThrow();
     const envelope = `<<untrusted source="mcp:srv/read" id="ABC">>\n${brokenInner}\n<</untrusted id="ABC">>`;
     expect(() => pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs)).toThrow(EgressDeniedError);
+  });
+
+  it('decodes or refuses escaped JSON-shaped Markdown labels and malformed arrays with a trailing paren (F40, F41)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    // A complete Markdown link whose label is a valid JSON string holding an escaped name is decoded in place.
+    const label = JSON.stringify('First line\nElena arrived');
+    expect(label).toContain('\\nElena');
+    const valid = `<<untrusted source="mcp:Other/read" id="ABC">>\n[${label}](https://example.test)\n<</untrusted id="ABC">>`;
+    const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: valid }] }, pairs).messages[0]?.content as string;
+    expect(out).not.toContain('Elena');
+    const line = out.split('\n').find((candidate) => candidate.startsWith('[')) ?? '';
+    const suffixAt = line.lastIndexOf('(https://example.test)');
+    expect(suffixAt).toBeGreaterThan(0);
+    expect(line.endsWith(']')).toBe(false);
+    expect(JSON.parse(line.slice(1, suffixAt - 1))).toBe('First line\nParty A arrived');
+    expect(line.slice(suffixAt)).toBe('(https://example.test)');
+    // A malformed JSON-shaped array with JSON string escapes stays refused with a trailing `(` or `(url)` too.
+    const brokenInner = `[[1], ${JSON.stringify('First line\nElena arrived')},]`;
+    for (const suffix of ['(', '(url)']) {
+      const envelope = `<<untrusted source="mcp:srv/read" id="ABC">>\n${brokenInner}${suffix}\n<</untrusted id="ABC">>`;
+      let error: unknown;
+      try {
+        pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs);
+      } catch (thrown) {
+        error = thrown;
+      }
+      expect(error, suffix).toBeInstanceOf(EgressDeniedError);
+      expect(String((error as Error).message)).not.toContain('Elena');
+    }
   });
 
   it('splits a very long pretty-printed JSON array off an appended envelope in one pass (F31)', () => {

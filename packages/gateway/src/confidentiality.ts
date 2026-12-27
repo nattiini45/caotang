@@ -604,44 +604,77 @@ function schemaSuffixOf(line: string): { readonly prefix: string; readonly json:
   return { prefix: line.slice(0, at + marker.length), json };
 }
 
+/** The characters a backslash may escape inside a JSON string. */
+const JSON_ESCAPES = new Set(['"', '\\', '/', 'b', 'f', 'n', 'r', 't', 'u']);
+/** What may follow an inch mark (a quote after a digit): whitespace, a closing or separating mark, or the times sign. */
+const INCH_MARK_AFTER = /[\s)\]},.;:×x-]/;
+
 /**
- * Whether trimmed envelope text begins like a serialized JSON object or array (a quoted key or `}` after `{`; a JSON
- * value start after `[`), rather than prose that merely opens with a bracket such as `[draft]` or `{note}`, or a
- * Markdown link `[text](…)`. Valid JSON is tried before this malformed-JSON check; used to refuse JSON-shaped
- * envelope text that does not parse.
+ * Whether bracket- or brace-container text holds a JSON string escape: a double-quoted run with a valid JSON escape
+ * (`\n`, `\"`, `\u…`) inside it. A quote right after a digit and before a delimiter is an inch mark (`12" screen`), so
+ * ordinary quoted annotations and inch marks hold no JSON string escape and stay on the prose path, where names are
+ * matched directly; a serialized string such as `"First line\nElena"` holds one, and prose matching could miss the
+ * escaped text. Malformed JSON-shaped text is refused instead.
  */
-function beginsLikeJson(text: string): boolean {
-  const opener = text[0];
-  if (opener !== '{' && opener !== '[') return false;
-  // Scan the outer container to its matching bracket, tracking nesting and JSON strings: a malformed object or
-  // array that holds a string or nested object anywhere inside (even after a nested numeric array) could hide a
-  // name from prose matching and is refused. A Markdown link (`[…]` followed by `(`) and a numbered citation
-  // (`[1] Smith`, `[1, 2] argues`) are prose.
-  const closer = opener === '{' ? '}' : ']';
-  let depth = 0;
+function hasJsonStringEscape(text: string): boolean {
   let inString = false;
   let escaped = false;
-  let string = false;
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]!;
     if (inString) {
-      if (escaped) escaped = false;
-      else if (ch === '\\') escaped = true;
+      if (escaped) {
+        if (JSON_ESCAPES.has(ch)) return true;
+        escaped = false;
+      } else if (ch === '\\') escaped = true;
       else if (ch === '"') inString = false;
       continue;
     }
     if (ch === '"') {
-      string = true;
+      const before = i > 0 ? text[i - 1]! : '';
+      const after = i + 1 < text.length ? text[i + 1]! : '';
+      if (/\d/.test(before) && (after === '' || INCH_MARK_AFTER.test(after))) continue;
       inString = true;
-      continue;
-    }
-    if (ch === opener) depth += 1;
-    else if (ch === closer) {
-      depth -= 1;
-      if (depth === 0) return opener === '[' && text[i + 1] === '(' ? false : string;
     }
   }
-  return string;
+  return false;
+}
+
+/** Whether a Markdown link label is a plausible JSON token: after trimming it starts a JSON string, array or object. */
+function isJsonShapedLabel(label: string): boolean {
+  const trimmed = label.trimStart();
+  return trimmed.startsWith('"') || trimmed.startsWith('[') || trimmed.startsWith('{');
+}
+
+/**
+ * A complete Markdown inline link at the start of `text`: `[label](destination)` with the label's brackets balanced
+ * (nested brackets allowed; a backslash skips the next character) and a `(` immediately after the closing bracket
+ * with a `)` later on the same line. Label text may hold quotes and inch marks; this recognizer never balances JSON
+ * quotes, and it is separate from whether the label itself is a bracket/brace container holding JSON string escapes.
+ */
+function markdownLinkOf(text: string): { readonly label: string; readonly suffix: string } | undefined {
+  if (!text.startsWith('[')) return undefined;
+  let depth = 0;
+  let close = -1;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (ch === '\n') return undefined;
+    if (ch === '\\') {
+      i += 1;
+      continue;
+    }
+    if (ch === '[') depth += 1;
+    else if (ch === ']') {
+      depth -= 1;
+      if (depth === 0) {
+        close = i;
+        break;
+      }
+    }
+  }
+  if (close < 0 || text[close + 1] !== '(') return undefined;
+  const end = text.indexOf(')', close + 2);
+  if (end < 0 || text.slice(close + 1, end).includes('\n')) return undefined;
+  return { label: text.slice(1, close), suffix: text.slice(close + 1) };
 }
 
 /**
@@ -659,10 +692,10 @@ function descriptorParamsOf(inner: string): { readonly description: string; read
   return { description: inner.slice(0, newline), prefix: schema.prefix, json: schema.json };
 }
 
-/** Refuses envelope content shaped like JSON that cannot be parsed, naming no content. */
-function refuseUndecodableEnvelope(): never {
+/** Refuses text shaped like JSON that cannot be parsed, naming no content. */
+function refuseUndecodableJson(): never {
   throw new EgressDeniedError(
-    'Confidentiality mode cannot send this message: an envelope’s content looks like JSON but cannot be decoded safely, so its text cannot be checked for protected names. Change the tool output or remove that name from the party map, or turn the party map off.',
+    'Confidentiality mode cannot send this text: part of it looks like JSON but cannot be decoded safely, so it cannot be checked for protected names. Change the text or remove that name from the party map, or turn the party map off.',
   );
 }
 
@@ -671,9 +704,9 @@ function refuseUndecodableEnvelope(): never {
  * first; serialized MCP content blocks (a whole JSON array or object) are rewritten through the token walker so
  * decoded strings match; a descriptor's `params:` schema is decoded the same way; any other envelope text (a hook
  * note, an external server's plain reply) shares the message line mapping, without recognizing nested markers.
- * Envelope text that begins like a JSON object or array but does not parse — a neutralised JSON body whose inserted
- * backslashes broke an escape, say — is refused rather than matched as prose, where the escape could hide a
- * protected name.
+ * Bracket- or brace-opening text is JSON-shaped when it holds JSON string escapes: valid JSON is decoded, a valid
+ * JSON-shaped Markdown label is decoded in place, and anything else that cannot be parsed is refused rather than
+ * matched as prose, where an escape could hide a protected name.
  */
 function mapEnvelopeContent(inner: string, pairs: readonly PseudonymPair[], site: string, source: string): string {
   if (source.startsWith('mcp-description:')) {
@@ -687,13 +720,16 @@ function mapEnvelopeContent(inner: string, pairs: readonly PseudonymPair[], site
     if (last.startsWith('params: ')) {
       const rest = last.slice('params: '.length);
       const trimmedRest = rest.trim();
-      if ((trimmedRest.startsWith('{') || trimmedRest.startsWith('[')) && !isJsonText(rest)) refuseUndecodableEnvelope();
+      if ((trimmedRest.startsWith('{') || trimmedRest.startsWith('[')) && !isJsonText(rest)) refuseUndecodableJson();
     }
   }
   const trimmed = inner.trim();
-  const bracketed = trimmed.startsWith('{') || trimmed.startsWith('[');
-  if (bracketed && isJsonText(inner)) return mapJsonResult(inner, pairs, site);
-  if (bracketed && beginsLikeJson(trimmed)) refuseUndecodableEnvelope();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    if (isJsonText(inner)) return mapJsonResult(inner, pairs, site);
+    const link = markdownLinkOf(trimmed);
+    if (link === undefined && hasJsonStringEscape(inner)) refuseUndecodableJson();
+    if (link !== undefined && isJsonShapedLabel(link.label) && hasJsonStringEscape(link.label) && !isJsonText(link.label)) refuseUndecodableJson();
+  }
   // Other envelope text (a string MCP reply, a hook note) shares the message line mapping — complete JSON lines
   // decoded through the token walker and consecutive prose kept together — but a marker inside an envelope is
   // not recognized as a nested envelope.
@@ -767,6 +803,21 @@ function mapTextLines(text: string, pairs: readonly PseudonymPair[], site: strin
       i += 1;
       continue;
     }
+    const link = trimmed.startsWith('[') ? markdownLinkOf(trimmed) : undefined;
+    if (link !== undefined) {
+      if (isJsonShapedLabel(link.label) && hasJsonStringEscape(link.label)) {
+        if (!isJsonText(link.label)) refuseUndecodableJson();
+        flushProse();
+        const lead = line.slice(0, line.length - trimmed.length);
+        out.push(`${lead}[${mapJsonResult(link.label, pairs, site)}]${mapTextLines(link.suffix, pairs, site, false)}`);
+        i += 1;
+        continue;
+      }
+      prose.push(line);
+      i += 1;
+      continue;
+    }
+    if (looksJson && hasJsonStringEscape(line)) refuseUndecodableJson();
     if (schema !== undefined) {
       flushProse();
       out.push(`${pseudonymiseText(schema.prefix, pairs)}${mapJsonResult(schema.json, pairs, site)}`);
