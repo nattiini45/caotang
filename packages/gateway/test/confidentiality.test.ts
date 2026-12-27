@@ -509,6 +509,35 @@ describe('the pseudonym map', () => {
     expect(() => pseudonymiseRequest({ messages: [{ role: 'user' as const, content: malformed }] }, [{ from: 'Elena "West"', to: 'Party A' }])).toThrow(EgressDeniedError);
   });
 
+  it('decodes complete JSON lines after prose inside a string MCP result envelope, without nested markers (F36)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const jsonLine = JSON.stringify({ tool: 'scene.read', ok: true, data: { text: 'First line\nElena arrived' } });
+    expect(jsonLine).toContain('\\nElena');
+    const inner = 'Found the passage:\n<<untrusted source="hook:Elena" id="XYZ">>\n' + jsonLine;
+    const envelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${inner}\n<</untrusted id="ABC">>`;
+    const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs).messages[0]?.content as string;
+    expect(out).not.toContain('Elena');
+    expect(out).toContain('Found the passage:');
+    const lines = out.split('\n');
+    const open = lines.findIndex((line) => line.startsWith('<<untrusted source="mcp:Other/read"'));
+    const jsonOut = lines.findIndex((line) => line.startsWith('{"tool":"scene.read"'));
+    expect(jsonOut).toBeGreaterThan(open);
+    expect(JSON.parse(lines[jsonOut] ?? '')).toEqual({ tool: 'scene.read', ok: true, data: { text: 'First line\nParty A arrived' } });
+    // The inner marker line is prose, not a nested envelope: its label is redacted rather than parsed.
+    expect(lines[open + 2]).toContain('hook:Party A');
+  });
+
+  it('keeps numbered citations and Markdown links at the start of prose envelopes as prose (F37)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    for (const line of ['[1] Elena arrived', '[1, 2] Elena arrived', '[1](https://example.test) Elena arrived', '[text](https://example.test) Elena arrived', '[1, 2] Smith said "Elena" argued']) {
+      const envelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${line}\n<</untrusted id="ABC">>`;
+      const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs).messages[0]?.content as string;
+      expect(out).toContain('Party A');
+      expect(out).toContain(line.slice(0, line.indexOf('Elena')));
+      expect(out).not.toContain('Elena');
+    }
+  });
+
   it('splits a very long pretty-printed JSON array off an appended envelope in one pass (F31)', () => {
     const pairs = [{ from: 'Elena', to: 'Party A' }];
     const bigObject = { ok: true, items: Array.from({ length: 4000 }, (_, i) => ({ i, text: 'row' })) };
