@@ -546,7 +546,7 @@ One journey, on a fixture PDF the repository **writes with its own exporter** (s
 
 No test needs a provider key; everything model-facing runs against the mock provider (`agent-harness.md` §9).
 
-**The prose the writer reads.** Each slice that ships behaviour updates `docs/USER-GUIDE.md` and `CHANGELOG.md` and both locales' guide status, and the paragraphs are written to the rules `test/guide-sections.test.ts` and `test/not-in-this-build.test.ts` enforce: a sentence names what the writer can do next, and a limit that ships is removed from the "not in this build" list in the same PR.
+**The prose the writer reads.** Each slice that ships behaviour updates `docs/USER-GUIDE.md`, `CHANGELOG.md` and the section markers in each translated guide, and the paragraphs are written to the rules `test/guide-sections.test.ts` and `test/not-in-this-build.test.ts` enforce: a sentence names what the writer can do next, and a limit that ships is removed from the "not in this build" list in the same PR.
 
 ## 15. Decisions
 

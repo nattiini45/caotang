@@ -1,6 +1,12 @@
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { lingui } from '@lingui/vite-plugin';
 import { configDefaults, defineConfig } from 'vitest/config';
 
+import { derivedI18nPlugin } from './tools/vite-plugin-derived-i18n.mjs';
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)));
 const verifyWorkers = process.env['CAOTANG_VERIFY_WORKERS'];
 
 export default defineConfig({
@@ -8,7 +14,7 @@ export default defineConfig({
   // reads lingui.config.ts, compiles a `.po` import to its message catalogue, and turns `msg`/`<Trans>`
   // into descriptors here too. `test/i18n-build.test.ts` proves it on a real fixture, and
   // `failOnCompileError` makes a broken ICU message fail `pnpm verify` rather than warn into a log.
-  plugins: [lingui({ macroTransform: true, failOnCompileError: true })],
+  plugins: [derivedI18nPlugin({ repoRoot: REPO_ROOT }), lingui({ macroTransform: true, failOnCompileError: true })],
   test: {
     // Default environment is node: the mock provider must be
     // importable headless, so nothing may silently require a DOM.

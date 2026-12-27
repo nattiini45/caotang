@@ -1,6 +1,6 @@
 /**
- * The Appearance picker's model ([i18n.md §3.1, §9.2](docs/architecture/i18n.md), decision D5). It is pure: the committed
- * `locales/stats.json`, the browser's languages and the developer-exposure flag go in, the choices come out in order. It reads the
+ * The Appearance picker's model ([i18n.md §3.1, §9.2](docs/architecture/i18n.md), decision D5). It is pure: the derived
+ * completion statistics, the browser's languages and the developer-exposure flag go in, the choices come out in order. It reads the
  * catalogue table, never the runtime, so `e2e/unit` can import it without a compiled `.po`. A language that is currently selected is
  * always listed, so the writer can switch away from it; pseudo entries, complete by construction, appear only when exposed or selected.
  */
@@ -8,7 +8,7 @@ import { displayNames, resolveUiLocale } from '@caotang/i18n';
 
 import { INTERFACE_CATALOGUES, type InterfaceCatalogue } from './catalogues.js';
 
-/** The shape of `apps/desktop/src/i18n/locales/stats.json` (check-translations.mjs owns it). */
+/** The shape of the picker's statistics, derived from the committed catalogues at dev, build and test time (tools/i18n-stats.mjs). */
 export interface InterfaceLanguageStats {
   readonly sourceLocale: string;
   readonly locales: Readonly<Record<string, { readonly completion: number }>>;
