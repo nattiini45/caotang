@@ -90,12 +90,36 @@ function startsBlock(text: string): boolean {
   return fenceOpener(text) !== undefined || BLOCK_START.test(text);
 }
 
+/** A thematic break: three or more `*`, `-` or `_`, optional spaces, indented at most three columns. */
+const THEMATIC_BREAK = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})[ \t]*$/;
+
+/**
+ * The blockquote markers that open a line: for each container level, up to three spaces of padding, `>`, and one
+ * optional space. Returns how many levels the line carries and where the container's own content starts.
+ */
+function quoteMarkers(text: string, limit = Number.POSITIVE_INFINITY): { readonly depth: number; readonly contentStart: number } {
+  let i = 0;
+  let depth = 0;
+  while (depth < limit) {
+    let j = i;
+    while (j < text.length && j - i < 3 && text[j] === ' ') j += 1;
+    if (text[j] !== '>') break;
+    i = j + 1;
+    if (text[i] === ' ') i += 1;
+    depth += 1;
+  }
+  return { depth, contentStart: i };
+}
+
 /**
  * The body with fenced code blocks, indented code blocks, HTML comments, inline code spans and URLs turned into spaces.
  * Length and every offset are kept, so a match on the masked text is a match on the body at the same index. An inline
  * code span may cross a soft line break inside one block, so it is matched across the lines of its block.
  */
-export function maskedMarkdown(body: string, options: { readonly urlPlaceholder?: boolean } = {}): string {
+export function maskedMarkdown(
+  body: string,
+  options: { readonly urlPlaceholder?: boolean; readonly codePlaceholder?: boolean } = {},
+): string {
   // One entry per UTF-16 code unit, so every offset is the body's own (an astral character is two entries, as it is two code units).
   const chars = body.split('');
   const blank = (from: number, to: number): void => {
@@ -138,6 +162,7 @@ export function maskedMarkdown(body: string, options: { readonly urlPlaceholder?
     return undefined;
   };
   let fence: string | undefined;
+  let fenceDepth = 0;
   let blankBefore = true;
   let indentedCode = false;
   let inComment = false;
@@ -146,23 +171,38 @@ export function maskedMarkdown(body: string, options: { readonly urlPlaceholder?
     let line = lines[lineIndex];
     if (line === undefined) break;
     // A fenced code block: every line is code until the matching closing fence, so a comment marker or a backtick
-    // inside it is plain code and starts neither a comment nor a span.
+    // inside it is plain code and starts neither a comment nor a span. A fence opened inside a blockquote is tracked at
+    // that container's depth and ends with the quote.
     if (fence !== undefined) {
-      blank(line.start, line.end);
-      const run = FENCE_CLOSE.exec(line.text)?.[1];
-      if (run !== undefined && run[0] === fence[0] && run.length >= fence.length) fence = undefined;
-      blankBefore = false;
-      indentedCode = false;
-      lineIndex += 1;
-      continue;
+      if (fenceDepth > 0 && quoteMarkers(line.text, fenceDepth).depth < fenceDepth) {
+        fence = undefined;
+        fenceDepth = 0;
+      }
+      if (fence !== undefined) {
+        blank(line.start, line.end);
+        const content = fenceDepth > 0 ? line.text.slice(quoteMarkers(line.text, fenceDepth).contentStart) : line.text;
+        const run = FENCE_CLOSE.exec(content)?.[1];
+        if (run !== undefined && run[0] === fence[0] && run.length >= fence.length) {
+          fence = undefined;
+          fenceDepth = 0;
+          blankBefore = true;
+        } else {
+          blankBefore = false;
+        }
+        indentedCode = false;
+        lineIndex += 1;
+        continue;
+      }
     }
     // Outside a comment, a fence line or an indented code line is code from its first character. A fence line inside
     // an HTML comment is comment text, not a fence: the comment state decides.
     if (!inComment) {
-      const run = fenceOpener(line.text);
+      const container = quoteMarkers(line.text);
+      const run = fenceOpener(line.text.slice(container.contentStart));
       if (run !== undefined) {
         blank(line.start, line.end);
         fence = run;
+        fenceDepth = container.depth;
         blankBefore = false;
         indentedCode = false;
         lineIndex += 1;
@@ -175,7 +215,8 @@ export function maskedMarkdown(body: string, options: { readonly urlPlaceholder?
         continue;
       }
       if (/^(?: {4}|\t)/.test(line.text) && (blankBefore || indentedCode)) {
-        // An indented code block starts after a blank line (or a code line of its own) and cannot interrupt a paragraph.
+        // An indented code block starts after a completed block (a blank line, a heading, a closed fence or a thematic
+        // break; or a code line of its own) and cannot interrupt a paragraph.
         blank(line.start, line.end);
         indentedCode = true;
         blankBefore = false;
@@ -214,7 +255,15 @@ export function maskedMarkdown(body: string, options: { readonly urlPlaceholder?
         while (at + open < line.end && body[at + open] === '`') open += 1;
         const end = findCodeEnd(lineIndex, at + open, open);
         if (end !== undefined) {
-          blank(at, end.at + open);
+          if (options.codePlaceholder === true) {
+            // The attachment pass keeps a non-whitespace placeholder for inline code, and keeps line endings so the
+            // line being measured stays the same; the matching pass blanks code like a comment.
+            for (let k = at; k < end.at + open; k += 1) {
+              if (body[k] !== '\n' && body[k] !== '\r') chars[k] = 'x';
+            }
+          } else {
+            blank(at, end.at + open);
+          }
           const closeLine = lines[end.lineIndex];
           if (closeLine !== undefined) {
             if (end.lineIndex !== lineIndex) {
@@ -233,17 +282,28 @@ export function maskedMarkdown(body: string, options: { readonly urlPlaceholder?
       }
       pos += 1;
     }
+    // An ATX heading or a thematic break completes its block, so an indented line that follows can be indented code
+    // rather than a paragraph continuation.
+    if (!inComment && (/^ {0,3}#{1,6}(?:[ \t]|$)/.test(line.text) || THEMATIC_BREAK.test(line.text))) blankBefore = true;
     lineIndex += 1;
   }
 
-  // A label or a reference is never part of a URL (`https://example.com/@fig:coast`): mask each URL's span too. A URL
-  // may hold balanced parentheses (`https://example.org/wiki/Foo_(bar)`) and backslash-escaped parentheses; an unmatched
-  // `)` ends it. The scan reads the line as masked so far, so a URL inside code, a comment or an inline code span is
-  // already spaces. Only a GFM table row splits at its cells: a pipe inside an ordinary link destination is part of
-  // the URL.
+  // A label or a reference is never part of a link destination: mask every Markdown destination span (whatever its
+  // scheme), then each bare URL (`https://example.com/@fig:coast`). A destination may hold balanced parentheses
+  // (`https://example.org/wiki/Foo_(bar)`) and backslash-escaped parentheses; an unmatched `)` ends it. The scan reads
+  // the line as masked so far, so a URL inside code, a comment or an inline code span is already spaces. Only a GFM
+  // table row splits bare URLs at its cells: a pipe inside an ordinary link destination is part of the URL.
   const URL_START = /https?:\/\//gi;
   const tableRows = tableRowLines(lines);
+  // The attachment pass keeps a non-whitespace placeholder where a destination stood, so a labelled image still reads
+  // as an image; the matching scan blanks it so no reference or label inside a destination is ever read.
+  const maskSpan = (from: number, to: number): void => {
+    if (options.urlPlaceholder === true) chars.fill('x', from, to);
+    else blank(from, to);
+  };
   for (const [lineIndex, line] of lines.entries()) {
+    const beforeDestinations = chars.slice(line.start, line.end).join('');
+    for (const span of markdownDestinations(beforeDestinations)) maskSpan(line.start + span.from, line.start + span.to);
     const maskedLine = chars.slice(line.start, line.end).join('');
     // A table cell ends at an unescaped pipe, so a URL masks nothing in the next cell. An escaped pipe stays in its cell.
     const bounds: number[] = [-1];
@@ -260,12 +320,7 @@ export function maskedMarkdown(body: string, options: { readonly urlPlaceholder?
       for (let match = URL_START.exec(cell); match !== null; match = URL_START.exec(cell)) {
         const start = cellStart + match.index;
         const end = cellStart + urlEnd(cell, match.index + match[0].length);
-        if (end > start + match[0].length) {
-          // The attachment check keeps a placeholder where the destination stood, so a labelled image still reads as
-          // an image; the matching scan itself blanks the URL so no reference or label inside it is ever read.
-          if (options.urlPlaceholder === true) chars.fill('x', line.start + start, line.start + end);
-          else blank(line.start + start, line.start + end);
-        }
+        if (end > start + match[0].length) maskSpan(line.start + start, line.start + end);
         URL_START.lastIndex = end > start ? end - cellStart : match.index + match[0].length;
       }
     }
@@ -313,6 +368,67 @@ function urlEnd(text: string, from: number): number {
   return i;
 }
 
+/**
+ * Where an inline link destination starting at `from` ends before `limit`: balanced parentheses and backslash escapes
+ * stay inside, whitespace or an unmatched `)` ends it; -1 when parentheses stay unbalanced.
+ */
+function inlineDestinationEnd(text: string, from: number, limit: number): number {
+  let i = from;
+  let depth = 0;
+  while (i < limit) {
+    const ch = text[i];
+    if (ch === undefined || /\s/.test(ch) || ch === '<' || ch === '>') break;
+    if (escapedDestinationChar(text, i)) {
+      i += 2;
+      continue;
+    }
+    if (ch === '(') depth += 1;
+    else if (ch === ')') {
+      if (depth === 0) break;
+      depth -= 1;
+    }
+    i += 1;
+  }
+  return depth === 0 ? i : -1;
+}
+
+/**
+ * The destination spans of the Markdown links, images and link reference definitions on one line: the text after `](`
+ * up to its closing or whitespace boundary (balanced parentheses and escapes included), and the destination after
+ * `[label]:`. Link text, image alt text and titles stay untouched, so references written in them remain readable.
+ */
+function markdownDestinations(text: string): readonly { readonly from: number; readonly to: number }[] {
+  const spans: { readonly from: number; readonly to: number }[] = [];
+  const addAngle = (start: number): boolean => {
+    if (text[start] !== '<') return false;
+    let j = start + 1;
+    while (j < text.length && text[j] !== '>') {
+      if (text[j] === '\\' && j + 1 < text.length) j += 1;
+      j += 1;
+    }
+    if (text[j] === '>') spans.push({ from: start, to: j + 1 });
+    return true;
+  };
+  for (let i = 0; i + 1 < text.length; i += 1) {
+    if (text[i] !== ']' || text[i + 1] !== '(' || isEscapedAt(text, i)) continue;
+    let start = i + 2;
+    while (start < text.length && (text[start] === ' ' || text[start] === '\t')) start += 1;
+    if (addAngle(start)) continue;
+    const end = inlineDestinationEnd(text, start, text.length);
+    if (end > start) spans.push({ from: start, to: end });
+  }
+  const definition = /^ {0,3}\[(?:[^\]\\]|\\.)*\]:[ \t]*/.exec(text);
+  if (definition !== null) {
+    const start = definition[0].length;
+    if (!addAngle(start)) {
+      let end = start;
+      while (end < text.length && !/\s/.test(text[end] ?? '')) end += 1;
+      if (end > start) spans.push({ from: start, to: end });
+    }
+  }
+  return spans;
+}
+
 /** The 1-based line an offset is on. */
 export function lineOfOffset(body: string, offset: number): number {
   let line = 1;
@@ -329,7 +445,96 @@ function maskedLineOf(masked: string, offset: number): { readonly start: number;
   return { start, end };
 }
 
-const FIGURE_BEFORE = /!\[[^\]\n]*\]\([^)\s\n]+(?:\s+"(?:[^"\\]|\\.)*")?\)\s*$/;
+/** One image construct at the end of the text before a figure label: `![alt](destination "title")`. */
+export interface CrossRefImage {
+  /** The alt text as written between the brackets. */
+  readonly alt: string;
+  /** Offset of the `!` that opens the image. */
+  readonly from: number;
+  /** Offset of the `(` that opens the destination. */
+  readonly openParen: number;
+  /** Offset where the destination starts (just after `(`). */
+  readonly destinationFrom: number;
+  /** Offset where the destination ends (before the closing `)` or trailing whitespace). */
+  readonly destinationTo: number;
+  /** Offset of the `)` that closes the image. */
+  readonly closeParen: number;
+  /** Offsets of the title's text between its quotes, when a double-quoted title is present. */
+  readonly titleFrom?: number;
+  readonly titleTo?: number;
+  /** The title's text as written, when present. */
+  readonly title?: string;
+  /** Offset just past the closing `)`. */
+  readonly to: number;
+}
+
+/**
+ * The image construct ending at `end` with only whitespace after its closing `)` (`![alt](destination "title")`).
+ * The destination may hold balanced parentheses and backslash escapes, as CommonMark allows; the optional title is
+ * double-quoted, the form the picture model writes. Offsets are relative to `text`.
+ */
+export function imageBefore(text: string, end: number): CrossRefImage | undefined {
+  let closeParen = end;
+  while (closeParen > 0 && /\s/.test(text[closeParen - 1] ?? '')) closeParen -= 1;
+  closeParen -= 1;
+  if (closeParen < 0 || text[closeParen] !== ')') return undefined;
+  for (let from = text.lastIndexOf('![', closeParen - 1); from >= 0; from = from === 0 ? -1 : text.lastIndexOf('![', from - 1)) {
+    if (isEscapedAt(text, from)) continue;
+    const altEnd = text.indexOf(']', from + 2);
+    if (altEnd < 0 || altEnd + 1 >= closeParen || text[altEnd + 1] !== '(') continue;
+    const openParen = altEnd + 1;
+    let i = openParen + 1;
+    if (i >= closeParen) continue;
+    if (text[i] === '<') {
+      let j = i + 1;
+      while (j < closeParen && text[j] !== '>') {
+        if (text[j] === '\\' && j + 1 < closeParen) j += 1;
+        j += 1;
+      }
+      if (j >= closeParen || text[j] !== '>') continue;
+      i = j + 1;
+    } else {
+      const destEnd = inlineDestinationEnd(text, i, closeParen);
+      if (destEnd <= i) continue;
+      i = destEnd;
+    }
+    const destinationTo = i;
+    let j = i;
+    while (j < closeParen && /\s/.test(text[j] ?? '')) j += 1;
+    let titleFrom: number | undefined;
+    let titleTo: number | undefined;
+    if (text[j] === '"') {
+      titleFrom = j + 1;
+      j += 1;
+      while (j < closeParen) {
+        if (text[j] === '\\' && j + 1 < closeParen) {
+          j += 2;
+          continue;
+        }
+        if (text[j] === '"') break;
+        j += 1;
+      }
+      if (j >= closeParen || text[j] !== '"') continue;
+      titleTo = j;
+      j += 1;
+      while (j < closeParen && /\s/.test(text[j] ?? '')) j += 1;
+    }
+    if (j !== closeParen) continue;
+    const title = titleFrom === undefined || titleTo === undefined ? undefined : text.slice(titleFrom, titleTo);
+    return {
+      alt: text.slice(from + 2, altEnd),
+      from,
+      openParen,
+      destinationFrom: openParen + 1,
+      destinationTo,
+      closeParen,
+      ...(title === undefined || titleFrom === undefined || titleTo === undefined ? {} : { titleFrom, titleTo, title }),
+      to: closeParen + 1,
+    };
+  }
+  return undefined;
+}
+
 const HEADING_BEFORE = /^\s{0,3}#{1,6}[ \t]+\S/;
 
 /** Whether the character at an offset is escaped by an odd number of backslashes before it (CommonMark's `\\{#x}` is text). */
@@ -444,7 +649,7 @@ function labelIsAttached(body: string, masked: string, label: { readonly kind: C
   const line = maskedLineOf(masked, label.from);
   const before = masked.slice(line.start, label.from);
   const after = masked.slice(label.to, line.end);
-  if (label.kind === 'fig') return FIGURE_BEFORE.test(before);
+  if (label.kind === 'fig') return imageBefore(before, before.length) !== undefined;
   if (after.trim() !== '') return false;
   if (label.kind === 'tbl') return /^\s*Table:[ \t]*/.test(before) && tableFollows(body, masked, line.end + 1);
   return HEADING_BEFORE.test(before);
@@ -455,7 +660,7 @@ export function labelsOfBody(body: string): CrossRefLabel[] {
   const masked = maskedMarkdown(body);
   // Attachment checks see a placeholder where a URL destination stands, so a labelled image with an `https:` source
   // still reads as an image, while nothing inside the URL can be read as a label or a reference.
-  const attachment = maskedMarkdown(body, { urlPlaceholder: true });
+  const attachment = maskedMarkdown(body, { urlPlaceholder: true, codePlaceholder: true });
   const out: CrossRefLabel[] = [];
   for (const match of masked.matchAll(LABEL)) {
     const kind = match[1] ?? '';

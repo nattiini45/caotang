@@ -279,6 +279,65 @@ describe('the label and reference scanner', () => {
     expect(maskedMarkdown(body)).toHaveLength(body.length);
     expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@fig:seen']);
   });
+
+  it('attaches a figure label after a destination with balanced or escaped parentheses', () => {
+    for (const body of [
+      '![Map](https://example.org/my(map).png){#fig:map}',
+      '![Map](https://example.org/my(map).png "Map"){#fig:map}',
+      '![Map](https://example.org/a\\)b.png){#fig:map}',
+      '![Map](../assets/map(1).png){#fig:map}',
+    ]) {
+      expect(labelsOfBody(body).map((label) => label.name), body).toEqual(['fig:map']);
+    }
+    expect(referencesOfBody('![Map](https://example.org/@fig:inside(my).png){#fig:map}')).toEqual([]);
+  });
+
+  it('masks a fenced code block inside a blockquote, including where the quote ends', () => {
+    const quoted = '> ~~~\n> @fig:inside\n> ~~~\n\nSee @fig:after.';
+    expect(maskedMarkdown(quoted)).toHaveLength(quoted.length);
+    expect(referencesOfBody(quoted).map((ref) => ref.written)).toEqual(['@fig:after']);
+    // A quoted fence that is never closed ends with the quote: the next prose line is scanned again.
+    const open = '> ~~~\n> @fig:inside\nSee @fig:after.';
+    expect(referencesOfBody(open).map((ref) => ref.written)).toEqual(['@fig:after']);
+    // A label after a quoted fence and a nested quoted fence both behave.
+    const labelled = '> ```\n> @fig:inside\n> ```\n\n## Scope {#clause:scope}\n\nSee @clause:scope.';
+    expect(labelsOfBody(labelled).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(labelled).map((ref) => ref.written)).toEqual(['@clause:scope']);
+    const nested = '> > ~~~\n> > @fig:inside\n> > ~~~\n\nSee @fig:after.';
+    expect(referencesOfBody(nested).map((ref) => ref.written)).toEqual(['@fig:after']);
+  });
+
+  it('masks a relative link destination while keeping link text, alt text and titles searchable', () => {
+    const body = '[see @fig:text](../notes/@fig:dest.png "@fig:title") and @fig:outside.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@fig:text', '@fig:title', '@fig:outside']);
+    const image = '![see @fig:alt](../notes/@fig:dest.png "Cap"){#fig:map}\n\nSee @fig:map.';
+    expect(labelsOfBody(image).map((label) => label.name)).toEqual(['fig:map']);
+    expect(referencesOfBody(image).map((ref) => ref.written)).toEqual(['@fig:alt', '@fig:map']);
+    // A link reference definition masks its destination and keeps its title.
+    expect(referencesOfBody('[ref]: ../notes/@fig:dest.png "@fig:title"').map((ref) => ref.written)).toEqual(['@fig:title']);
+    // An angle-bracket destination is masked whole.
+    expect(referencesOfBody('[x](<../notes/@fig:dest.png>)')).toEqual([]);
+  });
+
+  it('keeps a heading label attached when its title or trailing text is inline code', () => {
+    const codeTitle = '## `Scope` {#sec:scope}\n\nSee @sec:scope.';
+    expect(labelsOfBody(codeTitle).map((label) => label.name)).toEqual(['sec:scope']);
+    expect(referencesOfBody(codeTitle).map((ref) => ref.written)).toEqual(['@sec:scope']);
+    // Trailing code after the label means the label does not close the heading line, so it is not a label.
+    expect(labelsOfBody('## Title {#sec:scope} `code`')).toEqual([]);
+    // A label written in code is still no label.
+    expect(labelsOfBody('## `{#sec:inside}`')).toEqual([]);
+  });
+
+  it('masks indented code that follows a completed block, but not a paragraph continuation', () => {
+    expect(referencesOfBody('## Scope {#clause:scope}\n    @fig:inside')).toEqual([]);
+    expect(labelsOfBody('## Scope {#clause:scope}\n    @fig:inside').map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody('```\ncode\n```\n    @fig:inside')).toEqual([]);
+    expect(referencesOfBody('---\n    @fig:inside')).toEqual([]);
+    // A lazy paragraph continuation is still prose.
+    expect(referencesOfBody('Prose\n    @fig:afterlabel').map((ref) => ref.written)).toEqual(['@fig:afterlabel']);
+  });
 });
 
 describe('reference.unresolved (coherence.md §5.4)', () => {

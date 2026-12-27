@@ -21,7 +21,7 @@
  */
 
 import { decodePlacementTitle } from '@caotang/pictures';
-import { labelsOfBody, referencesOfBody, type CrossRefKind } from '@caotang/coherence/crossref';
+import { imageBefore, labelsOfBody, referencesOfBody, type CrossRefKind } from '@caotang/coherence/crossref';
 
 import type { Boilerplate } from './boilerplate.js';
 import type { FlatBlock } from './types.js';
@@ -107,12 +107,6 @@ function attributeSpan(body: string, from: number, to: number, floor = 0): { rea
   return { from: a, to: b };
 }
 
-function escapedAt(text: string, index: number): boolean {
-  let slashes = 0;
-  while (index - 1 - slashes >= 0 && text[index - 1 - slashes] === '\\') slashes += 1;
-  return slashes % 2 === 1;
-}
-
 interface FigureShape {
   /** The `)` that closes the image construct, where a title-less caption is added. */
   readonly closeParen: number;
@@ -125,18 +119,20 @@ interface FigureShape {
 function figureShapeOf(body: string, labelFrom: number): FigureShape | undefined {
   const { start } = lineRange(body, labelFrom);
   const before = body.slice(start, labelFrom);
-  const match = /!\[([^\]]*)\]\(([^)\s]+)(\s+"((?:[^"\\]|\\.)*)")?\)\s*$/.exec(before);
-  if (match === null) return undefined;
-  const closeParen = start + before.lastIndexOf(')');
-  if (match[4] === undefined) return { closeParen, caption: (match[1] ?? '').trim() };
+  const image = imageBefore(before, before.length);
+  if (image === undefined) return undefined;
   // Every index here is into the body (absolute), not into the line, so it lines up with the label's offsets.
-  const closingQuote = closeParen - 1;
-  let open = closingQuote - 1;
-  while (open >= start && !(body[open] === '"' && !escapedAt(body, open))) open -= 1;
-  if (open < start) return undefined;
-  const raw = body.slice(open + 1, closingQuote);
-  const decoded = decodePlacementTitle(raw);
-  return { closeParen, titleFrom: open + 1, titleTo: closingQuote, caption: decoded.kind === 'placement' ? decoded.caption : decoded.raw };
+  const closeParen = start + image.closeParen;
+  if (image.title === undefined || image.titleFrom === undefined || image.titleTo === undefined) {
+    return { closeParen, caption: image.alt.trim() };
+  }
+  const decoded = decodePlacementTitle(image.title);
+  return {
+    closeParen,
+    titleFrom: start + image.titleFrom,
+    titleTo: start + image.titleTo,
+    caption: decoded.kind === 'placement' ? decoded.caption : decoded.raw,
+  };
 }
 
 interface TableShape {

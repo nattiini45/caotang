@@ -362,6 +362,45 @@ describe('resolveCrossReferences — a literal comment opener, pipe-led prose an
     expect(result.bodies.get('a')).toContain('"Figure 1: Map"');
     expect(result.bodies.get('a')).toContain('See Figure 1.');
   });
+
+  it('captions and lists a labelled figure whose https destination holds parentheses', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'scene', docId: 'a', title: 'A', number: 1, body: '![Map](https://example.org/my(map).png){#fig:map}\n\nSee @fig:map.' },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    expect(result.plan.figures.entries).toEqual([{ display: 'Figure 1', title: 'Map' }]);
+    expect(result.bodies.get('a')).toContain('![Map](https://example.org/my(map).png "Figure 1: Map")');
+    expect(result.bodies.get('a')).toContain('See Figure 1.');
+  });
+
+  it('leaves a reference inside a quoted code fence as written while resolving the real one', () => {
+    const blocks: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '> ~~~\n> @fig:inside\n> ~~~\n\n![Lamp](https://example.org/lamp.png "Lamp"){#fig:inside}\n\nSee @fig:inside.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = result.bodies.get('a') ?? '';
+    expect(body).toContain('> ~~~\n> @fig:inside\n> ~~~');
+    expect(body).toContain('See Figure 1.');
+    expect(result.notes).toEqual([]);
+  });
+
+  it('leaves an indented code sample after a heading as written and resolves the heading', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'One', level: 1, number: 1 },
+      { kind: 'scene', docId: 'a', title: 'A', number: 1, body: '## Scope {#clause:scope}\n    See @clause:scope.' },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = result.bodies.get('a') ?? '';
+    expect(body).toContain('## 1.1 Scope');
+    expect(body).toContain('    See @clause:scope.');
+    expect(result.plan.items.get('clause:scope')?.display).toBe('Clause 1.1');
+  });
 });
 
 describe('resolveCrossReferences — clause numbering across parts, and a title-less figure', () => {
@@ -831,5 +870,14 @@ describe('a cross-referenced compile', () => {
     const text = String(snapshot[log.at(-1)?.output ?? ''] ?? '');
     expect(text).not.toContain('List of Figures');
     expect(text).not.toContain('{#');
+  });
+
+  it('writes the numbered caption for a labelled figure with a parenthesized https destination in Markdown', async () => {
+    const body = '![Map](https://example.org/my(map).png){#fig:map}\n\nSee @fig:map.';
+    const md = await compile(rig(body), 'md');
+    expect(md.text).toContain('See Figure 1.');
+    expect(md.text).toContain('- Figure 1: Map');
+    // The compile log names the picture that stays outside the project's assets, rather than losing the figure's title.
+    expect(md.notes.some((note) => note.includes('https://example.org/my(map).png'))).toBe(true);
   });
 });
