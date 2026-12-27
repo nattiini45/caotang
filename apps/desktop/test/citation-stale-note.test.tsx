@@ -11,7 +11,7 @@ import { setupView } from './support/dom.js';
 
 const report = vi.fn();
 vi.mock('../src/components/shared.js', async (original) => ({ ...(await original<object>()), useReport: () => report }));
-vi.mock('../src/components/use-source-pdf.js', () => ({ useSourcePdf: () => ({ pdfDocument: null, projection: undefined, viewport: null, loading: false }) }));
+vi.mock('../src/components/use-source-pdf.js', () => ({ useSourcePdf: () => ({ pdfDocument: null, projection: undefined, loadedSha: null, viewport: null, loading: false }) }));
 
 const source = { id: 's_AAAAAAAAAA', kind: 'pdf', title: 'A study', origin: { fileName: 'study.pdf' } } as unknown as Source;
 const session = {} as ProjectSession;

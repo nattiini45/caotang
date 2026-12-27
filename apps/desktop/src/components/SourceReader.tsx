@@ -65,7 +65,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   // a mounted reader answers later requests through the adjust-during-render below.
   const [page, setPage] = useState(() => passageRequest?.sourceId === source.id && 'page' in passageRequest ? passageRequest.page : 1);
   const [zoom, setZoom] = useState(1);
-  const { pdfDocument, projection, viewport, loading } = useSourcePdf({ source, session, report, page, zoom, canvas });
+  const { pdfDocument, projection, loadedSha, viewport, loading } = useSourcePdf({ source, session, report, page, zoom, canvas });
   const [find, setFind] = useState('');
   const textLayer = useRef<HTMLDivElement | null>(null);
   const [passage, setPassage] = useState<{ readonly exact: string; readonly rects: readonly SourceRect[]; readonly approximateStart?: number } | null>(null);
@@ -86,14 +86,16 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     };
   }, [currentProjection]);
 
-  const projectionSha = source.text?.sha256;
+  const recordSha = source.text?.sha256 ?? null;
   const focusedItems = useMemo(() => {
     if (focusSpan === null || focusSpan.page !== page || selectionModel === undefined) return undefined;
-    // The offsets were measured in one projection's text: once a re-extraction replaces that text, they can sit on other
-    // words, so the span marks nothing until the source's projection carries its hash again (sources-and-evidence.md §5.6).
-    if (focusSpan.textSha !== undefined && focusSpan.textSha !== projectionSha) return undefined;
+    // The offsets were measured in one projection's text. The current record's hash is not enough: after a re-extraction or
+    // its undo the projection loaded here can still be the other text until the new load lands (or when it fails), where the
+    // same offsets sit on other words (sources-and-evidence.md §5.6).
+    if (loadedSha !== recordSha) return undefined;
+    if (focusSpan.textSha !== undefined && focusSpan.textSha !== recordSha) return undefined;
     return new Set(itemsInSpan(selectionModel.lines, selectionModel.items, selectionModel.offsets, focusSpan.span.from, focusSpan.span.to));
-  }, [focusSpan, page, selectionModel, projectionSha]);
+  }, [focusSpan, page, selectionModel, loadedSha, recordSha]);
 
   useEffect(() => {
     const capture = (): void => {
