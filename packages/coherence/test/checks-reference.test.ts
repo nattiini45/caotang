@@ -362,6 +362,24 @@ describe('the label and reference scanner', () => {
     // A plain destination on the next line leaves a reference after the link alone.
     expect(referencesOfBody('[x](\n  ../notes/plain.md) and @fig:outside.').map((ref) => ref.written)).toEqual(['@fig:outside']);
   });
+
+  it('measures list fences and indentation in columns across tabs', () => {
+    const body = '- ~~~~\n\t@fig:inside\n  ~~~~\n\n## Scope {#clause:scope}\n\nSee @fig:outside.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(labelsOfBody(body).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@fig:outside']);
+    // A tab after the list marker starts the item's content at the next four-column stop.
+    const markerTab = '-\t~~~~\n\t@fig:inside\n\t~~~~\n\nSee @fig:outside.';
+    expect(referencesOfBody(markerTab).map((ref) => ref.written)).toEqual(['@fig:outside']);
+  });
+
+  it('masks a quoted destination that starts on the continuation line', () => {
+    const link = '> [see @fig:text](\n> ../notes/@fig:dest.png "Title @fig:title") and @fig:outside.';
+    expect(maskedMarkdown(link)).toHaveLength(link.length);
+    expect(referencesOfBody(link).map((ref) => ref.written)).toEqual(['@fig:text', '@fig:title', '@fig:outside']);
+    const definition = '> [ref]:\n> ../notes/@fig:dest.png "@fig:title"\n\nSee @fig:outside.';
+    expect(referencesOfBody(definition).map((ref) => ref.written)).toEqual(['@fig:title', '@fig:outside']);
+  });
 });
 
 describe('reference.unresolved (coherence.md §5.4)', () => {

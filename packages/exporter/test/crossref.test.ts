@@ -436,6 +436,40 @@ describe('resolveCrossReferences — a literal comment opener, pipe-led prose an
     expect(body).toContain('[the clause](\n  ../notes/@clause:scope.md)');
     expect(body).toContain('links Clause 1.1.');
   });
+
+  it('keeps a tab-indented list fence as code and resolves the references after it', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'One', level: 1, number: 1 },
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '- ~~~~\n\t@clause:scope\n  ~~~~\n\n## Scope {#clause:scope}\n\nSee @clause:scope.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = result.bodies.get('a') ?? '';
+    expect(body).toContain('\t@clause:scope');
+    expect(body).toContain('## 1.1 Scope');
+    expect(body).toContain('See Clause 1.1.');
+  });
+
+  it('keeps a quoted multiline link target while resolving a reference beside it', () => {
+    const blocks: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Dest](https://example.org/dest.png){#fig:dest}\n\n> [see @fig:dest](\n> ../notes/@fig:dest.png) for @fig:dest.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = result.bodies.get('a') ?? '';
+    expect(body).toContain('> [see Figure 1](\n> ../notes/@fig:dest.png) for Figure 1.');
+    expect(result.plan.items.get('fig:dest')?.display).toBe('Figure 1');
+  });
 });
 
 describe('resolveCrossReferences — clause numbering across parts, and a title-less figure', () => {

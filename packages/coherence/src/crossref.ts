@@ -114,6 +114,60 @@ function quoteMarkers(text: string, limit = Number.POSITIVE_INFINITY): { readonl
 /** A list item marker opening a container's content: a bullet or an ordered marker, then whitespace or the line's end. */
 const LIST_MARKER = /^( {0,3})([-+*]|\d{1,9}[.)])([ \t]+|$)/;
 
+/** The column reached after scanning `text` from column `from`, with four-column tab stops. */
+function columnsOf(text: string, from = 0): number {
+  let col = from;
+  for (const ch of text) {
+    if (ch === '\t') col += 4 - (col % 4);
+    else col += 1;
+  }
+  return col;
+}
+
+/** The column of the first non-whitespace character in `text`, with four-column tab stops. */
+function indentColumns(text: string): number {
+  let col = 0;
+  for (const ch of text) {
+    if (ch === ' ') col += 1;
+    else if (ch === '\t') col += 4 - (col % 4);
+    else break;
+  }
+  return col;
+}
+
+/**
+ * The content of `text` after removing `need` columns of indentation, its remaining leading whitespace expanded to
+ * spaces (a tab that crosses the boundary keeps its leftover columns), or undefined when `text` is indented less.
+ */
+function contentAfterColumns(text: string, need: number): string | undefined {
+  let col = 0;
+  let i = 0;
+  while (i < text.length && col < need) {
+    const ch = text[i];
+    if (ch === ' ') col += 1;
+    else if (ch === '\t') col += 4 - (col % 4);
+    else return undefined;
+    i += 1;
+  }
+  if (col < need) return undefined;
+  let prefix = ' '.repeat(col - need);
+  let jcol = col;
+  while (i < text.length) {
+    const ch = text[i];
+    if (ch === ' ') {
+      prefix += ' ';
+      jcol += 1;
+      i += 1;
+    } else if (ch === '\t') {
+      const width = 4 - (jcol % 4);
+      prefix += ' '.repeat(width);
+      jcol += width;
+      i += 1;
+    } else break;
+  }
+  return prefix + text.slice(i);
+}
+
 /**
  * The body with fenced code blocks, indented code blocks, HTML comments, inline code spans and URLs turned into spaces.
  * Length and every offset are kept, so a match on the masked text is a match on the body at the same index. An inline
@@ -174,25 +228,26 @@ export function maskedMarkdown(
    * content column of the innermost list item; `contentStart` is where that content begins. Updates the open list
    * items for the lines that follow.
    */
-  const containerOf = (text: string): { readonly quoteDepth: number; readonly listIndent: number; readonly contentStart: number } => {
+  const containerOf = (text: string): { readonly quoteDepth: number; readonly listIndent: number; readonly content: string } => {
     const quotes = quoteMarkers(text);
     const rest = text.slice(quotes.contentStart);
-    if (rest.trim() === '') return { quoteDepth: quotes.depth, listIndent: 0, contentStart: quotes.contentStart };
+    if (rest.trim() === '') return { quoteDepth: quotes.depth, listIndent: 0, content: rest };
     const marker = LIST_MARKER.exec(rest);
     if (marker !== null) {
       const markerStart = (marker[1] ?? '').length;
       const markerText = marker[2] ?? '';
-      const gap = (marker[3] ?? '').length;
-      const contentCol = markerStart + markerText.length + (gap === 0 ? 1 : gap);
+      const gap = marker[3] ?? '';
+      const endOfMarker = markerStart + markerText.length;
+      const contentCol = gap === '' ? endOfMarker + 1 : columnsOf(gap, endOfMarker);
       while (listIndents.length > 0 && (listIndents[listIndents.length - 1] ?? 0) > markerStart) listIndents.pop();
       listIndents.push(contentCol);
-      return { quoteDepth: quotes.depth, listIndent: contentCol, contentStart: quotes.contentStart + contentCol };
+      return { quoteDepth: quotes.depth, listIndent: contentCol, content: rest.slice(endOfMarker + gap.length) };
     }
-    const indentation = (/^[ \t]*/.exec(rest)?.[0] ?? '').length;
+    const indentation = indentColumns(rest);
     while (listIndents.length > 0 && indentation < (listIndents[listIndents.length - 1] ?? 0)) listIndents.pop();
     const listIndent = listIndents[listIndents.length - 1] ?? 0;
-    if (listIndent === 0) return { quoteDepth: quotes.depth, listIndent: 0, contentStart: quotes.contentStart };
-    return { quoteDepth: quotes.depth, listIndent, contentStart: quotes.contentStart + listIndent };
+    if (listIndent === 0) return { quoteDepth: quotes.depth, listIndent: 0, content: rest };
+    return { quoteDepth: quotes.depth, listIndent, content: contentAfterColumns(rest, listIndent) ?? rest };
   };
   let indentedCode = false;
   let inComment = false;
@@ -208,9 +263,8 @@ export function maskedMarkdown(
       let ended = quotes.depth < fenceQuoteDepth;
       let content = line.text.slice(quotes.contentStart);
       if (!ended && fenceListIndent > 0 && content.trim() !== '') {
-        const indentation = (/^[ \t]*/.exec(content)?.[0] ?? '').length;
-        if (indentation < fenceListIndent) ended = true;
-        else content = content.slice(fenceListIndent);
+        if (indentColumns(content) < fenceListIndent) ended = true;
+        else content = contentAfterColumns(content, fenceListIndent) ?? content;
       }
       if (ended) {
         fence = undefined;
@@ -236,7 +290,7 @@ export function maskedMarkdown(
     // an HTML comment is comment text, not a fence: the comment state decides.
     if (!inComment) {
       const container = containerOf(line.text);
-      const run = fenceOpener(line.text.slice(container.contentStart));
+      const run = fenceOpener(container.content);
       if (run !== undefined) {
         blank(line.start, line.end);
         fence = run;
@@ -435,17 +489,38 @@ function inlineDestinationEnd(text: string, from: number, limit: number): number
 
 /**
  * The destination spans of the Markdown links, images and link reference definitions in a body: the text after `](`
- * or after a definition's colon, which may start after the permitted line break. Link text, image alt text and titles
- * stay untouched, so references written in them remain readable. Offsets are absolute in `text`.
+ * or after a definition's colon, which may start on the next line after the matching blockquote prefix. Link text,
+ * image alt text and titles stay untouched, so references written in them remain readable. Offsets are absolute in
+ * `text`.
  */
 function markdownDestinations(text: string): readonly { readonly from: number; readonly to: number }[] {
   const spans: { readonly from: number; readonly to: number }[] = [];
-  const destinationStart = (from: number): number => {
+  const quoteDepthAt = (pos: number): number => {
+    const lineStart = text.lastIndexOf('\n', Math.max(0, pos - 1)) + 1;
+    const newline = text.indexOf('\n', pos);
+    const lineEnd = newline < 0 ? text.length : newline;
+    return quoteMarkers(text.slice(lineStart, lineEnd)).depth;
+  };
+  const consumeQuotes = (from: number, depth: number): number => {
+    let i = from;
+    let consumed = 0;
+    while (consumed < depth) {
+      let j = i;
+      while (j < text.length && j - i < 3 && text[j] === ' ') j += 1;
+      if (text[j] !== '>') break;
+      i = j + 1;
+      if (text[i] === ' ') i += 1;
+      consumed += 1;
+    }
+    return i;
+  };
+  const destinationStart = (from: number, quoteDepth: number): number => {
     let i = from;
     while (i < text.length && (text[i] === ' ' || text[i] === '\t')) i += 1;
     if (text[i] === '\r' && text[i + 1] === '\n') i += 2;
     else if (text[i] === '\n' || text[i] === '\r') i += 1;
     else return i;
+    i = consumeQuotes(i, quoteDepth);
     while (i < text.length && (text[i] === ' ' || text[i] === '\t')) i += 1;
     return i;
   };
@@ -467,7 +542,7 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
   };
   for (let i = 0; i + 1 < text.length; i += 1) {
     if (text[i] !== ']' || text[i + 1] !== '(' || isEscapedAt(text, i)) continue;
-    const start = destinationStart(i + 2);
+    const start = destinationStart(i + 2, quoteDepthAt(i));
     if (start >= text.length) continue;
     if (!addAngle(start)) addPlain(start, true);
   }
@@ -476,9 +551,11 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
     const newline = text.indexOf('\n', lineStart);
     const lineEnd = newline < 0 ? text.length : newline;
     const line = text.slice(lineStart, lineEnd);
-    const definition = /^ {0,3}\[(?:[^\]\\]|\\.)*\]:/.exec(line);
+    const quotes = quoteMarkers(line);
+    const rest = line.slice(quotes.contentStart);
+    const definition = /^ {0,3}\[(?:[^\]\\]|\\.)*\]:/.exec(rest);
     if (definition !== null) {
-      const start = destinationStart(lineStart + definition[0].length);
+      const start = destinationStart(lineStart + quotes.contentStart + definition[0].length, quotes.depth);
       if (start < text.length && !addAngle(start)) addPlain(start, false);
     }
     if (newline < 0) break;
