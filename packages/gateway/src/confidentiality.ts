@@ -605,29 +605,64 @@ function schemaSuffixOf(line: string): { readonly prefix: string; readonly json:
 }
 
 /**
- * Whether trimmed envelope text begins like a serialized JSON object or array (a quoted key or `}` after `{`; a value
- * start after `[`), rather than prose that merely opens with a bracket such as `[draft]` or `{note}`, or a Markdown
- * link `[text](…)`. Used to refuse JSON-shaped envelope text that does not parse.
+ * Whether trimmed envelope text begins like a serialized JSON object or array (a quoted key or `}` after `{`; a JSON
+ * value start after `[`), rather than prose that merely opens with a bracket such as `[draft]` or `{note}`, or a
+ * Markdown link `[text](…)`. Valid JSON is tried before this malformed-JSON check; used to refuse JSON-shaped
+ * envelope text that does not parse.
  */
 function beginsLikeJson(text: string): boolean {
-  return /^\{\s*(?:"|\})/.test(text) || /^\[\s*(?:"|\{|\[|\]|-|\d)/.test(text);
+  return /^\{\s*(?:"|\})/.test(text) || /^\[\s*(?:"|\{|\[|\]|-|\d|true\b|false\b|null\b)/.test(text);
 }
 
 /**
- * The text inside an untrusted envelope: serialized MCP content blocks (a whole JSON array or object) are rewritten
- * through the token walker so decoded strings match; a descriptor's `params:` schema is decoded the same way; any
- * other envelope text (a hook note, an external server's plain reply) is ordinary prose. Envelope text that begins
- * like a JSON object or array but does not parse — a neutralised JSON body whose inserted backslashes broke an
- * escape, say — is refused rather than matched as prose, where the escape could hide a protected name.
+ * A loaded tool's descriptor envelope content: the tool description, then the generated final `params: {…}` schema
+ * line. Split at the last line when that line is a `params:` JSON schema, so a JSON-looking description is rewritten
+ * as text and only the schema is decoded as JSON; the description itself keeps its newlines.
  */
-function mapEnvelopeContent(inner: string, pairs: readonly PseudonymPair[], site: string): string {
-  const trimmed = inner.trim();
-  if (beginsLikeJson(trimmed)) {
-    if (isJsonText(inner)) return mapJsonResult(inner, pairs, site);
-    throw new EgressDeniedError(
-      'Confidentiality mode cannot send this message: an envelope’s content looks like JSON but cannot be decoded safely, so its text cannot be checked for protected names. Change the tool output or remove that name from the party map, or turn the party map off.',
-    );
+function descriptorParamsOf(inner: string): { readonly description: string; readonly prefix: string; readonly json: string } | undefined {
+  const newline = inner.lastIndexOf('\n');
+  if (newline < 0) return undefined;
+  const line = inner.slice(newline + 1);
+  if (!line.startsWith('params: ')) return undefined;
+  const schema = schemaSuffixOf(line);
+  if (schema === undefined || schema.prefix !== 'params: ') return undefined;
+  return { description: inner.slice(0, newline), prefix: schema.prefix, json: schema.json };
+}
+
+/**
+ * The text inside an untrusted envelope: a loaded tool descriptor is split into its description and `params:` schema
+ * first; serialized MCP content blocks (a whole JSON array or object) are rewritten through the token walker so
+ * decoded strings match; a descriptor's `params:` schema is decoded the same way; any other envelope text (a hook
+ * note, an external server's plain reply) is ordinary prose. Envelope text that begins like a JSON object or array
+ * but does not parse — a neutralised JSON body whose inserted backslashes broke an escape, say — is refused rather
+ * than matched as prose, where the escape could hide a protected name.
+ */
+/** Refuses envelope content shaped like JSON that cannot be parsed, naming no content. */
+function refuseUndecodableEnvelope(): never {
+  throw new EgressDeniedError(
+    'Confidentiality mode cannot send this message: an envelope’s content looks like JSON but cannot be decoded safely, so its text cannot be checked for protected names. Change the tool output or remove that name from the party map, or turn the party map off.',
+  );
+}
+
+function mapEnvelopeContent(inner: string, pairs: readonly PseudonymPair[], site: string, source: string): string {
+  if (source.startsWith('mcp-description:')) {
+    const descriptor = descriptorParamsOf(inner);
+    if (descriptor !== undefined) {
+      return `${mapMixedText(descriptor.description, pairs, site)}\n${pseudonymiseText(descriptor.prefix, pairs)}${mapJsonResult(descriptor.json, pairs, site)}`;
+    }
+    // A descriptor whose final params line is JSON-shaped but does not parse is still refused.
+    const newline = inner.lastIndexOf('\n');
+    const last = newline < 0 ? inner : inner.slice(newline + 1);
+    if (last.startsWith('params: ')) {
+      const rest = last.slice('params: '.length);
+      const trimmedRest = rest.trim();
+      if ((trimmedRest.startsWith('{') || trimmedRest.startsWith('[')) && !isJsonText(rest)) refuseUndecodableEnvelope();
+    }
   }
+  const trimmed = inner.trim();
+  const bracketed = trimmed.startsWith('{') || trimmed.startsWith('[');
+  if (bracketed && isJsonText(inner)) return mapJsonResult(inner, pairs, site);
+  if (bracketed && beginsLikeJson(trimmed)) refuseUndecodableEnvelope();
   const lines = inner.split('\n');
   if (!lines.some((line) => schemaSuffixOf(line) !== undefined)) return pseudonymiseText(inner, pairs);
   return lines
@@ -658,28 +693,35 @@ function mapMixedText(text: string, pairs: readonly PseudonymPair[], site: strin
     out.push(pseudonymiseText(prose.join('\n'), pairs));
     prose = [];
   };
+  // Index every closing marker by id once, with a cursor per id that only moves forward as `i` does: an unmatched
+  // opening line costs one lookup, never a rescan of the rest of the text.
+  const closesById = new Map<string, number[]>();
+  for (let index = 0; index < lines.length; index += 1) {
+    const close = parseEnvelopeClose(lines[index]!);
+    if (close === undefined) continue;
+    const list = closesById.get(close.id);
+    if (list === undefined) closesById.set(close.id, [index]);
+    else list.push(index);
+  }
+  const nextClose = new Map<string, number>();
   let i = 0;
   while (i < lines.length) {
     const line = lines[i]!;
     const open = parseEnvelopeOpen(line);
     if (open !== undefined) {
-      let close = i + 1;
-      let closing: EnvelopeClose | undefined;
-      while (close < lines.length) {
-        const candidate = parseEnvelopeClose(lines[close]!);
-        if (candidate !== undefined && candidate.id === open.id) {
-          closing = candidate;
-          break;
-        }
-        close += 1;
-      }
-      if (closing !== undefined) {
+      const list = closesById.get(open.id);
+      let at = nextClose.get(open.id) ?? 0;
+      while (list !== undefined && at < list.length && (list[at] as number) <= i) at += 1;
+      nextClose.set(open.id, at);
+      const close = list !== undefined && at < list.length ? (list[at] as number) : undefined;
+      if (close !== undefined) {
+        const closing = parseEnvelopeClose(lines[close]!)!;
         checkEnvelopeField(open.source, pairs, 'source label');
         checkEnvelopeField(open.id, pairs, 'id');
         checkEnvelopeField(closing.id, pairs, 'id');
         flushProse();
         out.push(line);
-        out.push(mapEnvelopeContent(lines.slice(i + 1, close).join('\n'), pairs, site));
+        out.push(mapEnvelopeContent(lines.slice(i + 1, close).join('\n'), pairs, site, open.source));
         out.push(lines[close]!);
         i = close + 1;
         continue;

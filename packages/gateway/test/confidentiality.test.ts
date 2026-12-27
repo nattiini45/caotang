@@ -435,6 +435,25 @@ describe('the pseudonym map', () => {
     expect(mapped).toContain('Party A arrived');
   });
 
+  it('decodes envelope arrays that start with true, false or null before the malformed-JSON check (F32)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    for (const [head, first] of [['true', true], ['false', false], ['null', null]] as const) {
+      const inner = JSON.stringify([first, 'First line\nElena arrived']);
+      expect(inner.startsWith(`[${head}`)).toBe(true);
+      const envelope = `<<untrusted source="mcp:srv/read" id="ABC">>\n${inner}\n<</untrusted id="ABC">>`;
+      const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs).messages[0]?.content as string;
+      expect(out).not.toContain('Elena');
+      const lines = out.split('\n');
+      const open = lines.findIndex((line) => line.startsWith('<<untrusted '));
+      expect(JSON.parse(lines[open + 1] ?? '')).toEqual([first, 'First line\nParty A arrived']);
+    }
+    // A malformed neutralised array that starts with true is refused, not matched as prose.
+    const brokenInner = JSON.stringify([true, 'First line\nElena "West" arrived']).replace('First line', 'First line\u200B').replace('\u200B', '\\u{E200B}');
+    expect(brokenInner.startsWith('[true')).toBe(true);
+    const broken = `<<untrusted source="mcp:srv/read" id="ABC">>\n${brokenInner}\n<</untrusted id="ABC">>`;
+    expect(() => pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: broken }] }, [{ from: 'Elena "West"', to: 'Party A' }])).toThrow(EgressDeniedError);
+  });
+
   it('validates the complete envelope marker grammar and matching ids, and checks both markers before copying them (F30)', () => {
     const pairs = [{ from: 'Elena', to: 'Party A' }];
     const header = JSON.stringify({ ok: true, data: { content: 'in the untrusted block below' } });
@@ -467,6 +486,27 @@ describe('the pseudonym map', () => {
     expect(nestedOut).not.toContain('Elena');
     expect(nestedOut).toContain('Party A arrived');
     expect(nestedOut).toContain('<</untrusted id="ABC">>');
+    // An unmatched opening line is prose and does not hide a later matching envelope.
+    const unmatched = header + '\n<<untrusted source="mcp-result:Other/read" id="NOPE">>\nElena once\n<<untrusted source="mcp-result:Other/read" id="ABC">>\nElena arrived\n<</untrusted id="ABC">>';
+    const unmatchedOut = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: unmatched }] }, pairs).messages[0]?.content as string;
+    expect(unmatchedOut).not.toContain('Elena');
+    expect(unmatchedOut).toContain('<</untrusted id="ABC">>');
+  });
+
+  it('splits a loaded-tool descriptor into description and schema before classifying JSON (F34)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const schema = JSON.stringify({ type: 'object', properties: { q: { type: 'string', description: 'Elena runs' } } });
+    for (const description of ['{"example": "Elena"} and more', JSON.stringify({ example: 'Elena' })]) {
+      const envelope = `<<untrusted source="mcp-description:Story/read" id="ABC">>\n${description}\nparams: ${schema}\n<</untrusted id="ABC">>`;
+      const out = pseudonymiseRequest({ messages: [{ role: 'user' as const, content: envelope }] }, pairs).messages[0]?.content as string;
+      expect(out).not.toContain('Elena');
+      const lines = out.split('\n');
+      const paramsAt = lines.findIndex((line) => line.startsWith('params: '));
+      expect(JSON.parse((lines[paramsAt] ?? '').slice('params: '.length))).toEqual({ type: 'object', properties: { q: { type: 'string', description: 'Party A runs' } } });
+    }
+    // A descriptor whose final params line is JSON-shaped but malformed stays fail-closed.
+    const malformed = `<<untrusted source="mcp-description:Story/read" id="ABC">>\nDescribe it.\nparams: {"type":"object","properties":{"q":{"description":"Elena \\"West\\""}}\n<</untrusted id="ABC">>`;
+    expect(() => pseudonymiseRequest({ messages: [{ role: 'user' as const, content: malformed }] }, [{ from: 'Elena "West"', to: 'Party A' }])).toThrow(EgressDeniedError);
   });
 
   it('splits a very long pretty-printed JSON array off an appended envelope in one pass (F31)', () => {
@@ -481,6 +521,7 @@ describe('the pseudonym map', () => {
     expect(splitAt).toBeGreaterThan(0);
     expect(JSON.parse(out.slice(0, splitAt))).toEqual(bigObject);
   });
+
   it('refuses a substitution that forms another protected name with adjacent text', () => {
     const pairs = [{ from: 'Jane', to: 'Alice' }, { from: 'Alice Smith', to: 'Party B' }];
     let error: unknown;

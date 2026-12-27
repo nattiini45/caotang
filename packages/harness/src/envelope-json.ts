@@ -18,7 +18,15 @@ function neutraliseValue(value: unknown): unknown {
     const proto = Object.getPrototypeOf(value);
     if (proto === Object.prototype || proto === null) {
       const out: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
-      for (const [key, item] of Object.entries(value as Record<string, unknown>)) out[neutralise(key)] = neutraliseValue(item);
+      for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
+        const safeKey = neutralise(key);
+        if (Object.hasOwn(out, safeKey)) {
+          throw new Error(
+            'An envelope value has two member names that become the same after hidden characters and markers are neutralised, so it cannot be serialized without losing one. Rename the colliding member.',
+          );
+        }
+        out[safeKey] = neutraliseValue(item);
+      }
       return out;
     }
   }
