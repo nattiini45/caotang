@@ -9,9 +9,12 @@ import { readSourceFile } from '@caotang/store';
 
 import type { ProjectSession } from '../app/session.js';
 import { CitationEvidencePicker } from './CitationEvidencePicker.js';
-import { citationMarkAt, resolveManuscriptCitation, type ManuscriptCitationLookup, type ManuscriptPassageTarget } from './citation-lookup.js';
+import { annotationTarget, citationMarkAt, resolveManuscriptCitation, type ManuscriptCitationLookup, type ManuscriptPassageTarget } from './citation-lookup.js';
 import type { EvidenceOccurrence } from './citation-evidence.js';
 import { Modal, useModalDialog } from './modal.js';
+
+// Shared by every editor's menu, so the latest choice wins when two document windows have one waiting.
+let newestChoice = 0;
 
 /** Why *Go to source* opened nothing. */
 type Refusal = Exclude<ManuscriptCitationLookup['kind'], 'open' | 'pick' | 'none'>;
@@ -64,7 +67,7 @@ export default function EditorPassageMenu({
   readonly editorHidden: boolean;
 }): ReactNode {
   useLingui();
-  const [picking, setPicking] = useState<{ readonly sourceId: string; readonly page: number; readonly quote: string; readonly occurrences: readonly EvidenceOccurrence[] } | null>(null);
+  const [picking, setPicking] = useState<{ readonly sourceId: string; readonly page: number; readonly quote: string; readonly annotations: readonly SourceAnnotation[]; readonly occurrences: readonly EvidenceOccurrence[] } | null>(null);
   const [refusal, setRefusal] = useState<Refusal | null>(null);
 
   // The scan reads the whole scene, and the menu stays mounted while the writer types, so it runs once per capture.
@@ -97,9 +100,11 @@ export default function EditorPassageMenu({
   const goToSource = async (): Promise<void> => {
     if (mark === undefined || onOpenPassage === undefined) return;
     lookup.current += 1;
+    newestChoice += 1;
     const request = lookup.current;
+    const choice = newestChoice;
     const outcome = await resolveManuscriptCitation(mark, sources, annotations, readPageCount);
-    if (request !== lookup.current) return;
+    if (request !== lookup.current || choice !== newestChoice) return;
     if (outcome.kind === 'unknown-key' || outcome.kind === 'ambiguous-key' || outcome.kind === 'no-projection' || outcome.kind === 'no-pages' || outcome.kind === 'out-of-range' || outcome.kind === 'no-locator') {
       setRefusal(outcome.kind);
       return;
@@ -107,7 +112,8 @@ export default function EditorPassageMenu({
     if (outcome.kind === 'open') {
       // The sole annotation's offsets reach the reader, so the passage is highlighted and focused on arrival, not just its page.
       const sole = annotations.find((entry) => entry.id === outcome.annotationId);
-      onOpenPassage({ sourceId: outcome.sourceId, page: outcome.page, ...(sole === undefined ? {} : { start: sole.anchor.from, end: sole.anchor.to }) });
+      const source = sources.find((entry) => entry.id === outcome.sourceId);
+      onOpenPassage(sole === undefined ? { sourceId: outcome.sourceId, page: outcome.page } : annotationTarget(source, sole, outcome.page));
       return;
     }
     if (outcome.kind === 'pick') {
@@ -115,6 +121,7 @@ export default function EditorPassageMenu({
         sourceId: outcome.sourceId,
         page: outcome.page,
         quote: outcome.annotations[0]?.anchor.exact ?? '',
+        annotations: outcome.annotations,
         occurrences: outcome.annotations.map((entry) => ({
           page: outcome.page,
           from: entry.anchor.from,
@@ -154,7 +161,9 @@ export default function EditorPassageMenu({
             // Every row is an annotation on the looked-up page, so the choice only opens the reader at its span — the
             // manuscript's lookup writes nothing (§5.6: the resolution is a lookup, not a check).
             setPicking(null);
-            onOpenPassage?.({ sourceId: picking.sourceId, page: picking.page, start: occurrence.from, end: occurrence.to });
+            const chosen = picking.annotations[picking.occurrences.indexOf(occurrence)];
+            const source = sources.find((entry) => entry.id === picking.sourceId);
+            if (chosen !== undefined) onOpenPassage?.(annotationTarget(source, chosen, picking.page));
           }}
           onClose={() => setPicking(null)}
         />

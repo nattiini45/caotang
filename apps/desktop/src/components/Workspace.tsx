@@ -169,7 +169,7 @@ export function Workspace({
   // switches so the writer lands in the reader. Each activation is a fresh object, so a repeat of the same citation
   // still navigates — the shelf and the reader both answer a request by identity, never by a serial.
   const [shelfPassage, setShelfPassage] = useState<SourcePassageTarget | null>(null);
-  const openCitation = (citation: { readonly sourceId: string; readonly start?: number; readonly end?: number; readonly emptyNote?: boolean } & ({ readonly page: number } | { readonly block: string })): void => {
+  const openCitation = (citation: { readonly sourceId: string; readonly start?: number; readonly end?: number; readonly emptyNote?: boolean; readonly staleNote?: boolean } & ({ readonly page: number } | { readonly block: string })): void => {
     const { start, end, ...position } = citation;
     setShelfPassage({ ...position, ...(start !== undefined && end !== undefined ? { span: { from: start, to: end } } : {}) });
     setCenter('sources');

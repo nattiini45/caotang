@@ -37,6 +37,8 @@ export type SourcePassageTarget = {
   readonly span?: { readonly from: number; readonly to: number };
   /** The manuscript citation lookup landed here because the page carries no annotation (sources-and-evidence.md §5.6). */
   readonly emptyNote?: boolean;
+  /** The lookup landed on a highlight whose text a re-extraction changed, so nothing is marked (§5.6). */
+  readonly staleNote?: boolean;
 } & ({ readonly page: number } | { readonly block: string });
 
 export type SourcePassageRequest = SourcePassageTarget & { readonly serial: number };
@@ -136,6 +138,9 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   useEffect(() => {
     if (passageRequest?.sourceId === source.id && passageRequest.emptyNote === true) {
       report({ text: t`Nothing is highlighted on this page yet.`, tone: 'info' });
+    }
+    if (passageRequest?.sourceId === source.id && passageRequest.staleNote === true) {
+      report({ text: t`The text of this page has changed since the passage was highlighted, so nothing is marked.`, tone: 'info' });
     }
     // The request object is the whole signal: a repeat navigation is a new object, so the note answers each landing.
   }, [passageRequest, source.id, report]);
