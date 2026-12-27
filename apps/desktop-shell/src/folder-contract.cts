@@ -1,5 +1,6 @@
 import type { NativeEgressBridge } from './egress-contract.cjs';
 import type { DesktopMcpBridge } from './mcp-contract.cjs';
+import type { NativeStdioBridge } from './stdio-contract.cjs';
 import type { NativeOsBridge } from './os-contract.cjs';
 import type { KeyVaultBridge } from './vault-contract.cjs';
 
@@ -46,7 +47,7 @@ export interface NativeFolderBridge {
  */
 
 export interface DesktopBridge {
-  readonly version: 8;
+  readonly version: 9;
   readonly folders: NativeFolderBridge;
   readonly os: NativeOsBridge;
   /** Provider and MCP calls made by the main process, where no CORS preflight applies. */
@@ -55,6 +56,8 @@ export interface DesktopBridge {
   readonly vault: KeyVaultBridge;
   /** The project's own MCP server, run by this app, and the pause that keeps the two writers apart. */
   readonly mcp: DesktopMcpBridge;
+  /** Local-process (stdio) tool servers: native approval, the spawned child and its JSON-RPC channel. */
+  readonly stdio: NativeStdioBridge;
 }
 
 declare global {

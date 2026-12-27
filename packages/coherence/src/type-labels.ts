@@ -41,6 +41,11 @@ export const FINDING_TYPE_LABELS: Readonly<Record<string, string>> = {
   staleAnchor: 'Balloon’s script text changed',
   brokenBalloon: 'Balloon missing from its panel',
   staleDocument: 'Lettered from another script',
+  'used-not-defined': 'Used but not defined',
+  'defined-not-used': 'Defined but never used',
+  'defined-twice': 'Defined twice',
+  'inconsistent-capitalisation': 'Inconsistent capitalisation',
+  'used-before-definition': 'Used before its definition',
   placeholder: 'Placeholder left in the text',
 };
 

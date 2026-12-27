@@ -271,6 +271,9 @@ export function agentScan(
       runDeterministic(view, held, {
         scope,
         excludedDocIds: projected?.excludedDocIds,
+        termDefinitionSites: projected?.termDefinitionSites,
+        policyRestricted: projected?.policyRestricted,
+        withheldCodexIds: projected?.withheldCodexIds,
         checks,
         now,
         detector: countIn,
@@ -318,6 +321,8 @@ function coherenceClean(spec: Extract<CheckSpec, { kind: 'coherence.clean' }>, s
     );
   }
   const scope = new Set(run.scope.docIds);
+  const upserted = new Set(run.findingsUpserted);
+  const restricted = hidden !== undefined && hidden.size > 0;
   const titles = new Map(state.manifest.tree.map((node) => [node.id, node.title]));
   // A finding of a check that ran, quoting the scope or quoting nothing (a codex-level one), and still open: dismissed and fixed are clean.
   const failures: CheckFailure[] = file.findings
@@ -330,7 +335,9 @@ function coherenceClean(spec: Extract<CheckSpec, { kind: 'coherence.clean' }>, s
     )
     .map((finding): CheckFailure => {
       // A held finding from before a rule withheld a document it quotes still counts, but says nothing of it: no title, id or text.
-      if (hidden !== undefined && finding.evidence.some((passage) => hidden.has(passage.docId))) {
+      // A retained term message the current restricted scan did not confirm can likewise name a withheld entry or document.
+      const retainedTerm = restricted && finding.checkId.startsWith('term.') && !upserted.has(finding.id);
+      if (hidden !== undefined && (finding.evidence.some((passage) => hidden.has(passage.docId)) || retainedTerm)) {
         return { title: 'A withheld part of the project', detail: 'a finding that involves a part of the project a rule withholds from the agent', weight: SEVERITY_RANK[finding.severity] };
       }
       const docId = finding.evidence[0]?.docId;

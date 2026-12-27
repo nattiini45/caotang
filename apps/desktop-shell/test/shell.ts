@@ -25,7 +25,9 @@ import type { Dialog, ElectronApplication, Page } from '@playwright/test';
 import type {} from '../src/folder-contract.cjs';
 
 const executablePath = createRequire(import.meta.url)('electron') as string;
-const shell = fileURLToPath(new URL('..', import.meta.url));
+// No trailing separator: on Windows a trailing backslash escapes the closing quote when Playwright builds the launch
+// command line, so the app path would swallow the next argument and Electron would never open the window.
+const shell = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]+$/, '');
 
 /** How long the app is given to say whether it is still there. An answer is immediate, so this is only ever a stalled app. */
 const PROBE_MS = 2_000;
@@ -44,7 +46,8 @@ export function dismissDialogs(electron: ElectronApplication): void {
 /** The sandboxed shell on its own profile folder, with any further arguments, its dialogs dismissed. */
 export async function launch(profile: string, extra: readonly string[] = []): Promise<ElectronApplication> {
   await mkdir(profile, { recursive: true });
-  const electron = await _electron.launch({ executablePath, args: [shell, `--user-data-dir=${profile}`, ...extra], chromiumSandbox: true });
+  // English UI for the smoke assertions: the host's display language is not part of what the shell tests check.
+  const electron = await _electron.launch({ executablePath, args: ['--lang=en-US', shell, `--user-data-dir=${profile}`, ...extra], chromiumSandbox: true });
   dismissDialogs(electron);
   return electron;
 }
