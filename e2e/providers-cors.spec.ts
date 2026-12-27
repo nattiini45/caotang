@@ -138,6 +138,9 @@ async function preflightVerdict(page: Page, request: ProbeRequest): Promise<stri
 
 const describeRoute = (route: RouteResult): string => `${route.method} ${route.url} ${route.outcome}: ${route.detail ?? route.status}`;
 
+/** The observed outcome and status alone, for an annotation that must not repeat a diagnosis. */
+const describeObserved = (route: RouteResult): string => (route.status === undefined ? route.outcome : `${route.outcome} (${route.status})`);
+
 test.describe.configure({ mode: 'serial' });
 
 test('every preset answers or honestly fails a browser CORS request', async ({ page }, testInfo) => {
@@ -163,7 +166,7 @@ test('every preset answers or honestly fails a browser CORS request', async ({ p
       // every request does: record what the browser saw, and assert nothing on the outcome.
       testInfo.annotations.push({
         type: 'cors-varies',
-        description: `${result.preset}: chat ${describeRoute(result.chat)}${result.models === undefined ? '' : `; models ${describeRoute(result.models)}`}`,
+        description: `${result.preset}: chat ${describeObserved(result.chat)}${result.models === undefined ? '' : `; models ${describeObserved(result.models)}`}`,
       });
       continue;
     }

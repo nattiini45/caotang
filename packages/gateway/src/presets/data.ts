@@ -452,7 +452,7 @@ export const PRESETS: readonly PresetDef[] = [
     // allow-origin. The row stays blocked because web chat usually fails, and the sweep annotates its outcome instead of asserting it.
     cors: 'blocked',
     corsVaries: true,
-    corsNote: "The chat route's browser preflight is answered differently from request to request: on 2026-12-27 it allowed 11 of 45 OPTIONS requests and refused the rest, and fresh browser attempts read the chat route in 2 of 14 tries; the model list always reads. Web chat usually fails.",
+    corsNote: 'Z.ai refuses most chat requests from web pages, so chatting in the browser usually fails. Its model list still loads.',
     docsUrl: 'https://docs.z.ai',
     models: [
       // glm-5.3 family cannot disable thinking; it takes low|high|max (max is the default), anything else errors.
