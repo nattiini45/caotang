@@ -584,6 +584,8 @@ msgstr "Abgebrochen"
 
 #. Interpolated values: calls, cap, error
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent-queued-review.ts
 #: apps/desktop/src/app/task-queue.ts
@@ -1147,8 +1149,8 @@ msgstr "Modus: {modeKey, select, planOnly {Nur planen} ask {Fragen} acceptEdits 
 
 #. Interpolated values: calls
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx
-msgid "Model calls send project context to your configured provider and may incur charges. The call limit is not a spending limit. Changing the plan, schedule, permission or cap requires a new allowance."
-msgstr "Modellaufrufe senden Projektkontext an Ihren konfigurierten Anbieter und können Kosten verursachen. Die Aufrufgrenze ist keine Kostengrenze. Änderungen am Plan, Zeitplan, an der Berechtigung oder Grenze brauchen eine neue Erlaubnis."
+msgid "Model calls send project context to your configured provider and may incur charges. The call limit is not a spending limit. Changing what the task does, its schedule, permission or cap requires a new allowance."
+msgstr "Modellaufrufe senden Projektkontext an Ihren konfigurierten Anbieter und können Kosten verursachen. Die Aufrufgrenze ist keine Kostengrenze. Änderungen an dem, was die Aufgabe tut, an ihrem Zeitplan, ihrer Berechtigung oder ihrer Grenze brauchen eine neue Erlaubnis."
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/step-row.tsx
@@ -1393,6 +1395,11 @@ msgstr "Nur ein Plan kann seine Ergebnisse im Posteingang zur Prüfung bereitste
 msgid "Only a saved, settled turn can be forked."
 msgstr "Nur ein gespeicherter, abgeschlossener Durchgang kann abgezweigt werden."
 
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent-queued-review.ts
+msgid "Only an instruction can be planned for the Inbox."
+msgstr "Nur eine Anweisung kann für den Posteingang geplant werden."
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/ask-back.tsx
 msgid "Open provider settings"
@@ -1511,6 +1518,11 @@ msgstr "Der Modus „Nur Plan“ führt keine Prüfungen aus. Wechseln Sie zu �
 #: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Plan, not run"
 msgstr "Plan, nicht ausgeführt"
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "Planning needs a model call, which would go past the task's limit of {cap}."
+msgstr "Die Planung braucht einen Modellaufruf, womit das Limit der Aufgabe von {cap} überschritten würde."
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/previews/timeline-preview.tsx
@@ -2240,6 +2252,7 @@ msgid "The agent could not be started: {error}"
 msgstr "Der Agent konnte nicht gestartet werden: {error}"
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The agent could not be started."
 msgstr "Der Agent konnte nicht gestartet werden."
@@ -2314,6 +2327,7 @@ msgstr "Die Hintergrundroute hat sich seit der Freigabe dieser Prüfung geänder
 msgid "The call"
 msgstr "Der Aufruf"
 
+#. Interpolated values: calls, cap, error
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The call allowance could not be saved, so no model request was sent. Try again after checking browser storage."
@@ -2460,6 +2474,7 @@ msgid "The last turn stopped on a question. Answer it or choose Run the queue."
 msgstr "Der letzte Zug endete an einer Frage. Beantworten Sie sie oder wählen Sie „Warteschlange ausführen“."
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The model call failed: {error}"
 msgstr "Der Modell-Aufruf ist fehlgeschlagen: {error}"
@@ -2468,6 +2483,11 @@ msgstr "Der Modell-Aufruf ist fehlgeschlagen: {error}"
 #: apps/desktop/src/components/agent/plan/step-row.tsx
 msgid "The model hook “<0/>” proposed a rewrite."
 msgstr "Der Modell-Hook „<0/>“ schlägt eine Änderung vor."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The model returned no plan."
+msgstr "Das Modell hat keinen Plan zurückgegeben."
 
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
@@ -2496,10 +2516,12 @@ msgid "The project closed before the review could continue."
 msgstr "Das Projekt wurde geschlossen, bevor die Prüfung fortgesetzt werden konnte."
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The project closed before the review could start."
 msgstr "Das Projekt wurde geschlossen, bevor die Prüfung starten konnte."
 
+#. Interpolated values: calls, cap, error
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The project is not open here, so the plan can only run now."
@@ -2686,6 +2708,7 @@ msgid "The summary could not be changed: {reason}"
 msgstr "Die Zusammenfassung konnte nicht geändert werden: {reason}"
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The task's allowance could not be kept, so it stays offered when it is due."
 msgstr "Die Erlaubnis für diese Aufgabe konnte nicht gespeichert werden. Sie wird weiterhin angeboten, wenn sie fällig ist."
@@ -2736,6 +2759,8 @@ msgid "This browser would not keep the review, so it can only run now."
 msgstr "Dieser Browser kann die Prüfung nicht behalten, daher kann sie nur sofort laufen."
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "This browser would not keep the run, so it cannot start unattended."
 msgstr "\"\"Dieser Browser würde den Lauf nicht behalten; er kann daher nicht unbeaufsichtigt starten."
@@ -2764,6 +2789,11 @@ msgstr "Diese Ableitung verknüpft das Skript mit dem Buch."
 #: apps/desktop/src/components/ReviewDialog.tsx
 msgid "This draft was written against text that has since changed, so it does not count as read here. Draft it again before approving."
 msgstr "Dieser Entwurf wurde gegenüber Text erstellt, der seitdem geändert wurde, daher zählt er hier nicht als gelesen. Verfassen Sie ihn vor dem Genehmigen erneut."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This instruction has no recurring task behind it, so nothing was sent. Run its task when it is offered."
+msgstr "Diese Anweisung hat keine wiederkehrende Aufgabe hinter sich, daher wurde nichts gesendet. Führen Sie ihre Aufgabe aus, wenn sie angeboten wird."
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/command-note.tsx
@@ -2821,6 +2851,11 @@ msgstr "Dies stellt den Stand des Projekts vor diesem Schritt des Durchlaufs wie
 #: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "This restores the project to its state before this turn. Your edits since then are included in the restore."
 msgstr "Dies stellt das Projekt auf den Stand vor diesem Durchlauf wieder her. Ihre Änderungen seitdem sind in der Wiederherstellung enthalten."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This run could not stage the coherence review: it needs its own approved estimate each time. Automatic planning stays on for this task until you change the allowance."
+msgstr "Dieser Durchlauf konnte die Kohärenzprüfung nicht bereitstellen: Sie braucht jedes Mal eine eigene genehmigte Schätzung. Die automatische Planung bleibt für diese Aufgabe aktiv, bis Sie die Erlaubnis ändern."
 
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent-run-history.ts

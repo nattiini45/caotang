@@ -31,8 +31,8 @@ export default function TaskAllowanceDialog({ task, recurring, onClose, finalFoc
           <p><strong>{task?.name}</strong> · {task?.schedule}</p>
           <p>{task?.permission === 'read-only' ? t`May not change anything` : t`Asks before it changes anything`}</p>
           <p>{task?.maxModelCalls === null ? t`This plan calls no model.` : t`At most ${{ calls }} model calls per run. A lower limit in Settings still applies.`}</p>
-          <p><Trans>Model calls send project context to your configured provider and may incur charges. The call limit is not a spending limit. Changing the plan, schedule, permission or cap requires a new allowance.</Trans></p>
-          <pre className="recurring-steps">{task?.draft.steps}</pre>
+          <p><Trans>Model calls send project context to your configured provider and may incur charges. The call limit is not a spending limit. Changing what the task does, its schedule, permission or cap requires a new allowance.</Trans></p>
+          <pre className="recurring-steps">{task === null ? '' : task.body === 'intent' ? task.draft.text : task.draft.steps}</pre>
           </div>
           {error === null ? null : <p className="form-message is-error" role="alert">{error}</p>}
           <div className="confirm-actions">

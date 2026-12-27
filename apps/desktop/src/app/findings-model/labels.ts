@@ -47,6 +47,11 @@ const CHECK_LABELS: Readonly<Record<DeterministicCheckId, MessageDescriptor>> = 
   'av.speaker-unknown': msg`An AV speaker matches no codex entry`,
   'av.runtime-overrun': msg`An AV episode runs over its target runtime`,
   'reference.unresolved': msg`A cross-reference names a label the project does not define`,
+  'term.used-not-defined': msg`A term is used without a definition`,
+  'term.defined-not-used': msg`A defined term is never used in the manuscript`,
+  'term.defined-twice': msg`Two term entries define the same term`,
+  'term.capitalisation': msg`A term is written with different capitalisation`,
+  'term.used-before-definition': msg`A term is used before its definition`,
   'draft.placeholders': msg`A placeholder such as TODO or XX is left in the text`,
 };
 
@@ -83,6 +88,11 @@ export const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
   'untimed-segment': msg`Segment without a timing`,
   'runtime-overrun': msg`Over the target runtime`,
   'broken-reference': msg`Broken cross-reference`,
+  'used-not-defined': msg`Used but not defined`,
+  'defined-not-used': msg`Defined but never used`,
+  'defined-twice': msg`Defined twice`,
+  'inconsistent-capitalisation': msg`Inconsistent capitalisation`,
+  'used-before-definition': msg`Used before its definition`,
   placeholder: msg`Placeholder left in the text`,
 };
 
