@@ -18,6 +18,8 @@ export interface ManuscriptPassageTarget {
   readonly start?: number;
   /** One past its last character. */
   readonly end?: number;
+  /** The projection hash the offsets were measured in: the reader marks them only while the source's projection carries this hash (sources-and-evidence.md §5.6). */
+  readonly textSha?: string;
   /** The page carries no annotation at all: the reader opens it and says nothing is highlighted there yet. */
   readonly emptyNote?: boolean;
   /** The passage's text has changed under its highlight: the reader opens the page, marks nothing and says so. */
@@ -30,7 +32,7 @@ export interface ManuscriptPassageTarget {
  */
 export function annotationTarget(source: Source | undefined, annotation: SourceAnnotation, page: number): ManuscriptPassageTarget {
   return annotation.anchor.textSha === source?.text?.sha256
-    ? { sourceId: annotation.sourceId, page, start: annotation.anchor.from, end: annotation.anchor.to }
+    ? { sourceId: annotation.sourceId, page, start: annotation.anchor.from, end: annotation.anchor.to, textSha: annotation.anchor.textSha }
     : { sourceId: annotation.sourceId, page, staleNote: true };
 }
 

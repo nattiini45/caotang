@@ -115,7 +115,7 @@ async function follow(annotations: readonly SourceAnnotation[]): Promise<void> {
 
 it('focuses the highlight whose text is still the one it was made on', async () => {
   await follow([highlight('a_1', 'sha', 2)]);
-  expect(opened).toHaveBeenCalledExactlyOnceWith({ sourceId: 's_BBBBBBBBBB', page: 1, start: 2, end: 6 });
+  expect(opened).toHaveBeenCalledExactlyOnceWith({ sourceId: 's_BBBBBBBBBB', page: 1, start: 2, end: 6, textSha: 'sha' });
 });
 
 it('marks nothing for a highlight a re-extraction could not place, and says so', async () => {
