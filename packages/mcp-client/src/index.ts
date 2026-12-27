@@ -32,8 +32,15 @@ export {
   MCP_NAME_MAX,
   MCP_SERVER_LIMIT,
   MCP_TOKEN_REF_MAX,
+  MCP_STDIO_ARG_MAX,
+  MCP_STDIO_ARGS_MAX,
+  MCP_STDIO_COMMAND_MAX,
+  MCP_STDIO_CWD_MAX,
+  MCP_STDIO_ENV_MAX,
+  MCP_STDIO_ENV_VALUE_MAX,
   MCP_TOOL_NAME_MAX,
   checkServerUrl,
+  checkStdioSpec,
   toolNameList,
   clampServers,
   exportServers,
@@ -44,8 +51,12 @@ export {
   type ImportRefusal,
   type ImportResult,
   type McpAuth,
+  type McpHttpServerConfig,
+  type McpServerCommon,
   type McpServerConfig,
   type McpSettings,
+  type McpStdioServerConfig,
+  type StdioCheck,
   type McpSettingsLoad,
   type ToolPin,
   type UrlCheck,
@@ -131,6 +142,14 @@ export type {
 } from './wire.js';
 
 export { createStreamableHttpWire } from './lazy-wire.js';
+
+export {
+  STDIO_DESKTOP_ONLY,
+  type StdioChannel,
+  type StdioCloseInfo,
+  type StdioConnectSpec,
+  type StdioHost,
+} from './stdio-port.js';
 
 export {
   EXCERPT_CHARS,

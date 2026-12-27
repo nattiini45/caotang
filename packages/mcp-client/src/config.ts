@@ -51,16 +51,12 @@ export interface ToolPin {
   toolName?: string;
 }
 
-/** One connected server, as persisted (§3.2). */
-export interface McpServerConfig {
+/** Fields every connected server shares, whatever its transport (§3.2). */
+export interface McpServerCommon {
   /** `s_` + ten Crockford characters. Assigned at add time, immutable, and namespaces every tool name. */
   key: string;
   /** The label the person chose. */
   name: string;
-  /** v0.2 has exactly one transport. stdio joins with the desktop build (extensibility §1). */
-  transport: 'http';
-  /** A normalised endpoint: `https://…`, or `http://` only on loopback. */
-  url: string;
   auth: McpAuth;
   /** Disabled servers are excluded from discovery and search. Default true after add. */
   enabled: boolean;
@@ -78,6 +74,88 @@ export interface McpServerConfig {
   /** URI template → the pin the person last reviewed, for the server's resource templates. Absent like {@link pinnedPrompts}. */
   pinnedTemplates?: Record<string, ToolPin>;
   addedAt: string;
+}
+
+/** One connected remote server over Streamable HTTP (§3.2). */
+export interface McpHttpServerConfig extends McpServerCommon {
+  transport: 'http';
+  /** A normalised endpoint: `https://…`, or `http://` only on loopback. */
+  url: string;
+}
+
+/**
+ * One local program started over stdio: only Caotang for desktop can spawn one, after the writer allows the command in a
+ * native dialog (extensibility §1, §3.2, §4 rule 6). The command, arguments, environment and working folder live in app
+ * settings only, never in a project, an export or a log, and never enter the browser build.
+ */
+export interface McpStdioServerConfig extends McpServerCommon {
+  transport: 'stdio';
+  /** The executable to start. Never run through a shell. */
+  command: string;
+  /** Arguments passed literally, one array element each. Absent when the command takes none. */
+  args?: string[];
+  /** Variables added to the host's safe environment. Absent when the server needs none. */
+  env?: Record<string, string>;
+  /** Working folder for the child process. Absent: the host's default. */
+  cwd?: string;
+}
+
+/** One connected server, as persisted (§3.2). */
+export type McpServerConfig = McpHttpServerConfig | McpStdioServerConfig;
+
+/** Bounds on a stdio server's fields: a paste error or a hostile label is refused by name. */
+export const MCP_STDIO_COMMAND_MAX = 512;
+export const MCP_STDIO_ARGS_MAX = 64;
+export const MCP_STDIO_ARG_MAX = 4096;
+export const MCP_STDIO_ENV_MAX = 64;
+export const MCP_STDIO_ENV_VALUE_MAX = 8192;
+export const MCP_STDIO_CWD_MAX = 1024;
+
+export type StdioCheck =
+  | { readonly ok: true; readonly command: string; readonly args: string[]; readonly env?: Record<string, string>; readonly cwd?: string }
+  | { readonly ok: false; readonly reason: string };
+
+/** The save-time check on a stdio server's command, arguments, environment and working folder. */
+export function checkStdioSpec(input: unknown): StdioCheck {
+  if (!isRecord(input)) return { ok: false, reason: 'The local server details are not an object.' };
+  const rawCommand = input['command'];
+  if (typeof rawCommand !== 'string' || rawCommand.trim() === '') return { ok: false, reason: 'The local command is missing.' };
+  const command = rawCommand.trim();
+  if (command.length > MCP_STDIO_COMMAND_MAX) return { ok: false, reason: `The local command is longer than ${MCP_STDIO_COMMAND_MAX} characters.` };
+  if (/[\0\r\n]/.test(command)) return { ok: false, reason: 'The local command must be one line with no control characters.' };
+  const rawArgs = input['args'];
+  if (rawArgs !== undefined && !Array.isArray(rawArgs)) return { ok: false, reason: 'The local command arguments must be a list of strings.' };
+  const args: string[] = [];
+  for (const arg of Array.isArray(rawArgs) ? rawArgs : []) {
+    if (typeof arg !== 'string' || arg.length > MCP_STDIO_ARG_MAX || arg.includes('\0')) {
+      return { ok: false, reason: `Each argument must be a string of at most ${MCP_STDIO_ARG_MAX} characters with no control characters.` };
+    }
+    args.push(arg);
+  }
+  if (args.length > MCP_STDIO_ARGS_MAX) return { ok: false, reason: `A local command takes at most ${MCP_STDIO_ARGS_MAX} arguments.` };
+  let env: Record<string, string> | undefined;
+  const rawEnv = input['env'];
+  if (rawEnv !== undefined) {
+    if (!isRecord(rawEnv)) return { ok: false, reason: 'The local command environment must be an object of names and values.' };
+    const entries = Object.entries(rawEnv);
+    if (entries.length > MCP_STDIO_ENV_MAX) return { ok: false, reason: `A local command takes at most ${MCP_STDIO_ENV_MAX} environment variables.` };
+    for (const [name, value] of entries) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return { ok: false, reason: `"${name.slice(0, 40)}" is not an environment variable name.` };
+      if (typeof value !== 'string' || value.length > MCP_STDIO_ENV_VALUE_MAX || value.includes('\0')) {
+        return { ok: false, reason: `The value of ${name} must be text of at most ${MCP_STDIO_ENV_VALUE_MAX} characters.` };
+      }
+    }
+    if (entries.length > 0) env = Object.fromEntries(entries.map(([name, value]) => [name, value as string]));
+  }
+  let cwd: string | undefined;
+  const rawCwd = input['cwd'];
+  if (rawCwd !== undefined && rawCwd !== '') {
+    if (typeof rawCwd !== 'string' || rawCwd.length > MCP_STDIO_CWD_MAX || rawCwd.includes('\0')) {
+      return { ok: false, reason: `The working folder must be a path of at most ${MCP_STDIO_CWD_MAX} characters.` };
+    }
+    cwd = rawCwd.trim() === '' ? undefined : rawCwd;
+  }
+  return { ok: true, command, args, ...(env === undefined ? {} : { env }), ...(cwd === undefined ? {} : { cwd }) };
 }
 
 /** `AppSettings.mcp`: the master switch, which is off until the person turns it on, and the server list. */
@@ -213,12 +291,27 @@ function parseStoredServer(entry: unknown, now: string, position: string): Store
   const key = entry['key'];
   if (typeof key !== 'string' || !MCP_KEY_PATTERN.test(key)) return reject('its key is missing or not in the s_ form');
   if (name === undefined || name.trim() === '' || name.length > MCP_NAME_MAX) return reject(`its name must be 1 to ${MCP_NAME_MAX} characters`);
-  if (entry['transport'] !== 'http') return reject('its transport must be "http"');
-  if (typeof entry['url'] !== 'string') return reject('its URL is missing');
-  const url = checkServerUrl(entry['url']);
-  if (!url.ok) return reject(url.reason);
-  const auth = parseAuth(entry['auth']);
-  if (auth === undefined) return reject('its auth must be { kind: "none" } or { kind: "bearer", tokenRef }');
+  const transport = entry['transport'];
+  if (transport !== 'http' && transport !== 'stdio') return reject('its transport must be "http" or "stdio"');
+  let url: { readonly url: string } | undefined;
+  let stdio: Extract<StdioCheck, { readonly ok: true }> | undefined;
+  let auth: McpAuth | undefined;
+  if (transport === 'http') {
+    if (typeof entry['url'] !== 'string') return reject('its URL is missing');
+    const checked = checkServerUrl(entry['url']);
+    if (!checked.ok) return reject(checked.reason);
+    url = { url: checked.url };
+    auth = parseAuth(entry['auth']);
+    if (auth === undefined) return reject('its auth must be { kind: "none" } or { kind: "bearer", tokenRef }');
+  } else {
+    if (!isRecord(entry['auth']) || entry['auth']['kind'] !== 'none') {
+      return reject('a local-process server has no bearer token — its auth must be { kind: "none" }');
+    }
+    const checked = checkStdioSpec(entry);
+    if (!checked.ok) return reject(checked.reason);
+    stdio = checked;
+    auth = { kind: 'none' };
+  }
   if (entry['enabled'] !== undefined && typeof entry['enabled'] !== 'boolean') return reject('its enabled flag must be true or false');
   if (entry['trustReads'] !== undefined && typeof entry['trustReads'] !== 'boolean') return reject('its trustReads flag must be true or false');
   const enabledTools = parseNameList(entry['enabledTools']);
@@ -241,17 +334,25 @@ function parseStoredServer(entry: unknown, now: string, position: string): Store
   const pinnedTemplates = parsePinMap(entry['pinnedTemplates'], 'resource template', label, now, warnings);
   if (pinnedTemplates === 'invalid') return reject('its pinnedTemplates must be an object');
 
-  const server: McpServerConfig = {
+  const common = {
     key,
     name,
-    transport: 'http',
-    url: url.url,
     auth,
     enabled: entry['enabled'] !== false,
     trustReads: entry['trustReads'] === true,
     pinnedTools,
     addedAt: typeof entry['addedAt'] === 'string' ? entry['addedAt'] : now,
   };
+  const server: McpServerConfig = transport === 'http'
+    ? { ...common, transport: 'http', url: url!.url }
+    : {
+        ...common,
+        transport: 'stdio',
+        command: stdio!.command,
+        ...(stdio!.args.length === 0 ? {} : { args: stdio!.args }),
+        ...(stdio!.env === undefined ? {} : { env: stdio!.env }),
+        ...(stdio!.cwd === undefined ? {} : { cwd: stdio!.cwd }),
+      };
   if (enabledTools !== undefined) server.enabledTools = enabledTools;
   if (pinnedPrompts !== undefined) server.pinnedPrompts = pinnedPrompts;
   if (pinnedTemplates !== undefined) server.pinnedTemplates = pinnedTemplates;
@@ -311,7 +412,7 @@ function parseNameList(value: unknown): string[] | undefined | 'invalid' {
 
 /** The fields an import may set. Anything else in an entry is refused by name, and the grants are refused on purpose. */
 const IMPORT_FIELDS: readonly string[] = ['name', 'url', 'auth', 'enabled', 'enabledTools'];
-const REFUSED_IMPORT_FIELDS: readonly string[] = ['key', 'trustReads', 'pinnedTools', 'pinnedPrompts', 'pinnedTemplates', 'addedAt', 'transport'];
+const REFUSED_IMPORT_FIELDS: readonly string[] = ['key', 'trustReads', 'pinnedTools', 'pinnedPrompts', 'pinnedTemplates', 'addedAt', 'transport', 'command', 'args', 'env', 'cwd'];
 
 export interface ImportRefusal {
   readonly entry: string;
@@ -319,7 +420,7 @@ export interface ImportRefusal {
 }
 
 export interface ImportResult {
-  readonly servers: McpServerConfig[];
+  readonly servers: McpHttpServerConfig[];
   readonly refused: readonly ImportRefusal[];
 }
 
@@ -346,9 +447,9 @@ export function parseServerImport(text: string, options: { existing: readonly Mc
   if (list === undefined) {
     return { servers: [], refused: [{ entry: 'the file', reason: 'it must hold a "servers" list, or be a list of servers' }] };
   }
-  const servers: McpServerConfig[] = [];
+  const servers: McpHttpServerConfig[] = [];
   const refused: ImportRefusal[] = [];
-  const urls = new Set(options.existing.map((server) => server.url));
+  const urls = new Set(options.existing.filter((server) => server.transport === 'http').map((server) => server.url));
   const room = Math.max(0, MCP_SERVER_LIMIT - options.existing.length);
   list.forEach((entry, index) => {
     const label = isRecord(entry) && typeof entry['name'] === 'string' ? `"${entry['name']}"` : `entry ${index + 1}`;
@@ -374,7 +475,7 @@ export function parseServerImport(text: string, options: { existing: readonly Mc
     if (urls.has(url.url)) return reject('a server with this URL is already in the list');
     if (servers.length >= room) return reject(`it would be past the ${MCP_SERVER_LIMIT}-server limit`);
     urls.add(url.url);
-    const server: McpServerConfig = {
+    const server: McpHttpServerConfig = {
       key: options.newKey(),
       name: name.trim(),
       transport: 'http',
@@ -399,13 +500,15 @@ export function exportServers(servers: readonly McpServerConfig[]): string {
   const body = {
     format: 'caotang-mcp-servers',
     version: 1,
-    servers: servers.map((server) => ({
-      name: server.name,
-      url: server.url,
-      auth: { kind: server.auth.kind },
-      enabled: server.enabled,
-      ...(server.enabledTools === undefined ? {} : { enabledTools: [...server.enabledTools] }),
-    })),
+    servers: servers
+      .filter((server): server is McpHttpServerConfig => server.transport === 'http')
+      .map((server) => ({
+        name: server.name,
+        url: server.url,
+        auth: { kind: server.auth.kind },
+        enabled: server.enabled,
+        ...(server.enabledTools === undefined ? {} : { enabledTools: [...server.enabledTools] }),
+      })),
   };
   return `${JSON.stringify(body, null, 2)}\n`;
 }

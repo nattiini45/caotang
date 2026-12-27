@@ -15,6 +15,11 @@ export default defineConfig({
   // into descriptors here too. `test/i18n-build.test.ts` proves it on a real fixture, and
   // `failOnCompileError` makes a broken ICU message fail `pnpm verify` rather than warn into a log.
   plugins: [derivedI18nPlugin({ repoRoot: REPO_ROOT }), lingui({ macroTransform: true, failOnCompileError: true })],
+  resolve: {
+    alias: {
+      '@caotang/mcp-client/stdio-node': fileURLToPath(new URL('./packages/mcp-client/src/stdio-node.ts', import.meta.url)),
+    },
+  },
   test: {
     // Default environment is node: the mock provider must be
     // importable headless, so nothing may silently require a DOM.

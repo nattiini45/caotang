@@ -4,7 +4,7 @@
  * form and import outcomes. Part of the app's MCP client (mcp.ts); the class lives in app.ts and the development fixture
  * wire factory in fixtures.ts.
  */
-import type { ElicitationAnswer, ElicitationAsk, ImportRefusal, McpServerConfig, McpSettings, WireFactory } from '@caotang/mcp-client';
+import type { ElicitationAnswer, ElicitationAsk, ImportRefusal, McpServerConfig, McpSettings, StdioHost, WireFactory } from '@caotang/mcp-client';
 
 /** The reference prefix a bearer token is stored under in the key vault. The vault binds it as additional data. */
 export const BEARER_REF_PREFIX = 'mcp:';
@@ -59,10 +59,25 @@ export interface McpAppOptions {
    * declares no elicitation capability, so a server never asks, and a question is never auto-answered.
    */
   readonly elicit?: (ask: ElicitationAsk, signal: AbortSignal) => Promise<ElicitationAnswer>;
+  /** The desktop shell's stdio port. Absent in a browser build, where a local-process server is refused. */
+  readonly stdio?: StdioHost;
 }
 
-/** What the add form may ask for: a name, a URL, and either no credentials or a token the form holds for one moment. */
-export type AddServerInput = { readonly name: string; readonly url: string; readonly token?: string; readonly enabled?: boolean };
+/**
+ * What the add form may ask for: a remote server (a name, a URL, and either no credentials or a token the form holds
+ * for one moment), or a local-process server of the desktop app (a name, command, arguments, environment and folder).
+ */
+export type AddServerInput =
+  | { readonly name: string; readonly transport?: 'http'; readonly url: string; readonly token?: string; readonly enabled?: boolean }
+  | {
+      readonly name: string;
+      readonly transport: 'stdio';
+      readonly command: string;
+      readonly args?: readonly string[];
+      readonly env?: Readonly<Record<string, string>>;
+      readonly cwd?: string;
+      readonly enabled?: boolean;
+    };
 
 export type AddServerOutcome = { readonly ok: true; readonly server: McpServerConfig } | { readonly ok: false; readonly message: string };
 
