@@ -67,7 +67,7 @@ The shipped presets (the preset rows in `presets/data.ts` are the source of trut
 | tencent-hunyuan | openai-chat | unknown | region field builds the URL |
 | byteplus-ark | openai-chat | unknown | — |
 | moonshot | openai-chat | unknown | — |
-| zhipu-zai | openai-chat | unknown | blocked in the 2026-10-26 sweep; the chat route answered a browser request on 2026-10-30 |
+| zhipu-zai | openai-chat | blocked | chat preflight answers intermittently (allowed 11 of 45 on 2026-12-27; `corsVaries`); model list reads |
 | minimax | openai-chat | ok | `MiniMax-M4` default; `reasoning_content` replayed |
 | xiaomi-mimo | openai-chat | unknown | — |
 | nanogpt | openai-chat | unknown | keyless `/models` listing |
@@ -261,7 +261,7 @@ interface MockScript {
 
 ## 9. CORS and the browser
 
-The app calls providers straight from the page, so a preset's usefulness in the browser depends on its CORS answer. The registry records what the sweep found (`cors: 'ok'|'blocked'|'preflight-fails'|'unknown'|'local'` + a note); presets that cannot answer a browser request are shown disabled with the honest label *"Desktop app or hosted only"*. The sweep itself is `e2e/providers-cors.spec.ts` — a real Playwright page running a real preflight per preset — run on demand; see [providers-browser-cors.md](providers-browser-cors.md).
+The app calls providers straight from the page, so a preset's usefulness in the browser depends on its CORS answer. The registry records what the sweep found (`cors: 'ok'|'blocked'|'unknown'|'local'`, plus `corsNote` where the status needs words); presets that cannot answer a browser request are shown disabled with the honest label *"Desktop app or hosted only"*. A provider whose preflight is answered differently from request to request keeps the status a writer should expect and sets `corsVaries: true` with a note: the sweep probes and attaches it, records a `cors-varies` annotation with the observed outcome, and asserts nothing on that row. The sweep itself is `e2e/providers-cors.spec.ts` — a real Playwright page running a real preflight per preset — run on demand; see [providers-browser-cors.md](providers-browser-cors.md).
 
 The flag speaks for the **chat route**, the POST the agent sends (the route the default model takes, so OpenCode's Claude ids are asked on `/messages`): a preset a page cannot chat with is `blocked` however readable its model list is, and a preset flagged `ok` whose chat route the browser cannot read fails the sweep. The **models route** (the GET Settings makes when a profile is saved) is asked too, and judged apart: a provider can answer both preflights and still leave its 401 for one route without `Access-Control-Allow-Origin`, which the page then cannot read. A preset whose chat route reads but whose model list does not stays `ok` and is reported, not failed (the sweep's `cors-models-route` annotation). When the app meets that case it says what is true: *the browser did not let this page read the model list from the host (a mistyped key can look the same), chat may still work* (`providerMessages.modelListUnreadable`), not "could not reach the host, check your connection and base URL". Today that is Anthropic: its `GET /v1/models` rejection of a bad key carries no allow-origin header, while `POST /v1/messages` rejects with one.
 

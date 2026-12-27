@@ -446,11 +446,13 @@ export const PRESETS: readonly PresetDef[] = [
     defaultModel: 'glm-5.3',
     quirks: {},
     // The BYOK base is the general paas/v4 host; Coding Plan bases are excluded.
-    // The 2026-10-26 sweep found the chat route refusing the preflight; on 2026-10-30 it answered a browser POST (401 without a key),
-    // so it is no longer blocked. Z.ai documents no browser access, so it is 'unknown', not 'ok'.
-    // The chat route's preflight never allows a page (sweep, 2026-11-23).
+    // The chat route's browser preflight has flipped since October (refused 2026-10-26, answered 2026-10-30, refused 2026-11-23)
+    // and is answered differently from request to request: on 2026-12-27 it allowed 11 of 45 OPTIONS requests and refused the rest,
+    // fresh Chromium attempts read the chat route in 2 of 14 tries, the model list always read and actual answers always carried
+    // allow-origin. The row stays blocked because web chat usually fails, and the sweep annotates its outcome instead of asserting it.
     cors: 'blocked',
-    corsNote: "The chat route's preflight answers without an allow-origin header, so a web page cannot chat with it; the model list still reads. A browser chat call worked on 2026-10-30, so this is the provider's change (sweep, 2026-11-23).",
+    corsVaries: true,
+    corsNote: "The chat route's browser preflight is answered differently from request to request: on 2026-12-27 it allowed 11 of 45 OPTIONS requests and refused the rest, and fresh browser attempts read the chat route in 2 of 14 tries; the model list always reads. Web chat usually fails.",
     docsUrl: 'https://docs.z.ai',
     models: [
       // glm-5.3 family cannot disable thinking; it takes low|high|max (max is the default), anything else errors.
