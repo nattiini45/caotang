@@ -69,7 +69,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   // a mounted reader answers later requests through the adjust-during-render below.
   const [page, setPage] = useState(() => passageRequest?.sourceId === source.id && 'page' in passageRequest ? passageRequest.page : 1);
   const [zoom, setZoom] = useState(1);
-  const { pdfDocument, projection, viewport, loading } = useSourcePdf({ source, session, report, page, zoom, canvas });
+  const { pdfDocument, projection, loadedSha, viewport, loading } = useSourcePdf({ source, session, report, page, zoom, canvas });
   const [find, setFind] = useState('');
   const textLayer = useRef<HTMLDivElement | null>(null);
   const [passage, setPassage] = useState<{ readonly exact: string; readonly rects: readonly SourceRect[]; readonly approximateStart?: number } | null>(null);
@@ -92,7 +92,10 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     };
   }, [currentProjection]);
 
-  const span = focus === null || focus.page !== page || selectionModel === undefined ? undefined : markedSpan(focus.mark, page, selectionModel.lines, source, annotations);
+  // After a re-extraction or its undo the text loaded here can still be the other one until the new load lands, or when it
+  // fails, so nothing is marked until the two agree (sources-and-evidence.md §5.6).
+  const textLoaded = loadedSha === (source.text?.sha256 ?? null);
+  const span = !textLoaded || focus === null || focus.page !== page || selectionModel === undefined ? undefined : markedSpan(focus.mark, page, selectionModel.lines, source, annotations);
   const from = span?.from;
   const to = span?.to;
   // Keyed on the offsets, not the annotation list: an unrelated shelf change must not pull focus back to the passage.

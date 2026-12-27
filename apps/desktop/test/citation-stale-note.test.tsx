@@ -16,7 +16,8 @@ import { setupView } from './support/dom.js';
 const report = vi.fn();
 vi.mock('../src/components/shared.js', async (original) => ({ ...(await original<object>()), useReport: () => report }));
 let projection: unknown;
-vi.mock('../src/components/use-source-pdf.js', () => ({ useSourcePdf: () => ({ pdfDocument: null, projection, viewport: { width: 100, height: 100, rotation: 0 }, loading: false }) }));
+let loadedSha = 'one';
+vi.mock('../src/components/use-source-pdf.js', () => ({ useSourcePdf: () => ({ pdfDocument: null, projection, loadedSha, viewport: { width: 100, height: 100, rotation: 0 }, loading: false }) }));
 
 const pageOf = (line: string): unknown => ({ pages: [{ lines: [line], items: line.split(' ').map((text, index) => ({ line: 0, text, x: index / 10, y: 0, w: 0.1, h: 0.1 })) }] });
 const before = pageOf('alpha beta gamma');
@@ -37,6 +38,7 @@ const changed = { text: 'The text of this page has changed since the passage was
 beforeEach(() => {
   report.mockClear();
   projection = before;
+  loadedSha = 'one';
   i18n.loadAndActivate({ locale: 'en', messages: {} });
 });
 
@@ -57,6 +59,7 @@ it('follows a highlight a re-extraction moved, and marks nothing while the page 
   await show(passage, 'two', [highlight('two', 10)]);
   expect(marked()).toEqual([]);
   projection = after;
+  loadedSha = 'two';
   await show(passage, 'two', [highlight('two', 10)]);
   expect(marked()).toEqual(['beta']);
 });
@@ -65,6 +68,7 @@ it('drops the mark when a re-extraction could not place the highlight', async ()
   const passage = request({ annotationId: 'a_1' });
   await show(passage, 'one', [highlight('one', 6)]);
   projection = after;
+  loadedSha = 'two';
   await show(passage, 'two', [highlight('one', 6)]);
   expect(marked()).toEqual([]);
   expect(report).toHaveBeenCalledExactlyOnceWith(changed);
@@ -72,6 +76,7 @@ it('drops the mark when a re-extraction could not place the highlight', async ()
 
 it('says why a landing on such a highlight marks nothing, once', async () => {
   const passage = request({ annotationId: 'a_1' });
+  loadedSha = 'two';
   await show(passage, 'two', [highlight('one', 6)]);
   await show(passage, 'two', [highlight('one', 6)]);
   expect(marked()).toEqual([]);
@@ -83,8 +88,19 @@ it('marks a citation only while its quote is still at the recorded span', async 
   await show(passage, 'one');
   expect(marked()).toEqual(['beta']);
   projection = after;
+  loadedSha = 'two';
   await show(passage, 'two');
   expect(marked()).toEqual([]);
+});
+
+it('marks nothing while the loaded text is another one, even where it has the same words at the same offsets', async () => {
+  const passage = request({ annotationId: 'a_1' });
+  projection = pageOf('gamma beta gamma');
+  await show(passage, 'two', [highlight('two', 6)]);
+  expect(marked()).toEqual([]);
+  loadedSha = 'two';
+  await show(passage, 'two', [highlight('two', 6)]);
+  expect(marked()).toEqual(['beta']);
 });
 
 it('leaves focus where the writer put it when another annotation changes', async () => {
