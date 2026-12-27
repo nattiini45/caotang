@@ -67,7 +67,7 @@ it('drops the mark when a re-extraction could not place the highlight', async ()
   projection = after;
   await show(passage, 'two', [highlight('one', 6)]);
   expect(marked()).toEqual([]);
-  expect(report).not.toHaveBeenCalled();
+  expect(report).toHaveBeenCalledExactlyOnceWith(changed);
 });
 
 it('says why a landing on such a highlight marks nothing, once', async () => {

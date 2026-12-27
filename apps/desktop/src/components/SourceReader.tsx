@@ -155,21 +155,23 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     }
   }
 
-  // The manuscript lookup's empty and stale landings (§5.6): the note is a report, not shelf state, because it belongs to
-  // the navigation — the writer who turns to the same page by hand is not asked anything.
-  const noted = useRef<SourcePassageRequest | undefined>(undefined);
+  // The manuscript lookup's empty landing (§5.6): the note is a report, not shelf state, because it belongs to the
+  // navigation — the writer who turns to the same page by hand is not asked anything.
   useEffect(() => {
-    // One note per landing: a repeat navigation is a new object, and a later shelf change says nothing again.
-    if (passageRequest?.sourceId !== source.id || noted.current === passageRequest) return;
-    noted.current = passageRequest;
-    if (passageRequest.emptyNote === true) report({ text: t`Nothing is highlighted on this page yet.`, tone: 'info' });
-    const { mark } = passageRequest;
-    if (mark === undefined || !('annotationId' in mark)) return;
-    const annotation = annotations.find((candidate) => candidate.id === mark.annotationId);
-    if (annotation !== undefined && isStale(annotation, source)) {
-      report({ text: t`The text of this page has changed since the passage was highlighted, so nothing is marked.`, tone: 'info' });
+    if (passageRequest?.sourceId === source.id && passageRequest.emptyNote === true) {
+      report({ text: t`Nothing is highlighted on this page yet.`, tone: 'info' });
     }
-  }, [passageRequest, source, annotations, report]);
+    // The request object is the whole signal: a repeat navigation is a new object, so the note answers each landing.
+  }, [passageRequest, source.id, report]);
+
+  // The highlight the landing named may be one a re-extraction could not place, already or while the reader stays open.
+  const lost = focus !== null && 'annotationId' in focus.mark && annotations.some((candidate) => 'annotationId' in focus.mark && candidate.id === focus.mark.annotationId && isStale(candidate, source));
+  const told = useRef<typeof focus>(null);
+  useEffect(() => {
+    if (!lost || told.current === focus) return;
+    told.current = focus;
+    report({ text: t`The text of this page has changed since the passage was highlighted, so nothing is marked.`, tone: 'info' });
+  }, [lost, focus, report]);
 
   const goToMatch = (): void => {
     const next = matches.find((candidate) => candidate > page) ?? matches[0];
