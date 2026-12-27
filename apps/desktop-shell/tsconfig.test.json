@@ -3,6 +3,9 @@
   "compilerOptions": {
     "lib": ["ES2023", "DOM"],
     "types": ["node"],
+    "paths": {
+      "@caotang/mcp-client/stdio-node": ["./src/mcp-stdio-node.d.mts"]
+    },
     "verbatimModuleSyntax": false
   },
   "include": ["playwright.config.ts", "test/**/*.ts"]

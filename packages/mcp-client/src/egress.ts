@@ -24,7 +24,7 @@ export interface EgressAllowlist {
 export function egressAllowlistFor(input: { readonly providerEndpoints: readonly string[]; readonly servers: readonly McpServerConfig[] }): EgressAllowlist {
   return {
     providerEndpoints: [...input.providerEndpoints],
-    mcpServerUrls: input.servers.filter((server) => server.enabled).map((server) => server.url),
+    mcpServerUrls: input.servers.flatMap((server) => (server.enabled && server.transport === 'http' ? [server.url] : [])),
   };
 }
 

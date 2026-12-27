@@ -43,6 +43,8 @@ export function fixtureWireFactory(): WireFactory | undefined {
   const fixtures = (globalThis as { __caotangMcpFixture?: Readonly<Record<string, FixtureServer>> }).__caotangMcpFixture;
   if (fixtures === undefined) return undefined;
   return (server, deps) => {
+    // A local-process server has no URL to match a fixture by; the default wire handles both transports.
+    if (server.transport !== 'http') return createStreamableHttpWire(server, deps);
     const fixture = Object.prototype.hasOwnProperty.call(fixtures, server.url) ? fixtures[server.url] : undefined;
     if (fixture === undefined) return createStreamableHttpWire(server, deps);
     return createMockWire({
