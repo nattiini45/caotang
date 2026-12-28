@@ -126,7 +126,7 @@ async function writeFolder(
     const partialDrift = async (paths: readonly string[]): Promise<FolderSaveOutcome> => {
       if (held !== null) {
         try {
-          session.setFolderBaseline(root, held.manifestText, held.documentIds, await digestsAfterWrite(fs, before, report), held.titles);
+          session.setFolderBaseline(root, held.manifestText, held.documentIds, await digestsAfterWrite(fs, held.digests, report), held.titles);
         } catch {
           // The digests cannot be read now; the copy keeps the baseline it held and the next comparison sees the change.
         }

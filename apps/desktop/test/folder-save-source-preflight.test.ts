@@ -541,6 +541,33 @@ it('reports a matching source edited while the shelf changed under the picture c
   }
 });
 
+it('keeps an untouched external edit out of the baseline a partial save leaves', async () => {
+  const h = await folderWithoutSource();
+  await h.fs.writeBytesAtomic(SOURCE, h.sourceBytes);
+  try {
+    const root = replacingPictureWrite(h.realRoot, SOURCE, new Uint8Array([9]), () => {
+      h.session.state.sources = structuredClone(h.session.state.sources);
+    });
+    holdFolderCopy(h.session, root, h.oldManifest, await projectFileDigests(h.fs));
+    const external = h.oldShelf.replace('An earlier paper', 'Edited elsewhere');
+    await h.fs.writeBytesAtomic('sources.json', new TextEncoder().encode(external));
+    await h.session.assets.writeBytes(PICTURE, new Uint8Array([137, 80, 78, 71]));
+
+    const asked = await saveFolder(h.session, root);
+    expect(asked).toMatchObject({ kind: 'refused', reason: 'files' });
+    const partial = await saveFolder(h.session, root, { overwriteConfirmed: true, overwriteSnapshot: folderOverwriteSnapshotFor(asked)! });
+    expect(partial).toMatchObject({ kind: 'refused', reason: 'files', partial: true });
+    await h.fs.writeBytesAtomic(SOURCE, h.sourceBytes);
+
+    const retried = await saveFolder(h.session, root);
+
+    expect(retried).toMatchObject({ kind: 'refused', reason: 'files' });
+    expect(await h.fs.read('sources.json')).toBe(external);
+  } finally {
+    await h.session.close();
+  }
+});
+
 it('keeps a projection both copies hold when it saves to a folder without a baseline', async () => {
   const now = new Date(STAMP);
   const store = await openTestStore();
