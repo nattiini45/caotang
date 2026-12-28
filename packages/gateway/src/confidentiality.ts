@@ -656,11 +656,13 @@ interface MarkdownLinkIndex {
   readonly closeBracket: ReadonlyMap<number, number>;
   /** The matching outer closing parenthesis for every opener whose parentheses balance on its line. */
   readonly closeParen: ReadonlyMap<number, number>;
+  /** For a complete angle-bracketed destination opener `<`, the destination's closing parenthesis. */
+  readonly angleDestEnd: ReadonlyMap<number, number>;
 }
 
-/** Whether a confirmed title's closing quote is followed only by spaces before the destination's closing parenthesis. */
-function titleEndsDestination(text: string, closeQuote: number | undefined): boolean {
-  if (closeQuote === undefined) return false;
+/** The destination's closing parenthesis after a confirmed title's closing delimiter, or undefined. */
+function titleDestinationEnd(text: string, closeQuote: number | undefined): number | undefined {
+  if (closeQuote === undefined) return undefined;
   let at = closeQuote + 1;
   while (at < text.length) {
     const ch = text[at]!;
@@ -668,18 +670,23 @@ function titleEndsDestination(text: string, closeQuote: number | undefined): boo
       at += 1;
       continue;
     }
-    return ch === ')';
+    return ch === ')' ? at : undefined;
   }
-  return false;
+  return undefined;
 }
 
-/** Whether an angle destination's closing `>` is followed by optional whitespace, an optional complete title and `)`. */
-function angleSuffixComplete(
+/** Whether a confirmed title's closing quote is followed only by spaces before the destination's closing parenthesis. */
+function titleEndsDestination(text: string, closeQuote: number | undefined): boolean {
+  return titleDestinationEnd(text, closeQuote) !== undefined;
+}
+
+/** The closing parenthesis after an angle destination's `>`, its optional whitespace and optional complete title. */
+function angleSuffixEnd(
   text: string,
   gt: number,
   quoteClose: ReadonlyMap<number, number>,
   titleParenClose: ReadonlyMap<number, number>,
-): boolean {
+): number | undefined {
   let at = gt + 1;
   while (at < text.length) {
     const ch = text[at]!;
@@ -689,13 +696,13 @@ function angleSuffixComplete(
     }
     break;
   }
-  if (at >= text.length) return false;
+  if (at >= text.length) return undefined;
   const ch = text[at]!;
-  if (ch === ')') return true;
-  if (at === gt + 1) return false;
-  if (ch === '"' || ch === "'") return titleEndsDestination(text, quoteClose.get(at));
-  if (ch === '(') return titleEndsDestination(text, titleParenClose.get(at));
-  return false;
+  if (ch === ')') return at;
+  if (at === gt + 1) return undefined;
+  if (ch === '"' || ch === "'") return titleDestinationEnd(text, quoteClose.get(at));
+  if (ch === '(') return titleDestinationEnd(text, titleParenClose.get(at));
+  return undefined;
 }
 
 /**
@@ -714,6 +721,7 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
   const closeParen = new Map<number, number>();
   const quoteClose = new Map<number, number>();
   const angleClose = new Map<number, number>();
+  const angleDestEnd = new Map<number, number>();
   const titleParenClose = new Map<number, number>();
   {
     // Pre-index, per line, the next unescaped quote of the same kind after each quote, the matching close for each
@@ -723,14 +731,16 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
     const singles: number[] = [];
     const angles: number[] = [];
     const angleCloses: number[] = [];
+    const markerBrackets: number[] = [];
     const linkMarkers: number[] = [];
     const titleParens: number[] = [];
     const flushLine = (): void => {
       for (let k = 0; k + 1 < doubles.length; k += 1) quoteClose.set(doubles[k]!, doubles[k + 1]!);
       for (let k = 0; k + 1 < singles.length; k += 1) quoteClose.set(singles[k]!, singles[k + 1]!);
-      const completeCloses = new Set<number>();
+      const completeEnds = new Map<number, number>();
       for (const close of angleCloses) {
-        if (angleSuffixComplete(text, close, quoteClose, titleParenClose)) completeCloses.add(close);
+        const end = angleSuffixEnd(text, close, quoteClose, titleParenClose);
+        if (end !== undefined) completeEnds.set(close, end);
       }
       let cursor = 0;
       let markerCursor = 0;
@@ -741,15 +751,21 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
         const close = angleCloses[cursor]!;
         const nextOpen = k + 1 < angles.length ? angles[k + 1]! : close;
         if (nextOpen < close) continue;
-        // An angle destination that spans another link's `](` would hide that link from the bracket index.
+        const destinationEnd = completeEnds.get(close);
+        if (destinationEnd === undefined) continue;
+        // Record every complete angle destination's end so its span is checked for escapes even when the bracket
+        // scanner must continue inside it to find a later link (F64, F65).
+        angleDestEnd.set(open, destinationEnd);
+        // An angle destination that spans another label's `](` would hide that link from the bracket index.
         while (markerCursor < linkMarkers.length && linkMarkers[markerCursor]! <= open) markerCursor += 1;
         if (markerCursor < linkMarkers.length && linkMarkers[markerCursor]! < close) continue;
-        if (completeCloses.has(close)) angleClose.set(open, close);
+        angleClose.set(open, close);
       }
       doubles.length = 0;
       singles.length = 0;
       angles.length = 0;
       angleCloses.length = 0;
+      markerBrackets.length = 0;
       linkMarkers.length = 0;
       titleParens.length = 0;
     };
@@ -767,8 +783,11 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
       else if (ch === "'") singles.push(i);
       else if (ch === '<') angles.push(i);
       else if (ch === '>') angleCloses.push(i);
-      else if (ch === ']' && i + 1 < text.length && text[i + 1] === '(') linkMarkers.push(i);
-      else if (ch === '(') titleParens.push(i);
+      else if (ch === '[') markerBrackets.push(i);
+      else if (ch === ']') {
+        const open = markerBrackets.pop();
+        if (open !== undefined && i + 1 < text.length && text[i + 1] === '(') linkMarkers.push(i);
+      } else if (ch === '(') titleParens.push(i);
       else if (ch === ')') {
         const open = titleParens.pop();
         if (open !== undefined) titleParenClose.set(open, i);
@@ -852,7 +871,7 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
       if (parenStack.length === 0) expectAngle = false;
     }
   }
-  return { closeBracket, closeParen };
+  return { closeBracket, closeParen, angleDestEnd };
 }
 
 /**
@@ -1191,6 +1210,11 @@ function mapPlainText(text: string, pairs: readonly PseudonymPair[], site: strin
         pos = link.end;
         continue;
       }
+    }
+    if (ch === '<') {
+      // A complete angle destination is checked even when its brackets had to be scanned for a later link.
+      const destinationEnd = links.angleDestEnd.get(pos);
+      if (destinationEnd !== undefined && spanHoldsEscape(pos, destinationEnd + 1)) refuseUndecodableJson();
     }
     if (text.startsWith('params: ', pos)) {
       const markerEnd = pos + 'params: '.length;
