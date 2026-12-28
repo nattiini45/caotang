@@ -18,6 +18,7 @@ import { checkSpeakerParity } from './medium.js';
 import { checkComicCoverage, checkComicLint } from './comic.js';
 import { checkAvRuntimeOverrun, checkAvSpeakerUnknown, checkAvUntimedSegment } from './av.js';
 import { checkCitationPinpointMissing, checkCitationQuoteMismatch, checkCitationUncited, checkCitationUnregistered } from './citations.js';
+import { checkUnresolvedReference } from './reference.js';
 import {
   checkTermCapitalisation,
   checkTermDefinedNotUsed,
@@ -56,6 +57,7 @@ export const DETERMINISTIC_CHECKS: Readonly<Record<DeterministicCheckId, (input:
   'av.untimed-segment': checkAvUntimedSegment,
   'av.speaker-unknown': checkAvSpeakerUnknown,
   'av.runtime-overrun': checkAvRuntimeOverrun,
+  'reference.unresolved': checkUnresolvedReference,
   'term.used-not-defined': checkTermUsedNotDefined,
   'term.defined-not-used': checkTermDefinedNotUsed,
   'term.defined-twice': checkTermDefinedTwice,

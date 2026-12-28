@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { createProject, hook, newScene, waitForSaved } from './support.js';
+import { createProject, newScene, waitForSaved } from './support.js';
 
 /**
  * The manuscript's Discuss-selection gesture (sources-and-evidence.md §4.1): a selection in the editor opens the agent
@@ -31,8 +31,6 @@ async function selectPassage(page: Page, surface: Locator): Promise<void> {
     selection?.addRange(range);
   });
   await surface.evaluate((element) => element.focus());
-  // The editor learns of a selection a moment after the page holds it, and the menu opens only on a selection the editor has.
-  await expect.poll(() => hook(page, 'selection')).not.toBeNull();
   await page.keyboard.press('Shift+F10');
   await expect(page.getByRole('menuitem', { name: 'Discuss selection' })).toBeVisible();
 }

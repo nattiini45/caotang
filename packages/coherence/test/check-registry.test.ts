@@ -24,10 +24,11 @@ describe('the check registry', () => {
     expect(Object.keys(DETERMINISTIC_CHECKS)).toEqual([...DETERMINISTIC_CHECK_IDS]);
   });
 
-  it('holds thirty-five checks, the last of them citation.pinpoint-missing, and gives each a label', () => {
-    expect(DETERMINISTIC_CHECK_IDS).toHaveLength(35);
+  it('holds thirty-six checks, the last of them citation.pinpoint-missing, and gives each a label', () => {
+    expect(DETERMINISTIC_CHECK_IDS).toHaveLength(36);
     expect(DETERMINISTIC_CHECK_IDS.at(-1)).toBe('citation.pinpoint-missing');
     expect(DETERMINISTIC_CHECK_IDS).toContain('av.runtime-overrun');
+    expect(DETERMINISTIC_CHECK_IDS).toContain('reference.unresolved');
     expect(DETERMINISTIC_CHECK_IDS).toContain('draft.placeholders');
     expect(DETERMINISTIC_CHECK_IDS).toContain('term.used-before-definition');
     for (const id of DETERMINISTIC_CHECK_IDS) expect(DETERMINISTIC_CHECK_LABELS[id], id).not.toBe('');

@@ -100,6 +100,15 @@ describe('the registry', () => {
     }
   });
 
+  it('marks only a blocked preset whose browser preflight answers differently request to request, with a note', () => {
+    const varying = PRESETS.filter((preset) => preset.corsVaries === true);
+    expect(varying.map((preset) => preset.id)).toEqual(['zhipu-zai']);
+    for (const preset of varying) {
+      expect(preset.cors, preset.id).toBe('blocked');
+      expect(preset.corsNote, preset.id).toBeTruthy();
+    }
+  });
+
   it('opts into the browser-access header on every anthropic-messages preset pointed at an Anthropic host', () => {
     // api.anthropic.com rejects browser calls that lack anthropic-dangerous-direct-browser-access,
     // and the adapter sends that header only where the preset declares `browserAccess: true`. A

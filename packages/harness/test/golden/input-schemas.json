@@ -1013,6 +1013,7 @@
             "av.untimed-segment",
             "av.speaker-unknown",
             "av.runtime-overrun",
+            "reference.unresolved",
             "term.used-not-defined",
             "term.defined-not-used",
             "term.defined-twice",

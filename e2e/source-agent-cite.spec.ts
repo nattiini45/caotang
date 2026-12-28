@@ -373,16 +373,14 @@ test('a reopened Modern transcript settles with its end in view', async ({ page 
   const chip = panel.locator('.agent-turn').last().getByTestId('citation-chip-c_1');
   await expect(chip).toHaveText('[1]', { timeout: 30000 });
   const body = panel.locator('.agent-body');
-  // Let the lazy transcript content finish rendering and expanding, then the end is in view — and stays so.
-  await page.waitForTimeout(1500);
+  // The end comes into view as the lazy transcript content renders and expands — and stays so, which only a pause can show.
   const gap = async () => body.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
-  expect(await gap()).toBeLessThan(24);
+  await expect.poll(gap).toBeLessThan(24);
   await page.waitForTimeout(1500);
   expect(await gap()).toBeLessThan(24);
   // Shrinking the window vertically leaves the transcript children's boxes unchanged; the viewport itself must re-snap.
   const viewport = page.viewportSize();
   expect(viewport).not.toBeNull();
   await page.setViewportSize({ width: viewport!.width, height: Math.max(360, viewport!.height - 240) });
-  await page.waitForTimeout(500);
-  expect(await gap()).toBeLessThan(24);
+  await expect.poll(gap).toBeLessThan(24);
 });

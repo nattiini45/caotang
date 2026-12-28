@@ -9,7 +9,7 @@ import { readSourceFile } from '@caotang/store';
 
 import type { ProjectSession } from '../app/session.js';
 import { CitationEvidencePicker } from './CitationEvidencePicker.js';
-import { annotationTarget, citationMarkAt, resolveManuscriptCitation, type ManuscriptCitationLookup, type ManuscriptPassageTarget } from './citation-lookup.js';
+import { citationMarkAt, resolveManuscriptCitation, type ManuscriptCitationLookup, type ManuscriptPassageTarget } from './citation-lookup.js';
 import type { EvidenceOccurrence } from './citation-evidence.js';
 import { Modal, useModalDialog } from './modal.js';
 
@@ -110,10 +110,7 @@ export default function EditorPassageMenu({
       return;
     }
     if (outcome.kind === 'open') {
-      // The sole annotation's offsets reach the reader, so the passage is highlighted and focused on arrival, not just its page.
-      const sole = annotations.find((entry) => entry.id === outcome.annotationId);
-      const source = sources.find((entry) => entry.id === outcome.sourceId);
-      onOpenPassage(sole === undefined ? { sourceId: outcome.sourceId, page: outcome.page } : annotationTarget(source, sole, outcome.page));
+      onOpenPassage({ sourceId: outcome.sourceId, page: outcome.page, annotationId: outcome.annotationId });
       return;
     }
     if (outcome.kind === 'pick') {
@@ -158,12 +155,11 @@ export default function EditorPassageMenu({
           occurrences={picking.occurrences}
           variant="locate"
           onChoose={(occurrence) => {
-            // Every row is an annotation on the looked-up page, so the choice only opens the reader at its span — the
+            // Every row is an annotation on the looked-up page, so the choice only opens the reader at it — the
             // manuscript's lookup writes nothing (§5.6: the resolution is a lookup, not a check).
             setPicking(null);
             const chosen = picking.annotations[picking.occurrences.indexOf(occurrence)];
-            const source = sources.find((entry) => entry.id === picking.sourceId);
-            if (chosen !== undefined) onOpenPassage?.(annotationTarget(source, chosen, picking.page));
+            if (chosen !== undefined) onOpenPassage?.({ sourceId: chosen.sourceId, page: picking.page, annotationId: chosen.id });
           }}
           onClose={() => setPicking(null)}
         />
