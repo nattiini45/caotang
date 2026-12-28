@@ -19,6 +19,9 @@ const citedAnswer = toolTurns('cite source passage', [read, cite], (request) => 
 
 const SEED = 'Continue from this record: what is still open, and what would settle it?';
 
+/** A record body far taller than the shelf: two hundred paragraphs, inside the 20,000-character bound. */
+const LONG_BODY = Array.from({ length: 200 }, (_, index) => `Line ${index} of a long open question about the survey instrument.`).join('\n\n');
+
 const lastTurn = (page: Page) => page.getByTestId('agent-panel').locator('.agent-turn').last();
 const pane = (page: Page) => page.getByTestId('research-record-pane');
 
@@ -109,6 +112,39 @@ test('a gap is opened, cited and resolved, and a superseded record links both wa
   const list = record.locator('.research-record-list');
   await expect(list).not.toContainText('Which instrument?');
   await expect(list).toContainText('No records of this kind.');
+});
+
+test('a record taller than a wide shelf keeps the reader usable and its own actions reachable', async ({ page }) => {
+  test.setTimeout(120000);
+  await answerWith(page, citedAnswer);
+  await importAndDiscuss(page, 'Long Record Book');
+  await askAndExpect(page, 'Cite the first line.', 'The first line matters');
+  await saveAnswer(page, 'Cohort answer');
+
+  // A window wide enough for the shelf to stay above the 880px breakpoint: the record pane is a row under the reader.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await lastTurn(page).getByTestId('open-saved-record').click();
+  const record = pane(page);
+  await expect(record.getByTestId('record-title')).toHaveText('Cohort answer');
+
+  // A gap whose body is far taller than the shelf (§6.3): the pane may take its own row, never the reader's.
+  await record.getByTestId('new-gap').click();
+  await record.getByRole('textbox', { name: 'Open question' }).fill('Which instrument?');
+  await record.getByRole('textbox', { name: 'What is still open' }).fill(LONG_BODY);
+  await record.getByTestId('save-gap').click();
+  await expect(record.getByTestId('record-title')).toHaveText('Which instrument?');
+
+  const heights = await page.evaluate(() => Object.fromEntries(['.source-shelf-body', '.source-reader-pane', '.research-record-pane'].map((selector) => {
+    const box = document.querySelector(selector)?.getBoundingClientRect();
+    return [selector, box?.height ?? 0];
+  })));
+  expect(heights['.source-reader-pane'] ?? 0).toBeGreaterThan((heights['.source-shelf-body'] ?? 0) * 0.5);
+  // The pane scrolls inside its own row, so the actions under a long body are still reachable.
+  const overflow = await record.evaluate((node) => ({ scrollHeight: node.scrollHeight, clientHeight: node.clientHeight }));
+  expect(overflow.scrollHeight).toBeGreaterThan(overflow.clientHeight);
+
+  await record.getByTestId('continue-from-record').click();
+  await expect(page.getByRole('combobox', { name: 'Intent' })).toHaveValue(SEED);
 });
 
 test('Continue from here prepares the next turn without sending, and the old answer cannot be cited without reading', async ({ page }) => {
