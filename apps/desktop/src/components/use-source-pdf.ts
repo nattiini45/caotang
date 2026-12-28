@@ -52,12 +52,14 @@ export function useSourcePdf({
 }): SourcePdfState {
   // The document, its projection and the hash of the record that projection was read for land in one state update: a
   // reader comparing a citation span against the loaded text must never pair one record's hash with another projection.
-  const [loadedPdf, setLoadedPdf] = useState<{ readonly pdfDocument: SourcePdfDocument; readonly projection: LoadedProjection | null; readonly sha: string | null } | null>(null);
+  const [loadedPdf, setLoadedPdf] = useState<{ readonly source: Source; readonly pdfDocument: SourcePdfDocument; readonly projection: LoadedProjection | null; readonly sha: string | null } | null>(null);
   const [viewport, setViewport] = useState<SourcePdfViewport | null>(null);
   const [loading, setLoading] = useState(true);
   const pdfDocument = loadedPdf?.pdfDocument ?? null;
   const projection = loadedPdf?.projection ?? null;
   const loadedSha = loadedPdf?.sha ?? null;
+  // A changed record closes the loaded file while its replacement loads, so no page is drawn until that one lands.
+  const openDocument = loadedPdf?.source === source ? loadedPdf.pdfDocument : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -84,7 +86,7 @@ export function useSourcePdf({
           await opened.destroy().catch(() => undefined);
           return;
         }
-        setLoadedPdf({ pdfDocument: opened, projection: loaded, sha: source.text?.sha256 ?? null });
+        setLoadedPdf({ source, pdfDocument: opened, projection: loaded, sha: source.text?.sha256 ?? null });
         setLoading(false);
       } catch (error) {
         await opened?.destroy().catch(() => undefined);
@@ -103,12 +105,12 @@ export function useSourcePdf({
 
   useEffect(() => {
     const target = canvas.current;
-    if (pdfDocument === null || target === null) return;
+    if (openDocument === null || target === null) return;
     let stale = false;
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const box = await renderSourcePdfPage(pdfDocument, page, target, zoom);
+          const box = await renderSourcePdfPage(openDocument, page, target, zoom);
           if (!stale) setViewport(box);
         } catch (error) {
           if (!stale) report({ text: errorText(error), tone: 'error' });
@@ -119,7 +121,7 @@ export function useSourcePdf({
       stale = true;
       window.clearTimeout(timer);
     };
-  }, [page, pdfDocument, report, zoom, canvas]);
+  }, [page, openDocument, report, zoom, canvas]);
 
   return { pdfDocument, projection, loadedSha, viewport, loading };
 }
