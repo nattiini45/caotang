@@ -673,6 +673,24 @@ function titleEndsDestination(text: string, closeQuote: number | undefined): boo
   return false;
 }
 
+/** Whether an angle destination's closing `>` is followed by optional whitespace, an optional complete title and `)`. */
+function angleSuffixComplete(text: string, gt: number, quoteClose: ReadonlyMap<number, number>): boolean {
+  let at = gt + 1;
+  while (at < text.length) {
+    const ch = text[at]!;
+    if (ch === ' ' || ch === '\t' || ch === '\r') {
+      at += 1;
+      continue;
+    }
+    break;
+  }
+  if (at >= text.length) return false;
+  const ch = text[at]!;
+  if (ch === ')') return true;
+  if ((ch === '"' || ch === "'") && at > gt + 1) return titleEndsDestination(text, quoteClose.get(at));
+  return false;
+}
+
 /**
  * One bounded pass over plain text for Markdown inline links: pairs each opening bracket with its closing bracket on
  * the same line (nested brackets allowed; a backslash skips the next character; a line end clears the stacks) and
@@ -699,10 +717,14 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
     const flushLine = (): void => {
       for (let k = 0; k + 1 < doubles.length; k += 1) quoteClose.set(doubles[k]!, doubles[k + 1]!);
       for (let k = 0; k + 1 < singles.length; k += 1) quoteClose.set(singles[k]!, singles[k + 1]!);
+      const completeCloses = new Set<number>();
+      for (const close of angleCloses) {
+        if (angleSuffixComplete(text, close, quoteClose)) completeCloses.add(close);
+      }
       let cursor = 0;
       for (const open of angles) {
         while (cursor < angleCloses.length && angleCloses[cursor]! <= open) cursor += 1;
-        if (cursor < angleCloses.length) angleClose.set(open, angleCloses[cursor]!);
+        if (cursor < angleCloses.length && completeCloses.has(angleCloses[cursor]!)) angleClose.set(open, angleCloses[cursor]!);
       }
       doubles.length = 0;
       singles.length = 0;
