@@ -656,8 +656,10 @@ interface MarkdownLinkIndex {
   readonly closeBracket: ReadonlyMap<number, number>;
   /** The matching outer closing parenthesis for every opener whose parentheses balance on its line. */
   readonly closeParen: ReadonlyMap<number, number>;
-  /** For a complete angle-bracketed destination opener `<`, the destination's closing parenthesis. */
-  readonly angleDestEnd: ReadonlyMap<number, number>;
+  /** For a complete angle destination's opening parenthesis, the destination's closing parenthesis. */
+  readonly angleDestinationEnd: ReadonlyMap<number, number>;
+  /** For the `<` opener of a Markdown angle destination, the destination's closing parenthesis. */
+  readonly angleOpenEnd: ReadonlyMap<number, number>;
 }
 
 /** The destination's closing parenthesis after a confirmed title's closing delimiter, or undefined. */
@@ -721,7 +723,9 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
   const closeParen = new Map<number, number>();
   const quoteClose = new Map<number, number>();
   const angleClose = new Map<number, number>();
-  const angleDestEnd = new Map<number, number>();
+  const angleCompleteEnds = new Map<number, number>();
+  const angleDestinationEnd = new Map<number, number>();
+  const angleOpenEnd = new Map<number, number>();
   const titleParenClose = new Map<number, number>();
   {
     // Pre-index, per line, the next unescaped quote of the same kind after each quote, the matching close for each
@@ -753,9 +757,8 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
         if (nextOpen < close) continue;
         const destinationEnd = completeEnds.get(close);
         if (destinationEnd === undefined) continue;
-        // Record every complete angle destination's end so its span is checked for escapes even when the bracket
-        // scanner must continue inside it to find a later link (F64, F65).
-        angleDestEnd.set(open, destinationEnd);
+        // Keep every complete angle destination's end; the main scanner associates it with the destination opener.
+        angleCompleteEnds.set(open, destinationEnd);
         // An angle destination that spans another label's `](` would hide that link from the bracket index.
         while (markerCursor < linkMarkers.length && linkMarkers[markerCursor]! <= open) markerCursor += 1;
         if (markerCursor < linkMarkers.length && linkMarkers[markerCursor]! < close) continue;
@@ -843,6 +846,12 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
       if (ch === ' ' || ch === '\t') continue;
       expectAngle = false;
       if (ch === '<') {
+        const completeAngleEnd = angleCompleteEnds.get(i);
+        if (completeAngleEnd !== undefined) {
+          const opener = parenStack[parenStack.length - 1];
+          if (opener !== undefined) angleDestinationEnd.set(opener, completeAngleEnd);
+          angleOpenEnd.set(i, completeAngleEnd);
+        }
         const closeAngle = angleClose.get(i);
         if (closeAngle !== undefined) {
           angleEnd = closeAngle;
@@ -871,7 +880,7 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
       if (parenStack.length === 0) expectAngle = false;
     }
   }
-  return { closeBracket, closeParen, angleDestEnd };
+  return { closeBracket, closeParen, angleDestinationEnd, angleOpenEnd };
 }
 
 /**
@@ -1182,6 +1191,8 @@ function mapPlainText(text: string, pairs: readonly PseudonymPair[], site: strin
           if (pos > lineEnd) resyncLine();
           if (text[pos] === '(') {
             // A JSON container used as a Markdown label still has a destination: an escape in it is refused too.
+            const angleEnd = links.angleDestinationEnd.get(pos);
+            if (angleEnd !== undefined && spanHoldsEscape(pos, angleEnd + 1)) refuseUndecodableJson();
             const parenClose = links.closeParen.get(pos);
             if (parenClose !== undefined && spanHoldsEscape(pos, parenClose + 1)) refuseUndecodableJson();
           }
@@ -1195,6 +1206,10 @@ function mapPlainText(text: string, pairs: readonly PseudonymPair[], site: strin
     if (ch === '[') {
       const link = markdownLinkAt(text, pos, lineEnd, links);
       if (link !== undefined) {
+        // The full destination may extend past a shorter closing parenthesis the URL itself contains.
+        const destinationOpen = link.labelEnd + 1;
+        const angleEnd = links.angleDestinationEnd.get(destinationOpen);
+        if (angleEnd !== undefined && spanHoldsEscape(destinationOpen, angleEnd + 1)) refuseUndecodableJson();
         const label = text.slice(link.labelStart, link.labelEnd);
         if (hasJsonStringEscape(label)) {
           const array = `[${label}]`;
@@ -1212,8 +1227,8 @@ function mapPlainText(text: string, pairs: readonly PseudonymPair[], site: strin
       }
     }
     if (ch === '<') {
-      // A complete angle destination is checked even when its brackets had to be scanned for a later link.
-      const destinationEnd = links.angleDestEnd.get(pos);
+      // A Markdown angle destination is checked even when its brackets had to be scanned for a later link.
+      const destinationEnd = links.angleOpenEnd.get(pos);
       if (destinationEnd !== undefined && spanHoldsEscape(pos, destinationEnd + 1)) refuseUndecodableJson();
     }
     if (text.startsWith('params: ', pos)) {

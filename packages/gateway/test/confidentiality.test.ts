@@ -912,6 +912,7 @@ describe('the pseudonym map', () => {
       `{"a":"[one](<unfinished"} [one](<unfinished [two](<https://two.test> ${title})`,
       `{"a":"[one](<unfinished"} [two](https://two.test ${title}>)`,
       `[a](<https://example.test/a](b> ${title})`,
+      `[a](<x)[b](y)> ${title})`,
     ];
     for (const line of lines) {
       let error: unknown;
@@ -923,6 +924,14 @@ describe('the pseudonym map', () => {
       expect(error).toBeInstanceOf(EgressDeniedError);
       expect(String((error as Error).message)).not.toContain('Elena');
     }
+  });
+
+  it('limits angle-destination refusals to Markdown links (F67)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const backslash = String.fromCharCode(92);
+    const prose = `Elena saved the draft (see <C:${backslash}temp>)`;
+    const out = pseudonymiseRequest({ messages: [{ role: 'user' as const, content: prose }] }, pairs).messages[0]?.content as string;
+    expect(out).toBe(`Party A saved the draft (see <C:${backslash}temp>)`);
   });
 
   it('bounds parse work for deeply nested invalid JSON candidates while adjacent valid objects still decode (F54)', () => {
