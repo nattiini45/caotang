@@ -59,6 +59,25 @@ function clip(text: string, max: number): string {
   return out;
 }
 
+/**
+ * A stored citation as a gap's own citation (§6.3): a gap opened on a selected record cites that record's citations as they stand.
+ * A stance the record never stated stays unstated, so the copy never turns a citation nobody judged into counterevidence.
+ */
+export function gapCitationInputOf(citation: Citation): ResearchCitationParams {
+  return {
+    id: citation.id,
+    sourceId: citation.sourceId,
+    ...(citation.annotationId === undefined ? {} : { annotationId: citation.annotationId }),
+    address: citation.address,
+    start: citation.start,
+    end: citation.end,
+    quote: citation.quote,
+    status: citation.status,
+    ...(citation.stance === undefined ? {} : { stance: citation.stance }),
+    verifiedAt: citation.verifiedAt,
+  };
+}
+
 /** The title the save form proposes: the answer's first line, clipped to a record title's length. */
 export function defaultRecordTitle(intent: string, summary: string): string {
   const line = summary.split('\n').find((candidate) => candidate.trim() !== '') ?? intent;

@@ -18,7 +18,7 @@ import type { ResearchCitationParams, ResearchGapParams } from '@caotang/bus';
 import { gapStatusOf, type ResearchGapStatus, type ResearchRecord } from '@caotang/sources';
 
 import type { ProjectSession } from '../app/session.js';
-import { citationViewOf, groupRecords, supersedesOf, type RecordCitationView, type RecordKindFilter } from '../app/research-model.js';
+import { citationViewOf, gapCitationInputOf, groupRecords, supersedesOf, type RecordCitationView, type RecordKindFilter } from '../app/research-model.js';
 import { explain } from './actions.js';
 import { useCitationStatuses, type CitationDisplay } from './citation-status.js';
 import { LazyBoundary, lazyNamed } from './lazy-view.js';
@@ -115,18 +115,7 @@ export function ResearchRecordPane({ session, recordTarget = null, onOpenPassage
     event.preventDefault();
     if (gapTitle.trim() === '' || busy) return;
     const citations: ResearchCitationParams[] = useCitations && selected !== undefined && selected.kind !== 'gap'
-      ? selected.citations.map((citation) => ({
-          id: citation.id,
-          sourceId: citation.sourceId,
-          ...(citation.annotationId === undefined ? {} : { annotationId: citation.annotationId }),
-          address: citation.address,
-          start: citation.start,
-          end: citation.end,
-          quote: citation.quote,
-          status: citation.status,
-          stance: citation.stance ?? 'counter',
-          verifiedAt: citation.verifiedAt,
-        }))
+      ? selected.citations.map(gapCitationInputOf)
       : [];
     const ok = await runGap({ title: gapTitle.trim(), body: gapBody, citations });
     if (!ok) return;

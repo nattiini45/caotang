@@ -3,6 +3,7 @@ import { RESEARCH_LIMITS, type ResearchRecord } from '@caotang/sources';
 import {
   citationViewOf,
   defaultRecordTitle,
+  gapCitationInputOf,
   groupRecords,
   recordCitationInputOf,
   recordExcerpt,
@@ -38,6 +39,18 @@ describe('the research record model', () => {
     expect(blockInput.address).toEqual({ block: 'b_00000001' });
     const blockView = citationViewOf({ id: 'c_2', sourceId: 's_0123456789', address: { block: 'b_00000001' }, start: 0, end: 5, quote: 'first', status: 'verified', verifiedAt: STAMP });
     expect(blockView).toMatchObject({ block: 'b_00000001' });
+  });
+
+  it('copies a record’s citation into a gap without inventing a stance', () => {
+    // A gap opened on a selected record cites that record's citations as they stand (sources-and-evidence.md §6.3): a citation
+    // whose stance nobody stated must not become counterevidence in the copy.
+    const unstated = gapCitationInputOf(record().citations[0]!);
+    expect(unstated).not.toHaveProperty('stance');
+    expect(unstated).toMatchObject({ id: 'c_1', sourceId: 's_0123456789', address: { page: 1 }, quote: 'first line of the page', status: 'verified', verifiedAt: STAMP });
+    const stated = gapCitationInputOf({ ...record().citations[0]!, stance: 'support' });
+    expect(stated.stance).toBe('support');
+    const annotated = gapCitationInputOf({ ...record().citations[0]!, annotationId: 'h_0123456789' });
+    expect(annotated.annotationId).toBe('h_0123456789');
   });
 
   it('proposes a title from the answer’s first line, clipped', () => {
