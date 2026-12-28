@@ -154,6 +154,13 @@ describe('passage attachments in assembly', () => {
     expect(layer(prompt, 'L5').drops).toContainEqual(expect.objectContaining({ reason: { kind: 'attachment-chars', limit: 2_000 } }));
   });
 
+  it('keeps a record excerpt at its 2,000-unit bound when it holds supplementary characters', () => {
+    const excerpt = { kind: 'record-excerpt' as const, recordId: 'r_1', excerpt: '🙂'.repeat(1_000) };
+    const prompt = assemble({ ...task, attachments: [excerpt] }, appWithShelf());
+    expect(layer(prompt, 'L5').kept).toContainEqual(expect.objectContaining({ label: 'attached record excerpt', text: excerpt.excerpt }));
+    expect(layer(prompt, 'L5').drops).not.toContainEqual(expect.objectContaining({ reason: { kind: 'attachment-chars', limit: 2_000 } }));
+  });
+
   it('renders a manuscript passage verbatim with the document title as its locator', () => {
     const manuscript = { kind: 'manuscript-passage' as const, docId: FOCUS_ID, quote: 'The keeper lit the lamp before dusk.' };
     const prompt = assemble({ ...task, attachments: [manuscript] }, buildApp());

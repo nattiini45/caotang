@@ -40,9 +40,23 @@ export function citationViewOf(citation: Citation): RecordCitationView {
   };
 }
 
+/**
+ * The first `max` UTF-16 units of `text`, counting each code point by its own `.length` so a surrogate pair is never cut
+ * in half. The bounds this clips to are counted in UTF-16 units by the layers that enforce them, so a text full of
+ * supplementary characters must not be measured in code points: an excerpt clipped by code points alone can measure
+ * twice its bound and be dropped whole (sources-and-evidence.md §4.1).
+ */
 function clip(text: string, max: number): string {
-  const points = [...text];
-  return points.length <= max ? text : points.slice(0, max).join('');
+  if (text.length <= max) return text;
+  let out = '';
+  let used = 0;
+  for (const point of text) {
+    const width = point.length;
+    if (used + width > max) break;
+    out += point;
+    used += width;
+  }
+  return out;
 }
 
 /** The title the save form proposes: the answer's first line, clipped to a record title's length. */

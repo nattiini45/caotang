@@ -56,6 +56,22 @@ describe('the research record model', () => {
     expect(short).toContain('first line of the page');
   });
 
+  it('keeps an excerpt with supplementary characters within the bound the context layer counts', () => {
+    // The context layer drops a record excerpt whole when its text is longer than the bound in UTF-16 units
+    // (sources-and-evidence.md §4.1), so an excerpt that counts code points alone can lose the whole attachment.
+    const long = record({
+      title: 'Emoji record',
+      body: '🙂'.repeat(1_500),
+      citations: [{ id: 'c_1', sourceId: 's_0123456789', address: { page: 0 }, start: 0, end: 10, quote: '🙂'.repeat(600), status: 'verified', verifiedAt: STAMP }],
+    });
+    const excerpt = recordExcerpt(long);
+    expect(excerpt.length).toBeLessThanOrEqual(RESEARCH_LIMITS.excerptChars);
+    expect(excerpt.startsWith('Emoji record\n\n')).toBe(true);
+    expect(excerpt).toContain('🙂');
+    // No surrogate pair is cut in half, so the excerpt the writer sees is the excerpt the model reads.
+    expect(excerpt.isWellFormed()).toBe(true);
+  });
+
   it('lists each cited source once, in citation order', () => {
     const many = record({ citations: [
       { id: 'c_1', sourceId: 's_BBBBBBBBBB', address: { page: 0 }, start: 0, end: 3, quote: 'aaa', status: 'verified', verifiedAt: STAMP },
