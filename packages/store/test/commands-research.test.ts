@@ -270,4 +270,16 @@ describe('source.delete and the research record (§5.4)', () => {
     expect(h.state.sources?.sources).toHaveLength(1);
     expect(h.state.research?.records[0]?.citations).toHaveLength(1);
   });
+
+  it('stamps a record that lost its citations as updated, and leaves a record that cited nothing else alone', async () => {
+    const h = harness();
+    const OLD = '2026-01-01T00:00:00.000Z';
+    const cited = gapRecord({ title: 'Survey instrument', citations: [{ ...citation, status: 'verified', verifiedAt: STAMP }], updatedAt: OLD });
+    const untouched = gapRecord({ id: ANSWER_ID, title: 'Unrelated gap', citations: [], updatedAt: OLD });
+    h.state.research = { version: 1, records: [cited, untouched] };
+    await h.run(command('source.delete', { sourceId: SOURCE_ID, deleteCitations: true }));
+    expect(h.state.research?.records[0]?.citations).toHaveLength(0);
+    expect(h.state.research?.records[0]?.updatedAt).toBe(STAMP);
+    expect(h.state.research?.records[1]?.updatedAt).toBe(OLD);
+  });
 });
