@@ -460,6 +460,25 @@ describe('the label and reference scanner', () => {
     expect(referencesOfBody('[ref]: <@fig:dest> trailing prose').map((ref) => ref.written)).toEqual(['@fig:dest']);
     expect(referencesOfBody('[ref]: <@fig:dest> "title"').map((ref) => ref.written)).toEqual([]);
   });
+
+  it('allows a lazily continued paragraph for a link title and closing parenthesis', () => {
+    const lazy = '> [map](../notes/@fig:map.md\n"Map title")';
+    expect(maskedMarkdown(lazy)).toHaveLength(lazy.length);
+    expect(referencesOfBody(lazy)).toEqual([]);
+    const withProse = lazy + ' and @fig:map.';
+    expect(referencesOfBody(withProse).map((ref) => ref.written)).toEqual(['@fig:map']);
+    // A line that interrupts the paragraph is no lazy continuation, so the unfinished link leaves its text readable.
+    expect(referencesOfBody('> [map](../notes/@fig:map.md\n## Heading\n"Map title")').map((ref) => ref.written)).toEqual(['@fig:map']);
+  });
+
+  it('treats a bracketed line whose tail holds inline code as prose and rejects a title across a blank quoted line', () => {
+    expect(referencesOfBody('[Note]: @fig:map `example`').map((ref) => ref.written)).toEqual(['@fig:map']);
+    const blank = '> [map](@fig:map "unfinished\n>\n> continued")';
+    expect(referencesOfBody(blank).map((ref) => ref.written)).toEqual(['@fig:map']);
+    // A title that continues on a quoted line without a blank one is still a title.
+    const valid = '> [map](../notes/@fig:map.md "line one\n> line two") and @fig:map.';
+    expect(referencesOfBody(valid).map((ref) => ref.written)).toEqual(['@fig:map']);
+  });
 });
 
 describe('reference.unresolved (coherence.md §5.4)', () => {

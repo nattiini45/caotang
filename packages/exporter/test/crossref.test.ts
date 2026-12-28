@@ -648,6 +648,45 @@ describe('resolveCrossReferences — a literal comment opener, pipe-led prose an
     const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
     expect(result.bodies.get('a')).toContain('[Note]: Figure 1 shows the coastline.');
   });
+
+  it('keeps a link target when the quoted paragraph continues lazily on the next line', () => {
+    const blocks: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Map](https://example.org/map.png){#fig:map}\n\n> [map](../notes/@fig:map.md\n"Map title") and @fig:map.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = result.bodies.get('a') ?? '';
+    expect(body).toContain('> [map](../notes/@fig:map.md\n"Map title")');
+    expect(body).toContain('and Figure 1.');
+  });
+
+  it('treats a bracketed line with a trailing code span as prose and rejects a title across a blank quoted line', () => {
+    const note: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Map](https://example.org/map.png){#fig:map}\n\n[Note]: @fig:map `example`',
+      },
+    ];
+    expect(resolveCrossReferences({ blocks: note, words, keepsLabels: false }).bodies.get('a')).toContain('[Note]: Figure 1 `example`');
+    const blank: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'b',
+        title: 'B',
+        number: 1,
+        body: '![Map](https://example.org/map.png){#fig:map}\n\n> [map](@fig:map "unfinished\n>\n> continued")',
+      },
+    ];
+    expect(resolveCrossReferences({ blocks: blank, words, keepsLabels: false }).bodies.get('b')).toContain('> [map](Figure 1 "unfinished');
+  });
 });
 
 describe('resolveCrossReferences — clause numbering across parts, and a title-less figure', () => {
