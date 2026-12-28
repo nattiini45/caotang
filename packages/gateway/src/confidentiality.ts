@@ -732,9 +732,14 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
         if (angleSuffixComplete(text, close, quoteClose, titleParenClose)) completeCloses.add(close);
       }
       let cursor = 0;
-      for (const open of angles) {
+      for (let k = 0; k < angles.length; k += 1) {
+        const open = angles[k]!;
         while (cursor < angleCloses.length && angleCloses[cursor]! <= open) cursor += 1;
-        if (cursor < angleCloses.length && completeCloses.has(angleCloses[cursor]!)) angleClose.set(open, angleCloses[cursor]!);
+        if (cursor >= angleCloses.length) break;
+        const close = angleCloses[cursor]!;
+        const nextOpen = k + 1 < angles.length ? angles[k + 1]! : close;
+        if (nextOpen < close) continue;
+        if (completeCloses.has(close)) angleClose.set(open, close);
       }
       doubles.length = 0;
       singles.length = 0;
