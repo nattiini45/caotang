@@ -660,6 +660,8 @@ interface MarkdownLinkIndex {
   readonly angleDestinationEnd: ReadonlyMap<number, number>;
   /** For the `<` opener of a Markdown angle destination, the destination's closing parenthesis. */
   readonly angleOpenEnd: ReadonlyMap<number, number>;
+  /** For every complete angle destination's `<` opener, the destination's closing parenthesis. */
+  readonly angleCompleteEnds: ReadonlyMap<number, number>;
 }
 
 /** The destination's closing parenthesis after a confirmed title's closing delimiter, or undefined. */
@@ -880,7 +882,7 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
       if (parenStack.length === 0) expectAngle = false;
     }
   }
-  return { closeBracket, closeParen, angleDestinationEnd, angleOpenEnd };
+  return { closeBracket, closeParen, angleDestinationEnd, angleOpenEnd, angleCompleteEnds };
 }
 
 /**
@@ -1191,6 +1193,14 @@ function mapPlainText(text: string, pairs: readonly PseudonymPair[], site: strin
           if (pos > lineEnd) resyncLine();
           if (text[pos] === '(') {
             // A JSON container used as a Markdown label still has a destination: an escape in it is refused too.
+            // A multiline label is outside the line-local Markdown index, so also check a complete angle destination
+            // directly from the angle index after optional horizontal whitespace.
+            let angleStart = pos + 1;
+            while (angleStart < lineEnd && (text[angleStart] === ' ' || text[angleStart] === '\t')) angleStart += 1;
+            if (text[angleStart] === '<') {
+              const angleEnd = links.angleCompleteEnds.get(angleStart);
+              if (angleEnd !== undefined && spanHoldsEscape(angleStart, angleEnd + 1)) refuseUndecodableJson();
+            }
             const angleEnd = links.angleDestinationEnd.get(pos);
             if (angleEnd !== undefined && spanHoldsEscape(pos, angleEnd + 1)) refuseUndecodableJson();
             const parenClose = links.closeParen.get(pos);

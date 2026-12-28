@@ -934,6 +934,25 @@ describe('the pseudonym map', () => {
     expect(out).toBe(`Party A saved the draft (see <C:${backslash}temp>)`);
   });
 
+  it('checks angle destinations after multiline JSON array labels (F68)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const title = JSON.stringify('First line\nElena arrived');
+    const lines = [
+      `[\n  1,\n  2\n](<https://example.test/a_(b> ${title})`,
+      `[\n  "row"\n]( <https://example.test/a)b> ${title})`,
+    ];
+    for (const line of lines) {
+      let error: unknown;
+      try {
+        pseudonymiseRequest({ messages: [{ role: 'user' as const, content: line }] }, pairs);
+      } catch (thrown) {
+        error = thrown;
+      }
+      expect(error).toBeInstanceOf(EgressDeniedError);
+      expect(String((error as Error).message)).not.toContain('Elena');
+    }
+  });
+
   it('bounds parse work for deeply nested invalid JSON candidates while adjacent valid objects still decode (F54)', () => {
     const pairs = [{ from: 'Elena', to: 'Party A' }];
     const nested = `${'['.repeat(5000)}x${']'.repeat(5000)}`;
