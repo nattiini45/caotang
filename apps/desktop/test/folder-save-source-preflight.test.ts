@@ -625,7 +625,7 @@ it('rereads a source it already wrote only once after a collision, not on each r
     const outcome = await saveFolder(h.session, root);
     expect(outcome.kind).toBe('saved');
     // The source written before the collisions is checked once more before the metadata, and once by the digest after the save.
-    expect(reads[SOURCE]).toBe(2);
+    expect(reads).toEqual({ [SOURCE]: 2, [later]: 2 });
     expect(Array.from(await h.fs.readBytes(colliding))).toEqual(Array.from(collidingBytes));
     expect(Array.from(await h.fs.readBytes(later))).toEqual(Array.from(laterBytes));
     expect(Array.from(await h.fs.readBytes(secondColliding))).toEqual(Array.from(secondBytes));
