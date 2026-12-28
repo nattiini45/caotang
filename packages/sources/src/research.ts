@@ -144,6 +144,11 @@ function validRecord(value: unknown): value is ResearchRecord {
     && new Set(value.citations.map((citation) => citation.id)).size === value.citations.length;
 }
 
+/** The record id an entry carries, readable or not: an entry this build cannot read still claims its id (§6.1). */
+function entryId(value: unknown): string | undefined {
+  return isRecord(value) && typeof value['id'] === 'string' ? value['id'] : undefined;
+}
+
 function duplicateCitationId(value: unknown): string | undefined {
   if (!isRecord(value) || !Array.isArray(value['citations'])) return undefined;
   const seen = new Set<string>();
@@ -165,6 +170,17 @@ function readRecords(value: unknown): { entries: ResearchRecord[]; unreadable: U
   const unreadable: UnreadableRecord[] = [];
   if (value !== undefined && !Array.isArray(value)) unreadable.push({ index: -1, value, reason: 'the entries are not a list' });
   const raw: readonly unknown[] = Array.isArray(value) ? value : [];
+  // §6.1: a record id addresses exactly one record; every entry sharing an id is kept unchanged rather than letting a read
+  // and an update land on different records. Every entry that carries an id counts, readable or not, so an entry this build
+  // cannot read cannot sit beside a readable record under the same id.
+  const idCounts = new Map<string, number>();
+  for (const entry of raw) {
+    const id = entryId(entry);
+    if (id !== undefined) idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
+  }
+  const sharedId = (id: string): string | undefined => ((idCounts.get(id) ?? 0) > 1
+    ? `shares its record id "${id}" with another entry, so a read and an update could target different records`
+    : undefined);
   const candidates: { readonly index: number; readonly record: ResearchRecord }[] = [];
   raw.forEach((entry, index) => {
     if (validRecord(entry)) {
@@ -172,26 +188,21 @@ function readRecords(value: unknown): { entries: ResearchRecord[]; unreadable: U
       return;
     }
     const duplicate = duplicateCitationId(entry);
+    const id = entryId(entry);
     unreadable.push({
       index,
       value: entry,
-      reason: duplicate === undefined
-        ? 'is not one this build can read'
-        : `has two citations with the id "${duplicate}", so one marker could point at two passages`,
+      reason: (id === undefined ? undefined : sharedId(id))
+        ?? (duplicate === undefined
+          ? 'is not one this build can read'
+          : `has two citations with the id "${duplicate}", so one marker could point at two passages`),
     });
   });
-  // §6.1: a record id addresses exactly one record; every entry sharing an id is kept unchanged rather than letting a read
-  // and an update land on different records.
-  const idCounts = new Map<string, number>();
-  for (const item of candidates) idCounts.set(item.record.id, (idCounts.get(item.record.id) ?? 0) + 1);
   const unique: { readonly index: number; readonly record: ResearchRecord }[] = [];
   for (const item of candidates) {
-    if ((idCounts.get(item.record.id) ?? 0) > 1) {
-      unreadable.push({
-        index: item.index,
-        value: raw[item.index],
-        reason: `shares its record id "${item.record.id}" with another entry, so a read and an update could target different records`,
-      });
+    const shared = sharedId(item.record.id);
+    if (shared !== undefined) {
+      unreadable.push({ index: item.index, value: raw[item.index], reason: shared });
       continue;
     }
     unique.push(item);

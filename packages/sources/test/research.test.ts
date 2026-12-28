@@ -271,6 +271,17 @@ describe('research.json reading and writing (sources-and-evidence.md §2.2, §6.
     expect(parsed.unreadableRecords.map((entry) => entry.index)).toEqual([0, 1, 2]);
   });
 
+  it('keeps a readable record unreadable when an entry this build cannot read carries the same record id', () => {
+    const readable = record({ kind: 'finding', title: 'Readable finding' });
+    const malformed = { ...record({ kind: 'finding', title: 'Broken sibling' }), citations: 'not a list' };
+    const parsed = parseResearchFile(fileText([readable, malformed]));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.records).toEqual([]);
+    expect(parsed.unreadableRecords.map((entry) => entry.index)).toEqual([0, 1]);
+    expect(parsed.unreadableRecords[1]?.reason).toContain(RECORD_ID);
+  });
+
   it('keeps a gap from linking to a record rejected by the same load, in either input order', () => {
     const gapLinked = record({ id: GAP_ID, kind: 'gap', title: 'Linked', status: 'resolved', citations: [], supersededBy: RECORD_ID });
     // The answer carries a supersede link of its own, so it is rejected and cannot be the gap's target.
