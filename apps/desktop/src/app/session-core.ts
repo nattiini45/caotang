@@ -300,6 +300,7 @@ export abstract class SessionCore {
       harness: () => this.harnessRuntime?.harness,
       reviewRunning: () => this.coherenceReview.snapshot().kind === 'running',
       worker: () => this.harnessWorker(),
+      readSourceArtifact: (path) => readSourceFile(this.runtime, this.projectId, path),
     });
     this.detachSaveChannels = [this.findings.saves, ...this.appSaveChannels].map((channel) => channel.subscribe(() => this.bump()));
     void this.pictures.refresh();

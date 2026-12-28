@@ -59,6 +59,25 @@ export function pinnedDocuments(overrides: ContextOverrides | undefined, tree: T
  * the model reads through `source.read`. A writer exclusion wins, a pin for a source the shelf does not hold vanishes as a
  * document pin for a missing node does, and pins past `pinnedSourcesPerTurn` drop with `pin-limit`.
  */
+/**
+ * The ids of the shelf sources a turn actually pins: on the shelf, not excluded by the writer, and within the per-turn pin limit,
+ * in the same order `pinnedSources` takes them. A caller that asks what of the register the agent may see reads this rule here,
+ * so pin limits and exclusions cannot drift between the prompt and such a check.
+ */
+export function pinnedSourceIds(overrides: ContextOverrides | undefined, state: ProjectState): Set<string> {
+  const shelf = state.sources;
+  const excluded = overrideIds(overrides, 'exclude', 'source');
+  const ids = [...overrideIds(overrides, 'include', 'source')].sort(compareText);
+  const pinned = new Set<string>();
+  for (const id of ids) {
+    if (pinned.size >= SOURCE_LIMITS.pinnedSourcesPerTurn) break;
+    const source = shelf?.sources.find((entry) => entry.id === id);
+    if (source === undefined || excluded.has(id)) continue;
+    pinned.add(source.id);
+  }
+  return pinned;
+}
+
 export function pinnedSources(overrides: ContextOverrides | undefined, state: ProjectState): { block: Block; drops: DropRecord[] } {
   const drops: DropRecord[] = [];
   const shelf = state.sources;

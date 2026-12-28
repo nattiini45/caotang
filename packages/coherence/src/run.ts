@@ -34,6 +34,12 @@ export interface DeterministicOptions extends AssembleOptions {
   readonly checks?: readonly DeterministicCheckId[];
   readonly now: Date;
   readonly randomBytes?: RandomBytes;
+  /**
+   * True for a run whose notes an agent reads (the coherence.scan answer, a goal check): a recurrence note then gives only the count,
+   * never the finding messages, which can name a shelf source or codex entry outside the agent's context. The writer's runs keep the
+   * detailed messages.
+   */
+  readonly countOnlyRecurrences?: boolean;
 }
 
 export interface DeterministicResult {
@@ -99,6 +105,13 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
   const scope = resolveScope(assembled.snapshot, checkFile, options.scope);
   const scopeDocIds = new Set(scope.map((scene) => scene.docId));
   const unavailable = new Set(assembled.unavailable);
+  const withheldCodexIds = options.withheldCodexIds ?? [];
+  // A withheld codex entry makes the register partial: a key that matches no visible entry proves nothing (#437).
+  const registerIncomplete = withheldCodexIds.length > 0;
+  // A quote check verifies only against the shelf's reading projections. With citation annotations on the shelf and no projections
+  // read, both quote checks are unevaluated: they say so in a note, do not run, and must not clear an earlier quote finding.
+  const citationAnnotations = (assembled.input.shelf?.annotations ?? []).some((annotation) => annotation.kind === 'citation');
+  const quoteReads = !citationAnnotations || assembled.input.shelf?.projections !== undefined;
 
   // The dialogue branch checks read the containers, which are not documents, so they take part only in a full scan
   // (dialogue-narrative.md §5). A scope over documents names no container, and a `changed` scan keeps no review
@@ -112,7 +125,10 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
   const parityRequested = requested.includes(SPEAKER_PARITY);
   const parityReads = parityRequested && options.scope.mode === 'full' && assembled.input.dialogue?.speakersByContainer !== undefined;
 
-  const output = runChecks({ ...assembled.input, scopeDocIds }, requested.filter((id) => id !== SPEAKER_PARITY || parityReads));
+  const output = runChecks(
+    { ...assembled.input, scopeDocIds, ...(registerIncomplete ? { registerIncomplete: true } : {}) },
+    requested.filter((id) => id !== SPEAKER_PARITY || parityReads),
+  );
   // A draft is kept when the run reads at least one of its quoted documents, or when it quotes none.
   const drafts = output.drafts.filter(
     (draft) => draft.evidence.length === 0 || draft.evidence.some((passage) => scopeDocIds.has(passage.docId)),
@@ -129,12 +145,19 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
   ]);
   const policyRestricted = options.policyRestricted === true || policyExcluded.size > 0;
   const coverageComplete =
-    options.scope.mode === 'full' && assembled.snapshot.scanned.length > 0 && unavailable.size === 0 && !policyRestricted;
-  const withheldCodexIds = options.withheldCodexIds ?? [];
+    options.scope.mode === 'full' &&
+    assembled.snapshot.scanned.length > 0 &&
+    unavailable.size === 0 &&
+    !policyRestricted &&
+    withheldCodexIds.length === 0;
   const inconclusiveOrderingEntryIds = output.inconclusiveEntryIds ?? [];
+  const quoteCheck = (id: DeterministicCheckId): boolean => id === 'citation.quote-mismatch' || id === 'citation.pinpoint-missing';
   const ranIds = requested.filter(
     (id) =>
       !(id === 'codex.never-mentioned' && neverEvaluated) &&
+      !(id === 'citation.uncited' && assembled.snapshot.scanned.length === 0) &&
+      !(quoteCheck(id) && !quoteReads) &&
+      !(id === 'citation.unregistered' && registerIncomplete) &&
       !((BRANCH_CHECK_IDS as readonly string[]).includes(id) && !branchReads) &&
       !(id === SPEAKER_PARITY && !parityReads),
   );
@@ -148,7 +171,8 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
     ranIds,
     scopeDocIds: [...scopeDocIds],
     unavailable: [...unavailable],
-    reviewed: scope.map((scene) => ({ docId: scene.docId, revision: scene.revision })),
+    // A run that ran nothing reviewed nothing: marking a document reviewed would hide its next edit from a changed scan.
+    reviewed: ranIds.length === 0 ? [] : scope.map((scene) => ({ docId: scene.docId, revision: scene.revision })),
     emptyDocIds: assembled.snapshot.emptyDocIds,
     excludedDocIds: [...new Set([...assembled.snapshot.excludedDocIds, ...(options.excludedDocIds ?? [])])],
     checkNotes: output.notes,
@@ -165,12 +189,15 @@ export function publishDeterministic(
   state: ProjectState,
   file: CoherenceFile,
   compute: DeterministicComputeResult,
-  options: { readonly now: Date; readonly randomBytes?: RandomBytes },
+  options: { readonly now: Date; readonly randomBytes?: RandomBytes; readonly countOnlyRecurrences?: boolean },
 ): DeterministicResult {
   const scopeDocIds = new Set(compute.scopeDocIds);
   const unavailable = new Set(compute.unavailable);
   const clearCheckIds = new Set(compute.ranIds);
-  if (!compute.coverageComplete) for (const id of COUNT_BASED_TERM_CHECKS) clearCheckIds.delete(id);
+  // Count-based checks quote no document: only a full, unrestricted scan with usable counts and no withheld codex entry may clear
+  // them by their absence. That is the two term checks and the register's uncited check.
+  const countBased: readonly DeterministicCheckId[] = [...COUNT_BASED_TERM_CHECKS, 'citation.uncited'];
+  if (!compute.coverageComplete) for (const id of countBased) clearCheckIds.delete(id);
   const unevaluatedEntryIds = new Set(compute.withheldCodexIds.map((id) => id.toLowerCase()));
   const unevaluatedDefinitionEntryIds = new Set(compute.inconclusiveOrderingEntryIds.map((id) => id.toLowerCase()));
   const next = structuredClone(file);
@@ -222,7 +249,7 @@ export function publishDeterministic(
   if (report.redetectedDismissed > 0) notes.push(`${report.redetectedDismissed} previously dismissed finding(s) still present`);
   if (report.redetectedFixed.length > 0) {
     notes.push(
-      compute.policyRestricted
+      compute.policyRestricted || options.countOnlyRecurrences === true
         ? `recurred after marked fixed: ${report.redetectedFixed.length} ${report.redetectedFixed.length === 1 ? 'finding' : 'findings'}`
         : recurredAfterFixedNote(next, report.redetectedFixed),
     );
@@ -251,5 +278,9 @@ export function publishDeterministic(
 
 export function runDeterministic(state: ProjectState, file: CoherenceFile, options: DeterministicOptions): DeterministicResult {
   const compute = computeDeterministic(state, file, options);
-  return publishDeterministic(state, file, compute, { now: options.now, randomBytes: options.randomBytes });
+  return publishDeterministic(state, file, compute, {
+    now: options.now,
+    randomBytes: options.randomBytes,
+    ...(options.countOnlyRecurrences === true ? { countOnlyRecurrences: true } : {}),
+  });
 }

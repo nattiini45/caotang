@@ -11,7 +11,7 @@
 
 import { param, type ObjectSpec } from '@caotang/bus';
 import { messageOf, type RandomBytes } from '@caotang/ids';
-import type { ProjectState, TreeNode } from '@caotang/store';
+import type { ProjectState, ReadingProjection, TreeNode } from '@caotang/store';
 
 import { groupFindings, type FindingGroup } from './groups.js';
 import { computeDeterministic, publishDeterministic, type CoherenceCheckFile, type DeterministicComputeResult } from './run.js';
@@ -282,6 +282,8 @@ export interface CoherenceToolContext {
   readonly policyRestricted?: boolean;
   /** Codex entry ids read policy withheld before projection, so term findings naming them are not cleared. */
   readonly withheldCodexIds?: readonly string[];
+  /** True when the answer is read by an agent: recurrence notes give only the count, not finding messages that may name private data. */
+  readonly countOnlyRecurrences?: boolean;
 }
 
 export interface ToolSuccess<T> {
@@ -358,6 +360,8 @@ export interface ScanComputeContext {
   readonly mentions?: MentionCacheSource;
   readonly detector?: MentionDetector;
   readonly dialogue?: DialogueFacts;
+  /** The shelf's reading projections, by source id, when the caller read them (sources-and-evidence.md §3.1). */
+  readonly sourceProjections?: ReadonlyMap<string, ReadingProjection>;
   /** Definition sites the worker scan verified before projection, passed through to the term checks (§5.1). */
   readonly termDefinitionSites?: VerifiedDefinitionSites;
   /** A read rule withheld project content, so manuscript-wide term findings must not be cleared by absence. */
@@ -395,6 +399,7 @@ export function scanCompute(params: Readonly<Record<string, unknown>>, context: 
       mentions: context.mentions,
       detector: context.detector,
       dialogue: context.dialogue,
+      sourceProjections: context.sourceProjections,
       ...(context.termDefinitionSites === undefined ? {} : { termDefinitionSites: context.termDefinitionSites }),
       ...(context.policyRestricted === undefined ? {} : { policyRestricted: context.policyRestricted }),
       ...(context.withheldCodexIds === undefined ? {} : { withheldCodexIds: context.withheldCodexIds }),
@@ -412,9 +417,16 @@ export function scanTool(params: Readonly<Record<string, unknown>>, context: Coh
   return publishScan(computed, context);
 }
 
-export function publishScan(computed: Extract<ScanComputeOutcome, { readonly ok: true }>, context: Pick<CoherenceToolContext, 'state' | 'file' | 'now' | 'randomBytes'>): ToolResult<ScanData> {
+export function publishScan(
+  computed: Extract<ScanComputeOutcome, { readonly ok: true }>,
+  context: Pick<CoherenceToolContext, 'state' | 'file' | 'now' | 'randomBytes' | 'countOnlyRecurrences'>,
+): ToolResult<ScanData> {
   const { compute, count } = computed;
-  const result = publishDeterministic(context.state, context.file, compute, { now: context.now, randomBytes: context.randomBytes });
+  const result = publishDeterministic(context.state, context.file, compute, {
+    now: context.now,
+    randomBytes: context.randomBytes,
+    ...(context.countOnlyRecurrences === true ? { countOnlyRecurrences: true } : {}),
+  });
   const groups = upsertedGroups(result.file, result.run);
   return {
     ok: true,

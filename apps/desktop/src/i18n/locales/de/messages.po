@@ -154,6 +154,12 @@ msgstr "„{aTitle}“ und „{bTitle}“ teilen sich den Handlungstag {day}"
 msgid "coherence.timeline.overlapDays"
 msgstr "„{aTitle}“ und „{bTitle}“ teilen sich die Handlungstage {first} bis {last}"
 
+#. Interpolated values: citation, sceneTitle, key
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.unregistered"
+msgstr "„{citation}“ in „{sceneTitle}“ nennt „{key}“, aber keine Quelle und keine Autorität im Register führt diesen Schlüssel"
+
 #. Interpolated values: command, class
 #. js-lingui-explicit-id
 #: packages/bus/src/permission.ts
@@ -183,6 +189,12 @@ msgstr "„{command}“ mit dem Status {status} wird für einen Agent abgelehnt:
 #: packages/coherence/src/checks/presence.ts
 msgid "coherence.presence.expectedAbsent"
 msgstr "„{entry}“ wird in „{sceneTitle}“ erwartet, wird dort aber nie genannt"
+
+#. Interpolated values: entry, key
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.uncited"
+msgstr "„{entry}“ steht unter dem Schlüssel „{key}“ im Register, wird aber in keinem geprüften Dokument zitiert"
 
 #. Interpolated values: entry
 #. js-lingui-explicit-id
@@ -3510,6 +3522,11 @@ msgstr "eine Figur, die nicht mehr da ist"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model/labels.ts
+msgid "A citation key matches no source or authority in the register"
+msgstr "Ein Zitatenschlüssel passt zu keiner Quelle und keiner Autorität im Register"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A codex entry is never named in the manuscript"
 msgstr "Ein Kodex-Eintrag wird im Manuskript nie genannt"
 
@@ -3546,6 +3563,11 @@ msgstr "Ein Kommentar wurde nicht behalten."
 #: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "A container that is missing"
 msgstr "Ein Container, der fehlt"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A cross-reference names a label the project does not define"
+msgstr "Ein Querverweis nennt eine Marke, die das Projekt nicht definiert"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-losses.ts
@@ -3751,6 +3773,16 @@ msgstr "Eine Zeile auf Seite {page} wurde anhand eines Skripts lettert, nicht an
 #: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
 msgstr "Ein verknüpfter Kommentar oder eine verknüpfte Fußnote in „{title}“ konnte nicht gelesen werden; der Anker bleibt als Text erhalten."
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A linked quote does not match the stored text of its source"
+msgstr "Ein verknüpftes Zitat stimmt nicht mit dem gespeicherten Text seiner Quelle überein"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A linked quote’s passage is missing from its source"
+msgstr "Die Textstelle eines verknüpften Zitats fehlt in seiner Quelle"
 
 #. Interpolated values: key
 #: apps/desktop/src/app/mcp/app.ts
@@ -4075,6 +4107,11 @@ msgstr "Eine Skill ist ein Ordner mit Anweisungen, der in Ihrem Projekt aufbewah
 #: apps/desktop/src/app/macro-model.ts
 msgid "A slug is 1 to {MACRO_SLUG_MAX} lower-case letters, digits and hyphens."
 msgstr "Ein Kürzel besteht aus 1 bis {MACRO_SLUG_MAX} Kleinbuchstaben, Ziffern und Bindestrichen."
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A source or authority in the register is never cited"
+msgstr "Eine Quelle oder Autorität im Register wird nie zitiert"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model/labels.ts
@@ -5675,6 +5712,11 @@ msgstr "Projekt importieren"
 msgid "British spelling. Past tense, close third person on Mara. No semicolons in dialogue."
 msgstr "Britische Rechtschreibung. Präteritum, nahe dritte Person auf Mara. Keine Semikola im Dialog."
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Broken cross-reference"
+msgstr "Defekter Querverweis"
+
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: storageSentence.
 #: apps/desktop/src/components/BrowserStorageBanner.tsx
@@ -6641,6 +6683,11 @@ msgstr "Gewählte Bilder"
 #: apps/desktop/src/app/findings-model/labels.ts
 msgid "Circular"
 msgstr "Kreisförmig"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Citation key not in the register"
+msgstr "Zitatenschlüssel nicht im Register"
 
 #. js-lingui-explicit-id
 #: packages/harness/src/agent/progress/phrases.ts
@@ -11463,6 +11510,26 @@ msgstr "Verknüpft von"
 msgid "Linked from {names}."
 msgstr "Verknüpft von {names}."
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Linked passage missing"
+msgstr "Verknüpfte Textstelle fehlt"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Linked quote appears more than once"
+msgstr "Verknüpftes Zitat kommt mehr als einmal vor"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Linked quote moved"
+msgstr "Verknüpftes Zitat verschoben"
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Linked quote no longer matches"
+msgstr "Verknüpftes Zitat stimmt nicht mehr überein"
+
 #. name is the linked entry name, or a missing entry.
 #. name is the name of the codex entry the link points at.
 #: apps/desktop/src/components/CodexGraph.tsx
@@ -15432,6 +15499,11 @@ msgstr "verweigert"
 msgid "REGION blocks left out; they place captions on a screen."
 msgstr "REGION-Blöcke außen vor; sie platzieren Untertitel auf einem Bildschirm."
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Registered source or authority never cited"
+msgstr "Eingetragene Quelle oder Autorität nie zitiert"
+
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
 #: apps/desktop/src/components/ReviewBar.tsx
 msgid "Reject"
@@ -19236,6 +19308,12 @@ msgstr "Das Cover kam als Bild an; es als Projektcover zu setzen ist nicht Teil 
 msgid "the cover image is not available in this browser, so the bundle has no cover. A project kept in a folder has its cover there: open that folder, or choose the cover again in the project panel"
 msgstr "Das Titelbild ist in diesem Browser nicht verfügbar, daher hat das Bundle kein Cover. Ein Projekt in einem Ordner hat sein Cover dort: Öffnen Sie diesen Ordner oder wählen Sie das Cover im Projekt-Panel erneut"
 
+#. Interpolated values: reference, sceneTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/reference.ts
+msgid "coherence.reference.unresolved"
+msgstr "Der Querverweis \"{reference}\" in \"{sceneTitle}\" nennt keine Marke im Projekt, daher antwortet nichts darauf"
+
 #. Interpolated values: cue, sceneTitle
 #. js-lingui-explicit-id
 #: packages/coherence/src/checks/script.ts
@@ -19807,6 +19885,30 @@ msgstr "Die neuesten Wörter befinden sich nicht im Browser-Speicher. Exportiere
 #: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "The linked dialogue container is archived, outside the manuscript or gone, so this scene is not compared with it."
 msgstr "Der verknüpfte Dialog-Container ist archiviert, außerhalb des Manuskripts oder verschwunden, daher wird diese Szene nicht mit ihm verglichen."
+
+#. Interpolated values: quote, sourceTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.pinpointMissing"
+msgstr "Das verknüpfte Zitat „{quote}“ steht nicht mehr an seiner Stelle in „{sourceTitle}“"
+
+#. Interpolated values: quote, sourceTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.quoteDrifted"
+msgstr "Das verknüpfte Zitat „{quote}“ stimmt nicht mehr mit dem gespeicherten Text von „{sourceTitle}“ überein"
+
+#. Interpolated values: quote, sourceTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.quoteMoved"
+msgstr "Das verknüpfte Zitat „{quote}“ steht jetzt an einer anderen Stelle in „{sourceTitle}“ als gespeichert"
+
+#. Interpolated values: quote, sourceTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.quoteAmbiguous"
+msgstr "Das verknüpfte Zitat „{quote}“ kommt in „{sourceTitle}“ mehr als einmal vor"
 
 #. Interpolated values: key
 #: apps/desktop/src/app/mcp/app.ts
@@ -20822,6 +20924,17 @@ msgstr "das Skills-Panel"
 #: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "The snapshot “{title}” could not be read and stays out."
 msgstr "Der Schnappschuss „{title}“ konnte nicht gelesen werden und bleibt ausgelassen."
+
+#. Interpolated values: sourceId, quote
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.sourceGone"
+msgstr "Die Quelle „{sourceId}“, die mit dem Zitat „{quote}“ verknüpft war, ist nicht mehr im Regal"
+
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence/findings.ts
+msgid "The source text needed for the citation checks could not be read. Nothing was written. Try the scan again."
+msgstr "Der für die Zitatprüfungen benötigte Quelltext konnte nicht gelesen werden. Es wurde nichts geschrieben. Versuchen Sie den Scan erneut."
 
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/center-views.tsx
