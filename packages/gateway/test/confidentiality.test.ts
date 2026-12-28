@@ -839,6 +839,30 @@ describe('the pseudonym map', () => {
     expect(out).toBe(nested);
   });
 
+  it('keeps unfinished titles and angle-bracketed URLs from hiding later escaped titles (F60, F61)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const title = JSON.stringify('First line\nElena arrived');
+    const refused = [
+      `[one](https://one.test "unfinished [two](https://two.test ${title})`,
+      `[one](https://one.test "unfinished) [two](https://two.test ${title})`,
+      `[a](<https://example.test/a_(b> ${title})`,
+      `[a](<https://example.test/a)b> ${title})`,
+    ];
+    for (const line of refused) {
+      let error: unknown;
+      try {
+        pseudonymiseRequest({ messages: [{ role: 'user' as const, content: line }] }, pairs);
+      } catch (thrown) {
+        error = thrown;
+      }
+      expect(error).toBeInstanceOf(EgressDeniedError);
+      expect(String((error as Error).message)).not.toContain('Elena');
+    }
+    const safe = '[a](<https://example.test/a_(b)> "title") Elena arrived';
+    const safeOut = pseudonymiseRequest({ messages: [{ role: 'user' as const, content: safe }] }, pairs).messages[0]?.content as string;
+    expect(safeOut).toBe('[a](<https://example.test/a_(b)> "title") Party A arrived');
+  });
+
   it('bounds parse work for deeply nested invalid JSON candidates while adjacent valid objects still decode (F54)', () => {
     const pairs = [{ from: 'Elena', to: 'Party A' }];
     const nested = `${'['.repeat(5000)}x${']'.repeat(5000)}`;

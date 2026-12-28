@@ -658,31 +658,101 @@ interface MarkdownLinkIndex {
   readonly closeParen: ReadonlyMap<number, number>;
 }
 
+/** Whether a confirmed title's closing quote is followed only by spaces before the destination's closing parenthesis. */
+function titleEndsDestination(text: string, closeQuote: number | undefined): boolean {
+  if (closeQuote === undefined) return false;
+  let at = closeQuote + 1;
+  while (at < text.length) {
+    const ch = text[at]!;
+    if (ch === ' ' || ch === '\t' || ch === '\r') {
+      at += 1;
+      continue;
+    }
+    return ch === ')';
+  }
+  return false;
+}
+
 /**
  * One bounded pass over plain text for Markdown inline links: pairs each opening bracket with its closing bracket on
  * the same line (nested brackets allowed; a backslash skips the next character; a line end clears the stacks) and
- * pairs destination parentheses on the same line, ignoring parentheses inside a quoted title (double quotes, or a
- * single quote after whitespace) and escaped parentheses. Destination matching finds the outer close after balanced
- * parentheses in a URL, so a title that follows them stays inside the link span. An unmatched bracket or parenthesis
- * costs one map lookup instead of a scan.
+ * pairs destination parentheses on the same line. Parentheses inside an angle-bracketed URL (from `<` to its first
+ * unescaped `>`) are ignored; a quoted title (a quote after whitespace on a destination frame) only hides
+ * parentheses when it has a matching unescaped quote followed by the destination's `)`, so an unfinished quote is
+ * ordinary text and cannot mask later links. Destination matching then finds the outer close after balanced URL
+ * parentheses, keeping a following title inside the link span. An unmatched bracket or parenthesis costs one map
+ * lookup instead of a scan.
  */
 function indexMarkdownLinks(text: string): MarkdownLinkIndex {
   const closeBracket = new Map<number, number>();
   const bracketCloses = new Set<number>();
   const closeParen = new Map<number, number>();
+  const quoteClose = new Map<number, number>();
+  const angleClose = new Map<number, number>();
+  {
+    // Pre-index, per line, the next unescaped quote of the same kind after each quote and the next unescaped `>` after
+    // each `<`, so a title or angle destination is confirmed in constant time and an unfinished one masks nothing.
+    const doubles: number[] = [];
+    const singles: number[] = [];
+    const angles: number[] = [];
+    const angleCloses: number[] = [];
+    const flushLine = (): void => {
+      for (let k = 0; k + 1 < doubles.length; k += 1) quoteClose.set(doubles[k]!, doubles[k + 1]!);
+      for (let k = 0; k + 1 < singles.length; k += 1) quoteClose.set(singles[k]!, singles[k + 1]!);
+      let cursor = 0;
+      for (const open of angles) {
+        while (cursor < angleCloses.length && angleCloses[cursor]! <= open) cursor += 1;
+        if (cursor < angleCloses.length) angleClose.set(open, angleCloses[cursor]!);
+      }
+      doubles.length = 0;
+      singles.length = 0;
+      angles.length = 0;
+      angleCloses.length = 0;
+    };
+    for (let i = 0; i < text.length; i += 1) {
+      const ch = text[i]!;
+      if (ch === '\n') {
+        flushLine();
+        continue;
+      }
+      if (ch === '\\') {
+        if (i + 1 < text.length && text[i + 1] !== '\n') i += 1;
+        continue;
+      }
+      if (ch === '"') doubles.push(i);
+      else if (ch === "'") singles.push(i);
+      else if (ch === '<') angles.push(i);
+      else if (ch === '>') angleCloses.push(i);
+    }
+    flushLine();
+  }
   const bracketStack: number[] = [];
   const parenStack: number[] = [];
+  const parenDestination: boolean[] = [];
   let quote = '';
+  let expectAngle = false;
+  let angleEnd = -1;
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]!;
     if (ch === '\n') {
       bracketStack.length = 0;
       parenStack.length = 0;
+      parenDestination.length = 0;
       quote = '';
+      expectAngle = false;
+      angleEnd = -1;
+      continue;
+    }
+    if (angleEnd >= 0) {
+      if (i === angleEnd) angleEnd = -1;
       continue;
     }
     if (ch === '\\') {
       if (i + 1 < text.length && text[i + 1] !== '\n') i += 1;
+      continue;
+    }
+    if (quote !== '') {
+      if (ch === quote) quote = '';
       continue;
     }
     if (ch === '[') bracketStack.push(i);
@@ -693,21 +763,43 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
         bracketCloses.add(i);
       }
     }
-    if (parenStack.length > 0) {
-      if (quote !== '') {
-        if (ch === quote) quote = '';
-      } else if (ch === '"') {
-        quote = '"';
-      } else if (ch === "'" && i > 0 && /\s/.test(text[i - 1]!)) {
-        quote = "'";
-      } else if (ch === '(') {
-        parenStack.push(i);
-      } else if (ch === ')') {
-        const open = parenStack.pop();
-        if (open !== undefined) closeParen.set(open, i);
-      }
-    } else if (ch === '(' && bracketCloses.has(i - 1)) {
+    if (ch === '(' && bracketCloses.has(i - 1)) {
       parenStack.push(i);
+      parenDestination.push(true);
+      expectAngle = true;
+      continue;
+    }
+    if (parenStack.length === 0) continue;
+    if (expectAngle) {
+      if (ch === ' ' || ch === '\t') continue;
+      expectAngle = false;
+      if (ch === '<') {
+        const closeAngle = angleClose.get(i);
+        if (closeAngle !== undefined) {
+          angleEnd = closeAngle;
+          continue;
+        }
+      }
+    }
+    const destinationFrame = parenDestination[parenDestination.length - 1] === true;
+    if (
+      destinationFrame &&
+      (ch === '"' || ch === "'") &&
+      i > 0 &&
+      (text[i - 1] === ' ' || text[i - 1] === '\t') &&
+      titleEndsDestination(text, quoteClose.get(i))
+    ) {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(') {
+      parenStack.push(i);
+      parenDestination.push(false);
+    } else if (ch === ')') {
+      const open = parenStack.pop();
+      parenDestination.pop();
+      if (open !== undefined) closeParen.set(open, i);
+      if (parenStack.length === 0) expectAngle = false;
     }
   }
   return { closeBracket, closeParen };
