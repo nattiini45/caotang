@@ -17,6 +17,7 @@ import {
   parseExtraction,
   splitForeshadowing,
   threadsByPayoff,
+  unjudgedPayoffNote,
   parseVerification,
   publishReview,
   snapshotManuscript,
@@ -267,7 +268,8 @@ export function completePhase(input: ApplyInput, params: CallParams, context: Po
   const snapshot = snapshotManuscript(context.state, file, { includeDocIds: new Set(built.plan.scopeDocIds) });
   const excluded = excludedBy(context.withheld);
   const listsThreads = built.plan.categories.includes('timeline-plot');
-  const threads = listsThreads ? threadsByPayoff(context.state, file, excluded) : undefined;
+  const unjudged = new Set<string>();
+  const threads = listsThreads ? threadsByPayoff(context.state, file, excluded, unjudged) : undefined;
   const threadsFor = (docId: string) => threads?.get(docId) ?? [];
   const { foreshadowing } = splitForeshadowing(input.extraction.spans, threadsFor);
   const titles = new Map(built.prompts.map((prompt) => [prompt.docId, prompt.title] as const));
@@ -280,7 +282,8 @@ export function completePhase(input: ApplyInput, params: CallParams, context: Po
     usageByPair: new Map(),
     foreshadowing: foreshadowing.map(({ span, thread }) => ({ span, thread, payoffTitle: titles.get(span.docId) ?? span.docId })),
   });
-  const notes = boundedReviewNotes([...extraction.notes, ...verification.value.notes, ...assembled.notes]);
+  const unjudgedNotes = built.prompts.filter((prompt) => unjudged.has(prompt.docId)).map((prompt) => unjudgedPayoffNote(prompt.title));
+  const notes = boundedReviewNotes([...unjudgedNotes, ...extraction.notes, ...verification.value.notes, ...assembled.notes]);
   const published = publishReview(heldFile(context.state), {
     drafts: assembled.drafts,
     evaluated: built.prompts.map((prompt) => prompt.docId),

@@ -26,7 +26,7 @@ import { foreshadowingOf, splitForeshadowing } from './foreshadowing.js';
 import type { CoherenceModel, ModelReply, ModelUsage } from './port.js';
 import { blockFor, pairKey, pairSequence, type PairRef } from './pairs.js';
 import { pairLabelOf, parseExtraction, parseVerification, type ExtractedSpan, type ParsedVerdict } from './parse.js';
-import { focusBody, reviewExtractionPrompt, threadBindingOf, threadsByPayoff, type ReviewContext, type ReviewExecutionPlan, type ReviewPlan } from './plan.js';
+import { focusBody, reviewExtractionPrompt, threadBindingOf, threadsByPayoff, unjudgedPayoffNote, type ReviewContext, type ReviewExecutionPlan, type ReviewPlan } from './plan.js';
 import { PAIRS_PER_CALL, verificationPrompt, type PairBlock, type PromptThread } from './prompts.js';
 
 export interface ReviewRunOptions {
@@ -174,7 +174,8 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
   }
   const bodies = new Map<string, string>(scenes.map((scene) => [scene.docId, focusBody(scene.body).text] as const));
   const listsThreads = plan.categories.includes('timeline-plot');
-  const threadIndex = listsThreads ? threadsByPayoff(state, file, options.isExcluded) : undefined;
+  const unjudged = new Set<string>();
+  const threadIndex = listsThreads ? threadsByPayoff(state, file, options.isExcluded, unjudged) : undefined;
   const threadsFor = (docId: string): readonly PromptThread[] => threadIndex?.get(docId) ?? [];
   const threadBindings = new Map<string, string>();
   const threadBindingFor = (docId: string): string => {
@@ -222,6 +223,10 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
 
   const { spans, extractedDocIds, evaluated, verifiedKeys, verdicts, verdictKeys, usageByPair, ...carried } = carriedFrom(usable, plan.categories, isPairSpan);
   notes.push(...carried.notes);
+  for (const scene of scenes) {
+    const note = unjudged.has(scene.docId) ? unjudgedPayoffNote(scene.title) : undefined;
+    if (note !== undefined && !notes.includes(note)) notes.push(note);
+  }
   const verdictKeySet = new Set(verdictKeys);
   let verifiedBatches = carried.verifiedBatches;
   // A resume finishes the work the checkpoint left missing, so its outcome is this run's: an unusable reply is retried, not carried as a permanent gap.

@@ -56,6 +56,7 @@ export {
   threadBindingOf,
   threadsByPayoff,
   threadsPaidOffIn,
+  unjudgedPayoffNote,
   type ContextBlock,
   type ExtractionPromptPlan,
   type PlannedDocument,
