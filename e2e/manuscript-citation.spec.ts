@@ -371,3 +371,33 @@ test('re-extracting turns the open reader to the page the highlight moved to', a
   await page.waitForTimeout(500);
   await expect(page.locator('.status-line')).toHaveCount(0);
 });
+
+test('turning a page while a re-extraction is still loading shows no error', async ({ page }) => {
+  await page.clock.install();
+  await createProject(page, 'Manuscript Slow Reload Book');
+  await importKeyedSource(page, 'doe2020', distinctPagesFixture(), 'The first page opens the study.');
+  await expect.poll(() => storeSwappedPages(page, 'doe2020')).toBe(true);
+  await reopenProject(page, 'Manuscript Slow Reload Book');
+  await page.locator('#center-sources').click();
+  await expect(page.locator('.source-text-layer')).toContainText('The miller kept the ledger.');
+
+  // The reload after the re-extraction starts a new pdf.js worker; holding its script keeps the reload in flight.
+  let held!: () => void;
+  const reloading = new Promise<void>((resolve) => { held = resolve; });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(/pdf\.worker\.min\.mjs$/, async (route) => {
+    held();
+    await gate;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Re-extract text' }).click();
+  await page.getByRole('group', { name: 'Confirm re-extraction' }).getByRole('button', { name: 'Re-extract', exact: true }).click();
+  await reloading;
+  await page.getByRole('button', { name: 'Next page' }).click();
+  // The page is drawn on a short timer after the turn.
+  await page.clock.runFor(500);
+  release();
+  await expect(page.locator('.source-text-layer')).toContainText('The miller kept the ledger.');
+  await expect(page.locator('.status-line')).toHaveCount(0);
+});

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   LLM_CATEGORIES,
+  REVIEW_BUDGETS,
   computeReview,
   emptyCoherenceFile,
   extractionPrompt,
@@ -12,6 +13,7 @@ import {
   runReview,
   threadBindingOf,
   threadsByPayoff,
+  type ReviewCheckpoint,
   threadsPaidOffIn,
   verificationPrompt,
 } from '../src/index.js';
@@ -121,6 +123,70 @@ describe('the review’s foreshadowing pass (coherence.md §5.5, D13)', () => {
     }
     expect((await run('ch15', [{ quote: 'Nothing stirred in the hall.', note: LAMP_NOTE }])).file.findings).toEqual([]);
     expect(foreshadowingOf({ docId: 'ch15', from: 0, to: 1, quote: 'N', category: 'timeline-plot', note: LAMP_NOTE }, threadsPaidOffIn(state, file, 'ch15'))).toBeUndefined();
+  });
+
+  it('leaves a declared thread unjudged, and says so, when the review reads only the opening of its payoff', async () => {
+    const state = buildState({
+      scenes: [
+        { id: 'ch2', title: 'Chapter 2', body: 'A lamp stood on the sill.' },
+        { id: 'ch14', title: 'Chapter 14', body: `The lamp stayed dark. ${'x'.repeat(REVIEW_BUDGETS.focusTokens * 4)} The lamp was lit again.` },
+      ],
+    });
+    const file = withMeta({ ch2: { threads: [{ id: 'the lamp', payoff: 'ch14', note: NOTE }] } });
+    const plan = planReview(state, file, { scope: { mode: 'full' } });
+    expect(plan.promptPreview).not.toContain('Declared threads whose payoff is this document');
+    expect(plan.threadBindings?.['ch14']).toBe(threadBindingOf([]));
+    const model = fake((request) => {
+      if (!isExtraction(request)) return verdictsFor(pairIdsOf(request), 'consistent', 'unused');
+      return docIdOf(request.user) === 'ch14' ? extractionReply(request, [{ quote: 'The lamp stayed dark.', note: LAMP_NOTE }]) : '{"spans": []}';
+    });
+    const result = await runReview(state, file, plan, { model, approved: true, now: NOW });
+
+    const payoffCall = model.calls.find((call) => isExtraction(call) && docIdOf(call.user) === 'ch14');
+    expect(payoffCall?.system).not.toContain('Declared threads whose payoff is this document');
+    expect(payoffCall?.user).not.toContain(LAMP_REF);
+    expect(result.file.findings).toEqual([]);
+    expect(result.run.notes).toContain('"Chapter 14" is longer than a review reads, so the threads it pays off were not judged');
+  });
+
+  it('tells two unjudged payoffs of one title apart, and drops the notice from a resumed review whose declarations are gone', async () => {
+    const long = `The lamp stayed dark. ${'x'.repeat(REVIEW_BUDGETS.focusTokens * 4)}`;
+    const state = buildState({
+      scenes: [
+        { id: 'ch2', title: 'Chapter 2', body: 'A lamp stood on the sill.' },
+        { id: 'first', title: 'Interlude', body: long },
+        { id: 'second', title: 'Interlude', body: long },
+      ],
+    });
+    const declared = withMeta({ ch2: { threads: [{ id: 'the lamp', payoff: 'first' }, { id: 'the key', payoff: 'second' }] } });
+    const model = fake((request) => (isExtraction(request) ? '{"spans": []}' : verdictsFor(pairIdsOf(request), 'consistent', 'unused')));
+    let saved: ReviewCheckpoint | undefined;
+    const full = await computeReview(state, declared, planReview(state, declared, { scope: { mode: 'full' } }), { model, approved: true, onCheckpoint: async (checkpoint) => { saved = checkpoint; } });
+    expect(full.notes.filter((note) => note.includes('longer than a review reads'))).toEqual([
+      '"Interlude" (binder document 2) is longer than a review reads, so the threads it pays off were not judged',
+      '"Interlude" (binder document 3) is longer than a review reads, so the threads it pays off were not judged',
+    ]);
+
+    const bare = withMeta({});
+    const resumed = await computeReview(state, bare, planReview(state, bare, { scope: { mode: 'full' } }), { model, approved: true, resumeFrom: saved! });
+    expect(resumed.notes.filter((note) => note.includes('longer than a review reads'))).toEqual([]);
+  });
+
+  it('lists no thread for a payoff that is withheld, archived or gone, whatever its length, and reports none of them unjudged', () => {
+    const long = `The lamp stayed dark. ${'x'.repeat(REVIEW_BUDGETS.focusTokens * 4)}`;
+    const state = buildState({
+      scenes: [
+        { id: 'ch2', title: 'Chapter 2', body: 'A lamp stood on the sill.' },
+        { id: 'short', title: 'Chapter 13', body: 'The lamp was lit again.' },
+        { id: 'long', title: 'Chapter 14', body: long },
+        { id: 'old', title: 'Chapter 15', body: long, status: 'archived' },
+      ],
+    });
+    const file = withMeta({ ch2: { threads: ['short', 'long', 'old', 'gone'].map((payoff) => ({ id: `to ${payoff}`, payoff })) } });
+    const unjudged = new Set<string>();
+    const index = threadsByPayoff(state, file, (node) => node.id === 'short' || node.id === 'long', unjudged);
+    expect([...index.keys()]).toEqual([]);
+    expect([...unjudged]).toEqual([]);
   });
 
   it('matches the reference without regard to case and only in a timeline-plot span, never the note’s prose', () => {

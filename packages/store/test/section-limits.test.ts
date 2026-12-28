@@ -215,6 +215,33 @@ describe('the text a limited goal counts (goals-progress §11)', () => {
     expect(limitBodyText(inline, ['captions'])).toBe(inline);
   });
 
+  it('counts an inline image’s nested parenthesized title as words and leaves an escaped parenthesis title out', () => {
+    const nested = '![Map](map.png (See the map (detail))';
+    expect(limitBodyText(nested, ['captions'])).toBe(nested);
+    expect(limitBodyText('![Map](map.png (See the map \\(detail\\)))', ['captions'])).toBe('![Map](map.png)');
+  });
+
+  it('reads image syntax inside a reference definition as literal text', () => {
+    const unused = '[map]: map.png (Ordinary words here)';
+    const after = `[guide]: guide.html "Example ![Map][map]"\n${unused}`;
+    expect(limitBodyText(after, ['captions'])).toBe(after);
+    const continued = `[guide]: guide.html\n"Example\n![Map][map]"\n\n${unused}`;
+    expect(limitBodyText(continued, ['captions'])).toBe(continued);
+    const headed = `# Sources\n[guide]: guide.html "Example ![Map](map.png 'kept')"`;
+    expect(limitBodyText(headed, ['captions'])).toBe(headed);
+    const prose = `See ![Map][map]\n\n[guide]: guide.html\n${unused}`;
+    expect(limitBodyText(prose, ['captions'])).not.toContain('Ordinary words here');
+    const lazy = `A line of prose\n[note]: see ![Plan](plan.png "A caption")`;
+    expect(limitBodyText(lazy, ['captions'])).toBe('A line of prose\n[note]: see ![Plan](plan.png)');
+  });
+
+  it('reads a line whose label holds an unescaped opening bracket as prose, and one whose bracket is escaped as a definition', () => {
+    const prose = `[bad[label]: url "Example ![Map](map.png 'caption words')"`;
+    expect(limitBodyText(prose, ['captions'])).toBe(`[bad[label]: url "Example ![Map](map.png)"`);
+    const escaped = `[good\\[label]: url "Example ![Map](map.png 'kept')"`;
+    expect(limitBodyText(escaped, ['captions'])).toBe(escaped);
+  });
+
   it('rejects earlier parenthesized openers before scanning a shared invalid tail', () => {
     const lines = ['![X][x]', '', ...Array.from({ length: 15_000 }, (_, index) => '[r' + index + ']: x (')];
     const body = lines.join('\n') + ')' + ' '.repeat(120_000) + 'x';

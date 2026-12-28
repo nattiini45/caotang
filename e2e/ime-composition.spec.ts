@@ -381,4 +381,6 @@ test('a degraded table row: ' + scriptsFor('table-row').length + ' scripted comp
   expect(rowLine, 'the degraded table row in the saved Markdown holds every committed character').toBe(TABLE_LEAD + driven.commits);
   expect(body, 'the rest of the degraded table is untouched').toContain('south — wind');
   expect(body, 'the imported scene is the one composed in').toContain('Intro.');
+  // The whole scene: a commit that also landed beside the row, a lost header or an added row shows here.
+  expect(body, 'only the degraded row changed').toBe(['## Table Row Scene', '', 'Intro.', '', 'Name — Note', '', TABLE_LEAD + driven.commits, '', 'south — wind', ''].join('\n'));
 });

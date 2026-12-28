@@ -517,6 +517,28 @@ describe('term.used-before-definition (coherence.md §5.1)', () => {
     expect(second.file.findings.filter((finding) => finding.checkId === 'term.used-before-definition')).toHaveLength(1);
   });
 
+  it('keeps an unresolved definition position only for a warning quoting the definition document', () => {
+    const definition = 'Flux means flow.';
+    const flux = term('c_FLUX000001', 'Flux', { sources: [{ docId: 'definition', quote: definition }] });
+    const scan = (scenes: Parameters<typeof buildState>[0]['scenes'], file: ReturnType<typeof emptyCoherenceFile>, now: Date) =>
+      runDeterministic(buildState({ scenes, entries: [flux] }), file, { scope: { mode: 'full' }, now, detector: detect, checks: ['term.used-before-definition'] });
+    const warnings = (file: ReturnType<typeof emptyCoherenceFile>) => file.findings.filter((finding) => finding.checkId === 'term.used-before-definition');
+    const use = { id: 'use', title: 'Use', body: 'Flux is useful.' };
+    const unresolved = { id: 'definition', title: 'Definition', body: `${definition} ${definition}` };
+
+    const elsewhere = scan([use, { id: 'definition', title: 'Definition', body: definition }], emptyCoherenceFile(), NOW);
+    expect(warnings(elsewhere.file)).toHaveLength(1);
+    expect(warnings(scan([unresolved, use], elsewhere.file, LATER).file)).toEqual([]);
+
+    const inside = scan(
+      [{ id: 'definition', title: 'Definition', body: `Flux is useful. ${definition}` }],
+      emptyCoherenceFile(),
+      NOW,
+    );
+    expect(warnings(inside.file)).toHaveLength(1);
+    expect(warnings(scan([{ ...unresolved, body: `Flux is useful. ${definition} ${definition}` }], inside.file, LATER).file)).toHaveLength(1);
+  });
+
   it('keeps an unread ordering warning for one term without keeping another term’s corrected warning', () => {
     const alphaDef = 'Alpha means first.';
     const betaDef = 'Beta means second.';

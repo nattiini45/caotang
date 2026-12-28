@@ -95,7 +95,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   // After a re-extraction or its undo the text loaded here can still be the other one until the new load lands, or when it
   // fails, so nothing is marked until the two agree (sources-and-evidence.md §5.6).
   const textLoaded = loadedSha === (source.text?.sha256 ?? null);
-  const span = !textLoaded || focus === null || focus.page !== page || selectionModel === undefined ? undefined : markedSpan(focus.mark, page, selectionModel.lines, source, annotations);
+  const span = !textLoaded || focus === null || focus.page !== page || currentProjection === undefined ? undefined : markedSpan(focus.mark, page, currentProjection.lines, source, annotations);
   const from = span?.from;
   const to = span?.to;
   // Keyed on the offsets, not the annotation list: an unrelated shelf change must not pull focus back to the passage.
@@ -177,8 +177,10 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     // The request object is the whole signal: a repeat navigation is a new object, so the note answers each landing.
   }, [passageRequest, source.id, report]);
 
-  // The highlight the landing named may be one a re-extraction could not place, already or while the reader stays open.
-  const lost = followed !== undefined && isStale(followed, source);
+  // The highlight the landing named may be one a re-extraction could not place, already or while the reader stays open, and
+  // an answer's citation may name a quote the page no longer reads at its recorded span.
+  const quoteGone = textLoaded && focus !== null && !('annotationId' in focus.mark) && focus.page === page && currentProjection !== undefined && span === undefined;
+  const lost = quoteGone || (followed !== undefined && isStale(followed, source));
   const told = useRef<typeof focus>(null);
   useEffect(() => {
     if (!lost) told.current = null;

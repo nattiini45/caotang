@@ -178,6 +178,18 @@ async function citeThenEdit(page: Page, title: string, edit: Parameters<typeof e
   await reopenWithAgent(page, title);
 }
 
+test('a drifted citation chip opens the page unmarked and says why', async ({ page }) => {
+  test.setTimeout(120000);
+  await citeThenEdit(page, 'Lost Passage Book', 'corrupt');
+
+  const chip = lastTurn(page).getByTestId('citation-chip-c_1');
+  await expect(chip).toHaveText('[1] ⚠ drifted', { timeout: 30000 });
+  await chip.click();
+  await expect(page.locator('.source-text-layer')).toContainText('of the page.', { timeout: 15000 });
+  await expect(page.locator('.status-line')).toContainText('The page text has changed, so the cited passage could not be located.');
+  await expect(page.locator('.source-text-layer [data-focus-passage]')).toHaveCount(0);
+});
+
 /** Moves from the evidence picker's one tab stop to the next occurrence and chooses it with Enter: the picker closes. */
 async function chooseNextOccurrence(page: Page, picker: Locator): Promise<void> {
   await picker.locator('[role="option"][tabindex="0"]').focus();

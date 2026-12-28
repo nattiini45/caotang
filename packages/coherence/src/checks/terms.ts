@@ -15,7 +15,7 @@ import type { DeterministicCheckId, Evidence } from '../model.js';
 import { DETERMINISTIC_CHECK_LABELS, EVIDENCE_QUOTE_LIMIT } from '../model.js';
 import { resolveDefinitionOffset } from '../term-sources.js';
 import type { ScannedScene } from '../scope.js';
-import { groupKey, labelOf, pairKey, stated, termsOf, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
+import { groupKey, labelOf, pairKey, stated, termsOf, type CheckInput, type CheckOutput, type DraftFinding, type UnresolvedPosition } from './common.js';
 
 function byId(a: CodexEntry, b: CodexEntry): number {
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
@@ -254,8 +254,8 @@ export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
   };
   const verifiedSites = input.termDefinitionSites;
   const inconclusive: string[] = [];
+  const unresolved: UnresolvedPosition[] = [];
   let unsourced = 0;
-  let ambiguous = 0;
   for (const entry of termEntries(input)) {
     if (!isDefined(entry)) continue;
     const sources = entry.sources ?? [];
@@ -303,8 +303,7 @@ export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
     if (used === undefined) continue;
     const sameScene = used.scene.binderIndex === definition.scene.binderIndex;
     if (sameScene && definition.offset === undefined) {
-      ambiguous += 1;
-      inconclusive.push(entry.id);
+      unresolved.push({ entryId: entry.id, docId: definition.scene.docId });
       continue;
     }
     const before =
@@ -327,8 +326,13 @@ export function checkTermUsedBeforeDefinition(input: CheckInput): CheckOutput {
   }
   const notes: string[] = [];
   if (unsourced > 0) notes.push(`${unsourced} defined term(s) declare no definition source in the scanned document(s); not compared`);
-  if (ambiguous > 0) {
-    notes.push(`${ambiguous} defined term(s) have no verified definition position in the scene that uses them; the order within that scene is not compared`);
+  if (unresolved.length > 0) {
+    notes.push(`${unresolved.length} defined term(s) have no verified definition position in the scene that uses them; the order within that scene is not compared`);
   }
-  return { drafts, notes, ...(inconclusive.length === 0 ? {} : { inconclusiveEntryIds: inconclusive }) };
+  return {
+    drafts,
+    notes,
+    ...(inconclusive.length === 0 ? {} : { inconclusiveEntryIds: inconclusive }),
+    ...(unresolved.length === 0 ? {} : { unresolvedPositions: unresolved }),
+  };
 }

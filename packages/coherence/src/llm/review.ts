@@ -26,7 +26,7 @@ import { foreshadowingOf, splitForeshadowing } from './foreshadowing.js';
 import type { CoherenceModel, ModelReply, ModelUsage } from './port.js';
 import { blockFor, pairKey, pairSequence, type PairRef } from './pairs.js';
 import { pairLabelOf, parseExtraction, parseVerification, type ExtractedSpan, type ParsedVerdict } from './parse.js';
-import { focusBody, reviewExtractionPrompt, threadBindingOf, threadsByPayoff, type ReviewContext, type ReviewExecutionPlan, type ReviewPlan } from './plan.js';
+import { focusBody, reviewExtractionPrompt, threadBindingOf, threadsByPayoff, unjudgedPayoffNotes, type ReviewContext, type ReviewExecutionPlan, type ReviewPlan } from './plan.js';
 import { PAIRS_PER_CALL, verificationPrompt, type PairBlock, type PromptThread } from './prompts.js';
 
 export interface ReviewRunOptions {
@@ -174,7 +174,8 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
   }
   const bodies = new Map<string, string>(scenes.map((scene) => [scene.docId, focusBody(scene.body).text] as const));
   const listsThreads = plan.categories.includes('timeline-plot');
-  const threadIndex = listsThreads ? threadsByPayoff(state, file, options.isExcluded) : undefined;
+  const unjudged = new Set<string>();
+  const threadIndex = listsThreads ? threadsByPayoff(state, file, options.isExcluded, unjudged) : undefined;
   const threadsFor = (docId: string): readonly PromptThread[] => threadIndex?.get(docId) ?? [];
   const threadBindings = new Map<string, string>();
   const threadBindingFor = (docId: string): string => {
@@ -435,7 +436,7 @@ export async function computeReview(state: ProjectState, file: CoherenceFile, pl
     evaluated,
     scenes: scenes.map((scene) => ({ docId: scene.docId, revision: scene.revision })),
     status,
-    notes,
+    notes: [...unjudgedPayoffNotes(scenes, unjudged), ...notes],
     promptTokens,
     completionTokens,
     model: model.model,

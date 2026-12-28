@@ -31,6 +31,7 @@ export const LIMIT_WORDS_PER_PAGE = 250;
 
 const FOOTNOTE_DEFINITION = /^ {0,3}\[\^[^\]\s]+\]:/;
 const INDENTED = /^(?: {4}|\t)/;
+const ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
 
 /** CRLF and lone CR line endings become LF, so offsets and slices agree whatever the body's line endings are. */
 function normaliseNewlines(body: string): string {
@@ -452,7 +453,7 @@ function parseInlineImage(text: string, start: number, index: InlineIndex): Inli
   if (cursor > titleStart && (opener === '"' || opener === "'" || opener === '(')) {
     const closers = opener === '"' ? index.doubles : opener === "'" ? index.singles : index.closes;
     const closer = closers[cursor + 1] ?? -1;
-    if (closer === -1) return undefined;
+    if (closer === -1 || (opener === '(' && index.parens.get(cursor) !== closer)) return undefined;
     cursor = closer + 1;
   }
   while (cursor < text.length && /\s/.test(text[cursor] ?? '')) cursor += 1;
@@ -566,7 +567,7 @@ function parseReferenceDefinition(
       at += 2;
       continue;
     }
-    if (ch === ']') break;
+    if (ch === ']' || ch === '[') break;
     at += 1;
   }
   if (text[at] !== ']') return undefined;
@@ -687,13 +688,8 @@ function cutRanges(text: string, ranges: readonly (readonly [number, number])[])
   return out + text.slice(at);
 }
 
-/**
- * The body without the caption titles of the reference definitions its images resolve to. The first valid definition of a
- * label wins — including a titleless one — and later definitions with the same label are unused and stay as written; a
- * title may sit on the definition line or continue on the lines after it.
- */
-function withoutReferenceTitles(body: string, labels: ReadonlySet<string>): string {
-  const layout = layoutBody(body);
+/** A reader of the reference definition starting on a line, with the body's delimiters indexed once for all of them. */
+function referenceReader(layout: BodyLayout): (line: number) => ReferenceDefinition | undefined {
   const paragraphEnd = new Int32Array(layout.lines.length);
   for (let line = 0; line < layout.lines.length; line += 1) paragraphEnd[line] = line;
   for (const paragraph of layout.paragraphs) {
@@ -706,6 +702,17 @@ function withoutReferenceTitles(body: string, labels: ReadonlySet<string>): stri
     "'": nextUnescaped(layout.text, escaped, "'"),
   };
   const openParens = nextUnescaped(layout.text, escaped, '(');
+  return (line) => parseReferenceDefinition(layout, line, paragraphEnd, closers, openParens);
+}
+
+/**
+ * The body without the caption titles of the reference definitions its images resolve to. The first valid definition of a
+ * label wins — including a titleless one — and later definitions with the same label are unused and stay as written; a
+ * title may sit on the definition line or continue on the lines after it.
+ */
+function withoutReferenceTitles(body: string, labels: ReadonlySet<string>): string {
+  const layout = layoutBody(body);
+  const definitionAt = referenceReader(layout);
   const seen = new Set<string>();
   const removals: Array<readonly [number, number]> = [];
   let index = 0;
@@ -715,7 +722,7 @@ function withoutReferenceTitles(body: string, labels: ReadonlySet<string>): stri
       index += 1;
       continue;
     }
-    const definition = parseReferenceDefinition(layout, index, paragraphEnd, closers, openParens);
+    const definition = definitionAt(index);
     if (definition === undefined) {
       index += 1;
       continue;
@@ -739,6 +746,7 @@ function withoutCaptions(body: string): string {
   const layout = layoutBody(body);
   const labels = new Set<string>();
   const out: string[] = [];
+  const definitionAt = referenceReader(layout);
   let lineIndex = 0;
   // The span cursor advances monotonically across paragraphs: each paragraph consumes only the code spans from there on,
   // so the whole walk through the body's spans is linear.
@@ -748,18 +756,39 @@ function withoutCaptions(body: string): string {
       out.push(layout.lines[lineIndex] ?? '');
       lineIndex += 1;
     }
-    const from = layout.starts[paragraph.fromLine] ?? 0;
-    const to = (layout.starts[paragraph.toLine] ?? 0) + (layout.lines[paragraph.toLine]?.length ?? 0);
-    const text = layout.text.slice(from, to);
-    while (spanIndex < layout.code.length && (layout.code[spanIndex]?.[1] ?? 0) <= from) spanIndex += 1;
-    const ranges: Array<[number, number]> = [];
-    for (let at = spanIndex; at < layout.code.length; at += 1) {
-      const span = layout.code[at];
-      if (span === undefined) continue;
-      if (span[0] >= to) break;
-      ranges.push([Math.max(span[0], from) - from, Math.min(span[1], to) - from]);
+    const rewrite = (fromLine: number, toLine: number): void => {
+      const from = layout.starts[fromLine] ?? 0;
+      const to = (layout.starts[toLine] ?? 0) + (layout.lines[toLine]?.length ?? 0);
+      const text = layout.text.slice(from, to);
+      while (spanIndex < layout.code.length && (layout.code[spanIndex]?.[1] ?? 0) <= from) spanIndex += 1;
+      const ranges: Array<[number, number]> = [];
+      for (let at = spanIndex; at < layout.code.length; at += 1) {
+        const span = layout.code[at];
+        if (span === undefined) continue;
+        if (span[0] >= to) break;
+        ranges.push([Math.max(span[0], from) - from, Math.min(span[1], to) - from]);
+      }
+      out.push(rewriteImages(text, ranges, labels));
+    };
+    // A definition cannot interrupt running prose: it starts the paragraph or follows a heading or another definition.
+    let proseFrom = paragraph.fromLine;
+    let line = paragraph.fromLine;
+    while (line <= paragraph.toLine) {
+      const definition = definitionAt(line);
+      if (definition !== undefined) {
+        if (proseFrom < line) rewrite(proseFrom, line - 1);
+        while (line <= definition.endLine) {
+          out.push(layout.lines[line] ?? '');
+          line += 1;
+        }
+        proseFrom = line;
+      } else if (ATX_HEADING.test(layout.lines[line] ?? '')) {
+        line += 1;
+      } else {
+        break;
+      }
     }
-    out.push(rewriteImages(text, ranges, labels));
+    if (proseFrom <= paragraph.toLine) rewrite(proseFrom, paragraph.toLine);
     lineIndex = paragraph.toLine + 1;
   }
   while (lineIndex < layout.lines.length) {

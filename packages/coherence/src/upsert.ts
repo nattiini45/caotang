@@ -65,6 +65,11 @@ export interface ClearOptions {
    * `term.used-before-definition` findings are kept, because the ordering could not be evaluated.
    */
   readonly unevaluatedDefinitionEntryIds?: ReadonlySet<string>;
+  /**
+   * For a defined term whose definition position is unresolved inside one document, that document by entry id (lowercased).
+   * Its `term.used-before-definition` findings quoting the document are kept; any other names a use that no longer comes first.
+   */
+  readonly unresolvedDefinitionDocs?: ReadonlyMap<string, string>;
 }
 
 export interface UpsertOptions {
@@ -174,6 +179,7 @@ export function upsertFindings(file: CoherenceFile, drafts: readonly UpsertDraft
       if (finding.evidence.some((passage) => clear.unevaluatedDocIds?.has(passage.docId) === true)) return true;
       if (namesWithheldEntry(finding, clear.unevaluatedEntryIds)) return true;
       if (finding.checkId === 'term.used-before-definition' && namesWithheldEntry(finding, clear.unevaluatedDefinitionEntryIds)) return true;
+      if (finding.checkId === 'term.used-before-definition' && quotesUnresolvedDoc(finding, clear.unresolvedDefinitionDocs)) return true;
       if (detected.has(identityOf(finding))) return true;
       cleared += 1;
       return false;
@@ -181,6 +187,11 @@ export function upsertFindings(file: CoherenceFile, drafts: readonly UpsertDraft
   }
 
   return { upserted, redetectedDismissed, redetectedFixed, cleared };
+}
+
+function quotesUnresolvedDoc(finding: Pick<Finding, 'factGroup' | 'evidence'>, docs: ReadonlyMap<string, string> | undefined): boolean {
+  const docId = docs?.get(finding.factGroup.slice(0, finding.factGroup.indexOf('|')));
+  return docId !== undefined && finding.evidence.some((passage) => passage.docId === docId);
 }
 
 /** A term finding whose fact group names a withheld codex entry was not evaluated, so clearing it would be a guess. */

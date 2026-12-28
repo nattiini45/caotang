@@ -9,7 +9,7 @@
 import type { RandomBytes } from '@caotang/ids';
 import type { ProjectState } from '@caotang/store';
 
-import type { DraftFinding } from './checks/common.js';
+import type { DraftFinding, UnresolvedPosition } from './checks/common.js';
 import { runChecks } from './checks/index.js';
 import { mintCoherenceId } from './ids.js';
 import { assembleInput, type AssembleOptions } from './input.js';
@@ -77,8 +77,10 @@ export interface DeterministicComputeResult {
   readonly coverageComplete: boolean;
   /** A read-policy restriction applied to this scan (withheld documents, folders or codex entries). */
   readonly policyRestricted: boolean;
-  /** Defined term entry ids whose ordering comparison was inconclusive (no readable definition source, or an unresolved same-document position). */
+  /** Defined term entry ids whose ordering comparison was inconclusive (no readable definition source). */
   readonly inconclusiveOrderingEntryIds: readonly string[];
+  /** Defined terms whose ordering is unresolved inside their definition document. */
+  readonly unresolvedDefinitionPositions: readonly UnresolvedPosition[];
   /** Codex entries read policy withheld before projection, so the term checks did not evaluate them. */
   readonly withheldCodexIds: readonly string[];
   readonly drafts: readonly DraftFinding[];
@@ -151,6 +153,7 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
     !policyRestricted &&
     withheldCodexIds.length === 0;
   const inconclusiveOrderingEntryIds = output.inconclusiveEntryIds ?? [];
+  const unresolvedDefinitionPositions = output.unresolvedPositions ?? [];
   const quoteCheck = (id: DeterministicCheckId): boolean => id === 'citation.quote-mismatch' || id === 'citation.pinpoint-missing';
   const ranIds = requested.filter(
     (id) =>
@@ -166,6 +169,7 @@ export function computeDeterministic(state: ProjectState, file: CoherenceCheckFi
     coverageComplete,
     policyRestricted,
     inconclusiveOrderingEntryIds,
+    unresolvedDefinitionPositions,
     withheldCodexIds: [...withheldCodexIds],
     drafts,
     ranIds,
@@ -200,6 +204,7 @@ export function publishDeterministic(
   if (!compute.coverageComplete) for (const id of countBased) clearCheckIds.delete(id);
   const unevaluatedEntryIds = new Set(compute.withheldCodexIds.map((id) => id.toLowerCase()));
   const unevaluatedDefinitionEntryIds = new Set(compute.inconclusiveOrderingEntryIds.map((id) => id.toLowerCase()));
+  const unresolvedDefinitionDocs = new Map(compute.unresolvedDefinitionPositions.map((position) => [position.entryId.toLowerCase(), position.docId] as const));
   const next = structuredClone(file);
   const runId = mintCoherenceId('r', new Set(next.runs.map((run) => run.id)), options.randomBytes);
   const at = options.now.toISOString();
@@ -216,6 +221,7 @@ export function publishDeterministic(
         unevaluatedDocIds: unavailable,
         ...(unevaluatedEntryIds.size === 0 ? {} : { unevaluatedEntryIds }),
         ...(unevaluatedDefinitionEntryIds.size === 0 ? {} : { unevaluatedDefinitionEntryIds }),
+        ...(unresolvedDefinitionDocs.size === 0 ? {} : { unresolvedDefinitionDocs }),
       },
     },
   );

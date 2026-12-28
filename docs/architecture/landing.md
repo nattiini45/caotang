@@ -70,8 +70,10 @@ default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self' data:; o
 |---|---|---|---|
 | html | 112,000 B | 17,700 B | 102,288 B |
 | css (landing, stages, kit) | 69,000 B | 17,400 B | 62,863 B |
-| assets (pictures, wallpapers, favicon, text files) | 31,400 B | 22,300 B | 28,516 B |
+| assets (pictures, wallpapers, favicon, text files) | 34,500 B | 22,300 B | 28,516 B |
 | js | 0 B | 0 B | 0 B |
+
+The raw assets cap is higher than that: the two wallpapers the page copies draw their glows as gradient stops, because the blur filter they replace costs seconds a frame without a GPU (modern-interface.md §5.3). With each gradient’s colour named once the assets measure 34,168 B, and the cap is that plus about 1 %.
 
 To raise a cap: build, run the gate, put the new size plus about 10 % in `BUDGET`, and say why in the change. The caps are the #359 build plus about 10 %, so anything larger is a decision written down where it is made. CI runs `node tools/build-site.mjs` and then `node tools/check-site-size.mjs` in the `verify` job, after the app build, on every pull request and every push.
 

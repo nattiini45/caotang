@@ -138,6 +138,33 @@ it('marks a citation only while its quote is still at the recorded span', async 
   expect(marked()).toEqual([]);
 });
 
+it('says why a citation whose quote moved marks nothing, once', async () => {
+  const passage = request({ from: 6, to: 10, quote: 'beta' });
+  projection = after;
+  await show(passage, 'one');
+  await show(passage, 'one');
+  expect(marked()).toEqual([]);
+  expect(report).toHaveBeenCalledExactlyOnceWith(changed);
+});
+
+it('says why a moved quote marks nothing on a page that has lines and no item positions', async () => {
+  projection = { pages: [{ lines: ['new alpha beta gamma'] }] };
+  await show(request({ from: 6, to: 10, quote: 'beta' }), 'one');
+  expect(report).toHaveBeenCalledExactlyOnceWith(changed);
+});
+
+it('says so when a re-extraction moves the quote of a citation the reader is showing', async () => {
+  const passage = request({ from: 6, to: 10, quote: 'beta' });
+  await show(passage, 'one');
+  expect(report).not.toHaveBeenCalled();
+  await show(passage, 'two');
+  expect(report).not.toHaveBeenCalled();
+  projection = after;
+  loadedSha = 'two';
+  await show(passage, 'two');
+  expect(report).toHaveBeenCalledExactlyOnceWith(changed);
+});
+
 it('marks nothing while the loaded text is another one, even where it has the same words at the same offsets', async () => {
   const passage = request({ annotationId: 'a_1' });
   projection = pageOf('gamma beta gamma');

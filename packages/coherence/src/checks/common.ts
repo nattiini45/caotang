@@ -139,10 +139,20 @@ export interface CheckOutput {
   /** Plain lines for the run report: what was skipped and why. */
   readonly notes: string[];
   /**
-   * Entry ids a check could not conclusively evaluate (a term's ordering comparison with an unread source or an unresolved
-   * same-document position). An open finding naming one is not cleared by its absence.
+   * Entry ids a check could not conclusively evaluate (a term's ordering comparison with an unread source). An open finding
+   * naming one is not cleared by its absence.
    */
   readonly inconclusiveEntryIds?: readonly string[];
+  /**
+   * Terms whose ordering is unresolved inside one document only. Every possible definition site is in that document, so only
+   * an open finding quoting it is kept.
+   */
+  readonly unresolvedPositions?: readonly UnresolvedPosition[];
+}
+
+export interface UnresolvedPosition {
+  readonly entryId: string;
+  readonly docId: string;
 }
 
 /** A draft's English `message` and its `messageRef` from one ref: the message is the template with each `{value}` put in. */

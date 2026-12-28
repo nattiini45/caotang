@@ -126,7 +126,7 @@ async function writeFolder(
     const partialDrift = async (paths: readonly string[]): Promise<FolderSaveOutcome> => {
       if (held !== null) {
         try {
-          session.setFolderBaseline(root, held.manifestText, held.documentIds, await digestsAfterWrite(fs, before, report), held.titles);
+          session.setFolderBaseline(root, held.manifestText, held.documentIds, await digestsAfterWrite(fs, held.digests, report), held.titles);
         } catch {
           // The digests cannot be read now; the copy keeps the baseline it held and the next comparison sees the change.
         }
@@ -150,6 +150,12 @@ async function writeFolder(
     for (;;) {
       if (session.state.sources !== preflightShelf) {
         preflightShelf = session.state.sources;
+        // The pictures are copied by now, so a source another program has given other bytes since the last preflight is a partial save,
+        // not the preflight's refusal that nothing was written.
+        const edited: string[] = [];
+        for (const path of await shelf.recheckStoredSourceFiles(watch.fs, sources.matched)) if (await watch.fs.exists(path)) edited.push(path);
+        edited.push(...(await shelf.presentStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs, sources.missing)).differing);
+        if (edited.length > 0) return partialDrift(edited);
         sources = await shelf.preflightStoredSourceFiles(session.runtimeStore(), session.projectId, watch.fs);
         if (session.state.sources !== preflightShelf) continue;
       }
@@ -157,7 +163,14 @@ async function writeFolder(
       const sweep = session.sourceProjectionSweep();
       // The destination folder's own shelf and recovery generations are protected during the runtime sweep, so a projection
       // only the folder's recovery shelf names survives to be copied back into the folder instead of being deleted first.
-      await shelf.sweepStoredSourceProjections(store, session.projectId, shelf.destinationSweepReader(watch.fs, sweep));
+      const destination = shelf.destinationSweepReader(watch.fs, sweep);
+      // Without a baseline nothing is removed from the folder, so a projection it holds too stays in the browser copy as well: the two
+      // would otherwise differ by a file the writer cannot see, and reopening would ask which to keep.
+      const inBoth = held === null ? [...sources.matched.keys()] : [];
+      await shelf.sweepStoredSourceProjections(store, session.projectId, async () => {
+        const references = await destination();
+        return { ...references, preserved: [...references.preserved, ...inBoth] };
+      });
       // A shelf that changed during the sweep has projections the preflight did not enumerate yet: enumerate again.
       if (session.state.sources !== preflightShelf) continue;
       const reachable = session.sourceProjectionReach();
@@ -182,16 +195,21 @@ async function writeFolder(
           verifiedSources.set(path, digest);
         }
         if (plan.differing.length > 0) return partialDrift(plan.differing);
-        pending = plan.copy;
+        // A path the folder held when the save began and no longer holds was deleted by another program: no retry can write it.
+        const gone = plan.copy.filter((path) => before.has(path));
+        if (gone.length > 0) return partialDrift(gone);
+        let copied = 0;
         try {
-          while (pending.length > 0) {
-            await shelf.copyStoredSourceFiles(store, session.projectId, watch.fs, pending.slice(0, 1));
-            pending = pending.slice(1);
+          for (const path of plan.copy) {
+            await shelf.copyStoredSourceFiles(store, session.projectId, watch.fs, [path]);
+            copied += 1;
           }
+          pending = [];
         } catch (error) {
           if (!(error instanceof FolderDriftError)) throw error;
           // A path appeared between the recheck and its write; the next pass compares it with the stored bytes, or reports the drift.
           if (attempt >= toCopy.length) return partialDrift(error.paths);
+          pending = plan.copy.slice(copied);
           for (const [path, digest] of watch.written) if (toCopy.includes(path)) verifiedSources.set(path, digest);
         }
       }

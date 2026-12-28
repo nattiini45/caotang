@@ -36,7 +36,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const FIXTURE_TOTAL_WORDS = 300_000;
@@ -1374,15 +1374,18 @@ function writeFixtureFiles(root: string, files: ReadonlyMap<string, string>): vo
   }
 }
 
+/** The first of `<out>.old`, `<out>.old-2`, … the file system has no entry for, so a volume that ignores case decides what is free. */
 function unusedBackupPath(out: string): string {
-  const parent = dirname(out);
-  const taken = new Set(readdirSync(parent));
-  const base = basename(out);
-  let candidate = join(parent, base + '.old');
-  for (let index = 2; taken.has(basename(candidate)); index += 1) {
-    candidate = join(parent, base + '.old-' + index);
+  let candidate = out + '.old';
+  for (let index = 2; ; index += 1) {
+    try {
+      lstatSync(candidate);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return candidate;
+      throw error;
+    }
+    candidate = out + '.old-' + index;
   }
-  return candidate;
 }
 
 /** Writes the generated project folder to 'outDir' (created if absent). */
