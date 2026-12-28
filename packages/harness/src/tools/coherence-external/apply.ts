@@ -17,7 +17,7 @@ import {
   parseExtraction,
   splitForeshadowing,
   threadsByPayoff,
-  unjudgedPayoffNote,
+  unjudgedPayoffNotes,
   parseVerification,
   publishReview,
   snapshotManuscript,
@@ -282,7 +282,8 @@ export function completePhase(input: ApplyInput, params: CallParams, context: Po
     usageByPair: new Map(),
     foreshadowing: foreshadowing.map(({ span, thread }) => ({ span, thread, payoffTitle: titles.get(span.docId) ?? span.docId })),
   });
-  const unjudgedNotes = built.prompts.filter((prompt) => unjudged.has(prompt.docId)).map((prompt) => unjudgedPayoffNote(prompt.title));
+  const scoped = new Set(built.plan.scopeDocIds);
+  const unjudgedNotes = unjudgedPayoffNotes(snapshot.scanned.filter((scene) => scoped.has(scene.docId)), unjudged);
   const notes = boundedReviewNotes([...unjudgedNotes, ...extraction.notes, ...verification.value.notes, ...assembled.notes]);
   const published = publishReview(heldFile(context.state), {
     drafts: assembled.drafts,
