@@ -23,6 +23,7 @@
 import { t } from '@lingui/core/macro';
 import { isolate } from '@caotang/i18n';
 import { messageOf } from '@caotang/ids';
+import { confidentialityPolicyOf, type ProjectHook } from '@caotang/bus';
 import {
   PROFILE_ID_PATTERN,
   originOf,
@@ -235,6 +236,19 @@ export class ProviderService {
   /** Whether a request under `role` may send through `profileId` (provider-roles.ts `roleAllows`). */
   roleAllows(role: TaskRole, profileId: string): boolean {
     return roleAllows(this.profiles, this.roleState.current, role, profileId);
+  }
+
+  /**
+   * Confidentiality mode (provider-gateway §10): the open project's hooks, read at every provider call — Settings' model
+   * listing and format probe included, before any agent controller exists — so a hook saved, edited or deleted applies to
+   * the next call. Call when a project opens; {@link unfollowProject} when it closes.
+   */
+  followProject(hooks: () => readonly ProjectHook[] | undefined): void {
+    this.gateway.setConfidentiality(() => confidentialityPolicyOf(hooks()));
+  }
+
+  unfollowProject(): void {
+    this.gateway.setConfidentiality(undefined);
   }
 
   /**

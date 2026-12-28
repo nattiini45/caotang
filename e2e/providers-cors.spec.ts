@@ -16,6 +16,8 @@ import { openSettings } from './support.js';
  * Each preset's result is attached as JSON (`cors-sweep`). The chat route decides the registry's `cors` flag: an 'ok' row the browser
  * cannot reach is stale and fails, and a 'blocked' row must really fail, so the disabled badge is the truth. An 'ok' preset whose model
  * list is unreadable stays 'ok' and is recorded as a `cors-models-route` annotation (the app says so too: gateway `modelListUnreadable`).
+ * A row whose provider answers its preflight differently from request to request carries `corsVaries: true`: it is still probed and
+ * attached, and gets a `cors-varies` annotation with the observed outcome, but no assertion, because no single answer is predictable.
  */
 
 type Outcome = 'ok' | 'blocked' | 'http-error' | 'error';
@@ -136,6 +138,9 @@ async function preflightVerdict(page: Page, request: ProbeRequest): Promise<stri
 
 const describeRoute = (route: RouteResult): string => `${route.method} ${route.url} ${route.outcome}: ${route.detail ?? route.status}`;
 
+/** The observed outcome and status alone, for an annotation that must not repeat a diagnosis. */
+const describeObserved = (route: RouteResult): string => (route.status === undefined ? route.outcome : `${route.outcome} (${route.status})`);
+
 test.describe.configure({ mode: 'serial' });
 
 test('every preset answers or honestly fails a browser CORS request', async ({ page }, testInfo) => {
@@ -156,6 +161,15 @@ test('every preset answers or honestly fails a browser CORS request', async ({ p
 
   for (const result of results) {
     const preset = presetFor(result.preset)!;
+    if (preset.corsVaries === true) {
+      // The provider answers the preflight differently from request to request, so the flag is what a writer should expect, not what
+      // every request does: record what the browser saw, and assert nothing on the outcome.
+      testInfo.annotations.push({
+        type: 'cors-varies',
+        description: `${result.preset}: chat ${describeObserved(result.chat)}${result.models === undefined ? '' : `; models ${describeObserved(result.models)}`}`,
+      });
+      continue;
+    }
     if (preset.cors === 'ok') {
       expect(
         readable(result.chat),

@@ -83,6 +83,12 @@ export interface PresetDef {
   /** The words a UI shows next to `cors`, when the status needs them. */
   readonly corsNote?: string;
   /**
+   * The provider answers the browser's preflight differently from request to request, so `cors` is the status a writer
+   * should expect, not what every request does. Only a `blocked` preset may set it, always with a `corsNote`; the CORS
+   * sweep probes the row and annotates its observed outcome without asserting either way (provider-gateway §9).
+   */
+  readonly corsVaries?: boolean;
+  /**
    * A route the browser treats differently from the chat route: `unreadable` means a page cannot read this preset's model
    * list even though chat works. A browser reports a CORS refusal and an unreachable host the same way, so a rejected list
    * on such a row is worded as the list the page could not read, never as a dead network (provider-gateway §9).

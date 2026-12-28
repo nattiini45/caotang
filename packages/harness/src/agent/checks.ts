@@ -24,6 +24,7 @@ import {
   type FindingSeverity,
   type ScopeSpec,
 } from '@caotang/coherence';
+import type { ContextOverrides } from '@caotang/context';
 import { countBody, getRevision, type ProjectState, type TreeNode } from '@caotang/store';
 
 import { descendantsOf } from '../resolve.js';
@@ -31,6 +32,7 @@ import { projectScanInput } from '../scan-worker.js';
 import { countIn, excludedBy, heldFile } from '../tools/coherence.js';
 import { wordsOfDocument } from '../tools/common.js';
 import { canonicalJson, defined } from '../util.js';
+import { citationFindingIsPrivate } from './register-visibility.js';
 
 export { checks, producedOutputs, runChecks, sharedEnds, type Check, type CheckContext, type CheckVerdict, type TreeRow } from './run-checks.js';
 
@@ -89,6 +91,11 @@ export interface CheckOptions {
    * may read it. Absent, nothing is withheld.
    */
   readonly withheld?: ReadonlySet<string>;
+  /**
+   * The step's one-request context choices (context-assembly "One-request choices"): the shelf sources and codex entries the turn
+   * pins. A citation finding about a source or entry these do not expose to the agent is redacted from the failures. Absent, no pin.
+   */
+  readonly overrides?: ContextOverrides;
 }
 
 const SPEAKER_PARITY = 'medium.speaker-parity';
@@ -271,9 +278,13 @@ export function agentScan(
       runDeterministic(view, held, {
         scope,
         excludedDocIds: projected?.excludedDocIds,
+        termDefinitionSites: projected?.termDefinitionSites,
+        policyRestricted: projected?.policyRestricted,
+        withheldCodexIds: projected?.withheldCodexIds,
         checks,
         now,
         detector: countIn,
+        countOnlyRecurrences: true,
         ...defined({ dialogue }),
         ...exclusionOf(withheld),
       }),
@@ -318,6 +329,8 @@ function coherenceClean(spec: Extract<CheckSpec, { kind: 'coherence.clean' }>, s
     );
   }
   const scope = new Set(run.scope.docIds);
+  const upserted = new Set(run.findingsUpserted);
+  const restricted = hidden !== undefined && hidden.size > 0;
   const titles = new Map(state.manifest.tree.map((node) => [node.id, node.title]));
   // A finding of a check that ran, quoting the scope or quoting nothing (a codex-level one), and still open: dismissed and fixed are clean.
   const failures: CheckFailure[] = file.findings
@@ -330,8 +343,19 @@ function coherenceClean(spec: Extract<CheckSpec, { kind: 'coherence.clean' }>, s
     )
     .map((finding): CheckFailure => {
       // A held finding from before a rule withheld a document it quotes still counts, but says nothing of it: no title, id or text.
-      if (hidden !== undefined && finding.evidence.some((passage) => hidden.has(passage.docId))) {
-        return { title: 'A withheld part of the project', detail: 'a finding that involves a part of the project a rule withholds from the agent', weight: SEVERITY_RANK[finding.severity] };
+      // A retained term message the current restricted scan did not confirm can likewise name a withheld entry or document.
+      const retainedTerm = restricted && finding.checkId.startsWith('term.') && !upserted.has(finding.id);
+      // A citation finding may name a shelf source or codex entry that is outside the agent's context (unpinned source, never-included
+      // authority): its message and identity are redacted, for fresh and retained findings alike (coherence.md §5.4).
+      const privateCitation = citationFindingIsPrivate(finding, state, hidden, options.overrides);
+      if (privateCitation || (hidden !== undefined && (finding.evidence.some((passage) => hidden.has(passage.docId)) || retainedTerm))) {
+        return {
+          title: 'A withheld part of the project',
+          detail: privateCitation
+            ? 'a finding that involves a register entry or source that is not in this turn’s context'
+            : 'a finding that involves a part of the project a rule withholds from the agent',
+          weight: SEVERITY_RANK[finding.severity],
+        };
       }
       const docId = finding.evidence[0]?.docId;
       return {

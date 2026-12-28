@@ -69,7 +69,7 @@ import {
   type ReviewCard,
   type UpdateServerPatch,
 } from './client-types.js';
-import { newServerKey, type McpServerConfig, type McpSettings } from './config.js';
+import { newServerKey, type McpHttpServerConfig, type McpServerConfig, type McpSettings } from './config.js';
 import { McpFailure, PIN_MISMATCH_TEXT, unreachableText } from './errors.js';
 import { healthMachine, type ConnectionHealth, type HealthEvent, type HealthFailureReason } from './health.js';
 import { EXTERNAL_RESULT_TOKEN_CAP, resultTokens } from './invoke.js';
@@ -110,6 +110,8 @@ class McpClientImpl implements McpClient {
   private readonly listChangeListeners = new Set<(serverKey: string) => void>();
   private readonly factory: WireFactory;
   private readonly deps: WireDeps;
+  /** Whether a stdio server may be added here: only where the host has a stdio port (Caotang for desktop). */
+  private readonly allowStdio: boolean;
   private readonly clock: () => string;
   private readonly newKey: (taken: ReadonlySet<string>) => string;
   private readonly listTimeoutMs: number;
@@ -128,8 +130,12 @@ class McpClientImpl implements McpClient {
       resolveBearer: options.resolveBearer ?? (() => Promise.resolve(undefined)),
       fetch: fetchImpl,
       probe: options.probe ?? corsProbe(fetchImpl),
-      ...defined({ elicit: options.elicit }),
+      ...defined({ elicit: options.elicit, stdio: options.stdio }),
+      onUnexpectedClose: (wire, serverKey, detail) => {
+        this.unexpectedWireClose(wire, serverKey, detail);
+      },
     };
+    this.allowStdio = options.stdio !== undefined;
     this.clock = options.now ?? (() => new Date().toISOString());
     this.newKey = options.newKey ?? ((taken) => newServerKey(taken));
     this.listTimeoutMs = options.listTimeoutMs ?? LIST_TIMEOUT_MS;
@@ -373,9 +379,9 @@ class McpClientImpl implements McpClient {
 
   addServer(input: AddServerInput): Promise<Result<McpServerConfig, string>> {
     return this.change(async (draft) => {
-      const added = newServer(draft, input, () => this.newKey(new Set(draft.servers.map((server) => server.key))), this.clock());
+      const added = newServer(draft, input, () => this.newKey(new Set(draft.servers.map((server) => server.key))), this.clock(), this.allowStdio);
       if (!added.ok) return added;
-      this.tokens.named(input.auth);
+      this.tokens.named(added.value.auth);
       draft.servers.push(added.value);
       await this.persist(draft);
       this.runtimes.set(added.value.key, freshRuntime(added.value.key));
@@ -383,7 +389,7 @@ class McpClientImpl implements McpClient {
     });
   }
 
-  updateServer(key: string, patch: UpdateServerPatch, expected?: Pick<McpServerConfig, 'url' | 'auth'>): Promise<Result<McpServerConfig, string>> {
+  updateServer(key: string, patch: UpdateServerPatch, expected?: Pick<McpHttpServerConfig, 'url' | 'auth'>): Promise<Result<McpServerConfig, string>> {
     return this.change(async (draft) => {
       const server = findServer(draft.servers, key);
       if (server === undefined) return noServer(key);
@@ -510,6 +516,17 @@ class McpClientImpl implements McpClient {
       this.runtimes.set(key, rt);
     }
     return rt;
+  }
+
+  /**
+   * A live connection ended on its own (a local server exited while idle). Only the wire the client still holds is
+   * acted on: the matching server is demoted to `failed` with the shell's sentence, its listing and catalog are
+   * cleared at once, and the next Connect starts a fresh wire. A wire already replaced, or closed on purpose, is ignored.
+   */
+  private unexpectedWireClose(wire: McpWire, serverKey: string, detail: string): void {
+    const rt = this.runtimes.get(serverKey);
+    if (rt === undefined || rt.wire !== wire) return;
+    void this.demote(serverKey, detail, 'local');
   }
 
   /** One step on an open connection. A failure that ends the connection demotes the server first; every failure is thrown as the step's error. */

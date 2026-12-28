@@ -1,5 +1,6 @@
 import { MEMORY_WITHHELD_OUTCOME, memoryReadable, nonceFor, spotlight } from '@caotang/context';
 
+import { envelopeJson } from '../envelope-json.js';
 import { failure, invalidParams } from '../errors.js';
 import { param, type ObjectSpec } from '../schema.js';
 import { estimateTokens, fitsCap } from '../tokens.js';
@@ -58,7 +59,7 @@ function line(text: string): string {
 export function sessionHistoryText(body: unknown, nonce: string, named = true): string {
   const head = named ? { tool: 'session.history' } : {};
   if (isRecord(body) && Array.isArray(body['turns']) && body['turns'].some((turn) => isRecord(turn) && turn['external'] === true)) {
-    return `${JSON.stringify({ ...head, ok: true, data: 'in the untrusted block below' })}\n${spotlight(JSON.stringify(body), { kind: 'session-history' }, nonce)}`;
+    return `${JSON.stringify({ ...head, ok: true, data: 'in the untrusted block below' })}\n${spotlight(envelopeJson(body), { kind: 'session-history' }, nonce)}`;
   }
   return JSON.stringify({ ...head, ok: true, data: body });
 }

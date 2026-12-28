@@ -24,6 +24,18 @@ export interface Boilerplate {
   readonly notes: string;
   /** The heading a compile writes over the bibliography its citations produce (csl.md §14). */
   readonly bibliography: string;
+  /** The word a labelled figure is numbered under (`Figure 3`) and the identifier its DOCX SEQ field carries. */
+  readonly figure: string;
+  /** The word a labelled table is numbered under (`Table 2`) and the identifier its DOCX SEQ field carries. */
+  readonly table: string;
+  /** The word a labelled clause heading's reference reads (`Clause 14.2`). */
+  readonly clause: string;
+  /** The word a labelled section heading's reference reads (`Section 14.2`). */
+  readonly section: string;
+  /** The heading over the list of figures a compile appends. */
+  readonly listOfFigures: string;
+  /** The heading over the list of tables a compile appends. */
+  readonly listOfTables: string;
 }
 
 const ENGLISH: Boilerplate = {
@@ -35,6 +47,12 @@ const ENGLISH: Boilerplate = {
   cover: 'Cover',
   notes: 'Notes',
   bibliography: 'Bibliography',
+  figure: 'Figure',
+  table: 'Table',
+  clause: 'Clause',
+  section: 'Section',
+  listOfFigures: 'List of Figures',
+  listOfTables: 'List of Tables',
 };
 
 /**
@@ -52,6 +70,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'Umschlag',
     notes: 'Anmerkungen',
     bibliography: 'Literaturverzeichnis',
+    figure: 'Abbildung',
+    table: 'Tabelle',
+    clause: 'Klausel',
+    section: 'Abschnitt',
+    listOfFigures: 'Abbildungsverzeichnis',
+    listOfTables: 'Tabellenverzeichnis',
   },
   fr: {
     contents: 'Table des matières',
@@ -62,6 +86,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'Couverture',
     notes: 'Notes',
     bibliography: 'Bibliographie',
+    figure: 'Figure',
+    table: 'Tableau',
+    clause: 'Clause',
+    section: 'Section',
+    listOfFigures: 'Table des figures',
+    listOfTables: 'Liste des tableaux',
   },
   es: {
     contents: 'Contenido',
@@ -72,6 +102,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'Portada',
     notes: 'Notas',
     bibliography: 'Bibliografía',
+    figure: 'Figura',
+    table: 'Tabla',
+    clause: 'Cláusula',
+    section: 'Sección',
+    listOfFigures: 'Índice de figuras',
+    listOfTables: 'Índice de tablas',
   },
   it: {
     contents: 'Indice',
@@ -82,6 +118,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'Copertina',
     notes: 'Note',
     bibliography: 'Bibliografia',
+    figure: 'Figura',
+    table: 'Tabella',
+    clause: 'Clausola',
+    section: 'Sezione',
+    listOfFigures: 'Elenco delle figure',
+    listOfTables: 'Elenco delle tabelle',
   },
   pt: {
     contents: 'Conteúdo',
@@ -92,6 +134,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'Capa',
     notes: 'Notas',
     bibliography: 'Bibliografia',
+    figure: 'Figura',
+    table: 'Tabela',
+    clause: 'Cláusula',
+    section: 'Seção',
+    listOfFigures: 'Lista de figuras',
+    listOfTables: 'Lista de tabelas',
   },
   nl: {
     contents: 'Inhoud',
@@ -102,6 +150,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'Omslag',
     notes: 'Notities',
     bibliography: 'Bibliografie',
+    figure: 'Figuur',
+    table: 'Tabel',
+    clause: 'Clausule',
+    section: 'Sectie',
+    listOfFigures: 'Lijst van figuren',
+    listOfTables: 'Lijst van tabellen',
   },
   sv: {
     contents: 'Innehåll',
@@ -112,6 +166,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'Omslag',
     notes: 'Noter',
     bibliography: 'Litteraturförteckning',
+    figure: 'Figur',
+    table: 'Tabell',
+    clause: 'Klausul',
+    section: 'Avsnitt',
+    listOfFigures: 'Figurförteckning',
+    listOfTables: 'Tabellförteckning',
   },
   pl: {
     contents: 'Spis treści',
@@ -122,6 +182,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'Okładka',
     notes: 'Przypisy',
     bibliography: 'Bibliografia',
+    figure: 'Rysunek',
+    table: 'Tabela',
+    clause: 'Klauzula',
+    section: 'Sekcja',
+    listOfFigures: 'Spis rysunków',
+    listOfTables: 'Spis tabel',
   },
   cs: {
     contents: 'Obsah',
@@ -132,6 +198,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'Obálka',
     notes: 'Poznámky',
     bibliography: 'Bibliografie',
+    figure: 'Obrázek',
+    table: 'Tabulka',
+    clause: 'Klauzule',
+    section: 'Oddíl',
+    listOfFigures: 'Seznam obrázků',
+    listOfTables: 'Seznam tabulek',
   },
   tr: {
     contents: 'İçindekiler',
@@ -142,6 +214,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'Kapak',
     notes: 'Notlar',
     bibliography: 'Kaynakça',
+    figure: 'Şekil',
+    table: 'Tablo',
+    clause: 'Madde',
+    section: 'Bölüm',
+    listOfFigures: 'Şekil Listesi',
+    listOfTables: 'Tablo Listesi',
   },
   ru: {
     contents: 'Содержание',
@@ -152,6 +230,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'Обложка',
     notes: 'Примечания',
     bibliography: 'Список литературы',
+    figure: 'Рисунок',
+    table: 'Таблица',
+    clause: 'Пункт',
+    section: 'Раздел',
+    listOfFigures: 'Список иллюстраций',
+    listOfTables: 'Список таблиц',
   },
   uk: {
     contents: 'Зміст',
@@ -162,6 +246,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'Обкладинка',
     notes: 'Примітки',
     bibliography: 'Список літератури',
+    figure: 'Рисунок',
+    table: 'Таблиця',
+    clause: 'Пункт',
+    section: 'Розділ',
+    listOfFigures: 'Список ілюстрацій',
+    listOfTables: 'Список таблиць',
   },
   ja: {
     contents: '目次',
@@ -172,6 +262,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: '表紙',
     notes: '脚注',
     bibliography: '参考文献',
+    figure: '図',
+    table: '表',
+    clause: '条',
+    section: '節',
+    listOfFigures: '図一覧',
+    listOfTables: '表一覧',
   },
   ko: {
     contents: '목차',
@@ -182,6 +278,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: '표지',
     notes: '각주',
     bibliography: '참고 문헌',
+    figure: '그림',
+    table: '표',
+    clause: '조항',
+    section: '절',
+    listOfFigures: '그림 목록',
+    listOfTables: '표 목록',
   },
   zh: {
     contents: '目录',
@@ -192,6 +294,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: '封面',
     notes: '注释',
     bibliography: '参考文献',
+    figure: '图',
+    table: '表',
+    clause: '条',
+    section: '节',
+    listOfFigures: '图目录',
+    listOfTables: '表目录',
   },
   'zh-hant': {
     contents: '目錄',
@@ -202,6 +310,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: '封面',
     notes: '註釋',
     bibliography: '參考文獻',
+    figure: '圖',
+    table: '表',
+    clause: '條',
+    section: '節',
+    listOfFigures: '圖目錄',
+    listOfTables: '表目錄',
   },
   ar: {
     contents: 'المحتويات',
@@ -212,6 +326,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'الغلاف',
     notes: 'حواش',
     bibliography: 'المراجع',
+    figure: 'شكل',
+    table: 'جدول',
+    clause: 'بند',
+    section: 'قسم',
+    listOfFigures: 'قائمة الأشكال',
+    listOfTables: 'قائمة الجداول',
   },
   he: {
     contents: 'תוכן עניינים',
@@ -222,6 +342,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'כריכה',
     notes: 'הערות שוליים',
     bibliography: 'ביבליוגרפיה',
+    figure: 'איור',
+    table: 'טבלה',
+    clause: 'סעיף',
+    section: 'פרק',
+    listOfFigures: 'רשימת איורים',
+    listOfTables: 'רשימת טבלאות',
   },
   hi: {
     contents: 'विषय-सूची',
@@ -232,6 +358,12 @@ const TABLE: Readonly<Record<string, Boilerplate>> = {
     cover: 'आवरण',
     notes: 'टिप्पणियाँ',
     bibliography: 'ग्रंथ-सूची',
+    figure: 'चित्र',
+    table: 'तालिका',
+    clause: 'खंड',
+    section: 'अनुभाग',
+    listOfFigures: 'चित्र सूची',
+    listOfTables: 'तालिका सूची',
   },
 };
 

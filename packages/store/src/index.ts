@@ -144,6 +144,16 @@ export { emptyCoherenceState, type CoherenceFindingState, type CoherenceRunState
 export { checkWordsOf, dismissalLabelOf } from './coherence-words.js';
 
 export { countBody, WORD_RULE_VERSION, wordRuleInUse } from './word-count.js';
+export {
+  LIMIT_EXCLUSIONS,
+  LIMIT_WORDS_PER_PAGE,
+  SectionLimitCapError,
+  limitBodyText,
+  sectionLimitCount,
+  type LimitExclusion,
+  type LimitMetric,
+  type SectionLimitOptions,
+} from './section-limits.js';
 export { folderRole, isPartFolder, isStructuralFolder, partFolderIds } from './structure.js';
 
 export {
@@ -406,6 +416,22 @@ export type { RetryableAssetStaging } from './asset-staging.js';
 export { createMemorySourceStaging } from './source-staging.js';
 export type { SourceStaging, StagedSource, StagedSourceExtraction } from './source-staging.js';
 export type { ProjectSourcePort } from './commands-sources-import.js';
+// The shelf's pure quote verification and record shapes (sources-and-evidence.md §3.2, §5.6): exported through the store for packages
+// that already depend on it (the coherence citation checks), so no second dependency edge is needed.
+export {
+  SOURCE_LIMITS,
+  projectionLines,
+  sourceProjectionArtifactPath,
+  validProjection,
+  verifyAnchor,
+  type ReadingProjection,
+  type Source,
+  type SourceAddress,
+  type SourceAnchor,
+  type SourceAnnotation,
+  type VerificationResult,
+  type VerificationStatus,
+} from '@caotang/sources';
 export { backfillAssetRecords } from './picture-backfill.js';
 // Retention-safe picture storage (pictures.md §6.4.2, §6.5, §6.6.1): the retention inventory's root contracts, the sweep's preview
 // and rechecked execution, the rename-by-hash re-link, the bulk working-copy reference rewrite, the storage budget and the bundle's

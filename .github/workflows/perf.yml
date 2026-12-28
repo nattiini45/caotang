@@ -1,0 +1,277 @@
+# Performance harness (#396): budgets for the built web app and the desktop shell on the 300k-word fixture (#395).
+#
+# What runs:
+#   - `pull-request`: every pull request runs the light profile twice in one Linux job — once against `main`'s build
+#     (.local/ab/base) and once against the pull request's build — for the web build and the desktop shell (under
+#     xvfb). perf/compare.mjs compares head with main on the same runner and fails on a regression over 10% or a value
+#     over its 1.5x absolute ceiling (when main is already over that ceiling, only the regression fails), then posts
+#     the table as a pull-request comment (same-repository pull requests: a fork's token cannot comment) and in the
+#     job summary. An Electron upgrade is a pull request like any other, so it gets the same desktop A/B run.
+#   - `nightly` (schedule and workflow_dispatch): the light profile plus the 30-minute soak on ubuntu-22.04,
+#     windows-latest and macos-14, writing one history-entry.jsonl per operating system. The soak keeps the web build
+#     and the desktop shell open side by side, so the 30 minutes is paid once per leg.
+#   - `history`: merges the three legs' entries into perf/history.jsonl on the `perf/history` branch and opens or
+#     updates one pull request for it. It never pushes to main. Opening that pull request with GITHUB_TOKEN needs the
+#     repository setting Settings -> Actions -> General -> "Allow GitHub Actions to create and approve pull requests";
+#     when it is off, the perf/history branch still receives the night's history and the job fails with an error naming
+#     the setting. The uploaded result folders hold JSON and markdown only: Electron profiles live in the OS temp dir.
+#
+# Cost: the pull-request job installs and builds four trees (main's and the pull request's web app, MCP bundle and
+# shell), installs Chromium and Electron, and runs both scenarios on both sides: about 12-15 minutes of ubuntu-22.04
+# time per pull request. The nightly matrix is about 45 minutes per leg (installs, builds and the 30-minute soak),
+# roughly 2.25 runner-hours a night — about 9.75 billable hours at GitHub's 1x Linux / 2x Windows / 10x macOS rates
+# if the repository were private (public repositories' standard runners are not billed). The nightly run reports
+# over-budget values and fails only when a measurement is missing; the pull-request A/B is the gate.
+name: perf
+
+on:
+  pull_request:
+  schedule:
+    - cron: '43 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: perf-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pull-request:
+    name: perf A/B against main (Linux)
+    if: github.event_name == 'pull_request'
+    # ubuntu-22.04, like desktop-smoke.yml: Electron runs with Chromium's sandbox on, and ubuntu-24.04's
+    # unprivileged-userns restriction stops the npm-installed chrome-sandbox helper from starting.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check out main for the A/B baseline
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          path: .local/ab/base
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Enable corepack (pnpm from packageManager)
+        run: corepack enable
+
+      - name: Install (this pull request)
+        run: pnpm install --frozen-lockfile --engine-strict
+
+      - name: Install (main)
+        working-directory: .local/ab/base
+        run: pnpm install --frozen-lockfile --engine-strict
+
+      - name: Install Chromium for Playwright
+        run: |
+          bash tools/ci/apt-install.sh
+          pnpm exec playwright install --with-deps chromium
+
+      - name: Build this pull request (web app, MCP bundle, desktop shell) and install Electron
+        run: |
+          pnpm build
+          pnpm --filter @caotang/mcp-server build
+          pnpm --filter @caotang/desktop-shell build
+          pnpm --filter @caotang/desktop-shell exec install-electron
+
+      - name: Build main (web app, MCP bundle, desktop shell) and install Electron
+        working-directory: .local/ab/base
+        run: |
+          pnpm build
+          pnpm --filter @caotang/mcp-server build
+          pnpm --filter @caotang/desktop-shell build
+          pnpm --filter @caotang/desktop-shell exec install-electron
+
+      # The fixture is generated into .local (ignored by git) by perf/run.mjs from tools/perf/make-fixture.ts --seed 395;
+      # both sides open the same deterministic project folder. Never commit it.
+      - name: Measure main (web and desktop, light profile)
+        run: |
+          node perf/run.mjs --surface web --app .local/ab/base --out .local/perf-results/base
+          xvfb-run -a node perf/run.mjs --surface desktop --app .local/ab/base --out .local/perf-results/base
+
+      - name: Measure this pull request (web and desktop, light profile)
+        run: |
+          node perf/run.mjs --surface web --out .local/perf-results/head
+          xvfb-run -a node perf/run.mjs --surface desktop --out .local/perf-results/head
+
+      - name: Compare with main (fails on a regression over 10% or a 1.5x absolute ceiling)
+        run: node perf/compare.mjs --base-dir .local/perf-results/base --head-dir .local/perf-results/head --markdown perf-comment.md --title "pull request against main (Linux)"
+
+      # perf/compare.mjs already appended the table to the job summary; this step only adds the pull-request comment.
+      - name: Comment the table on the pull request
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          if [ -f perf-comment.md ]; then
+            if [ "$SAME_REPO" = "true" ]; then
+              gh pr comment "$PR" --body-file perf-comment.md
+            else
+              echo "A pull request from a fork's token is read-only; its table is in the job summary and the perf-results-pull-request artifact."
+            fi
+          fi
+
+      - name: Upload the performance results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-results-pull-request
+          path: .local/perf-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  nightly:
+    name: perf nightly (${{ matrix.os }})
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-14]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Enable corepack (pnpm from packageManager)
+        run: corepack enable
+
+      - name: Install
+        run: pnpm install --frozen-lockfile --engine-strict
+
+      - name: Install Chromium for Playwright
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            bash tools/ci/apt-install.sh
+            pnpm exec playwright install --with-deps chromium
+          else
+            pnpm exec playwright install chromium
+          fi
+
+      - name: Build the web app, MCP bundle and desktop shell, and install Electron
+        shell: bash
+        run: |
+          pnpm build
+          pnpm --filter @caotang/mcp-server build
+          pnpm --filter @caotang/desktop-shell build
+          pnpm --filter @caotang/desktop-shell exec install-electron
+
+      # ubuntu runners ship xvfb-run (desktop-smoke.yml runs the shell the same way); Windows and macOS have a display.
+      - name: Measure the web build and the desktop shell (light profile, Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: xvfb-run -a node perf/run.mjs --surface all --out .local/perf-results
+
+      - name: Measure the web build and the desktop shell (light profile)
+        if: runner.os != 'Linux'
+        shell: bash
+        run: node perf/run.mjs --surface all --out .local/perf-results
+
+      - name: Soak both surfaces for 30 minutes (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: xvfb-run -a node perf/run.mjs --surface soak --out .local/perf-results --profile nightly
+
+      - name: Soak both surfaces for 30 minutes
+        if: runner.os != 'Linux'
+        shell: bash
+        run: node perf/run.mjs --surface soak --out .local/perf-results --profile nightly
+
+      # The nightly legs report and record over-budget values; they fail only when a required measurement is missing.
+      - name: Report the benchmarks and write this leg's history entry
+        shell: bash
+        run: node perf/compare.mjs --head-dir .local/perf-results --mode nightly --report-only --record .local/perf-results/history-entry.jsonl --markdown .local/perf-results/report.md --title "nightly (${{ matrix.os }})"
+
+      - name: Upload the performance results and history entry
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-results-${{ matrix.os }}
+          path: .local/perf-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  history:
+    name: perf history pull request
+    needs: nightly
+    if: always() && github.event_name != 'pull_request' && needs.nightly.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: history-artifacts
+          pattern: perf-results-*
+
+      # Opening the rolling pull request with GITHUB_TOKEN requires the repository setting Settings -> Actions -> General ->
+      # "Allow GitHub Actions to create and approve pull requests". The branch push happens first, so when the setting is off the
+      # night's history is still on perf/history; the step then fails with an error annotation naming the setting.
+      - name: Merge the entries into perf/history.jsonl on the perf/history branch and open or update its pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin perf/history >/dev/null 2>&1; then
+            git fetch origin perf/history
+            git checkout -B perf/history origin/perf/history
+            git merge --no-edit -X ours origin/main
+          else
+            git checkout -B perf/history origin/main
+          fi
+          node perf/merge-history.mjs --entries history-artifacts --history perf/history.jsonl
+          if git diff --quiet -- perf/history.jsonl; then
+            echo "No new history entries this night."
+          else
+            git add perf/history.jsonl
+            git commit -m "Nightly performance soak history for $(date -u +%F)"
+            git push origin perf/history
+          fi
+          # A previous run may have pushed the branch and then failed to open the pull request (the setting was off); the
+          # branch still differs from main, so check for and open the pull request whether or not this run added entries.
+          if git diff --quiet origin/main perf/history -- perf/history.jsonl; then
+            echo "The perf/history branch carries no history that main lacks."
+            exit 0
+          fi
+          existing="$(gh pr list --head perf/history --state open --json number --jq '.[0].number // ""')"
+          if [ -z "$existing" ]; then
+            if ! gh pr create --base main --head perf/history --title "Nightly performance soak history" --body "Appends the nightly soak measurements for web and desktop (ubuntu-22.04, windows-latest, macos-14) to perf/history.jsonl from $RUN_URL. Merge when convenient; the next nightly adds to this branch while the pull request stays open."; then
+              echo "::error title=perf history pull request::The perf/history branch has this night's history, but the workflow could not open its pull request. Enable 'Allow GitHub Actions to create and approve pull requests' under Settings -> Actions -> General -> Workflow permissions, then open a pull request from perf/history by hand or re-run this job."
+              exit 1
+            fi
+          fi

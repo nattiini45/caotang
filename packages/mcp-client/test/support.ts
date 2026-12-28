@@ -8,7 +8,7 @@
 import { createMcpHandler, ProtocolError, ProtocolErrorCode, ResourceNotFoundError, Server, type McpHttpHandler, type Tool } from '@modelcontextprotocol/server';
 import { afterEach } from 'vitest';
 
-import { MODERN_REVISION, createMcpClient, type McpClient, type McpClientOptions, type McpServerConfig, type ToolPin } from '../src/index.js';
+import { MODERN_REVISION, createMcpClient, type McpClient, type McpClientOptions, type McpHttpServerConfig, type McpServerConfig, type ToolPin } from '../src/index.js';
 
 /** The key of the one server most wire tests configure. */
 export const SERVER_KEY = 's_AAAAAAAAAA';
@@ -275,7 +275,7 @@ function rpcMethodOf(body: string): string {
 }
 
 /** A server config for a test: a key, a name, and a URL on a made-up host. The URL never resolves; the fixture answers it. */
-export function serverFor(key: string, name = 'Story Bible', overrides: Partial<McpServerConfig> = {}): McpServerConfig {
+export function serverFor(key: string, name = 'Story Bible', overrides: Partial<McpHttpServerConfig> = {}): McpServerConfig {
   return {
     key,
     name,

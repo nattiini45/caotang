@@ -6,6 +6,7 @@ import { canonicalJson, isRecord } from '../../util.js';
 import { type CompactionActivity } from '../events.js';
 import { complete, type Completion } from '../drafting.js';
 import { compactionSystem, COMPACTION_SECTIONS } from '../protocol.js';
+import { envelopeJson } from '../../envelope-json.js';
 import { spotlight } from '../untrusted.js';
 import type { Turn } from './types.js';
 import { checkStop, BudgetExceeded } from './stop.js';
@@ -32,7 +33,7 @@ export function createCompaction(ctx: LoopContext): CompactionApi {
     const external = previous?.external === true || older.some((entry) => entry.external === true);
     const messages: ChatMessage[] = [
       { role: 'system', content: compactionSystem(compaction.summaryTokens) },
-      { role: 'user', content: `${focus === undefined ? '' : `Writer's focus for this compaction: ${focus}\n\n`}${spotlight(JSON.stringify({ previousSummary: previous?.text ?? null, turns: older.map(({ readPolicy: _policy, ...entry }) => entry) }), { kind: 'session-summary', external }, turn.nonce)}` },
+      { role: 'user', content: `${focus === undefined ? '' : `Writer's focus for this compaction: ${focus}\n\n`}${spotlight(envelopeJson({ previousSummary: previous?.text ?? null, turns: older.map(({ readPolicy: _policy, ...entry }) => entry) }), { kind: 'session-summary', external }, turn.nonce)}` },
     ];
     const before = gateway.ledger.turnTotals(turn.id);
     const beforeRows = gateway.ledger.turnRowsOf(turn.id).map((row) => ({ ...row }));

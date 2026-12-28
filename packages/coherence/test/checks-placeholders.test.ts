@@ -221,7 +221,7 @@ describe('the placeholder sweep', () => {
   });
 
   it('pairs backtick runs only with the next run of the same length in their own block', () => {
-    const body = ['`` unmatched two', '', '`TODO visible', '', '```` unmatched four', '', 'end `single` word'].join('\n');
+    const body = ['`` unmatched two', '', '`TODO visible', '', 'text ```` unmatched four', '', 'end `single` word'].join('\n');
     const drafts = draftsOf([{ id: 'one', title: 'Runs', body }]);
     expect(drafts.map((draft) => draft.factGroup)).toEqual(['one|placeholder:todo']);
     expect(drafts[0]?.evidence[0]?.quote).toBe('`TODO visible');

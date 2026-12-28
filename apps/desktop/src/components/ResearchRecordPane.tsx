@@ -21,7 +21,21 @@ import type { ProjectSession } from '../app/session.js';
 import { citationViewOf, groupRecords, supersedesOf, type RecordCitationView, type RecordKindFilter } from '../app/research-model.js';
 import { explain } from './actions.js';
 import { useCitationStatuses, type CitationDisplay } from './citation-status.js';
-import { CitedAnswer } from './cited-answer.js';
+import { LazyBoundary, lazyNamed } from './lazy-view.js';
+
+/**
+ * The cited answer's strings travel in the agent chunk's catalogue (i18n.md §3.3), and this pane is the sources chunk's, so the
+ * component is loaded lazily and waits for that catalogue, as the editor's passage menu does: a static import would draw it
+ * before the chunk registered its messages.
+ */
+const CitedAnswerLazy = lazyNamed(
+  () => import('./cited-answer.js'),
+  'CitedAnswer',
+  async () => {
+    const { agentCatalogueReady } = await import('./agent-catalogue.js');
+    await agentCatalogueReady;
+  },
+);
 import { useReport, useSession } from './shared.js';
 import './research-record.css';
 
@@ -262,13 +276,15 @@ export function ResearchRecordPane({ session, recordTarget = null, onOpenPassage
                   ))}
                 </p>
               )}
-              <CitedAnswer
-                text={selected.body}
-                citations={citationViews}
-                titleOf={titleOf}
-                {...(onOpenPassage === undefined ? {} : { onOpen: (citation: RecordCitationView) => onOpenPassage(citation) })}
-                statusOf={statusOf}
-              />
+              <LazyBoundary label={t`the cited answer`} variant="notice">
+                <CitedAnswerLazy
+                  text={selected.body}
+                  citations={citationViews}
+                  titleOf={titleOf}
+                  {...(onOpenPassage === undefined ? {} : { onOpen: (citation: RecordCitationView) => onOpenPassage(citation) })}
+                  statusOf={statusOf}
+                />
+              </LazyBoundary>
               <div className="research-record-actions">
                 {onContinueFromRecord === undefined ? null : (
                   <Button type="button" data-testid="continue-from-record" onClick={() => onContinueFromRecord(selected)}><Trans>Continue from here</Trans></Button>

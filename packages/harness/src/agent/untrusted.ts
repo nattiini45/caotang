@@ -13,6 +13,7 @@
 import { nonceFor, scanForInjection, spotlight, UNTRUSTED_OPEN, type InjectionHit } from '@caotang/context';
 import type { TaintRef } from '@caotang/mcp-client';
 
+import { envelopeJson } from '../envelope-json.js';
 import { hookLabel } from '../hooks.js';
 import { isRecord } from '../util.js';
 import { sessionHistoryText } from '../tools/session-history.js';
@@ -118,14 +119,14 @@ function resultOf(result: { readonly tool: string; readonly ok: boolean; readonl
   if (!result.ok) {
     const from = outside?.(result.tool);
     if (from === undefined) return JSON.stringify({ ...head, ok: false, error: result.body });
-    const text = typeof result.body === 'string' ? result.body : (JSON.stringify(result.body) ?? '');
+    const text = typeof result.body === 'string' ? result.body : envelopeJson(result.body);
     return `${JSON.stringify({ ...head, ok: false, error: 'in the untrusted block below' })}\n${spotlight(text, { kind: 'mcp-result', ...from }, nonce)}`;
   }
   if (result.tool === 'session.history') return sessionHistoryText(result.body, nonce, named);
   if (isExternalBody(result.body)) {
     const { content, ...rest } = result.body;
     const line = JSON.stringify({ ...head, ok: true, data: { ...rest, content: 'in the untrusted block below' } });
-    const text = typeof content === 'string' ? content : (JSON.stringify(content) ?? '');
+    const text = typeof content === 'string' ? content : envelopeJson(content);
     return `${line}\n${spotlight(text, { kind: 'mcp-result', serverName: result.body.source.serverName, toolName: result.body.source.toolName }, nonce)}`;
   }
   if (externalMatches(result.body).length > 0) {

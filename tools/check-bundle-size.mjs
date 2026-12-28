@@ -92,7 +92,13 @@ export const BUDGET = {
     // Modal Tab cycling (#919) must be installed before any native modal opens: 804.5 kB raw measured after the candidate list was kept explicit
     // (the shorter all-elements query counted non-focusable anchors), so the cap is that measurement plus about 1%, rounded up to the thousand.
     'app-shared': 812_000,
-    'package-shared': 535_000,
+    // Section limits (#443) add the estimated-pages goal metric, the goal exclusions and the hooks limits field with their
+    // validation messages to the furniture and bus modules startup loads: 537.0 kB raw (537,033 bytes) measured on the merge
+    // of main at 7e84973de, where main measures 527.8 kB. The validation runs synchronously on project load and every command,
+    // so it cannot move to an on-use chunk; the scanner itself rides vendor-store under its cap, no dependency was added and
+    // no module moved onto the first load. The cap is that measurement plus about 1%, rounded up to the thousand.
+    // [bundle-raise rule 2026-12-27]
+    'package-shared': 543_000,
     // #389's shared-preview validation adds the explicitly unattached codex row shape: 716.0 kB raw measured, while the whole first load stays under its fixed ceiling. The cap is that measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-03]
     // A hall's starter (H-3, halls.md §5.1) adds the compound \`hall.apply\` apply and the plan it commits: 728.0 kB raw measured on the merged
     // Halls phases, +8.9 kB over main's 719.1 kB. Tried first: the apply reuses the store's own \`addNode\`/\`addDocument\`, \`mintFurnitureId\` and

@@ -1013,7 +1013,17 @@
             "av.untimed-segment",
             "av.speaker-unknown",
             "av.runtime-overrun",
-            "draft.placeholders"
+            "reference.unresolved",
+            "term.used-not-defined",
+            "term.defined-not-used",
+            "term.defined-twice",
+            "term.capitalisation",
+            "term.used-before-definition",
+            "draft.placeholders",
+            "citation.unregistered",
+            "citation.uncited",
+            "citation.quote-mismatch",
+            "citation.pinpoint-missing"
           ],
           "description": "A deterministic check id."
         },
@@ -3254,7 +3264,8 @@
         "type": "string",
         "enum": [
           "words",
-          "chars"
+          "chars",
+          "pages"
         ],
         "description": "What is counted. Defaults to words."
       },

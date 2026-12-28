@@ -369,6 +369,11 @@ msgid "Note"
 msgstr "Notiz"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceReader.tsx
+msgid "Nothing is highlighted on this page yet."
+msgstr "Auf dieser Seite ist noch nichts markiert."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Nothing on the shelf yet."
 msgstr "Noch nichts auf der Ablage."
@@ -619,6 +624,11 @@ msgstr "Textextraktion"
 msgid "The address the file came from, as you know it. Caotang keeps the file you imported; it does not open the address later."
 msgstr "Die Adresse, von der die Datei stammt, so wie Sie sie kennen. Caotang behält die von Ihnen importierte Datei; die Adresse wird später nicht geöffnet."
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "the cited answer"
+msgstr "die zitierte Antwort"
+
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceRetextSection.tsx
 msgid "The file for this source is not in the project."
@@ -628,6 +638,11 @@ msgstr "Die Datei für diese Quelle ist nicht im Projekt."
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "The import did not finish. The PDFs are still ready to try again."
 msgstr "Der Import wurde nicht abgeschlossen. Die PDFs sind weiterhin bereit für einen erneuten Versuch."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/SourceReader.tsx
+msgid "The page text has changed, so the cited passage could not be located."
+msgstr "Der Seitentext hat sich geändert, daher konnte die zitierte Passage nicht gefunden werden."
 
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceRetextSection.tsx

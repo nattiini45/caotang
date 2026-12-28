@@ -34,6 +34,7 @@ export {
 } from './untrusted.js';
 
 export { entryWithheld, withhold, withheldState, scrubbed, scrubMemory, type WithheldView } from './withheld.js';
+export { pinnedSourceIds } from './overrides.js';
 export {
   deserializeContextConfig,
   projectContextInput,

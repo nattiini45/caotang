@@ -46,6 +46,7 @@ import { activeTheme, applyTheme, rememberTheme, type Theme } from '../app/theme
 import { useFolderWatch } from '../app/use-folder-watch.js';
 import type { StartIntent } from '../App.js';
 import type { CenterMode } from './Binder.js';
+import type { SourcePassageTarget } from './SourceReader.js';
 import { mediaKindOf, mediaPortsFor, mediaViewFor } from '../media/index.js';
 import { LazyBoundary } from './lazy-view.js';
 import { EditorPane } from './EditorPane.js';
@@ -168,12 +169,17 @@ export function Workspace({
   // A citation chip's navigation (sources-and-evidence.md §5.2): the shelf opens at the passage's page and the centre
   // switches so the writer lands in the reader. Each activation is a fresh object, so a repeat of the same citation
   // still navigates — the shelf and the reader both answer a request by identity, never by a serial.
-  const [shelfPassage, setShelfPassage] = useState<({ readonly sourceId: string; readonly span?: { readonly from: number; readonly to: number } } & ({ readonly page: number } | { readonly block: string })) | null>(null);
-  const openCitation = (citation: { readonly sourceId: string; readonly start?: number; readonly end?: number } & ({ readonly page: number } | { readonly block: string })): void => {
-    const { start, end, ...position } = citation;
-    setShelfPassage({ ...position, ...(start !== undefined && end !== undefined ? { span: { from: start, to: end } } : {}) });
+  const [shelfPassage, setShelfPassage] = useState<SourcePassageTarget | null>(null);
+  const openCitation = (citation: { readonly sourceId: string; readonly start?: number; readonly end?: number; readonly quote?: string; readonly annotationId?: string; readonly emptyNote?: boolean } & ({ readonly page: number } | { readonly block: string })): void => {
+    const { start, end, quote, annotationId, ...position } = citation;
+    const mark = annotationId !== undefined ? { annotationId } : start !== undefined && end !== undefined && quote !== undefined ? { from: start, to: end, quote } : undefined;
+    setShelfPassage(mark === undefined ? position : { ...position, mark });
     setCenter('sources');
   };
+  // Once the shelf has landed on a target it acknowledges it, so a manual reopening of Sources does not replay the landing.
+  const consumeShelfPassage = useCallback((target: SourcePassageTarget): void => {
+    setShelfPassage((current) => (current === target ? null : current));
+  }, []);
   // The research record's two gestures (sources-and-evidence.md §6.2, §6.3): a saved turn's record target for the Sources view,
   // and *Continue from here*, which opens the panel with the record and seeds the follow-up without sending anything.
   const [researchRecordTarget, setResearchRecordTarget] = useState<{ readonly recordId: string; readonly serial: number } | null>(null);
@@ -529,6 +535,7 @@ export function Workspace({
     <EditorPane
       session={session}
       onDiscussPassage={discussPassage}
+      onOpenSourcePassage={openCitation}
       docId={docId}
       onNewDocument={() => createAndEdit(newItemParent(state, selected), 'document')}
       onNewChapter={
@@ -621,6 +628,7 @@ export function Workspace({
     shelfPassage,
     recordTarget: researchRecordTarget,
     onContinueFromRecord: continueFromRecord,
+    consumeShelfPassage,
     agentProps,
     openProviders,
     storageBanner,

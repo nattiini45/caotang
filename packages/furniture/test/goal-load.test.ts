@@ -62,15 +62,15 @@ describe('unknown comparator or metric (§3: dropped with a load warning)', () =
     expect(notices[0]?.message).toContain('roughly');
   });
 
-  it('drops a goal whose metric this build does not measure (words and chars are the metrics, §9.2)', () => {
-    const { goals, notices } = parseProjectGoals([{ ...VALID, metric: 'pages' }]);
+  it('drops a goal whose metric this build does not measure (words, characters and pages are the metrics, §9.2, §11)', () => {
+    const { goals, notices } = parseProjectGoals([{ ...VALID, metric: 'sentences' }]);
     expect(goals).toEqual([]);
-    expect(notices[0]?.message).toContain('pages');
+    expect(notices[0]?.message).toContain('sentences');
   });
 
   it('says a dropped goal is not written back, so the writer learns it will be lost on save', () => {
-    const { notices } = parseProjectGoals([{ ...VALID, metric: 'pages' }]);
-    expect(notices[0]?.message).toBe('project goal dropped on load: unknown metric "pages"; it is not written back');
+    const { notices } = parseProjectGoals([{ ...VALID, metric: 'sentences' }]);
+    expect(notices[0]?.message).toBe('project goal dropped on load: unknown metric "sentences"; it is not written back');
   });
 });
 

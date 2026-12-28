@@ -1,11 +1,5 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2026-12-07 15:53+0000\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=utf-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"X-Generator: @lingui/cli\n"
-"Language: de\n"
 
 #. A document the review reads; the value is a formatted token count.
 #: apps/desktop/src/components/agent/plan/previews/review-preview.tsx
@@ -126,6 +120,11 @@ msgstr "{omitted, plural, one {# weitere Änderung ist hier nicht aufgeführt. S
 #: apps/desktop/src/components/agent/plan/previews/transcription-preview.tsx
 msgid "{pageCount, plural, one {# page} other {# pages}} in {requestCount, plural, one {# request} other {# requests}} per read ({batches}). Up to {maxRequestCount, plural, one {# request} other {# requests}} if every batch needs single-page retries."
 msgstr "{pageCount, plural, one {# Seite} other {# Seiten}} in {requestCount, plural, one {# Anfrage} other {# Anfragen}} pro Lesevorgang ({batches}). Bis zu {maxRequestCount, plural, one {# Anfrage} other {# Anfragen}}, wenn jeder Stapel einzelne Seiten erneut lesen muss."
+
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "{position} — {state}"
+msgstr "{position} — {state}"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/use-panel-restore.ts
@@ -363,6 +362,12 @@ msgstr "Diese Aufgabe automatisch starten lassen?"
 msgid "Allow write access to the project folder, then retry the folder copy."
 msgstr "Erlauben Sie Schreibzugriff auf den Projektordner und versuchen Sie die Ordnerkopie erneut."
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "ambiguous"
+msgstr "mehrdeutig"
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent-turns.ts
 msgid "An earlier summary was removed because its covered turns changed. The original turns remain. Compact again to make a new summary."
@@ -551,7 +556,9 @@ msgid "Binder"
 msgstr "Binder"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
 #: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/cited-answer.tsx
 msgid "block {block}"
 msgstr "Block {block}"
 
@@ -576,6 +583,8 @@ msgstr "Abbrechen"
 msgid "Cancelled"
 msgstr "Abgebrochen"
 
+#. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #. Interpolated values: calls, cap, error
 #. Interpolated values: calls, cap, error
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
@@ -619,6 +628,16 @@ msgstr "Sicherungspunkt · auf den Stand vor diesem Durchlauf zurücksetzen"
 msgid "Choose a provider in Settings, then run /context again. No request was sent."
 msgstr "Wählen Sie in den Einstellungen einen Anbieter und führen Sie /context erneut aus. Es wurde keine Anfrage gesendet."
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "Citation {number}: {title}, block {block}"
+msgstr "Zitat {number}: {title}, Block {block}"
+
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "Citation {number}: {title}, page {page}"
+msgstr "Zitat {number}: {title}, Seite {page}"
+
 #. The citation evidence picker: number is a page number, shown and total are occurrence counts.
 #. The citation evidence picker: number is a page number, shown and total are occurrence counts.
 #: apps/desktop/src/components/CitationEvidencePicker.tsx
@@ -632,6 +651,7 @@ msgstr "Erneut klicken, um diesen Text zu senden"
 
 #. The citation evidence picker: number is a page number, shown and total are occurrence counts.
 #: apps/desktop/src/components/CitationEvidencePicker.tsx
+#: apps/desktop/src/components/EditorPassageMenu.tsx
 msgid "Close"
 msgstr "Schließen"
 
@@ -757,6 +777,10 @@ msgstr "Gesprächszusammenfassung"
 msgid "Conversation rewound. The agent no longer sees that turn or the ones after it."
 msgstr "Unterhaltung zurückgespult. Der Agent sieht diesen Durchlauf und die folgenden nicht mehr."
 
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Copy"
+msgstr "Kopieren"
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
@@ -764,6 +788,10 @@ msgstr "Unterhaltung zurückgespult. Der Agent sieht diesen Durchlauf und die fo
 #: apps/desktop/src/app/agent-turns.ts
 msgid "Current request context"
 msgstr "Kontext der aktuellen Anfrage"
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Cut"
+msgstr "Ausschneiden"
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/step-row.tsx
@@ -799,6 +827,10 @@ msgstr "Dialog, den dieser Schritt in „<0/>“ schreibt, vor der Genehmigung a
 #: apps/desktop/src/components/ReviewDialog.tsx
 msgid "Diff layout"
 msgstr "Vergleichsansicht"
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Discuss selection"
+msgstr "Auswahl besprechen"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
@@ -843,6 +875,12 @@ msgstr "Entwirf die fehlende Szene in Kapitel 4"
 #: apps/desktop/src/components/agent/plan/step-row.tsx
 msgid "Drafted against an earlier text"
 msgstr "Gegen einen früheren Text entworfen"
+
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "drifted"
+msgstr "verändert"
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/step-row.tsx
@@ -985,6 +1023,10 @@ msgstr "Ab hier abzweigen"
 msgid "From an earlier visit"
 msgstr "Von einem früheren Besuch"
 
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Go to source"
+msgstr "Zur Quelle"
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Goal"
@@ -1110,6 +1152,12 @@ msgstr "Darf nichts ändern"
 msgid "Messages from {serverName}, not written by you"
 msgstr "Nachrichten von {serverName}, nicht von Ihnen geschrieben"
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "missing"
+msgstr "fehlend"
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/panel-header.tsx
@@ -1124,8 +1172,8 @@ msgstr "Modus: {modeKey, select, planOnly {Nur planen} ask {Fragen} acceptEdits 
 
 #. Interpolated values: calls
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx
-msgid "Model calls send project context to your configured provider and may incur charges. The call limit is not a spending limit. Changing the plan, schedule, permission or cap requires a new allowance."
-msgstr "Modellaufrufe senden Projektkontext an Ihren konfigurierten Anbieter und können Kosten verursachen. Die Aufrufgrenze ist keine Kostengrenze. Änderungen am Plan, Zeitplan, an der Berechtigung oder Grenze brauchen eine neue Erlaubnis."
+msgid "Model calls send project context to your configured provider and may incur charges. The call limit is not a spending limit. Changing what the task does, its schedule, permission or cap requires a new allowance."
+msgstr "Modellaufrufe senden Projektkontext an Ihren konfigurierten Anbieter und können Kosten verursachen. Die Aufrufgrenze ist keine Kostengrenze. Änderungen an dem, was die Aufgabe tut, an ihrem Zeitplan, ihrer Berechtigung oder ihrer Grenze brauchen eine neue Erlaubnis."
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/step-row.tsx
@@ -1141,6 +1189,10 @@ msgstr "Änderungsvorschlag des Modell-Hooks"
 #: apps/desktop/src/components/agent/plan/previews/transcription-preview.tsx
 msgid "More than 20 pages are selected. Review them in smaller batches if the request budget is tight."
 msgstr "Mehr als 20 Seiten sind ausgewählt. Prüfen Sie sie in kleineren Stapeln, wenn das Anfrage-Budget knapp ist."
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "More than one source on the shelf carries this citation's key. Give each source its own bibliography key in the source's inspector."
+msgstr "Mehr als eine Quelle im Regal trägt den Schlüssel dieses Zitats. Geben Sie jeder Quelle im Inspektor der Quelle einen eigenen Bibliografieschlüssel."
 
 #. Messages the writer typed while a turn runs. Interpolated values: number is the position in the queue.
 #: apps/desktop/src/components/AgentQueue.tsx
@@ -1162,6 +1214,12 @@ msgstr "Schritt {number} nach unten verschieben"
 msgid "Move step {number} up"
 msgstr "Schritt {number} nach oben verschieben"
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "moved"
+msgstr "verschoben"
+
 #. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/ReviewDialog.tsx
 msgid "Moves"
@@ -1171,6 +1229,11 @@ msgstr "Verschiebt"
 #: apps/desktop/src/components/agent/plan/previews/timeline-preview.tsx
 msgid "Must follow"
 msgstr "Muss folgen"
+
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "Nearest match in the current text:"
+msgstr "Nächste Stelle im jetzigen Text:"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/ask-back.tsx
@@ -1253,6 +1316,10 @@ msgstr "Es ist noch kein Skript verknüpft."
 #: apps/desktop/src/components/agent/plan/previews/transcription-preview.tsx
 msgid "No second read"
 msgstr "Keine zweite Lesung"
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "No source on the shelf carries this citation's key. The key is the source's bibliography key, edited in the source's inspector."
+msgstr "Keine Quelle im Regal trägt den Schlüssel dieses Zitats. Der Schlüssel ist der Bibliografieschlüssel der Quelle und wird im Inspektor der Quelle bearbeitet."
 
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
@@ -1359,6 +1426,11 @@ msgstr "Nur ein Plan kann seine Ergebnisse im Posteingang zur Prüfung bereitste
 msgid "Only a saved, settled turn can be forked."
 msgstr "Nur ein gespeicherter, abgeschlossener Durchgang kann abgezweigt werden."
 
+#. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
+#: apps/desktop/src/app/agent-queued-review.ts
+msgid "Only an instruction can be planned for the Inbox."
+msgstr "Nur eine Anweisung kann für den Posteingang geplant werden."
+
 #. Save to the research record. title is a record title.
 #: apps/desktop/src/components/agent/save-answer-record.tsx
 msgid "Open in the research record"
@@ -1406,7 +1478,9 @@ msgid "Page {number}: covered lines {before} → {after}"
 msgstr "Seite {number}: abgedeckte Zeilen {before} → {after}"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
 #: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/cited-answer.tsx
 msgid "page {page}"
 msgstr "Seite {page}"
 
@@ -1480,6 +1554,11 @@ msgstr "Der Modus „Nur Plan“ führt keine Prüfungen aus. Wechseln Sie zu �
 #: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Plan, not run"
 msgstr "Plan, nicht ausgeführt"
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "Planning needs a model call, which would go past the task's limit of {cap}."
+msgstr "Die Planung braucht einen Modellaufruf, womit das Limit der Aufgabe von {cap} überschritten würde."
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/previews/timeline-preview.tsx
@@ -1902,6 +1981,10 @@ msgstr "Zweite Lesung über eine andere Vision-Route"
 msgid "Second read:"
 msgstr "Zweite Lesung:"
 
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "Selected passage"
+msgstr "Ausgewählte Stelle"
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Send"
@@ -1961,6 +2044,11 @@ msgstr "Einige Seiten haben bereits durchsuchbaren Transkriptionstext. Der bishe
 #: apps/desktop/src/components/agent/plan/previews/transcription-preview.tsx
 msgid "Some pages already point to an approved transcription document. This run is a new ghost and will not rewrite that document."
 msgstr "Einige Seiten verweisen bereits auf ein genehmigtes Transkriptionsdokument. Dieser Lauf ist ein neuer Ghost und überschreibt dieses Dokument nicht."
+
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "Sources cited in this answer"
+msgstr "In dieser Antwort zitierte Quellen"
 
 #. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
 #: apps/desktop/src/components/OvernightRuns.tsx
@@ -2230,6 +2318,7 @@ msgid "The agent could not be started: {error}"
 msgstr "Der Agent konnte nicht gestartet werden: {error}"
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The agent could not be started."
 msgstr "Der Agent konnte nicht gestartet werden."
@@ -2304,6 +2393,7 @@ msgstr "Die Hintergrundroute hat sich seit der Freigabe dieser Prüfung geänder
 msgid "The call"
 msgstr "Der Aufruf"
 
+#. Interpolated values: calls, cap, error
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The call allowance could not be saved, so no model request was sent. Try again after checking browser storage."
@@ -2450,6 +2540,7 @@ msgid "The last turn stopped on a question. Answer it or choose Run the queue."
 msgstr "Der letzte Zug endete an einer Frage. Beantworten Sie sie oder wählen Sie „Warteschlange ausführen“."
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The model call failed: {error}"
 msgstr "Der Modell-Aufruf ist fehlgeschlagen: {error}"
@@ -2458,6 +2549,11 @@ msgstr "Der Modell-Aufruf ist fehlgeschlagen: {error}"
 #: apps/desktop/src/components/agent/plan/step-row.tsx
 msgid "The model hook “<0/>” proposed a rewrite."
 msgstr "Der Modell-Hook „<0/>“ schlägt eine Änderung vor."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "The model returned no plan."
+msgstr "Das Modell hat keinen Plan zurückgegeben."
 
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
@@ -2486,10 +2582,12 @@ msgid "The project closed before the review could continue."
 msgstr "Das Projekt wurde geschlossen, bevor die Prüfung fortgesetzt werden konnte."
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The project closed before the review could start."
 msgstr "Das Projekt wurde geschlossen, bevor die Prüfung starten konnte."
 
+#. Interpolated values: calls, cap, error
 #. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The project is not open here, so the plan can only run now."
@@ -2676,6 +2774,7 @@ msgid "The summary could not be changed: {reason}"
 msgstr "Die Zusammenfassung konnte nicht geändert werden: {reason}"
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "The task's allowance could not be kept, so it stays offered when it is due."
 msgstr "Die Erlaubnis für diese Aufgabe konnte nicht gespeichert werden. Sie wird weiterhin angeboten, wenn sie fällig ist."
@@ -2705,6 +2804,11 @@ msgstr "Denken"
 msgid "This allowance stays in this browser. Drafts wait in the Inbox for your review. Nothing is applied automatically."
 msgstr "Diese Erlaubnis bleibt in diesem Browser. Entwürfe warten im Posteingang auf Ihre Prüfung. Nichts wird automatisch angewendet."
 
+#. Interpolated values: number is a citation chip number, title a source title, page a source page.
+#: apps/desktop/src/components/cited-answer.tsx
+msgid "This answer cites nothing on the shelf."
+msgstr "Diese Antwort zitiert nichts aus dem Regal."
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent-turns.ts
 msgid "This approval is already saving your typing. Wait for it to finish."
@@ -2721,6 +2825,8 @@ msgid "This browser would not keep the review, so it can only run now."
 msgstr "Dieser Browser kann die Prüfung nicht behalten, daher kann sie nur sofort laufen."
 
 #. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
+#. Interpolated values: calls, cap, error
 #: apps/desktop/src/app/task-queue.ts
 msgid "This browser would not keep the run, so it cannot start unattended."
 msgstr "\"\"Dieser Browser würde den Lauf nicht behalten; er kann daher nicht unbeaufsichtigt starten."
@@ -2729,6 +2835,14 @@ msgstr "\"\"Dieser Browser würde den Lauf nicht behalten; er kann daher nicht u
 #: apps/desktop/src/app/task-queue.ts
 msgid "This browser would not keep the task, so this plan can only run now."
 msgstr "Dieser Browser würde die Aufgabe nicht aufbewahren, daher kann dieser Plan nur jetzt ausgeführt werden."
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "This citation names a page this source does not have."
+msgstr "Dieses Zitat nennt eine Seite, die diese Quelle nicht hat."
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "This citation names no page to look up. A locator is the page as you would print it, like the 42 in [@key, S. 42]."
+msgstr "Dieses Zitat nennt keine Seite zum Nachschlagen. Ein Ortsverweis ist die Seite, wie Sie sie drucken würden, etwa die 42 in [@key, S. 42]."
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/caution-notes.tsx
@@ -2749,6 +2863,11 @@ msgstr "Diese Ableitung verknüpft das Skript mit dem Buch."
 #: apps/desktop/src/components/ReviewDialog.tsx
 msgid "This draft was written against text that has since changed, so it does not count as read here. Draft it again before approving."
 msgstr "Dieser Entwurf wurde gegenüber Text erstellt, der seitdem geändert wurde, daher zählt er hier nicht als gelesen. Verfassen Sie ihn vor dem Genehmigen erneut."
+
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This instruction has no recurring task behind it, so nothing was sent. Run its task when it is offered."
+msgstr "Diese Anweisung hat keine wiederkehrende Aufgabe hinter sich, daher wurde nichts gesendet. Führen Sie ihre Aufgabe aus, wenn sie angeboten wird."
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/command-note.tsx
@@ -2807,6 +2926,11 @@ msgstr "Dies stellt den Stand des Projekts vor diesem Schritt des Durchlaufs wie
 msgid "This restores the project to its state before this turn. Your edits since then are included in the restore."
 msgstr "Dies stellt das Projekt auf den Stand vor diesem Durchlauf wieder her. Ihre Änderungen seitdem sind in der Wiederherstellung enthalten."
 
+#. Interpolated values: calls, cap, error
+#: apps/desktop/src/app/task-queue.ts
+msgid "This run could not stage the coherence review: it needs its own approved estimate each time. Automatic planning stays on for this task until you change the allowance."
+msgstr "Dieser Durchlauf konnte die Kohärenzprüfung nicht bereitstellen: Sie braucht jedes Mal eine eigene genehmigte Schätzung. Die automatische Planung bleibt für diese Aufgabe aktiv, bis Sie die Erlaubnis ändern."
+
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent-run-history.ts
 msgid "This run’s log could not be read just now. It has not been changed; reopen the project to try again, or discard it."
@@ -2831,6 +2955,14 @@ msgstr "Das Protokoll dieses Laufs ist beschädigt oder wurde von einer anderen 
 #: apps/desktop/src/components/agent/plan/previews/review-preview.tsx
 msgid "This scope is over the document guard, so approve it only if you mean the whole of it."
 msgstr "Dieser Umfang liegt über der Dokumentengrenze, genehmigen Sie ihn daher nur, wenn Sie wirklich das Ganze meinen."
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "This source has no extracted text to look the passage up in."
+msgstr "Diese Quelle hat keinen extrahierten Text, in dem die Passage nachgeschlagen werden könnte."
+
+#: apps/desktop/src/components/EditorPassageMenu.tsx
+msgid "This source is read in blocks, not pages, so a page number does not say where the passage is. Open the source on the Sources shelf and use Find in source."
+msgstr "Diese Quelle wird in Blöcken gelesen, nicht in Seiten, daher sagt eine Seitenzahl nicht, wo die Passage steht. Öffnen Sie die Quelle im Regal und nutzen Sie „In Quelle suchen“."
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/previews/timeline-preview.tsx
@@ -2999,6 +3131,11 @@ msgstr "Wo jeder Eintrag jetzt sitzt und wohin dieser Schritt ihn setzt"
 #: apps/desktop/src/components/CitationEvidencePicker.tsx
 msgid "Which passage does the citation mean? Choosing one keeps it as the citation's anchor."
 msgstr "Welche Stelle meint das Zitat? Die Wahl wird als Anker des Zitats behalten."
+
+#. The citation evidence picker: number is a page number, shown and total are occurrence counts.
+#: apps/desktop/src/components/CitationEvidencePicker.tsx
+msgid "Which passage does the citation mean? Choosing one opens it in the reader."
+msgstr "Welche Passage meint das Zitat? Die Wahl öffnet sie im Leser."
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/status-cards.tsx

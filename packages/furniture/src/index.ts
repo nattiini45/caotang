@@ -39,6 +39,9 @@ export {
   DEFAULT_FIRST_WEEKDAY,
   GOAL_COMPARATORS,
   GOAL_KINDS,
+  GOAL_METRICS,
+  LIMIT_EXCLUSIONS,
+  LIMIT_WORDS_PER_PAGE,
   MONTHLY_RESET_MAX,
   goalCharsOf,
   goalMet,
@@ -59,6 +62,7 @@ export {
   type GoalState,
   type GoalWindow,
   type GoalWindowOptions,
+  type LimitExclusion,
   type ProjectGoal,
 } from './goal.js';
 

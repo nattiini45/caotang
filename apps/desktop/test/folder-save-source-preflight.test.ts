@@ -522,23 +522,140 @@ it.each([
   }
 });
 
+it('reports a matching source edited while the shelf changed under the picture copy as a partial save', async () => {
+  const h = await folderWithoutSource();
+  await h.fs.writeBytesAtomic(SOURCE, h.sourceBytes);
+  try {
+    const root = replacingPictureWrite(h.realRoot, SOURCE, new Uint8Array([9]), () => {
+      h.session.state.sources = structuredClone(h.session.state.sources);
+    });
+    holdFolderCopy(h.session, root, h.oldManifest, await projectFileDigests(h.fs));
+    await h.session.assets.writeBytes(PICTURE, new Uint8Array([137, 80, 78, 71]));
+    const outcome = await saveFolder(h.session, root);
+    expect(outcome).toMatchObject({ kind: 'refused', reason: 'files', partial: true });
+    expect(await h.fs.read('caotang.json')).toBe(h.oldManifest);
+    expect(await h.fs.read('sources.json')).toBe(h.oldShelf);
+    expect(Array.from(await h.fs.readBytes(SOURCE))).toEqual([9]);
+  } finally {
+    await h.session.close();
+  }
+});
+
+it('keeps an untouched external edit out of the baseline a partial save leaves', async () => {
+  const h = await folderWithoutSource();
+  await h.fs.writeBytesAtomic(SOURCE, h.sourceBytes);
+  try {
+    const root = replacingPictureWrite(h.realRoot, SOURCE, new Uint8Array([9]), () => {
+      h.session.state.sources = structuredClone(h.session.state.sources);
+    });
+    holdFolderCopy(h.session, root, h.oldManifest, await projectFileDigests(h.fs));
+    const external = h.oldShelf.replace('An earlier paper', 'Edited elsewhere');
+    await h.fs.writeBytesAtomic('sources.json', new TextEncoder().encode(external));
+    await h.session.assets.writeBytes(PICTURE, new Uint8Array([137, 80, 78, 71]));
+
+    const asked = await saveFolder(h.session, root);
+    expect(asked).toMatchObject({ kind: 'refused', reason: 'files' });
+    const partial = await saveFolder(h.session, root, { overwriteConfirmed: true, overwriteSnapshot: folderOverwriteSnapshotFor(asked)! });
+    expect(partial).toMatchObject({ kind: 'refused', reason: 'files', partial: true });
+    await h.fs.writeBytesAtomic(SOURCE, h.sourceBytes);
+
+    const retried = await saveFolder(h.session, root);
+
+    expect(retried).toMatchObject({ kind: 'refused', reason: 'files' });
+    expect(await h.fs.read('sources.json')).toBe(external);
+  } finally {
+    await h.session.close();
+  }
+});
+
+it('keeps a projection both copies hold when it saves to a folder without a baseline', async () => {
+  const now = new Date(STAMP);
+  const store = await openTestStore();
+  const state = createProjectState(createEmptyManifest('Project', now));
+  const projectId = state.manifest.project.id;
+  state.sources = shelfNaming(CURRENT);
+  await writeProjectState(store, state);
+  const { handle: root } = memoryFolder();
+  const fs = folderArtifactFs(root);
+  await writeProject(fs, state);
+  const bytes = new TextEncoder().encode('{"version":1}');
+  for (const path of [CURRENT, RUNTIME_ONLY]) {
+    await writeSourceFile(store, projectId, path, bytes);
+    await fs.writeBytesAtomic(path, bytes);
+  }
+  const session = new ProjectSession({ store, projectId, state, shadow: null });
+  try {
+    const asked = await saveFolder(session, root);
+    const outcome = asked.kind === 'saved' ? asked : await saveFolder(session, root, { overwriteConfirmed: true, overwriteSnapshot: folderOverwriteSnapshotFor(asked)! });
+    expect(outcome.kind).toBe('saved');
+    expect(await fs.exists(RUNTIME_ONLY)).toBe(true);
+    expect(await readSourceFile(store, projectId, RUNTIME_ONLY)).toEqual(bytes);
+  } finally {
+    await session.close();
+  }
+});
+
+it('refuses at once when a source the folder held is deleted before the preflight', async () => {
+  const h = await folderWithoutSource();
+  const others = ['sources/s_0123456789.text.json', 'sources/s_2123456789.pdf', 'sources/s_3123456789.pdf'];
+  for (const path of others) await writeSourceFile(h.store, h.projectId, path, new TextEncoder().encode(path));
+  await h.fs.writeBytesAtomic(SOURCE, h.sourceBytes);
+  const beforeDigests = await projectFileDigests(h.fs);
+  try {
+    let gone = false;
+    let lookups = 0;
+    const counted = countingSourceReads(h.realRoot, [SOURCE]);
+    const wrap = (dir: DirectoryHandleLike, at: string): DirectoryHandleLike => ({
+      ...dir,
+      async getDirectoryHandle(child, options) {
+        return wrap(await dir.getDirectoryHandle(child, options), `${at}${child}/`);
+      },
+      async getFileHandle(child, options) {
+        const path = `${at}${child}`;
+        if (path === others[2]) lookups += 1;
+        // Another program removes the source once the save has digested the folder.
+        if (path === SOURCE && !gone && counted.reads[SOURCE]! > 0) {
+          gone = true;
+          await h.fs.remove(SOURCE);
+        }
+        return dir.getFileHandle(child, options);
+      },
+    });
+    const root = wrap(counted.handle, '');
+    holdFolderCopy(h.session, root, h.oldManifest, beforeDigests);
+    const outcome = await saveFolder(h.session, root);
+    expect(outcome).toMatchObject({ kind: 'refused', reason: 'files', partial: true });
+    expect(await h.fs.exists(SOURCE)).toBe(false);
+    // The other pending files are looked at by the preflight and the one planning pass, not again for each of them.
+    expect(lookups).toBeLessThanOrEqual(2);
+  } finally {
+    await h.session.close();
+  }
+});
+
 it('rereads a source it already wrote only once after a collision, not on each retry pass', async () => {
   const h = await folderWithoutSource();
   const colliding = 'sources/s_0123456789.text.json';
   const later = 'sources/s_2123456789.pdf';
+  const secondColliding = 'sources/s_3123456789.pdf';
   const collidingBytes = new TextEncoder().encode('{"version":1}');
   const laterBytes = new Uint8Array([4, 5, 6]);
+  const secondBytes = new Uint8Array([7, 8]);
   await writeSourceFile(h.store, h.projectId, colliding, collidingBytes);
   await writeSourceFile(h.store, h.projectId, later, laterBytes);
+  await writeSourceFile(h.store, h.projectId, secondColliding, secondBytes);
   try {
-    const { handle: root, reads } = countingSourceReads(arrivingAfterWrite(h.realRoot, SOURCE, colliding, collidingBytes), [SOURCE, later]);
+    // Two collisions: one after the first write, and one after a write of the first retry.
+    const arriving = arrivingAfterWrite(arrivingAfterWrite(h.realRoot, SOURCE, colliding, collidingBytes), later, secondColliding, secondBytes);
+    const { handle: root, reads } = countingSourceReads(arriving, [SOURCE, later]);
     holdFolderCopy(h.session, root, h.oldManifest, h.beforeDigests);
     const outcome = await saveFolder(h.session, root);
     expect(outcome.kind).toBe('saved');
-    // The source written before the collision is checked once more before the metadata, and once by the digest after the save.
-    expect(reads).toEqual({ [SOURCE]: 2, [later]: 1 });
+    // The source written before the collisions is checked once more before the metadata, and once by the digest after the save.
+    expect(reads).toEqual({ [SOURCE]: 2, [later]: 2 });
     expect(Array.from(await h.fs.readBytes(colliding))).toEqual(Array.from(collidingBytes));
     expect(Array.from(await h.fs.readBytes(later))).toEqual(Array.from(laterBytes));
+    expect(Array.from(await h.fs.readBytes(secondColliding))).toEqual(Array.from(secondBytes));
   } finally {
     await h.session.close();
   }
