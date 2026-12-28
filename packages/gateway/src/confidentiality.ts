@@ -695,19 +695,25 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
  * recognizer never balances JSON quotes, and is separate from whether the label is a JSON array candidate. Uses the
  * pre-indexed bracket pairs and closing-parenthesis positions so unmatched brackets never rescan the rest of the line.
  */
-function markdownLinkAt(text: string, start: number, lineEnd: number, index: MarkdownLinkIndex): MarkdownLinkAt | undefined {
-  const close = index.closeBracket.get(start);
-  if (close === undefined || text[close + 1] !== '(') return undefined;
+/** The first closing parenthesis after `openParen` on the same line, or -1. */
+function markdownParenClose(index: MarkdownLinkIndex, openParen: number, lineEnd: number): number {
   let low = 0;
   let high = index.parens.length;
   while (low < high) {
     const mid = (low + high) >>> 1;
-    if (index.parens[mid]! < close + 2) low = mid + 1;
+    if (index.parens[mid]! <= openParen) low = mid + 1;
     else high = mid;
   }
-  const end = low < index.parens.length ? index.parens[low]! : -1;
-  if (end < 0 || end >= lineEnd) return undefined;
-  return { labelStart: start + 1, labelEnd: close, end: end + 1 };
+  const close = low < index.parens.length ? index.parens[low]! : -1;
+  return close >= 0 && close < lineEnd ? close : -1;
+}
+
+function markdownLinkAt(text: string, start: number, lineEnd: number, index: MarkdownLinkIndex): MarkdownLinkAt | undefined {
+  const close = index.closeBracket.get(start);
+  if (close === undefined || text[close + 1] !== '(') return undefined;
+  const parenClose = markdownParenClose(index, close + 1, lineEnd);
+  if (parenClose < 0) return undefined;
+  return { labelStart: start + 1, labelEnd: close, end: parenClose + 1 };
 }
 
 interface JsonStructureIndex {
@@ -748,10 +754,34 @@ function indexJsonStructure(text: string): JsonStructureIndex {
   const braces: number[] = [];
   const escapes: number[] = [];
   const escapedOpeners = new Set<number>();
+  const recordEscape = (at: number): void => {
+    if (escapes[escapes.length - 1] === at) return;
+    escapes.push(at);
+    const topSquare = squares.length > 0 ? squares[squares.length - 1]! : -1;
+    const topBrace = braces.length > 0 ? braces[braces.length - 1]! : -1;
+    const inner = topSquare > topBrace ? topSquare : topBrace;
+    if (inner >= 0) escapedOpeners.add(inner);
+  };
   let inString = false;
   let escaped = false;
+  // Escapes are also tracked by a candidate-independent quoted-run scan that persists across line breaks, like
+  // hasJsonStringEscape, so bracketed prose that is not a JSON candidate (and a hard-wrapped truncated string) still
+  // records its JSON string escapes for the refusal checks.
+  let trackedString = false;
+  let trackedEscaped = false;
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]!;
+    if (trackedString) {
+      if (trackedEscaped) {
+        if (JSON_ESCAPES.has(ch)) recordEscape(i);
+        trackedEscaped = false;
+      } else if (ch === '\\') trackedEscaped = true;
+      else if (ch === '"') trackedString = false;
+    } else if (ch === '"') {
+      const before = i > 0 ? text[i - 1]! : '';
+      const after = i + 1 < text.length ? text[i + 1]! : '';
+      if (!(/\d/.test(before) && (after === '' || INCH_MARK_AFTER.test(after)))) trackedString = true;
+    }
     if (ch === '\n') {
       inString = false;
       escaped = false;
@@ -759,13 +789,7 @@ function indexJsonStructure(text: string): JsonStructureIndex {
     }
     if (inString) {
       if (escaped) {
-        if (JSON_ESCAPES.has(ch)) {
-          escapes.push(i);
-          const topSquare = squares.length > 0 ? squares[squares.length - 1]! : -1;
-          const topBrace = braces.length > 0 ? braces[braces.length - 1]! : -1;
-          const inner = topSquare > topBrace ? topSquare : topBrace;
-          if (inner >= 0) escapedOpeners.add(inner);
-        }
+        if (JSON_ESCAPES.has(ch)) recordEscape(i);
         escaped = false;
       } else if (ch === '\\') escaped = true;
       else if (ch === '"') inString = false;
@@ -986,6 +1010,13 @@ function mapPlainText(text: string, pairs: readonly PseudonymPair[], site: strin
           out.push(mapJsonResult(span, pairs, site));
           pos = close + 1;
           if (pos > lineEnd) resyncLine();
+          if (text[pos] === '(') {
+            // A JSON container used as a Markdown label still has a destination: an escape in it is refused too.
+            const parenClose = markdownParenClose(links, pos, lineEnd);
+            if (parenClose >= 0 && (escapeBetween(escapes, pos, parenClose) || hasJsonStringEscape(text.slice(pos, parenClose + 1)))) {
+              refuseUndecodableJson();
+            }
+          }
           continue;
         }
         if (escapeBetween(escapes, pos, close)) refuseUndecodableJson();
@@ -997,14 +1028,17 @@ function mapPlainText(text: string, pairs: readonly PseudonymPair[], site: strin
       const link = markdownLinkAt(text, pos, lineEnd, links);
       if (link !== undefined) {
         const label = text.slice(link.labelStart, link.labelEnd);
+        const destination = text.slice(link.labelEnd + 1, link.end);
         if (hasJsonStringEscape(label)) {
           const array = `[${label}]`;
           if (!parsesAsJson(array)) refuseUndecodableJson();
+          if (escapeBetween(escapes, link.labelEnd + 1, link.end - 1) || hasJsonStringEscape(destination)) refuseUndecodableJson();
           flushProse();
           out.push(mapJsonResult(array, pairs, site));
           pos = link.labelEnd + 1;
           continue;
         }
+        if (escapeBetween(escapes, pos, link.end - 1) || hasJsonStringEscape(text.slice(pos, link.end))) refuseUndecodableJson();
         prose += text.slice(pos, link.end);
         pos = link.end;
         continue;
