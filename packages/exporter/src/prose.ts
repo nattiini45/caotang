@@ -33,6 +33,7 @@ import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
 import type { Content, PhrasingContent, Root } from 'mdast';
 import { placementCaptionOf } from '@caotang/pictures';
+import { labelsOfBody } from '@caotang/coherence/crossref';
 
 /**
  * A picture placed in the body, as the Markdown spelling carries it (pictures.md §3): the
@@ -65,9 +66,12 @@ export interface Run {
 }
 
 export type ProseBlock =
+  // `label` is the cross-reference label a block carries (exporter.md §2): a figure's `fig:name`, or a table caption
+  // paragraph's `tbl:name` (`Table: <caption> {#tbl:name}` directly above a GFM table). Absent on every unlabelled block.
   // `numbered: false` marks a paragraph-shaped block that is not a prose paragraph for a numbered template (`isNumberedParagraph`):
-  // a table row, raw HTML, an unreferenced footnote definition, or the continuation of a paragraph split around an inline image.
-  | { readonly kind: 'paragraph'; readonly runs: readonly Run[]; readonly numbered?: false }
+  // a table row, raw HTML, an unreferenced footnote definition, a table caption, or the continuation of a paragraph split
+  // around an inline image.
+  | { readonly kind: 'paragraph'; readonly runs: readonly Run[]; readonly label?: string; readonly numbered?: false }
   | { readonly kind: 'heading'; readonly depth: number; readonly runs: readonly Run[] }
   | { readonly kind: 'break' }
   | { readonly kind: 'quote'; readonly blocks: readonly ProseBlock[] }
@@ -75,7 +79,7 @@ export type ProseBlock =
   | { readonly kind: 'code'; readonly text: string }
   // A picture of its own block: the paragraph held only the image, or the image sat inside a
   // sentence and is exported as a block figure (pictures.md §3).
-  | { readonly kind: 'figure'; readonly image: ImageRef };
+  | { readonly kind: 'figure'; readonly image: ImageRef; readonly label?: string };
 
 /** 
  * A body's blocks beside its footnotes: `notes` maps a definition's identifier — the GFM-normalized label, which is
@@ -94,6 +98,29 @@ export interface ParsedProse {
 }
 
 /**
+ * The label spans the scanner accepted in the raw body (crossref.ts), looked up by the raw offsets parseProse sees through
+ * mdast positions: a `fig` label by where it starts, a trailing `tbl`, `clause` or `sec` label by where it ends. Attachment
+ * is the scanner's decision, so the word and the code can never disagree about what a label is.
+ */
+interface ScannedLabels {
+  readonly figs: ReadonlyMap<number, string>;
+  readonly trailing: ReadonlyMap<number, { readonly name: string; readonly lineStart: number }>;
+}
+
+/** Raw body offsets of each text run's mdast node, so a run's marker can be matched to a scanned label's span. */
+const runRaw = new WeakMap<Run, { readonly from: number; readonly to: number }>();
+
+function scannedLabelsOf(body: string): ScannedLabels {
+  const figs = new Map<number, string>();
+  const trailing = new Map<number, { readonly name: string; readonly lineStart: number }>();
+  for (const label of labelsOfBody(body)) {
+    if (label.kind === 'fig') figs.set(label.from, label.name);
+    else trailing.set(label.to, { name: label.name, lineStart: body.lastIndexOf('\n', label.from - 1) + 1 });
+  }
+  return { figs, trailing };
+}
+
+/**
  * Parses one body (CommonMark + the GFM constructs the editor stores — front matter is the store's, already stripped)
  * into prose blocks and the body's footnotes.
  */
@@ -102,8 +129,9 @@ export function parseProse(body: string): ParsedProse {
   const definitions = definitionsOf(tree);
   const referenced = referencedNotesOf(tree);
   const notes = new Map<string, readonly ProseBlock[]>();
+  const labels = scannedLabelsOf(body);
   const paragraphStarts: number[] = [];
-  const blocks = blocksOf(tree.children, definitions, referenced, notes, paragraphStarts);
+  const blocks = blocksOf(tree.children, definitions, referenced, notes, labels, paragraphStarts);
   return { blocks, notes, paragraphStarts };
 }
 
@@ -163,13 +191,28 @@ function blocksOf(
   definitions: Definitions,
   referenced: ReadonlySet<string>,
   notes: Map<string, readonly ProseBlock[]>,
+  labels: ScannedLabels,
   starts?: number[],
 ): ProseBlock[] {
   const out: ProseBlock[] = [];
-  for (const node of nodes) {
+  for (const [nodeIndex, node] of nodes.entries()) {
     switch (node.type) {
       case 'paragraph': {
-        const produced = paragraphBlocks(runsOf(node.children, {}, definitions, referenced));
+        const runs = runsOf(node.children, {}, definitions, referenced);
+        // A `Table: caption {#tbl:name}` line directly above a GFM table is that table's labelled caption (exporter.md §2).
+        // A caption that follows prose without a blank line shares the paragraph node: split its line off the prose.
+        const tableFollows = nodes[nodeIndex + 1]?.type === 'table';
+        // Try the validated caption-line split first: a paragraph that opens with `Table:` prose and holds a second
+        // `Table: … {#tbl:name}` line directly above the table keeps the preliminary prose as its own paragraph, and
+        // whole-paragraph matching only applies when no caption line splits off.
+        const split = tableFollows ? splitTableCaptionLine(runs, labels) : undefined;
+        const caption = split === undefined && tableFollows ? tableCaptionOf(runs, labels) : undefined;
+        const produced =
+          split !== undefined
+            ? [...paragraphBlocks(split.before, labels), split.caption]
+            : caption !== undefined
+              ? [caption]
+              : paragraphBlocks(runs, labels);
         out.push(...produced);
         // A top-level paragraph the shared model numbers contributes its source offset, for the Markdown renderer.
         if (starts !== undefined && produced.some(isNumberedParagraph)) {
@@ -179,19 +222,19 @@ function blocksOf(
         break;
       }
       case 'heading':
-        out.push({ kind: 'heading', depth: node.depth, runs: runsOf(node.children, {}, definitions, referenced) });
+        out.push({ kind: 'heading', depth: node.depth, runs: dropTrailingLabel(runsOf(node.children, {}, definitions, referenced), labels) });
         break;
       case 'thematicBreak':
         out.push({ kind: 'break' });
         break;
       case 'blockquote':
-        out.push({ kind: 'quote', blocks: blocksOf(node.children, definitions, referenced, notes) });
+        out.push({ kind: 'quote', blocks: blocksOf(node.children, definitions, referenced, notes, labels) });
         break;
       case 'list':
         out.push({
           kind: 'list',
           ordered: node.ordered === true,
-          items: node.children.map((item) => blocksOf(item.children, definitions, referenced, notes)),
+          items: node.children.map((item) => blocksOf(item.children, definitions, referenced, notes, labels)),
         });
         break;
       case 'code':
@@ -207,7 +250,7 @@ function blocksOf(
             if (cellIndex > 0) runs.push({ text: ' | ' });
             runs.push(...runsOf(cell.children, {}, definitions, referenced));
           });
-          out.push(...paragraphBlocks(runs, false));
+          out.push(...paragraphBlocks(runs, labels, false));
         }
         break;
       }
@@ -217,7 +260,7 @@ function blocksOf(
       case 'footnoteDefinition': {
         const definition = node as { identifier: string; label?: string | null; children: Content[] };
         if (referenced.has(definition.identifier)) {
-          notes.set(definition.identifier, blocksOf(definition.children, definitions, referenced, notes));
+          notes.set(definition.identifier, blocksOf(definition.children, definitions, referenced, notes, labels));
         } else {
           // A definition nothing marks cannot be a note — no marker links to it — so it is written as the
           // `[^1]: …` text it is, the same shape the model gave before footnotes rendered.
@@ -244,7 +287,7 @@ function blocksOf(
  * text around it stays paragraphs, so an image inside a sentence is tolerated and exported as a
  * block figure (pictures.md §3). A paragraph that held only the image yields the figure alone.
  */
-function paragraphBlocks(runs: readonly Run[], numbered = true): ProseBlock[] {
+function paragraphBlocks(runs: readonly Run[], labels: ScannedLabels, numbered = true): ProseBlock[] {
   const out: ProseBlock[] = [];
   let paragraph: Run[] = [];
   let first = true;
@@ -255,16 +298,217 @@ function paragraphBlocks(runs: readonly Run[], numbered = true): ProseBlock[] {
     }
     paragraph = [];
   };
-  for (const run of runs) {
+  for (let index = 0; index < runs.length; index += 1) {
+    const run = runs[index];
+    if (run === undefined) continue;
     if (run.image !== undefined) {
       flush();
-      out.push({ kind: 'figure', image: run.image });
+      // A label written directly after the image (`{#fig:map}`) belongs to the figure and is not printed — when the
+      // scanner accepted it there. One followed by prose (`{#fig:map} for details`, `{#fig:map}。`) gives the figure
+      // its label and leaves the prose.
+      const next = runs[index + 1];
+      const label = figureLabelOf(next, labels);
+      let remainder: Run | undefined;
+      if (label !== undefined && next !== undefined) {
+        remainder = afterFigureLabel(next);
+        index += 1;
+      }
+      out.push({ kind: 'figure', image: run.image, ...(label === undefined ? {} : { label }) });
+      if (remainder !== undefined) paragraph.push(remainder);
     } else {
       paragraph.push(run);
     }
   }
   flush();
   return out;
+}
+
+/** The figure label that opens the run directly after an image, when the scanner accepted that raw span as one. */
+function figureLabelOf(run: Run | undefined, labels: ScannedLabels): string | undefined {
+  if (run === undefined || run.code === true || run.br === true || run.noteId !== undefined || run.image !== undefined) return undefined;
+  const match = /^(\s*)\{#(fig:[A-Za-z0-9][A-Za-z0-9_-]*)\}/.exec(run.text);
+  if (match === null) return undefined;
+  const raw = runRaw.get(run);
+  if (raw === undefined) return undefined;
+  return labels.figs.get(raw.from + (match[1]?.length ?? 0)) === match[2] ? match[2] : undefined;
+}
+
+/** What is left of a run after the figure label that opened it: the prose that followed the label, or nothing. */
+function afterFigureLabel(run: Run): Run | undefined {
+  const match = /^\s*\{#fig:[A-Za-z0-9][A-Za-z0-9_-]*\}/.exec(run.text);
+  if (match === null) return undefined;
+  const rest = run.text.slice(match[0].length).replace(/^\s+/, '');
+  return rest === '' ? undefined : { ...run, text: rest };
+}
+
+/** The scanner label whose raw span ends at the marker ending inside this run, or undefined. */
+function scannedTrailingLabel(run: Run, markerEndInRun: number, labels: ScannedLabels): string | undefined {
+  const raw = runRaw.get(run);
+  if (raw === undefined) return undefined;
+  return labels.trailing.get(raw.to - (run.text.length - markerEndInRun))?.name;
+}
+
+/**
+ * A heading's runs without the label attribute that closes them, when the scanner accepted that raw span as a `clause` or
+ * `sec` label. Code and escaped literal examples stay as they were written.
+ */
+function dropTrailingLabel(runs: readonly Run[], labels: ScannedLabels): Run[] {
+  const out = [...runs];
+  for (let index = out.length - 1; index >= 0; index -= 1) {
+    const run = out[index];
+    if (run === undefined) continue;
+    if (run.code === true) return out;
+    const match = /^(.*?)\s*(\{#((?:clause|sec):[A-Za-z0-9][A-Za-z0-9_-]*)\})\s*$/.exec(run.text);
+    if (match !== null) {
+      const markerStart = run.text.lastIndexOf('{#');
+      const markerEnd = run.text.indexOf('}', markerStart) + 1;
+      if (scannedTrailingLabel(run, markerEnd, labels) !== match[3]) return out;
+      const text = (match[1] ?? '').trimEnd();
+      if (text === '') out.splice(index, 1);
+      else out[index] = { ...run, text };
+      return out;
+    }
+    if (run.text.trim() !== '' || run.br === true || run.image !== undefined || run.noteId !== undefined) return out;
+  }
+  return out;
+}
+
+/**
+ * The table-caption paragraph `Table: caption {#tbl:name}`: its runs are the caption alone, its `label` is the name. The
+ * scanner must have accepted that raw span as a `tbl` label, so a code or escaped example leaves the paragraph as it was.
+ * A footnote marker or hard break anywhere in the caption or its trailing whitespace stays.
+ */
+function tableCaptionOf(runs: readonly Run[], labels: ScannedLabels): ProseBlock | undefined {
+  const plain = runs.map((run) => run.text).join('');
+  const match = /^(\s*Table:[ \t]*)([\s\S]*?)\s*\{#(tbl:[A-Za-z0-9][A-Za-z0-9_-]*)\}\s*$/.exec(plain);
+  if (match === null) return undefined;
+  const prefix = match[1] ?? '';
+  const caption = match[2] ?? '';
+  const label = match[3] ?? '';
+  const attrStart = plain.lastIndexOf('{#');
+  const attrEnd = attrStart + `{#${label}}`.length;
+  let walk = 0;
+  let markerRun: Run | undefined;
+  let markerEndInRun = 0;
+  for (const run of runs) {
+    const start = walk;
+    const end = start + run.text.length;
+    walk = end;
+    if (end > attrStart && start < attrEnd && run.code === true) return undefined;
+    if (markerRun === undefined && run.text.length > 0 && attrEnd >= start && attrEnd <= end) {
+      markerRun = run;
+      markerEndInRun = attrEnd - start;
+    }
+  }
+  if (markerRun === undefined || scannedTrailingLabel(markerRun, markerEndInRun, labels) !== label) return undefined;
+  const captionStart = prefix.length;
+  const captionEnd = captionStart + caption.length;
+  const captionFloor = prefix.trimEnd().length;
+  const out: Run[] = [];
+  let at = 0;
+  for (const run of runs) {
+    const len = run.text.length;
+    if (len === 0) {
+      // A zero-width run with meaning (a footnote marker, a hard break, an image) inside the caption or its trailing
+      // whitespace before the attribute stays.
+      if ((run.br === true || run.noteId !== undefined || run.image !== undefined) && at >= captionFloor && at <= attrStart) {
+        out.push({ ...run, text: '' });
+      }
+      continue;
+    }
+    const start = Math.max(captionStart, at);
+    const end = Math.min(captionEnd, at + len);
+    if (end > start) out.push({ ...run, text: run.text.slice(start - at, end - at) });
+    at += len;
+  }
+  return { kind: 'paragraph', runs: out, label, numbered: false };
+}
+
+
+/**
+ * A table caption written directly under prose without a blank line shares the prose's paragraph node. When the scanner
+ * accepted a trailing `tbl` label on a later line of that paragraph, split the runs at the start of the label's source
+ * line: the runs before it are ordinary prose, the runs from its line are the caption the table above it numbers.
+ */
+function splitTableCaptionLine(
+  runs: readonly Run[],
+  labels: ScannedLabels,
+): { readonly before: Run[]; readonly caption: ProseBlock } | undefined {
+  for (const [runIndex, run] of runs.entries()) {
+    const len = run.text.length;
+    if (len > 0) {
+      const marker = /\{#(tbl:[A-Za-z0-9][A-Za-z0-9_-]*)\}/g;
+      for (let match = marker.exec(run.text); match !== null; match = marker.exec(run.text)) {
+        if (scannedTrailingLabel(run, match.index + match[0].length, labels) !== match[1]) continue;
+        // The nearest separator before the marker starts the caption line: a newline inside a text run (a soft break)
+        // or a zero-width `break` run (a hard break, which carries no newline in its text).
+        let beforeEnd = -1;
+        let captionStart = -1;
+        let breakIndex = -1;
+        let cursor = 0;
+        for (let index = 0; index <= runIndex; index += 1) {
+          const item = runs[index];
+          if (item === undefined) continue;
+          if (item.br === true) {
+            beforeEnd = cursor;
+            captionStart = cursor;
+            breakIndex = index;
+            continue;
+          }
+          const limit = index === runIndex ? Math.min(item.text.length, match.index) : item.text.length;
+          const newline = item.text.slice(0, limit).lastIndexOf('\n');
+          if (newline >= 0) {
+            beforeEnd = cursor + newline;
+            captionStart = cursor + newline + 1;
+            breakIndex = -1;
+          }
+          cursor += item.text.length;
+        }
+        if (captionStart < 0) continue;
+        const before: Run[] = [];
+        const captionRuns: Run[] = [];
+        cursor = 0;
+        for (const [index, item] of runs.entries()) {
+          const itemLen = item.text.length;
+          const itemStart = cursor;
+          const itemEnd = cursor + itemLen;
+          cursor = itemEnd;
+          if (index === breakIndex) continue;
+          if (itemLen === 0) {
+            // A zero-width run before the separator (a footnote marker closing the prose line) stays with the prose; one
+            // at or after it (a marker inside the caption) belongs to the caption.
+            const inProse = breakIndex >= 0 ? index < breakIndex : itemStart < captionStart;
+            if (inProse) before.push(item);
+            else captionRuns.push(item);
+            continue;
+          }
+          if (itemStart < beforeEnd) {
+            const piece = item.text.slice(0, Math.min(itemEnd, beforeEnd) - itemStart);
+            if (piece.length > 0) {
+              const beforeRun: Run = { ...item, text: piece };
+              const raw = runRaw.get(item);
+              if (raw !== undefined) runRaw.set(beforeRun, { from: raw.from, to: raw.from + piece.length });
+              before.push(beforeRun);
+            }
+          }
+          if (itemEnd > captionStart) {
+            const sliceStart = Math.max(itemStart, captionStart);
+            const piece = item.text.slice(sliceStart - itemStart);
+            if (piece.length > 0) {
+              const captionRun: Run = { ...item, text: piece };
+              const raw = runRaw.get(item);
+              if (raw !== undefined) runRaw.set(captionRun, { from: raw.from + (sliceStart - itemStart), to: raw.to });
+              captionRuns.push(captionRun);
+            }
+          }
+        }
+        const caption = tableCaptionOf(captionRuns, labels);
+        if (caption === undefined) continue;
+        return { before, caption };
+      }
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -327,9 +571,15 @@ function runsOf(nodes: readonly PhrasingContent[], marks: Marks, definitions: De
   const out: Run[] = [];
   for (const node of nodes) {
     switch (node.type) {
-      case 'text':
-        out.push({ text: node.value, ...marks });
+      case 'text': {
+        const run: Run = { text: node.value, ...marks };
+        const position = node.position;
+        if (position?.start.offset !== undefined && position.end.offset !== undefined) {
+          runRaw.set(run, { from: position.start.offset, to: position.end.offset });
+        }
+        out.push(run);
         break;
+      }
       case 'emphasis':
         out.push(...runsOf(node.children, { ...marks, em: true }, definitions, referenced));
         break;
