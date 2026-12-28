@@ -882,6 +882,28 @@ describe('the pseudonym map', () => {
     }
   });
 
+  it('keeps parenthesized Markdown titles inside the escape check (F63)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const escaped = JSON.stringify('First line\nElena arrived').slice(1, -1);
+    const lines = [
+      `[a](<https://example.test/Foo)> (${escaped}))`,
+      `[a](https://example.test/Foo_(bar) (${escaped}))`,
+    ];
+    for (const line of lines) {
+      let error: unknown;
+      try {
+        pseudonymiseRequest({ messages: [{ role: 'user' as const, content: line }] }, pairs);
+      } catch (thrown) {
+        error = thrown;
+      }
+      expect(error).toBeInstanceOf(EgressDeniedError);
+      expect(String((error as Error).message)).not.toContain('Elena');
+    }
+    const safe = '[a](<https://example.test/Foo)> (title)) Elena arrived';
+    const safeOut = pseudonymiseRequest({ messages: [{ role: 'user' as const, content: safe }] }, pairs).messages[0]?.content as string;
+    expect(safeOut).toBe('[a](<https://example.test/Foo)> (title)) Party A arrived');
+  });
+
   it('bounds parse work for deeply nested invalid JSON candidates while adjacent valid objects still decode (F54)', () => {
     const pairs = [{ from: 'Elena', to: 'Party A' }];
     const nested = `${'['.repeat(5000)}x${']'.repeat(5000)}`;

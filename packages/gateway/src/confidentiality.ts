@@ -674,7 +674,12 @@ function titleEndsDestination(text: string, closeQuote: number | undefined): boo
 }
 
 /** Whether an angle destination's closing `>` is followed by optional whitespace, an optional complete title and `)`. */
-function angleSuffixComplete(text: string, gt: number, quoteClose: ReadonlyMap<number, number>): boolean {
+function angleSuffixComplete(
+  text: string,
+  gt: number,
+  quoteClose: ReadonlyMap<number, number>,
+  titleParenClose: ReadonlyMap<number, number>,
+): boolean {
   let at = gt + 1;
   while (at < text.length) {
     const ch = text[at]!;
@@ -687,7 +692,9 @@ function angleSuffixComplete(text: string, gt: number, quoteClose: ReadonlyMap<n
   if (at >= text.length) return false;
   const ch = text[at]!;
   if (ch === ')') return true;
-  if ((ch === '"' || ch === "'") && at > gt + 1) return titleEndsDestination(text, quoteClose.get(at));
+  if (at === gt + 1) return false;
+  if (ch === '"' || ch === "'") return titleEndsDestination(text, quoteClose.get(at));
+  if (ch === '(') return titleEndsDestination(text, titleParenClose.get(at));
   return false;
 }
 
@@ -707,19 +714,22 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
   const closeParen = new Map<number, number>();
   const quoteClose = new Map<number, number>();
   const angleClose = new Map<number, number>();
+  const titleParenClose = new Map<number, number>();
   {
-    // Pre-index, per line, the next unescaped quote of the same kind after each quote and the next unescaped `>` after
-    // each `<`, so a title or angle destination is confirmed in constant time and an unfinished one masks nothing.
+    // Pre-index, per line, the next unescaped quote of the same kind after each quote, the matching close for each
+    // unescaped parenthesis (parenthesized titles), and the next unescaped `>` after each `<`, so a title or angle
+    // destination is confirmed in constant time and an unfinished one masks nothing.
     const doubles: number[] = [];
     const singles: number[] = [];
     const angles: number[] = [];
     const angleCloses: number[] = [];
+    const titleParens: number[] = [];
     const flushLine = (): void => {
       for (let k = 0; k + 1 < doubles.length; k += 1) quoteClose.set(doubles[k]!, doubles[k + 1]!);
       for (let k = 0; k + 1 < singles.length; k += 1) quoteClose.set(singles[k]!, singles[k + 1]!);
       const completeCloses = new Set<number>();
       for (const close of angleCloses) {
-        if (angleSuffixComplete(text, close, quoteClose)) completeCloses.add(close);
+        if (angleSuffixComplete(text, close, quoteClose, titleParenClose)) completeCloses.add(close);
       }
       let cursor = 0;
       for (const open of angles) {
@@ -730,6 +740,7 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
       singles.length = 0;
       angles.length = 0;
       angleCloses.length = 0;
+      titleParens.length = 0;
     };
     for (let i = 0; i < text.length; i += 1) {
       const ch = text[i]!;
@@ -745,6 +756,11 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
       else if (ch === "'") singles.push(i);
       else if (ch === '<') angles.push(i);
       else if (ch === '>') angleCloses.push(i);
+      else if (ch === '(') titleParens.push(i);
+      else if (ch === ')') {
+        const open = titleParens.pop();
+        if (open !== undefined) titleParenClose.set(open, i);
+      }
     }
     flushLine();
   }
