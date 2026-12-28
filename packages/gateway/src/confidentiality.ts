@@ -723,6 +723,7 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
     const singles: number[] = [];
     const angles: number[] = [];
     const angleCloses: number[] = [];
+    const linkMarkers: number[] = [];
     const titleParens: number[] = [];
     const flushLine = (): void => {
       for (let k = 0; k + 1 < doubles.length; k += 1) quoteClose.set(doubles[k]!, doubles[k + 1]!);
@@ -732,6 +733,7 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
         if (angleSuffixComplete(text, close, quoteClose, titleParenClose)) completeCloses.add(close);
       }
       let cursor = 0;
+      let markerCursor = 0;
       for (let k = 0; k < angles.length; k += 1) {
         const open = angles[k]!;
         while (cursor < angleCloses.length && angleCloses[cursor]! <= open) cursor += 1;
@@ -739,12 +741,16 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
         const close = angleCloses[cursor]!;
         const nextOpen = k + 1 < angles.length ? angles[k + 1]! : close;
         if (nextOpen < close) continue;
+        // An angle destination that spans another link's `](` would hide that link from the bracket index.
+        while (markerCursor < linkMarkers.length && linkMarkers[markerCursor]! <= open) markerCursor += 1;
+        if (markerCursor < linkMarkers.length && linkMarkers[markerCursor]! < close) continue;
         if (completeCloses.has(close)) angleClose.set(open, close);
       }
       doubles.length = 0;
       singles.length = 0;
       angles.length = 0;
       angleCloses.length = 0;
+      linkMarkers.length = 0;
       titleParens.length = 0;
     };
     for (let i = 0; i < text.length; i += 1) {
@@ -761,6 +767,7 @@ function indexMarkdownLinks(text: string): MarkdownLinkIndex {
       else if (ch === "'") singles.push(i);
       else if (ch === '<') angles.push(i);
       else if (ch === '>') angleCloses.push(i);
+      else if (ch === ']' && i + 1 < text.length && text[i + 1] === '(') linkMarkers.push(i);
       else if (ch === '(') titleParens.push(i);
       else if (ch === ')') {
         const open = titleParens.pop();

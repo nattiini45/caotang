@@ -910,6 +910,7 @@ describe('the pseudonym map', () => {
     const lines = [
       `{"a":"[one](<unfinished"} [two](<https://two.test> ${title})`,
       `{"a":"[one](<unfinished"} [one](<unfinished [two](<https://two.test> ${title})`,
+      `{"a":"[one](<unfinished"} [two](https://two.test ${title}>)`,
     ];
     for (const line of lines) {
       let error: unknown;
