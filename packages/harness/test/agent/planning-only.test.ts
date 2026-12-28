@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { textOf, type ChatRequest } from '@caotang/gateway';
 import { isPlannerCall, userTextOf, type MockScript } from '@caotang/gateway/mock';
 
+import { createBudgetMeter, type BudgetMeter } from '../../src/agent/budget.js';
 import { PLANNER_SYSTEM_PREFIX, createAgentPorts, createAgentSession, createContextPort, createHarness, type AgentSession, type PendingCard } from '../../src/index.js';
 import { makeState } from '../fixtures.js';
 import { isNativePlanner, mockGateway } from './gateway.js';
@@ -17,7 +18,7 @@ const PLAN = steps({ tool: 'synopsis.fill', params: { docs: ['The Storm'], sourc
 
 async function sessionOver(
   scripts: readonly MockScript[],
-  options: { readonly maxModelCalls?: number; readonly caps?: { readonly tools?: boolean } } = {},
+  options: { readonly maxModelCalls?: number; readonly caps?: { readonly tools?: boolean }; readonly meter?: BudgetMeter } = {},
 ) {
   const state = makeState();
   const seen: ChatRequest[] = [];
@@ -35,6 +36,7 @@ async function sessionOver(
     role: 'background',
     sessionId: 'task_x',
     maxModelCalls: options.maxModelCalls ?? 12,
+    ...(options.meter === undefined ? {} : { meter: options.meter }),
   });
   return { state, session, harness, gateway, cards, seen };
 }
@@ -118,6 +120,19 @@ describe('planning with no staging (planOnly)', () => {
     const result = await session.planOnly(INTENT, { signal: abort.signal });
     expect(result.stopped).toBe(true);
     expect(result.plan).toBeUndefined();
+    expect(result.modelCalls).toBe(0);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('reports a passed deadline as the run’s limit, not as the writer’s stop', async () => {
+    const meter = createBudgetMeter({ deadline: Date.now() - 1 });
+    const { session, seen } = await sessionOver([transcript(INTENT, [PLAN])], { meter });
+    const result = await session.planOnly(INTENT);
+    meter.dispose();
+    expect(result.plan).toBeUndefined();
+    expect(result.stopped).toBe(false);
+    expect(result.refusals).toEqual([]);
+    expect(result.askBack).toMatchObject({ code: 'budget_exhausted', reason: 'the run’s deadline passed, so it stopped' });
     expect(result.modelCalls).toBe(0);
     expect(seen).toHaveLength(0);
   });

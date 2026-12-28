@@ -13,7 +13,7 @@ import { isCommandName } from '../../commands/slash.js';
 import { DEFAULT_TURN_BUDGET } from '../mode.js';
 import { skillBlock } from '../../tools/skills.js';
 import { MODEL_BACKED_TOOLS as MODEL_BACKED } from '../cards.js';
-import { anySignal } from '../budget.js';
+import { anySignal, runLimitWords } from '../budget.js';
 import { type SteeringNote, type TurnReport } from '../events.js';
 import { TurnStopped, assistantOf, complete } from '../drafting.js';
 import { callArgs, parseReply, REPLY_SCHEMA_HINT, stepsRefusalMessage, type Reply } from '../protocol.js';
@@ -24,7 +24,7 @@ import { contextOverridesOk } from '../context.js';
 import { backgroundEligibility, proposalShapeOk, revisionsOf, staleSteps, type StepRevisions } from '../background.js';
 import type { PlanOnlyResult, StageOnlyResult, TurnOptions, SubmitOptions, Pins, Turn, Settled, WireReply } from './types.js';
 import { messageOf, unsureNote, isWrite, expectOf, SKILL_BEFORE_DRAFT, pendingSkillBefore } from './wording.js';
-import { checkStop, BudgetExceeded, budgetAskBack, cutReplyWords, cacheField, stoppedBy } from './stop.js';
+import { checkStop, BudgetExceeded, askBackOf, budgetAskBack, cutReplyWords, cacheField, stoppedBy } from './stop.js';
 import type { LoopContext } from './context.js';
 /**
  * How a card names what an attachment brought into the turn (sources-and-evidence.md §4.1): a resource keeps its server's
@@ -431,7 +431,11 @@ export function createTurn(ctx: LoopContext): TurnApi {
         break;
       }
     } catch (error) {
-      if (error instanceof TurnStopped || turn.signal?.aborted === true) {
+      const limitStop = turnOptions.signal?.aborted === true ? undefined : turn.meter?.stopped();
+      if (limitStop !== undefined && (error instanceof TurnStopped || turn.signal?.aborted === true)) {
+        refusals = [];
+        askBack = askBackOf({ ...runLimitWords(limitStop), code: 'budget_exhausted' });
+      } else if (error instanceof TurnStopped || turn.signal?.aborted === true) {
         stopped = true;
       } else {
         const settled = stoppedBy(error);
