@@ -642,19 +642,27 @@ function hasJsonStringEscape(text: string): boolean {
   return false;
 }
 
+interface MarkdownLinkAt {
+  /** Index after the opening `[` (the start of the label). */
+  readonly labelStart: number;
+  /** Index of the closing `]` of the label. */
+  readonly labelEnd: number;
+  /** Index immediately after the closing `)` of the destination. */
+  readonly end: number;
+}
+
 /**
- * A complete Markdown inline link at the start of `text`: `[label](destination)` with the label's brackets balanced
- * (nested brackets allowed; a backslash skips the next character) and a `(` immediately after the closing bracket
- * with a `)` later on the same line. Label text may hold quotes and inch marks; this recognizer never balances JSON
- * quotes, and it is separate from whether the label itself is a bracket/brace container holding JSON string escapes.
+ * A complete Markdown inline link starting at `start` on the line ending before `lineEnd`: `[label](destination)`,
+ * with the label's brackets balanced (nested brackets allowed; a backslash skips the next character) and a `(` right
+ * after the closing bracket with a `)` later on the same line. Label text may hold quotes and inch marks; this
+ * recognizer never balances JSON quotes, and is separate from whether the label is a JSON array candidate.
  */
-function markdownLinkOf(text: string): { readonly label: string; readonly suffix: string } | undefined {
-  if (!text.startsWith('[')) return undefined;
+function markdownLinkAt(text: string, start: number, lineEnd: number): MarkdownLinkAt | undefined {
+  if (text[start] !== '[') return undefined;
   let depth = 0;
   let close = -1;
-  for (let i = 0; i < text.length; i += 1) {
+  for (let i = start; i < lineEnd; i += 1) {
     const ch = text[i]!;
-    if (ch === '\n') return undefined;
     if (ch === '\\') {
       i += 1;
       continue;
@@ -669,56 +677,88 @@ function markdownLinkOf(text: string): { readonly label: string; readonly suffix
     }
   }
   if (close < 0 || text[close + 1] !== '(') return undefined;
-  const end = text.indexOf(')', close + 2);
-  if (end < 0 || text.slice(close + 1, end).includes('\n')) return undefined;
-  return { label: text.slice(1, close), suffix: text.slice(close + 1) };
+  let end = -1;
+  for (let i = close + 2; i < lineEnd; i += 1) {
+    if (text[i] === ')') {
+      end = i;
+      break;
+    }
+  }
+  if (end < 0) return undefined;
+  return { labelStart: start + 1, labelEnd: close, end: end + 1 };
 }
 
-interface JsonContainerScan {
-  /** Index of the matching closing delimiter in the text, or -1 when the container never closes. */
-  readonly close: number;
-  /** Whether a valid JSON string escape appeared inside a quoted run while scanning. */
-  readonly hasEscape: boolean;
+interface JsonStructureIndex {
+  /** The matching closing delimiter for every opener that closes, by same-kind nesting. */
+  readonly match: ReadonlyMap<number, number>;
+  /** Positions of valid JSON string escapes inside quoted runs, ascending. */
+  readonly escapes: readonly number[];
 }
 
 /**
- * Scans a bracket or brace container from `start` to its matching closing delimiter, tracking delimiters of the same
- * kind, JSON strings and backslash escapes (a quote after a digit before a delimiter is an inch mark, as in
- * hasJsonStringEscape). Used to consume complete multiline JSON after a citation and to refuse an undecodable
- * container that holds JSON string escapes.
+ * One bounded pass over plain text: indexes each `[`/`]` and `{`/`}` pair (same-kind nesting; quote and backslash
+ * escape aware; a quote after a digit before a delimiter is an inch mark; string state resets at a newline because JSON
+ * strings cannot span lines) and the positions of JSON string escapes inside quoted runs. This lets the cursor
+ * consume valid JSON containers anywhere — single- or multiline, including after a citation — without rescanning
+ * the rest of the text for each unmatched opener.
  */
-function scanJsonContainer(text: string, start: number): JsonContainerScan {
-  const opener = text[start]!;
-  if (opener !== '{' && opener !== '[') return { close: -1, hasEscape: false };
-  const closer = opener === '{' ? '}' : ']';
-  let depth = 0;
+function indexJsonStructure(text: string): JsonStructureIndex {
+  const match = new Map<number, number>();
+  const squares: number[] = [];
+  const braces: number[] = [];
+  const escapes: number[] = [];
   let inString = false;
   let escaped = false;
-  let hasEscape = false;
-  for (let i = start; i < text.length; i += 1) {
+  for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]!;
+    if (ch === '\n') {
+      inString = false;
+      escaped = false;
+      continue;
+    }
     if (inString) {
       if (escaped) {
-        if (JSON_ESCAPES.has(ch)) hasEscape = true;
+        if (JSON_ESCAPES.has(ch)) escapes.push(i);
         escaped = false;
       } else if (ch === '\\') escaped = true;
       else if (ch === '"') inString = false;
       continue;
     }
     if (ch === '"') {
-      const before = i > start ? text[i - 1]! : '';
+      const before = i > 0 ? text[i - 1]! : '';
       const after = i + 1 < text.length ? text[i + 1]! : '';
       if (/\d/.test(before) && (after === '' || INCH_MARK_AFTER.test(after))) continue;
       inString = true;
       continue;
     }
-    if (ch === opener) depth += 1;
-    else if (ch === closer) {
-      depth -= 1;
-      if (depth === 0) return { close: i, hasEscape };
+    if (ch === '[') squares.push(i);
+    else if (ch === ']') {
+      const open = squares.pop();
+      if (open !== undefined) match.set(open, i);
+    } else if (ch === '{') braces.push(i);
+    else if (ch === '}') {
+      const open = braces.pop();
+      if (open !== undefined) match.set(open, i);
     }
   }
-  return { close: -1, hasEscape };
+  return { match, escapes };
+}
+
+/** Whether `escapes` (ascending) holds a position in [start, end]. */
+function escapeBetween(escapes: readonly number[], start: number, end: number): boolean {
+  let low = 0;
+  let high = escapes.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (escapes[mid]! < start) low = mid + 1;
+    else high = mid;
+  }
+  return low < escapes.length && escapes[low]! <= end;
+}
+
+/** Whether `escapes` (ascending) holds any position at or after `start`. */
+function escapeAfter(escapes: readonly number[], start: number): boolean {
+  return escapes.length > 0 && escapes[escapes.length - 1]! >= start;
 }
 
 /**
@@ -787,130 +827,166 @@ function mapEnvelopeContent(inner: string, pairs: readonly PseudonymPair[], site
  */
 function mapTextLines(text: string, pairs: readonly PseudonymPair[], site: string, recognizeEnvelopes: boolean): string {
   if (text === '') return text;
+  if (!recognizeEnvelopes) return mapPlainText(text, pairs, site);
   const lines = text.split('\n');
-  const starts: number[] = [0];
-  for (let at = 1; at < lines.length; at += 1) starts.push(starts[at - 1]! + lines[at - 1]!.length + 1);
   const out: string[] = [];
-  let prose: string[] = [];
-  const flushProse = (): void => {
-    if (prose.length === 0) return;
-    out.push(pseudonymiseText(prose.join('\n'), pairs));
-    prose = [];
-  };
   // Index every closing marker by id once, with a cursor per id that only moves forward as `i` does: an unmatched
   // opening line costs one lookup, never a rescan of the rest of the text.
   const closesById = new Map<string, number[]>();
   const nextClose = new Map<string, number>();
-  if (recognizeEnvelopes) {
-    for (let index = 0; index < lines.length; index += 1) {
-      const close = parseEnvelopeClose(lines[index]!);
-      if (close === undefined) continue;
-      const list = closesById.get(close.id);
-      if (list === undefined) closesById.set(close.id, [index]);
-      else list.push(index);
-    }
+  for (let index = 0; index < lines.length; index += 1) {
+    const close = parseEnvelopeClose(lines[index]!);
+    if (close === undefined) continue;
+    const list = closesById.get(close.id);
+    if (list === undefined) closesById.set(close.id, [index]);
+    else list.push(index);
   }
+  let plainStart = -1;
   let i = 0;
+  const flushPlain = (end: number): void => {
+    if (plainStart < 0) return;
+    out.push(mapPlainText(lines.slice(plainStart, end).join('\n'), pairs, site));
+    plainStart = -1;
+  };
   while (i < lines.length) {
     const line = lines[i]!;
-    if (recognizeEnvelopes) {
-      const open = parseEnvelopeOpen(line);
-      if (open !== undefined) {
-        const list = closesById.get(open.id);
-        let at = nextClose.get(open.id) ?? 0;
-        while (list !== undefined && at < list.length && (list[at] as number) <= i) at += 1;
-        nextClose.set(open.id, at);
-        const close = list !== undefined && at < list.length ? (list[at] as number) : undefined;
-        if (close !== undefined) {
-          const closing = parseEnvelopeClose(lines[close]!)!;
-          checkEnvelopeField(open.source, pairs, 'source label');
-          checkEnvelopeField(open.id, pairs, 'id');
-          checkEnvelopeField(closing.id, pairs, 'id');
+    const open = parseEnvelopeOpen(line);
+    if (open !== undefined) {
+      const list = closesById.get(open.id);
+      let at = nextClose.get(open.id) ?? 0;
+      while (list !== undefined && at < list.length && (list[at] as number) <= i) at += 1;
+      nextClose.set(open.id, at);
+      const close = list !== undefined && at < list.length ? (list[at] as number) : undefined;
+      if (close !== undefined) {
+        const closing = parseEnvelopeClose(lines[close]!)!;
+        checkEnvelopeField(open.source, pairs, 'source label');
+        checkEnvelopeField(open.id, pairs, 'id');
+        checkEnvelopeField(closing.id, pairs, 'id');
+        flushPlain(i);
+        out.push(line);
+        out.push(mapEnvelopeContent(lines.slice(i + 1, close).join('\n'), pairs, site, open.source));
+        out.push(lines[close]!);
+        i = close + 1;
+        continue;
+      }
+    }
+    if (plainStart < 0) plainStart = i;
+    i += 1;
+  }
+  flushPlain(lines.length);
+  return out.join('\n');
+}
+
+/**
+ * Maps plain text with no envelope recognition: a cursor walks the text once (with a bounded pre-pass indexing
+ * delimiter pairs and JSON string escapes), consuming Markdown links, complete JSON containers (single- or
+ * multiline, including after a citation), and `params: {…}` schema suffixes; everything else accumulates as prose
+ * and is pseudonymised together. Nothing recurses, so adjacent JSON values and long runs of unmatched brackets stay
+ * iterative and linear, and a malformed container holding JSON string escapes is refused.
+ */
+function mapPlainText(text: string, pairs: readonly PseudonymPair[], site: string): string {
+  if (text === '') return text;
+  const { match, escapes } = indexJsonStructure(text);
+  const starts: number[] = [0];
+  for (let at = 0; at < text.length; at += 1) if (text[at] === '\n') starts.push(at + 1);
+  const lineIndexOf = (offset: number): number => {
+    let low = 0;
+    let high = starts.length - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (starts[mid]! <= offset) low = mid;
+      else high = mid - 1;
+    }
+    return low;
+  };
+  const out: string[] = [];
+  let prose = '';
+  const flushProse = (): void => {
+    if (prose === '') return;
+    out.push(pseudonymiseText(prose, pairs));
+    prose = '';
+  };
+  let pos = 0;
+  let lineEnd = text.indexOf('\n');
+  if (lineEnd < 0) lineEnd = text.length;
+  let lineHadJson = false;
+  let lineOnlySpace = true;
+  const resyncLine = (): void => {
+    const lineIdx = lineIndexOf(pos);
+    lineEnd = lineIdx + 1 < starts.length ? starts[lineIdx + 1]! - 1 : text.length;
+  };
+  while (pos < text.length) {
+    const ch = text[pos]!;
+    if (ch === '[') {
+      const link = markdownLinkAt(text, pos, lineEnd);
+      if (link !== undefined) {
+        const label = text.slice(link.labelStart, link.labelEnd);
+        if (hasJsonStringEscape(label)) {
+          const array = `[${label}]`;
+          if (!isJsonText(array)) refuseUndecodableJson();
           flushProse();
-          out.push(line);
-          out.push(mapEnvelopeContent(lines.slice(i + 1, close).join('\n'), pairs, site, open.source));
-          out.push(lines[close]!);
-          i = close + 1;
+          out.push(mapJsonResult(array, pairs, site));
+          pos = link.labelEnd + 1;
+          lineOnlySpace = false;
+          lineHadJson = true;
+          continue;
+        }
+        prose += text.slice(pos, link.end);
+        pos = link.end;
+        lineOnlySpace = false;
+        continue;
+      }
+    }
+    if (text.startsWith('params: ', pos)) {
+      const markerEnd = pos + 'params: '.length;
+      if (markerEnd <= lineEnd) {
+        const json = text.slice(markerEnd, lineEnd);
+        const trimmed = json.trim();
+        if ((trimmed.startsWith('{') || trimmed.startsWith('[')) && isJsonText(json)) {
+          flushProse();
+          out.push(`${pseudonymiseText('params: ', pairs)}${mapJsonResult(json, pairs, site)}`);
+          pos = lineEnd;
+          lineOnlySpace = false;
           continue;
         }
       }
     }
-    const schema = schemaSuffixOf(line);
-    const trimmed = line.trimStart();
-    const looksJson = trimmed.startsWith('{') || trimmed.startsWith('[');
-    if (looksJson && isJsonText(line)) {
-      flushProse();
-      out.push(mapJsonResult(line, pairs, site));
-      i += 1;
-      continue;
-    }
-    const link = trimmed.startsWith('[') ? markdownLinkOf(trimmed) : undefined;
-    if (link !== undefined) {
-      if (hasJsonStringEscape(link.label)) {
-        // The label with its brackets is a JSON array candidate: parse the whole array, not its first token, so a
-        // number, boolean or null start does not hide a later escaped string.
-        const array = `[${link.label}]`;
-        if (!isJsonText(array)) refuseUndecodableJson();
-        flushProse();
-        const lead = line.slice(0, line.length - trimmed.length);
-        out.push(`${lead}${mapJsonResult(array, pairs, site)}${mapTextLines(link.suffix, pairs, site, false)}`);
-        i += 1;
-        continue;
-      }
-      // Search the text after the recognized link for a params marker followed by a complete JSON schema, so a marker
-      // inside the label is ignored; the prefix is prose and the schema is JSON.
-      const suffixSchema = schemaSuffixOf(link.suffix);
-      if (suffixSchema !== undefined) {
-        flushProse();
-        const head = line.slice(0, line.length - link.suffix.length);
-        out.push(`${pseudonymiseText(head + suffixSchema.prefix, pairs)}${mapJsonResult(suffixSchema.json, pairs, site)}`);
-        i += 1;
-        continue;
-      }
-      if (schema === undefined) {
-        prose.push(line);
-        i += 1;
-        continue;
-      }
-      flushProse();
-      out.push(`${pseudonymiseText(schema.prefix, pairs)}${mapJsonResult(schema.json, pairs, site)}`);
-      i += 1;
-      continue;
-    }
-    if (looksJson) {
-      // Try to consume a complete JSON container from this line, possibly across several lines (pretty-printed JSON
-      // after a citation). A string-aware scan finds the matching close and whether a JSON string escape appeared.
-      const start = starts[i]! + (line.length - trimmed.length);
-      const scan = scanJsonContainer(text, start);
-      if (scan.close >= 0) {
-        let endLine = i;
-        while (endLine + 1 < starts.length && starts[endLine + 1]! <= scan.close) endLine += 1;
-        const head = text.slice(starts[i]!, scan.close + 1);
-        if (isJsonText(head)) {
-          const newline = text.indexOf('\n', scan.close);
-          const trailing = text.slice(scan.close + 1, newline < 0 ? text.length : newline);
+    if (ch === '{' || ch === '[') {
+      const close = match.get(pos);
+      if (close !== undefined) {
+        const span = text.slice(pos, close + 1);
+        if (isJsonText(span)) {
           flushProse();
-          out.push(`${mapJsonResult(head, pairs, site)}${trailing === '' ? '' : mapTextLines(trailing, pairs, site, false)}`);
-          i = endLine + 1;
+          out.push(mapJsonResult(span, pairs, site));
+          pos = close + 1;
+          if (pos <= lineEnd) {
+            lineOnlySpace = false;
+            lineHadJson = true;
+          } else {
+            resyncLine();
+            lineOnlySpace = false;
+            lineHadJson = true;
+          }
           continue;
         }
-        if (scan.hasEscape) refuseUndecodableJson();
-      } else if (scan.hasEscape) {
+        if (escapeBetween(escapes, pos, close)) refuseUndecodableJson();
+      } else if ((lineOnlySpace || lineHadJson) && escapeAfter(escapes, pos)) {
         refuseUndecodableJson();
       }
     }
-    if (looksJson && hasJsonStringEscape(line)) refuseUndecodableJson();
-    if (schema !== undefined) {
-      flushProse();
-      out.push(`${pseudonymiseText(schema.prefix, pairs)}${mapJsonResult(schema.json, pairs, site)}`);
-      i += 1;
-      continue;
+    prose += ch;
+    pos += 1;
+    if (ch === '\n') {
+      lineEnd = text.indexOf('\n', pos);
+      if (lineEnd < 0) lineEnd = text.length;
+      lineHadJson = false;
+      lineOnlySpace = true;
+    } else if (ch !== ' ' && ch !== '\t') {
+      lineOnlySpace = false;
     }
-    prose.push(line);
-    i += 1;
   }
   flushProse();
-  return out.join('\n');
+  return out.join('');
 }
 
 /** Text that may hold untrusted envelopes: envelope markers are recognized and mapped, and other lines share the line mapping. */

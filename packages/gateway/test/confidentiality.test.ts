@@ -681,6 +681,42 @@ describe('the pseudonym map', () => {
     expect(JSON.parse(outLine.slice(markerAt + 'params: '.length))).toEqual({ description: 'First line\nParty A arrived' });
   });
 
+  it('decodes multiline JSON whose opener shares the citation line, for objects and arrays (F48)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    for (const [open, close, json, expected] of [
+      ['{', '}', `{\n  "text": ${JSON.stringify('First line\nElena arrived')}\n}`, { text: 'First line\nParty A arrived' }],
+      ['[', ']', `[\n  ${JSON.stringify('First line\nElena arrived')}\n]`, ['First line\nParty A arrived']],
+    ] as const) {
+      const inner = `[1] Smith 2020 ${json}`;
+      expect(inner.split('\n')[0]).toBe(`[1] Smith 2020 ${open}`);
+      const envelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${inner}\n<</untrusted id="ABC">>`;
+      const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs).messages[0]?.content as string;
+      expect(out).not.toContain('Elena');
+      expect(out).toContain('[1] Smith 2020 ');
+      const jsonStart = out.indexOf(open, out.indexOf('Smith 2020') + 'Smith 2020'.length);
+      const jsonEnd = out.lastIndexOf(close);
+      expect(jsonStart).toBeGreaterThan(0);
+      expect(JSON.parse(out.slice(jsonStart, jsonEnd + 1))).toEqual(expected);
+      // The same opener with a malformed escaped container is refused.
+      const malformed = `[1] Smith 2020 ${json.replace(`\n${close}`, `,\n${close}`)}`;
+      expect(() => JSON.parse(malformed.slice(malformed.indexOf(open)))).toThrow();
+      const badEnvelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${malformed}\n<</untrusted id="ABC">>`;
+      expect(() => pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: badEnvelope }] }, pairs)).toThrow(EgressDeniedError);
+    }
+  });
+
+  it('handles many unmatched brackets and many adjacent JSON objects without quadratic work or deep recursion (F49, F50)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const brackets = '[\n'.repeat(20_000);
+    const bracketsEnvelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${brackets}\n<</untrusted id="ABC">>`;
+    const bracketsOut = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: bracketsEnvelope }] }, pairs).messages[0]?.content as string;
+    expect(bracketsOut).toContain(brackets);
+    const objects = '{}'.repeat(20_000);
+    const objectsEnvelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${objects}\n<</untrusted id="ABC">>`;
+    const objectsOut = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: objectsEnvelope }] }, pairs).messages[0]?.content as string;
+    expect(objectsOut).toContain(objects);
+  });
+
   it('splits a very long pretty-printed JSON array off an appended envelope in one pass (F31)', () => {
     const pairs = [{ from: 'Elena', to: 'Party A' }];
     const bigObject = { ok: true, items: Array.from({ length: 4000 }, (_, i) => ({ i, text: 'row' })) };
