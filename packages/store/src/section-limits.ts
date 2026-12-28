@@ -567,7 +567,7 @@ function parseReferenceDefinition(
       at += 2;
       continue;
     }
-    if (ch === ']') break;
+    if (ch === ']' || ch === '[') break;
     at += 1;
   }
   if (text[at] !== ']') return undefined;
