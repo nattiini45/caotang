@@ -135,7 +135,8 @@ export function SourceBlockReader({ session, source, annotations, passageRequest
   }, [texts]);
 
   const matches = useMemo(() => {
-    const wanted = find.trim().toLocaleLowerCase();
+    // The query is normalized as the shelf's is, so it meets the block's joined text.
+    const wanted = joined([find.trim()]).toLocaleLowerCase();
     if (wanted === '') return [];
     return (blocks ?? []).flatMap((block) => {
       const text = (texts.get(block.id) ?? '').toLocaleLowerCase();
