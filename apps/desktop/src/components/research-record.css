@@ -5,6 +5,9 @@
   padding-block: var(--space-3);
   padding-inline: var(--space-3);
   border-block-start: 1px solid var(--line);
+  /* The pane is the shelf's last row: it spans every column of the Sources grid, and in the stacked shelf it is the last item
+     of the shelf's own scrolling column, so the record never takes the reader's height away (sources-and-evidence.md §6.3). */
+  grid-column: 1 / -1;
 }
 
 .research-record-head {

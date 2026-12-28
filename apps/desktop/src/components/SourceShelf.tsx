@@ -371,13 +371,13 @@ export function SourceShelf({ session, onDiscussPassage, passageTarget, onPassag
           )
         )}
         {selected === undefined ? null : <SourceInspector session={session} source={selected} annotations={selectedAnnotations} onGoToPassage={goToPassage} onDiscussPassage={onDiscussPassage} />}
+        <ResearchRecordPane
+          session={session}
+          recordTarget={recordTarget}
+          onOpenPassage={openRecordCitation}
+          {...(onContinueFromRecord === undefined ? {} : { onContinueFromRecord })}
+        />
       </div>
-      <ResearchRecordPane
-        session={session}
-        recordTarget={recordTarget}
-        onOpenPassage={openRecordCitation}
-        {...(onContinueFromRecord === undefined ? {} : { onContinueFromRecord })}
-      />
     </section>
   );
 }
