@@ -86,7 +86,7 @@ beforeEach(() => {
 
 const view = setupView({ stubs: ['layout'] });
 
-const landed: SourcePassageRequest = { serial: 1, sourceId: SOURCE_ID, page: 1, span: { from: 0, to: 10 }, textSha: 'sha-v1' };
+const landed: SourcePassageRequest = { serial: 1, sourceId: SOURCE_ID, page: 1, mark: { annotationId: 'h_AAAAAAAAAA' } };
 
 it('marks nothing when a re-extraction shifts the cited words while the same reader stays open', async () => {
   pdf.projection = before;
@@ -100,11 +100,11 @@ it('marks nothing when a re-extraction shifts the cited words while the same rea
   expect(document.querySelector('.source-reader-pane')).toBe(pane);
   expect(focusedText()).toEqual([]);
 
-  // The new projection replaces the old text, where the old offsets cover other words than the cited ones.
+  // The new projection replaces the old text, and the highlight is placed again from its annotation: on the cited words, not on the old offsets.
   pdf.projection = after;
   pdf.loadedSha = 'sha-v2';
   await view.render(<SourceReader session={session} source={sourceWith('sha-v2')} annotations={[annotationWith('sha-v2', 11, 21)]} passageRequest={landed} />);
-  expect(focusedText()).toEqual([]);
+  expect(focusedText()).toEqual(['alpha', 'beta']);
 
   // Undo restores the old record while the replacement projection is still the one loaded: still nothing is marked.
   await view.render(<SourceReader session={session} source={sourceWith('sha-v1')} annotations={[annotationWith('sha-v1', 0, 10)]} passageRequest={landed} />);
@@ -117,10 +117,26 @@ it('marks nothing when a re-extraction shifts the cited words while the same rea
   expect(focusedText()).toEqual(['alpha', 'beta']);
 });
 
+it('marks nothing and says so when the re-extraction cannot place the highlight again', async () => {
+  pdf.projection = before;
+  pdf.loadedSha = 'sha-v1';
+  await view.render(<SourceReader session={session} source={sourceWith('sha-v1')} annotations={[annotationWith('sha-v1', 0, 10)]} passageRequest={landed} />);
+  expect(focusedText()).toEqual(['alpha', 'beta']);
+  expect(report).not.toHaveBeenCalled();
+
+  // An annotation the re-extraction cannot place keeps its old range and hash, so its offsets now point at other words.
+  pdf.projection = after;
+  pdf.loadedSha = 'sha-v2';
+  await view.render(<SourceReader session={session} source={sourceWith('sha-v2')} annotations={[annotationWith('sha-v1', 0, 10)]} passageRequest={landed} />);
+  await view.render(<SourceReader session={session} source={sourceWith('sha-v2')} annotations={[annotationWith('sha-v1', 0, 10)]} passageRequest={landed} />);
+  expect(focusedText()).toEqual([]);
+  expect(report).toHaveBeenCalledExactlyOnceWith({ text: 'The page text has changed, so the cited passage could not be located.', tone: 'info' });
+});
+
 it('marks the moved words when the writer looks the citation up again after the re-extraction', async () => {
   pdf.projection = after;
   pdf.loadedSha = 'sha-v2';
-  const relanded: SourcePassageRequest = { serial: 2, sourceId: SOURCE_ID, page: 1, span: { from: 11, to: 21 }, textSha: 'sha-v2' };
+  const relanded: SourcePassageRequest = { serial: 2, sourceId: SOURCE_ID, page: 1, mark: { annotationId: 'h_AAAAAAAAAA' } };
   await view.render(<SourceReader session={session} source={sourceWith('sha-v2')} annotations={[annotationWith('sha-v2', 11, 21)]} passageRequest={relanded} />);
   expect(focusedText()).toEqual(['alpha', 'beta']);
 });
