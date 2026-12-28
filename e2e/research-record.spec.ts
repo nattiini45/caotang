@@ -127,6 +127,19 @@ test('a record taller than a wide shelf keeps the reader usable and its own acti
   const record = pane(page);
   await expect(record.getByTestId('record-title')).toHaveText('Cohort answer');
 
+  const measure = () => page.evaluate(() => Object.fromEntries(['.source-shelf-body', '.source-reader-pane', '.research-record-pane'].map((selector) => {
+    const box = document.querySelector(selector)?.getBoundingClientRect();
+    return [selector, box?.height ?? 0];
+  })));
+  // A pane with nothing to show takes only the height it needs: the filter that lists no record leaves the reader the rest.
+  await record.getByRole('combobox', { name: 'Filter records' }).click();
+  await page.getByRole('option', { name: 'Findings' }).click();
+  await expect(record.getByTestId('record-detail')).toContainText('Choose a record to read it.');
+  const shortHeights = await measure();
+  await record.getByRole('combobox', { name: 'Filter records' }).click();
+  await page.getByRole('option', { name: 'All records' }).click();
+  await expect(record.getByTestId('record-title')).toHaveText('Cohort answer');
+
   // A gap whose body is far taller than the shelf (§6.3): the pane may take its own row, never the reader's.
   await record.getByTestId('new-gap').click();
   await record.getByRole('textbox', { name: 'Open question' }).fill('Which instrument?');
@@ -134,11 +147,11 @@ test('a record taller than a wide shelf keeps the reader usable and its own acti
   await record.getByTestId('save-gap').click();
   await expect(record.getByTestId('record-title')).toHaveText('Which instrument?');
 
-  const heights = await page.evaluate(() => Object.fromEntries(['.source-shelf-body', '.source-reader-pane', '.research-record-pane'].map((selector) => {
-    const box = document.querySelector(selector)?.getBoundingClientRect();
-    return [selector, box?.height ?? 0];
-  })));
+  const heights = await measure();
   expect(heights['.source-reader-pane'] ?? 0).toBeGreaterThan((heights['.source-shelf-body'] ?? 0) * 0.5);
+  // The long record grows its row to the cap, and only then does the reader give up that height.
+  expect(heights['.research-record-pane'] ?? 0).toBeGreaterThan(shortHeights['.research-record-pane'] ?? 0);
+  expect(shortHeights['.source-reader-pane'] ?? 0).toBeGreaterThan(heights['.source-reader-pane'] ?? 0);
   // The pane scrolls inside its own row, so the actions under a long body are still reachable.
   const overflow = await record.evaluate((node) => ({ scrollHeight: node.scrollHeight, clientHeight: node.clientHeight }));
   expect(overflow.scrollHeight).toBeGreaterThan(overflow.clientHeight);
