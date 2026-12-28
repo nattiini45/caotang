@@ -22,6 +22,7 @@ import { adapterFor } from '../adapters/index.js';
 import type { AdapterContext, CallSecrets, ProviderAdapter, RouteSpec } from '../adapters/types.js';
 import { presetForProfile, resolveRoute } from '../presets/index.js';
 import type { GatewayOptions, GatewayTraceEvent } from '../gateway-types.js';
+import type { ConfidentialityPolicy } from '../confidentiality.js';
 import type { KeyStore } from '../keys/key-store.js';
 import type { ProfileStore } from '../profiles.js';
 import type {
@@ -71,6 +72,9 @@ export interface GatewayCore {
   readonly routeOf: (profile: ProfileView, model: string) => Route;
   readonly observer: () => ((event: GatewayTraceEvent) => void) | undefined;
   readonly setObserver: (observe: ((event: GatewayTraceEvent) => void) | undefined) => void;
+  /** The open project's confidentiality policy, read before each provider call (§10). */
+  readonly confidentiality: () => ConfidentialityPolicy | undefined;
+  readonly setConfidentiality: (read: (() => ConfidentialityPolicy | undefined) | undefined) => void;
   readonly nextTraceId: () => number;
 }
 
@@ -92,6 +96,7 @@ export function createGatewayCore(options: GatewayOptions): GatewayCore {
   const fetchImpl: FetchLike = options.fetch ?? ((url, init) => globalThis.fetch(url, init));
   let calls = 0;
   let observer = options.observe;
+  let confidentiality = options.confidentiality;
 
   const deps: TransportDeps = {
     fetch: fetchImpl,
@@ -203,6 +208,10 @@ export function createGatewayCore(options: GatewayOptions): GatewayCore {
     observer: () => observer,
     setObserver: (observe) => {
       observer = observe;
+    },
+    confidentiality: () => confidentiality?.(),
+    setConfidentiality: (read) => {
+      confidentiality = read;
     },
     nextTraceId: () => ++calls,
   };

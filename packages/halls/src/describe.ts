@@ -24,6 +24,7 @@ const CHECK_KIND_NOTE: Readonly<Record<string, string>> = {
   words: 'counts words in',
   status: 'reads statuses in',
   coherence: 'reads findings around',
+  confidentiality: 'enforces confidentiality',
 };
 
 /**
@@ -57,6 +58,7 @@ const HOOK_MOMENTS: Readonly<Record<string, { readonly when: string; readonly pr
   'project.save': { when: 'every project save', preposition: 'at' },
   'turn.submit': { when: 'every turn submission', preposition: 'at' },
   'turn.end': { when: 'every turn that ends', preposition: 'at' },
+  'provider.before': { when: 'every provider call', preposition: 'at' },
 };
 
 /** The recipes the project holds, which a hall's plan usually made: the one to compile with unless asked otherwise. */

@@ -21,6 +21,7 @@ import { err, ok, type CommandError, type Result } from '@caotang/bus';
 import type { ToolCall as WireToolCall, ToolDef } from '@caotang/gateway';
 import { clipChars, EXCERPT_CHARS, type ExternalToolDescriptor } from '@caotang/mcp-client';
 
+import { envelopeJson } from '../envelope-json.js';
 import { checkParams } from '../validate.js';
 import { modelResult, spotlight, STATIC_NONCE, UNTRUSTED_RULE, type OutsideOf } from './untrusted.js';
 import { PLAN_STEPS_MAX, planParams, type AskBack, type Plan, type PlanPreflight } from '../plan.js';
@@ -302,7 +303,7 @@ export function loadedToolsMessage(native: readonly ToolListing[], externals: re
     ...externals.map(
       (tool) =>
         `- ${tool.qualifiedName} [${tool.effectiveRisk === 'read-auto' ? 'read' : 'write'}]\n` +
-        spotlight(`${clipExternalDescription(tool.description)}\nparams: ${JSON.stringify(tool.inputSchema)}`, { kind: 'mcp-description', serverName: tool.serverName, toolName: tool.toolName }, nonce),
+        spotlight(`${clipExternalDescription(tool.description)}\nparams: ${envelopeJson(tool.inputSchema)}`, { kind: 'mcp-description', serverName: tool.serverName, toolName: tool.toolName }, nonce),
     ),
   ].join('\n');
 }
@@ -365,7 +366,7 @@ export function refusalSentence(message: string, hint: string | undefined): stri
  */
 export function retryMessage(index: number, tool: string, askBack: AskBack, native = false, outside?: OutsideOf, nonce: string = STATIC_NONCE): string {
   const from = outside?.(tool);
-  const payload = JSON.stringify(askBack);
+  const payload = from === undefined ? JSON.stringify(askBack) : envelopeJson(askBack);
   return [
     `Step ${index + 1} (${tool}) did not apply, so nothing it would have written was written. The ask-back is:`,
     from === undefined ? payload : spotlight(payload, { kind: 'mcp-result', ...from }, nonce),
