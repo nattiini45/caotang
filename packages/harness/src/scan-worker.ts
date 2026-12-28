@@ -13,6 +13,7 @@ import {
   type VerifiedDefinitionSites,
 } from '@caotang/coherence';
 import { loadInkCompiler } from '@caotang/dialogue';
+import type { ReadingProjection } from '@caotang/sources';
 import { emptyAgentFiles, type CodexEntry, type DocumentRecord, type ProjectState, type TreeNode } from '@caotang/store';
 
 import { containersOf, countIn, dialogueFactsOf, inManuscript } from './coherence-facts.js';
@@ -24,6 +25,8 @@ export interface ScanWorkerInput {
   readonly params: Readonly<Record<string, unknown>>;
   readonly approvedLargeScope?: boolean;
   readonly excludedDocIds?: readonly string[];
+  /** The shelf's reading projections by source id, when the host read them (sources-and-evidence.md §3.1, §5.6). */
+  readonly sourceProjections?: Record<string, ReadingProjection>;
   readonly termDefinitionSites?: VerifiedDefinitionSites;
   readonly policyRestricted?: boolean;
   readonly withheldCodexIds?: readonly string[];
@@ -170,6 +173,7 @@ function projectScanEntry(entry: CodexEntry): CodexEntry {
     attachments: [...entry.attachments],
     description: '',
     keywords: [],
+    ...(entry.citation === undefined ? {} : { citation: { ...entry.citation } }),
     origin: 'manual',
     ...defined({ details: projectTermDefinition(entry) }),
     sources: projectTermSources(entry),
@@ -260,6 +264,7 @@ function projectScanState(
         codex: visibleCodex.map(projectScanEntry),
       },
       documents,
+      ...(state.sources === undefined ? {} : { sources: state.sources }),
       revisionFloors: new Map(),
       declinedCodexFiles: new Set(),
       declinedDocFiles: new Set(),
@@ -320,6 +325,7 @@ export async function computeScanWorker(input: ScanWorkerInput): Promise<ScanCom
   const scopeMode = (input.params['scope'] as { readonly mode?: string } | undefined)?.mode ?? 'full';
   if (scopeMode === 'full' && containersOf(input.state).length > 0) await loadInkCompiler();
   const dialogue = scopeMode === 'full' ? dialogueFactsOf(input.state) : undefined;
+  const sourceProjections = input.sourceProjections === undefined ? undefined : new Map(Object.entries(input.sourceProjections));
   return scanCompute(input.params, {
     state: input.state,
     file: input.file,
@@ -331,6 +337,6 @@ export async function computeScanWorker(input: ScanWorkerInput): Promise<ScanCom
       withheldCodexIds: input.withheldCodexIds,
     }),
     detector: countIn,
-    ...defined({ dialogue }),
+    ...defined({ dialogue, sourceProjections }),
   });
 }

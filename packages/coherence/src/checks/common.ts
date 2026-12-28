@@ -9,7 +9,7 @@
 
 import type { MessageRef } from '@caotang/i18n';
 import type { ParsedEpisode } from '@caotang/script';
-import type { CodexEntry } from '@caotang/store';
+import type { CodexEntry, ReadingProjection, Source, SourceAnnotation } from '@caotang/store';
 
 import type { CueFacts } from '../cues.js';
 import { effectiveMode } from '../scene-meta.js';
@@ -66,6 +66,17 @@ export interface AvScriptFact {
   readonly episode: ParsedEpisode;
 }
 
+/**
+ * The source shelf's records, annotations and reading projections, as the citation checks read them (sources-and-evidence.md §2.2, §5.6;
+ * #437). `sources` and `annotations` are `sources.json` as loaded; `projections` is absent when the run did not read the shelf's
+ * reading projections (a synchronous scan with no artifact port), and the quote checks then say so rather than guess.
+ */
+export interface ShelfFacts {
+  readonly sources: readonly Source[];
+  readonly annotations: readonly SourceAnnotation[];
+  readonly projections?: ReadonlyMap<string, ReadingProjection>;
+}
+
 export interface CheckInput {
   /** Scanned scenes in binder order. */
   readonly scenes: readonly ScannedScene[];
@@ -104,6 +115,13 @@ export interface CheckInput {
   readonly treeDocuments?: ReadonlyMap<string, string>;
   /** The knowledge facts of the file (§4.4). `knowledge.leak` resolves each `knows` pair against them. Absent is the same as none. */
   readonly knowledge?: readonly KnowledgeFact[];
+  /** The source shelf's records and annotations, with its reading projections when the run read them (#437). Absent is the same as none. */
+  readonly shelf?: ShelfFacts;
+  /**
+   * True when a read rule withheld codex entries, so the register this run sees is only part of the whole: a missing key then proves
+   * nothing and the negative registration check must not run (#437). Carried as a flag, never as the withheld keys themselves.
+   */
+  readonly registerIncomplete?: boolean;
   /**
    * The documents the run's scope resolved to (§6.2), when the caller narrowed it. Absent means every scanned scene. The
    * capitalisation check picks its example among these scenes so a document-scoped scan reports what is wrong in its scope.

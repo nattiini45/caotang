@@ -108,6 +108,10 @@ export const DETERMINISTIC_CHECK_IDS = [
   'term.capitalisation',
   'term.used-before-definition',
   'draft.placeholders',
+  'citation.unregistered',
+  'citation.uncited',
+  'citation.quote-mismatch',
+  'citation.pinpoint-missing',
 ] as const;
 export type DeterministicCheckId = (typeof DETERMINISTIC_CHECK_IDS)[number];
 
@@ -152,6 +156,10 @@ export const DETERMINISTIC_CHECK_LABELS: Readonly<Record<DeterministicCheckId, s
   'term.capitalisation': 'A term is written with different capitalisation',
   'term.used-before-definition': 'A term is used before its definition',
   'draft.placeholders': 'A placeholder such as TODO or XX is left in the text',
+  'citation.unregistered': 'A citation key matches no source or authority in the register',
+  'citation.uncited': 'A source or authority in the register is never cited',
+  'citation.quote-mismatch': 'A linked quote does not match the stored text of its source',
+  'citation.pinpoint-missing': 'A linked quote’s passage is missing from its source',
 };
 
 /** §5.3's five ConStory categories. The enum is closed; subtypes are model-proposed strings. */

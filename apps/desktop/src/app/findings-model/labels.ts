@@ -53,6 +53,10 @@ const CHECK_LABELS: Readonly<Record<DeterministicCheckId, MessageDescriptor>> = 
   'term.capitalisation': msg`A term is written with different capitalisation`,
   'term.used-before-definition': msg`A term is used before its definition`,
   'draft.placeholders': msg`A placeholder such as TODO or XX is left in the text`,
+  'citation.unregistered': msg`A citation key matches no source or authority in the register`,
+  'citation.uncited': msg`A source or authority in the register is never cited`,
+  'citation.quote-mismatch': msg`A linked quote does not match the stored text of its source`,
+  'citation.pinpoint-missing': msg`A linked quote’s passage is missing from its source`,
 };
 
 export const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
@@ -94,6 +98,12 @@ export const TYPE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
   'inconsistent-capitalisation': msg`Inconsistent capitalisation`,
   'used-before-definition': msg`Used before its definition`,
   placeholder: msg`Placeholder left in the text`,
+  'citation-unregistered': msg`Citation key not in the register`,
+  'citation-uncited': msg`Registered source or authority never cited`,
+  'quote-drifted': msg`Linked quote no longer matches`,
+  'quote-moved': msg`Linked quote moved`,
+  'quote-ambiguous': msg`Linked quote appears more than once`,
+  'pinpoint-missing': msg`Linked passage missing`,
 };
 
 const REASON_LABELS: Readonly<Record<(typeof DISMISSAL_REASONS)[number]['id'], MessageDescriptor>> = {

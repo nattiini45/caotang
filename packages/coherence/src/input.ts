@@ -4,7 +4,7 @@
  * both start here, so they cannot disagree about what the manuscript says.
  */
 
-import type { ProjectState } from '@caotang/store';
+import type { ProjectState, ReadingProjection } from '@caotang/store';
 
 import { avScriptsOf } from './av.js';
 import { labelsOfBody } from './crossref.js';
@@ -19,6 +19,8 @@ export interface AssembleOptions extends SnapshotOptions {
   readonly detector?: MentionDetector;
   /** The dialogue module's validation for the containers a run reads, when the app has one (dialogue-narrative.md §5). */
   readonly dialogue?: DialogueFacts;
+  /** The shelf's reading projections, by source id, when the caller read them (a file-backed scan, sources-and-evidence.md §3.1). */
+  readonly sourceProjections?: ReadonlyMap<string, ReadingProjection>;
   /** Definition sites the worker scan verified before projection, passed through to the term checks (§5.1). */
   readonly termDefinitionSites?: VerifiedDefinitionSites;
   /** True when a read rule withheld project content, so absence of a manuscript-wide finding proves nothing. */
@@ -62,6 +64,15 @@ export function assembleInput(state: ProjectState, file: CoherenceFile, options:
       crossrefLabels: crossrefLabelsOf(state),
       ...(state.manifest.project.language !== undefined ? { language: state.manifest.project.language } : {}),
       knowledge: file.knowledge,
+      ...(state.sources !== undefined || options.sourceProjections !== undefined
+        ? {
+            shelf: {
+              sources: state.sources?.sources ?? [],
+              annotations: state.sources?.annotations ?? [],
+              ...(options.sourceProjections !== undefined ? { projections: options.sourceProjections } : {}),
+            },
+          }
+        : {}),
       treeDocuments: new Map(state.manifest.tree.filter((node) => node.type === 'document').map((node) => [node.id, node.title || node.id])),
       ...(options.dialogue !== undefined ? { dialogue: options.dialogue } : {}),
       ...(options.termDefinitionSites !== undefined ? { termDefinitionSites: options.termDefinitionSites } : {}),

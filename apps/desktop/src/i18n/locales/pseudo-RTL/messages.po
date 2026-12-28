@@ -154,6 +154,12 @@ msgstr ""
 msgid "coherence.timeline.overlapDays"
 msgstr ""
 
+#. Interpolated values: citation, sceneTitle, key
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.unregistered"
+msgstr ""
+
 #. Interpolated values: command, class
 #. js-lingui-explicit-id
 #: packages/bus/src/permission.ts
@@ -182,6 +188,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: packages/coherence/src/checks/presence.ts
 msgid "coherence.presence.expectedAbsent"
+msgstr ""
+
+#. Interpolated values: entry, key
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.uncited"
 msgstr ""
 
 #. Interpolated values: entry
@@ -3510,6 +3522,11 @@ msgstr ""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model/labels.ts
+msgid "A citation key matches no source or authority in the register"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A codex entry is never named in the manuscript"
 msgstr ""
 
@@ -3755,6 +3772,16 @@ msgstr ""
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A linked quote does not match the stored text of its source"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A linked quote’s passage is missing from its source"
 msgstr ""
 
 #. Interpolated values: key
@@ -4079,6 +4106,11 @@ msgstr ""
 #. Macro problems. Interpolated values: label is a field's label, param is a param name, step is a step number, name is a macro name, and MACRO_SLUG_MAX, MACRO_NAME_MAX, MACRO_DESCRIPTION_MAX and MACRO_PARAMS_MAX are limits.
 #: apps/desktop/src/app/macro-model.ts
 msgid "A slug is 1 to {MACRO_SLUG_MAX} lower-case letters, digits and hyphens."
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "A source or authority in the register is never cited"
 msgstr ""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
@@ -6650,6 +6682,11 @@ msgstr ""
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model/labels.ts
 msgid "Circular"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Citation key not in the register"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -11473,6 +11510,26 @@ msgstr ""
 msgid "Linked from {names}."
 msgstr ""
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Linked passage missing"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Linked quote appears more than once"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Linked quote moved"
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Linked quote no longer matches"
+msgstr ""
+
 #. name is the linked entry name, or a missing entry.
 #. name is the name of the codex entry the link points at.
 #: apps/desktop/src/components/CodexGraph.tsx
@@ -15440,6 +15497,11 @@ msgstr ""
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #: apps/desktop/src/import-preview/captions-source.ts
 msgid "REGION blocks left out; they place captions on a screen."
+msgstr ""
+
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
+#: apps/desktop/src/app/findings-model/labels.ts
+msgid "Registered source or authority never cited"
 msgstr ""
 
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
@@ -19824,6 +19886,30 @@ msgstr ""
 msgid "The linked dialogue container is archived, outside the manuscript or gone, so this scene is not compared with it."
 msgstr ""
 
+#. Interpolated values: quote, sourceTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.pinpointMissing"
+msgstr ""
+
+#. Interpolated values: quote, sourceTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.quoteDrifted"
+msgstr ""
+
+#. Interpolated values: quote, sourceTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.quoteMoved"
+msgstr ""
+
+#. Interpolated values: quote, sourceTitle
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.quoteAmbiguous"
+msgstr ""
+
 #. Interpolated values: key
 #: apps/desktop/src/app/mcp/app.ts
 msgid "The local server was not approved, so nothing was added."
@@ -20837,6 +20923,17 @@ msgstr ""
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "The snapshot “{title}” could not be read and stays out."
+msgstr ""
+
+#. Interpolated values: sourceId, quote
+#. js-lingui-explicit-id
+#: packages/coherence/src/checks/citations.ts
+msgid "coherence.citation.sourceGone"
+msgstr ""
+
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence/findings.ts
+msgid "The source text needed for the citation checks could not be read. Nothing was written. Try the scan again."
 msgstr ""
 
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.

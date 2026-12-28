@@ -71,4 +71,6 @@ export interface FindingsHost {
   /** Whether a model review is running, which a scan waits for. */
   reviewRunning(): boolean;
   worker(): HarnessWorkerHandle;
+  /** A shelf artifact's bytes from the project's runtime store, or undefined when the store does not hold it (the reading projections). */
+  readSourceArtifact(path: string): Promise<Uint8Array | undefined>;
 }
