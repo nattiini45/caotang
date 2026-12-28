@@ -687,6 +687,57 @@ describe('resolveCrossReferences — a literal comment opener, pipe-led prose an
     ];
     expect(resolveCrossReferences({ blocks: blank, words, keepsLabels: false }).bodies.get('b')).toContain('> [map](Figure 1 "unfinished');
   });
+
+  it('keeps a multiline link title whose next line starts with 2. and resolves it after 1.', () => {
+    const two: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Map](https://example.org/map.png){#fig:map}\n\n> [map](../notes/@fig:map.md "Title line\n> 2. second line") and @fig:map.',
+      },
+    ];
+    const twoBody = resolveCrossReferences({ blocks: two, words, keepsLabels: false }).bodies.get('a') ?? '';
+    expect(twoBody).toContain('> [map](../notes/@fig:map.md "Title line\n> 2. second line")');
+    expect(twoBody).toContain('and Figure 1.');
+    const one: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'b',
+        title: 'B',
+        number: 1,
+        body: '![Map](https://example.org/map.png){#fig:map}\n\n> [map](../notes/@fig:map.md "Title line\n> 1. second line") and @fig:map.',
+      },
+    ];
+    const oneBody = resolveCrossReferences({ blocks: one, words, keepsLabels: false }).bodies.get('b') ?? '';
+    expect(oneBody).toContain('> [map](../notes/Figure 1.md "Title line\n> 1. second line") and Figure 1.');
+  });
+
+  it('leaves a link readable when a heading or a trailing backslash interrupts its unfinished title', () => {
+    const heading: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Map](https://example.org/map.png){#fig:map}\n\n## Heading [map](../notes/@fig:map.md\n"Map title") and @fig:map.',
+      },
+    ];
+    const headingBody = resolveCrossReferences({ blocks: heading, words, keepsLabels: false }).bodies.get('a') ?? '';
+    expect(headingBody).toContain('## Heading [map](../notes/Figure 1.md\n"Map title") and Figure 1.');
+    const backslash: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'b',
+        title: 'B',
+        number: 1,
+        body: '![Map](https://example.org/map.png){#fig:map}\n\n[map](@fig:map "unfinished\\\n## Heading\n") and @fig:map.',
+      },
+    ];
+    const backslashBody = resolveCrossReferences({ blocks: backslash, words, keepsLabels: false }).bodies.get('b') ?? '';
+    expect(backslashBody).toContain('[map](Figure 1 "unfinished');
+  });
 });
 
 describe('resolveCrossReferences — clause numbering across parts, and a title-less figure', () => {

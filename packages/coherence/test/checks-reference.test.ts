@@ -479,6 +479,22 @@ describe('the label and reference scanner', () => {
     const valid = '> [map](../notes/@fig:map.md "line one\n> line two") and @fig:map.';
     expect(referencesOfBody(valid).map((ref) => ref.written)).toEqual(['@fig:map']);
   });
+
+  it('treats an ordered marker starting at 2 as paragraph text in a title, but one at 1 as a new block', () => {
+    const two = '> [map](../notes/@fig:map.md "Title line\n> 2. second line") and @fig:map.';
+    expect(maskedMarkdown(two)).toHaveLength(two.length);
+    expect(referencesOfBody(two).map((ref) => ref.from)).toEqual([two.lastIndexOf('@fig:map')]);
+    const one = '> [map](../notes/@fig:map.md "Title line\n> 1. second line") and @fig:map.';
+    // A line starting at 1. interrupts the paragraph, so the unfinished link leaves its destination readable.
+    expect(referencesOfBody(one).map((ref) => ref.from)).toEqual([one.indexOf('@fig:map'), one.lastIndexOf('@fig:map')]);
+  });
+
+  it('keeps a link readable when a heading or a trailing backslash interrupts its unfinished title', () => {
+    const heading = '## Heading [map](../notes/@fig:map.md\n"Map title") and @fig:map.';
+    expect(referencesOfBody(heading).map((ref) => ref.from)).toEqual([heading.indexOf('@fig:map'), heading.lastIndexOf('@fig:map')]);
+    const backslash = '[map](@fig:map "unfinished\\\n## Heading\n") and @fig:map.';
+    expect(referencesOfBody(backslash).map((ref) => ref.from)).toEqual([backslash.indexOf('@fig:map'), backslash.lastIndexOf('@fig:map')]);
+  });
 });
 
 describe('reference.unresolved (coherence.md §5.4)', () => {

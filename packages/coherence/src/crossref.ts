@@ -90,11 +90,28 @@ function startsBlock(text: string): boolean {
   return fenceOpener(text) !== undefined || BLOCK_START.test(text);
 }
 
+/**
+ * Whether a line interrupts a paragraph (CommonMark): an ATX heading, a fence opener, a blockquote marker, a thematic
+ * break, an HTML comment, a bullet list item with content, or an ordered list item starting at 1 with content. An
+ * ordered marker with any other start number is ordinary paragraph text.
+ */
+function interruptsParagraph(text: string): boolean {
+  if (fenceOpener(text) !== undefined || THEMATIC_BREAK.test(text)) return true;
+  if (/^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|<!--)/.test(text)) return true;
+  const bullet = /^ {0,3}[-+*](?:[ \t]+|$)/.exec(text);
+  if (bullet !== null && text.slice(bullet[0].length).trim() !== '') return true;
+  const ordered = /^ {0,3}(\d{1,9})[.)](?:[ \t]+|$)/.exec(text);
+  return ordered !== null && Number(ordered[1]) === 1 && text.slice(ordered[0].length).trim() !== '';
+}
+
 /** A thematic break: three or more `*`, `-` or `_`, optional spaces, indented at most three columns. */
 const THEMATIC_BREAK = /^ {0,3}(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})[ \t]*$/;
 
 /** A block container of one line, in source order: a blockquote marker, or a list item whose content starts at `contentCol` columns. */
 type ContainerStep = { readonly kind: 'quote' } | { readonly kind: 'list'; readonly contentCol: number };
+
+/** How a construct continues on a later line: not at all (an ATX heading), strictly inside its containers, or lazily in its paragraph. */
+type Continuation = 'line' | 'strict' | 'lazy';
 
 /** A list item marker: a bullet or an ordered marker, then whitespace or the line's end. */
 const LIST_ITEM = /^([-+*]|\d{1,9}[.)])([ \t]+|$)/;
@@ -263,7 +280,7 @@ function lazyContentStart(expanded: string, containers: readonly ContainerStep[]
   const strict = continueContainers(expanded, containers);
   if (strict !== undefined) {
     const rest = expanded.slice(strict);
-    return rest.trim() === '' || startsBlock(rest) ? undefined : strict;
+    return rest.trim() === '' || interruptsParagraph(rest) ? undefined : strict;
   }
   let i = 0;
   for (const step of containers) {
@@ -294,7 +311,7 @@ function lazyContentStart(expanded: string, containers: readonly ContainerStep[]
     }
   }
   const rest = expanded.slice(i);
-  return rest.trim() === '' || startsBlock(rest) ? undefined : i;
+  return rest.trim() === '' || interruptsParagraph(rest) ? undefined : i;
 }
 
 /**
@@ -607,15 +624,15 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
     return lo;
   };
   /**
-   * The position after skipping whitespace from `from` on line `lineIndex`, crossing line breaks as long as each next
-   * line continues the link's ordered `containers` (or, with `lazy`, continues its paragraph without them); undefined
-   * at the end of the text, at a blank line, or where a container or paragraph ended.
+   * The position after skipping whitespace from `from` on line `lineIndex`, crossing line breaks according to
+   * `continuation`: not at all (`line`), only inside the link's ordered `containers`, or also lazily in its paragraph;
+   * undefined at the end of the text, at a blank line, or where a container or paragraph ended.
    */
   const skipWhitespace = (
     from: number,
     lineIndex: number,
     containers: readonly ContainerStep[],
-    lazy: boolean,
+    continuation: Continuation,
   ): { readonly at: number; readonly lineIndex: number } | undefined => {
     let at = from;
     let li = lineIndex;
@@ -624,28 +641,30 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
       if (at < text.length && text[at] === '\r' && text[at + 1] === '\n') at += 1;
       if (at >= text.length) return undefined;
       if (text[at] !== '\n') return { at, lineIndex: li };
+      if (continuation === 'line') return undefined;
       const next = lines[li + 1];
       if (next === undefined) return undefined;
       const expanded = expandText(text, next.start, next.start + next.text.length);
-      const contentStart = lazy ? lazyContentStart(expanded.text, containers) : continueContainers(expanded.text, containers);
+      const contentStart =
+        continuation === 'lazy' ? lazyContentStart(expanded.text, containers) : continueContainers(expanded.text, containers);
       if (contentStart === undefined) return undefined;
       let s = contentStart;
       while (s < expanded.text.length && expanded.text[s] === ' ') s += 1;
       if (s >= expanded.text.length) return undefined;
-      if (startsBlock(expanded.text.slice(s))) return undefined;
+      if (interruptsParagraph(expanded.text.slice(s))) return undefined;
       at = expanded.at(s);
       li += 1;
     }
   };
   /**
    * The end of a link title opened at `from` (\`"\`, \`'\` or \`(\`), or undefined when it is unfinished or a
-   * line it spans is blank or opens a new block.
+   * line it spans is blank or interrupts the paragraph.
    */
   const titleEnd = (
     from: number,
     lineIndex: number,
     containers: readonly ContainerStep[],
-    lazy: boolean,
+    continuation: Continuation,
   ): number | undefined => {
     const open = text[from];
     const quoted = open === '"' || open === "'";
@@ -655,7 +674,7 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
     let li = lineIndex;
     while (at < text.length) {
       const ch = text[at];
-      if (ch === '\\' && at + 1 < text.length) {
+      if (ch === '\\' && at + 1 < text.length && text[at + 1] !== '\n' && text[at + 1] !== '\r') {
         at += 2;
         continue;
       }
@@ -663,15 +682,17 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
       if (!quoted && ch === '(') return undefined;
       if (ch === '\n' || ch === '\r') {
         if (ch === '\r' && text[at + 1] === '\n') at += 1;
+        if (continuation === 'line') return undefined;
         const next = lines[li + 1];
         if (next === undefined) return undefined;
         const expanded = expandText(text, next.start, next.start + next.text.length);
-        const contentStart = lazy ? lazyContentStart(expanded.text, containers) : continueContainers(expanded.text, containers);
+        const contentStart =
+          continuation === 'lazy' ? lazyContentStart(expanded.text, containers) : continueContainers(expanded.text, containers);
         if (contentStart === undefined) return undefined;
         let s = contentStart;
         while (s < expanded.text.length && expanded.text[s] === ' ') s += 1;
         if (s >= expanded.text.length) return undefined;
-        if (startsBlock(expanded.text.slice(s))) return undefined;
+        if (interruptsParagraph(expanded.text.slice(s))) return undefined;
         at = expanded.at(s);
         li += 1;
         continue;
@@ -695,7 +716,7 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
     while (j < text.length && (text[j] === ' ' || text[j] === '\t')) j += 1;
     if (j >= text.length || text[j] === '\n' || text[j] === '\r') return true;
     if (text[j] !== '"' && text[j] !== "'" && text[j] !== '(') return false;
-    const afterTitle = titleEnd(j, lineIndex, containers, false);
+    const afterTitle = titleEnd(j, lineIndex, containers, 'strict');
     if (afterTitle === undefined) return false;
     let k = afterTitle;
     while (k < text.length && (text[k] === ' ' || text[k] === '\t')) k += 1;
@@ -704,8 +725,13 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
   for (let i = 0; i + 1 < text.length; i += 1) {
     if (text[i] !== ']' || text[i + 1] !== '(' || isEscapedAt(text, i)) continue;
     const openLine = lineIndexAt(i);
-    const containers = lines[openLine]?.containers ?? [];
-    const startAt = skipWhitespace(i + 2, openLine, containers, true);
+    const openLineInfo = lines[openLine];
+    const containers = openLineInfo?.containers ?? [];
+    // A link opened in an ATX heading cannot leave that line; other links may continue lazily in their paragraph.
+    const inHeading =
+      openLineInfo !== undefined && /^ {0,3}#{1,6}(?:[ \t]|$)/.test(openLineInfo.expanded.slice(openLineInfo.contentStart));
+    const continuation: Continuation = inHeading ? 'line' : 'lazy';
+    const startAt = skipWhitespace(i + 2, openLine, containers, continuation);
     if (startAt === undefined) continue;
     const start = startAt.at;
     let destEnd: number;
@@ -719,13 +745,13 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
     }
     // Only a complete link masks its destination: an optional title, then the unescaped closing parenthesis, each
     // allowed to continue on a later line inside the same containers (or lazily in the same paragraph).
-    const afterDest = skipWhitespace(destEnd, startAt.lineIndex, containers, true);
+    const afterDest = skipWhitespace(destEnd, startAt.lineIndex, containers, continuation);
     if (afterDest === undefined) continue;
     if (text[afterDest.at] !== ')') {
       if (text[afterDest.at] !== '"' && text[afterDest.at] !== "'" && text[afterDest.at] !== '(') continue;
-      const afterTitle = titleEnd(afterDest.at, afterDest.lineIndex, containers, true);
+      const afterTitle = titleEnd(afterDest.at, afterDest.lineIndex, containers, continuation);
       if (afterTitle === undefined) continue;
-      const afterTitlePos = skipWhitespace(afterTitle, lineIndexAt(afterTitle), containers, true);
+      const afterTitlePos = skipWhitespace(afterTitle, lineIndexAt(afterTitle), containers, continuation);
       if (afterTitlePos === undefined || text[afterTitlePos.at] !== ')') continue;
     }
     if (destEnd > start) spans.push({ from: start, to: destEnd });
@@ -739,7 +765,7 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
     if (definition === null || (definition[1] ?? '').startsWith('^')) continue;
     const expanded = expandText(text, line.start, line.start + line.text.length);
     const afterColon = expanded.at(line.contentStart + definition[0].length);
-    const startAt = skipWhitespace(afterColon, lineIndex, line.containers, false);
+    const startAt = skipWhitespace(afterColon, lineIndex, line.containers, 'strict');
     if (startAt === undefined) continue;
     const start = startAt.at;
     if (text[start] === '<') {
