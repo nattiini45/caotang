@@ -746,7 +746,7 @@ describe('the pseudonym map', () => {
     const wrappedTail = JSON.stringify('second\nElena arrived');
     const hardWrapped = `Tool returned: {"text": "First line\n${wrappedTail.slice(1)}`;
     expect(hardWrapped).not.toContain('}');
-    for (const fragment of [`Tool returned: {"text": ${value}`, `Tool returned: [${value}`, hardWrapped]) {
+    for (const fragment of [`Tool returned: {"text": ${value}`, `Tool returned: [${value}`, hardWrapped, `She wrote "draft ${hardWrapped}`]) {
       for (const message of [
         { role: 'tool' as const, toolCallId: 'c1', content: fragment },
         { role: 'user' as const, content: fragment },
@@ -766,7 +766,7 @@ describe('the pseudonym map', () => {
   it('refuses escaped names in non-candidate brackets while keeping unescaped quoted prose (F55)', () => {
     const pairs = [{ from: 'Elena', to: 'Party A' }];
     const value = JSON.stringify('First line\nElena arrived');
-    for (const line of [`[Note: ${value}]`, `[see ${value}]`]) {
+    for (const line of [`[Note: ${value}]`, `[see ${value}]`, `He said "draft [Note: ${value}]`, `He said "draft [see ${value}]`]) {
       for (const message of [
         { role: 'user' as const, content: line },
         { role: 'tool' as const, toolCallId: 'c1', content: line },
@@ -789,7 +789,7 @@ describe('the pseudonym map', () => {
     const pairs = [{ from: 'Elena', to: 'Party A' }];
     const labelText = JSON.stringify('First line\nElena arrived');
     const destinationText = JSON.stringify('x\nElena y');
-    for (const line of [`[a]([${destinationText}])`, `[a](url ${labelText})`, `[${labelText}](url ${destinationText})`]) {
+    for (const line of [`[a]([${destinationText}])`, `[a](url ${labelText})`, `[${labelText}](url ${destinationText})`, `[He said "draft](url ${labelText})`]) {
       let error: unknown;
       try {
         pseudonymiseRequest({ messages: [{ role: 'user' as const, content: line }] }, pairs);
@@ -801,6 +801,42 @@ describe('the pseudonym map', () => {
     }
     const safe = pseudonymiseRequest({ messages: [{ role: 'user' as const, content: '[a](https://example.test) Elena arrived' }] }, pairs).messages[0]?.content as string;
     expect(safe).toBe('[a](https://example.test) Party A arrived');
+  });
+
+  it('checks Markdown titles after balanced parentheses in URLs (F58)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const title = JSON.stringify('First line\nElena arrived');
+    const label = JSON.stringify('First line\nElena arrived');
+    const refused = [
+      `[a](https://example.test/Foo_(bar) ${title})`,
+      `[a](https://example.test/Foo_(bar) '${title.slice(1, -1)}')`,
+      `[${label}](https://example.test/Foo_(bar) ${JSON.stringify('x\nElena y')})`,
+    ];
+    for (const line of refused) {
+      let error: unknown;
+      try {
+        pseudonymiseRequest({ messages: [{ role: 'user' as const, content: line }] }, pairs);
+      } catch (thrown) {
+        error = thrown;
+      }
+      expect(error).toBeInstanceOf(EgressDeniedError);
+      expect(String((error as Error).message)).not.toContain('Elena');
+    }
+    const safeLabel = `[${label}](https://example.test/Foo_(bar) "title")`;
+    const safeLabelOut = pseudonymiseRequest({ messages: [{ role: 'user' as const, content: safeLabel }] }, pairs).messages[0]?.content as string;
+    expect(safeLabelOut).not.toContain('Elena');
+    expect(safeLabelOut).toContain('Party A arrived');
+    expect(safeLabelOut.endsWith('](https://example.test/Foo_(bar) "title")')).toBe(true);
+    const safeLink = '[a](https://example.test/Foo_(bar) "title") Elena arrived';
+    const safeLinkOut = pseudonymiseRequest({ messages: [{ role: 'user' as const, content: safeLink }] }, pairs).messages[0]?.content as string;
+    expect(safeLinkOut).toBe('[a](https://example.test/Foo_(bar) "title") Party A arrived');
+  });
+
+  it('keeps overlapping destinations after JSON labels linear without rescanning their contents (F59)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const nested = `${'[]('.repeat(50_000)}${')'.repeat(50_000)}`;
+    const out = pseudonymiseRequest({ messages: [{ role: 'user' as const, content: nested }] }, pairs).messages[0]?.content as string;
+    expect(out).toBe(nested);
   });
 
   it('bounds parse work for deeply nested invalid JSON candidates while adjacent valid objects still decode (F54)', () => {
