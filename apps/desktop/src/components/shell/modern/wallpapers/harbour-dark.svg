@@ -4,15 +4,18 @@
 <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1440"/><stop offset=".36" stop-color="#2b1d5a"/><stop offset=".58" stop-color="#4b2463"/><stop offset=".78" stop-color="#183a64"/><stop offset="1" stop-color="#0d5a63"/></linearGradient>
 <radialGradient id="sun"><stop offset="0" stop-color="#fff4d6"/><stop offset=".55" stop-color="#e8c27a" stop-opacity=".9"/><stop offset="1" stop-color="#e8c27a" stop-opacity="0"/></radialGradient>
 <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#123a5c"/><stop offset="1" stop-color="#0a2238"/></linearGradient>
-<filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter>
+<radialGradient id="glow1"><stop offset="0" stop-color="#d9467a" stop-opacity=".997"/><stop offset=".144" stop-color="#d9467a" stop-opacity=".987"/><stop offset=".222" stop-color="#d9467a" stop-opacity=".962"/><stop offset=".3" stop-color="#d9467a" stop-opacity=".904"/><stop offset=".378" stop-color="#d9467a" stop-opacity=".795"/><stop offset=".456" stop-color="#d9467a" stop-opacity=".633"/><stop offset=".533" stop-color="#d9467a" stop-opacity=".441"/><stop offset=".611" stop-color="#d9467a" stop-opacity=".262"/><stop offset=".689" stop-color="#d9467a" stop-opacity=".129"/><stop offset=".767" stop-color="#d9467a" stop-opacity=".052"/><stop offset=".844" stop-color="#d9467a" stop-opacity=".017"/><stop offset=".922" stop-color="#d9467a" stop-opacity=".005"/><stop offset="1" stop-color="#d9467a" stop-opacity="0"/></radialGradient>
+<radialGradient id="glow2"><stop offset="0" stop-color="#5b4bf0" stop-opacity=".999"/><stop offset=".181" stop-color="#5b4bf0" stop-opacity=".988"/><stop offset=".255" stop-color="#5b4bf0" stop-opacity=".964"/><stop offset=".33" stop-color="#5b4bf0" stop-opacity=".907"/><stop offset=".404" stop-color="#5b4bf0" stop-opacity=".8"/><stop offset=".479" stop-color="#5b4bf0" stop-opacity=".638"/><stop offset=".553" stop-color="#5b4bf0" stop-opacity=".446"/><stop offset=".628" stop-color="#5b4bf0" stop-opacity=".265"/><stop offset=".702" stop-color="#5b4bf0" stop-opacity=".131"/><stop offset=".777" stop-color="#5b4bf0" stop-opacity=".053"/><stop offset=".851" stop-color="#5b4bf0" stop-opacity=".017"/><stop offset=".926" stop-color="#5b4bf0" stop-opacity=".005"/><stop offset="1" stop-color="#5b4bf0" stop-opacity="0"/></radialGradient>
+<radialGradient id="glow3"><stop offset="0" stop-color="#14b8a6" stop-opacity="1"/><stop offset=".214" stop-color="#14b8a6" stop-opacity=".989"/><stop offset=".286" stop-color="#14b8a6" stop-opacity=".966"/><stop offset=".357" stop-color="#14b8a6" stop-opacity=".91"/><stop offset=".429" stop-color="#14b8a6" stop-opacity=".803"/><stop offset=".5" stop-color="#14b8a6" stop-opacity=".642"/><stop offset=".571" stop-color="#14b8a6" stop-opacity=".45"/><stop offset=".643" stop-color="#14b8a6" stop-opacity=".268"/><stop offset=".714" stop-color="#14b8a6" stop-opacity=".133"/><stop offset=".786" stop-color="#14b8a6" stop-opacity=".054"/><stop offset=".857" stop-color="#14b8a6" stop-opacity=".018"/><stop offset=".929" stop-color="#14b8a6" stop-opacity=".005"/><stop offset="1" stop-color="#14b8a6" stop-opacity="0"/></radialGradient>
+<radialGradient id="glow4"><stop offset="0" stop-color="#5b4bf0" stop-opacity=".993"/><stop offset=".105" stop-color="#5b4bf0" stop-opacity=".984"/><stop offset=".186" stop-color="#5b4bf0" stop-opacity=".959"/><stop offset=".267" stop-color="#5b4bf0" stop-opacity=".899"/><stop offset=".349" stop-color="#5b4bf0" stop-opacity=".789"/><stop offset=".43" stop-color="#5b4bf0" stop-opacity=".627"/><stop offset=".512" stop-color="#5b4bf0" stop-opacity=".436"/><stop offset=".593" stop-color="#5b4bf0" stop-opacity=".258"/><stop offset=".674" stop-color="#5b4bf0" stop-opacity=".127"/><stop offset=".756" stop-color="#5b4bf0" stop-opacity=".051"/><stop offset=".837" stop-color="#5b4bf0" stop-opacity=".017"/><stop offset=".919" stop-color="#5b4bf0" stop-opacity=".004"/><stop offset="1" stop-color="#5b4bf0" stop-opacity="0"/></radialGradient>
 <filter id="soft2" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.2"/></filter>
 </defs>
 <rect width="1440" height="900" fill="url(#sky)"/>
-<g filter="url(#soft)" opacity=".85">
-<circle cx="180" cy="160" r="240" fill="#d9467a"/>
-<circle cx="1290" cy="120" r="260" fill="#5b4bf0" opacity=".75"/>
-<circle cx="1240" cy="780" r="280" fill="#14b8a6" opacity=".8"/>
-<circle cx="260" cy="820" r="220" fill="#5b4bf0" opacity=".6"/>
+<g opacity=".85">
+<circle cx="180" cy="160" r="450" fill="url(#glow1)"/>
+<circle cx="1290" cy="120" r="470" fill="url(#glow2)" opacity=".75"/>
+<circle cx="1240" cy="780" r="490" fill="url(#glow3)" opacity=".8"/>
+<circle cx="260" cy="820" r="430" fill="url(#glow4)" opacity=".6"/>
 </g>
 <circle cx="1120" cy="430" r="190" fill="url(#sun)"/>
 <circle cx="1120" cy="430" r="62" fill="#fff4d6" opacity=".95"/>
