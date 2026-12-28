@@ -602,6 +602,52 @@ describe('resolveCrossReferences — a literal comment opener, pipe-led prose an
     const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
     expect(result.bodies.get('a')).toContain('[see Figure 1](\nFigure 1 is ordinary prose.');
   });
+
+  it('keeps a blank quoted line in a quoted list fence literal and resolves the outside reference', () => {
+    const blocks: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Map](https://example.org/map.png){#fig:map}\n\n> - ~~~\n>\n>   @fig:map\n>   ~~~\n\nSee @fig:map.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = result.bodies.get('a') ?? '';
+    expect(body).toContain('> - ~~~\n>\n>   @fig:map\n>   ~~~');
+    expect(body).toContain('See Figure 1.');
+  });
+
+  it('keeps a quoted link target when its title sits on the next quoted line', () => {
+    const blocks: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Map](https://example.org/map.png){#fig:map}\n\n> [map](../notes/@fig:map.md\n> "Map title") and @fig:map.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = result.bodies.get('a') ?? '';
+    expect(body).toContain('> [map](../notes/@fig:map.md\n> "Map title")');
+    expect(body).toContain('and Figure 1.');
+  });
+
+  it('keeps a definition-like prose line readable while resolving its reference', () => {
+    const blocks: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Map](https://example.org/map.png){#fig:map}\n\n[Note]: @fig:map shows the coastline.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    expect(result.bodies.get('a')).toContain('[Note]: Figure 1 shows the coastline.');
+  });
 });
 
 describe('resolveCrossReferences — clause numbering across parts, and a title-less figure', () => {

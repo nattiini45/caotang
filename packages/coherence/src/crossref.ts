@@ -168,19 +168,18 @@ function sourceLines(text: string): readonly SourceLine[] {
     offset = end + 1;
     const lineText = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine;
     const expanded = expandTabs(lineText);
-    const blank = expanded.trim() === '';
     let i = 0;
     let kept = 0;
     for (const step of open) {
       if (step.kind === 'quote') {
-        if (blank) break;
         let j = i;
         while (j < expanded.length && j - i < 3 && expanded[j] === ' ') j += 1;
         if (expanded[j] !== '>') break;
         i = j + 1;
         if (expanded[i] === ' ') i += 1;
         kept += 1;
-      } else if (blank) {
+      } else if (expanded.slice(i).trim() === '') {
+        // A list item continues across a blank remainder (after any outer quote markers) without its padding.
         kept += 1;
       } else {
         const need = step.contentCol - i;
@@ -199,7 +198,6 @@ function sourceLines(text: string): readonly SourceLine[] {
         kept += 1;
       }
     }
-    if (blank) i = expanded.length;
     const containers: ContainerStep[] = open.slice(0, kept);
     while (i < expanded.length) {
       let j = i;
@@ -234,11 +232,9 @@ function sourceLines(text: string): readonly SourceLine[] {
  */
 function continueContainers(expanded: string, containers: readonly ContainerStep[]): number | undefined {
   if (containers.length === 0) return 0;
-  const blank = expanded.trim() === '';
   let i = 0;
   for (const step of containers) {
     if (step.kind === 'quote') {
-      if (blank) return undefined;
       let j = i;
       while (j < expanded.length && j - i < 3 && expanded[j] === ' ') j += 1;
       if (expanded[j] !== '>') return undefined;
@@ -246,7 +242,8 @@ function continueContainers(expanded: string, containers: readonly ContainerStep
       if (expanded[i] === ' ') i += 1;
       continue;
     }
-    if (blank) continue;
+    // A list item continues across a blank remainder (after any outer quote markers) without its padding.
+    if (expanded.slice(i).trim() === '') continue;
     const need = step.contentCol - i;
     if (need > 0) {
       if (i + need > expanded.length) return undefined;
@@ -254,7 +251,7 @@ function continueContainers(expanded: string, containers: readonly ContainerStep
       i += need;
     }
   }
-  return blank ? expanded.length : i;
+  return expanded.slice(i).trim() === '' ? expanded.length : i;
 }
 
 /**
@@ -532,9 +529,9 @@ function inlineDestinationEnd(text: string, from: number, limit: number): number
 
 /**
  * The destination spans of the Markdown links, images and link reference definitions in a body. Each opening line's
- * ordered blockquote and list-item containers are retained and consumed again on a continuation line, with tabs
- * measured in columns, so a destination that starts on a later line is found at its absolute source offsets. Link
- * text, image alt text and titles stay untouched, so references written in them remain readable.
+ * ordered blockquote and list-item containers are retained and consumed again on continuation lines, with tabs
+ * measured in columns, so a destination, title or closing parenthesis on a later line is found at its absolute source
+ * offsets. Link text, image alt text and titles stay untouched, so references written in them remain readable.
  */
 function markdownDestinations(text: string): readonly { readonly from: number; readonly to: number }[] {
   const spans: { readonly from: number; readonly to: number }[] = [];
@@ -551,26 +548,32 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
     return lo;
   };
   /**
-   * The absolute offset of a destination starting after `from` on line `lineIndex`: spaces or one line break may
-   * follow, and after the line break the opening line's ordered containers must be consumed again.
+   * The position after skipping whitespace from `from` on line `lineIndex`, crossing line breaks as long as each next
+   * line continues the link's ordered `containers`; undefined at the end of the text or when a container ended.
    */
-  const destinationStart = (from: number, lineIndex: number): number | undefined => {
-    const line = lines[lineIndex];
-    if (line === undefined) return undefined;
-    let i = from;
-    while (i < text.length && (text[i] === ' ' || text[i] === '\t')) i += 1;
-    if (i < text.length && text[i] === '\r' && text[i + 1] === '\n') i += 1;
-    if (i >= text.length) return undefined;
-    if (text[i] !== '\n') return i;
-    const next = lines[lineIndex + 1];
-    if (next === undefined) return undefined;
-    const expanded = expandText(text, next.start, next.start + next.text.length);
-    const contentStart = continueContainers(expanded.text, line.containers);
-    if (contentStart === undefined) return undefined;
-    let s = contentStart;
-    while (s < expanded.text.length && expanded.text[s] === ' ') s += 1;
-    if (s >= expanded.text.length) return undefined;
-    return expanded.at(s);
+  const skipWhitespace = (
+    from: number,
+    lineIndex: number,
+    containers: readonly ContainerStep[],
+  ): { readonly at: number; readonly lineIndex: number } | undefined => {
+    let at = from;
+    let li = lineIndex;
+    for (;;) {
+      while (at < text.length && (text[at] === ' ' || text[at] === '\t')) at += 1;
+      if (at < text.length && text[at] === '\r' && text[at + 1] === '\n') at += 1;
+      if (at >= text.length) return undefined;
+      if (text[at] !== '\n') return { at, lineIndex: li };
+      const next = lines[li + 1];
+      if (next === undefined) return undefined;
+      const expanded = expandText(text, next.start, next.start + next.text.length);
+      const contentStart = continueContainers(expanded.text, containers);
+      if (contentStart === undefined) return undefined;
+      let s = contentStart;
+      while (s < expanded.text.length && expanded.text[s] === ' ') s += 1;
+      if (s >= expanded.text.length) return undefined;
+      at = expanded.at(s);
+      li += 1;
+    }
   };
   /** The end of a link title opened at `from` (\`"\`, \`'\` or \`(\`), or undefined when it is unfinished. */
   const titleEnd = (from: number): number | undefined => {
@@ -613,10 +616,25 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
     }
     return text[j] === '>' ? j + 1 : undefined;
   };
+  /** Whether only whitespace, and optionally a valid title, follows a definition's destination on its line. */
+  const definitionRestIsValid = (from: number): boolean => {
+    let j = from;
+    while (j < text.length && (text[j] === ' ' || text[j] === '\t')) j += 1;
+    if (j >= text.length || text[j] === '\n' || text[j] === '\r') return true;
+    if (text[j] !== '"' && text[j] !== "'" && text[j] !== '(') return false;
+    const afterTitle = titleEnd(j);
+    if (afterTitle === undefined) return false;
+    let k = afterTitle;
+    while (k < text.length && (text[k] === ' ' || text[k] === '\t')) k += 1;
+    return k >= text.length || text[k] === '\n' || text[k] === '\r';
+  };
   for (let i = 0; i + 1 < text.length; i += 1) {
     if (text[i] !== ']' || text[i + 1] !== '(' || isEscapedAt(text, i)) continue;
-    const start = destinationStart(i + 2, lineIndexAt(i));
-    if (start === undefined) continue;
+    const openLine = lineIndexAt(i);
+    const containers = lines[openLine]?.containers ?? [];
+    const startAt = skipWhitespace(i + 2, openLine, containers);
+    if (startAt === undefined) continue;
+    const start = startAt.at;
     let destEnd: number;
     if (text[start] === '<') {
       const angleEnd = angleDestinationEnd(start);
@@ -626,16 +644,16 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
       destEnd = inlineDestinationEnd(text, start, text.length);
       if (destEnd < start) continue;
     }
-    // Only a complete link masks its destination: an optional title, then the unescaped closing parenthesis.
-    let j = destEnd;
-    while (j < text.length && /\s/.test(text[j] ?? '')) j += 1;
-    if (text[j] !== ')') {
-      if (text[j] !== '"' && text[j] !== "'" && text[j] !== '(') continue;
-      const afterTitle = titleEnd(j);
+    // Only a complete link masks its destination: an optional title, then the unescaped closing parenthesis, each
+    // allowed to continue on a later line inside the same containers.
+    const afterDest = skipWhitespace(destEnd, startAt.lineIndex, containers);
+    if (afterDest === undefined) continue;
+    if (text[afterDest.at] !== ')') {
+      if (text[afterDest.at] !== '"' && text[afterDest.at] !== "'" && text[afterDest.at] !== '(') continue;
+      const afterTitle = titleEnd(afterDest.at);
       if (afterTitle === undefined) continue;
-      j = afterTitle;
-      while (j < text.length && /\s/.test(text[j] ?? '')) j += 1;
-      if (text[j] !== ')') continue;
+      const afterTitlePos = skipWhitespace(afterTitle, lineIndexAt(afterTitle), containers);
+      if (afterTitlePos === undefined || text[afterTitlePos.at] !== ')') continue;
     }
     if (destEnd > start) spans.push({ from: start, to: destEnd });
   }
@@ -648,16 +666,17 @@ function markdownDestinations(text: string): readonly { readonly from: number; r
     if (definition === null || (definition[1] ?? '').startsWith('^')) continue;
     const expanded = expandText(text, line.start, line.start + line.text.length);
     const afterColon = expanded.at(line.contentStart + definition[0].length);
-    const start = destinationStart(afterColon, lineIndex);
-    if (start === undefined) continue;
+    const startAt = skipWhitespace(afterColon, lineIndex, line.containers);
+    if (startAt === undefined) continue;
+    const start = startAt.at;
     if (text[start] === '<') {
       const angleEnd = angleDestinationEnd(start);
-      if (angleEnd !== undefined) spans.push({ from: start, to: angleEnd });
+      if (angleEnd !== undefined && definitionRestIsValid(angleEnd)) spans.push({ from: start, to: angleEnd });
       continue;
     }
     let end = start;
     while (end < text.length && !/\s/.test(text[end] ?? '')) end += 1;
-    if (end > start) spans.push({ from: start, to: end });
+    if (end > start && definitionRestIsValid(end)) spans.push({ from: start, to: end });
   }
   return spans;
 }

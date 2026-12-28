@@ -441,6 +441,25 @@ describe('the label and reference scanner', () => {
     const link = '[see @fig:map](\n  ../notes/@fig:map.md) and @fig:map.';
     expect(referencesOfBody(link).map((ref) => ref.from)).toEqual([link.indexOf('@fig:map'), link.lastIndexOf('@fig:map')]);
   });
+
+  it('keeps a blank quoted line inside a fence in a quoted list', () => {
+    const body = '> - ~~~\n>\n>   @fig:map\n>   ~~~\n\nSee @fig:map.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@fig:map']);
+  });
+
+  it('consumes quoted continuation prefixes between a destination, its title and the closing parenthesis', () => {
+    const titleNext = '> [map](../notes/@fig:map.md\n> "Map title")';
+    expect(maskedMarkdown(titleNext)).toHaveLength(titleNext.length);
+    expect(referencesOfBody(titleNext)).toEqual([]);
+    const withProse = titleNext + ' and @fig:map.';
+    expect(referencesOfBody(withProse).map((ref) => ref.from)).toEqual([withProse.indexOf('@fig:map', titleNext.length)]);
+    // A bracketed prose line that is not a valid definition stays readable, while a valid definition masks its target.
+    expect(referencesOfBody('[Note]: @fig:map shows the coastline.').map((ref) => ref.written)).toEqual(['@fig:map']);
+    expect(referencesOfBody('[ref]: @fig:dest "@fig:title"').map((ref) => ref.written)).toEqual(['@fig:title']);
+    expect(referencesOfBody('[ref]: <@fig:dest> trailing prose').map((ref) => ref.written)).toEqual(['@fig:dest']);
+    expect(referencesOfBody('[ref]: <@fig:dest> "title"').map((ref) => ref.written)).toEqual([]);
+  });
 });
 
 describe('reference.unresolved (coherence.md §5.4)', () => {
