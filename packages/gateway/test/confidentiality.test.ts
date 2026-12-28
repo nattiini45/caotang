@@ -529,7 +529,7 @@ describe('the pseudonym map', () => {
 
   it('keeps numbered citations, plain quoted annotations, inch marks and Markdown links on the prose path (F37, F39, F41)', () => {
     const pairs = [{ from: 'Elena', to: 'Party A' }];
-    for (const line of ['[1] Elena arrived', '[1, 2] Elena arrived', '[1](https://example.test) Elena arrived', '[text](https://example.test) Elena arrived', '[1, 2] Smith said "Elena" argued', '["quoted label"](https://example.test) Elena arrived', '[the "Elena" chapter](https://example.test) arrived', '[Note: "Elena" is here]', '[12" screen for Elena]', '[the 12" Elena screen](https://example.test)', '[He said \\"hi\\" to Elena](https://example.test)']) {
+    for (const line of ['[1] Elena arrived', '[1, 2] Elena arrived', '[1](https://example.test) Elena arrived', '[text](https://example.test) Elena arrived', '[1, 2] Smith said "Elena" argued', '["quoted label"](https://example.test) Elena arrived', '[the "Elena" chapter](https://example.test) arrived', '[Note: "Elena" is here]', '[12" screen for Elena]', '[the 12" Elena screen](https://example.test)']) {
       const envelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${line}\n<</untrusted id="ABC">>`;
       const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs).messages[0]?.content as string;
       expect(out).toContain('Party A');
@@ -575,6 +575,66 @@ describe('the pseudonym map', () => {
       expect(error, suffix).toBeInstanceOf(EgressDeniedError);
       expect(String((error as Error).message)).not.toContain('Elena');
     }
+  });
+
+  it('parses the full bracketed JSON array of an escaped Markdown label, whatever its first token (F42)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    for (const [head, first] of [['1', 1], ['true', true], ['false', false], ['null', null]] as const) {
+      const array = `[${head}, ${JSON.stringify('First line\nElena arrived')}]`;
+      expect(() => JSON.parse(array)).not.toThrow();
+      const envelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${array}(https://example.test)\n<</untrusted id="ABC">>`;
+      const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs).messages[0]?.content as string;
+      expect(out).not.toContain('Elena');
+      const line = out.split('\n').find((candidate) => candidate.startsWith('[')) ?? '';
+      const suffixAt = line.lastIndexOf('(https://example.test)');
+      expect(suffixAt).toBeGreaterThan(0);
+      expect(JSON.parse(line.slice(0, suffixAt))).toEqual([first, 'First line\nParty A arrived']);
+      expect(line.slice(suffixAt)).toBe('(https://example.test)');
+      // A trailing comma keeps the array malformed; with an escaped string inside it is refused, not prose.
+      const broken = `[${head}, ${JSON.stringify('First line\nElena arrived')},](url)`;
+      const brokenEnvelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${broken}\n<</untrusted id="ABC">>`;
+      expect(() => pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: brokenEnvelope }] }, pairs), head).toThrow(EgressDeniedError);
+    }
+  });
+
+  it('maps a params schema after an ordinary or escaped-label Markdown link prefix (F43)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const schema = JSON.stringify({ type: 'object', properties: { q: { type: 'string', description: 'First line\nElena arrived' } } });
+    const expectedSchema = { type: 'object', properties: { q: { type: 'string', description: 'First line\nParty A arrived' } } };
+    const plain = `[Elena](https://example.test) params: ${schema}`;
+    const plainEnvelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${plain}\n<</untrusted id="ABC">>`;
+    const plainOut = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: plainEnvelope }] }, pairs).messages[0]?.content as string;
+    expect(plainOut).not.toContain('Elena');
+    const plainLine = plainOut.split('\n').find((line) => line.startsWith('[')) ?? '';
+    expect(plainLine.startsWith('[Party A](https://example.test) params: ')).toBe(true);
+    expect(JSON.parse(plainLine.slice(plainLine.indexOf('params: ') + 'params: '.length))).toEqual(expectedSchema);
+    const label = JSON.stringify('First line\nElena arrived');
+    const escaped = `[${label}](https://example.test) params: ${schema}`;
+    const escapedEnvelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${escaped}\n<</untrusted id="ABC">>`;
+    const escapedOut = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: escapedEnvelope }] }, pairs).messages[0]?.content as string;
+    expect(escapedOut).not.toContain('Elena');
+    const escapedLine = escapedOut.split('\n').find((line) => line.startsWith('[')) ?? '';
+    const suffixAt = escapedLine.lastIndexOf('(https://example.test) params: ');
+    expect(suffixAt).toBeGreaterThan(0);
+    expect(JSON.parse(escapedLine.slice(0, suffixAt))).toEqual(['First line\nParty A arrived']);
+    expect(JSON.parse(escapedLine.slice(suffixAt + '(https://example.test) params: '.length))).toEqual(expectedSchema);
+  });
+
+  it('accepts a citation followed by an independently valid JSON line, and refuses an unfinished container (F44)', () => {
+    const pairs = [{ from: 'Elena', to: 'Party A' }];
+    const jsonLine = JSON.stringify({ tool: 'scene.read', ok: true, data: { text: 'First line\nElena arrived' } });
+    const inner = `[1] Smith 2020\n${jsonLine}`;
+    const envelope = `<<untrusted source="mcp:Other/read" id="ABC">>\n${inner}\n<</untrusted id="ABC">>`;
+    const out = pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: envelope }] }, pairs).messages[0]?.content as string;
+    expect(out).not.toContain('Elena');
+    expect(out).toContain('[1] Smith 2020');
+    const jsonOut = out.split('\n').find((line) => line.startsWith('{"tool":"scene.read"')) ?? '';
+    expect(JSON.parse(jsonOut)).toEqual({ tool: 'scene.read', ok: true, data: { text: 'First line\nParty A arrived' } });
+    // A malformed multiline container holding JSON string escapes stays refused.
+    const malformedMultiline = `[\n${JSON.stringify('First line\nElena arrived')},\n]`;
+    expect(() => JSON.parse(malformedMultiline)).toThrow();
+    const unfinishedEnvelope = `<<untrusted source="mcp:srv/read" id="ABC">>\n${malformedMultiline}\n<</untrusted id="ABC">>`;
+    expect(() => pseudonymiseRequest({ messages: [{ role: 'tool' as const, toolCallId: 'c1', content: unfinishedEnvelope }] }, pairs)).toThrow(EgressDeniedError);
   });
 
   it('splits a very long pretty-printed JSON array off an appended envelope in one pass (F31)', () => {

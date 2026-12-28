@@ -639,12 +639,6 @@ function hasJsonStringEscape(text: string): boolean {
   return false;
 }
 
-/** Whether a Markdown link label is a plausible JSON token: after trimming it starts a JSON string, array or object. */
-function isJsonShapedLabel(label: string): boolean {
-  const trimmed = label.trimStart();
-  return trimmed.startsWith('"') || trimmed.startsWith('[') || trimmed.startsWith('{');
-}
-
 /**
  * A complete Markdown inline link at the start of `text`: `[label](destination)` with the label's brackets balanced
  * (nested brackets allowed; a backslash skips the next character) and a `(` immediately after the closing bracket
@@ -675,6 +669,29 @@ function markdownLinkOf(text: string): { readonly label: string; readonly suffix
   const end = text.indexOf(')', close + 2);
   if (end < 0 || text.slice(close + 1, end).includes('\n')) return undefined;
   return { label: text.slice(1, close), suffix: text.slice(close + 1) };
+}
+
+/**
+ * Whether the first line of bracket- or brace-opening `text` closes the container it opens, as a complete citation or
+ * container does; a first line that leaves it open is an unfinished multiline container. Bracket depth is counted
+ * without quote balancing here: a complete first line is classified line by line afterwards, and an unfinished one
+ * with JSON string escapes anywhere is refused as malformed multiline JSON.
+ */
+function containerClosesOnFirstLine(text: string): boolean {
+  const opener = text[0];
+  if (opener !== '[' && opener !== '{') return false;
+  const closer = opener === '{' ? '}' : ']';
+  let depth = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (ch === '\n') return false;
+    if (ch === opener) depth += 1;
+    else if (ch === closer) {
+      depth -= 1;
+      if (depth === 0) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -726,9 +743,10 @@ function mapEnvelopeContent(inner: string, pairs: readonly PseudonymPair[], site
   const trimmed = inner.trim();
   if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
     if (isJsonText(inner)) return mapJsonResult(inner, pairs, site);
-    const link = markdownLinkOf(trimmed);
-    if (link === undefined && hasJsonStringEscape(inner)) refuseUndecodableJson();
-    if (link !== undefined && isJsonShapedLabel(link.label) && hasJsonStringEscape(link.label) && !isJsonText(link.label)) refuseUndecodableJson();
+    // A first line that leaves its container open is an unfinished multiline container: JSON string escapes
+    // anywhere in it could hide a name from prose matching, so it is refused. A complete first line (a citation,
+    // a container, a Markdown link) goes to the line mapping, which classifies that line itself.
+    if (!containerClosesOnFirstLine(trimmed) && hasJsonStringEscape(inner)) refuseUndecodableJson();
   }
   // Other envelope text (a string MCP reply, a hook note) shares the message line mapping — complete JSON lines
   // decoded through the token walker and consecutive prose kept together — but a marker inside an envelope is
@@ -805,15 +823,25 @@ function mapTextLines(text: string, pairs: readonly PseudonymPair[], site: strin
     }
     const link = trimmed.startsWith('[') ? markdownLinkOf(trimmed) : undefined;
     if (link !== undefined) {
-      if (isJsonShapedLabel(link.label) && hasJsonStringEscape(link.label)) {
-        if (!isJsonText(link.label)) refuseUndecodableJson();
+      if (hasJsonStringEscape(link.label)) {
+        // The label with its brackets is a JSON array candidate: parse the whole array, not its first token, so a
+        // number, boolean or null start does not hide a later escaped string.
+        const array = `[${link.label}]`;
+        if (!isJsonText(array)) refuseUndecodableJson();
         flushProse();
         const lead = line.slice(0, line.length - trimmed.length);
-        out.push(`${lead}[${mapJsonResult(link.label, pairs, site)}]${mapTextLines(link.suffix, pairs, site, false)}`);
+        out.push(`${lead}${mapJsonResult(array, pairs, site)}${mapTextLines(link.suffix, pairs, site, false)}`);
         i += 1;
         continue;
       }
-      prose.push(line);
+      if (schema === undefined) {
+        prose.push(line);
+        i += 1;
+        continue;
+      }
+      // An ordinary link before a recognized schema suffix: the prefix is prose and the schema is JSON.
+      flushProse();
+      out.push(`${pseudonymiseText(schema.prefix, pairs)}${mapJsonResult(schema.json, pairs, site)}`);
       i += 1;
       continue;
     }
