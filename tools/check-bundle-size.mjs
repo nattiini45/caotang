@@ -125,7 +125,15 @@ export const BUDGET = {
     // the record stays in the entry only as the command table and store wiring it needs, and the block reader itself loads on use; what
     // is left is the two features' entry residue. The cap is the measurement plus about 1%, rounded up to the thousand: 769,000.
     // [bundle-raise rule 2026-12-26]
-    'vendor-store': 769_000,
+    // Merging main 442f7a332 into #836 measures 779,143 bytes raw on 2026-12-28: main's work since the last merge — confidentiality
+    // mode (#438), the stdio MCP transport (#145), section limits (#443), the citation register (#437), defined-term checks (#423)
+    // and cross-references (#440) — lands in this chunk beside the record's own reader and commands, and the last review's two small
+    // fixes (the record reader's duplicate-id rule and the citation delete's update stamp) add a few hundred bytes. The record's store
+    // applies and reader already load on use behind dynamic imports, so what is left here is the command table and store wiring every
+    // project load validates; main's new command tables were not moved, because that would change another feature's loading path and
+    // belongs in that feature's own change. The cap is that measurement plus about 1%, rounded up to the thousand: 787,000.
+    // [bundle-raise rule 2026-12-28]
+    'vendor-store': 787_000,
     // H-11c (csl.md §14) adds the citation style a recipe names and the `citation` block a codex `source` entry carries — the recipe
     // option's validation and serializer, five new `codex.upsert` citation fields with their refusals, and the load's tolerant read of
     // the line. Measured at 733.6 kB raw (733,566 bytes) on the rebase onto main after H-3 and H-6, inside H-3's 736.0 kB cap with
