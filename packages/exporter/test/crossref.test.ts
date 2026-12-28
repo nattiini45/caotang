@@ -504,6 +504,104 @@ describe('resolveCrossReferences — a literal comment opener, pipe-led prose an
     expect(body).toContain('  > ../notes/@fig:dest.png) for Figure 1.');
     expect(body).toContain('- > [see Figure 1](');
   });
+
+  it('keeps a list-item quote fence literal and resolves the references after it', () => {
+    const blocks: readonly FlatBlock[] = [
+      { kind: 'chapter', title: 'One', level: 1, number: 1 },
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '- > ~~~~\n  > @clause:scope\n  > ~~~~\n\n## Scope {#clause:scope}\n\nSee @clause:scope.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    const body = result.bodies.get('a') ?? '';
+    expect(body).toContain('- > ~~~~\n  > @clause:scope\n  > ~~~~');
+    expect(body).toContain('## 1.1 Scope');
+    expect(body).toContain('See Clause 1.1.');
+  });
+
+  it('keeps quoted multiline link targets in an ordered list and across tab-separated quotes', () => {
+    const ordered: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Dest](https://example.org/dest.png){#fig:dest}\n\n1. > [see @fig:dest](\n   > ../notes/@fig:dest.png) for @fig:dest.',
+      },
+    ];
+    const orderedBody = resolveCrossReferences({ blocks: ordered, words, keepsLabels: false }).bodies.get('a') ?? '';
+    expect(orderedBody).toContain('1. > [see Figure 1](\n   > ../notes/@fig:dest.png) for Figure 1.');
+    const tabs: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'b',
+        title: 'B',
+        number: 1,
+        body: '![Dest](https://example.org/dest.png){#fig:dest}\n\n>\t> [see @fig:dest](\n>\t> ../notes/@fig:dest.png) for @fig:dest.',
+      },
+    ];
+    const tabsBody = resolveCrossReferences({ blocks: tabs, words, keepsLabels: false }).bodies.get('b') ?? '';
+    expect(tabsBody).toContain('>\t> [see Figure 1](\n>\t> ../notes/@fig:dest.png) for Figure 1.');
+  });
+
+  it('captions a figure whose title ends in an HTTPS URL and one whose alt has brackets', () => {
+    const titleUrl: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Map](https://example.org/map.png "Map https://example.org/source"){#fig:map}\n\nSee @fig:map.',
+      },
+    ];
+    const a = resolveCrossReferences({ blocks: titleUrl, words, keepsLabels: false });
+    expect(a.plan.figures.entries).toEqual([{ display: 'Figure 1', title: 'Map https://example.org/source' }]);
+    expect(a.bodies.get('a')).toContain('See Figure 1.');
+    const bracketAlt: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'b',
+        title: 'B',
+        number: 1,
+        body: '![Map [inset] view](https://example.org/map.png){#fig:map}\n\nSee @fig:map.',
+      },
+    ];
+    const b = resolveCrossReferences({ blocks: bracketAlt, words, keepsLabels: false });
+    expect(b.plan.figures.entries).toEqual([{ display: 'Figure 1', title: 'Map [inset] view' }]);
+    expect(b.bodies.get('b')).toContain('"Figure 1: Map [inset] view"');
+  });
+
+  it('resolves a reference that opens a footnote definition', () => {
+    const blocks: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Map](https://example.org/map.png){#fig:map}\n\nBody[^1].\n\n[^1]: @fig:map starts the note.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    expect(result.bodies.get('a')).toContain('[^1]: Figure 1 starts the note.');
+  });
+
+  it('leaves an unfinished multiline link as text and still resolves its reference', () => {
+    const blocks: readonly FlatBlock[] = [
+      {
+        kind: 'scene',
+        docId: 'a',
+        title: 'A',
+        number: 1,
+        body: '![Map](https://example.org/map.png){#fig:map}\n\n[see @fig:map](\n@fig:map is ordinary prose.',
+      },
+    ];
+    const result = resolveCrossReferences({ blocks, words, keepsLabels: false });
+    expect(result.bodies.get('a')).toContain('[see Figure 1](\nFigure 1 is ordinary prose.');
+  });
 });
 
 describe('resolveCrossReferences — clause numbering across parts, and a title-less figure', () => {

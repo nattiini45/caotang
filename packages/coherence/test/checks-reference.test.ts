@@ -391,6 +391,56 @@ describe('the label and reference scanner', () => {
     expect(maskedMarkdown(inQuoteList)).toHaveLength(inQuoteList.length);
     expect(referencesOfBody(inQuoteList).map((ref) => ref.from)).toEqual([inQuoteList.indexOf('@fig:dest'), inQuoteList.lastIndexOf('@fig:dest')]);
   });
+
+  it('masks a fence inside a list-item quote and in containers nested in source order', () => {
+    const body = '- > ~~~~\n  > @fig:inside\n  > ~~~~\n\n## Scope {#clause:scope}\n\nSee @fig:outside.';
+    expect(maskedMarkdown(body)).toHaveLength(body.length);
+    expect(labelsOfBody(body).map((label) => label.name)).toEqual(['clause:scope']);
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@fig:outside']);
+    // Deeper nesting in source order: a quote, a list, then another quote.
+    const nested = '> - > ~~~\n>   > @fig:inside\n>   > ~~~\n\nSee @fig:outside.';
+    expect(referencesOfBody(nested).map((ref) => ref.written)).toEqual(['@fig:outside']);
+    // An unclosed fence in a list-item quote ends when the quote ends.
+    const open = '- > ~~~\n  > @fig:inside\n\nSee @fig:outside.';
+    expect(referencesOfBody(open).map((ref) => ref.written)).toEqual(['@fig:outside']);
+  });
+
+  it('masks multiline link destinations inside ordered lists and tab-separated nested quotes', () => {
+    const ordered = '1. > [see @fig:dest](\n   > ../notes/@fig:dest.png) for @fig:dest.';
+    expect(maskedMarkdown(ordered)).toHaveLength(ordered.length);
+    expect(referencesOfBody(ordered).map((ref) => ref.from)).toEqual([ordered.indexOf('@fig:dest'), ordered.lastIndexOf('@fig:dest')]);
+    const tabs = '>\t> [see @fig:dest](\n>\t> ../notes/@fig:dest.png) for @fig:dest.';
+    expect(maskedMarkdown(tabs)).toHaveLength(tabs.length);
+    expect(referencesOfBody(tabs).map((ref) => ref.from)).toEqual([tabs.indexOf('@fig:dest'), tabs.lastIndexOf('@fig:dest')]);
+  });
+
+  it('keeps a figure label when its title ends in an HTTPS URL or its alt has brackets', () => {
+    const titleUrl = '![Map](https://example.org/map.png "Map https://example.org/source"){#fig:map}\n\nSee @fig:map.';
+    expect(labelsOfBody(titleUrl).map((label) => label.name)).toEqual(['fig:map']);
+    expect(referencesOfBody(titleUrl).map((ref) => ref.written)).toEqual(['@fig:map']);
+    // Nested brackets, an escaped bracket and a bracket inside inline code all belong to the alt text.
+    for (const body of [
+      '![Map [inset] view](https://example.org/map.png){#fig:map}',
+      '![Map \\] view](https://example.org/map.png){#fig:map}',
+      '![Map `]` view](https://example.org/map.png){#fig:map}',
+    ]) {
+      expect(labelsOfBody(body).map((label) => label.name), body).toEqual(['fig:map']);
+    }
+  });
+
+  it('keeps the first reference of a footnote definition readable', () => {
+    const body = '[^1]: @fig:map starts the note.\n\nSee @fig:map.';
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@fig:map', '@fig:map']);
+    expect(referencesOfBody(body).map((ref) => ref.line)).toEqual([1, 3]);
+  });
+
+  it('leaves the text of an unfinished multiline link readable', () => {
+    const body = '[see @fig:map](\n@fig:map is ordinary prose.';
+    expect(referencesOfBody(body).map((ref) => ref.written)).toEqual(['@fig:map', '@fig:map']);
+    // A finished multiline link still masks its destination.
+    const link = '[see @fig:map](\n  ../notes/@fig:map.md) and @fig:map.';
+    expect(referencesOfBody(link).map((ref) => ref.from)).toEqual([link.indexOf('@fig:map'), link.lastIndexOf('@fig:map')]);
+  });
 });
 
 describe('reference.unresolved (coherence.md §5.4)', () => {
