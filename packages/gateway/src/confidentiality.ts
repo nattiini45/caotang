@@ -596,12 +596,15 @@ function checkEnvelopeField(field: string, pairs: readonly PseudonymPair[], wher
  */
 function schemaSuffixOf(line: string): { readonly prefix: string; readonly json: string } | undefined {
   const marker = 'params: ';
-  const at = line.indexOf(marker);
-  if (at < 0) return undefined;
-  const json = line.slice(at + marker.length);
-  const trimmed = json.trim();
-  if (!(trimmed.startsWith('{') || trimmed.startsWith('[')) || !isJsonText(json)) return undefined;
-  return { prefix: line.slice(0, at + marker.length), json };
+  let from = 0;
+  for (;;) {
+    const at = line.indexOf(marker, from);
+    if (at < 0) return undefined;
+    const json = line.slice(at + marker.length);
+    const trimmed = json.trim();
+    if ((trimmed.startsWith('{') || trimmed.startsWith('[')) && isJsonText(json)) return { prefix: line.slice(0, at + marker.length), json };
+    from = at + 1;
+  }
 }
 
 /** The characters a backslash may escape inside a JSON string. */
@@ -671,27 +674,51 @@ function markdownLinkOf(text: string): { readonly label: string; readonly suffix
   return { label: text.slice(1, close), suffix: text.slice(close + 1) };
 }
 
+interface JsonContainerScan {
+  /** Index of the matching closing delimiter in the text, or -1 when the container never closes. */
+  readonly close: number;
+  /** Whether a valid JSON string escape appeared inside a quoted run while scanning. */
+  readonly hasEscape: boolean;
+}
+
 /**
- * Whether the first line of bracket- or brace-opening `text` closes the container it opens, as a complete citation or
- * container does; a first line that leaves it open is an unfinished multiline container. Bracket depth is counted
- * without quote balancing here: a complete first line is classified line by line afterwards, and an unfinished one
- * with JSON string escapes anywhere is refused as malformed multiline JSON.
+ * Scans a bracket or brace container from `start` to its matching closing delimiter, tracking delimiters of the same
+ * kind, JSON strings and backslash escapes (a quote after a digit before a delimiter is an inch mark, as in
+ * hasJsonStringEscape). Used to consume complete multiline JSON after a citation and to refuse an undecodable
+ * container that holds JSON string escapes.
  */
-function containerClosesOnFirstLine(text: string): boolean {
-  const opener = text[0];
-  if (opener !== '[' && opener !== '{') return false;
+function scanJsonContainer(text: string, start: number): JsonContainerScan {
+  const opener = text[start]!;
+  if (opener !== '{' && opener !== '[') return { close: -1, hasEscape: false };
   const closer = opener === '{' ? '}' : ']';
   let depth = 0;
-  for (let i = 0; i < text.length; i += 1) {
+  let inString = false;
+  let escaped = false;
+  let hasEscape = false;
+  for (let i = start; i < text.length; i += 1) {
     const ch = text[i]!;
-    if (ch === '\n') return false;
+    if (inString) {
+      if (escaped) {
+        if (JSON_ESCAPES.has(ch)) hasEscape = true;
+        escaped = false;
+      } else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') {
+      const before = i > start ? text[i - 1]! : '';
+      const after = i + 1 < text.length ? text[i + 1]! : '';
+      if (/\d/.test(before) && (after === '' || INCH_MARK_AFTER.test(after))) continue;
+      inString = true;
+      continue;
+    }
     if (ch === opener) depth += 1;
     else if (ch === closer) {
       depth -= 1;
-      if (depth === 0) return true;
+      if (depth === 0) return { close: i, hasEscape };
     }
   }
-  return false;
+  return { close: -1, hasEscape };
 }
 
 /**
@@ -741,13 +768,7 @@ function mapEnvelopeContent(inner: string, pairs: readonly PseudonymPair[], site
     }
   }
   const trimmed = inner.trim();
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    if (isJsonText(inner)) return mapJsonResult(inner, pairs, site);
-    // A first line that leaves its container open is an unfinished multiline container: JSON string escapes
-    // anywhere in it could hide a name from prose matching, so it is refused. A complete first line (a citation,
-    // a container, a Markdown link) goes to the line mapping, which classifies that line itself.
-    if (!containerClosesOnFirstLine(trimmed) && hasJsonStringEscape(inner)) refuseUndecodableJson();
-  }
+  if ((trimmed.startsWith('{') || trimmed.startsWith('[')) && isJsonText(inner)) return mapJsonResult(inner, pairs, site);
   // Other envelope text (a string MCP reply, a hook note) shares the message line mapping — complete JSON lines
   // decoded through the token walker and consecutive prose kept together — but a marker inside an envelope is
   // not recognized as a nested envelope.
@@ -767,6 +788,8 @@ function mapEnvelopeContent(inner: string, pairs: readonly PseudonymPair[], site
 function mapTextLines(text: string, pairs: readonly PseudonymPair[], site: string, recognizeEnvelopes: boolean): string {
   if (text === '') return text;
   const lines = text.split('\n');
+  const starts: number[] = [0];
+  for (let at = 1; at < lines.length; at += 1) starts.push(starts[at - 1]! + lines[at - 1]!.length + 1);
   const out: string[] = [];
   let prose: string[] = [];
   const flushProse = (): void => {
@@ -834,16 +857,47 @@ function mapTextLines(text: string, pairs: readonly PseudonymPair[], site: strin
         i += 1;
         continue;
       }
+      // Search the text after the recognized link for a params marker followed by a complete JSON schema, so a marker
+      // inside the label is ignored; the prefix is prose and the schema is JSON.
+      const suffixSchema = schemaSuffixOf(link.suffix);
+      if (suffixSchema !== undefined) {
+        flushProse();
+        const head = line.slice(0, line.length - link.suffix.length);
+        out.push(`${pseudonymiseText(head + suffixSchema.prefix, pairs)}${mapJsonResult(suffixSchema.json, pairs, site)}`);
+        i += 1;
+        continue;
+      }
       if (schema === undefined) {
         prose.push(line);
         i += 1;
         continue;
       }
-      // An ordinary link before a recognized schema suffix: the prefix is prose and the schema is JSON.
       flushProse();
       out.push(`${pseudonymiseText(schema.prefix, pairs)}${mapJsonResult(schema.json, pairs, site)}`);
       i += 1;
       continue;
+    }
+    if (looksJson) {
+      // Try to consume a complete JSON container from this line, possibly across several lines (pretty-printed JSON
+      // after a citation). A string-aware scan finds the matching close and whether a JSON string escape appeared.
+      const start = starts[i]! + (line.length - trimmed.length);
+      const scan = scanJsonContainer(text, start);
+      if (scan.close >= 0) {
+        let endLine = i;
+        while (endLine + 1 < starts.length && starts[endLine + 1]! <= scan.close) endLine += 1;
+        const head = text.slice(starts[i]!, scan.close + 1);
+        if (isJsonText(head)) {
+          const newline = text.indexOf('\n', scan.close);
+          const trailing = text.slice(scan.close + 1, newline < 0 ? text.length : newline);
+          flushProse();
+          out.push(`${mapJsonResult(head, pairs, site)}${trailing === '' ? '' : mapTextLines(trailing, pairs, site, false)}`);
+          i = endLine + 1;
+          continue;
+        }
+        if (scan.hasEscape) refuseUndecodableJson();
+      } else if (scan.hasEscape) {
+        refuseUndecodableJson();
+      }
     }
     if (looksJson && hasJsonStringEscape(line)) refuseUndecodableJson();
     if (schema !== undefined) {
