@@ -6,7 +6,7 @@
 import { cueFactsOfScenes } from '../cues.js';
 import { DETERMINISTIC_CHECK_IDS, type DeterministicCheckId } from '../model.js';
 
-import type { CheckInput, CheckOutput, DraftFinding } from './common.js';
+import type { CheckInput, CheckOutput, DraftFinding, UnresolvedPosition } from './common.js';
 import { checkAliasCollisions, checkNeverMentioned } from './codex.js';
 import { checkPovCoverage, checkPresenceExpected } from './presence.js';
 import { checkGap, checkOrderDrift, checkOverlap, checkRelation, checkWindow } from './timeline.js';
@@ -28,7 +28,7 @@ import {
 } from './terms.js';
 import { checkPlaceholders } from './placeholders.js';
 
-export type { CheckInput, CheckOutput, DialogueFacts, DialogueSpeaker, DraftFinding } from './common.js';
+export type { CheckInput, CheckOutput, DialogueFacts, DialogueSpeaker, DraftFinding, UnresolvedPosition } from './common.js';
 export { groupKey, pairKey, termsOf, resolveEntry, modeOf } from './common.js';
 
 export const DETERMINISTIC_CHECKS: Readonly<Record<DeterministicCheckId, (input: CheckInput) => CheckOutput>> = {
@@ -91,6 +91,7 @@ export function runChecks(input: CheckInput, ids: readonly DeterministicCheckId[
   const drafts: DraftFinding[] = [];
   const notes: string[] = [];
   const inconclusiveEntryIds: string[] = [];
+  const unresolvedPositions: UnresolvedPosition[] = [];
   for (const id of DETERMINISTIC_CHECK_IDS) {
     if (!wanted.has(id)) continue;
     const output = DETERMINISTIC_CHECKS[id](shared);
@@ -99,6 +100,12 @@ export function runChecks(input: CheckInput, ids: readonly DeterministicCheckId[
     // Two timeline checks count the same unscheduled scenes; a note a run already holds is not said twice.
     for (const note of output.notes) if (!notes.includes(note)) notes.push(note);
     for (const entryId of output.inconclusiveEntryIds ?? []) if (!inconclusiveEntryIds.includes(entryId)) inconclusiveEntryIds.push(entryId);
+    for (const position of output.unresolvedPositions ?? []) unresolvedPositions.push(position);
   }
-  return { drafts, notes, ...(inconclusiveEntryIds.length === 0 ? {} : { inconclusiveEntryIds }) };
+  return {
+    drafts,
+    notes,
+    ...(inconclusiveEntryIds.length === 0 ? {} : { inconclusiveEntryIds }),
+    ...(unresolvedPositions.length === 0 ? {} : { unresolvedPositions }),
+  };
 }
