@@ -52,7 +52,7 @@ export function useSourcePdf({
 }): SourcePdfState {
   // The document, its projection and the hash of the record that projection was read for land in one state update: a
   // reader comparing a citation span against the loaded text must never pair one record's hash with another projection.
-  const [loadedPdf, setLoadedPdf] = useState<{ readonly source: Source; readonly pdfDocument: SourcePdfDocument; readonly projection: LoadedProjection | null; readonly sha: string | null } | null>(null);
+  const [loadedPdf, setLoadedPdf] = useState<{ readonly source: Source | null; readonly pdfDocument: SourcePdfDocument; readonly projection: LoadedProjection | null; readonly sha: string | null } | null>(null);
   const [viewport, setViewport] = useState<SourcePdfViewport | null>(null);
   const [loading, setLoading] = useState(true);
   const pdfDocument = loadedPdf?.pdfDocument ?? null;
@@ -99,6 +99,8 @@ export function useSourcePdf({
     })();
     return () => {
       cancelled = true;
+      // The file closed here must not be drawn again if the same record returns before the next load lands (an undone rename).
+      setLoadedPdf((held) => (held === null ? null : { ...held, source: null }));
       void opened?.destroy().catch(() => undefined);
     };
   }, [report, session, source]);
