@@ -131,7 +131,7 @@ test('Escape closes Scene info when the focus has not moved into it yet, or has 
   await expect(dialog).toHaveCount(0);
 });
 
-test('while focus mode hides the rails, Escape brings the chrome back and leaves Scene info open', { tag: '@modern' }, async ({ page }) => {
+test('while focus mode hides the rails, the Escape that brings the chrome back leaves Scene info open, and the next one closes it', { tag: '@modern' }, async ({ page }) => {
   await sceneInModern(page, 'Focus Escape Book');
   await editSynopsis(page);
   const dialog = sceneInfo(page);
@@ -145,10 +145,37 @@ test('while focus mode hides the rails, Escape brings the chrome back and leaves
   await page.keyboard.press('Escape');
   await expect(stage).toHaveAttribute('data-focus', 'shown');
   await expect(dialog).toHaveCount(1);
+  // Shown again, the popover answers the next Escape itself, still in focus mode.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
 
-  // Out of focus mode the popover answers Escape again.
+  // Out of focus mode it opens and answers Escape as it always did.
+  await page.getByTestId('modern-title-capsule').click();
+  await expect(dialog).toBeVisible();
   await page.keyboard.press('ControlOrMeta+Shift+F');
   await expect(stage).not.toHaveAttribute('data-focus', /.*/);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('with the agent’s Sessions popover open, Escape closes it and leaves Scene info open', { tag: '@modern' }, async ({ page }) => {
+  await sceneInModern(page, 'Sessions Escape Book');
+  await editSynopsis(page);
+  const dialog = sceneInfo(page);
+  await expect(dialog).toBeVisible();
+  // The agent window, opened from the keyboard so that no click outside the popover closes it.
+  await page.keyboard.press('Control+j');
+  const sessions = page.getByTestId('agent-sessions');
+  await expect(sessions).toHaveAttribute('data-state', 'ready');
+  const toggle = sessions.locator('.agent-session-trigger');
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(sessions).toHaveAttribute('data-open', 'true');
+  // An open popover that answers Escape has the key first, on its trigger as inside it; Scene info stays.
+  await page.keyboard.press('Escape');
+  await expect(sessions).toHaveAttribute('data-open', 'false');
+  await expect(dialog).toHaveCount(1);
+  // Closed, it has no Escape of its own, and the key is Scene info's.
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });

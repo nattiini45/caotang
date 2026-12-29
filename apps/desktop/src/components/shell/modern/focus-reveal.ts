@@ -19,3 +19,12 @@ export function markChromeReveal(event: KeyboardEvent): void {
 export function chromeRevealedBy(event: KeyboardEvent): boolean {
   return reveals.has(event);
 }
+
+/**
+ * Whether focus mode has the chrome faded now: the stage's `data-focus`, which focus mode writes straight to the DOM. Read as well as
+ * the mark, so that a surface answering Escape from outside the panel (Scene info, §8.2) yields the key that is about to bring the
+ * chrome back whichever of the two window listeners runs first, and answers the next one itself.
+ */
+export function chromeHidden(): boolean {
+  return document.querySelector('.modern-stage')?.getAttribute('data-focus') === 'hidden';
+}

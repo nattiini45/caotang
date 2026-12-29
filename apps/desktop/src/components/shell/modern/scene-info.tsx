@@ -12,10 +12,12 @@
  *   as everywhere else), then closes, and focus returns to the opener (§8.2). A menu or form inside that answers Escape itself keeps
  *   it. Escape from outside the panel closes a popover too, and spends the key: focus moves in a frame after it opens, so a writer
  *   who presses Escape before that is not left with the popover over the page. The key stays with whatever answers it first (§8.11):
- *   an input method, a modal dialog, a menu, a list, a combobox whose popup is open, a turn's open rewind menu, the daily-target form,
- *   a disclosure that has the focus, or a surface that has already answered it. Docked, a key that lands outside it is left to whatever
- *   has it, as it always was; and focus mode's Escape, the one that brings the faded chrome back, closes nothing — from inside the
- *   panel as from outside it (§8.8). Shown, the panel answers Escape as it always does.
+ *   an input method, a modal dialog, a list, a combobox whose popup is open, a control being edited (a queued message, an inline
+ *   rename, the timeline's change panel), a turn's open rewind menu, the daily-target form, a disclosure that has the focus, an open
+ *   menu or popover — wherever the focus is, on the control that opened it too — or a surface that has already answered it. Docked, a
+ *   key that lands outside it is left to whatever has it, as it always was; and focus mode's Escape, the one that brings the faded
+ *   chrome back, closes nothing — from inside the panel as from outside it (§8.8). Shown, the panel answers Escape as it always does,
+ *   and so does a key that lands outside it.
  * - **Keep open** docks it beside the page as a companion panel: a click outside no longer closes it, Escape gives focus back to the
  *   opener and leaves it open. The page moves over for it; from 1,280 px down it overlaps the page as a sheet (§8.4); below 960 px it
  *   is a bottom sheet with no scrim, the page live above it (#364). Focus mode hides it, as the Writing setting hides Classic's
@@ -49,7 +51,7 @@ import { TargetQuickSet } from '../../TargetQuickSet.js';
 import { DISMISSIBLE_DISCLOSURES, overlayBand } from '../../shared.js';
 import type { ShellRegions } from '../regions.js';
 import { SceneFindings } from './scene-findings.js';
-import { chromeRevealedBy } from './focus-reveal.js';
+import { chromeHidden, chromeRevealedBy } from './focus-reveal.js';
 import { currentMotion } from './morph.js';
 import { SCENE_INFO_ID, entranceOf, morphFrom, placePopover, type Box, type Placement } from './scene-info-model.js';
 import {
@@ -64,6 +66,13 @@ import {
   type SceneInfoFocus,
 } from './scene-info-store.js';
 import type { ModernSlotProps } from './slots.js';
+
+/**
+ * An open menu or popover that answers Escape from anywhere (modern-interface.md §8.2, §8.11), wherever the focus is — on the control
+ * that opened it too. Only an open one is in the page: the shared `Menu` (status, label and context menus) and an ornament's glass
+ * popover unmount when they close, and the agent's Sessions popover marks its wrapper with `data-open` (AgentSessions).
+ */
+const OPEN_ESCAPE_SURFACES = '[role="menu"], .modern-popover, .agent-sessions[data-open="true"]';
 
 export function SceneInfo({ regions, railsHidden = false }: ModernSlotProps): ReactNode {
   const info = useSceneInfo();
@@ -89,24 +98,34 @@ export function SceneInfo({ regions, railsHidden = false }: ModernSlotProps): Re
       // already false and only keyCode 229 left.
       if (event.key !== 'Escape' || event.defaultPrevented || isImeEnter(event)) return;
       const state = sceneInfoState();
-      // Not a popover to close: nothing is open; docked, where a key that lands outside it was never its own; and focus mode, which
-      // fades the chrome and keeps it (§8.8), where Escape brings it back rather than closing what it shows again. The shell hands a
-      // slot the view as if the rails were shown, so focus mode is `railsHidden`, not `regions.view.hideRails`.
-      if (!state.open || state.docked || railsHidden) return;
+      // Not a popover to close: nothing is open; docked, where a key that lands outside it was never its own.
+      if (!state.open || state.docked) return;
+      // Focus mode fades the chrome and keeps it (§8.8), and the Escape that brings it back closes nothing, from outside the panel
+      // as from inside it; shown again, the key is the popover's own. The answer does not depend on which of the two window
+      // listeners runs first: focus mode marks the key that revealed the chrome before it writes the state (focus-reveal.ts), and a
+      // stage that is still hidden says the same. The shell hands a slot the view as if the rails were shown, so focus mode is
+      // `railsHidden`, not `regions.view.hideRails`.
+      if (railsHidden && (chromeHidden() || chromeRevealedBy(event))) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (document.getElementById(SCENE_INFO_ID)?.contains(target) === true) return;
-      // Innermost first (§8.11): a modal dialog, a menu, a list, a combobox whose popup is open (the Intent box's commands, which the
-      // box keeps beside it only while it shows them) and a Modern disclosure that has the focus answer their own Escape.
+      // An open menu or popover that answers Escape from anywhere has the key first, wherever the focus is — on the control that
+      // opened it too. Only an open one is in the page.
+      if (document.querySelector(OPEN_ESCAPE_SURFACES) !== null) return;
+      // Innermost first (§8.11): a modal dialog, a list, a combobox whose popup is open (the Intent box's commands, which the box
+      // keeps beside it only while it shows them), a control being edited, a turn's open rewind menu (TurnMenu), the daily-target
+      // form (TargetQuickSet) and a Modern disclosure that has the focus answer their own Escape. A rewind menu that is closed has
+      // no Escape of its own, and the popover still answers.
       if (target.closest(MODAL_DIALOG_SELECTOR) !== null) return;
-      if (target.closest('[role="menu"], [role="listbox"]') !== null) return;
+      if (target.closest('[role="listbox"]') !== null) return;
       const box = target.closest('[role="combobox"]');
       if (box !== null) {
         const popup = box.parentElement?.querySelector('[popover]') ?? null;
         if (box.getAttribute('aria-expanded') === 'true' || popup !== null) return;
       }
-      // A turn's rewind menu (TurnMenu) and the daily-target form (TargetQuickSet) are open controls that answer Escape themselves; a
-      // rewind menu that is closed has no Escape of its own, and the popover still answers.
+      // A control being edited answers its own Escape while it is open: a queued message (AgentQueue), an inline rename
+      // (InlineText) and the timeline's change panel (SceneChanges).
+      if (target.matches('input.agent-chip-edit, input.inline-text') || target.closest('#tl-changes-panel') !== null) return;
       if (target.closest('form.target-quick-set') !== null) return;
       const turnMenu = target.closest('.turn-menu');
       if (turnMenu !== null && turnMenu.querySelector('.turn-menu-toggle[aria-expanded="true"]') !== null) return;

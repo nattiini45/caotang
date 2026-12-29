@@ -282,13 +282,97 @@ describe("Scene info's Escape", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
-  it('leaves it open, and the key, while focus mode hides the rails', async () => {
+  it('leaves it open to a menu that is open, with the focus on the control that opened it', async () => {
+    await opened();
+    const opener = document.createElement('button');
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    const item = document.createElement('button');
+    item.setAttribute('role', 'menuitem');
+    menu.append(item);
+    view.host.append(opener, menu);
+    opener.focus();
+    const event = escape(opener);
+    expect(sceneInfoState().open).toBe(true);
+    expect(event.defaultPrevented).toBe(false);
+    // Closed, the menu is out of the page, and the popover answers again.
+    menu.remove();
+    escape(opener);
+    expect(sceneInfoState().open).toBe(false);
+  });
+
+  it('leaves it open to a glass popover that is open, wherever the focus is', async () => {
+    await opened();
+    const opener = document.createElement('button');
+    const popover = document.createElement('div');
+    popover.className = 'modern-popover';
+    view.host.append(opener, popover);
+    opener.focus();
+    const event = escape(opener);
+    expect(sceneInfoState().open).toBe(true);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('leaves it open to the agent\u2019s Sessions popover while it is open, from its trigger, from inside it and from elsewhere', async () => {
+    await opened();
+    const wrap = document.createElement('div');
+    wrap.className = 'agent-sessions';
+    wrap.dataset['open'] = 'true';
+    const trigger = document.createElement('button');
+    trigger.className = 'agent-session-trigger';
+    const content = document.createElement('div');
+    content.className = 'agent-sessions-content';
+    const action = document.createElement('button');
+    content.append(action);
+    wrap.append(trigger, content);
+    const page = document.createElement('button');
+    view.host.append(wrap, page);
+    for (const target of [trigger, action, page]) {
+      const event = escape(target);
+      expect(sceneInfoState().open).toBe(true);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    // Closed, it has no Escape of its own, and the popover answers.
+    wrap.dataset['open'] = 'false';
+    const event = escape(trigger);
+    expect(sceneInfoState().open).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it.each([
+    ['a queued message being edited', 'input', 'agent-chip-edit'],
+    ['an inline rename', 'input', 'inline-text'],
+  ])('leaves it open to %s', async (_name, tag, className) => {
+    await opened();
+    const field = document.createElement(tag);
+    field.className = className;
+    view.host.append(field);
+    field.focus();
+    const event = escape(field);
+    expect(sceneInfoState().open).toBe(true);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('leaves it open to the timeline\u2019s change panel while it is open', async () => {
+    await opened();
+    const panel = document.createElement('div');
+    panel.id = 'tl-changes-panel';
+    const button = document.createElement('button');
+    panel.append(button);
+    view.host.append(panel);
+    button.focus();
+    const event = escape(button);
+    expect(sceneInfoState().open).toBe(true);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('answers an outside Escape while focus mode has not drawn its faded chrome yet', async () => {
+    // The rails are hidden but focus mode's chunk has not loaded: nothing is faded, so the key is the popover's own.
     await opened({ railsHidden: true });
     (document.activeElement as HTMLElement | null)?.blur();
     const event = escape(document.body);
-    expect(sceneInfoState().open).toBe(true);
-    expect(event.defaultPrevented).toBe(false);
-    expect(view.host.querySelector('#modern-scene-info')).not.toBeNull();
+    expect(sceneInfoState().open).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
   });
 
   it('leaves it open, and the key, when it is docked', async () => {
@@ -322,6 +406,22 @@ describe('Scene info and focus mode', () => {
       escape(field);
       expect(blurred).toBe(true);
       expect(sceneInfoState().open).toBe(false);
+    },
+  );
+
+  it.each(['focus-first', 'info-first'] as const)(
+    'leaves it open to the Escape that brings the faded chrome back, from outside it, and answers the next one (%s)',
+    async (order) => {
+      await faded(order);
+      (document.activeElement as HTMLElement | null)?.blur();
+      const event = escape(document.body);
+      expect(sceneInfoState().open).toBe(true);
+      expect(event.defaultPrevented).toBe(false);
+      expect(view.host.querySelector('.modern-stage')?.getAttribute('data-focus')).toBe('shown');
+      // Shown again, the popover answers the next Escape itself, still in focus mode.
+      const next = escape(document.body);
+      expect(sceneInfoState().open).toBe(false);
+      expect(next.defaultPrevented).toBe(true);
     },
   );
 
