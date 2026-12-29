@@ -54,7 +54,6 @@ export interface GuideStatusDocument {
 
 export const ENGLISH_GUIDE_PATH: string;
 export const GUIDES_ROOT: string;
-export const GUIDE_STATUS_PATH: string;
 export const SECTION_STATUSES: readonly SectionStatus[];
 export const STALE_BANNER_LINE: string;
 
@@ -79,4 +78,6 @@ export function resolveGuideSection(options: {
 export function guideStatusDocument(
   locales: ReadonlyArray<{ readonly locale: string; readonly translation: string | null | undefined; readonly report: SectionReport }>,
 ): GuideStatusDocument;
+/** The help-link table derived from a checkout's guides; throws when the English guide is missing. */
+export function deriveGuideStatus(root: string): GuideStatusDocument;
 export function renderReport(options: { englishPath: string; englishMarkdown: string; locales: ReportLocale[] }): string;

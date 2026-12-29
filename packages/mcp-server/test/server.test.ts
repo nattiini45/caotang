@@ -61,8 +61,12 @@ const ALL_METADATA = TOOL_METADATA.concat(SYNOPSIS_TOOL_METADATA, PROMPT_TOOL_ME
 /** The registry's write rows: every one of them is listed with --allow-writes, unless it needs a model (MODEL_BACKED), is in-app only, or has no port here. */
 const WRITE_TOOLS = ALL_METADATA.filter((meta) => (meta.risk === 'write-auto' || meta.risk === 'write-confirm') && !IN_APP_ONLY.includes(meta.name)).map((meta) => meta.name);
 
-/** Writes whose ports need the writer's own files or vision/review host: unwired here, so never listed. */
-const NO_PORT_HERE = ['pictures.import', 'pictures.transcribe'];
+/**
+ * Writes whose ports need a host this server does not hold: unwired here, so never listed. The picture imports need the writer's own
+ * file, vision and review host; `research.save` and `research.gap` need the app's research write host, which checks every citation an
+ * agent supplies against the stored source projection before the command is dispatched (sources-and-evidence.md §6.1).
+ */
+const NO_PORT_HERE = ['pictures.import', 'pictures.transcribe', 'research.save', 'research.gap'];
 
 /** The registry rows this server does not list through the mapping: the picture reads are registered beside it, with their own text (tools/registry.ts). */
 const SERVED_BESIDE = ['pictures.list', 'pictures.view'];
@@ -932,6 +936,7 @@ describe('the registry seam', () => {
             'pictures.view',
             'project.overview',
             'prompt.brief',
+            'research.read',
             'scene.brief',
             'session.diff',
             'session.status',
@@ -977,6 +982,7 @@ describe('the registry seam', () => {
             'project.overview',
             'prompt.apply',
             'prompt.brief',
+            'research.read',
             'scene.apply',
             'scene.brief',
             'session.commit',

@@ -70,6 +70,7 @@ import { restoreOf } from './agent/restore.js';
 import { PanelHeader } from './agent/panel-header.js';
 import { RestoreDialog } from './agent/restore-dialog.js';
 import { TurnList } from './agent/turn-list.js';
+import type { ResearchRecord } from '@caotang/sources';
 import { CommandNoteView } from './agent/command-note.js';
 import type { WindowRecovery } from './agent/ask-back.js';
 import { usePanelContext } from './agent/use-panel-context.js';
@@ -131,6 +132,10 @@ export interface AgentPanelProps {
   readonly beforeTurns?: ReactNode;
   /** Opens a citation's passage in its source reader (sources-and-evidence.md §5.2); the workspace switches to the shelf for it. */
   readonly onOpenCitation?: (citation: ReportCitation) => void;
+  /** *Continue from here* (sources-and-evidence.md §6.2): a record to pin and seed a follow-up with; nothing is sent. */
+  readonly recordContinue?: { readonly record: ResearchRecord; readonly serial: number } | null;
+  /** Opens the saved answer's record in the Sources view (§6.3). */
+  readonly onOpenRecord?: (recordId: string) => void;
   readonly onOpenTaskFindings?: (taskId: string, runId: string) => void | Promise<void>;
   readonly inboxFocus?: { readonly taskId: string; readonly serial: number } | null;
   readonly onInboxFocused?: () => void;
@@ -155,6 +160,8 @@ export function AgentPanel({
   allowGoals = true,
   beforeTurns,
   onOpenCitation,
+  recordContinue = null,
+  onOpenRecord,
   onOpenTaskFindings,
   inboxFocus = null,
   onInboxFocused,
@@ -211,7 +218,7 @@ export function AgentPanel({
   // The form's own Enter path: its implicit submit does not pass through resolveKey (ui-modules §2.5).
   const intentIme = useComposingEnter();
 
-  const { oldInstruction, setOldInstruction, passageRefusal, setPassageRefusal } = usePanelDrafts({ agent, startIntent, draft, passage, setIntent, intentRef, contextOverrides, updateContext, passages, setPassages });
+  const { oldInstruction, setOldInstruction, passageRefusal, setPassageRefusal } = usePanelDrafts({ agent, startIntent, draft, passage, recordContinue, setIntent, intentRef, contextOverrides, updateContext, passages, setPassages });
 
   useEffect(() => {
     if (snapshot.message !== null) report({ text: snapshot.message, tone: 'error' });
@@ -367,19 +374,21 @@ export function AgentPanel({
       const attached = chip.attachment;
       const title = attached.kind === 'source-passage'
         ? session.state.sources?.sources.find((source) => source.id === attached.sourceId)?.title ?? attached.sourceId
-        : session.state.manifest.tree.find((node) => node.id === attached.docId)?.title ?? attached.docId;
+        : attached.kind === 'record-excerpt'
+          ? session.state.research?.records.find((record) => record.id === attached.recordId)?.title ?? attached.recordId
+          : session.state.manifest.tree.find((node) => node.id === attached.docId)?.title ?? attached.docId;
       const locator = attached.kind === 'source-passage'
         ? ('page' in attached.address ? t`page ${{ page: formatCount(attached.address.page) }}` : t`block ${{ block: attached.address.block }}`)
-        : t`manuscript`;
+        : attached.kind === 'record-excerpt' ? t`research record` : t`manuscript`;
       // A manuscript passage's locator is its document alone, so two passages of one document would read the same: the
       // first words of the quote tell them apart (the source passage's page already does).
-      const firstLine = attached.quote.split('\n', 1)[0]?.replace(/\s+/g, ' ').trim() ?? '';
+      const firstLine = attached.kind === 'record-excerpt' ? '' : attached.quote.split('\n', 1)[0]?.replace(/\s+/g, ' ').trim() ?? '';
       const excerpt = attached.kind === 'manuscript-passage' && firstLine !== ''
         ? `“${firstLine.length > 40 ? `${firstLine.slice(0, 39)}…` : firstLine}”`
         : null;
       return <li key={chip.key}>
         <button type="button" className="button is-quiet" onClick={remove} aria-label={t`Remove attached passage ${{ name: isolate(title) }}`}>
-          <Trans>Attached passage</Trans>: <UserText value={title} /> · {locator}{excerpt === null ? null : <> · <UserText value={excerpt} /></>} · <Trans>Remove</Trans>
+          {attached.kind === 'record-excerpt' ? <Trans>Attached record</Trans> : <Trans>Attached passage</Trans>}: <UserText value={title} /> · {locator}{excerpt === null ? null : <> · <UserText value={excerpt} /></>} · <Trans>Remove</Trans>
         </button>
       </li>;
     })}
@@ -490,6 +499,44 @@ export function AgentPanel({
     body.scrollTop = body.scrollHeight;
   }, [inWindow, snapshot]);
   useRestoredScroll(inWindow ? bodyRef : null, bodyStuckToEnd, bodyTop, snapshot.sessionId);
+
+  // With no conversation yet there is no end to follow: the body holds setup sections and must open at its top.
+  const hasTurns = snapshot.turns.length > 0;
+  useEffect(() => {
+    // The transcript renders in stages after mount — the body div itself remounts when the session id arrives, and
+    // the turns' lazy content resolves in commits the store snapshot never sees — so the mount-time snap above can
+    // fire before any of it is measurable, and a reopened conversation would stay scrolled away from its end. While
+    // the writer remains at the end, attach-time, growth and resize each re-snap; scrolling away stops it at once.
+    if (!inWindow || !open || !hasTurns) return;
+    const body = bodyRef.current;
+    if (body === null) return;
+    const snap = (): void => {
+      // A transient card in flow (the citation passage) never pulls the transcript: following its insertion would
+      // move the hovered chip out from under the pointer, the held #1120 finding the scroller's overflow-anchor
+      // rule alone cannot stop once growth re-snaps here.
+      if (!bodyStuckToEnd.current || body.querySelector('[data-no-scroll-follow]') !== null) return;
+      body.scrollTop = body.scrollHeight;
+    };
+    snap();
+    const resize = new ResizeObserver(snap);
+    // Observe the panel as well as the body's children: shrinking a settled window vertically can leave every child's box
+    // unchanged. Not the body itself: the composer's context block growing under it must not pull the transcript away.
+    if (body.parentElement !== null) resize.observe(body.parentElement);
+    const watch = (): void => {
+      for (const child of Array.from(body.children)) resize.observe(child);
+    };
+    watch();
+    const mutations = new MutationObserver(() => {
+      watch();
+      snap();
+    });
+    mutations.observe(body, { childList: true, subtree: true, characterData: true });
+    return () => {
+      resize.disconnect();
+      mutations.disconnect();
+    };
+    // The body div keys on the session id, so a session arriving after mount replaces it and the observers must reattach.
+  }, [inWindow, open, hasTurns, snapshot.sessionId]);
 
   const elicitationCard = elicitAsk !== undefined && elicitStore !== undefined
     ? <ElicitationCard key={elicitStore.getSerial()} ask={elicitAsk} answer={(answer) => elicitStore.answer(answer)} />
@@ -640,6 +687,7 @@ export function AgentPanel({
               openRestore={openRestore}
               rewind={rewind}
               onOpenCitation={onOpenCitation}
+              {...(onOpenRecord === undefined ? {} : { onOpenRecord })}
             />
           )}
           {/* The demo answers its three intents with a tool call or a plan; a last turn with neither is its refusal (#363). */}

@@ -329,9 +329,10 @@ function goalParamsOf(goal: ProjectGoal): ProjectGoalParams {
   return {
     id: goal.id,
     nodeId: goal.nodeId,
-    ...(goal.metric === 'chars' ? { metric: 'chars' as const } : {}),
+    ...(goal.metric !== 'words' ? { metric: goal.metric } : {}),
     ...(goal.kind === 'weekly' || goal.kind === 'monthly' ? { kind: goal.kind } : {}),
     ...(goal.resetDay !== undefined ? { resetDay: goal.resetDay } : {}),
+    ...(goal.exclude !== undefined && goal.exclude.length > 0 ? { exclude: [...goal.exclude] } : {}),
     comparator: goal.comparator,
     target: goal.target,
     ...(goal.deadline !== undefined ? { deadline: goal.deadline } : {}),

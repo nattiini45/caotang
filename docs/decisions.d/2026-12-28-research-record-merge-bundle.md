@@ -1,0 +1,5 @@
+---
+section: Product and principles
+---
+
+- [delegated 2026-12-28] Merging main 442f7a332 into the research record (#836) raises the raw `vendor-store` chunk cap from 769,000 to 787,000 bytes: the merged build measures 779,143 bytes raw, which is main's work since the branch's last merge (confidentiality mode #438, the stdio MCP transport #145, section limits #443, the citation register #437, defined-term checks #423, cross-references #440) beside the record's own reader and commands in the same chunk. The record's store applies and reader already load on use behind dynamic imports, so what is left in the chunk is the command table and store wiring every project load validates; main's new command tables were not moved, because that would change another feature's loading path. The first load stays under its 1,131,000-byte gzip ceiling (1,106.6 kB measured) and all JS under 11,845,000 bytes (11,612.6 kB measured); the cap is the measurement plus about 1%, rounded up to the thousand. [sources-and-evidence.md §6.1]

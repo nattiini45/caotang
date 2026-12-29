@@ -11,7 +11,7 @@
  */
 
 /** The lines a title page may print under its title, in the order the template lists them. */
-export type TitlePageField = 'author' | 'institution' | 'course' | 'supervisor' | 'date';
+export type TitlePageField = 'author' | 'institution' | 'course' | 'supervisor' | 'subjectSemester' | 'module' | 'semester' | 'matriculationNumber' | 'date';
 
 export interface ExportTemplate {
   readonly id: string;
@@ -70,7 +70,7 @@ export const ACADEMIC_TEMPLATE: ExportTemplate = {
   id: ACADEMIC_TEMPLATE_ID,
   titlePage: true,
   toc: true,
-  titlePageFields: ['author', 'institution', 'course', 'supervisor', 'date'],
+  titlePageFields: ['author', 'institution', 'course', 'subjectSemester', 'supervisor', 'module', 'semester', 'matriculationNumber', 'date'],
   chapterLabel: '{chapterNumber}. {chapterTitle}',
   partLabel: '{partTitle}',
   sectionLabel: '{sectionTitle}',

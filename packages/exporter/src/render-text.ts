@@ -26,7 +26,8 @@
 import { anchorOf } from './template.js';
 import { generatedChapterHeading } from './boilerplate.js';
 import { boilerplateOf, contentsHeading, hasTitlePage, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
-import { parseProse, plainProse, type ParsedProse, type ProseBlock } from './prose.js';
+import { isMatterBlock, matterEntries, matterHeading, matterPrintsList, matterText, signatureLineText, type BackMatterBlock, type MatterBlock } from './matter.js';
+import { noteTokensOf, parseProse, plainProse, type ParsedProse, type ProseBlock } from './prose.js';
 import { rewriteMarkdownImages, type MarkdownPicturesMode } from './markdown-pictures.js';
 
 /** A body with its leading blank lines dropped and its trailing whitespace trimmed: the Markdown a renderer works from. */
@@ -62,9 +63,112 @@ function numberedParagraphs(body: string, numbers: readonly string[]): string {
   return out;
 }
 
+/** Escapes the Markdown punctuation of generated list text (a caption or a table header), so it stays literal when rendered. */
+function escapeMarkdownText(text: string): string {
+  return text.replace(/[\\`*_[\]<>()!#~+-]/g, '\\$&');
+}
+
+/** A label no part of the export uses yet, so a moved note cannot land on another note's label. */
+function freshNoteLabel(used: ReadonlySet<string>): string {
+  for (let n = 1; ; n += 1) {
+    const label = `matter-${n}`;
+    if (!used.has(label)) return label;
+  }
+}
+
+/**
+ * The matter field's Markdown with its own notes given labels nothing else in the export uses. A Markdown export
+ * writes every body and every matter field as the writer wrote it, so an abstract whose note is `[^1]` beside a
+ * manuscript note `[^1]` would leave two definitions of one label and a reader would resolve a claim's marker by the
+ * wrong one. Only a label the field defines itself is moved, and only when something written before it already uses it;
+ * a marker that names another part's note is left as it stands, and a code example is never a note. `taken` grows by
+ * the labels this field keeps, so two matter fields cannot claim one label either, and `reserved` holds every label the
+ * matter fields name — a generated label never takes one another field already defines or points at, so a cross-field
+ * marker still resolves to the note it was written for.
+ */
+function matterMarkdown(text: string, taken: Set<string>, reserved: ReadonlySet<string>): string {
+  const { references, definitions } = noteTokensOf(text);
+  const defined = new Set(definitions.map((token) => token.id));
+  const used = new Set<string>([...taken, ...reserved, ...references.map((token) => token.id), ...defined]);
+  const renamed = new Map<string, string>();
+  const edits: { readonly from: number; readonly to: number; readonly label: string }[] = [];
+  for (const token of [...references, ...definitions]) {
+    if (!defined.has(token.id) || !taken.has(token.id)) continue;
+    let label = renamed.get(token.id);
+    if (label === undefined) {
+      label = freshNoteLabel(used);
+      renamed.set(token.id, label);
+      used.add(label);
+      taken.add(label);
+    }
+    edits.push({ from: token.from, to: token.to, label });
+  }
+  let out = text;
+  for (const edit of [...edits].sort((a, b) => b.from - a.from)) {
+    out = `${out.slice(0, edit.from)}[^${edit.label}]${out.slice(edit.to)}`;
+  }
+  for (const id of defined) taken.add(renamed.get(id) ?? id);
+  return out;
+}
+
+/** One front- or back-matter page as Markdown: a bold heading, the writer's own words, a list's entries, the signature line. */
+function writeMarkdownMatter(input: RenderInput, block: MatterBlock, lines: string[], notes: string[], taken: Set<string>, reserved: ReadonlySet<string>): void {
+  const heading = matterHeading(input, block);
+  if (heading !== '') lines.push(`**${heading}**`, '');
+  const text = matterText(block);
+  if (text !== '') lines.push(rewriteBody(input, matterMarkdown(text, taken, reserved), notes), '');
+  const entries = matterEntries(block);
+  if (entries.length > 0) {
+    for (const entry of entries) lines.push(`- ${escapeMarkdownText(entry)}`);
+    lines.push('');
+  }
+  if (block.kind === 'backmatter' && block.signatureLine === true) lines.push(signatureLineText(input), '');
+}
+
+/** One front- or back-matter page as plain text: an uppercase heading, the prose without marks, lists as `- ` lines. */
+function writeTextMatter(input: RenderInput, block: MatterBlock, lines: string[], separator: string, pictures: 'drop' | 'placeholder', marks: (defs: ParsedProse['notes'], noteId: string) => string): void {
+  const heading = matterHeading(input, block);
+  if (heading !== '') lines.push(heading.toUpperCase(), '');
+  const text = matterText(block);
+  if (text !== '') {
+    const parsed = parseProse(text);
+    const rendered = plainProse(parsed.blocks, separator, pictures, (noteId) => marks(parsed.notes, noteId)).trim();
+    if (rendered !== '') lines.push(rendered, '');
+  }
+  const entries = matterEntries(block);
+  if (entries.length > 0) {
+    for (const entry of entries) lines.push(`- ${entry}`);
+    lines.push('');
+  }
+  if (block.kind === 'backmatter' && block.signatureLine === true) lines.push(signatureLineText(input), '');
+}
+
 export function renderMarkdown(input: RenderInput, notes: string[] = []): string {
   const lines: string[] = [];
+  const backMatter: BackMatterBlock[] = [];
   const outline = outlineOf(input);
+  // The footnote labels the manuscript and the bibliography already use, so a matter field's own note never takes one
+  // over (exporter.md §2, Front and back matter). Read only when a matter field carries text, so a compile without
+  // matter parses nothing extra.
+  const matterTexts = input.blocks.filter(isMatterBlock).map(matterText).filter((text) => text !== '');
+  const taken = new Set<string>();
+  const reserved = new Set<string>();
+  if (matterTexts.length > 0) {
+    const bodies = [
+      ...input.blocks.filter((block) => block.kind === 'scene').map((block) => block.body),
+      ...(input.bibliography === undefined ? [] : [input.bibliography.markdown]),
+    ];
+    for (const body of bodies) {
+      const tokens = noteTokensOf(body);
+      for (const token of [...tokens.references, ...tokens.definitions]) taken.add(token.id);
+    }
+    // Every label the matter fields name, so a note moved out of the way never lands on a label another field defines or
+    // a marker in another field points at.
+    for (const text of matterTexts) {
+      const tokens = noteTokensOf(text);
+      for (const token of [...tokens.references, ...tokens.definitions]) reserved.add(token.id);
+    }
+  }
   const headings = outline.headings;
   let contentsWritten = false;
 
@@ -90,6 +194,8 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
           lines.push(`# ${input.title}`, '');
           for (const line of titlePageLines(input)) lines.push(line, '');
           writeContents();
+        } else {
+          writeMarkdownMatter(input, block, lines, notes, taken, reserved);
         }
         break;
       case 'chapter': {
@@ -116,14 +222,32 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
         lines.push(input.template.separator.md, '');
         break;
       case 'backmatter':
+        backMatter.push(block);
         break;
     }
   });
+  // The lists of figures and of tables the compile's cross-references produced (exporter.md §2), at the book's end, each under
+  // its own heading with one line per labelled item. A recipe whose front matter already prints a list keeps that page as the
+  // book's list, so no second list of the same kind is appended here.
+  if (input.crossref !== undefined) {
+    const lists = [
+      { list: input.crossref.figures, printed: matterPrintsList(input.blocks, 'list-of-figures') },
+      { list: input.crossref.tables, printed: matterPrintsList(input.blocks, 'list-of-tables') },
+    ];
+    for (const { list, printed } of lists) {
+      if (list.entries.length === 0 || printed) continue;
+      lines.push(`# ${list.heading}`, '');
+      for (const entry of list.entries) lines.push(`- ${entry.title === '' ? entry.display : `${entry.display}: ${entry.title}`}`);
+      lines.push('');
+    }
+  }
   // The bibliography the compile's citations produced (csl.md §14), at the book's end under its own heading. Empty when the recipe
-  // names no style or nothing was cited, which is every compile that shipped before citations.
+  // names no style or nothing was cited, which is every compile that shipped before citations. The back matter follows it, so the
+  // declaration stays the book's last page (exporter.md §2, Front and back matter).
   if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
     lines.push(`# ${input.bibliography.heading}`, '', input.bibliography.markdown, '');
   }
+  for (const block of backMatter) writeMarkdownMatter(input, block, lines, notes, taken, reserved);
   return `${lines.join('\n').trimEnd()}\n`;
 }
 
@@ -134,6 +258,7 @@ function hashes(level: number): string {
 
 export function renderText(input: RenderInput): string {
   const lines: string[] = [];
+  const backMatter: BackMatterBlock[] = [];
   const separator = input.template.separator.plain;
   const outline = outlineOf(input);
   const byBlock = new Map(outline.headings.map((heading) => [heading.blockIndex, heading] as const));
@@ -178,6 +303,8 @@ export function renderText(input: RenderInput): string {
         if (block.fmKind === 'titlepage') {
           lines.push(input.title, '');
           for (const line of titlePageLines(input)) lines.push(line, '');
+        } else {
+          writeTextMatter(input, block, lines, separator, pictures, mark);
         }
         break;
       case 'chapter': {
@@ -209,10 +336,29 @@ export function renderText(input: RenderInput): string {
         lines.push(separator, '');
         break;
       case 'backmatter':
+        backMatter.push(block);
         break;
     }
   });
+  // The back matter is rendered into a buffer before the final note flush: its notes are drained into the notes section
+  // above the bibliography, and the buffer follows the bibliography so the declaration and its signature stay last.
+  const backLines: string[] = [];
+  for (const block of backMatter) writeTextMatter(input, block, backLines, separator, pictures, mark);
   flushNotes();
+  // The lists of figures and of tables the compile's cross-references produced (exporter.md §2), at the book's end. A recipe
+  // whose front matter already prints a list keeps that page as the book's list, so no second list of the same kind is
+  // appended here.
+  if (input.crossref !== undefined) {
+    const lists = [
+      { list: input.crossref.figures, printed: matterPrintsList(input.blocks, 'list-of-figures') },
+      { list: input.crossref.tables, printed: matterPrintsList(input.blocks, 'list-of-tables') },
+    ];
+    for (const { list, printed } of lists) {
+      if (list.entries.length === 0 || printed) continue;
+      lines.push(list.heading.toUpperCase(), '');
+      for (const entry of list.entries) lines.push(entry.title === '' ? entry.display : `${entry.display}: ${entry.title}`, '');
+    }
+  }
   if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
     lines.push(input.bibliography.heading.toUpperCase(), '');
     // A bibliography entry is a paragraph of Markdown, so it goes through the prose model, which drops the marks a plain-text file
@@ -223,5 +369,6 @@ export function renderText(input: RenderInput): string {
       if (text !== '') lines.push(text, '');
     }
   }
+  lines.push(...backLines);
   return `${lines.join('\n').trimEnd()}\n`;
 }

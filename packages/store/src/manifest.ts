@@ -81,6 +81,27 @@ export interface ExportRecipeOptions {
   institution?: string;
   course?: string;
   supervisor?: string;
+  /** The academic Deckblatt's further lines (exporter.md §2): Fachsemester, Modul, Semester and Matrikelnummer. Each prints when it has text. */
+  subjectSemester?: string;
+  module?: string;
+  semester?: string;
+  matriculationNumber?: string;
+  /** A front-matter page's own wording, as Markdown (exporter.md §2); left out when empty. */
+  abstract?: string;
+  abbreviations?: string;
+  /** The back-matter appendix's own wording (exporter.md §2); left out when empty. */
+  appendix?: string;
+  /** The declaration page's own wording, the writer's own (exporter.md §2). The page prints its heading and signature line even when this is empty. */
+  declaration?: string;
+  /** The declaration page's heading, over the project language's word (exporter.md §2). */
+  declarationHeading?: string;
+  /** The front matter lists the scenes' figures and tables (exporter.md §2). Absent = off. */
+  listOfFigures?: boolean;
+  listOfTables?: boolean;
+  /** The book ends with the declaration page: its heading, the writer's wording and a signature line (exporter.md §2). Absent = off. */
+  declarationPage?: boolean;
+  /** `roman-arabic` numbers the front matter in lower roman and restarts the body at 1 (exporter.md §2). Absent = the format's own. Only DOCX reads it. */
+  pageNumbering?: 'roman-arabic';
   /** The dialogue table's character limit (dialogue-narrative.md §4). Absent = no limit. */
   charLimit?: number;
   /** The screenplay PDF's scene numbers (screenplay.md §5.3). Absent = off. */
@@ -328,8 +349,8 @@ export interface SavedFilter {
 export interface ProjectGoal {
   id: string;
   nodeId: string;
-  /** `words`, or `chars` (goals-progress §9.2). Absent (an older manifest) means words. */
-  metric: 'words' | 'chars';
+  /** `words`, `chars` (goals-progress §9.2), or estimated `pages` (goals-progress §11). Absent (an older manifest) means words. */
+  metric: 'words' | 'chars' | 'pages';
   /** `project` (the default, absent when unset), or a weekly or monthly session window (goals-progress §9.3). */
   kind?: 'project' | 'weekly' | 'monthly';
   /**
@@ -337,6 +358,8 @@ export interface ProjectGoal {
    * Absent (and absent in every manifest written before it existed) means the default: the locale's first weekday, or the 1st.
    */
   resetDay?: number | 'last';
+  /** What a section limit leaves out of its count (goals-progress §11). Absent means nothing is left out. */
+  exclude?: ('footnotes' | 'references' | 'appendix' | 'captions')[];
   comparator: 'at-least' | 'at-most' | 'about';
   target: number;
   /** A calendar date, `YYYY-MM-DD`. Absent means open-ended. */

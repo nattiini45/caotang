@@ -178,6 +178,18 @@ async function citeThenEdit(page: Page, title: string, edit: Parameters<typeof e
   await reopenWithAgent(page, title);
 }
 
+test('a drifted citation chip opens the page unmarked and says why', async ({ page }) => {
+  test.setTimeout(120000);
+  await citeThenEdit(page, 'Lost Passage Book', 'corrupt');
+
+  const chip = lastTurn(page).getByTestId('citation-chip-c_1');
+  await expect(chip).toHaveText('[1] ⚠ drifted', { timeout: 30000 });
+  await chip.click();
+  await expect(page.locator('.source-text-layer')).toContainText('of the page.', { timeout: 15000 });
+  await expect(page.locator('.status-line')).toContainText('The page text has changed, so the cited passage could not be located.');
+  await expect(page.locator('.source-text-layer [data-focus-passage]')).toHaveCount(0);
+});
+
 /** Moves from the evidence picker's one tab stop to the next occurrence and chooses it with Enter: the picker closes. */
 async function chooseNextOccurrence(page: Page, picker: Locator): Promise<void> {
   await picker.locator('[role="option"][tabindex="0"]').focus();
@@ -352,4 +364,35 @@ test('the Modern transcript keeps an ambiguous chip still while its card opens, 
   // One click at the pre-hover position opens the picker — no re-aimed second click.
   await page.mouse.click(before!.x + before!.width / 2, before!.y + before!.height / 2);
   await expect(page.getByTestId('citation-evidence-picker')).toBeVisible();
+});
+
+test('a reopened Modern transcript settles with its end in view', async ({ page }) => {
+  test.setTimeout(120000);
+  // The panel snaps to the end at mount before the lazy transcript content is measurable; when the content then
+  // finishes expanding, nothing re-snaps, so a reopened conversation used to stay scrolled away from its end.
+  await page.addInitScript(() => {
+    localStorage.setItem('caotang.interface', 'modern');
+  });
+  // The 1,600 px layout is the side companion window; narrower widths dock it as a sheet whose transcript height does not follow the window.
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await answerWith(page, citedAnswer);
+  await importAndDiscuss(page, 'Bottom Snap Book');
+  await agent(page).send('Cite the first line.');
+  await expect(lastTurn(page).getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });
+  await reopenWithAgent(page, 'Bottom Snap Book');
+
+  const panel = page.getByTestId('agent-panel');
+  const chip = panel.locator('.agent-turn').last().getByTestId('citation-chip-c_1');
+  await expect(chip).toHaveText('[1]', { timeout: 30000 });
+  const body = panel.locator('.agent-body');
+  // The end comes into view as the lazy transcript content renders and expands — and stays so, which only a pause can show.
+  const gap = async () => body.evaluate((node) => node.scrollHeight - node.scrollTop - node.clientHeight);
+  await expect.poll(gap).toBeLessThan(24);
+  await page.waitForTimeout(1500);
+  expect(await gap()).toBeLessThan(24);
+  // Shrinking the window vertically leaves the transcript children's boxes unchanged; the viewport itself must re-snap.
+  const viewport = page.viewportSize();
+  expect(viewport).not.toBeNull();
+  await page.setViewportSize({ width: viewport!.width, height: Math.max(360, viewport!.height - 240) });
+  await expect.poll(gap).toBeLessThan(24);
 });

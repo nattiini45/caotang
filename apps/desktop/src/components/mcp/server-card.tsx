@@ -9,11 +9,12 @@ import { isolate } from '@caotang/i18n';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { McpServerConfig, McpServerHealth } from '@caotang/mcp-client';
 
 import type { McpApp } from '../../app/mcp.js';
 import { mcpServerView, stateLabel } from '../../app/mcp-model.js';
+import { stdioStatusOf, subscribeStdioStatus, type StdioProcessStatus } from '../../app/native-stdio.js';
 import { CatalogRows } from '../McpCatalog.js';
 import { AuthLine } from './auth-line.js';
 import { FormMessage, outcomeMessage } from './form-message.js';
@@ -35,6 +36,14 @@ export function ServerCard({ mcp, server, onChanged }: { mcp: McpApp; server: Mc
   const [actionBusy, setBusy] = useState(false);
   const busy = actionBusy || health.state === 'connecting';
   const [trustTarget, setTrustTarget] = useState<boolean | null>(null);
+  const [local, setLocal] = useState<StdioProcessStatus | undefined>(() => (server.transport === 'stdio' ? stdioStatusOf(server.key) : undefined));
+
+  useEffect(() => {
+    if (server.transport !== 'stdio') return;
+    return subscribeStdioStatus((status) => {
+      if (status.serverKey === server.key) setLocal(status);
+    });
+  }, [server.key, server.transport]);
 
   const run = async (action: () => Promise<unknown> | unknown, done?: string): Promise<void> => {
     setBusy(true);
@@ -58,7 +67,7 @@ export function ServerCard({ mcp, server, onChanged }: { mcp: McpApp; server: Mc
         <div>
           <h4 className="mcp-server-name">{server.name}</h4>
           <p className="mcp-server-url">
-            <code>{server.url}</code>
+            <code>{server.transport === 'http' ? server.url : [server.command, ...(server.args ?? [])].join(' ')}</code>
           </p>
         </div>
         <span className={`mcp-state is-${health.state}`} data-testid="mcp-state">
@@ -66,6 +75,15 @@ export function ServerCard({ mcp, server, onChanged }: { mcp: McpApp; server: Mc
           {stateLabel(health.state)}
         </span>
       </header>
+      {server.transport === 'stdio' ? (
+        <p className="mcp-detail" data-testid="mcp-local-process" role="status">
+          {local?.state === 'running'
+            ? (local.pid === undefined ? t`Local process, running.` : t`Local process, running (PID ${{ pid: local.pid }}).`)
+            : local?.state === 'failed'
+              ? t`Local process failed: ${{ detail: local.detail ?? 'the program exited' }}`
+              : t`Local process, not running.`}
+        </p>
+      ) : null}
       {health.state === 'failed' ? (
         <FormMessage message={{ text: view.detail, tone: 'error' }} />
       ) : (
@@ -77,7 +95,7 @@ export function ServerCard({ mcp, server, onChanged }: { mcp: McpApp; server: Mc
           <p className="mcp-description">{view.failureDetail}</p>
         </details>
       )}
-      <AuthLine mcp={mcp} server={server} />
+      {server.transport === 'http' ? <AuthLine mcp={mcp} server={server} /> : null}
 
       <div className="mcp-actions">
         {CONNECTABLE.has(health.state) ? (

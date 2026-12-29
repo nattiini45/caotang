@@ -74,6 +74,15 @@ export interface ResolvedFigure {
   readonly alt: string;
   /** The decoded caption; for an unknown suffix version, the whole title as written. */
   readonly caption: string;
+  /**
+   * The registry record's caption: the fallback when a placement names no caption of its own. Never another placement's
+   * caption, so a picture placed twice with different titles keeps each placement's text.
+   */
+  readonly recordCaption: string;
+  /** The registry record's alt text: the fallback when a placement names no alt of its own (never another placement's). */
+  readonly recordAlt: string;
+  /** The registry record's decorative default: the renderers combine it with the current placement's own decoded flag. */
+  readonly recordDecorative: boolean;
   readonly decorative: boolean;
   /** Set when the title carried a suffix version this build cannot decode: the title is kept verbatim. */
   readonly opaqueTitle?: string | undefined;
@@ -97,6 +106,11 @@ export function figureSourcesOf(blocks: readonly FlatBlock[]): ImageRef[] {
         case 'figure':
           out.push(block.image);
           break;
+        case 'paragraph':
+          // A table caption can hold a picture (`Table: ![chart](…) Votes {#tbl:votes}`), which the caption block keeps
+          // as an image run: it is a placement the compile embeds like any figure.
+          for (const run of block.runs) if (run.image !== undefined) out.push(run.image);
+          break;
         case 'quote':
           walk(block.blocks);
           break;
@@ -111,6 +125,11 @@ export function figureSourcesOf(blocks: readonly FlatBlock[]): ImageRef[] {
   for (const block of blocks) {
     if (block.kind === 'scene') {
       const prose = parseProse(block.body);
+      walk(prose.blocks);
+      for (const note of prose.notes.values()) walk(note);
+    } else if ((block.kind === 'frontmatter' || block.kind === 'backmatter') && block.text !== undefined && block.text.trim() !== '') {
+      // A picture inside a matter page (an appendix chart, say) is a placement like any other, so asset discovery sees it.
+      const prose = parseProse(block.text);
       walk(prose.blocks);
       for (const note of prose.notes.values()) walk(note);
     }
@@ -197,17 +216,36 @@ export async function resolveFigures(
         fileName: '',
         alt: source.alt,
         caption: placementTextOf(source, undefined).caption,
+        recordCaption: '',
+        recordAlt: '',
+        recordDecorative: false,
         decorative: placementTextOf(source, undefined).decorative,
         missing: true,
       });
       continue;
     }
+    const record = host.records.get(ref.assetId);
     const cached = byAsset.get(ref.assetId);
     if (cached !== undefined) {
-      figures.set(source.url, cached);
+      // The bytes and payload are shared by asset; the caption and alt text are this placement's own, so a picture
+      // placed twice keeps each placement's caption (the registry record is the fallback).
+      const text = placementTextOf(source, record);
+      figures.set(source.url, {
+        source,
+        assetId: cached.assetId,
+        fileName: cached.fileName,
+        alt: text.alt,
+        caption: text.caption,
+        recordCaption: cached.recordCaption,
+        recordAlt: cached.recordAlt,
+        recordDecorative: cached.recordDecorative,
+        decorative: text.decorative,
+        ...(text.opaqueTitle === undefined ? {} : { opaqueTitle: text.opaqueTitle }),
+        ...(cached.image === undefined ? {} : { image: cached.image }),
+        missing: cached.missing,
+      });
       continue;
     }
-    const record = host.records.get(ref.assetId);
     const file = record?.file ?? ref.file;
     const text = placementTextOf(source, record);
     const figure: ResolvedFigure = {
@@ -216,6 +254,9 @@ export async function resolveFigures(
       fileName: file,
       alt: text.alt,
       caption: text.caption,
+      recordCaption: record?.caption ?? '',
+      recordAlt: record?.alt ?? '',
+      recordDecorative: record?.decorative === true,
       decorative: text.decorative,
       ...(text.opaqueTitle === undefined ? {} : { opaqueTitle: text.opaqueTitle }),
       missing: false,

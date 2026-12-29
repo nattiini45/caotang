@@ -208,6 +208,8 @@ export function egressTargets(profiles: readonly ProfileView[], mcp: McpSettings
     if (profile.kind !== 'mock') add(profile.baseUrl, isLocalBase(profile.baseUrl));
   }
   for (const server of mcp.servers) {
+    // A local-process server is spawned by the native side and makes no network request through this port.
+    if (server.transport !== 'http') continue;
     let local = false;
     try {
       local = isLoopbackHost(new URL(server.url).hostname);

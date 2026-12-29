@@ -17,7 +17,7 @@
   },
   {
     "id": "planner.tools.native.all",
-    "sha256": "e7600827e4acabf466c103b761925748412784484bbacdbbe27802a608934550"
+    "sha256": "78fc4d18c215fc5a525e9a79a1a8671568ab2c3164349e780fd137cd20143a9a"
   },
   {
     "id": "compaction.system",
@@ -296,6 +296,21 @@
   {
     "id": "tool.source.cite",
     "sha256": "dca6526eb5a4c6407746a02ef67332d30379c95fae02e7b69a7c326efbb2d5fa",
+    "descriptionVersion": 2
+  },
+  {
+    "id": "tool.research.read",
+    "sha256": "74b0b4bb06da2925ff33e6c8260bd3b0a32704317debde6fd082be1a2175e46e",
+    "descriptionVersion": 3
+  },
+  {
+    "id": "tool.research.save",
+    "sha256": "fd828d538642eabf86922e274edad634e96d70f1a253b043dff91b248734eaf2",
+    "descriptionVersion": 1
+  },
+  {
+    "id": "tool.research.gap",
+    "sha256": "444b798e6bd598fe5924aa81481ddd3c41ae2acfae9b6c7974b8f7139121ca8f",
     "descriptionVersion": 2
   },
   {

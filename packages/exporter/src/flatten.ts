@@ -30,13 +30,28 @@
 
 import { FIXED_ROOT_IDS, countBody, partFolderIds, type ProjectState, type TreeNode } from '@caotang/store';
 import { SCENE_STYLE_ROWS, sceneStyleOf, type SceneStyleRow } from './scene-style.js';
+import { figureEntriesOf, tableEntriesOf } from './matter.js';
 import type { ExportSelection, FlatBlock } from './types.js';
+
+/** The front and back matter a recipe's options ask for (exporter.md §2, Front and back matter). */
+export interface FlattenMatter {
+  readonly abstract?: string;
+  readonly abbreviations?: string;
+  readonly appendix?: string;
+  readonly declaration?: string;
+  readonly declarationHeading?: string;
+  readonly listOfFigures?: boolean;
+  readonly listOfTables?: boolean;
+  readonly declarationPage?: boolean;
+}
 
 export interface FlattenOptions {
   /** Whether to lead with the title page (exporter.md §2 `titlepage`, default on). */
   readonly titlePage: boolean;
   /** The scene styles a stored value is read against (exporter.md §2). Absent is the build's own rows. */
   readonly sceneStyles?: readonly SceneStyleRow[];
+  /** The front and back matter pages the recipe's options add. Absent: none beside the title page. */
+  readonly matter?: FlattenMatter;
 }
 
 export interface FlattenResult {
@@ -216,8 +231,42 @@ export function flatten(state: ProjectState, selection: ExportSelection, options
   }
 
   if (options.titlePage) blocks.unshift({ kind: 'frontmatter', fmKind: 'titlepage' });
+  addMatter(blocks, options);
 
   return { blocks, skippedDocs, notes, wordCount, chapterCount, partCount, sceneCount };
+}
+
+/**
+ * The front and back matter a recipe's options ask for, in reading order (exporter.md §2, Front and back matter): the
+ * front pages after the title page (abstract, list of figures, list of tables, abbreviations) and the back pages at the
+ * end (appendix, then the declaration as the book's last page). A text left blank adds no page; a list lists what the
+ * compiled scenes already hold.
+ */
+function addMatter(blocks: FlatBlock[], options: FlattenOptions): void {
+  const matter = options.matter;
+  if (matter === undefined) return;
+  const front: FlatBlock[] = [];
+  const abstract = matter.abstract?.trim() ?? '';
+  if (abstract !== '') front.push({ kind: 'frontmatter', fmKind: 'abstract', text: abstract });
+  if (matter.listOfFigures === true) front.push({ kind: 'frontmatter', fmKind: 'list-of-figures', entries: figureEntriesOf(blocks) });
+  if (matter.listOfTables === true) front.push({ kind: 'frontmatter', fmKind: 'list-of-tables', entries: tableEntriesOf(blocks) });
+  const abbreviations = matter.abbreviations?.trim() ?? '';
+  if (abbreviations !== '') front.push({ kind: 'frontmatter', fmKind: 'abbreviations', text: abbreviations });
+  blocks.splice(options.titlePage ? 1 : 0, 0, ...front);
+
+  const appendix = matter.appendix?.trim() ?? '';
+  if (appendix !== '') blocks.push({ kind: 'backmatter', bmKind: 'appendix', text: appendix });
+  if (matter.declarationPage === true) {
+    const heading = matter.declarationHeading?.trim() ?? '';
+    const text = matter.declaration?.trim() ?? '';
+    blocks.push({
+      kind: 'backmatter',
+      bmKind: 'declaration',
+      ...(heading === '' ? {} : { heading }),
+      ...(text === '' ? {} : { text }),
+      signatureLine: true,
+    });
+  }
 }
 
 function compareIds(a: string, b: string): number {

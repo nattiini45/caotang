@@ -37,7 +37,7 @@ export default tseslint.config(
     // globals at all and `Buffer`/`process`/`console` would be `no-undef`. This block gives the root the globals and nothing else: the
     // TypeScript-only rules and the `no-console` budget above stay scoped to the
     // app and packages, where they were written.
-    files: ['tools/**/*.mjs', 'apps/desktop-shell/scripts/**/*.mjs'],
+    files: ['tools/**/*.mjs', 'apps/desktop-shell/scripts/**/*.mjs', 'perf/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',

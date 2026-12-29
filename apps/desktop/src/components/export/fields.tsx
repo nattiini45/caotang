@@ -98,6 +98,34 @@ export function TitlePageLineField({
   );
 }
 
+/** A front- or back-matter page's own wording (exporter.md §2). It keeps its own draft and saves when the writer leaves it. */
+export function MatterTextField({
+  label,
+  value,
+  onSave,
+}: {
+  label: string;
+  value: string;
+  onSave: (value: string) => void;
+}): ReactNode {
+  useLingui();
+  const [draft, setDraft] = useState(value);
+  return (
+    <label className="export-field">
+      <span className="export-option-label">{label}</span>
+      <textarea
+        rows={4}
+        value={draft}
+        maxLength={20000}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => {
+          if (draft.trim() !== value.trim()) onSave(draft);
+        }}
+      />
+    </label>
+  );
+}
+
 /** The contents list's heading. Empty uses the word of the project's language, so a German book reads Inhalt without any setting. */
 export function ContentsLabelField({ value, onSave }: { value: string; onSave: (label: string) => void }): ReactNode {
   useLingui();

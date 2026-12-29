@@ -12,7 +12,7 @@ import {
 } from '@caotang/bus';
 import { sourceValidationCommands } from '@caotang/bus/descriptors-sources-validate';
 import { newId } from '@caotang/ids';
-import type { Source, SourceAnnotation, SourcesFileData } from '@caotang/sources';
+import { withoutSourceCitations, type Source, type SourceAnnotation, type SourcesFileData } from '@caotang/sources';
 import type { CommandClock } from './commands.js';
 import type { UndoRetentionLedger } from './picture-retention.js';
 import { sourceProjectionPathsOf } from './source-projections.js';
@@ -30,11 +30,12 @@ function cloneShelf(shelf: SourcesFileData): SourcesFileData {
   return { version: 1, sources: [...shelf.sources], annotations: [...shelf.annotations] };
 }
 
-function compensateShelf(context: ApplyContext, label: string, state: ProjectState, before: SourcesFileData, ledger?: UndoRetentionLedger): void {
+function compensateShelf(context: ApplyContext, label: string, state: ProjectState, before: SourcesFileData, ledger?: UndoRetentionLedger, afterRestore?: () => void): void {
   // The captured shelf can name re-extraction projections an undo will restore, so the sweep keeps them while this group stands (§5.4).
   ledger?.noteProjection(context.commandId, sourceProjectionPathsOf(before.sources), 'a captured source shelf');
   context.undo.compensate(label, () => {
     state.sources = { version: 1, sources: [...before.sources], annotations: [...before.annotations] };
+    afterRestore?.();
   });
 }
 
@@ -161,7 +162,7 @@ export function sourceSetMetaApply(options: SourceApplyOptions): SourceApply<Sou
   };
 }
 
-export function sourceDeleteApply(options: { ledger?: UndoRetentionLedger } = {}): SourceApply<SourceDeleteParams> {
+export function sourceDeleteApply(options: SourceApplyOptions): SourceApply<SourceDeleteParams> {
   return (state, params, context) => {
     const shelf = shelfOf(state);
     const valid = sourceValidationCommands.sourceDelete.validate(params, state);
@@ -170,13 +171,29 @@ export function sourceDeleteApply(options: { ledger?: UndoRetentionLedger } = {}
     const source = shelf.sources.find((candidate) => candidate.id === params.sourceId);
     if (source === undefined) throw new Error(`no source "${params.sourceId}"`);
     const before = cloneShelf(shelf);
+    const beforeResearch = state.research;
+    const stamp = new Date(options.clock.now()).toISOString();
     const annotations = shelf.annotations.filter((annotation) => annotation.sourceId === params.sourceId).length;
     state.sources = {
       version: 1,
       sources: shelf.sources.filter((candidate) => candidate.id !== params.sourceId),
       annotations: shelf.annotations.filter((annotation) => annotation.sourceId !== params.sourceId),
     };
-    compensateShelf(context, `put the source "${source.title}" back`, state, before, options.ledger);
+    // §5.4: the citations the writer confirmed go with the source, from the research records that held them, and a record
+    // that lost one is stamped as updated, so the record list shows what the delete touched.
+    const cited = beforeResearch === undefined ? [] : beforeResearch.records.filter((record) => record.citations.some((citation) => citation.sourceId === params.sourceId));
+    if (beforeResearch !== undefined && cited.length > 0) {
+      const citedIds = new Set(cited.map((record) => record.id));
+      state.research = {
+        version: 1,
+        records: withoutSourceCitations(beforeResearch.records, params.sourceId).map((record) => (citedIds.has(record.id) ? { ...record, updatedAt: stamp } : record)),
+      };
+    }
+    // One compensation per command (§5): the shelf and the research records come back together, and the sweep keeps the
+    // re-extraction projections the captured shelf names while the undo group stands.
+    compensateShelf(context, `put the source "${source.title}" back`, state, before, options.ledger, () => {
+      state.research = beforeResearch;
+    });
     context.report({
       affected: [],
       summary: context.issuedBy === 'agent'

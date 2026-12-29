@@ -419,7 +419,7 @@ jobs:
           pnpm exec playwright install --with-deps chromium
 
       - name: End-to-end (IME composition through CDP, 500 scripted compositions)
-        run: pnpm exec playwright test --project=chromium e2e/ime-composition.spec.ts
+        run: pnpm exec playwright test --project=chromium --reporter=list,html e2e/ime-composition.spec.ts
         env:
           CI: 'true'
 

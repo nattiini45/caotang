@@ -76,8 +76,11 @@
 
 import type * as Docx from 'docx';
 import { chapterHeadings, contentsEntries, contentsHeading, hasTitlePage, headingsByBlock, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
+import { matterEntries, matterHeading, matterPrintsList, matterText, signatureLineText, type BackMatterBlock, type MatterBlock } from './matter.js';
 import { isNumberedParagraph, parseProse, plainRuns, type ParsedProse, type ProseBlock, type Run } from './prose.js';
+import { decodePlacementTitle, placementCaptionOf } from '@caotang/pictures';
 import type { FigurePack, ResolvedFigure } from './figures.js';
+import type { CrossRefEntry, CrossRefPlan } from './crossref.js';
 import { DOCX_TEXT_WIDTH_TWIPS } from './picture-profile.js';
 import { stripXmlIllegal } from './xml-text.js';
 
@@ -118,6 +121,13 @@ type Block = Docx.FileChild;
 export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
   const docx: DocxModule = await import('docx');
   const children: Block[] = [];
+  const backMatter: BackMatterBlock[] = [];
+  /** Whether a front-matter page beyond the title page was emitted before the body began. */
+  let sawMatter = false;
+  /** Whether the first body block (a chapter, a scene or a separator) has been written. */
+  let bodyStarted = false;
+  /** Where the front matter ends and the body begins, for the roman-then-arabic page numbering. */
+  let frontCount: number | undefined;
 
   if (hasTitlePage(input)) {
     children.push(new docx.Paragraph({ style: 'Title', children: [new docx.TextRun(stripXmlIllegal(input.title))] }));
@@ -139,15 +149,20 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
   }
 
   const byBlock = headingsByBlock(input);
-  // The notes the document's markers name: a marker's id is document-wide (footnotes.xml numbers continuously), so the
-  // scope is keyed by each body's own `notes` map — two scenes may both write `[^1]`.
-  const endnote = input.notes === 'endnote';
+  // The compile's cross-references (exporter.md §2): a labelled caption's number is a SEQ field and a list of figures or
+  // tables is a `TOC \c` field, so Word numbers and indexes them by its own rules.
+  const xref = input.crossref;
+  // The notes the document's markers name: a marker's id is document-wide within its own note part (footnotes.xml and
+  // endnotes.xml number from 1 separately), so the scope is keyed by each body's own `notes` map — two scenes may both
+  // write `[^1]`.
   const noteNumbers = new WeakMap<ParsedProse['notes'], Map<string, number>>();
   const footnotes = new Map<number, Docx.Paragraph[]>();
   const endnotes = new Map<number, Docx.Paragraph[]>();
-  let nextNoteId = 1;
+  let nextFootnoteId = 1;
+  let nextEndnoteId = 1;
   /** The `w:id` a marker in this body's `notes` refers to, assigning it and building the note's paragraphs on first ask. */
-  const noteIdOf =
+  const makeNoteIdOf =
+    (asEndnote: boolean): NoteIdOf =>
     (defs: ParsedProse['notes']) =>
     (noteId: string): { readonly id: number; readonly endnote: boolean } | undefined => {
       const blocks = defs.get(noteId);
@@ -156,14 +171,16 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
       if (scoped === undefined) noteNumbers.set(defs, (scoped = new Map()));
       let num = scoped.get(noteId);
       if (num === undefined) {
-        num = nextNoteId++;
+        num = asEndnote ? nextEndnoteId++ : nextFootnoteId++;
         scoped.set(noteId, num);
-        const resolve = noteIdOf(defs);
-        const content = blocks.flatMap((inner) => proseParagraphs(docx, inner, 0, input.figures, resolve));
-        (endnote ? endnotes : footnotes).set(num, content);
+        // A note inside a note stays in the note part its own marker lives in (the declaration's notes are footnotes).
+        const resolve = makeNoteIdOf(asEndnote)(defs);
+        const content = blocks.flatMap((inner) => proseParagraphs(docx, inner, 0, input.figures, resolve, undefined, xref));
+        (asEndnote ? endnotes : footnotes).set(num, content);
       }
-      return { id: num, endnote };
+      return { id: num, endnote: asEndnote };
     };
+  const noteIdOf = makeNoteIdOf(input.notes === 'endnote');
 
   const outline = outlineOf(input);
   /** The level of the heading the text is under, so a `section` scene's heading sits one level below it. */
@@ -171,8 +188,14 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
   for (const [index, block] of input.blocks.entries()) {
     switch (block.kind) {
       case 'frontmatter':
+        if (block.fmKind !== 'titlepage') {
+          sawMatter = true;
+          children.push(...matterParagraphs(docx, input, block, noteIdOf));
+        }
         break;
       case 'chapter':
+        frontCount ??= children.length;
+        bodyStarted = true;
         depth = block.level;
         children.push(
           new docx.Paragraph({
@@ -183,27 +206,67 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
         );
         break;
       case 'scene': {
+        frontCount ??= children.length;
+        // A loose first scene after a front-matter page starts the body on a page of its own, unless the recipe's
+        // roman-arabic page numbering already puts the body in a new section (exporter.md §2, Front and back matter).
+        const breakBody = !bodyStarted && sawMatter && input.pageNumbering !== 'roman-arabic';
+        bodyStarted = true;
         const section = outline.sections.get(block);
         if (section !== undefined) {
           children.push(
-            new docx.Paragraph({ heading: headingLevel(docx, depth + 1), children: [new docx.TextRun(stripXmlIllegal(section.label))] }),
+            new docx.Paragraph({
+              heading: headingLevel(docx, depth + 1),
+              ...(breakBody ? { pageBreakBefore: true } : {}),
+              children: [new docx.TextRun(stripXmlIllegal(section.label))],
+            }),
           );
         }
+        const sceneStart = children.length;
         const parsed = parseProse(block.body);
         const numbers = input.template.paragraphNumbers ? outline.paragraphNumbers.get(block) : undefined;
         let ordinal = 0;
         for (const prose of parsed.blocks) {
           const number = isNumberedParagraph(prose) ? numbers?.[ordinal++] : undefined;
           const lead = number === undefined ? undefined : `${number} `;
-          children.push(...proseParagraphs(docx, prose, 0, input.figures, noteIdOf(parsed.notes), lead));
+          children.push(...proseParagraphs(docx, prose, 0, input.figures, noteIdOf(parsed.notes), lead, xref));
+        }
+        if (breakBody && section === undefined && children.length > sceneStart) {
+          const first = children[sceneStart] as Docx.Paragraph | undefined;
+          if (first !== undefined) children[sceneStart] = new docx.Paragraph({ ...first.options, pageBreakBefore: true });
         }
         break;
       }
       case 'separator':
+        frontCount ??= children.length;
+        bodyStarted = true;
         children.push(centred(docx, input.template.separator.plain));
         break;
       case 'backmatter':
+        backMatter.push(block);
         break;
+    }
+  }
+  frontCount ??= children.length;
+
+  // The lists of figures and of tables, each with a line for every labelled item (exporter.md §2): a `TOC \c` field over the
+  // word its captions' SEQ fields carry, written in the contents field's multi-run shape, cached with the entries so a viewer
+  // that never updates a field still reads them. A recipe whose front matter already prints a list keeps that page as the
+  // book's list, so no second list of the same kind is appended here.
+  if (xref !== undefined) {
+    const lists = [
+      { list: xref.figures, printed: matterPrintsList(input.blocks, 'list-of-figures') },
+      { list: xref.tables, printed: matterPrintsList(input.blocks, 'list-of-tables') },
+    ];
+    for (const { list, printed } of lists) {
+      if (list.entries.length === 0 || printed) continue;
+      children.push(new docx.Paragraph({ pageBreakBefore: true, children: [new docx.TextRun({ text: stripXmlIllegal(list.heading), bold: true })] }));
+      children.push(
+        ...listField(
+          docx,
+          ` TOC \\h \\z \\c "${list.field}" `,
+          list.entries.map((entry) => (entry.title === '' ? entry.display : `${entry.display}: ${entry.title}`)),
+        ),
+      );
     }
   }
 
@@ -215,27 +278,146 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
     );
     for (const paragraph of input.bibliography.markdown.split(/\n{2,}/)) {
       const parsed = parseProse(paragraph);
-      for (const prose of parsed.blocks) children.push(...proseParagraphs(docx, prose, 0, input.figures));
+      for (const prose of parsed.blocks) children.push(...proseParagraphs(docx, prose, 0, input.figures, undefined, undefined, xref));
     }
   }
 
+  // The back matter follows the bibliography, so the declaration stays the book's last page (exporter.md §2). In endnote
+  // mode the declaration is a section of its own after the sections whose endnotes print at their ends, and notes inside
+  // the declaration's own wording are footnotes on its page, so no Word endnote can print after the signature.
+  const declarationNoteIdOf = makeNoteIdOf(false);
+  const declarationBlocks = backMatter.filter((block) => block.bmKind === 'declaration');
+  for (const block of backMatter) {
+    if (block.bmKind === 'declaration') continue;
+    children.push(...matterParagraphs(docx, input, block, noteIdOf));
+  }
+  const declarationChildren: Block[] = declarationBlocks.flatMap((block) => matterParagraphs(docx, input, block, declarationNoteIdOf));
+  const separateDeclaration = input.notes === 'endnote' && declarationChildren.length > 0;
+  if (!separateDeclaration) children.push(...declarationChildren);
+
   const notesRecord = (record: Map<number, Docx.Paragraph[]>): Record<string, { readonly children: readonly Docx.Paragraph[] }> | undefined =>
     record.size === 0 ? undefined : Object.fromEntries([...record].map(([id, children]) => [String(id), { children }]));
+
+  const size = input.pageSize === undefined ? undefined : DOCX_PAGE_SIZES[input.pageSize];
+  const pageProps = size === undefined ? {} : { page: { size } };
+  // Section-end endnotes with continuous numbering: every endnote referenced before the declaration prints at the end of
+  // the section that holds it, ahead of the declaration section.
+  const endnoteProperties = separateDeclaration
+    ? { position: docx.EndnotePosition.SECTION_END, restart: docx.NoteNumberRestart.CONTINUOUS }
+    : undefined;
+  const endnoteProps = endnoteProperties === undefined ? {} : { endnoteProperties };
+  const sections =
+    input.pageNumbering === 'roman-arabic'
+      ? [
+          ...romanArabicSections(docx, input, children, frontCount, size, endnoteProperties),
+          ...(separateDeclaration ? [{ properties: { ...pageProps }, children: declarationChildren }] : []),
+        ]
+      : separateDeclaration
+        ? [
+            { properties: { ...pageProps, ...endnoteProps }, children },
+            { properties: { ...pageProps }, children: declarationChildren },
+          ]
+        : [{ properties: pageProps, children }];
 
   const document = new docx.Document({
     // The core properties are XML too (docProps/core.xml), so they get the same cleaning.
     creator: stripXmlIllegal(input.author === '' ? 'Caotang' : input.author),
     title: stripXmlIllegal(input.title),
-    // §2: Word offers to update the TOC field once, on open, and then the cached
-    // entries are replaced by the real ones. Without a field there is nothing to update, so no setting and no prompt.
-    features: hasContents ? { updateFields: true } : undefined,
+    // §2: Word offers to update the fields once, on open, and then the cached entries are replaced by the real ones. Without
+    // a field there is nothing to update, so no setting and no prompt.
+    features: hasContents || (xref !== undefined && (xref.figures.entries.length > 0 || xref.tables.entries.length > 0)) ? { updateFields: true } : undefined,
     styles: styleDefinitions(docx, deepest),
     footnotes: notesRecord(footnotes),
     endnotes: notesRecord(endnotes),
-    sections: [{ properties: {}, children }],
+    sections,
   });
 
   return new Uint8Array(await docx.Packer.toArrayBuffer(document));
+}
+
+/** A4 and US Letter in twips, the sizes a recipe's `pageSize` picks from. DOCX's own default is A4. */
+const DOCX_PAGE_SIZES = {
+  A4: { width: 11906, height: 16838 },
+  Letter: { width: 12240, height: 15840 },
+} as const;
+
+/** The note resolver a body's parsed notes are given, as the DOCX main loop builds one per body. */
+type NoteIdOf = (defs: ParsedProse['notes']) => (noteId: string) => { readonly id: number; readonly endnote: boolean } | undefined;
+
+/** One front- or back-matter page: its heading on a page of its own, the writer's prose, a list's entries, the signature line. */
+function matterParagraphs(docx: DocxModule, input: RenderInput, block: MatterBlock, noteIdOf: NoteIdOf): Docx.Paragraph[] {
+  const out: Docx.Paragraph[] = [];
+  const heading = matterHeading(input, block);
+  if (heading !== '') {
+    out.push(new docx.Paragraph({ pageBreakBefore: true, children: [new docx.TextRun({ text: stripXmlIllegal(heading), bold: true })] }));
+  }
+  const text = matterText(block);
+  if (text !== '') {
+    // The whole field is one Markdown document: blank lines inside a code block or before a reference definition keep their meaning.
+    const parsed = parseProse(text);
+    const resolve = noteIdOf(parsed.notes);
+    for (const prose of parsed.blocks) out.push(...proseParagraphs(docx, prose, 0, input.figures, resolve));
+  }
+  for (const entry of matterEntries(block)) {
+    out.push(new docx.Paragraph({ children: [new docx.TextRun(stripXmlIllegal(`• ${entry}`))] }));
+  }
+  if (block.kind === 'backmatter' && block.signatureLine === true) {
+    out.push(new docx.Paragraph({ spacing: { before: 480 }, children: [new docx.TextRun(stripXmlIllegal(signatureLineText(input)))] }));
+  }
+  return out;
+}
+
+/** The footer every numbered page carries: the current page number, centred. */
+function pageNumberFooter(docx: DocxModule): Docx.Footer {
+  return new docx.Footer({
+    children: [new docx.Paragraph({ alignment: docx.AlignmentType.CENTER, children: [new docx.TextRun({ children: [docx.PageNumber.CURRENT] })] })],
+  });
+}
+
+/** The first page's footer: no page number shows on the title page. */
+function emptyFooter(docx: DocxModule): Docx.Footer {
+  return new docx.Footer({ children: [new docx.Paragraph({ children: [] })] });
+}
+
+/**
+ * The recipe's `roman-arabic` page numbering (exporter.md §2, Front and back matter): the front matter (title page,
+ * contents, abstract, lists, abbreviations) is lower roman from i, and the body is decimal from 1 again. Each section's
+ * footer prints its current page number; the title page's own number is not printed.
+ */
+function romanArabicSections(
+  docx: DocxModule,
+  input: RenderInput,
+  children: readonly Block[],
+  frontCount: number,
+  size: { readonly width: number; readonly height: number } | undefined,
+  endnoteProperties: Docx.ISectionPropertiesOptions['endnoteProperties'],
+): Docx.ISectionOptions[] {
+  const front = children.slice(0, frontCount);
+  const body = children.slice(frontCount);
+  const sizeProps = size === undefined ? {} : { size };
+  const endnoteProps = endnoteProperties === undefined ? {} : { endnoteProperties };
+  const footer = pageNumberFooter(docx);
+  const sections: Docx.ISectionOptions[] = [];
+  if (front.length > 0) {
+    const titled = hasTitlePage(input);
+    sections.push({
+      properties: {
+        page: { ...sizeProps, pageNumbers: { start: 1, formatType: docx.NumberFormat.LOWER_ROMAN } },
+        ...(titled ? { titlePage: true } : {}),
+        ...endnoteProps,
+      },
+      footers: { default: footer, ...(titled ? { first: emptyFooter(docx) } : {}) },
+      children: front,
+    });
+  }
+  if (body.length > 0) {
+    sections.push({
+      properties: { page: { ...sizeProps, pageNumbers: { start: 1, formatType: docx.NumberFormat.DECIMAL } }, ...endnoteProps },
+      footers: { default: footer },
+      children: body,
+    });
+  }
+  return sections.length > 0 ? sections : [{ properties: {}, children }];
 }
 
 /**
@@ -329,23 +511,39 @@ const escapeXml = (text: string): string =>
  * uses; `\h` makes the entries Word regenerates clickable (there are no `_Toc` bookmarks to link to in the cache).
  */
 function tocField(docx: DocxModule, entries: readonly { readonly label: string; readonly level: number }[], deepest: number): Docx.FileChild[] {
+  return fieldParagraphs(
+    docx,
+    ` TOC \\h \\o "1-${deepest}" `,
+    entries.map((entry) => ({ text: entry.label, style: `TOC${Math.min(6, Math.max(1, entry.level))}` })),
+  );
+}
+
+/** A list of figures or tables: a `TOC \\c` field over the identifier its captions' SEQ fields carry (exporter.md §2). */
+function listField(docx: DocxModule, instruction: string, entries: readonly string[]): Docx.FileChild[] {
+  return fieldParagraphs(docx, instruction, entries.map((text) => ({ text, style: 'TOC1' })));
+}
+
+/**
+ * A Word index field as literal XML in the shape Word writes (see `tocField`): begin, instruction and separate each in their
+ * own run ahead of the first cached entry, one paragraph per entry carrying `w:tab`, the end on the last. The instruction
+ * is escaped here, so a quoted identifier such as `TOC \\c "Figure"` reaches the XML as `&quot;Figure&quot;`.
+ */
+function fieldParagraphs(docx: DocxModule, instruction: string, entries: readonly { readonly text: string; readonly style: string }[]): Docx.FileChild[] {
   const tabs = '<w:tabs><w:tab w:val="clear" w:pos="9026"/><w:tab w:val="right" w:pos="9025" w:leader="dot"/></w:tabs>';
   return entries.map((entry, index) => {
     const runs = [
       ...(index === 0
         ? [
             '<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r>',
-            `<w:r><w:instrText xml:space="preserve"> TOC \\h \\o &quot;1-${deepest}&quot; </w:instrText></w:r>`,
+            `<w:r><w:instrText xml:space="preserve">${escapeXml(instruction)}</w:instrText></w:r>`,
             '<w:r><w:fldChar w:fldCharType="separate"/></w:r>',
           ]
         : []),
-      `<w:r><w:t xml:space="default">${escapeXml(stripXmlIllegal(entry.label))}</w:t><w:tab/></w:r>`,
+      `<w:r><w:t xml:space="default">${escapeXml(stripXmlIllegal(entry.text))}</w:t><w:tab/></w:r>`,
       ...(index === entries.length - 1 ? ['<w:r><w:fldChar w:fldCharType="end"/></w:r>'] : []),
     ];
     // One component per paragraph: fromXmlString writes the XML's single root element.
-    return docx.ImportedXmlComponent.fromXmlString(
-      `<w:p><w:pPr><w:pStyle w:val="TOC${Math.min(6, Math.max(1, entry.level))}"/>${tabs}</w:pPr>${runs.join('')}</w:p>`,
-    ) as unknown as Docx.FileChild;
+    return docx.ImportedXmlComponent.fromXmlString(`<w:p><w:pPr><w:pStyle w:val="${entry.style}"/>${tabs}</w:pPr>${runs.join('')}</w:p>`) as unknown as Docx.FileChild;
   });
 }
 
@@ -383,23 +581,29 @@ function proseParagraphs(
   figures: FigurePack | undefined,
   noteId?: (noteId: string) => { readonly id: number; readonly endnote: boolean } | undefined,
   lead?: string,
+  crossref?: CrossRefPlan,
 ): Docx.Paragraph[] {
   switch (block.kind) {
-    case 'paragraph':
+    case 'paragraph': {
+      // A labelled table caption (`Table: … {#tbl:name}`, exporter.md §2): the word, a SEQ field and the caption.
+      if (block.label !== undefined && crossref?.items.has(block.label) === true) {
+        return tableCaptionParagraph(docx, block, crossref, noteId, figures);
+      }
       return [paragraph(docx, lead === undefined ? block.runs : [{ text: lead }, ...block.runs], indent, noteId)];
+    }
     case 'heading':
       return [paragraph(docx, block.runs.map((run) => ({ ...run, strong: true })), indent, noteId)];
     case 'break':
       return [centred(docx, '* * *')];
     case 'figure':
-      return figureParagraphs(docx, block, figures);
+      return figureParagraphs(docx, block, figures, crossref);
     case 'quote':
-      return block.blocks.flatMap((inner) => proseParagraphs(docx, inner, indent + QUOTE_INDENT, figures, noteId));
+      return block.blocks.flatMap((inner) => proseParagraphs(docx, inner, indent + QUOTE_INDENT, figures, noteId, undefined, crossref));
     case 'list':
       return block.items.flatMap((item, index) => {
         const marker = block.ordered ? `${index + 1}. ` : '• ';
         return item.flatMap((inner, position) =>
-          proseParagraphs(docx, inner, indent + LIST_INDENT, figures, noteId, position === 0 ? marker : undefined),
+          proseParagraphs(docx, inner, indent + LIST_INDENT, figures, noteId, position === 0 ? marker : undefined, crossref),
         );
       });
     case 'code':
@@ -409,11 +613,68 @@ function proseParagraphs(
   }
 }
 
+/** The label's entry in the compile's plan, when it is one this compile numbered. */
+function labelledEntry(crossref: CrossRefPlan | undefined, label: string | undefined): CrossRefEntry | undefined {
+  return label === undefined ? undefined : crossref?.items.get(label);
+}
+
+/**
+ * A numbered caption as Word writes one: the word, a `SEQ` field cached with the compile's number (so a viewer that never
+ * updates a field still reads "Figure 1", and Word recounts it when it updates), then ": " and the caption's runs.
+ */
+function numberedCaption(docx: DocxModule, item: CrossRefEntry, caption: readonly Docx.ParagraphChild[]): Docx.Paragraph {
+  return new docx.Paragraph({
+    style: 'Caption',
+    children: [
+      new docx.TextRun(stripXmlIllegal(`${item.word} `)),
+      new docx.SimpleField(`SEQ ${item.word} \\* ARABIC`, String(item.number)),
+      ...(caption.length === 0 ? [] : [new docx.TextRun({ text: ': ' }), ...caption]),
+    ],
+  });
+}
+
+/** A labelled table's caption in the Caption style, its runs the caption's own marks and any picture it holds embedded. */
+function tableCaptionParagraph(
+  docx: DocxModule,
+  block: Extract<ProseBlock, { kind: 'paragraph' }>,
+  crossref: CrossRefPlan,
+  noteId?: (noteId: string) => { readonly id: number; readonly endnote: boolean } | undefined,
+  figures?: FigurePack,
+): Docx.Paragraph[] {
+  const item = labelledEntry(crossref, block.label);
+  if (item === undefined) return [paragraph(docx, block.runs, 0, noteId)];
+  const images = block.runs.filter((run) => run.image !== undefined);
+  if (images.length === 0) return [numberedCaption(docx, item, block.runs.map((run) => textRun(docx, run, noteId)))];
+  // A picture in the caption is a picture: route each image run through the figure renderer (so it embeds with its
+  // alt text as the `docPr descr`), and keep the one numbered table caption beside it.
+  const out: Docx.Paragraph[] = [];
+  for (const run of images) {
+    if (run.image !== undefined) out.push(...figureParagraphs(docx, { kind: 'figure', image: run.image }, figures, crossref));
+  }
+  const textRuns = block.runs.filter((run) => run.image === undefined);
+  out.push(numberedCaption(docx, item, textRuns.map((run) => textRun(docx, run, noteId))));
+  return out;
+}
+
 /** A figure as an `ImageRun` sized by extent, then its caption in the Caption style; the alt text is the `docPr descr`. */
-function figureParagraphs(docx: DocxModule, block: Extract<ProseBlock, { kind: 'figure' }>, figures: FigurePack | undefined): Docx.Paragraph[] {
+function figureParagraphs(docx: DocxModule, block: Extract<ProseBlock, { kind: 'figure' }>, figures: FigurePack | undefined, crossref?: CrossRefPlan): Docx.Paragraph[] {
   const figure: ResolvedFigure | undefined = figures?.figures.get(block.image.url);
+  const item = labelledEntry(crossref, block.label);
+  // The caption is this placement's own title, then the registry record's caption: never another placement's, since the
+  // pack keeps one entry per asset and url.
+  const placement = placementCaptionOf(block.image.title);
+  const captionText = placement !== '' ? placement : (figure?.recordCaption ?? '');
+  const altText = block.image.alt !== '' ? block.image.alt : figure === undefined ? '' : figure.recordAlt !== '' ? figure.recordAlt : captionText;
+  // Decorative is this placement's own flag combined with the registry record's default, never another placement's.
+  const decoded = decodePlacementTitle(block.image.title);
+  const decorative = (decoded.kind === 'placement' && decoded.decorative) || (figure?.recordDecorative ?? false);
   if (figure === undefined || figure.image === undefined) {
-    const text = figure !== undefined && figure.caption !== '' ? figure.caption : block.image.alt;
+    const text = captionText !== '' ? captionText : altText !== '' ? altText : (item?.title ?? '');
+    if (item !== undefined) {
+      // A labelled picture that cannot be embedded keeps its numbered caption, so Word's SEQ fields count every figure
+      // of the compile and the ones after it keep the numbers the plan gave them (exporter.md §2).
+      return [numberedCaption(docx, item, text === '' ? [] : [new docx.TextRun(stripXmlIllegal(text))])];
+    }
     return text === '' ? [] : [paragraph(docx, [{ text }], 0)];
   }
   const { width, height } = extentOf(figure.image.width, figure.image.height);
@@ -423,13 +684,18 @@ function figureParagraphs(docx: DocxModule, block: Extract<ProseBlock, { kind: '
     transformation: { width, height },
     altText: {
       name: `picture ${figure.image.name}`,
-      description: figure.decorative ? '' : figure.alt,
-      ...(figure.caption === '' ? {} : { title: figure.caption }),
+      description: decorative ? '' : altText,
+      ...(captionText === '' ? {} : { title: captionText }),
     },
   });
   const out = [new docx.Paragraph({ alignment: docx.AlignmentType.CENTER, children: [run] })];
-  if (figure.caption !== '') {
-    out.push(new docx.Paragraph({ style: 'Caption', children: [new docx.TextRun(stripXmlIllegal(figure.caption))] }));
+  if (item !== undefined) {
+    // A placement with no caption title prints the plan's title (the alt text), the caption the list of figures carries.
+    const text = captionText === '' ? item.title : captionText;
+    const caption = text === '' ? [] : [new docx.TextRun(stripXmlIllegal(text))];
+    out.push(numberedCaption(docx, item, caption));
+  } else if (captionText !== '') {
+    out.push(new docx.Paragraph({ style: 'Caption', children: [new docx.TextRun(stripXmlIllegal(captionText))] }));
   }
   return out;
 }

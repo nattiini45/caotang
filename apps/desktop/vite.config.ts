@@ -9,6 +9,7 @@ import { defineConfig, minifySync, type Plugin } from 'vite';
 // The notices generator and the size budget are plain modules with types beside them (tools/*.d.mts).
 import { BUDGET } from '../../tools/check-bundle-size.mjs';
 import { generateNotices, NOTICES_FILE } from '../../tools/third-party-notices.mjs';
+import { derivedI18nPlugin } from '../../tools/vite-plugin-derived-i18n.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -255,6 +256,7 @@ export default defineConfig(({ command, mode }) => ({
   // app's `.tsx` and turns import of a `.po` file into that locale's compiled message catalogue. The same
   // option is set in vitest.config.ts, so the macro contract is one transform in both pipelines.
   plugins: [
+    derivedI18nPlugin({ repoRoot: REPO_ROOT }),
     lingui({ macroTransform: true, failOnCompileError: true }), react(), thirdPartyNotices(), minifyPdfWorkerAsset(),
     retryChunkUrl('src/i18n/de-catalogue-url.ts', 'src/i18n/locales/de/messages.po', 'deCatalogueUrl', 'messages'),
     retryChunkUrl('src/app/run-recovery-url.ts', 'src/app/run-recovery.ts', 'runRecoveryUrl', 'run-recovery'),

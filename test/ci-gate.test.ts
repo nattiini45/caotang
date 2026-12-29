@@ -402,10 +402,18 @@ describe('the packaging legs run the gate', () => {
   });
 
   it('keeps the temporary directory of both Windows gates on the workspace drive', () => {
-    for (const job of [windows, jobBlock(ci, 'verify_windows')]) {
-      expect(job).toContain('TEMP: ${{ runner.temp }}');
-      expect(job).toContain('TMP: ${{ runner.temp }}');
+    for (const [id, job] of [['verify_windows', jobBlock(ci, 'verify_windows')], ['build-windows', windows]] as const) {
+      // The step that runs the suites, so the variables moved to another step of the job fail here.
+      const step = job.split(/\n(?= {6}- )/).find((part) => /^ +run: pnpm verify$/m.test(part));
+      expect(step, id).toContain('TEMP: ${{ runner.temp }}');
+      expect(step, id).toContain('TMP: ${{ runner.temp }}');
     }
+  });
+
+  it('writes the HTML report the IME job uploads when it fails', () => {
+    const job = jobBlock(ci, 'ime');
+    expect(job).toContain('path: playwright-report/');
+    expect(job.match(/^ +run: pnpm exec playwright test .*e2e\/ime-composition\.spec\.ts$/m)?.[0]).toContain('--reporter=list,html');
   });
 
   it('limits Intel macOS test workers without changing the other matrix legs', () => {

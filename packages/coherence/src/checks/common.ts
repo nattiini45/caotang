@@ -9,11 +9,12 @@
 
 import type { MessageRef } from '@caotang/i18n';
 import type { ParsedEpisode } from '@caotang/script';
-import type { CodexEntry } from '@caotang/store';
+import type { CodexEntry, ReadingProjection, Source, SourceAnnotation } from '@caotang/store';
 
 import type { CueFacts } from '../cues.js';
 import { effectiveMode } from '../scene-meta.js';
 import type { DeterministicCheckId, Evidence, FindingSeverity, KnowledgeFact, TimelineMode } from '../model.js';
+import type { VerifiedDefinitionSites } from '../term-sources.js';
 import type { ManuscriptFolder, ScannedScene, ShotFact, ComicBookFact } from '../scope.js';
 
 /** One finding as a check produced it, before the lifecycle has placed it. */
@@ -65,6 +66,17 @@ export interface AvScriptFact {
   readonly episode: ParsedEpisode;
 }
 
+/**
+ * The source shelf's records, annotations and reading projections, as the citation checks read them (sources-and-evidence.md §2.2, §5.6;
+ * #437). `sources` and `annotations` are `sources.json` as loaded; `projections` is absent when the run did not read the shelf's
+ * reading projections (a synchronous scan with no artifact port), and the quote checks then say so rather than guess.
+ */
+export interface ShelfFacts {
+  readonly sources: readonly Source[];
+  readonly annotations: readonly SourceAnnotation[];
+  readonly projections?: ReadonlyMap<string, ReadingProjection>;
+}
+
 export interface CheckInput {
   /** Scanned scenes in binder order. */
   readonly scenes: readonly ScannedScene[];
@@ -86,6 +98,8 @@ export interface CheckInput {
   readonly dialogue?: DialogueFacts;
   /** Every AV episode in the project, parsed with its show's settings (av-script.md §7). Absent is the same as none. */
   readonly avScripts?: readonly AvScriptFact[];
+  /** Every label the project's documents declare (`labelsOfBody`, crossref.ts), for `reference.unresolved`. Absent is the same as none. */
+  readonly crossrefLabels?: ReadonlySet<string>;
   /**
    * The screenplay read of each scene body, keyed by `scene.docId`, when the run computed it: the three script checks
    * share one parse per scene. The map is trusted as it stands — a check quotes these facts as finding evidence
@@ -101,12 +115,44 @@ export interface CheckInput {
   readonly treeDocuments?: ReadonlyMap<string, string>;
   /** The knowledge facts of the file (§4.4). `knowledge.leak` resolves each `knows` pair against them. Absent is the same as none. */
   readonly knowledge?: readonly KnowledgeFact[];
+  /** The source shelf's records and annotations, with its reading projections when the run read them (#437). Absent is the same as none. */
+  readonly shelf?: ShelfFacts;
+  /**
+   * True when a read rule withheld codex entries, so the register this run sees is only part of the whole: a missing key then proves
+   * nothing and the negative registration check must not run (#437). Carried as a flag, never as the withheld keys themselves.
+   */
+  readonly registerIncomplete?: boolean;
+  /**
+   * The documents the run's scope resolved to (§6.2), when the caller narrowed it. Absent means every scanned scene. The
+   * capitalisation check picks its example among these scenes so a document-scoped scan reports what is wrong in its scope.
+   */
+  readonly scopeDocIds?: ReadonlySet<string>;
+  /**
+   * Definition sites the worker scan verified against the current bodies before projection, keyed by term entry id. Absent
+   * in direct scans, where the checks resolve the persisted sources themselves.
+   */
+  readonly termDefinitionSites?: VerifiedDefinitionSites;
 }
 
 export interface CheckOutput {
   readonly drafts: DraftFinding[];
   /** Plain lines for the run report: what was skipped and why. */
   readonly notes: string[];
+  /**
+   * Entry ids a check could not conclusively evaluate (a term's ordering comparison with an unread source). An open finding
+   * naming one is not cleared by its absence.
+   */
+  readonly inconclusiveEntryIds?: readonly string[];
+  /**
+   * Terms whose ordering is unresolved inside one document only. Every possible definition site is in that document, so only
+   * an open finding quoting it is kept.
+   */
+  readonly unresolvedPositions?: readonly UnresolvedPosition[];
+}
+
+export interface UnresolvedPosition {
+  readonly entryId: string;
+  readonly docId: string;
 }
 
 /** A draft's English `message` and its `messageRef` from one ref: the message is the template with each `{value}` put in. */

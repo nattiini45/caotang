@@ -74,9 +74,13 @@ describe('effectiveWhenDue', () => {
     expect(effectiveWhenDue(task(1, { whenDue: 'run', problem: 'broken' }))).toBe('offer');
   });
 
-  it('an instruction remains offered even when a matching consent was stored', () => {
+  it('an instruction starts by itself once a matching consent and a call cap are stored, and is offered without either', () => {
     const model = intent({ whenDue: 'run', maxModelCalls: 4 });
-    expect(effectiveWhenDue(model, { hash: bodyHash(model) })).toBe('offer');
+    expect(effectiveWhenDue(model)).toBe('offer');
+    expect(effectiveWhenDue(model, { hash: 'not-this-task' })).toBe('offer');
+    expect(effectiveWhenDue(model, { hash: bodyHash(model) })).toBe('run');
+    const uncapped = { ...model, maxModelCalls: undefined };
+    expect(effectiveWhenDue(uncapped, { hash: bodyHash(uncapped) })).toBe('offer');
   });
 });
 

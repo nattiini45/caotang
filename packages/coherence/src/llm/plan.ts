@@ -7,7 +7,7 @@
 
 import { THREAD_ID_LIMIT, textDigest } from '@caotang/bus';
 import { estimateTokens } from '@caotang/codex';
-import type { ProjectState, TreeNode } from '@caotang/store';
+import { getBody, type ProjectState, type TreeNode } from '@caotang/store';
 
 import { CoherenceError } from '../errors.js';
 import { codePointLength } from '../text.js';
@@ -187,12 +187,14 @@ export interface ExtractionPromptPlan {
  * id and its 1-based place in that scene's sorted thread list (`n_7K2QX9M4A1#1`) — unique among the declarations for
  * one payoff. A scene `isExcluded` leaves out (archived by default, as the snapshot's own rule; a caller passes its
  * withheld rule) or that is archived is skipped, as is a thread with a blank handle or a handle over
- * {@link THREAD_ID_LIMIT}; a note is trimmed.
+ * {@link THREAD_ID_LIMIT}; a note is trimmed. A payoff that is not such a readable document is left out without reading its body. A payoff longer than the review reads lists none, because the model would judge
+ * it from its opening alone; its id is added to `unjudged`.
  */
 export function threadsByPayoff(
   state: ProjectState,
   file: CoherenceFile,
   isExcluded: (node: TreeNode) => boolean = isArchived,
+  unjudged?: Set<string>,
 ): Map<string, PromptThread[]> {
   const children = new Map<string, TreeNode[]>();
   for (const node of state.manifest.tree) {
@@ -235,7 +237,30 @@ export function threadsByPayoff(
     for (const child of children.get(node.id) ?? []) visit(child);
   };
   for (const top of state.manifest.tree) if (top.parentId === null) visit(top);
+  const readable = new Set(state.manifest.tree.filter((node) => node.type === 'document' && !isArchived(node) && !isExcluded(node)).map((node) => node.id));
+  for (const payoff of byPayoff.keys()) {
+    if (!readable.has(payoff)) {
+      byPayoff.delete(payoff);
+      continue;
+    }
+    if (!focusBody(getBody(state, payoff) ?? '').truncated) continue;
+    byPayoff.delete(payoff);
+    unjudged?.add(payoff);
+  }
   return byPayoff;
+}
+
+/**
+ * §5.5 (D13): what a review says of the scoped payoffs whose declared threads it left unjudged, one line for each document.
+ * Documents that share a title are told apart by their place in the binder. The lines are derived from the current
+ * declarations on every run, so a checkpoint does not carry them.
+ */
+export function unjudgedPayoffNotes(scenes: readonly Pick<ScannedScene, 'docId' | 'title' | 'binderIndex'>[], unjudged: ReadonlySet<string>): string[] {
+  const listed = scenes.filter((scene) => unjudged.has(scene.docId));
+  return listed.map((scene) => {
+    const place = listed.some((other) => other.docId !== scene.docId && other.title === scene.title) ? ` (binder document ${scene.binderIndex})` : '';
+    return `"${scene.title}"${place} is longer than a review reads, so the threads it pays off were not judged`;
+  });
 }
 
 /** §5.5 (D13): the declared threads whose payoff is `docId`, in binder order, as that document's Stage 1 prompt shows them. */

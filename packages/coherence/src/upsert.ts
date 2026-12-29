@@ -55,6 +55,21 @@ export interface ClearOptions {
   readonly scopeDocIds: ReadonlySet<string>;
   /** Documents whose counts were unavailable. Findings quoting them are not cleared, because they were not evaluated. */
   readonly unevaluatedDocIds?: ReadonlySet<string>;
+  /**
+   * Codex entry ids read policy withheld (lowercased). A term finding whose fact group names one of them is not cleared,
+   * because the term checks did not evaluate that entry.
+   */
+  readonly unevaluatedEntryIds?: ReadonlySet<string>;
+  /**
+   * Codex entry ids of defined terms whose definition source this scan did not read (lowercased). Their
+   * `term.used-before-definition` findings are kept, because the ordering could not be evaluated.
+   */
+  readonly unevaluatedDefinitionEntryIds?: ReadonlySet<string>;
+  /**
+   * For a defined term whose definition position is unresolved inside one document, that document by entry id (lowercased).
+   * Its `term.used-before-definition` findings quoting the document are kept; any other names a use that no longer comes first.
+   */
+  readonly unresolvedDefinitionDocs?: ReadonlyMap<string, string>;
 }
 
 export interface UpsertOptions {
@@ -162,6 +177,9 @@ export function upsertFindings(file: CoherenceFile, drafts: readonly UpsertDraft
       const quotesScope = finding.evidence.length === 0 || finding.evidence.some((passage) => clear.scopeDocIds.has(passage.docId));
       if (!quotesScope) return true;
       if (finding.evidence.some((passage) => clear.unevaluatedDocIds?.has(passage.docId) === true)) return true;
+      if (namesWithheldEntry(finding, clear.unevaluatedEntryIds)) return true;
+      if (finding.checkId === 'term.used-before-definition' && namesWithheldEntry(finding, clear.unevaluatedDefinitionEntryIds)) return true;
+      if (finding.checkId === 'term.used-before-definition' && quotesUnresolvedDoc(finding, clear.unresolvedDefinitionDocs)) return true;
       if (detected.has(identityOf(finding))) return true;
       cleared += 1;
       return false;
@@ -169,6 +187,19 @@ export function upsertFindings(file: CoherenceFile, drafts: readonly UpsertDraft
   }
 
   return { upserted, redetectedDismissed, redetectedFixed, cleared };
+}
+
+function quotesUnresolvedDoc(finding: Pick<Finding, 'factGroup' | 'evidence'>, docs: ReadonlyMap<string, string> | undefined): boolean {
+  const docId = docs?.get(finding.factGroup.slice(0, finding.factGroup.indexOf('|')));
+  return docId !== undefined && finding.evidence.some((passage) => passage.docId === docId);
+}
+
+/** A term finding whose fact group names a withheld codex entry was not evaluated, so clearing it would be a guess. */
+function namesWithheldEntry(finding: Pick<Finding, 'checkId' | 'factGroup'>, ids: ReadonlySet<string> | undefined): boolean {
+  if (ids === undefined || ids.size === 0 || !finding.checkId.startsWith('term.')) return false;
+  const bar = finding.factGroup.indexOf('|');
+  const entity = bar === -1 ? finding.factGroup : finding.factGroup.slice(0, bar);
+  return entity.split('+').some((id) => ids.has(id));
 }
 
 /** How many recurred findings the run note names before it counts the rest. */

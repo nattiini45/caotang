@@ -290,7 +290,8 @@ describe('the text a native write tool writes', () => {
     const free = (schema: unknown, at: string, out: string[]): string[] => {
       if (typeof schema !== 'object' || schema === null) return out;
       const node = schema as Record<string, unknown>;
-      if (node['type'] === 'string') {
+      const type = node['type'];
+      if (type === 'string' || (Array.isArray(type) && type.includes('string'))) {
         if (node['enum'] === undefined) out.push(at);
         return out;
       }

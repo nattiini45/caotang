@@ -24,6 +24,7 @@ import './cited-answer.css';
 import { Trans } from '@lingui/react/macro';
 import { UserText } from '../i18n/UserText.js';
 import { formatCount } from '../i18n/locale.js';
+import type { CitationStatus } from '@caotang/sources';
 import type { CitationDisplay } from './citation-status.js';
 
 /** The citation shape a turn's report carries — the harness's CitationRecord, redeclared so the component tree needs no harness import. */
@@ -33,7 +34,7 @@ export type ReportCitation = {
   readonly start: number;
   readonly end: number;
   readonly quote: string;
-  readonly status: 'verified';
+  readonly status: CitationStatus;
 } & ({ readonly page: number } | { readonly block: string });
 
 export type AnswerSegment =
@@ -137,7 +138,7 @@ function CitationPassageCard({ citation, display, onCardShow, onCardHide }: {
   readonly onCardHide: () => void;
 }): ReactNode {
   return (
-    <span className="citation-passage" role="note" data-testid={`citation-passage-${citation.id}`} onMouseEnter={() => onCardShow(citation.id)} onMouseLeave={onCardHide}>
+    <span className="citation-passage" role="note" data-no-scroll-follow data-testid={`citation-passage-${citation.id}`} onMouseEnter={() => onCardShow(citation.id)} onMouseLeave={onCardHide}>
       <UserText value={citation.quote} />
       {display?.state !== 'drifted' || display.nearest === undefined ? null : (
         <span className="citation-nearest">

@@ -9,7 +9,7 @@ import type { ProjectState } from '@caotang/store';
 import type { AssetRecord } from '@caotang/video-prompt-pack';
 
 import type { ExporterOptions } from './exporter.js';
-import { flatten, type FlattenResult } from './flatten.js';
+import { flatten, type FlattenMatter, type FlattenResult } from './flatten.js';
 import { readsImages } from './format-registry.js';
 import { renderMedia } from './media.js';
 import { definedOf } from './media/shared.js';
@@ -43,7 +43,18 @@ export function draftOf(
   const wantToc = request.options.toc ?? template.toc;
 
   const styleRows = options.sceneStyles ?? SCENE_STYLE_ROWS;
-  const flat = flatten(state, request.selection, { titlePage, sceneStyles: styleRows });
+  const o = request.options;
+  const matter: FlattenMatter = {
+    ...(o.abstract === undefined ? {} : { abstract: o.abstract }),
+    ...(o.abbreviations === undefined ? {} : { abbreviations: o.abbreviations }),
+    ...(o.appendix === undefined ? {} : { appendix: o.appendix }),
+    ...(o.declaration === undefined ? {} : { declaration: o.declaration }),
+    ...(o.declarationHeading === undefined ? {} : { declarationHeading: o.declarationHeading }),
+    ...(o.listOfFigures === undefined ? {} : { listOfFigures: o.listOfFigures }),
+    ...(o.listOfTables === undefined ? {} : { listOfTables: o.listOfTables }),
+    ...(o.declarationPage === undefined ? {} : { declarationPage: o.declarationPage }),
+  };
+  const flat = flatten(state, request.selection, { titlePage, sceneStyles: styleRows, matter });
   // EPUB always carries a contents document (nav.xhtml, §3a), so its flag is on
   // whenever it has a chapter or a part to list; the other formats follow the recipe.
   const headings = flat.chapterCount + flat.partCount;

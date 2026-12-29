@@ -1612,8 +1612,9 @@ describe('the bus/store split these applies depend on', () => {
     // The three extension commands are bus names whose applies are never the project store's — they are the app's own host's
     // (extensions.md §4), so in every project registry they stay descriptor-only; the re-anchoring adds `source.reanchor`,
     // with an apply of the store's own: 96 + 3 + 1 = 100 names, 76 implemented.
-    expect(Object.keys(registry)).toHaveLength(100);
-    expect(implemented).toHaveLength(76);
+    // The research record adds `research.save` and `research.gap`, each with an apply of the store's own: 102 names, 78 implemented.
+    expect(Object.keys(registry)).toHaveLength(102);
+    expect(implemented).toHaveLength(78);
   });
 });
 

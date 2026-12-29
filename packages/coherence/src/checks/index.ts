@@ -6,7 +6,7 @@
 import { cueFactsOfScenes } from '../cues.js';
 import { DETERMINISTIC_CHECK_IDS, type DeterministicCheckId } from '../model.js';
 
-import type { CheckInput, CheckOutput, DraftFinding } from './common.js';
+import type { CheckInput, CheckOutput, DraftFinding, UnresolvedPosition } from './common.js';
 import { checkAliasCollisions, checkNeverMentioned } from './codex.js';
 import { checkPovCoverage, checkPresenceExpected } from './presence.js';
 import { checkGap, checkOrderDrift, checkOverlap, checkRelation, checkWindow } from './timeline.js';
@@ -17,9 +17,18 @@ import { checkKnowledgeLeak } from './knowledge.js';
 import { checkSpeakerParity } from './medium.js';
 import { checkComicCoverage, checkComicLint } from './comic.js';
 import { checkAvRuntimeOverrun, checkAvSpeakerUnknown, checkAvUntimedSegment } from './av.js';
+import { checkCitationPinpointMissing, checkCitationQuoteMismatch, checkCitationUncited, checkCitationUnregistered } from './citations.js';
+import { checkUnresolvedReference } from './reference.js';
+import {
+  checkTermCapitalisation,
+  checkTermDefinedNotUsed,
+  checkTermDefinedTwice,
+  checkTermUsedBeforeDefinition,
+  checkTermUsedNotDefined,
+} from './terms.js';
 import { checkPlaceholders } from './placeholders.js';
 
-export type { CheckInput, CheckOutput, DialogueFacts, DialogueSpeaker, DraftFinding } from './common.js';
+export type { CheckInput, CheckOutput, DialogueFacts, DialogueSpeaker, DraftFinding, UnresolvedPosition } from './common.js';
 export { groupKey, pairKey, termsOf, resolveEntry, modeOf } from './common.js';
 
 export const DETERMINISTIC_CHECKS: Readonly<Record<DeterministicCheckId, (input: CheckInput) => CheckOutput>> = {
@@ -48,7 +57,17 @@ export const DETERMINISTIC_CHECKS: Readonly<Record<DeterministicCheckId, (input:
   'av.untimed-segment': checkAvUntimedSegment,
   'av.speaker-unknown': checkAvSpeakerUnknown,
   'av.runtime-overrun': checkAvRuntimeOverrun,
+  'reference.unresolved': checkUnresolvedReference,
+  'term.used-not-defined': checkTermUsedNotDefined,
+  'term.defined-not-used': checkTermDefinedNotUsed,
+  'term.defined-twice': checkTermDefinedTwice,
+  'term.capitalisation': checkTermCapitalisation,
+  'term.used-before-definition': checkTermUsedBeforeDefinition,
   'draft.placeholders': checkPlaceholders,
+  'citation.unregistered': checkCitationUnregistered,
+  'citation.uncited': checkCitationUncited,
+  'citation.quote-mismatch': checkCitationQuoteMismatch,
+  'citation.pinpoint-missing': checkCitationPinpointMissing,
 };
 
 /**
@@ -71,12 +90,22 @@ export function runChecks(input: CheckInput, ids: readonly DeterministicCheckId[
       : input;
   const drafts: DraftFinding[] = [];
   const notes: string[] = [];
+  const inconclusiveEntryIds: string[] = [];
+  const unresolvedPositions: UnresolvedPosition[] = [];
   for (const id of DETERMINISTIC_CHECK_IDS) {
     if (!wanted.has(id)) continue;
     const output = DETERMINISTIC_CHECKS[id](shared);
-    drafts.push(...output.drafts);
+    // Appended one by one: a check with many drafts (a high-cardinality citation scan) would overflow the call stack with a spread.
+    for (const draft of output.drafts) drafts.push(draft);
     // Two timeline checks count the same unscheduled scenes; a note a run already holds is not said twice.
     for (const note of output.notes) if (!notes.includes(note)) notes.push(note);
+    for (const entryId of output.inconclusiveEntryIds ?? []) if (!inconclusiveEntryIds.includes(entryId)) inconclusiveEntryIds.push(entryId);
+    for (const position of output.unresolvedPositions ?? []) unresolvedPositions.push(position);
   }
-  return { drafts, notes };
+  return {
+    drafts,
+    notes,
+    ...(inconclusiveEntryIds.length === 0 ? {} : { inconclusiveEntryIds }),
+    ...(unresolvedPositions.length === 0 ? {} : { unresolvedPositions }),
+  };
 }

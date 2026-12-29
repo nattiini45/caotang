@@ -715,7 +715,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     // A program or a model handler is not a project-file hook, as the guide says.
     expect(readHook({ ...base, handler: { kind: 'command', command: 'x' } }, true).ok).toBe(false);
     // The events the guide names are the ones this build runs, and the limits are the bus's own.
-    expect([...HOOK_EVENTS_RUN]).toEqual(['tool.before', 'tool.after', 'export.before', 'export.after', 'project.save', 'turn.submit', 'turn.end']);
+    expect([...HOOK_EVENTS_RUN]).toEqual(['tool.before', 'tool.after', 'export.before', 'export.after', 'project.save', 'turn.submit', 'turn.end', 'provider.before']);
     for (const event of HOOK_EVENTS_RUN) expect(section).toContain(`\`${event}\``);
     expect(section).toContain(`A project holds at most ${HOOKS_MAX} hooks, a check at most ${HOOK_PATTERNS_MAX} patterns, and a pattern or a message at most ${HOOK_TEXT_MAX} characters.`);
     // Only the writer changes a hook: the agent has no command for it.

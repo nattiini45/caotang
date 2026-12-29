@@ -13,6 +13,7 @@ import type { FlatBlock } from './types.js';
 import type { FigurePack } from './figures.js';
 import type { PictureExportMode } from './types.js';
 import type { BibliographyBlock } from './citations.js';
+import type { CrossRefPlan } from './crossref.js';
 import { isNumberedParagraph, parseProse } from './prose.js';
 
 export interface RenderInput {
@@ -24,6 +25,11 @@ export interface RenderInput {
   readonly institution?: string;
   readonly course?: string;
   readonly supervisor?: string;
+  /** The academic Deckblatt's further lines (exporter.md §2, Front and back matter): Fachsemester, Modul, Semester, Matrikelnummer. */
+  readonly subjectSemester?: string;
+  readonly module?: string;
+  readonly semester?: string;
+  readonly matriculationNumber?: string;
   /** `YYYY-MM-DD`, the date the title page shows. */
   readonly date: string;
   readonly template: ExportTemplate;
@@ -31,6 +37,10 @@ export interface RenderInput {
   readonly toc: boolean;
   /** The contents heading in the project's language, or the recipe's own. Absent: "Contents". */
   readonly contentsLabel?: string;
+  /** The page numbering a recipe asked for (exporter.md §2, Front and back matter). Absent: the format's own. Only DOCX reads it. */
+  readonly pageNumbering?: 'roman-arabic';
+  /** The paper, A4 or Letter (exporter.md §2). Absent: the format's own (A4 for DOCX and the prose PDF). */
+  readonly pageSize?: 'A4' | 'Letter';
   /**
    * The words the renderer generates, in the project's language (i18n.md §7.1): the contents heading, a chapter heading for a
    * folder with no title, an empty title, and the landmark labels. The compile resolves it once for every format; a direct
@@ -60,6 +70,11 @@ export interface RenderInput {
    * which is every compile that shipped before citations.
    */
   readonly bibliography?: BibliographyBlock;
+  /**
+   * The compile's cross-references (exporter.md §2): every labelled figure, table and heading with its number, and the two
+   * lists. Absent when no body writes a label or a reference, which is every compile that shipped before them.
+   */
+  readonly crossref?: CrossRefPlan;
 }
 
 /** The heading the contents list carries. */
@@ -89,6 +104,10 @@ export function titlePageEntries(input: RenderInput): TitlePageEntry[] {
     institution: input.institution ?? '',
     course: input.course ?? '',
     supervisor: input.supervisor ?? '',
+    subjectSemester: input.subjectSemester ?? '',
+    module: input.module ?? '',
+    semester: input.semester ?? '',
+    matriculationNumber: input.matriculationNumber ?? '',
     date: input.date,
   };
   return input.template.titlePageFields.flatMap((field) => {

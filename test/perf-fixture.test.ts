@@ -256,7 +256,9 @@ describe('the seeded perf fixture (#395)', () => {
 
   it('refuses to force-replace a folder it did not write, and replaces its own', () => {
     const foreign = mkdtempSync(join(tmpdir(), 'caotang-perf-foreign-'));
-    const owned = mkdtempSync(join(tmpdir(), 'caotang-perf-owned-'));
+    // The replaced folder is kept beside the new one, so the fixture lives one level down and both go with the parent.
+    const parent = mkdtempSync(join(tmpdir(), 'caotang-perf-owned-'));
+    const owned = join(parent, 'fixture');
     try {
       writeFileSync(join(foreign, 'notes.txt'), 'keep me', 'utf8');
       expect(() => writeFixture(foreign, 395, { force: true })).toThrow(/no valid .* marker/);
@@ -272,7 +274,7 @@ describe('the seeded perf fixture (#395)', () => {
       expect(existsSync(join(owned, FIXTURE_MARKER_FILE))).toBe(true);
     } finally {
       rmSync(foreign, { recursive: true, force: true });
-      rmSync(owned, { recursive: true, force: true });
+      rmSync(parent, { recursive: true, force: true });
     }
   });
 

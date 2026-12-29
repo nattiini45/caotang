@@ -24,6 +24,8 @@ export type LoadedProjection = ReturnType<typeof readableProjection>;
 export interface SourcePdfState {
   readonly pdfDocument: SourcePdfDocument | null;
   readonly projection: LoadedProjection | null;
+  /** The projection hash of the source record whose PDF and projection were loaded together; null until a load lands. */
+  readonly loadedSha: string | null;
   readonly viewport: SourcePdfViewport | null;
   readonly loading: boolean;
 }
@@ -48,10 +50,16 @@ export function useSourcePdf({
   readonly zoom: number;
   readonly canvas: RefObject<HTMLCanvasElement | null>;
 }): SourcePdfState {
-  const [pdfDocument, setPdfDocument] = useState<SourcePdfDocument | null>(null);
-  const [projection, setProjection] = useState<LoadedProjection | null>(null);
+  // The document, its projection and the hash of the record that projection was read for land in one state update: a
+  // reader comparing a citation span against the loaded text must never pair one record's hash with another projection.
+  const [loadedPdf, setLoadedPdf] = useState<{ readonly source: Source | null; readonly pdfDocument: SourcePdfDocument; readonly projection: LoadedProjection | null; readonly sha: string | null } | null>(null);
   const [viewport, setViewport] = useState<SourcePdfViewport | null>(null);
   const [loading, setLoading] = useState(true);
+  const pdfDocument = loadedPdf?.pdfDocument ?? null;
+  const projection = loadedPdf?.projection ?? null;
+  const loadedSha = loadedPdf?.sha ?? null;
+  // A changed record closes the loaded file while its replacement loads, so no page is drawn until that one lands.
+  const openDocument = loadedPdf?.source === source ? loadedPdf.pdfDocument : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -78,8 +86,7 @@ export function useSourcePdf({
           await opened.destroy().catch(() => undefined);
           return;
         }
-        setPdfDocument(opened);
-        setProjection(loaded);
+        setLoadedPdf({ source, pdfDocument: opened, projection: loaded, sha: source.text?.sha256 ?? null });
         setLoading(false);
       } catch (error) {
         await opened?.destroy().catch(() => undefined);
@@ -92,18 +99,20 @@ export function useSourcePdf({
     })();
     return () => {
       cancelled = true;
+      // The file closed here must not be drawn again if the same record returns before the next load lands (an undone rename).
+      setLoadedPdf((held) => (held === null ? null : { ...held, source: null }));
       void opened?.destroy().catch(() => undefined);
     };
   }, [report, session, source]);
 
   useEffect(() => {
     const target = canvas.current;
-    if (pdfDocument === null || target === null) return;
+    if (openDocument === null || target === null) return;
     let stale = false;
     const timer = window.setTimeout(() => {
       void (async () => {
         try {
-          const box = await renderSourcePdfPage(pdfDocument, page, target, zoom);
+          const box = await renderSourcePdfPage(openDocument, page, target, zoom);
           if (!stale) setViewport(box);
         } catch (error) {
           if (!stale) report({ text: errorText(error), tone: 'error' });
@@ -114,7 +123,7 @@ export function useSourcePdf({
       stale = true;
       window.clearTimeout(timer);
     };
-  }, [page, pdfDocument, report, zoom, canvas]);
+  }, [page, openDocument, report, zoom, canvas]);
 
-  return { pdfDocument, projection, viewport, loading };
+  return { pdfDocument, projection, loadedSha, viewport, loading };
 }

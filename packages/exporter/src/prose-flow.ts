@@ -38,6 +38,7 @@ import { placementCaptionOf } from '@caotang/pictures';
 import { generatedChapterHeading } from './boilerplate.js';
 import { isNumberedParagraph, parseProse, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import { boilerplateOf, outlineOf, type RenderInput } from './render-input.js';
+import { matterEntries, matterHeading, matterText, signatureLineText, type MatterBlock } from './matter.js';
 
 /**
  * The manuscript grid. The text block is 468 points wide — Letter's page less its one-inch
@@ -412,8 +413,10 @@ export function noteLines(
  * dropped, as plain text drops them; a figure is the `[Picture: caption]` placeholder
  * (pictures.md §4) unless the recipe drops pictures.
  */
-export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbers['number']): { flows: Flow[]; bodyLines: number } {
+export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbers['number']): { flows: Flow[]; backMatterFlows: Flow[]; bodyLines: number } {
   const flows: Flow[] = [];
+  /** The back-matter pages, kept apart so the PDF draws the endnotes before them (exporter.md §2). */
+  const backMatterFlows: Flow[] = [];
   let bodyLines = 0;
   const line = (flow: FlowLine): void => {
     flows.push(flow);
@@ -503,20 +506,64 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
 
   const words = boilerplateOf(input);
   const outline = outlineOf(input);
-  const byBlock = new Map(outline.headings.map((heading) => [heading.blockIndex, heading] as const));
-  // The compile's bibliography is the book's last page (csl.md §14), a block of its own the way the DOCX and the EPUB write it.
-  const blocks: readonly FlatBlock[] =
+  const headingOfBlock = new Map(outline.headings.map((heading) => [input.blocks[heading.blockIndex], heading] as const));
+  // The bibliography is the book's last page before the back matter (csl.md §14), and the back matter follows it so the
+  // declaration stays the book's last page (exporter.md §2).
+  const bibliographyBlock: FlatBlock | undefined =
     input.bibliography !== undefined && input.bibliography.markdown.trim() !== ''
-      ? [...input.blocks, { kind: 'bibliography', heading: input.bibliography.heading, markdown: input.bibliography.markdown }]
-      : input.blocks;
-  blocks.forEach((block, index) => {
+      ? { kind: 'bibliography', heading: input.bibliography.heading, markdown: input.bibliography.markdown }
+      : undefined;
+  const blocks: readonly FlatBlock[] = [
+    ...input.blocks.filter((block) => block.kind !== 'backmatter'),
+    ...(bibliographyBlock === undefined ? [] : [bibliographyBlock]),
+    ...input.blocks.filter((block) => block.kind === 'backmatter'),
+  ];
+
+  let sawFrontMatter = false;
+  let bodyStarted = false;
+
+  /** One front- or back-matter page: a page of its own with an uppercase heading, the writer's prose, a list and the signature line. */
+  const matterPage = (block: MatterBlock): void => {
+    page();
+    const heading = matterHeading(input, block);
+    if (heading !== '') {
+      for (let i = 0; i < PROSE_LAYOUT.chapterRow; i++) blank();
+      para([{ text: heading.toUpperCase() }], new Map(), [0], true, 'H1');
+      blank();
+    }
+    const text = matterText(block);
+    if (text !== '') {
+      // The whole field is one Markdown document, so blank lines inside code blocks and reference definitions keep their meaning.
+      const parsed = parseProse(text);
+      blocksFlow(parsed.blocks, parsed.notes, 0);
+      blank();
+    }
+    for (const entry of matterEntries(block)) para([{ text: `- ${entry}` }], new Map(), [0], false, 'LI');
+    if (block.kind === 'backmatter' && block.signatureLine === true) {
+      blank();
+      para([{ text: signatureLineText(input) }], new Map(), [0]);
+    }
+  };
+
+  blocks.forEach((block) => {
     switch (block.kind) {
       case 'frontmatter':
+        if (block.fmKind !== 'titlepage') {
+          sawFrontMatter = true;
+          matterPage(block);
+        }
         break;
+      case 'backmatter': {
+        const start = flows.length;
+        matterPage(block);
+        backMatterFlows.push(...flows.splice(start));
+        break;
+      }
       case 'chapter': {
         page();
+        bodyStarted = true;
         for (let i = 0; i < PROSE_LAYOUT.chapterRow; i++) blank();
-        const heading = byBlock.get(index)?.label ?? block.title;
+        const heading = headingOfBlock.get(block)?.label ?? block.title;
         const text = input.template.numberedHeadings || block.part === true || block.title.trim() === ''
           ? heading.toUpperCase()
           : `${generatedChapterHeading(words, block.number)}. ${block.title.trim()}`.toUpperCase();
@@ -525,6 +572,11 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
         break;
       }
       case 'scene': {
+        // A loose first scene after a front-matter page starts the body on a page of its own; a chapter already starts one.
+        if (!bodyStarted) {
+          if (sawFrontMatter) page();
+          bodyStarted = true;
+        }
         const section = outline.sections.get(block);
         if (section !== undefined) {
           blank();
@@ -554,11 +606,9 @@ export function flowOf(input: RenderInput, neutral: Direction, number: NoteNumbe
         }
         break;
       }
-      case 'backmatter':
-        break;
     }
   });
-  return { flows, bodyLines };
+  return { flows, backMatterFlows, bodyLines };
 }
 
 /** The wrapped lines of every note a page's body calls, carried continuations first. */

@@ -27,6 +27,7 @@ import { focusAfterDelete, focusSoon, useDeleteQuestion } from './workspace-dele
 import { DeleteSummary, FolderSaveQuestions } from './workspace-folder-questions.js';
 import type { SubmitOptions } from '../app/agent.js';
 import type { ManuscriptPassageAttachment, SourcePassageAttachment } from '@caotang/harness';
+import type { ResearchRecord } from '@caotang/sources';
 import { newDocumentRefusalText, newItemParent, nodeById } from '../app/binder-model.js';
 import { newPlan, newTarget, type NewKind } from '../app/new-menu.js';
 import { folderAccessSupported, type DirectoryHandleLike } from '../app/fs-access.js';
@@ -45,6 +46,7 @@ import { activeTheme, applyTheme, rememberTheme, type Theme } from '../app/theme
 import { useFolderWatch } from '../app/use-folder-watch.js';
 import type { StartIntent } from '../App.js';
 import type { CenterMode } from './Binder.js';
+import type { SourcePassageTarget } from './SourceReader.js';
 import { mediaKindOf, mediaPortsFor, mediaViewFor } from '../media/index.js';
 import { LazyBoundary } from './lazy-view.js';
 import { EditorPane } from './EditorPane.js';
@@ -167,12 +169,29 @@ export function Workspace({
   // A citation chip's navigation (sources-and-evidence.md §5.2): the shelf opens at the passage's page and the centre
   // switches so the writer lands in the reader. Each activation is a fresh object, so a repeat of the same citation
   // still navigates — the shelf and the reader both answer a request by identity, never by a serial.
-  const [shelfPassage, setShelfPassage] = useState<({ readonly sourceId: string; readonly span?: { readonly from: number; readonly to: number } } & ({ readonly page: number } | { readonly block: string })) | null>(null);
-  const openCitation = (citation: { readonly sourceId: string; readonly start?: number; readonly end?: number } & ({ readonly page: number } | { readonly block: string })): void => {
-    const { start, end, ...position } = citation;
-    setShelfPassage({ ...position, ...(start !== undefined && end !== undefined ? { span: { from: start, to: end } } : {}) });
+  const [shelfPassage, setShelfPassage] = useState<SourcePassageTarget | null>(null);
+  const openCitation = (citation: { readonly sourceId: string; readonly start?: number; readonly end?: number; readonly quote?: string; readonly annotationId?: string; readonly emptyNote?: boolean } & ({ readonly page: number } | { readonly block: string })): void => {
+    const { start, end, quote, annotationId, ...position } = citation;
+    const mark = annotationId !== undefined ? { annotationId } : start !== undefined && end !== undefined && quote !== undefined ? { from: start, to: end, quote } : undefined;
+    setShelfPassage(mark === undefined ? position : { ...position, mark });
     setCenter('sources');
   };
+  // Once the shelf has landed on a target it acknowledges it, so a manual reopening of Sources does not replay the landing.
+  const consumeShelfPassage = useCallback((target: SourcePassageTarget): void => {
+    setShelfPassage((current) => (current === target ? null : current));
+  }, []);
+  // The research record's two gestures (sources-and-evidence.md §6.2, §6.3): a saved turn's record target for the Sources view,
+  // and *Continue from here*, which opens the panel with the record and seeds the follow-up without sending anything.
+  const [researchRecordTarget, setResearchRecordTarget] = useState<{ readonly recordId: string; readonly serial: number } | null>(null);
+  const openResearchRecord = useCallback((recordId: string): void => {
+    setResearchRecordTarget((current) => ({ recordId, serial: (current?.serial ?? 0) + 1 }));
+    setCenter('sources');
+  }, [setCenter]);
+  const [recordContinue, setRecordContinue] = useSerialRequest<{ readonly record: ResearchRecord }>();
+  const continueFromRecord = useCallback((record: ResearchRecord): void => {
+    setRecordContinue({ record });
+    setAgentOpen(true);
+  }, [setRecordContinue, setAgentOpen]);
   const [settingsSection, setSettingsSection] = useModalValue<SettingsSection>('settings');
   const { agent, recurring, activity: agentActivity, submit: submitToAgent, chatModel, pickChatModel } = useWorkspaceAgent(session, services);
   const target = useDailyTarget(store, session, settingsNow.session.dailyTargetWords, report);
@@ -516,6 +535,7 @@ export function Workspace({
     <EditorPane
       session={session}
       onDiscussPassage={discussPassage}
+      onOpenSourcePassage={openCitation}
       docId={docId}
       onNewDocument={() => createAndEdit(newItemParent(state, selected), 'document')}
       onNewChapter={
@@ -556,6 +576,8 @@ export function Workspace({
           startIntent,
           draft: agentDraft,
           passage: agentPassage,
+          recordContinue,
+          onOpenRecord: openResearchRecord,
           model: chatModel,
           onPickModel: pickChatModel,
           onToggle: () => setAgentOpen((on) => !on),
@@ -604,6 +626,9 @@ export function Workspace({
     codexShown,
     discussPassage,
     shelfPassage,
+    recordTarget: researchRecordTarget,
+    onContinueFromRecord: continueFromRecord,
+    consumeShelfPassage,
     agentProps,
     openProviders,
     storageBanner,

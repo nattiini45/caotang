@@ -46,7 +46,8 @@ function fixture(edit?: (state: ProjectState, n: number) => void) {
 const verdict = (pass: boolean): GoalVerifierCallResult => ({ kind: 'complete', content: JSON.stringify({ pass, reasons: pass ? [] : ['The departure still needs work.'] }) });
 
 it.each(['replace', 'mutate'] as const)('reviews changed text when the actor also scans it (%s review state)', async mode => {
-  const scan = (state: ProjectState) => runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'full' }, checks: [], detector: countIn, now: new Date('2026-11-17T00:00:00Z') }).file;
+  // A scan that checked something marks the documents it read as reviewed; an empty check list reviewed nothing (coherence.md §5.4).
+  const scan = (state: ProjectState) => runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'full' }, checks: ['draft.placeholders'], detector: countIn, now: new Date('2026-11-17T00:00:00Z') }).file;
   const f = fixture(state => {
     const reviewed = scan(state);
     expect(reviewed.reviewState[LANDING]?.lastReviewedRevision).toBe(state.documents.get(LANDING)?.revision);
