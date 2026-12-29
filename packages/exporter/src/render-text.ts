@@ -77,17 +77,19 @@ function freshNoteLabel(used: ReadonlySet<string>): string {
 }
 
 /**
- * The matter field's Markdown with its own notes given labels nothing written before it already uses. A Markdown export
+ * The matter field's Markdown with its own notes given labels nothing else in the export uses. A Markdown export
  * writes every body and every matter field as the writer wrote it, so an abstract whose note is `[^1]` beside a
  * manuscript note `[^1]` would leave two definitions of one label and a reader would resolve a claim's marker by the
  * wrong one. Only a label the field defines itself is moved, and only when something written before it already uses it;
  * a marker that names another part's note is left as it stands, and a code example is never a note. `taken` grows by
- * the labels this field keeps, so two matter fields cannot claim one label either.
+ * the labels this field keeps, so two matter fields cannot claim one label either, and `reserved` holds every label the
+ * matter fields name — a generated label never takes one another field already defines or points at, so a cross-field
+ * marker still resolves to the note it was written for.
  */
-function matterMarkdown(text: string, taken: Set<string>): string {
+function matterMarkdown(text: string, taken: Set<string>, reserved: ReadonlySet<string>): string {
   const { references, definitions } = noteTokensOf(text);
   const defined = new Set(definitions.map((token) => token.id));
-  const used = new Set<string>([...taken, ...references.map((token) => token.id), ...defined]);
+  const used = new Set<string>([...taken, ...reserved, ...references.map((token) => token.id), ...defined]);
   const renamed = new Map<string, string>();
   const edits: { readonly from: number; readonly to: number; readonly label: string }[] = [];
   for (const token of [...references, ...definitions]) {
@@ -110,11 +112,11 @@ function matterMarkdown(text: string, taken: Set<string>): string {
 }
 
 /** One front- or back-matter page as Markdown: a bold heading, the writer's own words, a list's entries, the signature line. */
-function writeMarkdownMatter(input: RenderInput, block: MatterBlock, lines: string[], notes: string[], taken: Set<string>): void {
+function writeMarkdownMatter(input: RenderInput, block: MatterBlock, lines: string[], notes: string[], taken: Set<string>, reserved: ReadonlySet<string>): void {
   const heading = matterHeading(input, block);
   if (heading !== '') lines.push(`**${heading}**`, '');
   const text = matterText(block);
-  if (text !== '') lines.push(rewriteBody(input, matterMarkdown(text, taken), notes), '');
+  if (text !== '') lines.push(rewriteBody(input, matterMarkdown(text, taken, reserved), notes), '');
   const entries = matterEntries(block);
   if (entries.length > 0) {
     for (const entry of entries) lines.push(`- ${escapeMarkdownText(entry)}`);
@@ -150,6 +152,7 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
   // matter parses nothing extra.
   const matterTexts = input.blocks.filter(isMatterBlock).map(matterText).filter((text) => text !== '');
   const taken = new Set<string>();
+  const reserved = new Set<string>();
   if (matterTexts.length > 0) {
     const bodies = [
       ...input.blocks.filter((block) => block.kind === 'scene').map((block) => block.body),
@@ -158,6 +161,12 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
     for (const body of bodies) {
       const tokens = noteTokensOf(body);
       for (const token of [...tokens.references, ...tokens.definitions]) taken.add(token.id);
+    }
+    // Every label the matter fields name, so a note moved out of the way never lands on a label another field defines or
+    // a marker in another field points at.
+    for (const text of matterTexts) {
+      const tokens = noteTokensOf(text);
+      for (const token of [...tokens.references, ...tokens.definitions]) reserved.add(token.id);
     }
   }
   const headings = outline.headings;
@@ -186,7 +195,7 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
           for (const line of titlePageLines(input)) lines.push(line, '');
           writeContents();
         } else {
-          writeMarkdownMatter(input, block, lines, notes, taken);
+          writeMarkdownMatter(input, block, lines, notes, taken, reserved);
         }
         break;
       case 'chapter': {
@@ -238,7 +247,7 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
   if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
     lines.push(`# ${input.bibliography.heading}`, '', input.bibliography.markdown, '');
   }
-  for (const block of backMatter) writeMarkdownMatter(input, block, lines, notes, taken);
+  for (const block of backMatter) writeMarkdownMatter(input, block, lines, notes, taken, reserved);
   return `${lines.join('\n').trimEnd()}\n`;
 }
 

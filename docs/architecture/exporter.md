@@ -168,7 +168,7 @@ The pages a recipe adds around the manuscript are blocks the flatten emits (§2)
 labelled captions; a recipe that prints one of these lists does not also get the generated list at the book's end. In the
 Markdown export a matter field's own footnote gets a label nothing written before it already uses — a field's `[^1]` beside a
 manuscript note `[^1]` would otherwise leave two definitions of one label, and a reader would resolve a claim's marker by the
-wrong one; a marker that names another part's note is left as written, and a code example is never a note.
+wrong one; a marker inside a moved note moves with it, a generated label never takes a label another matter field defines or points at, a marker that names another part's note is left as written, and a code example is never a note.
 
 **The back matter pages.** In order after the bibliography: `appendix` (a Markdown string; empty adds no page); then the **AI-use annex of #428 — specified here and not built in this change**: when #428 lands, the annex sits between the appendix and the declaration, so the declaration remains the last page; then, when `declarationPage` is true, the `declaration` page. The declaration page's heading follows the project language (`Declaration`; German `Eigenständigkeitserklärung`), and `declarationHeading` overrides it; its body is `declaration`, the writer's own wording (a Markdown string; empty prints no body); and it ends with a signature line, the project language's word for it (`Signature`; German `Unterschrift`) beside a rule. The page prints with its heading and signature line even when the writer's wording is empty. The build ships no legal statement of its own.
 

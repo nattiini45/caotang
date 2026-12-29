@@ -524,3 +524,77 @@ describe('the third review findings on the academic recipe', () => {
     expect(plain).toContain('# List of Tables');
   });
 });
+describe('the fourth review findings on the academic recipe', () => {
+  const noteIdIn = (blocks: readonly ProseBlock[], needle: string): string | undefined => {
+    for (const block of blocks) {
+      if (block.kind === 'paragraph') {
+        if (block.runs.map((run) => run.text).join('').includes(needle)) return block.runs.find((run) => run.noteId !== undefined)?.noteId;
+      } else if (block.kind === 'quote') {
+        const found = noteIdIn(block.blocks, needle);
+        if (found !== undefined) return found;
+      } else if (block.kind === 'list') {
+        for (const item of block.items) {
+          const found = noteIdIn(item, needle);
+          if (found !== undefined) return found;
+        }
+      }
+    }
+    return undefined;
+  };
+
+  const noteText = (blocks: readonly ProseBlock[]): string =>
+    blocks
+      .map((block) => {
+        if (block.kind === 'paragraph' || block.kind === 'heading') return block.runs.map((run) => run.text).join('');
+        if (block.kind === 'code') return block.text;
+        if (block.kind === 'quote') return noteText(block.blocks);
+        if (block.kind === 'list') return block.items.map((item) => noteText(item)).join(' ');
+        return '';
+      })
+      .join(' ');
+
+  it('moves a marker inside a moved note with it, so a note in a note still cites its own part', () => {
+    const blocks = matterBlocks().map((block) => {
+      if (block.kind === 'scene') return { ...block, body: 'The tide rose.[^1]\n\n[^1]: Manuscript source.\n\n[^2]: Manuscript second source.' };
+      if (block.kind === 'frontmatter' && block.fmKind === 'abstract') {
+        return { ...block, text: 'This thesis studies the tide.[^1]\n\n[^1]: Abstract source, with [^2].\n\n[^2]: Abstract second source.' };
+      }
+      return block;
+    });
+    const parsed = parseProse(renderMarkdown(matterInput({ blocks })));
+    const outer = parsed.notes.get(noteIdIn(parsed.blocks, 'This thesis studies the tide.') ?? '') ?? [];
+    expect(noteText(outer)).toContain('Abstract source');
+    const nested = parsed.notes.get(noteIdIn(outer, 'Abstract source') ?? '') ?? [];
+    expect(noteText(nested)).toContain('Abstract second source.');
+    expect(noteText(nested)).not.toContain('Manuscript second source.');
+  });
+
+  it('measures a note label past an escaped bracket, so a moved note stays a definition', () => {
+    const blocks = matterBlocks().map((block) => {
+      if (block.kind === 'scene') return { ...block, body: 'The tide rose.[^a\\]b]\n\n[^a\\]b]: Manuscript source.' };
+      if (block.kind === 'frontmatter' && block.fmKind === 'abstract') return { ...block, text: 'This thesis studies the tide.[^a\\]b]\n\n[^a\\]b]: Abstract source.' };
+      return block;
+    });
+    const markdown = renderMarkdown(matterInput({ blocks }));
+    expect(markdown).not.toContain('[^matter-1]b]');
+    const parsed = parseProse(markdown);
+    expect(noteText(parsed.notes.get(noteIdIn(parsed.blocks, 'The tide rose.') ?? '') ?? [])).toContain('Manuscript source.');
+    expect(noteText(parsed.notes.get(noteIdIn(parsed.blocks, 'This thesis studies the tide.') ?? '') ?? [])).toContain('Abstract source.');
+  });
+
+  it('never gives a moved note a label another matter field already defines', () => {
+    const blocks = matterBlocks().map((block) => {
+      if (block.kind === 'scene') return { ...block, body: 'The tide rose.[^1]\n\n[^1]: Manuscript source.' };
+      if (block.kind === 'frontmatter' && block.fmKind === 'abstract') {
+        return { ...block, text: 'This thesis studies the tide.[^1]\n\n[^1]: Abstract source, see also [^matter-1].' };
+      }
+      if (block.kind === 'backmatter' && block.bmKind === 'appendix') return { ...block, text: 'Raw readings.[^matter-1]\n\n[^matter-1]: Appendix source.' };
+      return block;
+    });
+    const parsed = parseProse(renderMarkdown(matterInput({ blocks })));
+    const outer = parsed.notes.get(noteIdIn(parsed.blocks, 'This thesis studies the tide.') ?? '') ?? [];
+    expect(noteText(outer)).toContain('Abstract source');
+    expect(noteText(parsed.notes.get(noteIdIn(outer, 'Abstract source') ?? '') ?? [])).toContain('Appendix source.');
+    expect(noteText(parsed.notes.get(noteIdIn(parsed.blocks, 'Raw readings.') ?? '') ?? [])).toContain('Appendix source.');
+  });
+});
