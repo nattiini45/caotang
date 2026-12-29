@@ -1,0 +1,7 @@
+---
+section: Added
+---
+
+- The Study › Thesis recipe is now an academic submission: the Academic template, A4 paper, roman-then-arabic Word page numbers, lists of figures and tables, and a declaration page at the end with its heading, the writer's own wording and a signature line (recipe options `subjectSemester`, `module`, `semester`, `matriculationNumber`, `abstract`, `abbreviations`, `appendix`, `declaration`, `declarationHeading`, `listOfFigures`, `listOfTables`, `declarationPage`, `pageNumbering`, with the existing `pageSize`). The export dialog offers the Deckblatt lines and the front and back matter settings for the prose formats; the AI-use annex (#428) is specified in the exporter notes and not built here (#444).
+- A recipe that prints its own list of figures or of tables in the front matter keeps that page as the book's list; the compile no longer appends a second list of that kind at the end (#444).
+- A footnote in the front or back matter keeps its own source: in a Markdown export its label is moved out of the way of the manuscript's notes, a note inside it moves with it, and the compile never gives it a label another matter field already uses; in the prose PDF a note too tall to sit beside its marker keeps the marker on its page and continues at the following pages' feet (#444).

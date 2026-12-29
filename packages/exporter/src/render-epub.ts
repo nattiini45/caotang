@@ -41,6 +41,7 @@
 
 import type { ZipOptions } from 'fflate/browser';
 import { boilerplateOf, hasTitlePage, outlineOf, type Outline, type RenderInput } from './render-input.js';
+import { matterHeading } from './matter.js';
 import type { FlatBlock } from './types.js';
 
 /** The MIME type an EPUB is served as, and the first entry of the container. */
@@ -119,14 +120,20 @@ export async function renderEpub(input: EpubInput): Promise<Uint8Array> {
  * dropped nor given the book's title as a heading it does not have.
  */
 function buildSections(input: RenderInput, outline: Outline): Section[] {
-  type Draft = { heading: string; headedBy?: string; level: number; part: boolean; blocks: FlatBlock[] };
+  type Draft = { heading: string; headedBy?: string; level: number; part: boolean; backMatter?: boolean; blocks: FlatBlock[] };
   const sections: Draft[] = [];
   const headings = new Map(outline.headings.map((heading) => [heading.blockIndex, heading] as const));
   const words = boilerplateOf(input);
   const headingOf = (title: string): string => (title.trim() === '' ? words.untitled : title);
   let current: Draft | undefined;
   for (const [index, block] of input.blocks.entries()) {
-    if (block.kind === 'frontmatter') continue;
+    if (block.kind === 'frontmatter') {
+      if (block.fmKind === 'titlepage') continue;
+      sections.push({ heading: matterHeading(input, block) || input.title, level: 1, part: false, blocks: [block] });
+      current = undefined;
+      continue;
+    }
+    if (block.kind === 'backmatter') continue;
     if (block.kind === 'chapter') {
       current = { heading: headings.get(index)?.label ?? headingOf(block.title), level: block.level, part: block.part === true, blocks: [] };
       sections.push(current);
@@ -152,6 +159,11 @@ function buildSections(input: RenderInput, outline: Outline): Section[] {
       blocks: [{ kind: 'bibliography', heading: input.bibliography.heading, markdown: input.bibliography.markdown }],
     });
   }
+  // The back matter follows the bibliography, so the declaration is the book's last page (exporter.md §2).
+  for (const block of input.blocks) {
+    if (block.kind !== 'backmatter') continue;
+    sections.push({ heading: matterHeading(input, block) || input.title, level: 1, part: false, backMatter: true, blocks: [block] });
+  }
 
   return sections.map((section, index) => ({
     file: `chapter-${String(index + 1).padStart(3, '0')}.xhtml`,
@@ -160,6 +172,7 @@ function buildSections(input: RenderInput, outline: Outline): Section[] {
     ...(section.headedBy === undefined ? {} : { headedBy: section.headedBy }),
     level: section.level,
     part: section.part,
+    ...(section.backMatter === true ? { backMatter: true } : {}),
     blocks: section.blocks,
   }));
 }

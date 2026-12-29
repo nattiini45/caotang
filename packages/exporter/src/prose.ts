@@ -97,6 +97,103 @@ export interface ParsedProse {
   readonly paragraphStarts: readonly number[];
 }
 
+/** One `[^label]` token in a body: its normalised identifier and the raw span of the whole token. */
+export interface NoteToken {
+  readonly id: string;
+  readonly from: number;
+  readonly to: number;
+}
+
+/**
+ * The end of a `[^label]` token that starts at `from`, past any escaped bracket or backslash: `[^a\]b]` is one token, so
+ * a span that stopped at its first `]` would leave the rest of the label behind as text.
+ */
+function noteTokenEnd(body: string, from: number): number | undefined {
+  if (!body.startsWith('[^', from)) return undefined;
+  let at = from + 2;
+  while (at < body.length) {
+    const char = body[at];
+    if (char === '\\') {
+      at += 2;
+      continue;
+    }
+    if (char === ']') return at + 1;
+    if (char === '\n') return undefined;
+    at += 1;
+  }
+  return undefined;
+}
+
+/**
+ * Every footnote reference and definition of a body as raw token spans, so a renderer can give a note another label in
+ * the source it writes. The spans come from the parse, so a `[^1]` inside a fenced block or a code span is never one, and
+ * a `[^label with spaces]` the parse reads as a link reference is not a footnote here either — exactly as `parseProse`
+ * reads them. A marker inside a note is a reference like any other, so it is reported too.
+ */
+export function noteTokensOf(body: string): { readonly references: readonly NoteToken[]; readonly definitions: readonly NoteToken[] } {
+  const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as Root;
+  const references: NoteToken[] = [];
+  const definitions: NoteToken[] = [];
+  const tokenOf = (node: { readonly position?: { readonly start?: { readonly offset?: number }; readonly end?: { readonly offset?: number } } | null; readonly identifier?: string }, definition: boolean): NoteToken | undefined => {
+    const from = node.position?.start?.offset;
+    if (typeof from !== 'number' || typeof node.identifier !== 'string') return undefined;
+    // A reference's own position ends with its label; a definition's runs to the end of its text, so its label is measured.
+    const parsedEnd = node.position?.end?.offset;
+    const whole = !definition && typeof parsedEnd === 'number' && parsedEnd > from && body.startsWith('[^', from) && body[parsedEnd - 1] === ']';
+    const to = whole ? parsedEnd : noteTokenEnd(body, from);
+    return to === undefined ? undefined : { id: node.identifier, from, to };
+  };
+  const walk = (nodes: readonly Content[]): void => {
+    for (const node of nodes) {
+      if (node.type === 'footnoteReference') {
+        const token = tokenOf(node as { position?: { start?: { offset?: number }; end?: { offset?: number } } | null; identifier?: string }, false);
+        if (token !== undefined) references.push(token);
+      } else if (node.type === 'footnoteDefinition') {
+        const token = tokenOf(node as { position?: { start?: { offset?: number }; end?: { offset?: number } } | null; identifier?: string }, true);
+        if (token !== undefined) definitions.push(token);
+      }
+      // Every node's children are read whatever the node is: a note may hold a marker of its own, and that marker moves
+      // with the note it sits in.
+      if ('children' in node) walk(node.children as readonly Content[]);
+    }
+  };
+  walk(tree.children);
+  return { references, definitions };
+}
+
+/**
+ * The header row's cells of every GFM table in a body, taken from the same parse the prose model uses, so a one-column
+ * table and an inline-marked cell read as they do in the body. Fenced code is code, never a table.
+ */
+export function tableHeadersOf(body: string): string[][] {
+  const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as Root;
+  const out: string[][] = [];
+  const walk = (nodes: readonly Content[]): void => {
+    for (const node of nodes) {
+      if (node.type === 'table') {
+        const header = (node as { children?: { children?: { children?: PhrasingContent[] }[] }[] }).children?.[0];
+        if (header === undefined) continue;
+        const cells = (header.children ?? []).map((cell) => phrasingText(cell.children ?? []).trim());
+        if (cells.length > 0) out.push(cells);
+      } else if ('children' in node) {
+        walk(node.children as readonly Content[]);
+      }
+    }
+  };
+  walk(tree.children);
+  return out;
+}
+
+function phrasingText(nodes: readonly PhrasingContent[]): string {
+  return nodes
+    .map((node) => {
+      if ('value' in node && typeof (node as { value?: unknown }).value === 'string') return (node as unknown as { value: string }).value;
+      if ('children' in node) return phrasingText((node as { children: PhrasingContent[] }).children);
+      return '';
+    })
+    .join('');
+}
+
 /**
  * The label spans the scanner accepted in the raw body (crossref.ts), looked up by the raw offsets parseProse sees through
  * mdast positions: a `fig` label by where it starts, a trailing `tbl`, `clause` or `sec` label by where it ends. Attachment

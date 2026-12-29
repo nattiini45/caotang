@@ -605,6 +605,25 @@ export type RecipeOptionsParams = {
   institution?: string;
   course?: string;
   supervisor?: string;
+  /** The academic Deckblatt's further lines (exporter.md §2): Fachsemester, Modul, Semester, Matrikelnummer. Absent: not printed. */
+  subjectSemester?: string;
+  module?: string;
+  semester?: string;
+  matriculationNumber?: string;
+  /** The front and back matter pages' own wording (exporter.md §2). Absent or empty: no page (except the declaration). */
+  abstract?: string;
+  abbreviations?: string;
+  appendix?: string;
+  declaration?: string;
+  /** The declaration page's heading, over the project language's word (exporter.md §2). */
+  declarationHeading?: string;
+  /** The front matter lists of figures and of tables (exporter.md §2). Absent: off. */
+  listOfFigures?: boolean;
+  listOfTables?: boolean;
+  /** The book ends with the declaration page, its heading and a signature line (exporter.md §2). Absent: off. */
+  declarationPage?: boolean;
+  /** `roman-arabic`: front matter in lower roman, the body restarted at 1 (exporter.md §2). Absent: the format's own. Only DOCX reads it. */
+  pageNumbering?: 'roman-arabic';
   charLimit?: number;
   /** The screenplay PDF's scene numbers (screenplay.md §5.3). */
   sceneNumbers?: SceneNumbersOption;

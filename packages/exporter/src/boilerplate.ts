@@ -7,6 +7,17 @@
  * empty scene, the file name of a book with no title. A title the writer typed is never replaced.
  */
 
+/** The words the front and back matter pages print (exporter.md §2, Front and back matter). */
+export interface MatterWords {
+  readonly abstract: string;
+  readonly listOfFigures: string;
+  readonly listOfTables: string;
+  readonly abbreviations: string;
+  readonly appendix: string;
+  readonly declaration: string;
+  readonly signature: string;
+}
+
 export interface Boilerplate {
   /** The heading of the contents list: the DOCX field and heading, the EPUB navigation, the Markdown list, and the `toc` landmark. */
   readonly contents: string;
@@ -36,6 +47,34 @@ export interface Boilerplate {
   readonly listOfFigures: string;
   /** The heading over the list of tables a compile appends. */
   readonly listOfTables: string;
+  /** The front and back matter words, in the project's language (exporter.md §2). */
+  readonly matter?: MatterWords;
+}
+
+const MATTER: Readonly<Record<'en' | 'de', MatterWords>> = {
+  en: {
+    abstract: 'Abstract',
+    listOfFigures: 'List of Figures',
+    listOfTables: 'List of Tables',
+    abbreviations: 'Abbreviations',
+    appendix: 'Appendix',
+    declaration: 'Declaration',
+    signature: 'Signature',
+  },
+  de: {
+    abstract: 'Zusammenfassung',
+    listOfFigures: 'Abbildungsverzeichnis',
+    listOfTables: 'Tabellenverzeichnis',
+    abbreviations: 'Abkürzungsverzeichnis',
+    appendix: 'Anhang',
+    declaration: 'Eigenständigkeitserklärung',
+    signature: 'Unterschrift',
+  },
+};
+
+/** The front and back matter words for a project language; a language without a row reads English. */
+export function matterWordsFor(language: string | undefined): MatterWords {
+  return keyOf(language ?? 'en') === 'de' ? MATTER.de : MATTER.en;
 }
 
 const ENGLISH: Boilerplate = {
@@ -380,8 +419,9 @@ function keyOf(tag: string): string {
 /** The boilerplate for a project language, with a recipe's own contents heading over it. A blank override is no override. */
 export function boilerplateFor(language: string | undefined, overrides?: { readonly contents?: string }): Boilerplate {
   const base = TABLE[keyOf(language ?? 'en')] ?? ENGLISH;
+  const matter = matterWordsFor(language);
   const contents = overrides?.contents?.trim() ?? '';
-  return contents === '' ? base : { ...base, contents };
+  return contents === '' ? { ...base, matter } : { ...base, matter, contents };
 }
 
 /** The heading a bibliography is written under, in the project language (csl.md §14). */

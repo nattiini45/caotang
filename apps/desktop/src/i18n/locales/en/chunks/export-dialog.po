@@ -35,6 +35,16 @@ msgid "A4"
 msgstr "A4"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Abbreviations"
+msgstr "Abbreviations"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Abstract"
+msgstr "Abstract"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/export/recipe-options.ts
 msgid "Academic"
 msgstr "Academic"
@@ -43,6 +53,16 @@ msgstr "Academic"
 #: apps/desktop/src/components/export/recipe-options.ts
 msgid "APA"
 msgstr "APA"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Appendix"
+msgstr "Appendix"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Arabic, numbered from 1"
+msgstr "Arabic, numbered from 1"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/export/recipe-options.ts
@@ -205,6 +225,21 @@ msgid "Crop marks: print the trim lines in the margin"
 msgstr "Crop marks: print the trim lines in the margin"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Declaration heading"
+msgstr "Declaration heading"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Declaration page at the end"
+msgstr "Declaration page at the end"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Declaration wording"
+msgstr "Declaration wording"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/export/recipe-options.ts
 msgid "Default"
 msgstr "Default"
@@ -351,14 +386,34 @@ msgid "Link to them in the project folder"
 msgstr "Link to them in the project folder"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "List of figures"
+msgstr "List of figures"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "List of tables"
+msgstr "List of tables"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/export/format-groups.ts
 msgid "Markdown (.md)"
 msgstr "Markdown (.md)"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Matriculation number"
+msgstr "Matriculation number"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/export/format-groups.ts
 msgid "Media"
 msgstr "Media"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Module"
+msgstr "Module"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
@@ -429,6 +484,11 @@ msgstr "Only “{title}”"
 #: apps/desktop/src/components/export/recipe-options.ts
 msgid "OSCOLA"
 msgstr "OSCOLA"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Page numbers"
+msgstr "Page numbers"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
@@ -514,6 +574,11 @@ msgid "Right margin"
 msgstr "Right margin"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Roman in the front matter, then Arabic from 1"
+msgstr "Roman in the front matter, then Arabic from 1"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/export/format-groups.ts
 msgid "RSS feed (.rss.xml)"
 msgstr "RSS feed (.rss.xml)"
@@ -542,6 +607,11 @@ msgstr "Scene numbers"
 #: apps/desktop/src/components/export/format-groups.ts
 msgid "Screenplay PDF (.pdf)"
 msgstr "Screenplay PDF (.pdf)"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Semester"
+msgstr "Semester"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
@@ -588,6 +658,11 @@ msgstr "Storyboard contact sheet (.pdf)"
 #: apps/desktop/src/components/export/format-groups.ts
 msgid "Styled headings, and a contents field Word can update."
 msgstr "Styled headings, and a contents field Word can update."
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Subject semester"
+msgstr "Subject semester"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/export/recipe-settings.tsx
@@ -840,3 +915,8 @@ msgstr "Word (.docx)"
 #: apps/desktop/src/components/export/recipe-options.ts
 msgid "Write a [Picture: caption] line in their place"
 msgstr "Write a [Picture: caption] line in their place"
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/export/recipe-settings.tsx
+msgid "Your own wording goes on the page above a signature line. Leave it empty and the page prints the heading and the signature line only."
+msgstr "Your own wording goes on the page above a signature line. Leave it empty and the page prints the heading and the signature line only."

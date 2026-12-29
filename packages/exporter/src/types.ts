@@ -162,7 +162,17 @@ export interface ExportRecipe {
  * `titlepage` (copyright and custom front/back matter land in v0.2, §2).
  */
 export type FlatBlock =
-  | { readonly kind: 'frontmatter'; readonly fmKind: 'titlepage' | 'copyright' | 'custom'; readonly docId?: string }
+  | {
+      readonly kind: 'frontmatter';
+      readonly fmKind: 'titlepage' | 'copyright' | 'custom' | 'abstract' | 'list-of-figures' | 'list-of-tables' | 'abbreviations';
+      readonly docId?: string;
+      /** A heading the recipe named for this page, over the project language's own word. */
+      readonly heading?: string;
+      /** The writer's own wording for the page, as Markdown (exporter.md §2). */
+      readonly text?: string;
+      /** A list's entries in reading order: a list of figures or a list of tables. */
+      readonly entries?: readonly string[];
+    }
   // `synopsis` is the section's `=` line (screenplay.md §2.2): present only when the folder has one. `part` marks a part heading, a
   // folder that holds chapters (project-format §2): present only on a part, whose `number` then counts parts, not chapters. `level`
   // is the folder's depth under the section, 1 at the top. The parity test in test/flat-block-parity.test.ts pins this declaration
@@ -184,7 +194,15 @@ export type FlatBlock =
    * compile's own output, appended after the last scene so every format writes it at the book's end in its own idiom.
    */
   | { readonly kind: 'bibliography'; readonly heading: string; readonly markdown: string }
-  | { readonly kind: 'backmatter'; readonly bmKind: 'about-author' | 'custom'; readonly docId?: string };
+  | {
+      readonly kind: 'backmatter';
+      readonly bmKind: 'about-author' | 'custom' | 'appendix' | 'declaration';
+      readonly docId?: string;
+      readonly heading?: string;
+      readonly text?: string;
+      /** Whether the page ends with a signature line (exporter.md §2). */
+      readonly signatureLine?: boolean;
+    };
 
 /**
  * exporter.md §2 stage 4: one entry per compile, appended to `exports/compile-log.json`.
