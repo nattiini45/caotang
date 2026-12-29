@@ -313,6 +313,51 @@ describe("Scene info's Escape", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
+  it('closes it while a glass popover is only shrinking back, which is inert and has no key left to answer', async () => {
+    await opened();
+    // The popover stays in the page, inert, for its exit animation, with the menu inside it; focus is back on its opener.
+    const opener = document.createElement('button');
+    const popover = document.createElement('div');
+    popover.className = 'modern-popover';
+    popover.setAttribute('inert', '');
+    const menu = document.createElement('div');
+    menu.setAttribute('role', 'menu');
+    popover.append(menu);
+    view.host.append(opener, popover);
+    opener.focus();
+    const event = escape(opener);
+    expect(sceneInfoState().open).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('leaves it open to a menu that is open beside a glass popover that is shrinking back', async () => {
+    await opened();
+    const opener = document.createElement('button');
+    const closing = document.createElement('div');
+    closing.className = 'modern-popover';
+    closing.setAttribute('inert', '');
+    const open = document.createElement('div');
+    open.setAttribute('role', 'menu');
+    view.host.append(opener, closing, open);
+    opener.focus();
+    const event = escape(opener);
+    expect(sceneInfoState().open).toBe(true);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
+  it('leaves it open to a surface that marks itself as an Escape owner', async () => {
+    await opened();
+    const form = document.createElement('form');
+    form.setAttribute('data-escape-owner', '');
+    const input = document.createElement('input');
+    form.append(input);
+    view.host.append(form);
+    input.focus();
+    const event = escape(input);
+    expect(sceneInfoState().open).toBe(true);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
   it('leaves it open to the agent\u2019s Sessions popover while it is open, from its trigger, from inside it and from elsewhere', async () => {
     await opened();
     const wrap = document.createElement('div');

@@ -13,7 +13,9 @@ export function SaveCommand({ session, intent }: { readonly session: ProjectSess
   const close = (): void => { setOpen(false); requestAnimationFrame(() => toggle.current?.focus()); };
   if (!open) return <button ref={toggle} type="button" className="button is-quiet" onClick={() => setOpen(true)}>{t`Save as command…`}</button>;
   return (
-    <form className="settings-form" aria-label={t`Save as command`} onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } }} onSubmit={(event) => {
+    // Escape closes this form and nothing behind it. A surface that captures Escape before it reaches the form (Scene info,
+    // modern-interface.md §8.2) reads `data-escape-owner` and leaves the key here.
+    <form className="settings-form" aria-label={t`Save as command`} data-escape-owner="" onKeyDown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); close(); } }} onSubmit={(event) => {
       event.preventDefault();
       const problem = savedCommandProblem(name, [...session.state.skills.keys()]);
       if (problem !== undefined) { setMessage(problem); return; }
