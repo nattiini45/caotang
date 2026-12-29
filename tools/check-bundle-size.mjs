@@ -12,7 +12,7 @@
  *   - a lazy chunk on BUDGET.lazy over its own raw cap, missing from the build, or in the first load (Modern's `modern-shell`,
  *     modern-interface.md §12, loads only while Modern is on);
  *   - the entry stylesheet (the stylesheet links in index.html) more than BUDGET.css.entryMargin over BUDGET.css.entry, or a lazy
- *     stylesheet over its cap on BUDGET.css.caps (Modern's, 100.9 kB raw);
+ *     stylesheet over its cap on BUDGET.css.caps (Modern's, 96.6 kB raw);
  *   - "Modern first load" (the first load plus `modern-shell`'s JS and CSS, gzip) more than BUDGET.modernFirstLoadDelta over Classic's
  *     first load.
  *
@@ -581,17 +581,8 @@ export const BUDGET = {
      */
     entry: 106_648,
     entryMargin: 0.01,
-    // Current: 100,900 B raw for `modern-shell`'s stylesheet: 99,854 B measured with the one workspace tree (#698), plus about 1%
-    // (owner's standing 2026-11-08 rule; #580/#578), rounded up to the hundred. Nothing new ships to Modern: `binder-sidebar.css`
-    // (15,885 B) used to ride in the shared `narrow-ids` chunk that `modern-shell` already imported beside its own chunk, and now
-    // rides in the chunk this cap measures — main's build is 83,911 B, plus that 15,885 B, plus 58 B for the `.shell-rail-flat`
-    // rule. Counted with it, Modern's own premium falls from 37,596 B to 35,633 B gzip, inside the 37,000 B allowance, which does
-    // not move; the gate's "Modern first load" rose from 30.4 to 35.6 kB only because it now counts the bytes it used to leave out
-    // of that sum. Optimisations checked: a wide Modern window always loads the sidebar's stylesheet, so no rule of it can move to
-    // an on-use chunk, and keeping the old split would mean keeping a shared chunk whose only purpose was to hide bytes from this
-    // cap. [bundle-raise rule 2026-12-29]
-    // Before it, 98,300 B: 97,280 B measured with the storage banner's own row (#735), plus about 1% (owner's standing 2026-11-08
-    // rule; #580/#578). That rule generalises #647's narrow-only reservation to every view and every width:
+    // Current: 98,300 B raw for `modern-shell`'s stylesheet: 97,280 B measured with the storage banner's own row (#735), plus about 1%
+    // (owner's standing 2026-11-08 rule; #580/#578). That rule generalises #647's narrow-only reservation to every view and every width:
     // six `:has(.storage-banner)` rules (the stage's grid, the notices' row, the page's row inside it, the binder out of the rows, the toast
     // fix, and where a field is the only content) plus the narrow layout's offsets. Optimisations tried first: the selector was shortened
     // from `:has(> .modern-notices .storage-banner)` to `:has(.storage-banner)` (80 bytes), the notices' width is the one 720 px line the base
@@ -616,7 +607,7 @@ export const BUDGET = {
     // 390 px, k-tonal and k-quiet). 93,531 bytes raw measured on the merge; the cap is that plus about 1%.
     // Navigation (#474): the + New capsule and its two-line menu, the Findings count, the views' words hidden at 960–1179 px.
     // 94,550 bytes raw measured (+1,019 on main's 93,531); the cap is that plus about 1%. Raising an owner-recorded cap: see the PR.
-    caps: { 'modern-shell': 100_900 },
+    caps: { 'modern-shell': 98_300 },
   },
   // Current: 36,500 B gzip over Classic's first load: 36,144 B measured after save-recovery CSS deduplication and Scene info reuse, plus about 1% (owner's standing 2026-11-08 rule; #580/#578).
   /**

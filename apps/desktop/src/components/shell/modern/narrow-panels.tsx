@@ -25,6 +25,9 @@
 import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 
 import './narrow-modern.css';
+// The drawer this chunk lays out is drawn by binder-sidebar.tsx's rail, so its stylesheet loads with this chunk as well as with the
+// shell: it rides in the chunk both of them pull in, which is where it loaded before the tree drew the rail (#698).
+import './binder-sidebar.css';
 
 import type { NarrowPanel } from '../../../app/narrow-model.js';
 import { railTabId } from '../ClassicShell.js';

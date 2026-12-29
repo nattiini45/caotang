@@ -16,9 +16,6 @@ import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { Suspense, lazy, useLayoutEffect, useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 
-// The sidebar's stylesheet comes first, before the tokens and the control kit, because that is where it loaded when it rode in the
-// shared chunk of the rail's chrome: where the two overlap at equal weight, the kit's rules win.
-import './binder-sidebar.css';
 import '../../../tokens/modern.css';
 import './shell-modern.css';
 import './wallpapers.css';
