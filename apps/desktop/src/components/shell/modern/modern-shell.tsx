@@ -188,7 +188,7 @@ export function modernArrangement(regions: ShellRegions): ShellArrangement {
   // Focus mode (§8.8) fades the ornaments, the binder, Scene info and the agent window rather than taking them away (focus-mode.tsx), so
   // they get the view as if the rails were shown; the page keeps focus mode's room above.
   const chrome: ShellRegions = view.hideRails ? { ...regions, view: { ...view, hideRails: false } } : regions;
-  const slot = (Slot: ModernSlot | null): ReactNode => (Slot === null ? null : <Slot regions={chrome} pageId={PAGE_ID} lastAgent={lastAgent()} />);
+  const slot = (Slot: ModernSlot | null): ReactNode => (Slot === null ? null : <Slot regions={chrome} pageId={PAGE_ID} lastAgent={lastAgent()} railsHidden={view.hideRails} />);
   const focusMode = view.focusMode ? (
     <LazyBoundary label={t`Focus mode`} variant="toast">
       <Suspense fallback={null}>

@@ -15,10 +15,13 @@ export function useSession(session: ProjectSession): number {
   return useSyncExternalStore(session.subscribe, session.getVersion);
 }
 
+/** The Modern disclosures Escape dismisses: **More** (the binder's, the editor's, the review bar's) and the Codex filter, while open. */
+export const DISMISSIBLE_DISCLOSURES = 'details.k-more[open], details.codex-filter[open]';
+
 export function useDisclosureDismissal(): void {
   useEffect(() => {
     const opened = (): HTMLDetailsElement[] => currentInterface() === 'modern'
-      ? Array.from(document.querySelectorAll<HTMLDetailsElement>('details.k-more[open], details.codex-filter[open]'))
+      ? Array.from(document.querySelectorAll<HTMLDetailsElement>(DISMISSIBLE_DISCLOSURES))
         .filter((details) => details.closest('[inert]') === null && details.getClientRects().length > 0)
       : [];
     const onPointer = (event: PointerEvent): void => {
@@ -29,7 +32,8 @@ export function useDisclosureDismissal(): void {
       }
     };
     const onKey = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.isComposing) return;
+      // A key another surface has already answered (Scene info's popover, §8.2) stays with that surface: one Escape closes one thing.
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
       if (event.target instanceof HTMLSelectElement && CSS.supports('selector(:open)') && event.target.matches(':open')) return;
       const surface = event.target instanceof Element ? event.target.closest('dialog[open], [role="dialog"], [role="menu"]') : null;
       const disclosures = opened().filter((details) => surface === null || surface.contains(details));

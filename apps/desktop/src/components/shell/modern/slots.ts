@@ -38,6 +38,11 @@ export interface ModernSlotProps {
   /** The id of the page (`main`), for a control that moves focus to it or names it (`aria-controls`). */
   readonly pageId: string;
   readonly lastAgent?: SidebarTab | null;
+  /**
+   * True while focus mode hides the rails (§8.8). A slot's regions say the rails are shown, so that the chrome fades rather than
+   * unmounts; a slot that must leave a key to focus mode's own Escape reads this instead.
+   */
+  readonly railsHidden?: boolean;
 }
 
 export type ModernSlot = ComponentType<ModernSlotProps>;

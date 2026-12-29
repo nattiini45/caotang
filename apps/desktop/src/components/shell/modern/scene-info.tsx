@@ -11,8 +11,10 @@
  * - Closing: the opener, **Close**, a click outside, or Escape. Escape in a field commits the field first (its blur writes the draft,
  *   as everywhere else), then closes, and focus returns to the opener (§8.2). A menu or form inside that answers Escape itself keeps
  *   it. Escape from outside the panel closes a popover too, and spends the key: focus moves in a frame after it opens, so a writer
- *   who presses Escape before that is not left with the popover over the page, and a menu, a list or a modal dialog that has the key
- *   keeps it (§8.11). Docked, a key that lands outside it is left to whatever has it, as it always was.
+ *   who presses Escape before that is not left with the popover over the page. The key stays with whatever answers it first (§8.11):
+ *   an input method, a modal dialog, a menu, a list, a combobox whose popup is open, a disclosure that has the focus, or a surface
+ *   that has already answered it. Docked, a key that lands outside it is left to whatever has it, as it always was, and while focus
+ *   mode hides the rails Escape brings the faded chrome back instead (§8.8).
  * - **Keep open** docks it beside the page as a companion panel: a click outside no longer closes it, Escape gives focus back to the
  *   opener and leaves it open. The page moves over for it; from 1,280 px down it overlaps the page as a sheet (§8.4); below 960 px it
  *   is a bottom sheet with no scrim, the page live above it (#364). Focus mode hides it, as the Writing setting hides Classic's
@@ -40,10 +42,10 @@ import { flushSync } from 'react-dom';
 import './scene-info.css';
 
 import { onInspectorRequest } from '../../../app/inspector-request.js';
-import { MODAL_DIALOG_SELECTOR } from '../../../app/keymap.js';
+import { isImeEnter, MODAL_DIALOG_SELECTOR } from '../../../app/keymap.js';
 import type { InspectorGrouping } from '../../Inspector.js';
 import { TargetQuickSet } from '../../TargetQuickSet.js';
-import { overlayBand } from '../../shared.js';
+import { DISMISSIBLE_DISCLOSURES, overlayBand } from '../../shared.js';
 import type { ShellRegions } from '../regions.js';
 import { SceneFindings } from './scene-findings.js';
 import { currentMotion } from './morph.js';
@@ -61,7 +63,7 @@ import {
 } from './scene-info-store.js';
 import type { ModernSlotProps } from './slots.js';
 
-export function SceneInfo({ regions }: ModernSlotProps): ReactNode {
+export function SceneInfo({ regions, railsHidden = false }: ModernSlotProps): ReactNode {
   const info = useSceneInfo();
 
   // The routes (Edit synopsis, Ctrl+Shift+Y): open on the synopsis now, so the route's own focus finds the field in this frame.
@@ -76,21 +78,32 @@ export function SceneInfo({ regions }: ModernSlotProps): ReactNode {
   // Escape from outside the panel closes it as well (§8.2, §8.11): the panel takes focus a frame after it opens, so an Escape pressed
   // before that — or one that lands once focus is back on the opener — would otherwise be lost and the popover would stay over the
   // page. Captured on the window and cancelled, so the surfaces outside it (the sidebar, the agent window, the workspace's own keys)
-  // read the key as answered and only the popover closes; a menu, a list or a modal dialog that has the key keeps it, and one inside
-  // the panel is the panel's own handler's, which commits the field first.
+  // read the key as answered and only the popover closes; whatever answers the key first keeps it, and one inside the panel is the
+  // panel's own handler's, which commits the field first.
   const escape = useRef<(event: KeyboardEvent) => void>(() => undefined);
-  useEffect(() => {
+  useLayoutEffect(() => {
     escape.current = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+      // The Escape that cancels an input method's candidate is the input method's (#188): Safari reports it with `isComposing`
+      // already false and only keyCode 229 left.
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeEnter(event)) return;
       const state = sceneInfoState();
-      // Focus mode hides it with the rails (§8.8): Escape there brings the hidden chrome back, it does not close what is not showing.
-      // Docked, it is a companion panel and not a popover: a key that lands outside it is not its own, and stays with whatever has it.
-      if (!state.open || state.docked || regions.view.hideRails) return;
+      // Not a popover to close: nothing is open; docked, where a key that lands outside it was never its own; and focus mode, which
+      // fades the chrome and keeps it (§8.8), where Escape brings it back rather than closing what it shows again. The shell hands a
+      // slot the view as if the rails were shown, so focus mode is `railsHidden`, not `regions.view.hideRails`.
+      if (!state.open || state.docked || railsHidden) return;
       const target = event.target;
       if (!(target instanceof Element)) return;
       if (document.getElementById(SCENE_INFO_ID)?.contains(target) === true) return;
+      // Innermost first (§8.11): a modal dialog, a menu, a list, a combobox whose popup is open (the Intent box's commands, which the
+      // box keeps beside it only while it shows them) and a Modern disclosure that has the focus answer their own Escape.
       if (target.closest(MODAL_DIALOG_SELECTOR) !== null) return;
       if (target.closest('[role="menu"], [role="listbox"]') !== null) return;
+      const box = target.closest('[role="combobox"]');
+      if (box !== null) {
+        const popup = box.parentElement?.querySelector('[popover]') ?? null;
+        if (box.getAttribute('aria-expanded') === 'true' || popup !== null) return;
+      }
+      if (target.closest(DISMISSIBLE_DISCLOSURES) !== null) return;
       event.preventDefault();
       closeSceneInfo();
     };
