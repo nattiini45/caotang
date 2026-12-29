@@ -10,6 +10,7 @@ import { act } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { ShellRegions } from '../src/components/shell/regions.js';
+import { FocusMode } from '../src/components/shell/modern/focus-mode.js';
 import { SceneInfo } from '../src/components/shell/modern/scene-info.js';
 import { openSceneInfo, resetSceneInfo, sceneInfoState, setSceneInfoDocked } from '../src/components/shell/modern/scene-info-store.js';
 import { setupView } from './support/dom.js';
@@ -38,6 +39,37 @@ beforeEach(() => {
 });
 
 const view = setupView({ id: 'root', stubs: ['matchMedia', 'resizeObserver', 'layout'] });
+
+/** The regions focus mode reads: the view with the rails hidden, and the action that leaves the mode. */
+function hidingRegions(): ShellRegions {
+  return {
+    ...regions(),
+    view: { hideRails: true, narrow: false },
+    actions: [{ id: 'focus', label: 'Leave focus mode', hint: '', run: () => undefined }],
+  } as unknown as ShellRegions;
+}
+
+/**
+ * Scene info open on the synopsis inside a stage that focus mode has faded, with the field focused. `order` says which of the two
+ * window listeners is registered first: focus mode's, or Scene info's own.
+ */
+async function faded(order: 'focus-first' | 'info-first'): Promise<HTMLElement> {
+  const focus = <FocusMode regions={hidingRegions()} pageId="modern-page" />;
+  const info = <SceneInfo regions={regions()} pageId="modern-page" railsHidden />;
+  await view.render(
+    <div className="modern-stage">
+      {order === 'focus-first' ? focus : info}
+      {order === 'focus-first' ? info : focus}
+    </div>,
+  );
+  act(() => openSceneInfo({ focus: 'synopsis' }));
+  const stage = view.host.querySelector<HTMLElement>('.modern-stage');
+  const panel = view.host.querySelector<HTMLElement>('#modern-scene-info');
+  if (stage === null || panel === null) throw new Error('Scene info did not open');
+  expect(stage.dataset['focus']).toBe('hidden');
+  panel.querySelector<HTMLElement>('#inspector-synopsis')?.focus();
+  return panel;
+}
 
 /**
  * An Escape key press on `target`, as the browser delivers it. `keyCode` is what an input method leaves behind for a key it processed
@@ -191,6 +223,55 @@ describe("Scene info's Escape", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
+  it('leaves it open to a turn\u2019s rewind menu that is open, from its actions and from its toggle', async () => {
+    await opened();
+    const menu = document.createElement('div');
+    menu.className = 'turn-menu';
+    const toggle = document.createElement('button');
+    toggle.className = 'turn-menu-toggle';
+    toggle.setAttribute('aria-expanded', 'true');
+    const panel = document.createElement('div');
+    panel.className = 'turn-menu-panel';
+    panel.setAttribute('role', 'group');
+    const item = document.createElement('button');
+    panel.append(item);
+    menu.append(toggle, panel);
+    view.host.append(menu);
+    const fromItem = escape(item);
+    expect(sceneInfoState().open).toBe(true);
+    expect(fromItem.defaultPrevented).toBe(false);
+    const fromToggle = escape(toggle);
+    expect(sceneInfoState().open).toBe(true);
+    expect(fromToggle.defaultPrevented).toBe(false);
+  });
+
+  it('closes it from a turn\u2019s rewind menu that is closed, which has no Escape of its own', async () => {
+    await opened();
+    const menu = document.createElement('div');
+    menu.className = 'turn-menu';
+    const toggle = document.createElement('button');
+    toggle.className = 'turn-menu-toggle';
+    toggle.setAttribute('aria-expanded', 'false');
+    menu.append(toggle);
+    view.host.append(menu);
+    const event = escape(toggle);
+    expect(sceneInfoState().open).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('leaves it open to the daily-target form', async () => {
+    await opened();
+    const form = document.createElement('form');
+    form.className = 'target-quick-set';
+    const input = document.createElement('input');
+    form.append(input);
+    view.host.append(form);
+    input.focus();
+    const event = escape(input);
+    expect(sceneInfoState().open).toBe(true);
+    expect(event.defaultPrevented).toBe(false);
+  });
+
   it('leaves it open to a key an input method owns', async () => {
     await opened();
     const input = document.createElement('input');
@@ -218,5 +299,43 @@ describe("Scene info's Escape", () => {
     expect(sceneInfoState().open).toBe(true);
     expect(event.defaultPrevented).toBe(false);
     expect(view.host.querySelector('#modern-scene-info')).not.toBeNull();
+  });
+});
+
+describe('Scene info and focus mode', () => {
+  it.each(['focus-first', 'info-first'] as const)(
+    'leaves it open to the Escape that brings the faded chrome back, from inside it (%s)',
+    async (order) => {
+      const panel = await faded(order);
+      const field = panel.querySelector<HTMLElement>('#inspector-synopsis');
+      if (field === null) throw new Error('The synopsis field is missing');
+      let blurred = false;
+      field.addEventListener('blur', () => {
+        blurred = true;
+      });
+      const event = escape(field);
+      expect(sceneInfoState().open).toBe(true);
+      expect(event.defaultPrevented).toBe(false);
+      expect(blurred).toBe(false);
+      expect(view.host.querySelector('.modern-stage')?.getAttribute('data-focus')).toBe('shown');
+      // Shown again, the panel answers the next Escape itself: the field commits and it closes.
+      escape(field);
+      expect(blurred).toBe(true);
+      expect(sceneInfoState().open).toBe(false);
+    },
+  );
+
+  it('answers Escape inside it once focus mode has shown the chrome again', async () => {
+    const panel = await faded('focus-first');
+    const field = panel.querySelector<HTMLElement>('#inspector-synopsis');
+    if (field === null) throw new Error('The synopsis field is missing');
+    // A key outside a text field shows the chrome (§8.8); shown, the panel's Escape is its own again.
+    act(() => {
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    });
+    expect(view.host.querySelector('.modern-stage')?.getAttribute('data-focus')).toBe('shown');
+    const event = escape(field);
+    expect(sceneInfoState().open).toBe(false);
+    expect(event.defaultPrevented).toBe(true);
   });
 });

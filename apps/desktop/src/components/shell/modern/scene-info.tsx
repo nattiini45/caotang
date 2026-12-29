@@ -12,9 +12,10 @@
  *   as everywhere else), then closes, and focus returns to the opener (§8.2). A menu or form inside that answers Escape itself keeps
  *   it. Escape from outside the panel closes a popover too, and spends the key: focus moves in a frame after it opens, so a writer
  *   who presses Escape before that is not left with the popover over the page. The key stays with whatever answers it first (§8.11):
- *   an input method, a modal dialog, a menu, a list, a combobox whose popup is open, a disclosure that has the focus, or a surface
- *   that has already answered it. Docked, a key that lands outside it is left to whatever has it, as it always was, and while focus
- *   mode hides the rails Escape brings the faded chrome back instead (§8.8).
+ *   an input method, a modal dialog, a menu, a list, a combobox whose popup is open, a turn's open rewind menu, the daily-target form,
+ *   a disclosure that has the focus, or a surface that has already answered it. Docked, a key that lands outside it is left to whatever
+ *   has it, as it always was; and focus mode's Escape, the one that brings the faded chrome back, closes nothing — from inside the
+ *   panel as from outside it (§8.8). Shown, the panel answers Escape as it always does.
  * - **Keep open** docks it beside the page as a companion panel: a click outside no longer closes it, Escape gives focus back to the
  *   opener and leaves it open. The page moves over for it; from 1,280 px down it overlaps the page as a sheet (§8.4); below 960 px it
  *   is a bottom sheet with no scrim, the page live above it (#364). Focus mode hides it, as the Writing setting hides Classic's
@@ -48,6 +49,7 @@ import { TargetQuickSet } from '../../TargetQuickSet.js';
 import { DISMISSIBLE_DISCLOSURES, overlayBand } from '../../shared.js';
 import type { ShellRegions } from '../regions.js';
 import { SceneFindings } from './scene-findings.js';
+import { chromeRevealedBy } from './focus-reveal.js';
 import { currentMotion } from './morph.js';
 import { SCENE_INFO_ID, entranceOf, morphFrom, placePopover, type Box, type Placement } from './scene-info-model.js';
 import {
@@ -103,6 +105,11 @@ export function SceneInfo({ regions, railsHidden = false }: ModernSlotProps): Re
         const popup = box.parentElement?.querySelector('[popover]') ?? null;
         if (box.getAttribute('aria-expanded') === 'true' || popup !== null) return;
       }
+      // A turn's rewind menu (TurnMenu) and the daily-target form (TargetQuickSet) are open controls that answer Escape themselves; a
+      // rewind menu that is closed has no Escape of its own, and the popover still answers.
+      if (target.closest('form.target-quick-set') !== null) return;
+      const turnMenu = target.closest('.turn-menu');
+      if (turnMenu !== null && turnMenu.querySelector('.turn-menu-toggle[aria-expanded="true"]') !== null) return;
       if (target.closest(DISMISSIBLE_DISCLOSURES) !== null) return;
       event.preventDefault();
       closeSceneInfo();
@@ -248,6 +255,8 @@ function SceneInfoPanel({
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     // A menu, a picker or the target form inside answers its own Escape first; an input method's Escape is its own.
     if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    // Focus mode's: the key that brings the faded chrome back closes nothing, so the panel is there again (focus-reveal.ts, §8.8).
+    if (chromeRevealedBy(event.nativeEvent)) return;
     event.preventDefault();
     // Escape in a field commits it first: the field's blur writes its draft (useDebouncedText), as leaving it any other way does.
     const active = document.activeElement;
