@@ -10,7 +10,9 @@
  *   synopsis. Focus moves to the first field as the morph starts, not when it ends (§8.3).
  * - Closing: the opener, **Close**, a click outside, or Escape. Escape in a field commits the field first (its blur writes the draft,
  *   as everywhere else), then closes, and focus returns to the opener (§8.2). A menu or form inside that answers Escape itself keeps
- *   it.
+ *   it. Escape from outside the panel closes a popover too, and spends the key: focus moves in a frame after it opens, so a writer
+ *   who presses Escape before that is not left with the popover over the page, and a menu, a list or a modal dialog that has the key
+ *   keeps it (§8.11). Docked, a key that lands outside it is left to whatever has it, as it always was.
  * - **Keep open** docks it beside the page as a companion panel: a click outside no longer closes it, Escape gives focus back to the
  *   opener and leaves it open. The page moves over for it; from 1,280 px down it overlaps the page as a sheet (§8.4); below 960 px it
  *   is a bottom sheet with no scrim, the page live above it (#364). Focus mode hides it, as the Writing setting hides Classic's
@@ -38,6 +40,7 @@ import { flushSync } from 'react-dom';
 import './scene-info.css';
 
 import { onInspectorRequest } from '../../../app/inspector-request.js';
+import { MODAL_DIALOG_SELECTOR } from '../../../app/keymap.js';
 import type { InspectorGrouping } from '../../Inspector.js';
 import { TargetQuickSet } from '../../TargetQuickSet.js';
 import { overlayBand } from '../../shared.js';
@@ -51,6 +54,7 @@ import {
   resetSceneInfo,
   sceneInfoOpener,
   sceneInfoReturnTarget,
+  sceneInfoState,
   setSceneInfoDocked,
   useSceneInfo,
   type SceneInfoFocus,
@@ -69,6 +73,33 @@ export function SceneInfo({ regions }: ModernSlotProps): ReactNode {
       }),
     [],
   );
+  // Escape from outside the panel closes it as well (§8.2, §8.11): the panel takes focus a frame after it opens, so an Escape pressed
+  // before that — or one that lands once focus is back on the opener — would otherwise be lost and the popover would stay over the
+  // page. Captured on the window and cancelled, so the surfaces outside it (the sidebar, the agent window, the workspace's own keys)
+  // read the key as answered and only the popover closes; a menu, a list or a modal dialog that has the key keeps it, and one inside
+  // the panel is the panel's own handler's, which commits the field first.
+  const escape = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  useEffect(() => {
+    escape.current = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+      const state = sceneInfoState();
+      // Focus mode hides it with the rails (§8.8): Escape there brings the hidden chrome back, it does not close what is not showing.
+      // Docked, it is a companion panel and not a popover: a key that lands outside it is not its own, and stays with whatever has it.
+      if (!state.open || state.docked || regions.view.hideRails) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (document.getElementById(SCENE_INFO_ID)?.contains(target) === true) return;
+      if (target.closest(MODAL_DIALOG_SELECTOR) !== null) return;
+      if (target.closest('[role="menu"], [role="listbox"]') !== null) return;
+      event.preventDefault();
+      closeSceneInfo();
+    };
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent): void => escape.current(event);
+    window.addEventListener('keydown', listener, true);
+    return () => window.removeEventListener('keydown', listener, true);
+  }, []);
   // The workspace leaving (back to Projects) closes it, so the next project does not open on Scene info.
   useEffect(() => () => resetSceneInfo(), []);
 

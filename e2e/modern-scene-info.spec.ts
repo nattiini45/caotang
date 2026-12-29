@@ -113,6 +113,24 @@ test('Escape in the synopsis commits it, closes Scene info and gives focus back'
   expect(synopsis).toBe('Lin crosses at dawn.');
 });
 
+test('Escape closes Scene info when the focus has not moved into it yet, or has gone back to the opener', { tag: '@modern' }, async ({ page }) => {
+  await sceneInModern(page, 'Early Escape Book');
+  await editSynopsis(page);
+  const dialog = sceneInfo(page);
+  await expect(dialog).toBeVisible();
+  // Focus moves into the panel a frame after it opens, so a writer's Escape can come first; it closes all the same.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // And from the opener, where focus is once it has closed.
+  await page.getByTestId('modern-title-capsule').click();
+  await expect(dialog).toBeVisible();
+  await page.getByTestId('modern-title-capsule').focus();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
 test('a click outside closes Scene info and leaves focus where the writer clicked; Close closes it too', { tag: '@modern' }, async ({ page }) => {
   await sceneInModern(page, 'Outside Book');
   await editSynopsis(page);
