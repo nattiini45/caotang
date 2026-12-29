@@ -104,6 +104,21 @@ describe('the ODF body (#298)', () => {
     expect(heading?.kind === 'heading' ? heading.text : '').toBe('The harbour letters in a heading');
   });
 
+  it("keeps the note's own citation label in the visible prose, and nothing where the document writes none", async () => {
+    const body =
+      p('The ferry came<text:note text:note-class="footnote"><text:note-citation>†</text:note-citation><text:note-body>' + p('At noon exactly.') + '</text:note-body></text:note>.') +
+      p('The tide turned<text:note text:note-class="endnote"><text:note-body>' + p('By dusk.') + '</text:note-body></text:note>.');
+    const read = await readOdt(odt(body));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const [first, second] = read.value.document.blocks;
+    expect(first?.kind === 'para' ? first.md : '').toBe('The ferry came[^1].');
+    expect(first?.kind === 'para' ? first.text : '').toBe('The ferry came†.');
+    expect(second?.kind === 'para' ? second.md : '').toBe('The tide turned[^2].');
+    expect(second?.kind === 'para' ? second.text : '').toBe('The tide turned.');
+    expect(read.value.document.footnotes?.map((note) => note.label)).toEqual(['1', '2']);
+  });
+
   it('writes a footnote inline and an annotation as a note', async () => {
     const body = p('The ferry came<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>' + p('At noon exactly.') + '</text:note-body></text:note>.') +
       p('Check this<office:annotation><dc:creator>Mara Vale</dc:creator><dc:date>2026-11-01T10:00:00Z</dc:date>' + p('Is the time right?') + '</office:annotation>');
@@ -111,6 +126,8 @@ describe('the ODF body (#298)', () => {
     expect(read.ok).toBe(true);
     if (!read.ok) return;
     expect(read.value.document.blocks[0]?.kind === 'para' ? read.value.document.blocks[0].md : '').toBe('The ferry came[^1].');
+    // The visible prose carries the note's own citation label, never the generated reference.
+    expect(read.value.document.blocks[0]?.kind === 'para' ? read.value.document.blocks[0].text : '').toBe('The ferry came1.');
     expect(read.value.document.footnotes?.[0]?.md).toBe('At noon exactly.');
     const note = read.value.document.comments?.[0];
     expect(note?.md).toContain('Is the time right?');

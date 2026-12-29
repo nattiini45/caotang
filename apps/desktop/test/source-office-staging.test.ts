@@ -77,6 +77,25 @@ it('projects the visible prose of a formatted OpenDocument file, not its generat
   }
 });
 
+it("projects an OpenDocument note's own citation label, never the generated reference", async () => {
+  const { session, store } = await openSession();
+  try {
+    const body =
+      '<text:p>The ferry came<text:note text:note-class="footnote"><text:note-citation>†</text:note-citation><text:note-body><text:p>At noon exactly.</text:p></text:note-body></text:note>.</text:p>';
+    const stagingId = await session.stageSourceOdt(odtBytes(body));
+    const outcome = await session.importStagedSources([{ stagingId, fileName: 'ferry.odt', via: 'file' }]);
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const result = outcome.value.result as { sourceId: string };
+    const projectionBytes = await readSourceFile(store, session.projectId, `sources/${result.sourceId}.text.json`);
+    expect(projectionBytes).toBeDefined();
+    const projection = JSON.parse(new TextDecoder().decode(projectionBytes)) as { blocks: { lines: string[] }[] };
+    expect(projection.blocks[0]?.lines).toEqual(['The ferry came†.']);
+  } finally {
+    await session.close();
+  }
+});
+
 it('rejects Office files whose projection holds no quotable blocks', async () => {
   const { session } = await openSession();
   try {

@@ -36,7 +36,9 @@ descends from a quotation style becomes `> `.
 counted (option: off). `text:a` keeps its text and, when `xlink:href` passes the safe-href rule, its link; a `javascript:` target
 keeps the text only and is counted. `text:s` is a run of spaces, `text:tab` a tab.
 
-`text:note` becomes inline `[^n]` with its `text:note-body` as the definition (decision 3). `office:annotation` becomes the notes
+`text:note` becomes inline `[^n]` in the Markdown with its `text:note-body` as the definition (decision 3); the visible prose `text`
+carries the note's own `text:note-citation` label — a custom mark such as †, or the number the writer sees — and nothing at all where the
+document writes no citation, so the generated reference never enters a quotation or a search. `office:annotation` becomes the notes
 of the chunk that owns it, with the text it anchors, its creator and its date.
 
 ## 4. Tracked changes

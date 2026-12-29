@@ -90,7 +90,10 @@ export function inline(node: XmlNode, state: State, inherited: { bold: boolean; 
     state.noteIndex += 1;
     const label = String(state.noteIndex);
     state.notes.push({ blockIndex: state.blocks.length, label, md });
-    return { md: `[^${label}]`, text: `[^${label}]` };
+    // The generated reference belongs to the Markdown alone: the visible prose carries the note's own citation label
+    // — a custom mark such as †, or the number the writer sees — and nothing at all when the document writes none.
+    const citation = kid(node, 'note-citation');
+    return { md: `[^${label}]`, text: citation === undefined ? '' : textOf(citation) };
   }
   if (local === 'annotation') {
     const creator = firstDescendant(node, 'creator');
