@@ -87,15 +87,19 @@ export function dispatchSidebar(event: SidebarEvent): SidebarState {
 }
 
 /**
- * Starts the sidebar afresh, as a mount did: closed, or pinned when the pin is on, with no opener, no open disclosure, no focus
- * request and no agent log remembered. The tree calls it when the shell, or the layout that shows the sidebar, changes.
+ * Starts the sidebar afresh, as a mount did: closed, or pinned when the pin is on, with no opener, no open disclosure and no focus
+ * request. The tree calls it when the shell, or the layout that shows the sidebar, changes.
+ *
+ * The Agent log shown last goes with `keepAgent`. The wide sidebar and the drawer take turns while the shell stays mounted, and the
+ * log a writer was reading is still the one they find after the window crosses 960 px or the windowed desktop gives the rail back
+ * (e2e/navigation-finish.spec.ts); only a shell drawn afresh forgets it.
  */
-export function resetSidebar(pinned: boolean): void {
+export function resetSidebar(pinned: boolean, options: { readonly keepAgent?: boolean } = {}): void {
   state = pinned ? { kind: 'pinned' } : { kind: 'closed', intent: 'none' };
   opener = MANUSCRIPT_ID;
   goals = false;
   focus = null;
-  agent = null;
+  if (options.keepAgent !== true) agent = null;
   pointer = false;
   publish();
 }

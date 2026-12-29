@@ -135,11 +135,13 @@ export function modernArrangement(regions: ShellRegions): ShellArrangement {
   // The sidebar starts afresh each time it is drawn: Modern is switched on, the window crosses 960 px, where the wide sidebar and the
   // drawer take turns, or the windowed desktop takes the rail away and gives it back. What it answered meanwhile is kept, so a filter
   // chord pressed while another layout was showing still opens it; the tabs and the chosen documents it has not seen are its own
-  // from here on.
-  if (noteArrangement('modern') || railKind !== lastRail || windowed !== lastWindowed) {
+  // from here on. The Agent log shown last outlives the layouts taking turns, as it did while the shell stayed mounted, and is
+  // forgotten only when Modern itself is drawn afresh.
+  const drawnAfresh = noteArrangement('modern');
+  if (drawnAfresh || railKind !== lastRail || windowed !== lastWindowed) {
     lastRail = railKind;
     lastWindowed = windowed;
-    resetSidebar(pinned);
+    resetSidebar(pinned, { keepAgent: !drawnAfresh });
     seen.rail = view.rail;
     seen.railRequest = view.railRequest;
     seen.choice = view.binderChoice;
