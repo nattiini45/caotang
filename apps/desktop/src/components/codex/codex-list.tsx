@@ -3,7 +3,7 @@
  * disclosure on Modern, #361), the entries grouped by type with their mention counts, the list/graph switch, and the empty
  * states. Creating an entry goes through the command bus; the graph is the one lazy view.
  */
-import { isModern } from '../../app/interface.js';
+import { useIsModern } from '../../app/use-interface.js';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
@@ -53,7 +53,7 @@ export function CodexList({
   const report = useReport();
   const [filter, setFilter] = useState<CodexFilter>(NO_FILTER);
   const graph = view === 'graph' && entries.length > 0;
-  const modern = isModern();
+  const modern = useIsModern();
   const totals = totalsOf(session.state, session.mentions, entries);
   const visible = entries.filter((entry) => matchesFilter(entry, filter));
   const groups = groupByType(visible, session.state.manifest.project.language, labelsOf(session));

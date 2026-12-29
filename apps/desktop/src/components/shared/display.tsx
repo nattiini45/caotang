@@ -6,7 +6,7 @@
 
 import type { ReactNode } from 'react';
 
-import { currentInterface } from '../../app/interface.js';
+import { useInterface } from '../../app/use-interface.js';
 import { panelState, type PanelState } from '../../app/panel-state.js';
 import { accessibleText } from '../../i18n/accessible-text.js';
 
@@ -15,7 +15,8 @@ import { accessibleText } from '../../i18n/accessible-text.js';
  * they always were, unwrapped.
  */
 export function ModernFold({ label, className, children }: { label: string; className: string; children: ReactNode }): ReactNode {
-  return currentInterface() === 'modern' ? (
+  const shell = useInterface();
+  return shell === 'modern' ? (
     <details className={className}>
       <summary>{label}</summary>
       {children}
@@ -57,8 +58,9 @@ export function EmptyState({
  * with its summary hidden and the box laid out as if it were not there (styles.css `.k-more`), so Classic's panels do not change.
  */
 export function More({ summary, className = '', children }: { summary: ReactNode; className?: string; children: ReactNode }): ReactNode {
+  const shell = useInterface();
   return (
-    <details className={`k-more ${className}`} open={currentInterface() === 'classic'}>
+    <details className={`k-more ${className}`} open={shell === 'classic'}>
       <summary>{summary}</summary>
       {children}
     </details>

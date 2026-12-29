@@ -5604,8 +5604,8 @@ msgstr "Über der Bereichsgrenze von {limit} Dokumenten. Teilen Sie den Bereich 
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Modern interface, the bottom ornament: the Write, Board, Timeline, Codex and Pictures views, Ask (the agent) and Search.
-#. Modern interface, the narrow layout below 960 px: the binder's button and drawer.
-#. Modern interface, the narrow layout below 960 px: the binder's button and drawer.
+#. Modern interface: the binder tab bar and the sidebar beside it.
+#. Modern interface: the binder tab bar and the sidebar beside it.
 #. Modern interface: the binder tab bar and the sidebar beside it.
 #. Modern interface: the binder tab bar and the sidebar beside it.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
@@ -5618,7 +5618,6 @@ msgstr "Über der Bereichsgrenze von {limit} Dokumenten. Teilen Sie den Bereich 
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 #: apps/desktop/src/components/shell/modern/bottom-ornament.tsx
-#: apps/desktop/src/components/shell/modern/narrow-panels.tsx
 #: apps/desktop/src/hosted-reader/reader.tsx
 msgid "Binder"
 msgstr "Binder"
@@ -6797,11 +6796,11 @@ msgstr "Inspektor schließen"
 msgid "Close other tabs and try again, or choose a smaller picture."
 msgstr "Schließen Sie andere Registerkarten und versuchen Sie es erneut, oder wählen Sie ein kleineres Bild."
 
-#. Modern interface, the narrow layout below 960 px: the binder's button and drawer.
-#. Modern interface, the narrow layout below 960 px: the binder's button and drawer.
+#. Modern interface: the binder tab bar and the sidebar beside it.
+#. Modern interface: the binder tab bar and the sidebar beside it.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/narrow-panels.tsx
+#: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 msgid "Close panels"
 msgstr "Bereiche schließen"
 

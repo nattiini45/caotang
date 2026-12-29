@@ -173,7 +173,8 @@ export function subscribeInterface(listener: () => void): () => void {
 
 /**
  * Whether the page is in Modern now, read from `data-shell`, for a Classic component that Modern restructures (the Stageshow polish,
- * #361). Switching the interface remounts the workspace, so a component reads it once as it renders.
+ * #361). It answers what was chosen, which is not on screen yet while Modern's chunk loads. A component that renders on both
+ * sides of a live switch subscribes instead (app/use-interface.ts), because a switch no longer remounts the workspace (#698).
  */
 export function isModern(): boolean {
   return document.documentElement.dataset['shell'] === 'modern';

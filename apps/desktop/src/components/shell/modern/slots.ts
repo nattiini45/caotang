@@ -1,15 +1,15 @@
 /**
- * Modern's slots (modern-interface.md §4.3, §6, §9.1): the places in `ModernShell` that the later Modern issues fill. M4 (#305) builds
+ * Modern's slots (modern-interface.md §4.3, §6, §9.1): the places in `modernArrangement` that the later Modern issues fill. M4 (#305) builds
  * the stage, the page and the materials; each slot below is either a provisional control of M4's, so Modern (Preview) stays usable,
  * or empty. An issue fills its slot by building its component under `components/shell/modern/` and changing its one line in
- * {@link MODERN_SLOTS}; it deletes the provisional file it replaces. Nothing else in `ModernShell` needs to change, and the slots are
+ * {@link MODERN_SLOTS}; it deletes the provisional file it replaces. Nothing else in `modernArrangement` needs to change, and the slots are
  * independent lines, so the issues merge without touching each other.
  *
  * | Slot             | Issue | M4 fills it with                                   | DOM place (§9.1)                      |
  * |------------------|-------|----------------------------------------------------|----------------------------------------|
  * | `notices`        | #311  | `ModernNotices` (#311's toasts, built)             | after the skip link                    |
  * | `topOrnament`    | #306  | `TopOrnament` (title capsule, ⋯; built by #306)    | before the binder                      |
- * | `sidebar`        | #307  | `BinderSidebar` (built: binder-sidebar.tsx)        | before the page                        |
+ * | `sidebar`        | #307  | the tree's rail (binder-sidebar.tsx); a flag now   | the rail, before the page              |
  * | `bottomOrnament` | #306  | `BottomOrnament` (Write/Board/Codex, Ask, Search)  | after the page                         |
  * | `sceneInfo`      | #308  | `SceneInfo` (built by #308; scene-info.tsx)        | after the bottom ornament              |
  * | `companion`      | #309  | `CompanionWindow` (built, companion.tsx)           | after Scene info                       |
@@ -24,7 +24,6 @@
 import type { ComponentType } from 'react';
 
 import type { ShellRegions } from '../regions.js';
-import { BinderSidebar } from './binder-sidebar.js';
 import { BottomOrnament } from './bottom-ornament.js';
 import { CompanionWindow } from './companion.js';
 import { ModernNotices } from './notices.js';
@@ -48,8 +47,8 @@ export interface ModernSlots {
   readonly notices: ModernSlot | null;
   /** The glass capsule on the page's top edge (§6, §8.1): the title capsule and **⋯**. #306. */
   readonly topOrnament: ModernSlot | null;
-  /** The binder tab bar that grows into the sidebar (§8.5). #307. */
-  readonly sidebar: ModernSlot | null;
+  /** The binder tab bar that grows into the sidebar (§8.5). #307: the tree draws it as the rail, so this says whether it is there. */
+  readonly sidebar: boolean;
   /** The glass capsule on the page's bottom edge: Write, Board, Codex, Ask, Search (§6). #306. */
   readonly bottomOrnament: ModernSlot | null;
   /** Scene info, the thick-glass popover from the title capsule, or docked beside the page (§7.5, §8.2). #308. */
@@ -64,7 +63,7 @@ export interface ModernSlots {
 export const MODERN_SLOTS: ModernSlots = {
   notices: ModernNotices,
   topOrnament: TopOrnament,
-  sidebar: BinderSidebar,
+  sidebar: true,
   bottomOrnament: BottomOrnament,
   sceneInfo: SceneInfo,
   companion: CompanionWindow,

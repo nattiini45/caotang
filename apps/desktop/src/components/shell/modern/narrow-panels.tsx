@@ -1,11 +1,11 @@
 /**
  * Modern's narrow layout (modern-interface.md §13, §9.2, §9.5, §9.7; M11, #312): below 960 px (`NARROW_QUERY`) the page fills the
  * width, the top ornament is a compact capsule (title, **+**, **⋯**) and the bottom ornament a tab bar (Write, Binder, Views, Ask,
- * Search; #480), which narrow-modern.css draws; the bottom ornament draws the Binder tab, which opens the drawer here. This component adds what only the narrow layout has:
+ * Search; #480), which narrow-modern.css draws; the bottom ornament draws the Binder tab, which opens the drawer here. This chunk adds what only the narrow layout has:
  *
- * - The binder as a **drawer** from the inline-start edge (opened by the tab bar's **Binder**), built from #307's sidebar
- *   (binder-sidebar.tsx's tablist and panel, sidebar-model.ts's tabs): Binder, Findings, Activity, Trace with Classic's ids, over the
- *   same panels, the binder footer in the same **Goals and sprint** disclosure. The Codex is the page's own view here too.
+ * - The binder as a **drawer** from the inline-start edge (opened by the tab bar's **Binder**): the shared tree's rail wears the
+ *   drawer's own classes and head (binder-sidebar.tsx's `modernDrawerRail`), over the same tabs and the same panel as #307's sidebar,
+ *   the binder footer in the same **Goals and sprint** disclosure. The Codex is the page's own view here too.
  * - Scene info as a **bottom sheet** (scene-info.tsx, at most 80% of the height) and the agent window as a **full-height sheet**
  *   (companion.tsx); they keep their own components, and narrow-sync.ts keeps the three to one at a time through the workspace's
  *   `openPanel` (`NarrowPanel` gains 'agent').
@@ -16,28 +16,26 @@
  *   panel's button as it closes (the binder's button, the title capsule, **Ask**), unless the writer has already moved it (ui-modules
  *   §1, decisions.md "Panels return focus to their opener"). Close, Escape and the scrim close each.
  *
- * Rendered before the page (§9.1 reading order: top ornament, binder, page), so its layout effect, which lifts `inert` from the stage
- * as a panel closes, runs before the companion window's, which then gives focus back to Ask.
+ * Mounted between the rail and the page (§9.1 reading order: top ornament, binder, page), so its layout effect, which lifts `inert`
+ * from the stage as a panel closes, runs before the companion window's, which then gives focus back to Ask. The drawer itself is the
+ * tree's `nav`, drawn whether or not this chunk has loaded: until it has, the tree keeps that `nav` out of the box model.
  */
 /* lingui-set comment="Modern interface, the narrow layout below 960 px: the binder's button and drawer." */
 
-import { t } from '@lingui/core/macro';
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 
 import './narrow-modern.css';
 
-import { isImeEnter } from '../../../app/keymap.js';
 import type { NarrowPanel } from '../../../app/narrow-model.js';
-import { RailTabList, railTabId } from '../ClassicShell.js';
-import type { RailTab, ShellRegions } from '../regions.js';
+import { railTabId } from '../ClassicShell.js';
+import type { ShellRegions } from '../regions.js';
 import { ASK_ID, COMPANION_ID } from './companion-actions.js';
-import { SidebarPanel } from './binder-sidebar.js';
-import { Icon } from './icons.js';
 import { BINDER_BUTTON_ID, DRAWER_ID } from './narrow-ids.js';
-import { shownPanel, syncNarrow, type NarrowState } from './narrow-sync.js';
+import { narrowPanelsOf, syncNarrow, type NarrowState } from './narrow-sync.js';
 import { SCENE_INFO_ID } from './scene-info-model.js';
 import { closeSceneInfo, openSceneInfo, sceneInfoReturnTarget, sceneInfoState, subscribeSceneInfo } from './scene-info-store.js';
-import { SIDEBAR_TABS, agentTab, isSidebarTab, sidebarTabFor, type SidebarTab } from './sidebar-model.js';
+import { SIDEBAR_TABS, agentTab, sidebarTabFor, type SidebarTab } from './sidebar-model.js';
+import { lastAgent, navElement } from './sidebar-store.js';
 import { sidebarChannel } from './requests.js';
 import { useVisualKeyboard } from './use-visual-keyboard.js';
 
@@ -80,24 +78,18 @@ function returnTarget(panel: NarrowPanel): HTMLElement | null {
   return reachable(back) ? back : document.querySelector<HTMLElement>('[data-testid="modern-title-capsule"]');
 }
 
-export function NarrowPanels({ regions, pageId, lastAgent = null }: { regions: ShellRegions; pageId: string; lastAgent?: SidebarTab | null }): ReactNode {
+/** The narrow layout's own parts: the one scrim, and the rules that keep the three panels to one at a time. */
+export function NarrowPanels({ regions, pageId }: { regions: ShellRegions; pageId: string }): ReactNode {
   useVisualKeyboard();
   const { view } = regions;
   const info = useSyncExternalStore(subscribeSceneInfo, sceneInfoState, sceneInfoState);
-  const drawer = useRef<HTMLElement>(null);
   const state: NarrowState = { panel: view.openPanel, agent: view.agentOpen, info: info.open, rail: view.rail };
-  const shown = view.hideRails ? null : shownPanel(state);
-  const drawerOpen = shown === 'rail';
-  // Scene info kept open (Keep open) is not modal: no scrim, and the page stays live above it (#364).
-  const modal = shown === 'inspector' && info.docked ? null : shown;
-  const tab = drawerTabFor(view.rail);
+  const { shown, modal } = narrowPanelsOf(state, view.hideRails, info.docked);
   useLayoutEffect(() => sidebarChannel.listen(({ tab: requested }) => {
-    const next = requested === 'agent' ? agentTab(lastAgent) : requested;
+    const next = requested === 'agent' ? agentTab(lastAgent()) : requested;
     view.setRail(next);
     view.setPanel('rail');
   }));
-  // The binder footer's "Goals and sprint" disclosure, as in #307's sidebar; closed each time the narrow layout starts.
-  const [goalsOpen, setGoalsOpen] = useState(false);
 
   // One at a time (narrow-sync.ts). In a layout effect, so two sheets are never painted together. The first narrow render starts
   // from nothing open, so a wide window's open agent window and docked Scene info become one sheet, the agent's.
@@ -126,7 +118,7 @@ export function NarrowPanels({ regions, pageId, lastAgent = null }: { regions: S
   // Inert behind the open panel, and focus in and back. Runs on every render: a slot's root that remounted is caught again.
   const before = useRef<NarrowPanel | null>(null);
   useLayoutEffect(() => {
-    const stage = drawer.current?.closest('.modern-stage') ?? document.querySelector('.modern-stage');
+    const stage = navElement()?.closest('.modern-stage') ?? document.querySelector('.modern-stage');
     const open = modal === null ? null : panelElement(modal);
     if (modal === null) liftInert();
     if (stage !== null) {
@@ -170,62 +162,16 @@ export function NarrowPanels({ regions, pageId, lastAgent = null }: { regions: S
     else if (shown === 'inspector') closeSceneInfo();
     else setPanel(null);
   };
-  const choose = (next: RailTab): void => {
-    if (isSidebarTab(next) && next !== view.rail) view.setRail(next);
-  };
-  // Escape closes the drawer after anything inside it (a menu, a rename, a dialog the binder opened) has had the key.
-  const onDrawerKey = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (event.key !== 'Escape' || event.defaultPrevented || isImeEnter(event)) return;
-    if (event.target instanceof Element && event.target.closest('dialog') !== null) return;
-    event.preventDefault();
-    setPanel(null);
-  };
 
   if (view.hideRails) return null;
   return (
-    <>
-      <nav
-        ref={drawer}
-        id={DRAWER_ID}
-        className={`modern-drawer mat-thick${drawerOpen ? ' is-open' : ''}`}
-        aria-label={t`Binder`}
-        data-testid="modern-drawer"
-        data-state={drawerOpen ? 'open' : 'closed'}
-        inert={!drawerOpen}
-        onKeyDown={onDrawerKey}
-      >
-        <div className="modern-drawer-head">
-          <span className="modern-drawer-title" aria-hidden="true">
-            {t`Binder`}
-          </span>
-          <button
-            type="button"
-            className="modern-capsule is-icon"
-            aria-label={t`Close panels`}
-            title={t`Close panels`}
-            data-testid="modern-drawer-close"
-            onClick={() => setPanel(null)}
-          >
-            <Icon name="close" />
-          </button>
-        </div>
-        <RailTabList tabs={DRAWER_TABS} current={tab} findingsBadge={regions.findingsBadge} onSelect={choose} className="rail-tabs modern-drawer-tabs" />
-        <SidebarPanel
-          regions={regions}
-          tab={tab}
-          goalsOpen={goalsOpen}
-          onToggleGoals={() => setGoalsOpen((was) => !was)}
-          className="modern-drawer-panel"
-        />
-      </nav>
-      {/* Always drawn while narrow, so the tap that closes a panel never falls through to the page under it. */}
-      <div
-        className={`modern-narrow-scrim${modal === null ? '' : ' is-open'}`}
-        aria-hidden="true"
-        data-testid="modern-narrow-scrim"
-        data-panel={shown ?? 'none'}
-        onClick={close}
-      />
-    </>
+    // Always drawn while narrow, so the tap that closes a panel never falls through to the page under it.
+    <div
+      className={`modern-narrow-scrim${modal === null ? '' : ' is-open'}`}
+      aria-hidden="true"
+      data-testid="modern-narrow-scrim"
+      data-panel={shown ?? 'none'}
+      onClick={close}
+    />
   );
 }

@@ -9,8 +9,8 @@
 
 | Area | Today | Consequence for this epic |
 |---|---|---|
-| Shell state | `components/Workspace.tsx` holds state and handlers; `ClassicShell` and `ModernShell` arrange the same `ShellRegions` | The window manager is a **third arrangement of the same regions**, not a fork of feature logic (modern-interface G3). |
-| Modern stage | `ModernShell` = wallpaper stage + one floating page + seven slots; `StageGeometry` computes page width and the room the sidebar and companion take | The stage is already a "desktop". The page becomes one window among several; geometry becomes per-window rectangles. |
+| Shell state | `components/Workspace.tsx` holds state and handlers; `classicArrangement` and `modernArrangement` arrange the same `ShellRegions` on the one workspace tree (`components/shell/tree.tsx`) | The window manager is a **third arrangement of the same regions**, not a fork of feature logic (modern-interface G3). |
+| Modern stage | `modernArrangement` = wallpaper stage + one floating page + the seven slots as chrome around the shared hosts; `StageGeometry` computes page width and the room the sidebar and companion take | The stage is already a "desktop". The page becomes one window among several; geometry becomes per-window rectangles. |
 | Agent | Companion window (M8) inside a project; nothing exists without a project (`Home` is a projects list) | D3 needs the agent to mount without a `ProjectSession`. |
 | One document at a time | The editor shows the selected binder node; the centre switches Write/Board/Timeline/Codex/Pictures as a radio | "Several chapters open side by side" needs **several editor instances**, which is the deepest change in the epic. |
 | View prefs | Local storage keys like `caotang.modern.binderPinned`, `caotang.modern.sceneInfoDocked` | Layout persistence follows the same pattern (app-level, never in the project folder; see W4). |
@@ -227,7 +227,7 @@ Window menu › **Move** or **Size** enters a mode: arrows move/resize by 16 px 
 
 ### 6.2a As built in W-1
 
-- The switch is `caotang.modern.windows` (`app/windows-preference.ts`), a checkbox under Settings › Appearance › Modern interface. `ModernShell` renders the `WindowedDesktop` instead of its stage content when it is on and the window is not narrow.
+- The switch is `caotang.modern.windows` (`app/windows-preference.ts`), a checkbox under Settings › Appearance › Modern interface. `modernArrangement` returns the `WindowedDesktop` as its `windowed` arrangement instead of the shared rail and centre when it is on and the window is not narrow; while it is set the shared hosts are not drawn, so no region is mounted twice.
 - W-1's desktop has four windows: `binder:main`, `document:1` (the page: the centre views exactly as Modern's page shows them), `inspector:main` and `agent:main`. The first arrangement is the binder at the inline start, the page beside it, and the agent at the end when it is open. The agent window follows the workspace's agent toggle both ways (Ctrl+J, its own Close, the taskbar).
 - The taskbar (UI SDK `toolbar` "Windows") has one button per W-1 window in that order, `aria-pressed` for the window in front, `data-state` `open`/`minimised`/`closed`; a closed window's button opens it. The save state sits at its end. Start, the launcher and the context menu arrive with W-4 (built, §5.7).
 - The window menu is a UI SDK `menu` behind the button at the start of each title bar; Ctrl+Alt+Space presses the focused window's. **Move** and **Size** enter the keyboard mode of §6.2; while it is on, the desktop takes every key first.
