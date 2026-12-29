@@ -1,0 +1,5 @@
+---
+section: Product and principles
+---
+
+- [delegated 2026-12-26] Merging main 6d470bcfb into the research record (#836) raises two bundle caps by their measured merged size: `vendor-store` from 760,000 to 769,000 bytes raw (760,444 measured: main's block sources (#1172) add the block reader's command descriptors, address helpers and block-kind reads beside the record reader and commands in the entry chunk) and the lazy `SourceShelf` chunk from 22,000 to 25,000 bytes raw (23,968 measured: the block-kind UI text and controls join the research record pane in that chunk). Both caps are the measurement plus about 1%, rounded up to the thousand. Tried and rejected: the record's store applies, runtime writer and commands already load on use behind dynamic imports, and the block reader is its own lazy chunk; what remains is the two features' shared entry and view residue. The first load measures 1,073.8 kB gzip after #1178 removes the HTML parser from it, under the 1,131,000 ceiling. [sources-and-evidence.md §6.1]

@@ -55,6 +55,16 @@ export const WRITTEN_TEXT: Readonly<Record<string, WrittenText>> = {
   'goal.save': { read: [], skip: ['id', 'node', 'deadline'] },
   'memory.write': { read: ['title', 'body'], skip: ['slug', 'expectedDigest'] },
   'instructions.propose': { read: ['text'], skip: ['expectedDigest'] },
+  // The research record writes a record's title, body and the quotes of its citations as project prose; ids, addresses,
+  // spans, statuses, stances and timestamps select or describe evidence rather than write prose.
+  'research.save': {
+    read: ['title', 'body', 'citations[].quote'],
+    skip: ['id', 'citations[].id', 'citations[].sourceId', 'citations[].annotationId', 'citations[].verifiedAt', 'sessionId', 'turnId'],
+  },
+  'research.gap': {
+    read: ['title', 'body', 'citations[].quote'],
+    skip: ['id', 'citations[].id', 'citations[].sourceId', 'citations[].annotationId', 'citations[].verifiedAt', 'supersededBy', 'sessionId', 'turnId'],
+  },
   // The PR's picture, comic and timeline writes. A caption, alt text or placement note is the writer's text in the project; ids,
   // anchors (a quote used to find a paragraph), tags, references and labels are set aside.
   'pictures.annotate': { read: ['items[].caption', 'items[].alt', 'items[].note'], skip: ['items[].id', 'items[].tags[]'] },

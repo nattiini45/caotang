@@ -115,7 +115,25 @@ export const BUDGET = {
     // rejected: the applies and the staging already live in the app's lazy host chunk (they never were here), and no store module of the
     // feature remains that could move. The cap is the measurement plus about 1%, rounded up to the thousand. The first-load ceiling is
     // untouched at 1,118.7 kB gzip measured. [bundle-raise rule 2026-12-08]
-    'vendor-store': 745_000,
+    // The research record (#836) adds the record's own file reader (`project-research.ts`, `runtime-research.ts`), the two commands'
+    // descriptors and lazy validator, and the zip's root-file additions: 751.7 kB raw measured. Tried first: the store applies, the
+    // runtime writer and the research commands load on use behind dynamic imports; what remains is the entry's command table and
+    // store wiring every project carries. The first-load ceiling is untouched at 1,122.6 kB gzip measured. The cap is that measurement
+    // plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-25]
+    // Merging main 6d470bcfb into #836 measures 760,444 bytes raw on 2026-12-26: main's block sources (#1172) add the block reader's
+    // command descriptors, address helpers and the block-kind reads beside the record reader and commands in this chunk. Tried first:
+    // the record stays in the entry only as the command table and store wiring it needs, and the block reader itself loads on use; what
+    // is left is the two features' entry residue. The cap is the measurement plus about 1%, rounded up to the thousand: 769,000.
+    // [bundle-raise rule 2026-12-26]
+    // Merging main 442f7a332 into #836 measures 779,143 bytes raw on 2026-12-28: main's work since the last merge — confidentiality
+    // mode (#438), the stdio MCP transport (#145), section limits (#443), the citation register (#437), defined-term checks (#423)
+    // and cross-references (#440) — lands in this chunk beside the record's own reader and commands, and the last review's two small
+    // fixes (the record reader's duplicate-id rule and the citation delete's update stamp) add a few hundred bytes. The record's store
+    // applies and reader already load on use behind dynamic imports, so what is left here is the command table and store wiring every
+    // project load validates; main's new command tables were not moved, because that would change another feature's loading path and
+    // belongs in that feature's own change. The cap is that measurement plus about 1%, rounded up to the thousand: 787,000.
+    // [bundle-raise rule 2026-12-28]
+    'vendor-store': 787_000,
     // H-11c (csl.md §14) adds the citation style a recipe names and the `citation` block a codex `source` entry carries — the recipe
     // option's validation and serializer, five new `codex.upsert` citation fields with their refusals, and the load's tolerant read of
     // the line. Measured at 733.6 kB raw (733,566 bytes) on the rebase onto main after H-3 and H-6, inside H-3's 736.0 kB cap with
@@ -290,7 +308,12 @@ export const BUDGET = {
   // Import activity summaries in the interface language (#951) measure 1,126,150 bytes gzip on main 6de650b5 (#921/#927/#928), +302 over that
   // main's 1,125,848. Named: the compiled English catalogue's four plural import digests, which must precede first paint (i18n.md §3.3);
   // the bus keeps only a reference object, and the panel and export render it through the existing ref path. [delegated 2026-12-01]
-  initialGzip: 1_127_000,
+  // Merging main e43bf569b into the research record (#836) measures 1,130,367 bytes gzip on 2026-12-26: main's work since the branch's base
+  // (#1098 projection sweep, #1169 overnight goals, #424 export templates, #397 IME suite, #447 placeholder sweep, #104 review,
+  // #1176 golden checkout) together with the record's own file reader and commands in the entry. Tried first: the record pane is
+  // already the lazy view's code and the store's research reader and commands already load on use behind dynamic imports; what is left
+  // is the feature's entry share plus main's growth. The ceiling is the measurement rounded up to the thousand. [bundle-raise rule 2026-12-26]
+  initialGzip: 1_131_000,
   /** All JS, raw. */
   // 5,168.5 kB measured with upstream fontkit 2.0.4 (browser-module, 356 kB, loaded on use for Devanagari text) and the Indic shaper, which is
   // about 280 kB of it; the ceiling is that plus about 5%. 5,824.3 kB measured with Cousine Regular (396 kB, loaded on use for the screenplay PDF font choice, #19).
@@ -543,8 +566,12 @@ export const BUDGET = {
   // matching wording, and their English catalogue text, which i18n.md §3.3 lays statically into the feature chunk's own catalogue; the
   // block reader itself is a separate lazy chunk (8,420 bytes measured). Before the kinds, 14,162 bytes raw measured with the plain-text
   // kind alone; before that, 13,010 bytes raw measured with the passage span a citation chip's activation carries into the reader (§5.2).
-  // The cap is the measurement plus about 1% (15,235), rounded up to the thousand: 16,000. [bundle-raise rule 2026-12-26]
-  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200, SourceShelf: 16_000 },
+  // The research record pane (#836) adds the record list, body and citation strip, gap status and supersede controls and
+  // *Continue from here* to the same lazy view: the pane, its own catalogue texts, and the cited-answer component now shared by the
+  // agent and sources chunks. Merging main 6d470bcfb (#1172's block sources) into #836 measures 23,968 bytes raw on 2026-12-26:
+  // the block-kind UI text and its controls join the record pane in this chunk. The pane's CSS is its own on-use file.
+  // The cap is the measurement plus about 1%, rounded up to the thousand: 25,000. [bundle-raise rule 2026-12-26]
+  lazy: { 'modern-shell': 70_000, 'window-manager': 67_400, 'hall-chooser-lazy': 6_840, csl: 55_200, SourceShelf: 25_000 },
   css: {
     /**
      * The entry stylesheet (index.html's stylesheet links), raw, as measured: 106,648 bytes with queued coherence reviews and the Review Inbox

@@ -19,10 +19,11 @@
  * keywords it enforces.
  *
  * **One vocabulary for params and results.** A tool's result is declared with the
- * same specs (`ToolEntry.result`). `nullable` is what results need and params do
- * not: an input that omits a key says nothing with `null`, while
- * `project.overview` answers `session: null` on purpose. The input validator
- * refuses `null` wherever `nullable` is absent.
+ * same specs (`ToolEntry.result`). `nullable` is mostly what results need: an
+ * input that omits a key says nothing with `null`, while `project.overview`
+ * answers `session: null` on purpose; a param marks itself `nullable` only
+ * where `null` is an operation of its own, as `research.gap`'s `supersededBy`
+ * clears a link. The input validator refuses `null` wherever `nullable` is absent.
  *
  * **Why this file is in the bus.** A media module declares its
  * tools in the registry's entry shape, and that shape needs `param` and

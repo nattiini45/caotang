@@ -27,6 +27,11 @@ msgstr "{count, plural, one {# Seite} other {# Seiten}}"
 msgid "{count} blocks"
 msgstr "{count} Blöcke"
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "{count} citations"
+msgstr "{count} Belege"
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/source-shelf-format.ts
 msgid "{existing, plural, one {# file was already on the shelf.} other {# files were already on the shelf.}}"
@@ -67,6 +72,11 @@ msgstr "etwa {size}"
 msgid "Address"
 msgstr "Adresse"
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "All records"
+msgstr "Alle Einträge"
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "All sources"
@@ -91,6 +101,17 @@ msgstr "Notiz zur Anmerkung"
 msgid "Annotations"
 msgstr "Anmerkungen"
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Answer"
+msgstr "Antwort"
+
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Answers"
+msgstr "Antworten"
+
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx
 msgid "Authors"
@@ -110,7 +131,9 @@ msgstr "Bibliografieschlüssel"
 msgid "Block {number}"
 msgstr "Block {number}"
 
+#. The Research record pane. title is a record title or a source title.
 #. The Sources inspector. count is a number of annotations or pages.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
 #: apps/desktop/src/components/SourceRetextSection.tsx
 msgid "Cancel"
 msgstr "Abbrechen"
@@ -122,15 +145,30 @@ msgstr "Abbrechen"
 msgid "Caotang keeps the file you imported; it does not open the address later."
 msgstr "Caotang behält die von Ihnen importierte Datei; die Adresse wird später nicht geöffnet."
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Choose a record to read it."
+msgstr "Wählen Sie einen Eintrag, um ihn zu lesen."
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Choose PDF, plain-text, saved web page, ebook or RTF files, up to 20 at once and 32 MB each."
 msgstr "Wählen Sie PDF-, reine Text-, gespeicherte Webseiten-, E-Book- oder RTF-Dateien, bis zu 20 zugleich und jeweils 32 MB."
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Cite the selected record’s citations in this gap"
+msgstr "Die Belege des gewählten Eintrags in dieser Frage zitieren"
+
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceRetextSection.tsx
 msgid "Confirm re-extraction"
 msgstr "Neue Extraktion bestätigen"
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Continue from here"
+msgstr "Von hier fortsetzen"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -165,6 +203,16 @@ msgstr "Diese Stelle besprechen"
 msgid "Drop a PDF, a plain-text file, a saved web page, an ebook or an RTF file here, or choose <0>Import a file</0>."
 msgstr "Legen Sie hier eine PDF, eine reine Textdatei, eine gespeicherte Webseite, ein E-Book oder eine RTF-Datei ab, oder wählen Sie <0>Datei importieren</0>."
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Dropped"
+msgstr "Verworfen"
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Filter records"
+msgstr "Einträge filtern"
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Filter sources"
@@ -182,10 +230,42 @@ msgstr "In allen Quellen suchen"
 msgid "Find in source"
 msgstr "In Quelle suchen"
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Finding"
+msgstr "Befund"
+
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Findings"
+msgstr "Befunde"
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "First {count} of {total} passages."
 msgstr "Erste {count} von {total} Passagen."
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "from an agent turn"
+msgstr "aus einem Agentendurchlauf"
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Gap"
+msgstr "Frage"
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Gap status"
+msgstr "Status der Frage"
+
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Gaps"
+msgstr "Fragen"
 
 #. The Sources inspector. count is a number of annotations or pages.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -214,6 +294,11 @@ msgstr "Importieren Sie eine PDF, eine reine Textdatei, eine gespeicherte Websei
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Importing"
 msgstr "Import läuft"
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "New gap"
+msgstr "Neue Frage"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
@@ -251,6 +336,16 @@ msgstr "Keine Treffer"
 msgid "No passage matches."
 msgstr "Keine Passage passt."
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "No records of this kind."
+msgstr "Keine Einträge dieser Art."
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "No records yet. Save an answer from a turn or open a gap."
+msgstr "Noch keine Einträge. Speichern Sie eine Antwort aus einem Durchlauf oder öffnen Sie eine Frage."
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "No sources match."
@@ -260,6 +355,11 @@ msgstr "Keine Quellen passen."
 #: apps/desktop/src/components/SourceInspector.tsx
 msgid "Not recorded"
 msgstr "Nicht erfasst"
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Not superseded"
+msgstr "Nicht ersetzt"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -278,12 +378,33 @@ msgstr "Auf dieser Seite ist noch nichts markiert."
 msgid "Nothing on the shelf yet."
 msgstr "Noch nichts auf der Ablage."
 
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Open"
+msgstr "Offen"
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Open gap"
+msgstr "Frage öffnen"
+
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Open question"
+msgstr "Offene Frage"
+
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Open the saved address"
 msgstr "Gespeicherte Adresse öffnen"
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Opened the gap."
+msgstr "Die Frage wurde geöffnet."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceReader.tsx
@@ -379,6 +500,17 @@ msgstr "Die erneute Extraktion liest den Text mit dieser Version von Caotang ern
 msgid "Reading {file}…"
 msgstr "{file} wird gelesen …"
 
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Research record"
+msgstr "Rechercheakte"
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Resolved"
+msgstr "Gelöst"
+
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx
 msgid "Save details"
@@ -390,6 +522,11 @@ msgstr "Details speichern"
 #: apps/desktop/src/components/SourceReader.tsx
 msgid "Save note"
 msgstr "Notiz speichern"
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Saved answers, findings and open gaps. Each citation stays clickable back to its passage."
+msgstr "Gespeicherte Antworten, Befunde und offene Fragen. Jeder Beleg führt per Klick zurück zu seiner Passage."
 
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx
@@ -461,6 +598,17 @@ msgstr "Quellentext"
 msgid "Sources"
 msgstr "Quellen"
 
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Superseded by"
+msgstr "Ersetzt durch"
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "Supersedes:"
+msgstr "Ersetzt:"
+
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx
 msgid "Tags"
@@ -475,6 +623,11 @@ msgstr "Textextraktion"
 #: apps/desktop/src/components/SourceInspector.tsx
 msgid "The address the file came from, as you know it. Caotang keeps the file you imported; it does not open the address later."
 msgstr "Die Adresse, von der die Datei stammt, so wie Sie sie kennen. Caotang behält die von Ihnen importierte Datei; die Adresse wird später nicht geöffnet."
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "the cited answer"
+msgstr "die zitierte Antwort"
 
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceRetextSection.tsx
@@ -557,6 +710,17 @@ msgstr "Verwenden Sie eine ganze Jahreszahl von 1 bis 2200 oder lassen Sie das J
 #: apps/desktop/src/components/SourceInspector.tsx
 msgid "Use an http or https address, or leave Address empty."
 msgstr "Verwenden Sie eine http- oder https-Adresse, oder lassen Sie Adresse leer."
+
+#. The Research record pane. title is a record title or a source title.
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "What is still open"
+msgstr "Was noch offen ist"
+
+#. The Research record pane. title is a record title or a source title.
+#: apps/desktop/src/components/ResearchRecordPane.tsx
+msgid "written by you"
+msgstr "von Ihnen geschrieben"
 
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx

@@ -119,7 +119,7 @@ coordinates a save with it.
 
 These are the tools a host lists, measured from `tools/list` on a server started with each setting. The annotations and descriptions are the harness's registry-to-MCP mapping ([extensibility.md §7](../../docs/architecture/extensibility.md)), unchanged. Two things differ from the whole registry: `tool.search` is not listed, and the tools that need a model are not listed; the host's model writes through a brief and an apply instead ([Drafting with the host's model](#drafting-with-the-hosts-model)). The empty-project note of `project.overview` is the harness's own, and it names a write tool only to a caller whose server allows writes.
 
-**Read-only server (22 tools), and always:**
+**Read-only server (23 tools), and always:**
 
 | Tool | Risk |
 |---|---|
@@ -145,10 +145,11 @@ These are the tools a host lists, measured from `tools/list` on a server started
 | `dialogue.brief` | read |
 | `session.status` | read |
 | `session.diff` | read |
+| `research.read` | read |
 
 `timeline.read` is a registry row like the rest. `pictures.list` and `pictures.view` are registered on the server itself, beside the mapping, because their descriptions and their size checks are that module's; they never reach the bus or save the folder, so they are listed in every mode. `pictures.list` gives each picture's record, links and uses as text, capped at about 8,000 tokens at whole pictures (it says how many it left out), and narrows by `target` (`project` or a binder item id) or `tag`. `pictures.view` takes one to four ids and returns each stored picture as an image block with its caption, alt text and transcription as text. **This server cannot resize a picture**, so `pictures.view` sends one only when its stored bytes are at most 3,096,576 and its long edge is at most 1,568 px, and it refuses a larger one, before sending any, with its size and the remedy: open the project in the Caotang app and store a working copy, or import a smaller copy. `maxPx` is accepted and not applied, and the answer says so. The picture metadata writes (`pictures.annotate`, `pictures.attach`, `pictures.place`) are registry rows, so they are listed with `--allow-writes`; `pictures.import` and `pictures.transcribe` are not listed, because their ports need the writer's own file, vision and review host, and `asset.sweep` and `asset.transcribe` have no direct tools.
 
-**With `--allow-writes` (53 tools):** the twenty-two above, and:
+**With `--allow-writes` (54 tools):** the twenty-three above, and:
 
 | Tool | Risk | What the host does |
 |---|---|---|
@@ -168,6 +169,7 @@ These are the tools a host lists, measured from `tools/list` on a server started
 - `memory.write` and `instructions.propose` are not listed either. The writer's `CAOTANG.md` and the agent's memory notes are readable here (`memory.read`, and every prompt carries them), and they change in the app, at a card: a rule or a memory is a standing instruction, so no `--allow-writes` hands it to a host. `memory.forget` is the writer's alone and is hard-denied.
 - `session.history` is not listed: it reads only the current role's in-app conversation, which this server does not hold.
 - `tool.search` is not listed. It searches the tool servers Caotang's own MCP client connects to, and this server connects to none, so the tool could only report that.
+- `research.save` and `research.gap` are not listed: their write-confirm ports need the app's research write host, which checks every citation an agent supplies against the stored source projection before the command is dispatched, and this server holds no such host (sources-and-evidence.md §6.1). The record itself is read here with `research.read`.
 - The eight tools that need a model are not listed, because the server holds no provider key: `scene.draft`, `synopsis.fill`, `continuity.scan`, `coherence.review`, `shots.derive`, `prompt.draft`, `prompt.variant` and `dialogue.draft`. The host's own model does the writing or checking for all eight through seven brief/apply pairs: `scene.brief` and `scene.apply`, `synopsis.brief` and `synopsis.apply`, `shots.brief` and `shots.apply`, `prompt.brief` and `prompt.apply`, `continuity.brief` and `continuity.apply`, `coherence.brief` and `coherence.apply`, and `dialogue.brief` and `dialogue.apply`. For a shot that already has a prompt, `prompt.brief` can take `variation` (`camera`, `lighting`, `style` or `audio`); the model answers with three alternatives and `prompt.apply` writes only the exact alternative named in `pick`.
 
 ## Resources

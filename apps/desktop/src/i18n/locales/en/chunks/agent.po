@@ -507,6 +507,11 @@ msgstr "Attached passages for the next request"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
+msgid "Attached record"
+msgstr "Attached record"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
 msgid "Attached resource"
 msgstr "Attached resource"
 
@@ -571,7 +576,9 @@ msgstr "Brief"
 #. Interpolated values: calls
 #. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#. Save to the research record. title is a record title.
 #: apps/desktop/src/components/agent/plan/plan-actions.tsx
+#: apps/desktop/src/components/agent/save-answer-record.tsx
 #: apps/desktop/src/components/OvernightRuns.tsx
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx
 msgid "Cancel"
@@ -755,6 +762,11 @@ msgstr "Context choices for the next request"
 #: apps/desktop/src/app/agent-commands.ts
 msgid "Context preview is unavailable."
 msgstr "Context preview is unavailable."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/agent/use-panel-drafts.ts
+msgid "Continue from this record: what is still open, and what would settle it?"
+msgstr "Continue from this record: what is still open, and what would settle it?"
 
 #. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/ReviewDialog.tsx
@@ -1425,6 +1437,11 @@ msgstr "Only a saved, settled turn can be forked."
 msgid "Only an instruction can be planned for the Inbox."
 msgstr "Only an instruction can be planned for the Inbox."
 
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Open in the research record"
+msgstr "Open in the research record"
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/ask-back.tsx
 msgid "Open provider settings"
@@ -1653,6 +1670,12 @@ msgstr "Reading the connected-server prompt…"
 msgid "Ready"
 msgstr "Ready"
 
+#. Save to the research record. title is a record title.
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Record title"
+msgstr "Record title"
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/step-row.tsx
 msgid "Refused"
@@ -1697,6 +1720,11 @@ msgstr "Replaces"
 #: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Report"
 msgstr "Report"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "research record"
+msgstr "research record"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -1898,6 +1926,21 @@ msgstr "Running job {done} of {total}."
 #: apps/desktop/src/app/agent-run-history.ts
 msgid "Save or open this project in a folder and allow write access first."
 msgstr "Save or open this project in a folder and allow write access first."
+
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Save record"
+msgstr "Save record"
+
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Save to the research record"
+msgstr "Save to the research record"
+
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Saved to the research record:"
+msgstr "Saved to the research record:"
 
 #. Interpolated values: calls
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx

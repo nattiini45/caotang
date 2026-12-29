@@ -235,7 +235,7 @@ export {
   type SessionSummary,
 } from './runtime/agent-sessions.js';
 
-export { SOURCES_FILE_NAME, isSourceArtifactPath, isSourceRetextProjectionPath } from './source-paths.js';
+export { RESEARCH_FILE_NAME, SOURCES_FILE_NAME, isSourceArtifactPath, isSourceRetextProjectionPath } from './source-paths.js';
 
 export {
   dropUnreachableSourceProjections,

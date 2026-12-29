@@ -225,6 +225,10 @@ export const TOOL_TARGETS: Readonly<Record<CoreToolName, ToolTargets>> = {
   'source.search': 'project',
   // A citation's target is the pinned source it rests on, as the reads': no binder node, so 'project' (§5.1).
   'source.cite': 'project',
+  // The research record's rows name no binder node either (sources-and-evidence.md §5.1, §6): records are project data.
+  'research.read': 'project',
+  'research.save': 'project',
+  'research.gap': 'project',
   // The PR's timeline, picture and comic rows. A picture id (a_…) or placement id (l_…) is not a binder node, so a call that
   // names only those is a 'project' row.
   'timeline.read': timelineRead,

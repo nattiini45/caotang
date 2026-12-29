@@ -1,11 +1,5 @@
 msgid ""
 msgstr ""
-"POT-Creation-Date: 2026-12-07 15:53+0000\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=utf-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"X-Generator: @lingui/cli\n"
-"Language: de\n"
 
 #. A document the review reads; the value is a formatted token count.
 #: apps/desktop/src/components/agent/plan/previews/review-preview.tsx
@@ -507,6 +501,11 @@ msgstr "Angehängte Stellen für die nächste Anfrage"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
+msgid "Attached record"
+msgstr "Angehängter Eintrag"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
 msgid "Attached resource"
 msgstr "Angehängte Ressource"
 
@@ -571,7 +570,9 @@ msgstr "Kurzinfo"
 #. Interpolated values: calls
 #. Overnight runs: counts describe jobs, staged items, tokens or cost. Job intents are supplied text.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#. Save to the research record. title is a record title.
 #: apps/desktop/src/components/agent/plan/plan-actions.tsx
+#: apps/desktop/src/components/agent/save-answer-record.tsx
 #: apps/desktop/src/components/OvernightRuns.tsx
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx
 msgid "Cancel"
@@ -755,6 +756,11 @@ msgstr "Kontextauswahl für die nächste Anfrage"
 #: apps/desktop/src/app/agent-commands.ts
 msgid "Context preview is unavailable."
 msgstr "Die Kontextvorschau ist nicht verfügbar."
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/agent/use-panel-drafts.ts
+msgid "Continue from this record: what is still open, and what would settle it?"
+msgstr "Von diesem Eintrag fortsetzen: Was ist noch offen, und was würde es klären?"
 
 #. The review-changes dialog. Interpolated values: title is the writer's own document or record name; counts are words.
 #: apps/desktop/src/components/ReviewDialog.tsx
@@ -1425,6 +1431,11 @@ msgstr "Nur ein gespeicherter, abgeschlossener Durchgang kann abgezweigt werden.
 msgid "Only an instruction can be planned for the Inbox."
 msgstr "Nur eine Anweisung kann für den Posteingang geplant werden."
 
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Open in the research record"
+msgstr "In der Rechercheakte öffnen"
+
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/agent/ask-back.tsx
 msgid "Open provider settings"
@@ -1653,6 +1664,12 @@ msgstr "Prompt des verbundenen Servers wird gelesen…"
 msgid "Ready"
 msgstr "Bereit"
 
+#. Save to the research record. title is a record title.
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Record title"
+msgstr "Titel des Eintrags"
+
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/step-row.tsx
 msgid "Refused"
@@ -1697,6 +1714,11 @@ msgstr "Ersetzt"
 #: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Report"
 msgstr "Bericht"
+
+#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/AgentPanel.tsx
+msgid "research record"
+msgstr "Rechercheakte"
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #: apps/desktop/src/components/AgentPanel.tsx
@@ -1898,6 +1920,21 @@ msgstr "Aufgabe {done} von {total} läuft."
 #: apps/desktop/src/app/agent-run-history.ts
 msgid "Save or open this project in a folder and allow write access first."
 msgstr "Speichern oder öffnen Sie dieses Projekt zuerst in einem Ordner und erlauben Sie Schreibzugriff."
+
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Save record"
+msgstr "Eintrag speichern"
+
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Save to the research record"
+msgstr "In die Rechercheakte übernehmen"
+
+#. Save to the research record. title is a record title.
+#: apps/desktop/src/components/agent/save-answer-record.tsx
+msgid "Saved to the research record:"
+msgstr "In die Rechercheakte übernommen:"
 
 #. Interpolated values: calls
 #: apps/desktop/src/components/TaskAllowanceDialog.tsx

@@ -17,7 +17,7 @@
 import { isRecord, newId } from '@caotang/ids';
 import { siblingOrderInTree } from '@caotang/bus';
 import type { SkillFile } from '@caotang/skills';
-import type { SourcesFileData } from '@caotang/sources';
+import type { ResearchFileData, SourcesFileData } from '@caotang/sources';
 import type { Manifest, NodeType, TreeNode } from './manifest.js';
 import type { CoherenceState } from './coherence-state.js';
 import { emptyDerived, isFixedRoot, nextSiblingOrder } from './create.js';
@@ -129,6 +129,11 @@ export interface ProjectState {
    * in the artifact rows; the state carries only the records and annotations a command validation or shelf list needs.
    */
   sources?: SourcesFileData;
+  /**
+   * The research record (`research.json`), when this load read one (sources-and-evidence.md §6.1). Loaded apart from the shelf so a
+   * project with no records pays nothing for them, and saved through the record's own unknown-preserving writer.
+   */
+  research?: ResearchFileData;
 }
 
 /**

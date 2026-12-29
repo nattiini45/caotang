@@ -55,7 +55,7 @@ import type { ScriptSetEpisodeMetaParams, ScriptSetShowMetaParams } from './desc
 import type { RecipeScriptFont, SceneNumbersOption } from './descriptors-project.js';
 import type { HookDraft } from './hook-rules.js';
 import type { MacroDraft } from './macro-rules.js';
-import type { SourceAnnotateParams, SourceDeleteParams, SourceImportBatchParams, SourceImportParams, SourceReanchorParams, SourceRenameParams, SourceRetextParams, SourceSetMetaParams } from './descriptors-sources.js';
+import type { ResearchGapParams, ResearchSaveParams, SourceAnnotateParams, SourceDeleteParams, SourceImportBatchParams, SourceImportParams, SourceReanchorParams, SourceRenameParams, SourceRetextParams, SourceSetMetaParams } from './descriptors-sources.js';
 
 /** The param shape each name validates to — §9's "Params (essentials)" column. */
 export interface CommandParams {
@@ -141,6 +141,8 @@ export interface CommandParams {
   'source.delete': SourceDeleteParams;
   'source.retext': SourceRetextParams;
   'source.reanchor': SourceReanchorParams;
+  'research.save': ResearchSaveParams;
+  'research.gap': ResearchGapParams;
   'comic.createBook': ComicCreateBookParams;
   'comic.setBook': ComicSetBookParams;
   'comic.setPage': ComicSetPageParams;

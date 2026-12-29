@@ -51,11 +51,11 @@ import { readSpecRegistry, specParamKeys, type SpecRow } from './command-bus-spe
 const descriptorsPath = resolve(__dirname, '../src/descriptors.ts');
 
 /**
- * Every name the registry holds beyond §9's table. **Empty:** §9 tabulates all 100 names in `COMMAND_NAMES`.
- * The arithmetic, stated once: §9 tabulates **100 command names**, and one row names three commands (the view row, which is why
+ * Every name the registry holds beyond §9's table. **Empty:** §9 tabulates all 102 names in `COMMAND_NAMES`.
+ * The arithmetic, stated once: §9 tabulates **102 command names**, and one row names three commands (the view row, which is why
  * it and only it has no literal key set). Every other row names one command.
  * The view row's three names are the only ones §9 states as "various" rather than as a `{...}`
- * literal, so 97 of the 100 names carry a key set that the tests below read back out of the spec and compare with `DECLARED_PARAMS`.
+ * literal, so 99 of the 102 names carry a key set that the tests below read back out of the spec and compare with `DECLARED_PARAMS`.
  * A name added to `COMMAND_NAMES` must get its §9 row in the same change. The stale check below
  * stays: a name listed here that §9 also tabulates fails it.
  */
@@ -128,6 +128,9 @@ const HOOK_ID = 'h_7K2QX9M4A1';
 /** A shelf source and one annotation of it, for the `source.*` rows (`SOURCE_STATE` below). */
 const SOURCE_ID = 's_7K2QX9M4A1';
 const SOURCE_ANNOTATION_ID = 'h_5T4RW9KZB2';
+/** The finding and gap the two research record rows name, in RESEARCH_STATE. */
+const RESEARCH_FINDING_ID = 'r_9WQ3KD7M2X';
+const RESEARCH_GAP_ID = 'r_7K2QX9M4A1';
 /** The anchor both source rows sample: a highlight on that page (sources-and-evidence.md §2.4). */
 const SOURCE_ANCHOR = {
   address: { page: 0 },
@@ -291,6 +294,28 @@ const ROW_SAMPLE: Partial<Record<CommandName, Record<string, unknown>>> = {
   'source.delete': { sourceId: SOURCE_ID, deleteCitations: true },
   'source.retext': { sourceId: SOURCE_ID, stagingId: 'stage-1' },
   'source.reanchor': { annotationId: SOURCE_ANNOTATION_ID, anchor: SOURCE_ANCHOR },
+  // The two research record rows (sources-and-evidence.md §6.1). The finding and gap they name are in RESEARCH_STATE.
+  'research.save': {
+    id: RESEARCH_FINDING_ID,
+    kind: 'finding',
+    title: 'A finding',
+    body: 'A provisional claim.',
+    citations: [],
+    origin: 'writer',
+    sessionId: 'sess-1',
+    turnId: 'turn-1',
+  },
+  'research.gap': {
+    id: RESEARCH_GAP_ID,
+    title: 'An open question',
+    body: 'What is still open?',
+    citations: [],
+    origin: 'writer',
+    status: 'resolved',
+    supersededBy: RESEARCH_FINDING_ID,
+    sessionId: 'sess-1',
+    turnId: 'turn-1',
+  },
   // The five comic rows (comics.md §3.2). The book, its page and the script they name are in COMIC_STATE and COMIC_LINKED_STATE.
   'comic.createBook': { parentId: CHAPTER_ONE, title: 'Issue One', settings: { readingDirection: 'rtl' }, pages: 2 },
   'comic.setBook': {
@@ -473,6 +498,15 @@ const SOURCE_STATE = makeSnapshot({
     }],
   },
 });
+/** A finding and a gap, for the two research rows (`sources-and-evidence.md §6.1`). */
+const RESEARCH_STATE = makeSnapshot({
+  research: {
+    records: [
+      { id: RESEARCH_FINDING_ID, kind: 'finding', title: 'A finding', citations: [] },
+      { id: RESEARCH_GAP_ID, kind: 'gap', title: 'An open question', citations: [] },
+    ],
+  },
+});
 const MACRO_STATE = makeSnapshot({ macros: [{ id: MACRO_ID, slug: 'revise-chapter' }] });
 const HOOK_STATE = makeSnapshot({ hooks: [{ id: HOOK_ID }] });
 const ROW_STATE: Partial<Record<CommandName, ValidationSnapshot>> = {
@@ -482,6 +516,8 @@ const ROW_STATE: Partial<Record<CommandName, ValidationSnapshot>> = {
   'source.delete': SOURCE_STATE,
   'source.retext': SOURCE_STATE,
   'source.reanchor': SOURCE_STATE,
+  'research.save': RESEARCH_STATE,
+  'research.gap': RESEARCH_STATE,
   'macro.delete': MACRO_STATE,
   'hook.delete': HOOK_STATE,
   'project.setInstructions': MEMORY_STATE,
@@ -548,12 +584,12 @@ function validate(name: CommandName, params: unknown, against: ValidationSnapsho
 }
 
 describe('§9 the closed v0.1 registry', () => {
-  it('parses all 100 command names out of §9 — so a broken parse fails, not passes', () => {
-    // 100: the rows §9 tabulates, one name each. The count is a
+  it('parses all 102 command names out of §9 — so a broken parse fails, not passes', () => {
+    // 102: the rows §9 tabulates, one name each. The count is a
     // claim about the parse, not about the registry — if §9's table loses a row this fails, which is the whole point of asserting
     // it separately.
-    expect(specRows).toHaveLength(100);
-    expect(new Set(specRows.map((r) => r.name)).size).toBe(100);
+    expect(specRows).toHaveLength(102);
+    expect(new Set(specRows.map((r) => r.name)).size).toBe(102);
   });
 
   it('registers exactly the names §9 tabulates, in §9 order, plus the stated exceptions', () => {
@@ -563,8 +599,8 @@ describe('§9 the closed v0.1 registry', () => {
 
   it('holds the exceptions to exactly the names §9 does not tabulate, which is none', () => {
     const tabulated = new Set(specRows.map((r) => r.name));
-    // The arithmetic, stated once: 100 names in COMMAND_NAMES, all of them tabulated, so the exception list is empty.
-    expect(COMMAND_NAMES, '100 names: every one tabulated in §9').toHaveLength(100);
+    // The arithmetic, stated once: 102 names in COMMAND_NAMES, all of them tabulated, so the exception list is empty.
+    expect(COMMAND_NAMES, '102 names: every one tabulated in §9').toHaveLength(102);
     expect(specRows.length + UNTABULATED_NAMES.length).toBe(COMMAND_NAMES.length);
       // A stale exception is a red test, not a silent allowance: once §9 lists the
       // name, the exception has to be deleted in the same change.
@@ -581,12 +617,12 @@ describe('§9 the closed v0.1 registry', () => {
     expect(descriptor?.undo).toBe(row.undo);
   });
 
-  it('marks the five view commands as ephemeral, the five external names as no state, and the other ninety as project state', () => {
+  it('marks the five view commands as ephemeral, the five external names as no state, and the other ninety-two as project state', () => {
     // §9's view rows say these commands are never persisted and carry no undo, which is `mutates: 'view'` and
     // `undo: 'none'`. The five view commands are the three original ones and the two binder/corkboard names, ephemeral
     // UI state by the same definition. `mutates: 'none'` is the v0.2 `mcp.invoke` row's (extensibility §6: externals
     // are not project state), so it is held apart, and so are `mcp.readResource`, which reads a resource and changes nothing,
-    // and the three extension commands. The arithmetic is asserted, not implied: 100 names are 5 view + 5 external + 90 project mutations.
+    // and the three extension commands. The arithmetic is asserted, not implied: 102 names are 5 view + 5 external + 92 project mutations.
     const view = ['view.setSelection', 'view.setActiveDoc', 'view.setScroll', 'view.setExpanded', 'view.setCorkboardScope'] as const;
     const external = ['mcp.invoke', 'mcp.readResource', 'extension.install', 'extension.setEnabled', 'extension.remove'] as const;
     for (const [names, mutates] of [[view, 'view'], [external, 'none']] as const) {
@@ -596,7 +632,7 @@ describe('§9 the closed v0.1 registry', () => {
       }
     }
     const project = COMMAND_NAMES.filter((name) => !(view as readonly string[]).includes(name) && !(external as readonly string[]).includes(name));
-    expect(project, 'the project names: 100 less five view names and the five external names').toHaveLength(90);
+    expect(project, 'the project names: 102 less five view names and the five external names').toHaveLength(92);
     for (const name of project) expect(COMMAND_REGISTRY[name].descriptor.mutates, `${name} mutates`).toBe('project');
   });
 
@@ -655,7 +691,7 @@ describe('§9 the closed v0.1 registry', () => {
  * so. The mutations below are what make it more than a comment.
  */
 describe("§9's Params column against the code's accepted keys", () => {
-  it('parses ninety-seven key lists and three "various" rows — the parse cannot be vacuous', () => {
+  it('parses ninety-nine key lists and three "various" rows — the parse cannot be vacuous', () => {
     // **The control, and it earns its place by having already been needed.**
     // `specParamKeys` reads `undefined` for any cell that is not a `{…}` literal.
     // §9 writes every real Params cell as a backtick code span, so a parser that
@@ -663,9 +699,9 @@ describe("§9's Params column against the code's accepted keys", () => {
     // the parity loop below iterates over nothing, and the suite stays green
     // while guarding nothing at all. That is precisely what the first draft of
     // this guard did during this build; the numbers here are what made it loud.
-    // 100 names less the three "various" rows, which are exempt, leave 97 with a literal.
-    expect(specRows).toHaveLength(100);
-    expect(withKeys).toHaveLength(97);
+    // 102 names less the three "various" rows, which are exempt, leave 99 with a literal.
+    expect(specRows).toHaveLength(102);
+    expect(withKeys).toHaveLength(99);
     expect(exempt.map((r) => r.name)).toEqual(['view.setSelection', 'view.setActiveDoc', 'view.setScroll']);
     // …and the exemption is earned by the word "various", not by a hardcoded name.
     for (const row of exempt) expect(row.params).toBe('various');
@@ -770,8 +806,8 @@ describe("§9's Params column against the code's accepted keys", () => {
  *   every comparison above.
  */
 describe("§9's closed key set, and the refusal that enforces it", () => {
-  it('declares a key set for all 100 names — the closed set cannot have a hole', () => {
-    // 100 = every name §9 tabulates (see UNTABULATED_NAMES above, which is empty).
+  it('declares a key set for all 102 names — the closed set cannot have a hole', () => {
+    // 102 = every name §9 tabulates (see UNTABULATED_NAMES above, which is empty).
     expect(Object.keys(DECLARED_PARAMS).sort()).toEqual([...COMMAND_NAMES].sort());
     for (const name of COMMAND_NAMES) {
       // `asset.sweep` is one of the two commands that take no params at all (`hall.clear` the other): its declared set is empty, and an empty set still refuses
@@ -988,13 +1024,13 @@ describe('one lookup, and the half-built state', () => {
     }
   });
 
-  it('the unimplemented set is exactly the ninety-five names that are not the view family', () => {
+  it('the unimplemented set is exactly the ninety-seven names that are not the view family', () => {
     // The control for the test above: the five view names are the only ones the bus's own registry gives an apply, so the
-    // refused set is exactly the other 95 (100 less five).
+    // refused set is exactly the other 97 (102 less five).
     const withApply = COMMAND_NAMES.filter((name) => COMMAND_REGISTRY[name].apply !== undefined);
     expect(withApply).toHaveLength(5);
     expect(new Set(withApply)).toEqual(new Set(VIEW_COMMAND_NAMES));
-    expect(COMMAND_NAMES.length - withApply.length, '100 names less the five view applies').toBe(95);
+    expect(COMMAND_NAMES.length - withApply.length, '102 names less the five view applies').toBe(97);
     expect(COMMAND_REGISTRY['export.compile'].apply).toBeUndefined();
   });
 

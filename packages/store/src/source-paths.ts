@@ -1,6 +1,8 @@
 /** The project-relative paths the source shelf owns (sources-and-evidence.md §2.2), shared by the bundle and the folder digest. */
 
 export const SOURCES_FILE_NAME = 'sources.json';
+/** The research record's own file beside the manifest (sources-and-evidence.md §2.2). */
+export const RESEARCH_FILE_NAME = 'research.json';
 export const SOURCES_DIRECTORY = 'sources';
 
 /** A saved source original or reading projection: flat, opaque-id, lower-case extension, with `.text.json` as the one compound suffix. */
