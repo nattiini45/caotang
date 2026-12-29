@@ -89,6 +89,36 @@ describe('the ODF body (#298)', () => {
     expect(off.ok && off.value.document.blocks[0]?.kind === 'para' ? off.value.document.blocks[0].md : '').toBe('A **bold** and underlined word.');
   });
 
+  it('keeps the visible prose as text, without the generated Markdown, for bold, links and punctuation', async () => {
+    const body =
+      p('The <text:span text:style-name="Bold">harbour</text:span> <text:a xlink:href="https://example.com/">letters</text:a> cost 5* — it’s fine.') +
+      h('The <text:span text:style-name="Bold">harbour</text:span> <text:a xlink:href="https://example.com/">letters</text:a> in a heading');
+    const read = await readOdt(odt(body));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const paragraph = read.value.document.blocks[0];
+    expect(paragraph?.kind === 'para' ? paragraph.md : '').toBe('The **harbour** [letters](https://example.com/) cost 5\\* — it’s fine.');
+    expect(paragraph?.kind === 'para' ? paragraph.text : '').toBe('The harbour letters cost 5* — it’s fine.');
+    const heading = read.value.document.blocks[1];
+    expect(heading?.kind === 'heading' ? heading.md : '').toBe('# The **harbour** [letters](https://example.com/) in a heading');
+    expect(heading?.kind === 'heading' ? heading.text : '').toBe('The harbour letters in a heading');
+  });
+
+  it("keeps the note's own citation label in the visible prose, and nothing where the document writes none", async () => {
+    const body =
+      p('The ferry came<text:note text:note-class="footnote"><text:note-citation>†</text:note-citation><text:note-body>' + p('At noon exactly.') + '</text:note-body></text:note>.') +
+      p('The tide turned<text:note text:note-class="endnote"><text:note-body>' + p('By dusk.') + '</text:note-body></text:note>.');
+    const read = await readOdt(odt(body));
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const [first, second] = read.value.document.blocks;
+    expect(first?.kind === 'para' ? first.md : '').toBe('The ferry came[^1].');
+    expect(first?.kind === 'para' ? first.text : '').toBe('The ferry came†.');
+    expect(second?.kind === 'para' ? second.md : '').toBe('The tide turned[^2].');
+    expect(second?.kind === 'para' ? second.text : '').toBe('The tide turned.');
+    expect(read.value.document.footnotes?.map((note) => note.label)).toEqual(['1', '2']);
+  });
+
   it('writes a footnote inline and an annotation as a note', async () => {
     const body = p('The ferry came<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body>' + p('At noon exactly.') + '</text:note-body></text:note>.') +
       p('Check this<office:annotation><dc:creator>Mara Vale</dc:creator><dc:date>2026-11-01T10:00:00Z</dc:date>' + p('Is the time right?') + '</office:annotation>');
@@ -96,6 +126,8 @@ describe('the ODF body (#298)', () => {
     expect(read.ok).toBe(true);
     if (!read.ok) return;
     expect(read.value.document.blocks[0]?.kind === 'para' ? read.value.document.blocks[0].md : '').toBe('The ferry came[^1].');
+    // The visible prose carries the note's own citation label, never the generated reference.
+    expect(read.value.document.blocks[0]?.kind === 'para' ? read.value.document.blocks[0].text : '').toBe('The ferry came1.');
     expect(read.value.document.footnotes?.[0]?.md).toBe('At noon exactly.');
     const note = read.value.document.comments?.[0];
     expect(note?.md).toContain('Is the time right?');

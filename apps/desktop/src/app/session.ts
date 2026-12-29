@@ -47,6 +47,7 @@ import { skillsView, type SkillsView } from './skills-model.js';
 import type { DirectoryHandleLike } from './fs-access.js';
 import type { TasksHome } from './tasks-io.js';
 
+import { OfficeImportError } from './source-office-error.js';
 import { retryingImport } from './retrying-import.js';
 import { type CoherencePort, type CoherenceStatus, type ScanOptions } from './session-coherence.js';
 import { type RestoreResult, type SessionUndoOutcome } from './session-undo.js';
@@ -271,6 +272,60 @@ export class ProjectSession extends SessionCore {
       scan: false,
     };
     return this.sourceStaging.stage({ bytes, kind: 'rtf', extraction });
+  }
+
+  /**
+   * Stages a Word file for the shelf (sources-and-evidence.md §2.5): the shared Word reader answers its blocks — the
+   * same reader the manuscript import uses — and they are the projection, so the block reader, the highlights and the
+   * agent's tools work as they do for any block source. The reader's title and author name the source. What the
+   * reader cannot parse is refused with its reason.
+   */
+  async stageSourceDocx(bytes: Uint8Array): Promise<string> {
+    const { readDocx } = await import('@caotang/import-docx');
+    const result = await readDocx(bytes);
+    if (!result.ok) {
+      if (result.error.kind === 'not-docx') throw new OfficeImportError('not-docx');
+      if (result.error.kind === 'empty') throw new OfficeImportError('empty-docx', result.error.message ?? 'empty-docx');
+      throw new Error(result.error.message);
+    }
+    const { projectionFromBlocks } = await import('@caotang/sources');
+    const title = result.value.title.trim();
+    const author = result.value.author.trim();
+    const projection = projectionFromBlocks(result.value.document.blocks, 'docx-1');
+    if (projection.blocks === undefined || projection.blocks.length === 0) throw new OfficeImportError('empty-docx');
+    const extraction: StagedSourceExtraction = {
+      projection,
+      metadata: { ...(title === '' ? {} : { title }), ...(author === '' ? {} : { authors: [author] }) },
+      scan: false,
+    };
+    return this.sourceStaging.stage({ bytes, kind: 'docx', extraction });
+  }
+
+  /**
+   * Stages an OpenDocument file for the shelf (sources-and-evidence.md §2.5): the shared OpenDocument reader answers
+   * its blocks — the same reader the manuscript import uses — and they are the projection, so the block reader, the
+   * highlights and the agent's tools work as they do for any block source. The reader's title and author name the
+   * source. What the reader cannot parse is refused with its reason.
+   */
+  async stageSourceOdt(bytes: Uint8Array): Promise<string> {
+    const { readOdt } = await import('@caotang/import-odt');
+    const result = await readOdt(bytes);
+    if (!result.ok) {
+      if (result.error.kind === 'not-odt') throw new OfficeImportError('not-odt');
+      if (result.error.kind === 'empty') throw new OfficeImportError('empty-odt');
+      throw new Error(result.error.message);
+    }
+    const { projectionFromBlocks } = await import('@caotang/sources');
+    const title = result.value.title.trim();
+    const author = result.value.author.trim();
+    const projection = projectionFromBlocks(result.value.document.blocks, 'odt-1');
+    if (projection.blocks === undefined || projection.blocks.length === 0) throw new OfficeImportError('empty-odt');
+    const extraction: StagedSourceExtraction = {
+      projection,
+      metadata: { ...(title === '' ? {} : { title }), ...(author === '' ? {} : { authors: [author] }) },
+      scan: false,
+    };
+    return this.sourceStaging.stage({ bytes, kind: 'odt', extraction });
   }
 
   /** Lets go of staged source PDFs: the writer cancelled, or the import was refused for good. Safe for an id already imported. */

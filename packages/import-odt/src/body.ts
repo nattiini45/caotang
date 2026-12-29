@@ -9,7 +9,7 @@ import type { ImportBlock, Signals } from '@caotang/import-core';
 import { escapeLineStarts } from '@caotang/import-core';
 import { attr, childElements as kids, firstChild as kid, type XmlElement } from '@caotang/import-read/xml';
 
-import { children, image, plain, textBox } from './inline.js';
+import { children, image, renderedText, textBox } from './inline.js';
 import { countStyleDrops, type State } from './state.js';
 import { collectListStyles, collectStyles, resolve } from './styles.js';
 import { descendants, firstDescendant } from './tree.js';
@@ -26,8 +26,12 @@ export function readContent(root: XmlElement, state: State): void {
     const kind = insertion !== undefined ? 'insertion' : deletion !== undefined ? 'deletion' : null;
     if (kind === null) continue;
     const body = insertion ?? deletion;
-    const text = body === undefined ? '' : kids(body, 'p').map((p) => plain(p, state)).join(' ').trim();
-    state.regions.set(id, { kind, text });
+    const parts = body === undefined ? [] : kids(body, 'p').map((p) => renderedText(p, state));
+    state.regions.set(id, {
+      kind,
+      text: parts.map((part) => part.text).join(' ').trim(),
+      md: parts.map((part) => part.md).join(' ').trim(),
+    });
   }
 
   const body = firstDescendant(root, 'text') ?? firstDescendant(root, 'body');
@@ -47,7 +51,9 @@ export function readContent(root: XmlElement, state: State): void {
     const commentsBefore = state.comments.length;
     const deletionsBefore = state.deletions.length;
     state.annotation = { text: '' };
-    const md = children(element, state, { bold: style?.bold === true, italic: style?.italic === true, strike: style?.strike === true, underline: style?.underline === true }).replace(/[ \t]+/g, ' ').trim();
+    const rendered = children(element, state, { bold: style?.bold === true, italic: style?.italic === true, strike: style?.strike === true, underline: style?.underline === true });
+    const md = rendered.md.replace(/[ \t]+/g, ' ').trim();
+    const visible = rendered.text.replace(/[ \t]+/g, ' ').trim();
     const anchored = state.annotation.text;
     state.annotation = null;
     // The annotation's own text is what it anchors; the paragraph's text without the note is close enough and is what the writer sees.
@@ -97,12 +103,12 @@ export function readContent(root: XmlElement, state: State): void {
       }
     }
     if (heading !== null) {
-      push({ kind: 'heading', level: heading, text: md.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1'), md: `${'#'.repeat(heading)} ${md}`, src: signals });
+      push({ kind: 'heading', level: heading, text: visible, md: `${'#'.repeat(heading)} ${md}`, src: signals });
       return;
     }
     const safe = escapeLineStarts(md);
     const text = listPrefix !== null ? `${listPrefix}${safe}` : style?.quote === true ? `> ${safe.replace(/\n/g, '\n> ')}` : safe;
-    push({ kind: 'para', md: text, text: md, src: signals });
+    push({ kind: 'para', md: text, text: visible, src: signals });
   };
 
   const walk = (element: XmlElement, depth: number, ordered: boolean): void => {
@@ -130,9 +136,11 @@ export function readContent(root: XmlElement, state: State): void {
         const rows = kids(child, 'table-row');
         state.losses.push({ code: 'table', message: `A table of ${rows.length} rows was read as paragraphs.`, blockIndex: state.blocks.length, count: rows.length });
         for (const row of rows) {
-          const cells = kids(row, 'table-cell').map((cell) => kids(cell, 'p').map((p) => plain(p, state)).filter((text) => text !== '').join(' '));
-          const md = cells.filter((cell) => cell !== '').join(' — ');
-          if (md !== '') push({ kind: 'para', md, text: md, src: unitSrc() });
+          const cells = kids(row, 'table-cell').map((cell) => kids(cell, 'p').map((p) => renderedText(p, state)));
+          const joined = (pick: 'md' | 'text'): string[] => cells.map((parts) => parts.map((part) => part[pick]).filter((text) => text !== '').join(' ')).filter((cell) => cell !== '');
+          const md = joined('md').join(' — ');
+          const visible = joined('text').join(' — ');
+          if (md !== '') push({ kind: 'para', md, text: visible, src: unitSrc() });
         }
         continue;
       }
@@ -143,8 +151,8 @@ export function readContent(root: XmlElement, state: State): void {
       if (child.local === 'frame' || child.local === 'image') {
         const box = firstDescendant(child, 'text-box');
         if (box !== undefined) {
-          const md = textBox(box, state);
-          if (md !== '') push({ kind: 'para', md, text: md, src: unitSrc() });
+          const boxed = textBox(box, state);
+          if (boxed.md !== '') push({ kind: 'para', md: boxed.md, text: boxed.text, src: unitSrc() });
         } else {
           const md = image(child, state);
           if (md !== '') push({ kind: 'para', md, text: '', src: unitSrc() });

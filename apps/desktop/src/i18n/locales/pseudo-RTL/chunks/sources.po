@@ -152,7 +152,7 @@ msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
-msgid "Choose PDF, plain-text, saved web page, ebook or RTF files, up to 20 at once and 32 MB each."
+msgid "Choose PDF, plain-text, saved web page, ebook, RTF, Word or OpenDocument files, up to 20 at once and 32 MB each."
 msgstr ""
 
 #. The Research record pane. title is a record title or a source title.
@@ -200,7 +200,7 @@ msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
-msgid "Drop a PDF, a plain-text file, a saved web page, an ebook or an RTF file here, or choose <0>Import a file</0>."
+msgid "Drop a PDF, a plain-text file, a saved web page, an ebook, an RTF file, a Word file or an OpenDocument file here, or choose <0>Import a file</0>."
 msgstr ""
 
 #. The Research record pane. title is a record title or a source title.
@@ -287,7 +287,7 @@ msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
-msgid "Import a PDF, a plain-text file, a saved web page, an ebook or an RTF file to keep its original file beside your project."
+msgid "Import a PDF, a plain-text file, a saved web page, an ebook, an RTF file, a Word file or an OpenDocument file to keep its original file beside your project."
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
@@ -670,6 +670,21 @@ msgid "The stored text is not in a form this build can read."
 msgstr ""
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This is not a Word .docx file. In Word, choose Save As and the .docx format; a .doc file cannot be read."
+msgstr ""
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This is not an OpenDocument text file. In LibreOffice, choose Save As and the .odt format."
+msgstr ""
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This OpenDocument file has no text."
+msgstr ""
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
@@ -684,6 +699,11 @@ msgstr ""
 #. The Sources shelf's PDF reader.
 #: apps/desktop/src/components/use-source-pdf.ts
 msgid "This source has no stored file."
+msgstr ""
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This Word file has no text."
 msgstr ""
 
 #. The Sources inspector. count is a number of annotations or pages.

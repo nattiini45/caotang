@@ -1,5 +1,21 @@
 import { joined, type ProjectionBlock, type Source, type SourceAnnotation } from '@caotang/sources';
 
+/** The kinds a chosen file can be on the shelf: the file extension picks the reader from this table. */
+export type ShelfFileKind = 'pdf' | 'text' | 'html' | 'epub' | 'rtf' | 'docx' | 'odt';
+
+/** The kind the shelf reads a chosen file as: its supported extension first, the PDF MIME type only for an unknown name. */
+export function sourceKindOfFile(file: { readonly name: string; readonly type?: string }): ShelfFileKind | undefined {
+  const name = file.name.toLowerCase();
+  if (/\.(?:txt|text|md)$/u.test(name)) return 'text';
+  if (/\.x?html?$/u.test(name)) return 'html';
+  if (name.endsWith('.epub')) return 'epub';
+  if (name.endsWith('.rtf')) return 'rtf';
+  if (name.endsWith('.docx')) return 'docx';
+  if (name.endsWith('.odt')) return 'odt';
+  if (name.endsWith('.pdf')) return 'pdf';
+  return file.type === 'application/pdf' ? 'pdf' : undefined;
+}
+
 export interface SourceShelfRow {
   readonly source: Source;
   readonly annotations: number;

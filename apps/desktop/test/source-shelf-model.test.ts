@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Source, SourceAnnotation } from '@caotang/sources';
 
-import { importedSourceRows, readableProjection, sourceShelfRows } from '../src/components/source-shelf-model.js';
+import { importedSourceRows, readableProjection, sourceKindOfFile, sourceShelfRows } from '../src/components/source-shelf-model.js';
 
 function source(id: string, title: string, addedAt: string, extra: Partial<Source> = {}): Source {
   return {
@@ -26,6 +26,32 @@ function annotation(id: string, sourceId: string): SourceAnnotation {
     updatedAt: '2026-01-01T00:00:00.000Z',
   };
 }
+
+describe('sourceKindOfFile', () => {
+  it('lets a supported extension win over conflicting PDF metadata and keeps the MIME fallback for an unknown name', () => {
+    expect(sourceKindOfFile({ name: 'notes.txt', type: 'application/pdf' })).toBe('text');
+    expect(sourceKindOfFile({ name: 'manuscript.docx', type: 'application/pdf' })).toBe('docx');
+    expect(sourceKindOfFile({ name: 'manuscript.odt', type: 'application/pdf' })).toBe('odt');
+    expect(sourceKindOfFile({ name: 'paper.pdf', type: 'text/plain' })).toBe('pdf');
+    expect(sourceKindOfFile({ name: 'extensionless', type: 'application/pdf' })).toBe('pdf');
+    expect(sourceKindOfFile({ name: 'extensionless' })).toBeUndefined();
+  });
+
+  it('maps every accepted extension to the kind and reader the shelf chooses', () => {
+    expect(sourceKindOfFile({ name: 'paper.pdf' })).toBe('pdf');
+    expect(sourceKindOfFile({ name: 'scan', type: 'application/pdf' })).toBe('pdf');
+    expect(sourceKindOfFile({ name: 'notes.txt' })).toBe('text');
+    expect(sourceKindOfFile({ name: 'notes.md' })).toBe('text');
+    expect(sourceKindOfFile({ name: 'page.HTML' })).toBe('html');
+    expect(sourceKindOfFile({ name: 'page.xhtml' })).toBe('html');
+    expect(sourceKindOfFile({ name: 'book.epub' })).toBe('epub');
+    expect(sourceKindOfFile({ name: 'letter.rtf' })).toBe('rtf');
+    expect(sourceKindOfFile({ name: 'manuscript.docx' })).toBe('docx');
+    expect(sourceKindOfFile({ name: 'manuscript.odt' })).toBe('odt');
+    expect(sourceKindOfFile({ name: 'archive.zip' })).toBeUndefined();
+    expect(sourceKindOfFile({ name: 'manuscript.doc' })).toBeUndefined();
+  });
+});
 
 describe('sourceShelfRows', () => {
   it('orders newest first, counts annotations and filters the shelf text', () => {

@@ -152,8 +152,8 @@ msgstr "Wählen Sie einen Eintrag, um ihn zu lesen."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
-msgid "Choose PDF, plain-text, saved web page, ebook or RTF files, up to 20 at once and 32 MB each."
-msgstr "Wählen Sie PDF-, reine Text-, gespeicherte Webseiten-, E-Book- oder RTF-Dateien, bis zu 20 zugleich und jeweils 32 MB."
+msgid "Choose PDF, plain-text, saved web page, ebook, RTF, Word or OpenDocument files, up to 20 at once and 32 MB each."
+msgstr "Wählen Sie PDF-, reine Text-, gespeicherte Webseiten-, E-Book-, RTF-, Word- oder OpenDocument-Dateien, bis zu 20 zugleich und jeweils 32 MB."
 
 #. The Research record pane. title is a record title or a source title.
 #: apps/desktop/src/components/ResearchRecordPane.tsx
@@ -200,8 +200,8 @@ msgstr "Diese Stelle besprechen"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
-msgid "Drop a PDF, a plain-text file, a saved web page, an ebook or an RTF file here, or choose <0>Import a file</0>."
-msgstr "Legen Sie hier eine PDF, eine reine Textdatei, eine gespeicherte Webseite, ein E-Book oder eine RTF-Datei ab, oder wählen Sie <0>Datei importieren</0>."
+msgid "Drop a PDF, a plain-text file, a saved web page, an ebook, an RTF file, a Word file or an OpenDocument file here, or choose <0>Import a file</0>."
+msgstr "Legen Sie hier eine PDF, eine reine Textdatei, eine gespeicherte Webseite, ein E-Book, eine RTF-Datei, eine Word-Datei oder eine OpenDocument-Datei ab, oder wählen Sie <0>Datei importieren</0>."
 
 #. The Research record pane. title is a record title or a source title.
 #: apps/desktop/src/components/ResearchRecordPane.tsx
@@ -287,8 +287,8 @@ msgstr "Markieren"
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
-msgid "Import a PDF, a plain-text file, a saved web page, an ebook or an RTF file to keep its original file beside your project."
-msgstr "Importieren Sie eine PDF, eine reine Textdatei, eine gespeicherte Webseite, ein E-Book oder eine RTF-Datei, um ihre Originaldatei neben Ihrem Projekt aufzubewahren."
+msgid "Import a PDF, a plain-text file, a saved web page, an ebook, an RTF file, a Word file or an OpenDocument file to keep its original file beside your project."
+msgstr "Importieren Sie eine PDF, eine reine Textdatei, eine gespeicherte Webseite, ein E-Book, eine RTF-Datei, eine Word-Datei oder eine OpenDocument-Datei, um ihre Originaldatei neben Ihrem Projekt aufzubewahren."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceShelf.tsx
@@ -670,6 +670,21 @@ msgid "The stored text is not in a form this build can read."
 msgstr "Der gespeicherte Text hat ein Format, das diese Version nicht lesen kann."
 
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This is not a Word .docx file. In Word, choose Save As and the .docx format; a .doc file cannot be read."
+msgstr "Dies ist keine Word-Datei im Format .docx. Wählen Sie in Word „Speichern unter“ und das Format .docx; eine .doc-Datei kann nicht gelesen werden."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This is not an OpenDocument text file. In LibreOffice, choose Save As and the .odt format."
+msgstr "Dies ist keine OpenDocument-Textdatei. Wählen Sie in LibreOffice „Speichern unter“ und das Format .odt."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This OpenDocument file has no text."
+msgstr "Diese OpenDocument-Datei enthält keinen Text."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
 #: apps/desktop/src/components/SourceBlockReader.tsx
 #: apps/desktop/src/components/SourceReader.tsx
@@ -685,6 +700,11 @@ msgstr "Diese Quelle hat keinen extrahierten Text."
 #: apps/desktop/src/components/use-source-pdf.ts
 msgid "This source has no stored file."
 msgstr "Diese Quelle hat keine gespeicherte Datei."
+
+#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
+#: apps/desktop/src/components/source-shelf-format.ts
+msgid "This Word file has no text."
+msgstr "Diese Word-Datei enthält keinen Text."
 
 #. The Sources inspector. count is a number of annotations or pages.
 #: apps/desktop/src/components/SourceInspector.tsx

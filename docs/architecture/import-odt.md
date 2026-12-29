@@ -23,7 +23,9 @@ A file that is neither an ODF zip with `content.xml` nor a flat ODF document is 
 `text:h` carries `text:outline-level` (1–6): that is the heading level, whatever the style is called. `text:p` is a paragraph.
 The style chain (`style:parent-style-name`, a cycle stops) gives `styleName`, `align` (`fo:text-align`), `allBold`, `allCaps`
 and the page break (`fo:break-before="page"`). `text:soft-page-break` is a page break. Empty paragraphs are counted as
-`emptyBefore` / `emptyAfter`, and `text:line-break` is a line break inside a paragraph.
+`emptyBefore` / `emptyAfter`, and `text:line-break` is a line break inside a paragraph. Every paragraph and heading also
+carries its visible prose as `text` beside the Markdown `md` (import-core.md §2): emphasis markers, link destinations and
+escaped punctuation stay out of `text`, so a projection or a match over the visible prose finds what the writer reads.
 
 Lists: `text:list` / `text:list-item` become `- ` or `1. `, indented two spaces per nesting level. A paragraph whose style
 descends from a quotation style becomes `> `.
@@ -34,7 +36,9 @@ descends from a quotation style becomes `> `.
 counted (option: off). `text:a` keeps its text and, when `xlink:href` passes the safe-href rule, its link; a `javascript:` target
 keeps the text only and is counted. `text:s` is a run of spaces, `text:tab` a tab.
 
-`text:note` becomes inline `[^n]` with its `text:note-body` as the definition (decision 3). `office:annotation` becomes the notes
+`text:note` becomes inline `[^n]` in the Markdown with its `text:note-body` as the definition (decision 3); the visible prose `text`
+carries the note's own `text:note-citation` label — a custom mark such as †, or the number the writer sees — and nothing at all where the
+document writes no citation, so the generated reference never enters a quotation or a search. `office:annotation` becomes the notes
 of the chunk that owns it, with the text it anchors, its creator and its date.
 
 ## 4. Tracked changes
