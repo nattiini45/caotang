@@ -15,6 +15,7 @@ import { figureSourcesOf, usedAssetFilesOf } from '../src/figures.js';
 import { SIGNATURE_LINE, figureEntriesOf, tableEntriesOf } from '../src/matter.js';
 import { renderDocx } from '../src/render-docx.js';
 import { renderEpub } from '../src/render-epub.js';
+import { parseProse, type ProseBlock } from '../src/prose.js';
 import { layoutProsePdf } from '../src/render-prose-pdf.js';
 import type { RenderInput } from '../src/render-input.js';
 import { renderMarkdown, renderText } from '../src/render-text.js';
@@ -429,5 +430,97 @@ describe('the second review findings on the academic recipe', () => {
       { kind: 'scene', docId: 'n_1', title: 'Facts', number: 1, body: 'Claim.[^1]\n\n[^1]: See ![Chart](chart.png "The chart").' },
     ];
     expect(figureEntriesOf(blocks)).toEqual(['The chart']);
+  });
+});
+
+describe('the third review findings on the academic recipe', () => {
+  const textOfBlocks = (blocks: readonly ProseBlock[]): string =>
+    blocks
+      .map((block) => {
+        if (block.kind === 'paragraph' || block.kind === 'heading') return block.runs.map((run) => run.text).join('');
+        if (block.kind === 'code') return block.text;
+        if (block.kind === 'quote') return textOfBlocks(block.blocks);
+        if (block.kind === 'list') return block.items.map((item) => textOfBlocks(item)).join(' ');
+        return '';
+      })
+      .join(' ');
+
+  const runsOfParagraph = (blocks: readonly ProseBlock[], needle: string): readonly { readonly text: string; readonly noteId?: string }[] | undefined => {
+    for (const block of blocks) {
+      if (block.kind === 'paragraph') {
+        if (block.runs.map((run) => run.text).join('').includes(needle)) return block.runs;
+      } else if (block.kind === 'quote') {
+        const found = runsOfParagraph(block.blocks, needle);
+        if (found !== undefined) return found;
+      } else if (block.kind === 'list') {
+        for (const item of block.items) {
+          const found = runsOfParagraph(item, needle);
+          if (found !== undefined) return found;
+        }
+      }
+    }
+    return undefined;
+  };
+
+  it('splits an appendix note too tall to sit beside its marker instead of moving the marker forever', () => {
+    // A note of 51 or 52 lines needs more room than a page leaves beside its own marker row, so moving the marker can
+    // never make it fit; the marker stays and the note continues at the following pages' feet.
+    for (const rows of [50, 51]) {
+      const code = Array.from({ length: rows }, (_, index) => `    row ${index + 1}`);
+      const appendix = ['Claim[^1].', '', '[^1]: Reading.', '', '    ```', ...code, '    ```'].join('\n');
+      const blocks = matterBlocks().map((block) => (block.kind === 'backmatter' && block.bmKind === 'appendix' ? { ...block, text: appendix } : block));
+      const layout = layoutProsePdf(matterInput({ blocks }), { pageSize: 'Letter' });
+      const pages = layout.pages.map((page) => page.lines.map((line) => line.text).join('\n'));
+      const all = pages.join('\n---\n');
+      expect(pages.length).toBeLessThan(30);
+      const appendixAt = pages.findIndex((text) => text.includes('APPENDIX'));
+      expect(appendixAt).toBeGreaterThanOrEqual(0);
+      expect(pages[appendixAt] ?? '').toContain('Claim');
+      expect(all).toContain('row 1');
+      expect(all).toContain(`row ${rows}`);
+      expect(pages.at(-1)).toContain('DECLARATION');
+    }
+  });
+
+  it('keeps a matter note’s label apart from the manuscript’s, so no claim cites another part’s source', () => {
+    const blocks = matterBlocks().map((block) => {
+      if (block.kind === 'scene') return { ...block, body: 'The tide rose.[^1]\n\n[^1]: Manuscript source.' };
+      if (block.kind === 'frontmatter' && block.fmKind === 'abstract') return { ...block, text: 'This thesis studies the tide.[^1]\n\n[^1]: Abstract source.' };
+      if (block.kind === 'backmatter' && block.bmKind === 'appendix') {
+        return { ...block, text: ['Raw readings.[^1]', '', '[^1]: Appendix source.', '', '```', '[^1] inside a code example', '```'].join('\n') };
+      }
+      return block;
+    });
+    const markdown = renderMarkdown(matterInput({ blocks }));
+    const parsed = parseProse(markdown);
+    const noteOf = (needle: string): string => {
+      const id = runsOfParagraph(parsed.blocks, needle)?.find((run) => run.noteId !== undefined)?.noteId;
+      return id === undefined ? '' : textOfBlocks(parsed.notes.get(id) ?? []);
+    };
+    expect(noteOf('The tide rose.')).toContain('Manuscript source.');
+    expect(noteOf('This thesis studies the tide.')).toContain('Abstract source.');
+    expect(noteOf('Raw readings.')).toContain('Appendix source.');
+    // A code example is never a note, so its `[^1]` stays the text it is.
+    expect(markdown).toContain('[^1] inside a code example');
+  });
+
+  it('keeps the recipe’s own front-matter list as the book’s list, without appending a second one', () => {
+    const crossref = {
+      items: new Map(),
+      figures: { heading: 'List of Figures', field: 'Figure', entries: [{ display: 'Figure 1', title: 'The map' }] },
+      tables: { heading: 'List of Tables', field: 'Table', entries: [{ display: 'Table 1', title: 'Votes' }] },
+    };
+    const withLists = matterBlocks().filter((block) => block.kind === 'frontmatter' && block.fmKind !== 'list-of-figures' && block.fmKind !== 'list-of-tables');
+    const markdown = renderMarkdown(matterInput({ blocks: matterBlocks(), crossref }));
+    expect(markdown).toContain('**List of Figures**');
+    expect(markdown).not.toContain('# List of Figures');
+    expect(markdown).not.toContain('Figure 1');
+    const text = renderText(matterInput({ blocks: matterBlocks(), crossref }));
+    expect(text).not.toContain('FIGURE 1');
+    // A recipe without the front-matter lists still gets the generated ones at the book's end.
+    const plain = renderMarkdown(matterInput({ blocks: withLists, crossref }));
+    expect(plain).toContain('# List of Figures');
+    expect(plain).toContain('- Figure 1: The map');
+    expect(plain).toContain('# List of Tables');
   });
 });

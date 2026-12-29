@@ -62,6 +62,15 @@ export function matterText(block: MatterBlock): string {
   return block.text?.trim() ?? '';
 }
 
+/**
+ * Whether the recipe's own front matter already prints this list, so the compile does not append a second one at the book's
+ * end (exporter.md §2): the front-matter page is the book's list of figures or of tables. Only a page that lists something
+ * counts, so a recipe whose scenes hold no picture still gets the generated list when its labels name one.
+ */
+export function matterPrintsList(blocks: readonly FlatBlock[], kind: 'list-of-figures' | 'list-of-tables'): boolean {
+  return blocks.some((block) => block.kind === 'frontmatter' && block.fmKind === kind && (block.entries ?? []).length > 0);
+}
+
 /** A list's entries, in reading order. */
 export function matterEntries(block: MatterBlock): readonly string[] {
   return block.kind === 'frontmatter' ? (block.entries ?? []) : [];

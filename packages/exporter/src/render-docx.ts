@@ -76,7 +76,7 @@
 
 import type * as Docx from 'docx';
 import { chapterHeadings, contentsEntries, contentsHeading, hasTitlePage, headingsByBlock, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
-import { matterEntries, matterHeading, matterText, signatureLineText, type BackMatterBlock, type MatterBlock } from './matter.js';
+import { matterEntries, matterHeading, matterPrintsList, matterText, signatureLineText, type BackMatterBlock, type MatterBlock } from './matter.js';
 import { isNumberedParagraph, parseProse, plainRuns, type ParsedProse, type ProseBlock, type Run } from './prose.js';
 import { decodePlacementTitle, placementCaptionOf } from '@caotang/pictures';
 import type { FigurePack, ResolvedFigure } from './figures.js';
@@ -250,10 +250,15 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
 
   // The lists of figures and of tables, each with a line for every labelled item (exporter.md §2): a `TOC \c` field over the
   // word its captions' SEQ fields carry, written in the contents field's multi-run shape, cached with the entries so a viewer
-  // that never updates a field still reads them.
+  // that never updates a field still reads them. A recipe whose front matter already prints a list keeps that page as the
+  // book's list, so no second list of the same kind is appended here.
   if (xref !== undefined) {
-    for (const list of [xref.figures, xref.tables]) {
-      if (list.entries.length === 0) continue;
+    const lists = [
+      { list: xref.figures, printed: matterPrintsList(input.blocks, 'list-of-figures') },
+      { list: xref.tables, printed: matterPrintsList(input.blocks, 'list-of-tables') },
+    ];
+    for (const { list, printed } of lists) {
+      if (list.entries.length === 0 || printed) continue;
       children.push(new docx.Paragraph({ pageBreakBefore: true, children: [new docx.TextRun({ text: stripXmlIllegal(list.heading), bold: true })] }));
       children.push(
         ...listField(

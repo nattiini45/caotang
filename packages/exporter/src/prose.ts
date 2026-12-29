@@ -97,6 +97,46 @@ export interface ParsedProse {
   readonly paragraphStarts: readonly number[];
 }
 
+/** One `[^label]` token in a body: its normalised identifier and the raw span of the whole token. */
+export interface NoteToken {
+  readonly id: string;
+  readonly from: number;
+  readonly to: number;
+}
+
+/**
+ * Every footnote reference and definition of a body as raw token spans, so a renderer can give a note another label in
+ * the source it writes. The spans come from the parse, so a `[^1]` inside a fenced block or a code span is never one, and
+ * a `[^label with spaces]` the parse reads as a link reference is not a footnote here either — exactly as `parseProse`
+ * reads them.
+ */
+export function noteTokensOf(body: string): { readonly references: readonly NoteToken[]; readonly definitions: readonly NoteToken[] } {
+  const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as Root;
+  const references: NoteToken[] = [];
+  const definitions: NoteToken[] = [];
+  const tokenOf = (node: { readonly position?: { readonly start?: { readonly offset?: number } } | null; readonly identifier?: string }): NoteToken | undefined => {
+    const from = node.position?.start?.offset;
+    if (typeof from !== 'number' || typeof node.identifier !== 'string') return undefined;
+    const match = /^\[\^[^\]\n]*\]/.exec(body.slice(from));
+    return match === null ? undefined : { id: node.identifier, from, to: from + match[0].length };
+  };
+  const walk = (nodes: readonly Content[]): void => {
+    for (const node of nodes) {
+      if (node.type === 'footnoteReference') {
+        const token = tokenOf(node as { position?: { start?: { offset?: number } } | null; identifier?: string });
+        if (token !== undefined) references.push(token);
+      } else if (node.type === 'footnoteDefinition') {
+        const token = tokenOf(node as { position?: { start?: { offset?: number } } | null; identifier?: string });
+        if (token !== undefined) definitions.push(token);
+      } else if ('children' in node) {
+        walk(node.children as readonly Content[]);
+      }
+    }
+  };
+  walk(tree.children);
+  return { references, definitions };
+}
+
 /**
  * The header row's cells of every GFM table in a body, taken from the same parse the prose model uses, so a one-column
  * table and an inline-marked cell read as they do in the body. Fenced code is code, never a table.

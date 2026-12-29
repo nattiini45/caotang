@@ -26,8 +26,8 @@
 import { anchorOf } from './template.js';
 import { generatedChapterHeading } from './boilerplate.js';
 import { boilerplateOf, contentsHeading, hasTitlePage, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
-import { matterEntries, matterHeading, matterText, signatureLineText, type BackMatterBlock, type MatterBlock } from './matter.js';
-import { parseProse, plainProse, type ParsedProse, type ProseBlock } from './prose.js';
+import { isMatterBlock, matterEntries, matterHeading, matterPrintsList, matterText, signatureLineText, type BackMatterBlock, type MatterBlock } from './matter.js';
+import { noteTokensOf, parseProse, plainProse, type ParsedProse, type ProseBlock } from './prose.js';
 import { rewriteMarkdownImages, type MarkdownPicturesMode } from './markdown-pictures.js';
 
 /** A body with its leading blank lines dropped and its trailing whitespace trimmed: the Markdown a renderer works from. */
@@ -68,12 +68,53 @@ function escapeMarkdownText(text: string): string {
   return text.replace(/[\\`*_[\]<>()!#~+-]/g, '\\$&');
 }
 
+/** A label no part of the export uses yet, so a moved note cannot land on another note's label. */
+function freshNoteLabel(used: ReadonlySet<string>): string {
+  for (let n = 1; ; n += 1) {
+    const label = `matter-${n}`;
+    if (!used.has(label)) return label;
+  }
+}
+
+/**
+ * The matter field's Markdown with its own notes given labels nothing written before it already uses. A Markdown export
+ * writes every body and every matter field as the writer wrote it, so an abstract whose note is `[^1]` beside a
+ * manuscript note `[^1]` would leave two definitions of one label and a reader would resolve a claim's marker by the
+ * wrong one. Only a label the field defines itself is moved, and only when something written before it already uses it;
+ * a marker that names another part's note is left as it stands, and a code example is never a note. `taken` grows by
+ * the labels this field keeps, so two matter fields cannot claim one label either.
+ */
+function matterMarkdown(text: string, taken: Set<string>): string {
+  const { references, definitions } = noteTokensOf(text);
+  const defined = new Set(definitions.map((token) => token.id));
+  const used = new Set<string>([...taken, ...references.map((token) => token.id), ...defined]);
+  const renamed = new Map<string, string>();
+  const edits: { readonly from: number; readonly to: number; readonly label: string }[] = [];
+  for (const token of [...references, ...definitions]) {
+    if (!defined.has(token.id) || !taken.has(token.id)) continue;
+    let label = renamed.get(token.id);
+    if (label === undefined) {
+      label = freshNoteLabel(used);
+      renamed.set(token.id, label);
+      used.add(label);
+      taken.add(label);
+    }
+    edits.push({ from: token.from, to: token.to, label });
+  }
+  let out = text;
+  for (const edit of [...edits].sort((a, b) => b.from - a.from)) {
+    out = `${out.slice(0, edit.from)}[^${edit.label}]${out.slice(edit.to)}`;
+  }
+  for (const id of defined) taken.add(renamed.get(id) ?? id);
+  return out;
+}
+
 /** One front- or back-matter page as Markdown: a bold heading, the writer's own words, a list's entries, the signature line. */
-function writeMarkdownMatter(input: RenderInput, block: MatterBlock, lines: string[], notes: string[]): void {
+function writeMarkdownMatter(input: RenderInput, block: MatterBlock, lines: string[], notes: string[], taken: Set<string>): void {
   const heading = matterHeading(input, block);
   if (heading !== '') lines.push(`**${heading}**`, '');
   const text = matterText(block);
-  if (text !== '') lines.push(rewriteBody(input, text, notes), '');
+  if (text !== '') lines.push(rewriteBody(input, matterMarkdown(text, taken), notes), '');
   const entries = matterEntries(block);
   if (entries.length > 0) {
     for (const entry of entries) lines.push(`- ${escapeMarkdownText(entry)}`);
@@ -104,6 +145,21 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
   const lines: string[] = [];
   const backMatter: BackMatterBlock[] = [];
   const outline = outlineOf(input);
+  // The footnote labels the manuscript and the bibliography already use, so a matter field's own note never takes one
+  // over (exporter.md §2, Front and back matter). Read only when a matter field carries text, so a compile without
+  // matter parses nothing extra.
+  const matterTexts = input.blocks.filter(isMatterBlock).map(matterText).filter((text) => text !== '');
+  const taken = new Set<string>();
+  if (matterTexts.length > 0) {
+    const bodies = [
+      ...input.blocks.filter((block) => block.kind === 'scene').map((block) => block.body),
+      ...(input.bibliography === undefined ? [] : [input.bibliography.markdown]),
+    ];
+    for (const body of bodies) {
+      const tokens = noteTokensOf(body);
+      for (const token of [...tokens.references, ...tokens.definitions]) taken.add(token.id);
+    }
+  }
   const headings = outline.headings;
   let contentsWritten = false;
 
@@ -130,7 +186,7 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
           for (const line of titlePageLines(input)) lines.push(line, '');
           writeContents();
         } else {
-          writeMarkdownMatter(input, block, lines, notes);
+          writeMarkdownMatter(input, block, lines, notes, taken);
         }
         break;
       case 'chapter': {
@@ -162,10 +218,15 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
     }
   });
   // The lists of figures and of tables the compile's cross-references produced (exporter.md §2), at the book's end, each under
-  // its own heading with one line per labelled item.
+  // its own heading with one line per labelled item. A recipe whose front matter already prints a list keeps that page as the
+  // book's list, so no second list of the same kind is appended here.
   if (input.crossref !== undefined) {
-    for (const list of [input.crossref.figures, input.crossref.tables]) {
-      if (list.entries.length === 0) continue;
+    const lists = [
+      { list: input.crossref.figures, printed: matterPrintsList(input.blocks, 'list-of-figures') },
+      { list: input.crossref.tables, printed: matterPrintsList(input.blocks, 'list-of-tables') },
+    ];
+    for (const { list, printed } of lists) {
+      if (list.entries.length === 0 || printed) continue;
       lines.push(`# ${list.heading}`, '');
       for (const entry of list.entries) lines.push(`- ${entry.title === '' ? entry.display : `${entry.display}: ${entry.title}`}`);
       lines.push('');
@@ -177,7 +238,7 @@ export function renderMarkdown(input: RenderInput, notes: string[] = []): string
   if (input.bibliography !== undefined && input.bibliography.markdown.trim() !== '') {
     lines.push(`# ${input.bibliography.heading}`, '', input.bibliography.markdown, '');
   }
-  for (const block of backMatter) writeMarkdownMatter(input, block, lines, notes);
+  for (const block of backMatter) writeMarkdownMatter(input, block, lines, notes, taken);
   return `${lines.join('\n').trimEnd()}\n`;
 }
 
@@ -275,10 +336,16 @@ export function renderText(input: RenderInput): string {
   const backLines: string[] = [];
   for (const block of backMatter) writeTextMatter(input, block, backLines, separator, pictures, mark);
   flushNotes();
-  // The lists of figures and of tables the compile's cross-references produced (exporter.md §2), at the book's end.
+  // The lists of figures and of tables the compile's cross-references produced (exporter.md §2), at the book's end. A recipe
+  // whose front matter already prints a list keeps that page as the book's list, so no second list of the same kind is
+  // appended here.
   if (input.crossref !== undefined) {
-    for (const list of [input.crossref.figures, input.crossref.tables]) {
-      if (list.entries.length === 0) continue;
+    const lists = [
+      { list: input.crossref.figures, printed: matterPrintsList(input.blocks, 'list-of-figures') },
+      { list: input.crossref.tables, printed: matterPrintsList(input.blocks, 'list-of-tables') },
+    ];
+    for (const { list, printed } of lists) {
+      if (list.entries.length === 0 || printed) continue;
       lines.push(list.heading.toUpperCase(), '');
       for (const entry of list.entries) lines.push(entry.title === '' ? entry.display : `${entry.display}: ${entry.title}`, '');
     }

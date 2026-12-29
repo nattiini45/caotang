@@ -167,12 +167,17 @@ function paginateProsePdf(input: RenderInput, opts: ProsePdfOptions, colour?: (c
         let lines = footnoteLines(page.rows, carried.get(i) ?? [], book, noteNumber, input.template.separator.plain, input.pictures === 'drop' ? 'drop' : 'placeholder', neutral);
         const need = (): number => (lines.length === 0 ? 0 : lines.length * PROSE_LAYOUT.noteLeading + PROSE_LAYOUT.leading);
         // A row that marks no note is movable to the next page. A marker row is movable only while
-        // the page's notes still fit on an otherwise-empty page: a note bigger than that is split
-        // (the marker stays, the note continues at the next pages' feet) rather than its marker
-        // pushed to a new page again and again.
-        const fitsEmpty = need() <= footRoom(0);
+        // the page's notes still fit beside that marker row on an otherwise-empty page: moving it
+        // would only help if the note fits next to it there. A note that needs more than that is
+        // split (the marker stays, the note continues at the next pages' feet) rather than its
+        // marker pushed to a new page again and again, which never ends. While a marker has to
+        // stay, only rows after the last marker may move, so no moved suffix carries it along.
+        const fitsMarker = need() <= footRoom(1);
         while (need() > footRoom(page.rows.length)) {
-          const last = page.rows.findLastIndex((row) => row.foot !== true && row.text !== '' && (fitsEmpty || row.notes.length === 0));
+          const lastMarker = fitsMarker ? -1 : page.rows.findLastIndex((row) => row.foot !== true && row.notes.length > 0);
+          const last = page.rows.findLastIndex(
+            (row, index) => row.foot !== true && row.text !== '' && (fitsMarker || (row.notes.length === 0 && index > lastMarker)),
+          );
           if (last === -1) break;
           const moved = page.rows.splice(last);
           const next = i + 1 < group.length ? (group[i + 1] ?? openPage()) : openPage();
