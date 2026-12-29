@@ -4,7 +4,7 @@ import { err, ok, type CommandError, type Result } from '@caotang/bus';
 import { type ContextOverrides, type AgentAttachment, isResourceAttachment, type RecentTurn } from '@caotang/context';
 import { type ProjectState } from '@caotang/store';
 import { refusal } from '../../errors.js';
-import { askBackFor, parsePlan, type Plan, type PlanStep } from '../../plan.js';
+import { askBackFor, parsePlan, type AskBack, type Plan, type PlanStep } from '../../plan.js';
 import type { ToolListing } from '../../runtime.js';
 import { isResultOf } from '../../results.js';
 import type { ToolName } from '../../metadata.js';
@@ -13,17 +13,18 @@ import { isCommandName } from '../../commands/slash.js';
 import { DEFAULT_TURN_BUDGET } from '../mode.js';
 import { skillBlock } from '../../tools/skills.js';
 import { MODEL_BACKED_TOOLS as MODEL_BACKED } from '../cards.js';
-import { anySignal } from '../budget.js';
+import { anySignal, runLimitWords } from '../budget.js';
 import { type SteeringNote, type TurnReport } from '../events.js';
-import { TurnStopped } from '../drafting.js';
+import { TurnStopped, assistantOf, complete } from '../drafting.js';
+import { callArgs, parseReply, REPLY_SCHEMA_HINT, stepsRefusalMessage, type Reply } from '../protocol.js';
 import { type TaintRef } from '@caotang/mcp-client';
 import { modelResult, sourceName, turnNonce } from '../untrusted.js';
 import { CacheWatch } from '../cache-watch.js';
 import { contextOverridesOk } from '../context.js';
 import { backgroundEligibility, proposalShapeOk, revisionsOf, staleSteps, type StepRevisions } from '../background.js';
-import type { StageOnlyResult, TurnOptions, SubmitOptions, Pins, Turn, Settled } from './types.js';
-import { messageOf, unsureNote, isWrite, SKILL_BEFORE_DRAFT, pendingSkillBefore } from './wording.js';
-import { checkStop, BudgetExceeded, cacheField, stoppedBy } from './stop.js';
+import type { PlanOnlyResult, StageOnlyResult, TurnOptions, SubmitOptions, Pins, Turn, Settled, WireReply } from './types.js';
+import { messageOf, unsureNote, isWrite, expectOf, SKILL_BEFORE_DRAFT, pendingSkillBefore } from './wording.js';
+import { checkStop, BudgetExceeded, askBackOf, budgetAskBack, cutReplyWords, cacheField, stoppedBy } from './stop.js';
 import type { LoopContext } from './context.js';
 /**
  * How a card names what an attachment brought into the turn (sources-and-evidence.md §4.1): a resource keeps its server's
@@ -65,11 +66,12 @@ export interface TurnApi {
   stagedTurn(turn: Turn, plan: Plan, stored: readonly unknown[], revisions: readonly (StepRevisions | undefined)[], ): Promise<Settled>;
   parseStagingPlan(input: unknown): Result<Plan, CommandError>;
   stageSteps(stepsIn: readonly PlanStep[], turnOptions: TurnOptions): Promise<StageOnlyResult>;
+  planOnly(intent: string, turnOptions: TurnOptions): Promise<PlanOnlyResult>;
   newTurn(turnOptions: SubmitOptions, priorTurns: readonly RecentTurn[]): Turn;
 }
 
 export function createTurn(ctx: LoopContext): TurnApi {
-  const { beginSkillAccess, boundNow, callsLeft, compactConversation, compaction, configured, converse, emit, flushHooks, gateway, harness, hookRoute, loadEvery, modeNow, nativeTools, now, offerBackground, options, plannerAddenda, plannerAssembly, policyOf, riskOf, runReads, runWrites, sessionName, stage, syncRun, syncSkills, trace, usageOf, writesOf } = ctx;
+  const { afterCut, beginSkillAccess, boundNow, callsLeft, compactConversation, compaction, configured, converse, cutOf, emit, flushHooks, flushWire, gateway, harness, hookRoute, loadEvery, modeNow, nativeTools, now, offerBackground, options, plannerAddenda, plannerAssembly, plannerCall, policyOf, riskOf, runReads, runWrites, sessionName, stage, syncRun, syncSkills, trace, usageOf, writesOf } = ctx;
 
   /**
    * The writer-facing summary of a finished turn. It names what was written and never the undo group's id: the id is an
@@ -306,6 +308,156 @@ export function createTurn(ctx: LoopContext): TurnApi {
   }
 
   /**
+   * Plans an instruction and nothing else (`planOnly`): planner request(s) under this session's role and call cap, with no card, no
+   * decision, no bus command, no staged draft and no turn in the session's record or the planner's conversation memory. A reply that
+   * does not parse is sent back to the model, as in a turn, while calls remain; the result names the refusal or ask-back that ended
+   * planning without a plan, and the calls and tokens the ledger counted for the turn.
+   */
+  async function planOnly(intent: string, turnOptions: TurnOptions): Promise<PlanOnlyResult> {
+    const turn = newTurn(turnOptions, []);
+    let plan: Plan | undefined;
+    let askBack: AskBack | undefined;
+    let refusals: { index: number; tool: string; message: string }[] = [];
+    let stopped = false;
+    const noPlan = (reason: string): AskBack => ({ code: 'needs_input', reason, options: ['send the request again', 'run the task when it is offered'] });
+    try {
+      turn.native = nativeTools(turn) !== undefined;
+      turn.converses = true;
+      const { planner, skills, dropped } = plannerAssembly(turn.native, intent, [], turn.nonce, turn.languages, turn.contextOverrides, turn.attachments);
+      turn.plannerPrompt = planner.prompt;
+      turn.dropped.push(...dropped);
+      emit({ type: 'context', turnId: turn.id, layers: planner.prompt.layers.map((layer) => ({ id: layer.id, tokens: layer.tokens })), dropped });
+      trace({ kind: 'context', at: now(), turnId: turn.id, callIndex: turn.calls + 1, layers: planner.prompt.layers.map((layer) => ({ id: layer.id, tokens: layer.tokens })), dropped });
+      turn.messages.push(...planner.messages);
+      const wanted: readonly ToolName[] = skills === undefined ? [] : ['skill.load'];
+      let rows: readonly ToolListing[] = [];
+      if (wanted.length > 0 && !loadEvery()) {
+        harness.preload(turn.id, wanted);
+        rows = harness.loadedNativeTools();
+        if (rows.length > 0) turn.addendumSent = harness.loadedAddendum();
+      }
+      turn.messages.push(...plannerAddenda(skills, rows));
+      for (;;) {
+        checkStop(turn);
+        if (callsLeft(turn) < 1) {
+          askBack = budgetAskBack(ctx.maxModelCalls);
+          break;
+        }
+        const cap = turn.plannerCap;
+        turn.plannerCap = undefined;
+        const reply = await complete(plannerCall(turn, cap), turn.messages, turn.native ? undefined : { jsonSchemaHint: REPLY_SCHEMA_HINT });
+        turn.messages.push(assistantOf(reply));
+        turn.replyCut = false;
+        if (reply.cut) turn.cutReplies += 1;
+        if (turn.native) {
+          const calls = reply.toolCalls ?? [];
+          if (reply.cut) {
+            // A reply the provider cut is incomplete however its calls look: its arguments may have stopped mid-way, it may hold
+            // more steps than a plan allows, or it may stop before calling anything. Handling the cut before any validation retry
+            // keeps it to the single retry a cut allows: every call it made is answered as not run (none when it made none), then
+            // the cut retry or the cut ask-back follows, never a validation retry loop.
+            const cut = cutOf(turn, reply, cap);
+            const words = cutReplyWords(cut.atCap);
+            if (calls.length > 0) {
+              const pending: WireReply = { calls, results: new Map() };
+              for (const call of calls) pending.results.set(call.id, { ok: false, body: words });
+              turn.wireReplies.push(pending);
+              flushWire(turn);
+            }
+            refusals = [{ index: 0, tool: 'agent.plan', message: words }];
+            turn.messages.push({ role: 'user', content: words });
+            const ended = afterCut(turn, cut);
+            if (ended !== undefined) { refusals = []; askBack = ended.askBack; if (ended.status === 'cancelled') stopped = true; break; }
+            continue;
+          }
+          if (calls.length === 0) {
+            refusals = [];
+            askBack = noPlan(reply.text.trim() === '' ? 'the model returned no plan' : reply.text);
+            break;
+          }
+          // Every call of a refused native reply is answered before the feedback: a provider that requires a tool result for each
+          // call would reject the retry. Nothing runs, so an unanswered call is reported not run.
+          const pending: WireReply = { calls, results: new Map() };
+          turn.wireReplies.push(pending);
+          const steps: PlanStep[] = [];
+          const malformed: { index: number; tool: string; message: string }[] = [];
+          for (const [index, call] of calls.entries()) {
+            const args = callArgs(call);
+            steps.push({ tool: call.name, params: args.params ?? {}, expect: expectOf(reply.text) });
+            if (args.error !== undefined) {
+              malformed.push({ index, tool: call.name, message: args.error });
+              pending.results.set(call.id, { ok: false, body: args.error });
+            }
+          }
+          if (malformed.length > 0) {
+            turn.malformedReplies += 1;
+            refusals = malformed;
+            flushWire(turn);
+            turn.messages.push({ role: 'user', content: malformed.map((refused) => `Step ${refused.index + 1} (${refused.tool}) was refused: ${refused.message}`).join('\n') });
+            continue;
+          }
+          const bounded = parsePlan({ steps });
+          if (!bounded.ok) {
+            const words = stepsRefusalMessage(bounded.error);
+            for (const call of calls) pending.results.set(call.id, { ok: false, body: words });
+            flushWire(turn);
+            refusals = calls.map((call, index) => ({ index, tool: call.name, message: bounded.error.message }));
+            turn.messages.push({ role: 'user', content: words });
+            continue;
+          }
+          refusals = [];
+          plan = { steps };
+          break;
+        }
+        const parsed: Result<Reply, string> = parseReply(reply.text);
+        if (!parsed.ok) {
+          turn.malformedReplies += 1;
+          refusals = [{ index: 0, tool: 'agent.plan', message: parsed.error }];
+          const cut = reply.cut ? cutOf(turn, reply, cap) : undefined;
+          turn.messages.push({ role: 'user', content: cut === undefined ? parsed.error : cutReplyWords(cut.atCap) });
+          if (cut !== undefined) {
+            const ended = afterCut(turn, cut);
+            if (ended !== undefined) { refusals = []; askBack = ended.askBack; if (ended.status === 'cancelled') stopped = true; break; }
+          }
+          continue;
+        }
+        if (parsed.value.kind === 'reply') {
+          refusals = [];
+          askBack = noPlan(parsed.value.text);
+          break;
+        }
+        refusals = [];
+        plan = parsed.value.plan;
+        break;
+      }
+    } catch (error) {
+      const limitStop = turnOptions.signal?.aborted === true ? undefined : turn.meter?.stopped();
+      if (limitStop !== undefined && (error instanceof TurnStopped || turn.signal?.aborted === true)) {
+        refusals = [];
+        askBack = askBackOf({ ...runLimitWords(limitStop), code: 'budget_exhausted' });
+      } else if (error instanceof TurnStopped || turn.signal?.aborted === true) {
+        stopped = true;
+      } else {
+        const settled = stoppedBy(error);
+        refusals = [];
+        askBack = settled.askBack ?? { code: 'needs_input', reason: 'the model returned no plan', options: ['send the request again'] };
+      }
+    } finally {
+      options.pictureOutbox?.take(turn.id);
+      harness.endTurn(turn.id);
+    }
+    const totals = gateway.ledger.turnTotals(turn.id);
+    return {
+      ...(plan === undefined ? {} : { plan }),
+      ...(askBack === undefined ? {} : { askBack }),
+      refusals,
+      stopped,
+      modelCalls: turn.modelCalls,
+      tokens: { promptTokens: totals.promptTokens, completionTokens: totals.completionTokens, requests: totals.requests },
+    };
+  }
+
+  /**
    * One turn, from its record to its report. `first` runs the turn's steps. A failure it cannot recover from is reported in words
    * the user can act on: the turn is never left half-finished, and whatever it applied stays in its undo group.
    */
@@ -394,5 +546,5 @@ export function createTurn(ctx: LoopContext): TurnApi {
     };
   }
 
-  return { reportOf, plannedTurn, givenPlanTurn, stagedTurn, parseStagingPlan, stageSteps, newTurn };
+  return { reportOf, plannedTurn, givenPlanTurn, stagedTurn, parseStagingPlan, stageSteps, planOnly, newTurn };
 }

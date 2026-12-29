@@ -15,6 +15,8 @@
  * The caps are the build of #359 (the Modern landing with five Stageshow stills and the hero) plus about 10%, so growing the page by
  * more is a decision written down in the change that does it. Measured on that build, in bytes (raw / gzip):
  *   html 102,288 / 16,126; css 62,863 / 15,897 (landing 12,852, stages 17,740, kit 32,271 raw); assets 28,516 / 19,596.
+ * The raw assets cap was raised from 31,400 when the two wallpapers the page copies drew their glows as gradient stops instead of a
+ * blur filter (34,168 bytes measured, with each gradient's colour named once).
  * To raise a number: build, run this, put the new size plus the margin in BUDGET, and say why in the change.
  *
  * Sizes are bytes in the file and zlib's default gzip; 1 kB is 1000 bytes.
@@ -29,7 +31,7 @@ import { gzipSync } from 'node:zlib';
 export const BUDGET = {
   html: { raw: 112_000, gzip: 17_700 },
   css: { raw: 69_000, gzip: 17_400 },
-  assets: { raw: 31_400, gzip: 22_300 },
+  assets: { raw: 34_500, gzip: 22_300 },
   js: { raw: 0, gzip: 0 },
 };
 

@@ -50,6 +50,10 @@
 .source-shelf-body {
   display: grid;
   grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  /* The reader's row takes what is left; the record pane's row is its own content, never more than 40% of the shelf, so a
+     record taller than the shelf can never collapse the reader and a short one leaves the rest to the reader
+     (sources-and-evidence.md §6.3). The stacked shelf is a flex column and ignores these rows. */
+  grid-template-rows: minmax(0, 1fr) fit-content(40%);
   gap: 14px;
   flex: 1 1 auto;
   min-block-size: 0;

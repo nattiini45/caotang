@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   ENGLISH_GUIDE_PATH,
-  GUIDE_STATUS_PATH,
+  deriveGuideStatus,
   guideStatusDocument,
   isStaleStatus,
   markStaleSections,
@@ -246,10 +246,10 @@ describe('the real English guide', () => {
     const report = reportSections(english, translation);
     expect(report.total).toBeGreaterThanOrEqual(25);
     const expected = guideStatusDocument([{ locale: 'de', translation, report }]);
-    const committed = JSON.parse(readFileSync(join(repoRoot, GUIDE_STATUS_PATH), 'utf8'));
-    expect(committed).toEqual(expected);
+    const derived = deriveGuideStatus(repoRoot);
+    expect(derived).toEqual(expected);
     for (const row of report.sections.filter((section) => section.status !== 'current')) {
-      expect(committed.locales.de.sections[row.id]).toBeUndefined();
+      expect(derived.locales.de?.sections[row.id]).toBeUndefined();
     }
   });
 });

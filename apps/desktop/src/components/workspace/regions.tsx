@@ -24,6 +24,7 @@ import type { ShellAction } from '../../app/shell-actions.js';
 import type { FolderWatch } from '../../app/use-folder-watch.js';
 import { mediaKindOf } from '../../media/index.js';
 import type { AgentPanelProps } from '../AgentPanel.js';
+import type { ResearchRecord } from '@caotang/sources';
 import type { CenterMode } from '../Binder.js';
 import { Binder } from '../Binder.js';
 import { BinderFooter } from '../BinderFooter.js';
@@ -31,6 +32,7 @@ import type { FindingsPanelProps } from '../FindingsPanel.js';
 import { Inspector } from '../Inspector.js';
 import { LazyBoundary } from '../lazy-view.js';
 import type { SettingsSection } from '../LazySettings.js';
+import type { SourcePassageTarget } from '../SourceReader.js';
 import type { StatusMessage } from '../shared.js';
 import type { DeleteQuestion } from '../workspace-delete.js';
 import { focusSoon } from '../workspace-delete.js';
@@ -96,7 +98,10 @@ export interface WorkspaceRegionsDeps {
   readonly corkboardOf: (scope: { readonly folderId?: string }) => ReactNode;
   readonly codexShown: string | null;
   readonly discussPassage: (attachment: SourcePassageAttachment | ManuscriptPassageAttachment) => void;
-  readonly shelfPassage: ({ readonly sourceId: string; readonly span?: { readonly from: number; readonly to: number } } & ({ readonly page: number } | { readonly block: string })) | null;
+  readonly shelfPassage: SourcePassageTarget | null;
+  readonly consumeShelfPassage: (target: SourcePassageTarget) => void;
+  readonly recordTarget: { readonly recordId: string; readonly serial: number } | null;
+  readonly onContinueFromRecord: (record: ResearchRecord) => void;
   readonly agentProps: Omit<AgentPanelProps, 'open'> | null;
   readonly openProviders: () => void;
   readonly storageBanner: ReactNode;
@@ -126,7 +131,7 @@ export function buildWorkspaceRegions(deps: WorkspaceRegionsDeps): ShellRegions 
     newTargetTitle, makeNew, createOrder, viewOrder, renaming, renameOn, deletion, showCenter,
     bumpBinderChoice, bumpRailRequest, openSynopsis, runAgentIntent, requests, setCodexShown, coherence,
     agent, openAgent, hallChecks, selected, bundle, editorPane, proseDoc, corkboardOf, codexShown,
-    discussPassage, shelfPassage, agentProps, openProviders, storageBanner, message, folderSaving,
+    discussPassage, shelfPassage, consumeShelfPassage, recordTarget, onContinueFromRecord, agentProps, openProviders, storageBanner, message, folderSaving,
     reviewRunning, folderWatch, hosted, setFocusMode, revealRail, dismissMessage, folderCopy,
     onReopenFolder, onReopenAccount, saveState, saveWords, saveTarget, setSettingsSection,
     setAgentDraft, setFocusDocId, target,
@@ -216,7 +221,7 @@ export function buildWorkspaceRegions(deps: WorkspaceRegionsDeps): ShellRegions 
     pictures: (
       <PictureBoard session={session} focus={requests.pictureFocus} onFocusHandled={requests.clearPictureFocus} onOpenNode={requests.openPictureNode} />
     ),
-    sources: <SourceShelf session={session} onDiscussPassage={discussPassage} passageTarget={shelfPassage} />,
+    sources: <SourceShelf session={session} onDiscussPassage={discussPassage} passageTarget={shelfPassage} onPassageTargetConsumed={consumeShelfPassage} recordTarget={recordTarget} onContinueFromRecord={onContinueFromRecord} />,
     media: mediaView,
     // The agent arrives with its lazy chunk; until it exists the boundary shows nothing.
     agent: agentProps === null ? null : <AgentPanel {...agentProps} open={shellView.agentOpen} />,

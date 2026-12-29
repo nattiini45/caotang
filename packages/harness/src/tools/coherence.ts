@@ -29,6 +29,7 @@
 
 import { err, ok, type CommandError, type Result } from '@caotang/bus';
 import { withheldState, type ContextOverrides } from '@caotang/context';
+import { citationFindingIsPrivate } from '../agent/register-visibility.js';
 import { countIn } from '../coherence-facts.js';
 import { projectScanInput } from '../scan-worker.js';
 import {
@@ -225,6 +226,11 @@ export function coherencePorts(clock: () => number, source: CoherenceSource = {}
       state: view,
       file,
       excludedDocIds: projected?.excludedDocIds,
+      termDefinitionSites: projected?.termDefinitionSites,
+      policyRestricted: projected?.policyRestricted,
+      withheldCodexIds: projected?.withheldCodexIds,
+      // An agent reads this answer: recurrence notes stay count-only, so they cannot carry a private register label or key.
+      countOnlyRecurrences: true,
       now: new Date(clock()),
       approvedLargeScope,
       detector: countIn,
@@ -233,14 +239,19 @@ export function coherencePorts(clock: () => number, source: CoherenceSource = {}
     });
     if (!outcome.ok) return failure(refusalOf(outcome, 'coherence.scan'));
     holdRun(context, outcome);
+    // A citation group that names a shelf source or codex entry outside the agent's context (unpinned source, never-included
+    // authority, withheld entry) is left out of the answer: the run still records every finding in the findings inbox (§5.4).
+    const groups = outcome.data.groups.filter(
+      (group) => !citationFindingIsPrivate(group, context.state, context.withheld, context.contextOverrides),
+    );
     // The answer is fitted to its cap here, after the run is held. The runtime measures a read's answer
     // only when nothing was written, so an over-cap answer would be refused after its run was recorded.
-    const fitted = fitGroups(outcome.data, capOf('coherence.scan'));
+    const fitted = fitGroups({ ...outcome.data, groups }, capOf('coherence.scan'));
     const notes = [
       ...(runnable.skipped.length === 0
         ? []
         : [`These checks are turned off in Settings, so this scan did not run them: ${runnable.skipped.join(', ')}.`]),
-      ...omittedGroupsNote(fitted.omitted, outcome.data.groups.length, 'The run and every finding are recorded in full, and the findings inbox shows them.'),
+      ...omittedGroupsNote(fitted.omitted, groups.length, 'The run and every finding are recorded in full, and the findings inbox shows them all.'),
     ];
     return ok(readAnswer({ ...fitted.data }, outcome.summary, notes));
   };

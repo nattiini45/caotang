@@ -90,6 +90,8 @@ export function App(): ReactNode {
     setNotice(noticeFor(opened));
     setSaveToFolder(opened.saveToFolder ?? null);
     setSession(opened.session);
+    // Confidentiality mode (provider-gateway §10) follows the open project at the gateway itself, before any panel mounts.
+    if (boot.kind === 'ready') boot.services.providers.followProject(() => opened.session.state.manifest.agent?.hooks);
     if (previous !== null && previous !== opened.session) {
       closeSession(previous);
     }
@@ -109,6 +111,8 @@ export function App(): ReactNode {
     setSaveToFolder(null);
     setSession(null);
     setStartIntent(null);
+    // Nothing is open, so no project's confidentiality lock or party map applies to the gateway (provider-gateway §10).
+    if (boot.kind === 'ready') boot.services.providers.unfollowProject();
   };
 
   const showHosted = (runtime: RuntimeStore, source: HostedProjectSource, reread?: ProjectSession): void => {

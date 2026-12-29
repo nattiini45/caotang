@@ -32,6 +32,7 @@ const FAILURE_MESSAGES: Readonly<Record<HealthFailureReason, MessageDescriptor>>
   'input-required': msg`The server asked for more input to connect. Caotang cannot provide it here. Check the server’s sign-in requirements, then choose Connect again.`,
   'connector-load': msg`The MCP connector could not be loaded. Check your internet connection, then choose Connect again.`,
   'token-missing': msg`The bearer token is missing. Enter it on this card, save it, then choose Connect again.`,
+  local: msg`The local tool server could not be started or has stopped. Check its details on this card, then choose Connect again.`,
 };
 
 /** The card's word for a server's state. */
@@ -67,7 +68,7 @@ export function mcpServerView(server: McpServerConfig, health: McpServerHealth, 
   const reviewed = Object.keys(server.pinnedTools).length > 0 && health.state === 'healthy' && !pendingReview;
   return {
     detail: detailOf(health),
-    ...(health.state === 'failed' && health.reason === 'protocol' && health.detail !== undefined ? { failureDetail: health.detail } : {}),
+    ...(health.state === 'failed' && (health.reason === 'protocol' || health.reason === 'local') && health.detail !== undefined ? { failureDetail: health.detail } : {}),
     trustAvailable: reviewed,
     review: review === undefined || review.kind === 'current' ? undefined : review,
   };

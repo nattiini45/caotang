@@ -131,6 +131,16 @@ describe('Markdown copy: the image construct changes and nothing else does', () 
     expect(text).toContain(`"She said \\"stop\\" \\\\ then left"`);
   });
 
+  it('keeps a literal backslash before a letter or digit, alongside escaped quotes and doubled backslashes', async () => {
+    const caption = 'C:\\Users\\name, "q" and \\ end';
+    const encoded = caption.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const { text } = await exported(`![x](${A} "C:\\Users\\name, \\"q\\" and \\\\ end")`, 'copy');
+    expect(text).toContain(`"${encoded}"`);
+    // A reference definition's title keeps the same rule.
+    const defined = await exported(['![Lamp][lamp]', '', `[lamp]: ${A} "C:\\Users\\name"`].join('\n'), 'copy');
+    expect(defined.text).toContain('"C:\\\\Users\\\\name"');
+  });
+
   it('keeps a title with a suffix version this build cannot decode, byte for byte', async () => {
     const title = 'Cap [caotang-image v9;mystery]';
     const { text } = await exported(`![x](${A} "${title}")`, 'copy');

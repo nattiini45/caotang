@@ -371,6 +371,9 @@ export async function readProject(fs: ArtifactFs, options: ReadOptions = {}): Pr
   if (await fs.exists('sources.json')) {
     await (await import('./project-source-shelf.js')).readProjectSourceShelf(fs, state, notices);
   }
+  if (await fs.exists('research.json')) {
+    await (await import('./project-research.js')).readProjectResearch(fs, state, notices);
+  }
 
   // §2's "loader recomputes on open if absent", and it runs **here** for a
   // reason that is not tidiness: an orphan document imported three lines above

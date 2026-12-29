@@ -151,6 +151,21 @@ export function stillPresent(
   if (finding.checkId === 'medium.speaker-parity' && assembled.input.dialogue?.speakersByContainer === undefined) {
     return { present: true, refusal: 'cannot-verify', message: 'the dialogue speakers this check needs are not available, so the fix cannot be checked yet' };
   }
+  // An uncited finding needs every readable document considered: an empty manuscript proves nothing was cited.
+  if (finding.checkId === 'citation.uncited' && assembled.snapshot.scanned.length === 0) {
+    return { present: true, refusal: 'cannot-verify', message: 'no document was scanned, so the fix cannot be checked yet' };
+  }
+  // A quote check verifies against the shelf's reading projections. Without them it is silent over any citation annotation, and
+  // an unchanged annotation must not read as a fix (coherence.md §5.4).
+  const shelf = assembled.input.shelf;
+  if (
+    (finding.checkId === 'citation.quote-mismatch' || finding.checkId === 'citation.pinpoint-missing') &&
+    shelf !== undefined &&
+    shelf.annotations.some((annotation) => annotation.kind === 'citation') &&
+    shelf.projections === undefined
+  ) {
+    return { present: true, refusal: 'cannot-verify', message: 'the source text this check verifies against was not read, so the fix cannot be checked yet' };
+  }
   const drafts = runChecks(assembled.input, [finding.checkId as DeterministicCheckId]).drafts;
   const key = identityOf(finding);
   return drafts.some((draft) => identityOf(draft) === key)

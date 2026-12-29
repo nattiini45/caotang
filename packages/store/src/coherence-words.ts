@@ -82,7 +82,17 @@ const CHECK_LABELS: Readonly<Record<string, string>> = {
   'av.untimed-segment': 'An AV segment has no timing and is left out of the episode total',
   'av.speaker-unknown': 'An AV speaker matches no codex entry',
   'av.runtime-overrun': 'An AV episode runs over its target runtime',
+  'reference.unresolved': 'A cross-reference names a label the project does not define',
+  'term.used-not-defined': 'A term is used without a definition',
+  'term.defined-not-used': 'A defined term is never used in the manuscript',
+  'term.defined-twice': 'Two term entries define the same term',
+  'term.capitalisation': 'A term is written with different capitalisation',
+  'term.used-before-definition': 'A term is used before its definition',
   'draft.placeholders': 'A placeholder such as TODO or XX is left in the text',
+  'citation.unregistered': 'A citation key matches no source or authority in the register',
+  'citation.uncited': 'A source or authority in the register is never cited',
+  'citation.quote-mismatch': 'A linked quote does not match the stored text of its source',
+  'citation.pinpoint-missing': 'A linked quote’s passage is missing from its source',
 };
 
 /**

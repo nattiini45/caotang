@@ -82,3 +82,11 @@ test("the selection menu's Copy and Cut run through the editor like the keyboard
   await page.keyboard.press('ControlOrMeta+v');
   await expect(intent).toHaveValue('mill wheel');
 });
+
+test('a menu opened from the keyboard stays under the pointer until the click lands', async ({ page }) => {
+  const surface = await millScene(page, 'Passage Pointer Book');
+  await selectPassage(page, surface);
+  // A press takes the selection away, and a person holds the button a moment before letting go.
+  await page.getByRole('menuitem', { name: 'Discuss selection' }).click({ delay: 200 });
+  await expect(page.getByRole('list', { name: 'Attached passages for the next request' })).toContainText('mill wheel');
+});

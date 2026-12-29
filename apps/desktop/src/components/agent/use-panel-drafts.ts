@@ -8,18 +8,21 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { t } from '@lingui/core/macro';
 import { SOURCE_LIMITS } from '@caotang/sources';
-import type { ContextOverrides, ManuscriptPassageAttachment, SourcePassageAttachment } from '@caotang/harness';
+import type { ContextOverrides, ManuscriptPassageAttachment, RecordExcerptAttachment, SourcePassageAttachment } from '@caotang/harness';
+import type { ResearchRecord } from '@caotang/sources';
+import { recordExcerpt, recordSourceIds } from '../../app/research-model.js';
 import type { AgentController } from '../../app/agent.js';
 import type { StartIntent } from '../../App.js';
 import { chooseContext } from '../../app/context-choices.js';
 import { formatCount } from '../../i18n/locale.js';
 import { memoryFor, type PassageChip } from './panel-memory.js';
 
-export function usePanelDrafts({ agent, startIntent, draft, passage, setIntent, intentRef, contextOverrides, updateContext, passages, setPassages }: {
+export function usePanelDrafts({ agent, startIntent, draft, passage, recordContinue, setIntent, intentRef, contextOverrides, updateContext, passages, setPassages }: {
   readonly agent: AgentController;
   readonly startIntent: StartIntent | null;
   readonly draft: { readonly text: string; readonly serial: number } | null;
   readonly passage: { readonly attachment: SourcePassageAttachment | ManuscriptPassageAttachment; readonly serial: number } | null;
+  readonly recordContinue: { readonly record: ResearchRecord; readonly serial: number } | null;
   readonly setIntent: (next: string | ((current: string) => string)) => void;
   readonly intentRef: RefObject<HTMLInputElement | null>;
   readonly contextOverrides: ContextOverrides;
@@ -88,5 +91,29 @@ export function usePanelDrafts({ agent, startIntent, draft, passage, setIntent, 
     // The serial guard is what keeps a re-run from replaying the gesture: the effect may re-run when the controls
     // change, and only a serial the panel has not seen acts.
   }, [agent, passage, intentRef, setIntent, setPassages, updateContext, contextOverrides, passages]);
+  // *Continue from here* (sources-and-evidence.md §6.2): the record pinned as a record-excerpt attachment, its sources pinned, the
+  // Intent box seeded with a follow-up, focus to the box — and nothing sent. The record's earlier answer travels as "what I
+  // concluded last time", never as evidence: every quotation in the new answer must still come from a passage this turn read.
+  const continued = useRef(memoryFor(agent).continued);
+  useEffect(() => {
+    if (recordContinue === null || recordContinue.serial === continued.current) return;
+    continued.current = memoryFor(agent).continued = recordContinue.serial;
+    const { record } = recordContinue;
+    const attachment: RecordExcerptAttachment = { kind: 'record-excerpt', recordId: record.id, excerpt: recordExcerpt(record) };
+    const key = `record:${record.id}`;
+    setPassages((current) => (current.some((chip) => chip.key === key) ? current : [...current, { key, attachment }]));
+    let next = contextOverrides;
+    for (const sourceId of recordSourceIds(record).slice(0, SOURCE_LIMITS.pinnedSourcesPerTurn)) {
+      next = chooseContext(next, { kind: 'source', id: sourceId }, 'pin');
+    }
+    updateContext(next);
+    setIntent((current) => (current.trim() !== '' ? current : t`Continue from this record: what is still open, and what would settle it?`));
+    requestAnimationFrame(() => {
+      const field = intentRef.current;
+      if (field === null) return;
+      field.focus();
+      field.setSelectionRange(field.value.length, field.value.length);
+    });
+  }, [agent, recordContinue, intentRef, setIntent, setPassages, updateContext, contextOverrides]);
   return { oldInstruction, setOldInstruction, passageRefusal, setPassageRefusal };
 }

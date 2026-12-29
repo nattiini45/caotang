@@ -11,6 +11,7 @@ import { textSearchResult } from '../tools/text-search.js';
 import { sourceListResult, sourceReadResult } from '../tools/source-reads.js';
 import { sourceSearchResult } from '../tools/source-search.js';
 import { sourceCiteResult } from '../tools/source-cite.js';
+import { researchGapResult, researchReadResult, researchSaveResult } from '../tools/research.js';
 
 /* ------------------------------------------------------------------ *
  * Shared pieces
@@ -469,6 +470,9 @@ export const RESULT_SPECS = {
   'source.read': sourceReadResult,
   'source.search': sourceSearchResult,
   'source.cite': sourceCiteResult,
+  'research.read': researchReadResult,
+  'research.save': researchSaveResult,
+  'research.gap': researchGapResult,
   'scene.brief': param.object(
     'The messages scene.draft would send, and how to apply the reply.',
     { doc: ref('document'), mode: param.choice('How the draft will be placed.', ['draft', 'continue', 'rewrite_selection']), ...briefParts },
@@ -552,6 +556,9 @@ export const RESULT_CLOSED: ReadonlySet<CallableToolName> = new Set<CallableTool
   'source.read',
   'source.search',
   'source.cite',
+  'research.read',
+  'research.save',
+  'research.gap',
   'project.overview',
   'binder.read_tree',
   'doc.read',
