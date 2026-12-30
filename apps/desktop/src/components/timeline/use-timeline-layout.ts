@@ -6,9 +6,9 @@
  * stays inside the DOM budget.
  */
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 
-import { isModern } from '../../app/interface.js';
+import { useIsModern } from '../../app/use-interface.js';
 import { drawWindow, mediaQuery, type Rect, type Viewport } from '../../app/timeline-model.js';
 import { sameRect } from './timeline-geometry.js';
 
@@ -17,19 +17,23 @@ export const SCROLL_STEP = 320;
 /** What is drawn before the scroller has been measured. */
 export const FIRST_VIEWPORT: Viewport = { x: 0, y: 0, w: 1200, h: 600 };
 
-/** Modern opens on the Agenda below 960 px too (the narrow layout, #361): a phone's width has no room for the canvas. */
+/** Modern opens on the Agenda below 960 px too (the narrow layout, #361): a phone's width has no room for the canvas. It follows the interface on screen, so a live switch to Modern adds the width query at once. */
 export function usePrefersAgenda(): boolean {
   // NARROW_QUERY (app/narrow-model.ts), written out so this chunk does not pull that module in.
-  const query = mediaQuery(['forced-colors', 'active'], ['prefers-reduced-motion', 'reduce'], ...(isModern() ? [['max-width', '959px'] as const] : []));
-  const [prefers, setPrefers] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(query).matches);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const list = window.matchMedia(query);
-    const onChange = (): void => setPrefers(list.matches);
-    list.addEventListener('change', onChange);
-    return () => list.removeEventListener('change', onChange);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return prefers;
+  const modern = useIsModern();
+  const query = mediaQuery(['forced-colors', 'active'], ['prefers-reduced-motion', 'reduce'], ...(modern ? [['max-width', '959px'] as const] : []));
+  // The list is read from the store rather than kept in state, so a live switch to or from Modern (which changes the query)
+  // answers again without an effect that sets state while it runs.
+  const list = useMemo(() => (typeof window.matchMedia === 'function' ? window.matchMedia(query) : null), [query]);
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      if (list === null) return () => undefined;
+      list.addEventListener('change', onChange);
+      return () => list.removeEventListener('change', onChange);
+    },
+    [list],
+  );
+  return useSyncExternalStore(subscribe, () => list?.matches ?? false);
 }
 
 /** The scroller's last measured viewport, the drawn window and the handler that re-measures both. */

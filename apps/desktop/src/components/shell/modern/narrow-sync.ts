@@ -41,6 +41,12 @@ export function shownPanel(state: NarrowState): NarrowPanel | null {
   return state.panel === 'rail' ? 'rail' : null;
 }
 
+/** What the narrow layout draws for a state: the panel shown, the one that is modal (Scene info kept open is not), and the drawer. */
+export function narrowPanelsOf(state: NarrowState, railsHidden: boolean, infoDocked: boolean): { shown: NarrowPanel | null; modal: NarrowPanel | null; drawerOpen: boolean } {
+  const shown = railsHidden ? null : shownPanel(state);
+  return { shown, modal: shown === 'inspector' && infoDocked ? null : shown, drawerOpen: shown === 'rail' };
+}
+
 /** The change that brings `next` into agreement, given the state it came from. */
 export function syncNarrow(previous: NarrowState, next: NarrowState): NarrowChange {
   const want = wanted(previous, next);

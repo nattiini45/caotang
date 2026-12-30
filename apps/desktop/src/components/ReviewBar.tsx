@@ -15,7 +15,7 @@ import { useLingui } from '@lingui/react';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import type { ReviewApi, ReviewSuggestion } from '@caotang/editor';
 
-import { isModern } from '../app/interface.js';
+import { useIsModern } from '../app/use-interface.js';
 import { pendingLabel } from '../app/review-text.js';
 
 /** What one suggestion does, in words: the added and removed text is quoted, shortened by the editor. */
@@ -33,7 +33,7 @@ export function ReviewBar({ review, onUnsettled }: { review: ReviewApi; onUnsett
   const resolve = (call: () => number, asked: number): void => {
     if (call() === 0 && asked > 0) onUnsettled?.();
   };
-  const modern = isModern();
+  const modern = useIsModern();
   const all = (
     <>
       <button type="button" className="button" onClick={() => resolve(() => review.acceptAll(), pending)}>

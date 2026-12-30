@@ -10,7 +10,15 @@
  *   synopsis. Focus moves to the first field as the morph starts, not when it ends (§8.3).
  * - Closing: the opener, **Close**, a click outside, or Escape. Escape in a field commits the field first (its blur writes the draft,
  *   as everywhere else), then closes, and focus returns to the opener (§8.2). A menu or form inside that answers Escape itself keeps
- *   it.
+ *   it. Escape from outside the panel closes a popover too, and spends the key: focus moves in a frame after it opens, so a writer
+ *   who presses Escape before that is not left with the popover over the page. The key stays with whatever answers it first (§8.11):
+ *   an input method, a modal dialog, a list, a combobox whose popup is open, a control being edited (a queued message, an inline
+ *   rename, the timeline's change panel), a surface that marks itself as an Escape owner (`data-escape-owner`), a turn's open rewind
+ *   menu, the daily-target form, a disclosure that has the focus, an open menu or popover — wherever the focus is, on the control
+ *   that opened it too — or a surface that has already answered it. A glass popover that is only shrinking back into its opener has
+ *   no key left to answer. Docked, a key that lands outside it is left to whatever has it, as it always was; and focus mode's Escape,
+ *   the one that brings the faded chrome back, closes nothing — from inside the panel as from outside it (§8.8). Shown, the panel
+ *   answers Escape as it always does, and so does a key that lands outside it.
  * - **Keep open** docks it beside the page as a companion panel: a click outside no longer closes it, Escape gives focus back to the
  *   opener and leaves it open. The page moves over for it; from 1,280 px down it overlaps the page as a sheet (§8.4); below 960 px it
  *   is a bottom sheet with no scrim, the page live above it (#364). Focus mode hides it, as the Writing setting hides Classic's
@@ -38,11 +46,13 @@ import { flushSync } from 'react-dom';
 import './scene-info.css';
 
 import { onInspectorRequest } from '../../../app/inspector-request.js';
+import { isImeEnter, MODAL_DIALOG_SELECTOR } from '../../../app/keymap.js';
 import type { InspectorGrouping } from '../../Inspector.js';
 import { TargetQuickSet } from '../../TargetQuickSet.js';
-import { overlayBand } from '../../shared.js';
+import { DISMISSIBLE_DISCLOSURES, overlayBand } from '../../shared.js';
 import type { ShellRegions } from '../regions.js';
 import { SceneFindings } from './scene-findings.js';
+import { chromeHidden, chromeRevealedBy } from './focus-reveal.js';
 import { currentMotion } from './morph.js';
 import { SCENE_INFO_ID, entranceOf, morphFrom, placePopover, type Box, type Placement } from './scene-info-model.js';
 import {
@@ -51,13 +61,22 @@ import {
   resetSceneInfo,
   sceneInfoOpener,
   sceneInfoReturnTarget,
+  sceneInfoState,
   setSceneInfoDocked,
   useSceneInfo,
   type SceneInfoFocus,
 } from './scene-info-store.js';
 import type { ModernSlotProps } from './slots.js';
 
-export function SceneInfo({ regions }: ModernSlotProps): ReactNode {
+/**
+ * An open menu or popover that answers Escape from anywhere (modern-interface.md §8.2, §8.11), wherever the focus is — on the control
+ * that opened it too. The shared `Menu` (status, label and context menus) unmounts when it closes and the agent's Sessions popover
+ * marks its wrapper with `data-open` (AgentSessions), so each is in the page only while it is open; an ornament's glass popover stays
+ * in the page while it shrinks back, `inert`, with the menu inside it, and has no key left to answer then.
+ */
+const OPEN_ESCAPE_SURFACES = '[role="menu"], .modern-popover, .agent-sessions[data-open="true"]';
+
+export function SceneInfo({ regions, railsHidden = false }: ModernSlotProps): ReactNode {
   const info = useSceneInfo();
 
   // The routes (Edit synopsis, Ctrl+Shift+Y): open on the synopsis now, so the route's own focus finds the field in this frame.
@@ -69,6 +88,62 @@ export function SceneInfo({ regions }: ModernSlotProps): ReactNode {
       }),
     [],
   );
+  // Escape from outside the panel closes it as well (§8.2, §8.11): the panel takes focus a frame after it opens, so an Escape pressed
+  // before that — or one that lands once focus is back on the opener — would otherwise be lost and the popover would stay over the
+  // page. Captured on the window and cancelled, so the surfaces outside it (the sidebar, the agent window, the workspace's own keys)
+  // read the key as answered and only the popover closes; whatever answers the key first keeps it, and one inside the panel is the
+  // panel's own handler's, which commits the field first.
+  const escape = useRef<(event: KeyboardEvent) => void>(() => undefined);
+  useLayoutEffect(() => {
+    escape.current = (event: KeyboardEvent): void => {
+      // The Escape that cancels an input method's candidate is the input method's (#188): Safari reports it with `isComposing`
+      // already false and only keyCode 229 left.
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeEnter(event)) return;
+      const state = sceneInfoState();
+      // Not a popover to close: nothing is open; docked, where a key that lands outside it was never its own.
+      if (!state.open || state.docked) return;
+      // Focus mode fades the chrome and keeps it (§8.8), and the Escape that brings it back closes nothing, from outside the panel
+      // as from inside it; shown again, the key is the popover's own. The answer does not depend on which of the two window
+      // listeners runs first: focus mode marks the key that revealed the chrome before it writes the state (focus-reveal.ts), and a
+      // stage that is still hidden says the same. The shell hands a slot the view as if the rails were shown, so focus mode is
+      // `railsHidden`, not `regions.view.hideRails`.
+      if (railsHidden && (chromeHidden() || chromeRevealedBy(event))) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (document.getElementById(SCENE_INFO_ID)?.contains(target) === true) return;
+      // An open menu or popover that answers Escape from anywhere has the key first, wherever the focus is — on the control that
+      // opened it too. A glass popover that is only shrinking back into its opener is inert, and so is the menu inside it: neither
+      // has a key left to answer, and the popover takes it.
+      if (Array.from(document.querySelectorAll(OPEN_ESCAPE_SURFACES)).some((surface) => surface.closest('[inert]') === null)) return;
+      // Innermost first (§8.11): a modal dialog, a list, a combobox whose popup is open (the Intent box's commands, which the box
+      // keeps beside it only while it shows them), a control being edited, a turn's open rewind menu (TurnMenu), the daily-target
+      // form (TargetQuickSet) and a Modern disclosure that has the focus answer their own Escape. A rewind menu that is closed has
+      // no Escape of its own, and the popover still answers.
+      if (target.closest(MODAL_DIALOG_SELECTOR) !== null) return;
+      if (target.closest('[role="listbox"]') !== null) return;
+      const box = target.closest('[role="combobox"]');
+      if (box !== null) {
+        const popup = box.parentElement?.querySelector('[popover]') ?? null;
+        if (box.getAttribute('aria-expanded') === 'true' || popup !== null) return;
+      }
+      // A control being edited answers its own Escape while it is open: a queued message (AgentQueue), an inline rename
+      // (InlineText) and the timeline's change panel (SceneChanges). So does a surface that marks itself as an Escape owner
+      // (SaveCommand's form).
+      if (target.matches('input.agent-chip-edit, input.inline-text') || target.closest('#tl-changes-panel') !== null) return;
+      if (target.closest('[data-escape-owner]') !== null) return;
+      if (target.closest('form.target-quick-set') !== null) return;
+      const turnMenu = target.closest('.turn-menu');
+      if (turnMenu !== null && turnMenu.querySelector('.turn-menu-toggle[aria-expanded="true"]') !== null) return;
+      if (target.closest(DISMISSIBLE_DISCLOSURES) !== null) return;
+      event.preventDefault();
+      closeSceneInfo();
+    };
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent): void => escape.current(event);
+    window.addEventListener('keydown', listener, true);
+    return () => window.removeEventListener('keydown', listener, true);
+  }, []);
   // The workspace leaving (back to Projects) closes it, so the next project does not open on Scene info.
   useEffect(() => () => resetSceneInfo(), []);
 
@@ -204,6 +279,8 @@ function SceneInfoPanel({
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     // A menu, a picker or the target form inside answers its own Escape first; an input method's Escape is its own.
     if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    // Focus mode's: the key that brings the faded chrome back closes nothing, so the panel is there again (focus-reveal.ts, §8.8).
+    if (chromeRevealedBy(event.nativeEvent)) return;
     event.preventDefault();
     // Escape in a field commits it first: the field's blur writes its draft (useDebouncedText), as leaving it any other way does.
     const active = document.activeElement;

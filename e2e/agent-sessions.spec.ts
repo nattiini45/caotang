@@ -256,7 +256,9 @@ for (const variant of [
     expect(await projectTrace(page)).toEqual(manuscript);
     await page.setViewportSize({ width: variant.width, height: variant.height });
     await memory.locator('[data-slot="collapsible-trigger"]').scrollIntoViewIfNeeded();
-    if (variant.shell === 'modern' && variant.width < 960) await expect(page.getByTestId('modern-drawer')).toBeAttached();
+    // The narrow layout's drawer is the shared tree's rail, in the page but hidden until its chunk is in (#698), so its being there
+    // says nothing; the scrim is that chunk's own, and is in the page once the narrow layout has rendered.
+    if (variant.shell === 'modern' && variant.width < 960) await expect(page.getByTestId('modern-narrow-scrim')).toHaveCount(1);
     await expect(page.locator('.status-line[data-panel-state="loading"]')).toHaveCount(0);
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`memory-${variant.shell}-${variant.language}-summary.png`) });
     const editSummary = memory.getByRole('button', { name: words.editSummary, exact: true });

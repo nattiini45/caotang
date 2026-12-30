@@ -30,9 +30,9 @@ for (const kind of ['screenplay', 'dialogue'] as const) {
       // The narrow layout's panels are a chunk of their own, fetched below 960 px and not before (modern-shell.tsx, §13), so a window
       // narrowed after it opened holds "Loading the binder…" over the bottom ornament until that chunk arrives: an opaque capsule at the
       // foot of the page, drawn by the boundary around the panels. A capture taken inside that window holds the capsule's pixels instead
-      // of the tab bar's (#881). The drawer is the first thing the chunk renders, so its being in the page is the narrow layout having
-      // arrived; the capsule goes in the same commit.
-      await expect(page.getByTestId('modern-drawer')).toBeAttached();
+      // of the tab bar's (#881). Since #698 the drawer is the shared tree's rail, in the page but hidden until that chunk is in
+      // (modernDrawerRail), so its being attached says nothing; the scrim is that chunk's own, and is in the page once it has rendered.
+      await expect(page.getByTestId('modern-narrow-scrim')).toHaveCount(1);
       await shot(page, 'modern-light-glass-document-screenplay-narrow');
     }
   });

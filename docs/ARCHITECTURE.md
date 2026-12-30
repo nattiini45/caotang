@@ -152,7 +152,7 @@ Each module: responsibility → owns → key surfaces → spec. Dependencies flo
 
 ### 2.23 `shells` (UI) 🧭
 - **Responsibility:** how the writing studio is arranged on screen. **Classic** is the shell ui-modules.md describes; **Modern** shows one floating page on a wallpaper with glass ornaments, a binder tab bar that grows into a sidebar, Scene info for the inspector and status line, and the agent in a companion window. Both render the same feature components; a shell never forks feature logic. A token layer with three axes (shell × skin × scheme) leaves room for later Classic skins.
-- **Owns:** the `caotang.interface` preference and `data-shell` on `<html>` (built); the shell-actions list (`app/shell-actions.ts`) and `ClassicShell` with its regions (`components/shell/`) (built); the lazily loaded `ModernShell` and its containers, and the Modern token and material files (specified, not built).
+- **Owns:** the `caotang.interface` preference and `data-shell` on `<html>` (built); the shell-actions list (`app/shell-actions.ts`), the one workspace tree both shells draw (`components/shell/tree.tsx` and `arrangement.ts`) and `classicArrangement` in `ClassicShell.tsx` (built); the lazily loaded `modernArrangement` (`components/shell/modern/modern-shell.tsx`) with its containers, and the Modern token and material files (built).
 - **Spec:** [architecture/modern-interface.md](architecture/modern-interface.md).
 
 ### 2.24 `imports` 🧭

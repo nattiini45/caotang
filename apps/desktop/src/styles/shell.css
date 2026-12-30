@@ -221,6 +221,19 @@
 }
 
 /* ------------------------------------------------------------------ *
+ * The shared tree's hosts (shell/tree.tsx, #698)
+ * ------------------------------------------------------------------ */
+
+/* Classic's wrappers take no box of their own, so the grid above and the narrow layout's flex column see the same children they always
+   did: the toolbar, the rail, the centre, the inspector and the status line. They stay `display: contents` in every layout. The
+   rule is gated on the frame Classic draws, not on `data-shell`: that attribute says what was chosen, while the tree keeps drawing
+   Classic until Modern's chunk is in, and a wrapper that lost its `display: contents` meanwhile would collapse the grid. Modern's
+   drawer wears `.shell-rail-body` too, beside `.shell-rail-flat`, which lays it out. */
+.workspace :is(.shell-stage, .shell-rail-body, .shell-binder-footer, .shell-binder-footer-body, .shell-page-area, .shell-editor-host) {
+  display: contents;
+}
+
+/* ------------------------------------------------------------------ *
  * The binder
  * ------------------------------------------------------------------ */
 

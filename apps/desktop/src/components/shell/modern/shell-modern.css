@@ -696,3 +696,10 @@
     display: none;
   }
 }
+
+/* The narrow drawer's box for its tabs and its panel (shell/tree.tsx, #698): no box of its own, so the drawer's flex column lays them
+   out as it always did. The wide sidebar's box is the sidebar itself. */
+:root[data-shell='modern'] .shell-rail-flat {
+  display: contents;
+}
+

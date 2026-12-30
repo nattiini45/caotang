@@ -140,3 +140,45 @@ test('Settings › Appearance › Interface switches live: the unsaved text, the
   await expect(page.locator('#agent-body')).toBeVisible();
   await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'saved');
 });
+
+test('a live switch keeps the manuscript regions mounted: the same DOM nodes are still there', { tag: '@modern' }, async ({ page }) => {
+  // This writer starts from Classic, chosen once.
+  await page.addInitScript(() => {
+    const store = (globalThis as unknown as View).localStorage;
+    if (store.getItem('caotang.interface') === null) store.setItem('caotang.interface', 'classic');
+  });
+  await createProject(page, 'Tree Book');
+  await newScene(page, 'Keeping');
+  // A property on an element only survives while the element itself does, so marking the nodes says later whether they were remounted.
+  const marked = await page.evaluate(() => {
+    const probe = (selector: string): boolean => {
+      const element = document.querySelector(selector);
+      if (element === null) return false;
+      (element as unknown as { kept?: boolean }).kept = true;
+      return true;
+    };
+    return { panel: probe('#rail-panel'), tree: probe('.binder-tree'), editor: probe('.editor-pane'), main: probe('[data-testid="shell"] main') };
+  });
+  expect(marked).toEqual({ panel: true, tree: true, editor: true, main: true });
+
+  const settings = await openSettings(page, { tab: 'appearance' });
+  await settings.getByRole('group', { name: 'Interface', exact: true }).getByRole('radio', { name: 'Modern', exact: true }).check();
+  await expect(page.locator('#modern-page')).toBeVisible();
+
+  const kept = await page.evaluate(() => {
+    const kept = (selector: string): boolean => (document.querySelector(selector) as unknown as { kept?: boolean } | null)?.kept === true;
+    return { panel: kept('#rail-panel'), tree: kept('.binder-tree'), editor: kept('.editor-pane'), main: kept('[data-testid="shell"] main') };
+  });
+  expect(kept).toEqual({ panel: true, tree: true, editor: true, main: true });
+
+  // And back again, with Settings still open behind the switch: the same nodes, still marked.
+  await settings.getByRole('group', { name: 'Interface', exact: true }).getByRole('radio', { name: 'Classic', exact: true }).check();
+  await expect(page.locator('.workspace')).toBeVisible();
+  const keptBack = await page.evaluate(() => {
+    const kept = (selector: string): boolean => (document.querySelector(selector) as unknown as { kept?: boolean } | null)?.kept === true;
+    return { panel: kept('#rail-panel'), tree: kept('.binder-tree'), editor: kept('.editor-pane'), main: kept('[data-testid="shell"] main') };
+  });
+  expect(keptBack).toEqual({ panel: true, tree: true, editor: true, main: true });
+  await closeSettings(settings);
+});
+

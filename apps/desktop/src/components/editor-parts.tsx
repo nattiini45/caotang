@@ -10,7 +10,7 @@ import { t } from '@lingui/core/macro';
 import { lazy, Suspense, useEffect, type ReactNode, type RefObject } from 'react';
 import type { FootnoteOrphan, GhostPreview, LoadResult } from '@caotang/editor/tiptap';
 
-import { isModern } from '../app/interface.js';
+import { useIsModern } from '../app/use-interface.js';
 import type { GhostView } from '../app/agent-model.js';
 import { describeLossGroup, dialectSentences } from '../app/load-banner.js';
 import { wordsLabel } from './shared.js';
@@ -46,7 +46,7 @@ export function GhostBar({
   useEffect(() => {
     ghost.highlightQuotes(review?.notes.map((note) => note.quote).filter((quote) => quote !== '') ?? []);
   }, [ghost, review, draft.callId]);
-  const modern = isModern();
+  const modern = useIsModern();
   const rest = (
     <>
       <button type="button" className="button" disabled={!live} onClick={() => ghost.retry()}>

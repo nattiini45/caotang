@@ -113,6 +113,116 @@ test('Escape in the synopsis commits it, closes Scene info and gives focus back'
   expect(synopsis).toBe('Lin crosses at dawn.');
 });
 
+test('Escape closes Scene info when the focus has not moved into it yet, or has gone back to the opener', { tag: '@modern' }, async ({ page }) => {
+  await sceneInModern(page, 'Early Escape Book');
+  await editSynopsis(page);
+  const dialog = sceneInfo(page);
+  await expect(dialog).toBeVisible();
+  // Focus moves into the panel a frame after it opens, so a writer's Escape can come first; it closes all the same.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // And from the opener, where focus is once it has closed.
+  await page.getByTestId('modern-title-capsule').click();
+  await expect(dialog).toBeVisible();
+  await page.getByTestId('modern-title-capsule').focus();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('while focus mode hides the rails, the Escape that brings the chrome back leaves Scene info open, and the next one closes it', { tag: '@modern' }, async ({ page }) => {
+  await sceneInModern(page, 'Focus Escape Book');
+  await editSynopsis(page);
+  const dialog = sceneInfo(page);
+  await expect(dialog.locator('#inspector-synopsis')).toBeFocused();
+  // Focus mode fades the chrome and keeps it, with its state (§8.8); an Escape outside the faded popover brings it back.
+  await page.keyboard.press('ControlOrMeta+Shift+F');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.mouse.move(700, 450);
+  const stage = page.getByTestId('modern-stage');
+  await expect(stage).toHaveAttribute('data-focus', 'hidden');
+  await page.keyboard.press('Escape');
+  await expect(stage).toHaveAttribute('data-focus', 'shown');
+  await expect(dialog).toHaveCount(1);
+  // Shown again, the popover answers the next Escape itself, still in focus mode.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // Out of focus mode it opens and answers Escape as it always did.
+  await page.getByTestId('modern-title-capsule').click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Shift+F');
+  await expect(stage).not.toHaveAttribute('data-focus', /.*/);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('with the agent’s Sessions popover open, Escape closes it and leaves Scene info open', { tag: '@modern' }, async ({ page }) => {
+  await sceneInModern(page, 'Sessions Escape Book');
+  await editSynopsis(page);
+  const dialog = sceneInfo(page);
+  await expect(dialog).toBeVisible();
+  // The agent window, opened from the keyboard so that no click outside the popover closes it.
+  await page.keyboard.press('Control+j');
+  const sessions = page.getByTestId('agent-sessions');
+  await expect(sessions).toHaveAttribute('data-state', 'ready');
+  const toggle = sessions.locator('.agent-session-trigger');
+  await toggle.focus();
+  await page.keyboard.press('Enter');
+  await expect(sessions).toHaveAttribute('data-open', 'true');
+  // An open popover that answers Escape has the key first, on its trigger as inside it; Scene info stays.
+  await page.keyboard.press('Escape');
+  await expect(sessions).toHaveAttribute('data-open', 'false');
+  await expect(dialog).toHaveCount(1);
+  // Closed, it has no Escape of its own, and the key is Scene info's.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('while focus mode fades Scene info with the focus inside it, Escape brings the chrome back and leaves it open', { tag: '@modern' }, async ({ page }) => {
+  await sceneInModern(page, 'Focus Inside Book');
+  await editSynopsis(page);
+  const dialog = sceneInfo(page);
+  const field = dialog.locator('#inspector-synopsis');
+  const stage = page.getByTestId('modern-stage');
+  await expect(field).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+Shift+F');
+  await expect(stage).toHaveAttribute('data-focus', 'hidden');
+  // A faded panel takes no pointer, so a key shows the chrome first; a click in it is then the pointer's, and the chrome fades again
+  // although the field keeps the focus (§8.8): the writer sees nothing of the panel.
+  await page.keyboard.press('Tab');
+  await expect(stage).toHaveAttribute('data-focus', 'shown');
+  await field.click();
+  // The pointer off every part of the chrome, and further than 56 px from an edge of the window (focus-mode.tsx, EDGE_PX).
+  const away = await page.evaluate(() => {
+    const chrome = '.modern-ornament, .modern-binder, .scene-info, .modern-companion, .modern-menu-popover, .modern-popover, .wm-window, .wm-taskbar';
+    const { innerWidth: width, innerHeight: height } = window;
+    for (const fy of [0.7, 0.6, 0.5, 0.8]) {
+      for (const fx of [0.3, 0.7, 0.5, 0.15]) {
+        const x = Math.round(width * fx);
+        const y = Math.round(height * fy);
+        if (x < 56 || y < 56 || x > width - 56 || y > height - 56) continue;
+        const element = document.elementFromPoint(x, y);
+        if (element !== null && element.closest(chrome) === null) return { x, y };
+      }
+    }
+    return null;
+  });
+  if (away === null) throw new Error('The page has no point outside the chrome');
+  await page.mouse.move(away.x, away.y);
+  await expect(stage).toHaveAttribute('data-focus', 'hidden');
+  await expect(field).toBeFocused();
+  // The Escape that brings the faded chrome back is focus mode's own, here as outside it: it closes nothing (§8.2).
+  await page.keyboard.press('Escape');
+  await expect(stage).toHaveAttribute('data-focus', 'shown');
+  await expect(dialog).toHaveCount(1);
+  await expect(field).toBeFocused();
+  // Shown again, the panel answers Escape itself: the field commits and it closes.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
 test('a click outside closes Scene info and leaves focus where the writer clicked; Close closes it too', { tag: '@modern' }, async ({ page }) => {
   await sceneInModern(page, 'Outside Book');
   await editSynopsis(page);

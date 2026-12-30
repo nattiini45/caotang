@@ -5,7 +5,7 @@
  * its own module under `shared/`; this file is the surface a panel imports them from.
  */
 
-export { useDisclosureDismissal, useSerialRequest, useSession } from './shared/hooks.js';
+export { DISMISSIBLE_DISCLOSURES, useDisclosureDismissal, useSerialRequest, useSession } from './shared/hooks.js';
 export { FormMessage, ReportChannel, ReportContext, useBusyAction, useReport } from './shared/report.js';
 export type { BusyAction, FormFeedback } from './shared/report.js';
 export type { Report, StatusMessage } from './report.js';
