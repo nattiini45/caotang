@@ -171,6 +171,8 @@ describe('never-exposed commands', () => {
       () => primitiveTool(specFor('hall.apply')),
       // @ts-expect-error removing a hall is the same decision as applying one; the agent cannot remove one either
       () => primitiveTool(specFor('hall.clear')),
+      // @ts-expect-error a document's pending review is the writer's own; the app writes it from the editor's projections
+      () => primitiveTool(specFor('review.set')),
       // @ts-expect-error a source import takes a file the writer chose and staged
       () => primitiveTool(specFor('source.import')),
       // @ts-expect-error a source batch import takes files the writer chose and staged

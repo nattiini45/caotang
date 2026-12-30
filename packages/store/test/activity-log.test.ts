@@ -755,6 +755,13 @@ const CASES: readonly Case[] = [
     titles: [],
     digestMentions: 'opened the gap "Which instrument?" (open)',
   },
+  // A document's pending review (review.md): the document is the affected node, and the digest says what it now holds.
+  {
+    name: 'review.set',
+    params: { docId: LANDING, entry: { suggestions: [{ id: 's1', kind: 'delete', at: 0, text: 'The ' }], comments: [] } },
+    titles: ['The Landing'],
+    digestMentions: 'set the pending review of "The Landing"',
+  },
 ];
 
 describe('§8 — the activity row for every shipped store apply', () => {

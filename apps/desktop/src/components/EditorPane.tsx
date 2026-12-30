@@ -5,7 +5,7 @@
  * ## Who writes what
  *
  * The editor is handed the session's autosave at mount. Each user edit is noted there, its 800 ms window is the autosave's,
- * and its write is the session's `doc.write`. The pane never writes the store. What the pane owns is what only a view can own:
+ * and its write is the session's `doc.write`. The pane never writes a body. What the pane owns is what only a view can own:
  * the host element, the load banner (editor-engine §3.3 and §5, once per load), the status line, the word count, the session
  * target, and the ghost bar that answers an agent draft (editor-engine §8).
  *
@@ -24,15 +24,27 @@
  * mark the changes for review, the editor shows it as marks over the saved text (`showAgentEdit`, editor-engine §15) and the review bar
  * resolves them. The store already holds the text when the marks appear.
  *
+ * ## A stored review
+ *
+ * A document the manifest holds a pending review for (review.md, issue #439) shows it in place when its editor mounts: an entry that no
+ * longer matches the stored body is re-anchored and written back first, then the rejected text goes on screen with the difference to the
+ * stored body marked. While the marks are on screen the pane keeps the entry true, writing it again through `review.set` whenever what
+ * is pending changes — the one command the pane dispatches. A document with no entry never loads the review layer (`stored-review.ts`).
+ *
+ * The review bar belongs to whatever marks are on screen, so a stored review is settled the way an agent edit is, with no agent controller
+ * and whatever the mode: its six controls are the editor's own review calls, and only a resolution call rewrites the entry. An agent edit
+ * that lands while such marks are on screen replaces the text and leaves the entry as the manifest holds it.
+ *
  * The mount and teardown (`editor-mount.ts`), the passage menu (`editor-passage.tsx`) and the status line (`editor-status.tsx`)
  * live in modules of their own.
  */
 
 import { messageOf } from '@caotang/ids';
 import type { ManuscriptPassageAttachment } from '@caotang/harness';
+import type { ReviewState } from '@caotang/editor';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { lazy, Suspense, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { documentSaveState } from '../app/save-conflict.js';
 import { keyboardLayoutStore, shortcutLabel } from '../app/keymap.js';
@@ -50,9 +62,10 @@ import { publishEditorCaret, type EditorCaret } from '../app/editor-selection.js
 import { publishEditorReady } from '../app/editor-ready.js';
 import type { AgentController, AgentSnapshot } from '../app/agent.js';
 import { takePending } from '../app/review-notice.js';
-import { pendingNotice } from '../app/review-text.js';
+import { pendingNotice, unresolvedNotice } from '../app/review-text.js';
 import type { ProjectSession } from '../app/session.js';
 import type { AgentEditMode } from '../app/settings.js';
+import { resolutionGate, startStoredReview, type StoredReviewWatch } from '../app/stored-review.js';
 import { registerSelectionReader } from '../app/test-hook.js';
 import type { TargetProgress } from '../app/session-progress.js';
 import { ImportNotice, usePictureImporter } from '../media/picture-hooks.js';
@@ -68,7 +81,8 @@ import { useNarrow } from './narrow.js';
 import { PageShown } from './page-shown.js';
 import { useStoreRebase } from './use-store-rebase.js';
 
-/** The review bar and the hold on the marks are fetched only by an editor in review mode (Settings > Writing), so the default path does not carry them. */
+/** The review bar is fetched by an editor with marks on screen and by one in review mode with an agent, where it stays mounted so the count is announced; the hold on the marks only by the latter. A document with no review, opened in the default mode, carries neither. */
+const ReviewBar = lazy(() => import('./ReviewBar.js').then((module) => ({ default: module.ReviewBar })));
 const ReviewSide = lazy(() => import('./ReviewSide.js').then((module) => ({ default: module.ReviewSide })));
 
 /* lingui-set comment="Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label." */
@@ -188,6 +202,15 @@ export function EditorPane({
 
 function noop(): void {}
 
+/** What the review state says while no editor is mounted. */
+const NO_MARKS: ReviewState = { pending: 0, byToolCall: [], current: null, selected: 0, position: 0 };
+function noReviewSubscribe(): () => void {
+  return noop;
+}
+function noReviewState(): ReviewState {
+  return NO_MARKS;
+}
+
 /** The pane's props for one open document, its defaults settled: the title, whether it is shown, and whether focus was asked for it. */
 type DocumentEditorProps = Required<
   Pick<EditorPaneProps, 'session' | 'onFocusHandled' | 'onRevealHandled' | 'agent' | 'target' | 'onSetTarget' | 'agentEditMode' | 'keepsCaret'>
@@ -245,6 +268,16 @@ function DocumentEditor({
   // The ghost bar's own element, brought into view when a draft lands (the effect below).
   const barRef = useRef<HTMLElement>(null);
   const [editor, setEditor] = useState<TiptapEditorInstance | null>(null);
+  // Marks on screen, whichever put them there: an agent edit shown for review, or a stored review (review.md, issue #439). The editor's review
+  // state answers without the review layer, so a document with no review, opened in the default mode, never fetches the bar.
+  const reviewApi = editor?.review ?? null;
+  const marks = useSyncExternalStore(reviewApi?.subscribe ?? noReviewSubscribe, reviewApi?.state ?? noReviewState);
+  // The watch on the document's stored review, started by the effect below. The bar resolves through a gate made for this editor's review
+  // calls, so only a resolution by the writer can rewrite the entry; an agent edit that replaced the marks is told to the watch
+  // (stored-review.ts).
+  const storedWatch = useRef<StoredReviewWatch | null>(null);
+  const reviewGate = useMemo(() => (editor === null ? null : resolutionGate(editor.review)), [editor]);
+  const barReview = reviewGate?.review ?? null;
   const [load, setLoad] = useState<LoadResult | null>(null);
   const [bannerOpen, setBannerOpen] = useState(true);
   const [failure, setFailure] = useState<string | null>(null);
@@ -296,6 +329,8 @@ function DocumentEditor({
         if (apply !== null && modeAtOpen === 'suggestions') {
           const outcome = await editor.showAgentEdit(mark.body, { toolCallId: apply.toolCallId, revision: mark.revision });
           if (!current() || outcome.landed === 'replaced' && outcome.reason === 'superseded') return false;
+          // An agent edit that replaced a stored review's marks leaves the entry as the manifest holds it and ends the watch (stored-review.ts).
+          storedWatch.current?.agentEdit(outcome);
           const module = await import('./ReviewSide.js');
           if (!current()) return false;
           module.reportLanding(outcome, report);
@@ -349,6 +384,27 @@ function DocumentEditor({
     });
   // The editor's own words are set when it mounts; a language switch keeps the live editor and its unsaved text.
   }, [session, docId, modeAtOpen, seedRebase, keepsCaret, passage.noteSelection]);
+
+  // The document's stored review, shown in place once the editor exists and kept true while the writer resolves it (stored-review.ts).
+  useEffect(() => {
+    if (editor === null || reviewGate === null) return;
+    const watch = startStoredReview(
+      editor,
+      {
+        entry: () => session.state.manifest.review?.[docId] ?? null,
+        set: (entry) => {
+          session.dispatch('review.set', { docId, entry });
+        },
+      },
+      getBody(session.state, docId),
+      reviewGate,
+    );
+    storedWatch.current = watch;
+    return () => {
+      storedWatch.current = null;
+      watch.stop();
+    };
+  }, [editor, session, docId, reviewGate]);
 
   // What an earlier visit left marked is said once, whichever mode this visit opened in: the row is taken on every open, so it cannot
   // outlive the mode and be said later about a scene the writer has since edited another way (editor-engine §15).
@@ -479,9 +535,18 @@ function DocumentEditor({
           />
         ) : null}
 
+        {/* The bar is the pane's: whatever put the marks on screen, it is there. A document opened in suggestions mode with an agent keeps it mounted
+            before any marks land, so the live region hears the count arrive. A press that settled nothing is reported only for an agent turn's marks:
+            the sentence names that turn's card, which a stored review has not. */}
+        {barReview !== null && (marks.pending > 0 || (agent !== null && modeAtOpen === 'suggestions')) ? (
+          <Suspense fallback={null}>
+            <ReviewBar review={barReview} onUnsettled={marks.byToolCall.length > 0 ? () => report({ text: unresolvedNotice(), tone: 'info' }) : undefined} />
+          </Suspense>
+        ) : null}
+
         {editor !== null && agent !== null && modeAtOpen === 'suggestions' ? (
           <Suspense fallback={null}>
-            <ReviewSide projectId={session.projectId} docId={docId} agent={agent} editor={editor} report={report} />
+            <ReviewSide projectId={session.projectId} docId={docId} agent={agent} editor={editor} />
           </Suspense>
         ) : null}
 

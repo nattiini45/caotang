@@ -657,6 +657,24 @@ msgstr "(once)"
 msgid "(page break)"
 msgstr "(page break)"
 
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. placeholder {0}: read.review.comments.length
+#: apps/desktop/src/import-preview/docx-source.ts
+#~ msgid "{0, plural, one {# comment is kept on the passage it was written against, and as a scene note} other {# comments are kept on the passages they were written against, and as scene notes}}"
+#~ msgstr "{0, plural, one {# comment is kept on the passage it was written against, and as a scene note} other {# comments are kept on the passages they were written against, and as scene notes}}"
+
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. placeholder {0}: read.review.changes.length
+#: apps/desktop/src/import-preview/docx-source.ts
+#~ msgid "{0, plural, one {# tracked change is kept as a suggestion you can accept or reject in the imported document} other {# tracked changes are kept as suggestions you can accept or reject in the imported documents}}"
+#~ msgstr "{0, plural, one {# tracked change is kept as a suggestion you can accept or reject in the imported document} other {# tracked changes are kept as suggestions you can accept or reject in the imported documents}}"
+
+#. Review landing sentences. Interpolated value: unsettled is the number of suggestions from a redline.
+#. placeholder {0}: outcome.unsettled
+#: apps/desktop/src/components/ReviewSide.tsx
+#~ msgid "{0, plural, one {The agent’s edit replaced the text, because a suggestion from a redline was on screen. That suggestion is still pending and comes back when this document is reopened.} other {The agent’s edit replaced the text, because # suggestions from a redline were on screen. Those suggestions are still pending and come back when this document is reopened.}}"
+#~ msgstr "{0, plural, one {The agent’s edit replaced the text, because a suggestion from a redline was on screen. That suggestion is still pending and comes back when this document is reopened.} other {The agent’s edit replaced the text, because # suggestions from a redline were on screen. Those suggestions are still pending and come back when this document is reopened.}}"
+
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #: apps/desktop/src/components/binder/context-menu.ts
 msgid "{access} (set on {from})"
@@ -2595,6 +2613,16 @@ msgstr "{resultCut} characters of this result were cut to keep the record small.
 msgid "{reused, plural, one {# picture was already in the project.} other {# pictures were already in the project.}}"
 msgstr "{reused, plural, one {# picture was already in the project.} other {# pictures were already in the project.}}"
 
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#: apps/desktop/src/import-preview/docx-source.ts
+msgid "{reviewChanges, plural, one {# tracked change is kept as a suggestion you can accept or reject in the imported document} other {# tracked changes are kept as suggestions you can accept or reject in the imported documents}}"
+msgstr "{reviewChanges, plural, one {# tracked change is kept as a suggestion you can accept or reject in the imported document} other {# tracked changes are kept as suggestions you can accept or reject in the imported documents}}"
+
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#: apps/desktop/src/import-preview/docx-source.ts
+msgid "{reviewComments, plural, one {# comment is kept on the passage it was written against, and as a scene note} other {# comments are kept on the passages they were written against, and as scene notes}}"
+msgstr "{reviewComments, plural, one {# comment is kept on the passage it was written against, and as a scene note} other {# comments are kept on the passages they were written against, and as scene notes}}"
+
 #. A root of the picture sweep's inventory, named in the sentence that says why a sweep was refused. key is a document's journal key; root is the name of another root; reason is a sentence.
 #: apps/desktop/src/app/picture-retention-host.ts
 msgid "{root}: {reason}"
@@ -3165,6 +3193,11 @@ msgstr "{unsafeLinks, plural, one {# unsafe link kept its text only} other {# un
 #: apps/desktop/src/import-preview/html-source.ts
 msgid "{unsafeLinks, plural, one {# unsafe link} other {# unsafe links}} kept text only."
 msgstr "{unsafeLinks, plural, one {# unsafe link} other {# unsafe links}} kept text only."
+
+#. Review landing sentences. Interpolated value: unsettled is the number of suggestions from a redline.
+#: apps/desktop/src/components/ReviewSide.tsx
+msgid "{unsettled, plural, one {The agent’s edit replaced the text, because a suggestion from a redline was on screen. That suggestion is still pending and comes back when this document is reopened.} other {The agent’s edit replaced the text, because # suggestions from a redline were on screen. Those suggestions are still pending and come back when this document is reopened.}}"
+msgstr "{unsettled, plural, one {The agent’s edit replaced the text, because a suggestion from a redline was on screen. That suggestion is still pending and comes back when this document is reopened.} other {The agent’s edit replaced the text, because # suggestions from a redline were on screen. Those suggestions are still pending and come back when this document is reopened.}}"
 
 #. The animatic line. Interpolated values: seconds is the total length in seconds; untimed counts shots left out.
 #: apps/desktop/src/media/board-model.ts
@@ -11033,6 +11066,11 @@ msgstr "Keep the note"
 msgid "Keep the old rule"
 msgstr "Keep the old rule"
 
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#: apps/desktop/src/import-preview/docx-source.ts
+msgid "Keep them as suggestions to review in place"
+msgstr "Keep them as suggestions to review in place"
+
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #: apps/desktop/src/components/Home.tsx
 msgid "Keep this browser’s version and save it to the folder"
@@ -16169,8 +16207,8 @@ msgstr "Review reports ({count})"
 
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
 #: apps/desktop/src/components/ReviewBar.tsx
-msgid "Review the agent’s changes"
-msgstr "Review the agent’s changes"
+#~ msgid "Review the agent’s changes"
+#~ msgstr "Review the agent’s changes"
 
 #. The review of returned photographs. Interpolated values: number and count are page and panel numbers; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPhotoReturn.tsx
@@ -16181,6 +16219,11 @@ msgstr "Review the returned photographs"
 #: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.coherenceReview.content"
 msgstr "Review the story for coherence"
+
+#. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
+#: apps/desktop/src/components/ReviewBar.tsx
+msgid "Review the suggested changes"
+msgstr "Review the suggested changes"
 
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
@@ -18423,6 +18466,11 @@ msgstr "subplot"
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Subplot"
 msgstr "Subplot"
+
+#. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
+#: apps/desktop/src/app/activity-model.ts
+msgid "Suggestions to review changed"
+msgstr "Suggestions to review changed"
 
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
@@ -21176,6 +21224,11 @@ msgstr "The total includes speech-rate estimates."
 #: apps/desktop/src/components/TracePanel.tsx
 msgid "The trace holds the prompts and manuscript text sent to the model. It stays in this tab’s memory: a reload or closing the tab loses it, and nothing is saved or sent anywhere unless you export it."
 msgstr "The trace holds the prompts and manuscript text sent to the model. It stays in this tab’s memory: a reload or closing the tab loses it, and nothing is saved or sent anywhere unless you export it."
+
+#. Interpolated values: file is the imported file name; reason is the import failure message
+#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+msgid "The tracked changes were imported, but they could not be kept as suggestions: {reason}"
+msgstr "The tracked changes were imported, but they could not be kept as suggestions: {reason}"
 
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts

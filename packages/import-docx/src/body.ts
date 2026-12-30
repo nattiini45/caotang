@@ -123,15 +123,22 @@ export function readBody(root: XmlElement, state: WalkState): void {
     }
   };
 
+  /** Each paragraph or table of the body as one source element: the blocks it pushed, so the two walks of a review read line up. */
+  const source = (read: () => void): void => {
+    const from = state.blocks.length;
+    read();
+    state.sourceBlocks.push({ from, to: state.blocks.length });
+  };
+
   const walk = (element: XmlElement): void => {
     for (const child of element.children) {
       if (child.type !== 'element' || child.ns !== W) continue;
       if (child.local === 'p') {
-        paragraph(child);
+        source(() => paragraph(child));
         continue;
       }
       if (child.local === 'tbl') {
-        table(child);
+        source(() => table(child));
         continue;
       }
       if (child.local === 'sdt') {

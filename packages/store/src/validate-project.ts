@@ -18,6 +18,7 @@ import {
   isCitationStyleId,
 } from '@caotang/bus';
 import { isGeneratedId, isRecord, unknownKeys } from '@caotang/ids';
+import { readEntry } from '@caotang/review';
 import { CODEX_TYPES } from './codex-fields.js';
 import { jsonValueProblem } from './json-value.js';
 import type { ExportRecipeOptions } from './manifest.js';
@@ -144,6 +145,7 @@ export function validateProject(source: Record<string, unknown>, { fatal, warn }
   dropInvalid(source, 'disabledSkills', isStringList, 'disabledSkills', 'expected a list of skill names; dropped, and every skill is on', warn);
   validateHall(source, warn);
   validateCodexTypeLabels(source, warn);
+  validateReview(source, warn);
   validateTimeline(source, warn);
   validateRecipes(source, warn);
   return true;
@@ -168,6 +170,28 @@ function validateHall(source: Record<string, unknown>, warn: Report): void {
     warn(`hall.${name}`, 'unknown field; dropped on next save');
     delete hall[name];
   }
+}
+
+/**
+ * review.md: each document's pending review, by document id. An entry this build cannot read is dropped with a warning, as
+ * an unknown codex type label is, and the project still opens; what the reader keeps is what the manifest holds, so the next
+ * save writes back exactly what the load accepted. An id that is not a document is kept as written — nothing here resolves
+ * the tree, and an entry for a node a later command removes is that command's to drop.
+ */
+function validateReview(source: Record<string, unknown>, warn: Report): void {
+  const review = source['review'];
+  if (dropInvalid(source, 'review', isRecord, 'review', 'expected an object of document id to pending review; dropped, and nothing is pending', warn)) return;
+  if (!isRecord(review)) return;
+  for (const [docId, value] of Object.entries(review)) {
+    const entry = readEntry(value);
+    if (entry === null) {
+      warn(`review.${docId}`, 'not a pending review this build can read; dropped, and the document shows nothing pending');
+      delete review[docId];
+      continue;
+    }
+    review[docId] = entry;
+  }
+  if (Object.keys(review).length === 0) delete source['review'];
 }
 
 function validateCodexTypeLabels(source: Record<string, unknown>, warn: Report): void {

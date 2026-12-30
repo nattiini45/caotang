@@ -40,7 +40,7 @@ import {
 } from '@handlewithcare/prosemirror-suggest-changes';
 import type { Editor } from '@tiptap/core';
 import type { ParseResult } from '../pipeline.js';
-import type { AgentEditOutcome, ReviewApi, ReviewState, ReviewSuggestion } from '../seam.js';
+import type { ReviewApi, ReviewState, ReviewSuggestion } from '../seam.js';
 import { caotangExtensions, REVIEW_ACCEPT } from './extensions.js';
 import type { CaotangExtensionOptions } from './extensions.js';
 import { diffHunks } from './instance/review-diff.js';
@@ -80,6 +80,8 @@ export interface SuggestionLayer {
   hasMarks(doc: PmNode): boolean;
   /** The all-accepted document, or `null` when `doc` holds no marks (it is its own projection). */
   project(doc: PmNode): Projection | null;
+  /** The all-rejected document, or `null` when `doc` holds no marks (it is its own rejection). #439 reads the rejected body through it. */
+  reject(doc: PmNode): Projection | null;
   /** The pending suggestions of `doc`, in document order. */
   spans(doc: PmNode): SuggestionSpan[];
   /** The ids of the suggestions at the selection `[from, to]`: the marks it touches, or sits against when it is a caret. */
@@ -228,9 +230,10 @@ const unmarked = (doc: PmNode): PmNode => {
   return tr.doc;
 };
 
-const project = (doc: PmNode): Projection | null => {
+/** `doc` with every suggestion accepted or rejected, as the library settles them; `null` when it holds no marks, so it is its own projection. */
+const settled = (doc: PmNode, mode: 'accept' | 'reject'): Projection | null => {
   if (!hasMarks(doc)) return null;
-  const done = sweep(doc, 'accept');
+  const done = sweep(doc, mode);
   // Marks the library would not touch at all still leave the document marked: strip them so the projection is always plain.
   if (done.steps.length === 0) return { doc: unmarked(doc), mapping: done.mapping };
   // The padding goes, unless it is all that is left: a document the edit emptied reads as one empty paragraph, as an empty body parses.
@@ -238,6 +241,10 @@ const project = (doc: PmNode): Projection | null => {
   const kept = last !== null && done.doc.childCount > 1 ? done.doc.copy(done.doc.content.cut(0, done.doc.content.size - last.nodeSize)) : done.doc;
   return { doc: unmarked(kept), mapping: done.mapping };
 };
+
+const project = (doc: PmNode): Projection | null => settled(doc, 'accept');
+
+const reject = (doc: PmNode): Projection | null => settled(doc, 'reject');
 
 /* ------------------------------------------------------------------ *
  * Spans
@@ -349,19 +356,36 @@ export interface ReviewHost {
   markAgent(tr: Transaction): void;
   /** Whether `doc`, on the live schema, serializes to exactly the body `next` serializes to. */
   matches(doc: PmNode, next: ParseResult): boolean;
+  /** The body `doc`, on the live schema, serializes to: the one reader of a projected document (#439's rejected body reads through it). */
+  bodyOf(doc: PmNode): string;
   /** The body the editor now shows came from `next`: its diagnostics are the load's. */
   loaded(next: ParseResult): void;
 }
 
-/** One editor's review calls, and the call that lands an agent edit. */
+/**
+ * How `land` ended: `AgentEditOutcome` without `off`, because whether review mode is on at all is the adapter's to say before it calls.
+ */
+export type LandOutcome =
+  | { landed: 'suggestions'; suggestions: number }
+  | { landed: 'replaced'; reason: 'diff' | 'mismatch' }
+  | { landed: 'replaced'; reason: 'review'; unsettled: number };
+
+/** One editor's review calls, and the call that lands an agent edit or a stored review. */
 export interface ReviewDesk {
   readonly api: ReviewApi;
   /**
-   * Shows `next`, which the store already holds, as marks over the text on screen, as one turn of `toolCallId`. Earlier marks are
-   * accepted first: that changes nothing the store holds, and the new diff is made against the text on screen. When the marks would not
+   * #439: how many pending suggestions belong to no tool call — a stored review. No landing settles them, so the adapter asks
+   * before it lands an agent turn.
+   */
+  unsettled(): number;
+  /**
+   * Shows `next`, which the store already holds, as marks over the text on screen, as one turn of `toolCallId` — or of no tool call at
+   * all when it is `null` (#439's stored review), which leaves the marks pending and out of every per-turn row. Earlier marks of a
+   * tool call are accepted first: that changes nothing the store holds, and the new diff is made against the text on screen. Marks of
+   * no tool call are **never** settled here: the text is replaced instead, and the outcome counts them. When the marks would not
    * project back to `next` exactly, the text is replaced instead and the outcome says why.
    */
-  land(next: ParseResult, toolCallId: string): AgentEditOutcome;
+  land(next: ParseResult, toolCallId: string | null): LandOutcome;
 }
 
 /**
@@ -497,12 +521,38 @@ export const createReview = (layer: Omit<SuggestionLayer, 'createReview'>, host:
     rejectAll: () => resolveAll('reject'),
     next: () => moveTo(1),
     previous: () => moveTo(-1),
+    // #439: the live document with every pending suggestion rejected, read on demand so it follows a resolution and an edit. With no
+    // marks left the document is its own rejection, which is the accepted body. The adapter answers from its last body after teardown.
+    rejectedBody: () => host.bodyOf(layer.reject(editor.state.doc)?.doc ?? editor.state.doc),
   };
-  const land = (next: ParseResult, toolCallId: string): AgentEditOutcome => {
-    const fallback = (reason: 'diff' | 'mismatch'): AgentEditOutcome => {
+  /**
+   * #439: how many suggestions the live document holds whose turn this editor never recorded — a stored review, which no landing
+   * settles. Read from the document's own marks, so a layer that reports a suggestion the document does not hold is not counted.
+   */
+  const unsettled = (): number => {
+    if (host.destroyed()) return 0;
+    const ids = new Set<string>();
+    editor.state.doc.descendants((node) => {
+      for (const id of markIds(node)) ids.add(id);
+      return true;
+    });
+    let stored = 0;
+    for (const id of ids) if (!turnTools.has(turnOf(id))) stored += 1;
+    return stored;
+  };
+  const land = (next: ParseResult, toolCallId: string | null): LandOutcome => {
+    const fallback = (reason: 'diff' | 'mismatch'): LandOutcome => {
       host.replace(next);
       return { landed: 'replaced', reason };
     };
+    // #439: marks of no tool call are a stored review, and landing never settles one. They are not accepted, the new marks are not
+    // made over them, and the text is replaced instead — so the state reads nothing pending because the marks left the screen, not
+    // because the writer resolved them.
+    const stored = unsettled();
+    if (stored > 0) {
+      host.replace(next);
+      return { landed: 'replaced', reason: 'review', unsettled: stored };
+    }
     if (layer.hasMarks(editor.state.doc)) {
       const earlier = layer.resolveAll(editor.state, 'accept');
       if (earlier !== null) {
@@ -520,12 +570,13 @@ export const createReview = (layer: Omit<SuggestionLayer, 'createReview'>, host:
     );
     if (tracked === null) return fallback('diff');
     if (!host.matches(layer.project(tracked.doc)?.doc ?? tracked.doc, next)) return fallback('mismatch');
-    turnTools.set(turn, toolCallId);
+    // A stored review has no tool call to keep, so its turn is never recorded: the marks stay pending and out of every per-turn row.
+    if (toolCallId !== null) turnTools.set(turn, toolCallId);
     if (tracked.docChanged) host.commit(tracked);
     host.loaded(next);
     return { landed: 'suggestions', suggestions: api.state().pending };
   };
-  return { api, land };
+  return { api, unsettled, land };
 };
 
 /** Loads the review layer: the library, the diff engine and the helpers over them. The lazy module is this package's review boundary. */
@@ -553,6 +604,7 @@ export const loadSuggestionLayer = async (diff?: DiffEngine): Promise<Suggestion
     ],
     hasMarks,
     project,
+    reject,
     spans: spansOf,
     idsAt,
     trackAgentEdit: (state, next, newId, meta) => {

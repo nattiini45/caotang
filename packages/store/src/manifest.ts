@@ -7,6 +7,7 @@
  */
 
 import type { CitationStyleId, CodexDetailField, ProjectHook, ProjectMacro, RecipeScriptFont, SceneNumbersOption } from '@caotang/bus';
+import type { ReviewEntry } from '@caotang/review';
 
 import type { AssetRecord, ReadAssetLink, ReadAssetRecord } from '@caotang/pictures';
 
@@ -437,6 +438,13 @@ export interface Manifest {
    * the stored `entry.type`. A key that is not a codex type is dropped on load with a warning. Absent or empty writes no key.
    */
   codexTypeLabels?: Record<string, string>;
+  /**
+   * additive in v1 (review.md): each document's pending review, by document id — the suggestions and comments a redline left, as
+   * offsets into that document's stored body. Absent = nothing pending anywhere; a document whose last suggestion was settled holds no
+   * entry. An entry this build cannot read is dropped on load with a warning, as an unknown codex type label is; an id that is not a
+   * document is kept as written and read by nobody.
+   */
+  review?: Record<string, ReviewEntry>;
   /** additive in v1 (timeline.md §3.8): the lens and the custom calendar. Absent = the built-in day lens. */
   timeline?: ProjectTimelineSettings;
   /**

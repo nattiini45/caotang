@@ -19,6 +19,7 @@
  */
 
 import { ApplyRefusal, type CommandError } from '@caotang/bus';
+import { readEntry, type ReviewEntry } from '@caotang/review';
 import { ArtifactNotFoundError, identifierUrn, type ArtifactFs, type ProjectState } from '@caotang/store';
 import type { AssetRecord } from '@caotang/video-prompt-pack';
 import type { ComicLetteringFontLoader, FontLoader } from '@caotang/pdf-fonts';
@@ -300,6 +301,9 @@ export function createExporter(options: ExporterOptions): ExporterService {
     const citations = readsCitations(request.format) ? citationPlanOf(state, request.options.citationStyle, flat.blocks, metadata.language) : undefined;
 
     const boilerplate = boilerplateFor(metadata.language, { contents: request.options.contentsLabel });
+    // The pending review each document still holds (review.md), which only a DOCX compile carries: tracked changes and
+    // comments are Word's own, and every other format writes the accepted body as it stands.
+    const review = request.format === 'docx' ? reviewEntriesOf(state) : undefined;
     const input: RenderInput = {
       blocks: flat.blocks,
       title,
@@ -321,6 +325,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
       ...(request.options.notes === undefined ? {} : { notes: request.options.notes }),
       ...(pictures.mode === undefined ? {} : { pictures: pictures.mode }),
       ...(pictures.assetsDir === undefined ? {} : { assetsDir: pictures.assetsDir }),
+      ...(review === undefined ? {} : { review }),
     };
 
     // The prose PDF (exporter.md §3): laid out at plan time, so a compile that prints nothing is refused
@@ -531,6 +536,21 @@ export function createExporter(options: ExporterOptions): ExporterService {
   }
 
   return exporter;
+}
+
+/**
+ * Each document's pending review, by document id (review.md), read through the entry reader so a half-written entry is
+ * never trusted. `undefined` when the project holds none, so the plan is the one it always was.
+ */
+function reviewEntriesOf(state: ProjectState): ReadonlyMap<string, ReviewEntry> | undefined {
+  const held = state.manifest.review;
+  if (held === undefined) return undefined;
+  const entries = new Map<string, ReviewEntry>();
+  for (const [docId, value] of Object.entries(held)) {
+    const entry = readEntry(value);
+    if (entry !== null) entries.set(docId, entry);
+  }
+  return entries.size === 0 ? undefined : entries;
 }
 
 /** The facts of a log row that a preview reports: the compile's own numbers, so the two can be set side by side. */

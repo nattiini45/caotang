@@ -64,7 +64,15 @@ export function odtPreviewSource(fileName: string, bytes: Uint8Array): ImportPre
     fileName,
     open: { kind: 'open', reader: 'odt', bytes },
     trackedChip: ODT_CHIPS.tracked,
-    read: async (host, options, signal) => replyValue(await host.read({ kind: 'read', reader: 'odt', options }, signal), 'odt', t`It is not an OpenDocument import.`, odtErrorText),
+    // OpenDocument cannot keep a review beside the document, so its reader has no `review` mode: the chip never offers the choice
+    // (`offersReview` is left out), and the mode is narrowed to the three the reader knows.
+    read: async (host, options, signal) =>
+      replyValue(
+        await host.read({ kind: 'read', reader: 'odt', options: { ...options, tracked: options.tracked === 'review' ? 'accept' : options.tracked } }, signal),
+        'odt',
+        t`It is not an OpenDocument import.`,
+        odtErrorText,
+      ),
     commentsLabel: (comments) => plural(comments, { one: 'Annotations become scene notes (#)', other: 'Annotations become scene notes (#)' }),
     report: odtReport,
   });

@@ -32,6 +32,9 @@ export function landingNotice(outcome: AgentEditOutcome): string | null {
     case 'off':
     case 'superseded':
       return null;
+    // A stored review's sentence is the pane's own (ReviewSide.tsx, `reportLanding`), which answers this reason before it asks here.
+    case 'review':
+      return null;
     case 'unsaved':
       return t`The agent’s edit replaced the text instead of marking it, because this scene had typing that was not saved yet.`;
     case 'no-layer':

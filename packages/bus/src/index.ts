@@ -165,6 +165,9 @@ export * as codexImportCommands from './descriptors-codex-import.js';
 // for the desktop's preview, which builds the params and pre-checks them.
 export * as importTreeCommands from './descriptors-import.js';
 export { hallApply, hallClear, type HallApplyCodexEntry, type HallApplyNode, type HallApplyParams, type HallClearParams } from './descriptors-halls.js';
+// A document's pending review (review.md, issue #439): the descriptor the store attaches its apply to, and its params.
+export * as reviewCommands from './descriptors-review.js';
+export type { ReviewSetParams } from './descriptors-review.js';
 export type { ImportTreeCodexEntry, ImportTreeGoal, ImportTreeNode, ImportTreeParams, ImportTreePicture } from './descriptors-import.js';
 export {
   IMPORT_TREE_NODES_MAX,

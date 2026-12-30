@@ -31,6 +31,7 @@ import {
 import type { ApplyClock, ProjectAssetPort } from './commands-project.js';
 import { runImport } from './commands-pictures.js';
 import { IMPORTED_TERM_COLOR, keepsImportedBody, rewritePictureRefs } from './import-body.js';
+import { takeReviewEntries } from './commands-review.js';
 import type { CodexEntry, CodexIncludePolicy, VocabularyTerm } from './manifest.js';
 import { withAssetFileGate } from './picture-retention.js';
 import { addDocument, addNode, nodeById, removeNode, type ProjectState } from './state.js';
@@ -296,6 +297,8 @@ export function importTreeApply(clock: ApplyClock, assets: ProjectAssetPort): Pr
         if (state.coherence !== undefined) delete state.coherence.sceneMeta[id];
         if (nodeById(state, id) !== undefined) removeNode(state, id);
       }
+      // A review entry set against an imported document goes with the document the undo removes; an import has no redo to restore it.
+      takeReviewEntries(state, [...created, ...pageIds]);
       for (const { kind, term } of [...addedTerms].reverse()) {
         const terms = state.manifest.vocabulary[kind];
         const at = terms.findIndex((candidate) => candidate.id === term.id);

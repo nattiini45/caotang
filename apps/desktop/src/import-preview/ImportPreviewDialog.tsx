@@ -18,6 +18,7 @@ import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
 import { messageOf } from '@caotang/ids';
 
+import type { ExecutionOutcome } from '@caotang/bus';
 import { createEmptyManifest, type RuntimeStore } from '@caotang/store';
 import type { ProjectSession } from '../app/session.js';
 import { createFolderProject, createProject, type Opened } from '../app/lifecycle.js';
@@ -62,6 +63,12 @@ import { INITIAL_READ, stepImportPreview, stepPreviewRead, type ImportPreviewEve
 import { BinderPane, RuleChips, TextPane, createsProject, importProjectName, valuesFor } from './preview-panes.js';
 import { CodexSection, FieldsSection, NO_ANSWERS, OptionsSection, ReportSection, RowsGrid, type Answer, type PreviewAnswers } from './preview-sections.js';
 import './import-preview.css';
+
+/** The ids `binder.importTree` made, in the order of the nodes the commit wrote. */
+function createdIdsOf(outcome: ExecutionOutcome): string[] {
+  const result = outcome.result as { readonly nodeIds?: unknown } | null;
+  return Array.isArray(result?.nodeIds) ? result.nodeIds.filter((id): id is string => typeof id === 'string') : [];
+}
 
 export default function ImportPreviewDialog({ session, store, onOpenProject, request, helpers }: { session: ProjectSession; store: RuntimeStore; onOpenProject: (opened: Opened) => void; request: OpenImportPreview; helpers: PreviewHelpers }): ReactNode {
   useLingui();
@@ -306,8 +313,15 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
         failCommit(explain(result.error));
         return;
       }
+      // A Word import's pending review (#439) is written after the tree's one command, so the import stays one undo step.
+      const unkeptReviews: string[] = [];
+      for (const review of source.reviewEntries?.({ plan, settings, overrides: edits.overrides, commit: built, createdIds: createdIdsOf(result.value), helpers }) ?? []) {
+        const written = target.dispatch('review.set', { docId: review.docId, entry: review.entry });
+        if (!written.ok) unkeptReviews.push(explain(written.error));
+      }
       const scanned = scan.sentence(source.fileName);
-      finish([importedSentence(source.fileName, built), ...(scanned === undefined ? [] : [scanned])].join(' '), true);
+      const unkeptReview = unkeptReviews.length === 0 ? [] : [t`The tracked changes were imported, but they could not be kept as suggestions: ${{ reason: unkeptReviews.join(' ') }}`];
+      finish([importedSentence(source.fileName, built), ...(scanned === undefined ? [] : [scanned]), ...unkeptReview].join(' '), true);
     } catch (failure: unknown) {
       await releaseOpened();
       failCommit(messageOf(failure));

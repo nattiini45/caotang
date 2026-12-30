@@ -695,6 +695,8 @@ describe('§10 — the permission matrix, over the registry that implements the 
       state.manifest.hall = { id: 'study', version: 1, starter: 'thesis' };
       return {};
     },
+    // A document's pending review is the writer's own record (review.md): one deletion against the landing's body.
+    'review.set': () => ({ docId: LANDING, entry: { suggestions: [{ id: 's1', kind: 'delete', at: 0, text: 'The ' }], comments: [] } }),
     // A memory note is the writer's to forget (hard-denied for an agent, like project.deleteNode).
     'memory.forget': (state) => {
       state.agentFiles = { memory: [{ slug: 'style-dialogue', type: 'style', title: 'Dialogue tags', body: 'Use said.', modified: '', origin: 'writer' }], declined: new Map(), unreadable: [] };
@@ -735,6 +737,7 @@ describe('§10 — the permission matrix, over the registry that implements the 
       'project.deleteNode',
       'project.restoreRun',
       'project.setCalendar',
+      'review.set',
       'skill.delete',
       'skill.import',
       'skill.setEnabled',

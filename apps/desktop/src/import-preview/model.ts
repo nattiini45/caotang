@@ -17,12 +17,14 @@
 import { plural, t } from '@lingui/core/macro';
 
 import type { ImportTreeNode } from '@caotang/bus';
+import type { ReviewEntry } from '@caotang/review';
 import type { canonicalizeBody, canonicalizeBodyWithWarnings } from '@caotang/editor';
 import type { importScanSentence, scanImport } from '@caotang/harness';
 import type { keepsImportedBody } from '@caotang/store';
 
 import { formatCount } from '../i18n/locale.js';
 import type { ProjectSession } from '../app/session.js';
+import type { CommitPlan } from './commit.js';
 import { flattenTree } from './shape.js';
 
 /**
@@ -214,6 +216,23 @@ export interface CustomCommit {
   (plan: PreviewPlan, session: ProjectSession): Promise<{ readonly ok: true; readonly message?: string } | { readonly ok: false; readonly message: string }>;
 }
 
+/** One document's pending review, written with `review.set` after the tree's one command (review.md, issue #439). */
+export interface ReviewEntryToWrite {
+  readonly docId: string;
+  readonly entry: ReviewEntry;
+}
+
+/** What the dialog hands a source that read something beside the document it imports (Word's tracked changes and comments). */
+export interface ReviewEntriesInput {
+  readonly plan: PreviewPlan;
+  readonly settings: PreviewSettings;
+  readonly overrides: PreviewOverrides;
+  readonly commit: CommitPlan;
+  /** The ids `binder.importTree` made, in the order of the commit's nodes. */
+  readonly createdIds: readonly string[];
+  readonly helpers: PreviewHelpers;
+}
+
 /** Text a reader kept out of the blocks that the injection scan still reads (RTF hidden text, link targets), with what it is. */
 export interface ScanExtra {
   /** Where the text is, as the report names it ("hidden text"). */
@@ -268,6 +287,11 @@ export interface ImportPreviewSource {
   importLabel?(plan: PreviewPlan, settings?: PreviewSettings): string;
   /** Writes the import itself, as one undo step. Absent: the dialog commits through `binder.importTree`. */
   readonly commit?: CustomCommit;
+  /**
+   * The pending review of the documents the import made, for a source that read something beside the document (Word's tracked changes
+   * and comments, #439). The dialog writes each with `review.set` after the tree's one command; every other source has none.
+   */
+  reviewEntries?(input: ReviewEntriesInput): readonly ReviewEntryToWrite[];
   /** The id of the option that brings the pictures in; the pictures are left out when it is off. */
   readonly picturesOption?: string;
   /**

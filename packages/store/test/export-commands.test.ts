@@ -158,8 +158,8 @@ describe('registration — the two names are implemented only with an exporter',
     // The hooks add two more (`hook.save`, `hook.delete`): 45 + 2 = 47.
     // The picture registry adds one (`asset.setMeta`; the two imports need the asset port): 47 + 1 + 2 (`script.setShowMeta`, `script.setEpisodeMeta`) = 50.
     // The writer's codex batch import adds one (`codex.importBatch`): 50 + 1 = 51.
-    // `timeline.apply` and the calendar setting add two: 53. The eight picture commands beyond `asset.setMeta` that need no asset port add eight: 61. The seven comic commands make 68. The publish field patch adds one: 69, the two hall commands make 71, and the four source metadata commands make 75, the re-anchoring makes 76, and the research record's two writes (research.save, research.gap) make 78.
-    expect(implemented).toHaveLength(78);
+    // `timeline.apply` and the calendar setting add two: 53. The eight picture commands beyond `asset.setMeta` that need no asset port add eight: 61. The seven comic commands make 68. The publish field patch adds one: 69, the two hall commands make 71, and the four source metadata commands make 75, the re-anchoring makes 76, and the research record's two writes (research.save, research.gap) make 78, and a document's pending review (`review.set`) makes 79.
+    expect(implemented).toHaveLength(79);
   });
 
   it('implements both names once an exporter is injected, and nothing else changes', () => {
@@ -167,8 +167,8 @@ describe('registration — the two names are implemented only with an exporter',
     expect(typeof registry['export.compile'].apply).toBe('function');
     expect(typeof registry['export.compileSelection'].apply).toBe('function');
     const implemented = Object.values(registry).filter((entry) => entry.apply !== undefined);
-    // The exporter adds exactly the two export applies to the seventy-eight above (78 + 2).
-    expect(implemented).toHaveLength(80);
+    // The exporter adds exactly the two export applies to the seventy-nine above (79 + 2).
+    expect(implemented).toHaveLength(81);
     // The descriptors are the bus's own, unchanged: the store adds an apply, never a rule.
     expect(registry['export.compile'].descriptor).toBe(COMMAND_REGISTRY['export.compile'].descriptor);
   });

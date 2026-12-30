@@ -51,11 +51,11 @@ import { readSpecRegistry, specParamKeys, type SpecRow } from './command-bus-spe
 const descriptorsPath = resolve(__dirname, '../src/descriptors.ts');
 
 /**
- * Every name the registry holds beyond §9's table. **Empty:** §9 tabulates all 102 names in `COMMAND_NAMES`.
- * The arithmetic, stated once: §9 tabulates **102 command names**, and one row names three commands (the view row, which is why
+ * Every name the registry holds beyond §9's table. **Empty:** §9 tabulates all 103 names in `COMMAND_NAMES`.
+ * The arithmetic, stated once: §9 tabulates **103 command names**, and one row names three commands (the view row, which is why
  * it and only it has no literal key set). Every other row names one command.
  * The view row's three names are the only ones §9 states as "various" rather than as a `{...}`
- * literal, so 99 of the 102 names carry a key set that the tests below read back out of the spec and compare with `DECLARED_PARAMS`.
+ * literal, so 100 of the 103 names carry a key set that the tests below read back out of the spec and compare with `DECLARED_PARAMS`.
  * A name added to `COMMAND_NAMES` must get its §9 row in the same change. The stale check below
  * stays: a name listed here that §9 also tabulates fails it.
  */
@@ -168,6 +168,8 @@ const EPISODE_ID = 'n_3E9PSD6K2M';
  * where the refusal test needs it.
  */
 const ROW_SAMPLE: Partial<Record<CommandName, Record<string, unknown>>> = {
+  // `review.set`'s entry is a pending review, which no shared sample can stand for: one deletion against the landing's body.
+  'review.set': { entry: { suggestions: [{ id: 's1', kind: 'delete', at: 0, text: 'Elena ' }], comments: [] } },
   // The chapter rule: a new document goes inside a chapter, so the create's parent is one.
   'binder.create': { parentId: CHAPTER_ONE },
   'view.setExpanded': { nodeId: CHAPTER_ONE, expanded: true },
@@ -584,12 +586,12 @@ function validate(name: CommandName, params: unknown, against: ValidationSnapsho
 }
 
 describe('§9 the closed v0.1 registry', () => {
-  it('parses all 102 command names out of §9 — so a broken parse fails, not passes', () => {
-    // 102: the rows §9 tabulates, one name each. The count is a
+  it('parses all 103 command names out of §9 — so a broken parse fails, not passes', () => {
+    // 103: the rows §9 tabulates, one name each. The count is a
     // claim about the parse, not about the registry — if §9's table loses a row this fails, which is the whole point of asserting
     // it separately.
-    expect(specRows).toHaveLength(102);
-    expect(new Set(specRows.map((r) => r.name)).size).toBe(102);
+    expect(specRows).toHaveLength(103);
+    expect(new Set(specRows.map((r) => r.name)).size).toBe(103);
   });
 
   it('registers exactly the names §9 tabulates, in §9 order, plus the stated exceptions', () => {
@@ -599,8 +601,8 @@ describe('§9 the closed v0.1 registry', () => {
 
   it('holds the exceptions to exactly the names §9 does not tabulate, which is none', () => {
     const tabulated = new Set(specRows.map((r) => r.name));
-    // The arithmetic, stated once: 102 names in COMMAND_NAMES, all of them tabulated, so the exception list is empty.
-    expect(COMMAND_NAMES, '102 names: every one tabulated in §9').toHaveLength(102);
+    // The arithmetic, stated once: 103 names in COMMAND_NAMES, all of them tabulated, so the exception list is empty.
+    expect(COMMAND_NAMES, '103 names: every one tabulated in §9').toHaveLength(103);
     expect(specRows.length + UNTABULATED_NAMES.length).toBe(COMMAND_NAMES.length);
       // A stale exception is a red test, not a silent allowance: once §9 lists the
       // name, the exception has to be deleted in the same change.
@@ -622,7 +624,7 @@ describe('§9 the closed v0.1 registry', () => {
     // `undo: 'none'`. The five view commands are the three original ones and the two binder/corkboard names, ephemeral
     // UI state by the same definition. `mutates: 'none'` is the v0.2 `mcp.invoke` row's (extensibility §6: externals
     // are not project state), so it is held apart, and so are `mcp.readResource`, which reads a resource and changes nothing,
-    // and the three extension commands. The arithmetic is asserted, not implied: 102 names are 5 view + 5 external + 92 project mutations.
+    // and the three extension commands. The arithmetic is asserted, not implied: 103 names are 5 view + 5 external + 93 project mutations.
     const view = ['view.setSelection', 'view.setActiveDoc', 'view.setScroll', 'view.setExpanded', 'view.setCorkboardScope'] as const;
     const external = ['mcp.invoke', 'mcp.readResource', 'extension.install', 'extension.setEnabled', 'extension.remove'] as const;
     for (const [names, mutates] of [[view, 'view'], [external, 'none']] as const) {
@@ -632,7 +634,7 @@ describe('§9 the closed v0.1 registry', () => {
       }
     }
     const project = COMMAND_NAMES.filter((name) => !(view as readonly string[]).includes(name) && !(external as readonly string[]).includes(name));
-    expect(project, 'the project names: 102 less five view names and the five external names').toHaveLength(92);
+    expect(project, 'the project names: 103 less five view names and the five external names').toHaveLength(93);
     for (const name of project) expect(COMMAND_REGISTRY[name].descriptor.mutates, `${name} mutates`).toBe('project');
   });
 
@@ -691,7 +693,7 @@ describe('§9 the closed v0.1 registry', () => {
  * so. The mutations below are what make it more than a comment.
  */
 describe("§9's Params column against the code's accepted keys", () => {
-  it('parses ninety-nine key lists and three "various" rows — the parse cannot be vacuous', () => {
+  it('parses a hundred key lists and three "various" rows — the parse cannot be vacuous', () => {
     // **The control, and it earns its place by having already been needed.**
     // `specParamKeys` reads `undefined` for any cell that is not a `{…}` literal.
     // §9 writes every real Params cell as a backtick code span, so a parser that
@@ -699,9 +701,9 @@ describe("§9's Params column against the code's accepted keys", () => {
     // the parity loop below iterates over nothing, and the suite stays green
     // while guarding nothing at all. That is precisely what the first draft of
     // this guard did during this build; the numbers here are what made it loud.
-    // 102 names less the three "various" rows, which are exempt, leave 99 with a literal.
-    expect(specRows).toHaveLength(102);
-    expect(withKeys).toHaveLength(99);
+    // 103 names less the three "various" rows, which are exempt, leave 100 with a literal.
+    expect(specRows).toHaveLength(103);
+    expect(withKeys).toHaveLength(100);
     expect(exempt.map((r) => r.name)).toEqual(['view.setSelection', 'view.setActiveDoc', 'view.setScroll']);
     // …and the exemption is earned by the word "various", not by a hardcoded name.
     for (const row of exempt) expect(row.params).toBe('various');
@@ -806,8 +808,8 @@ describe("§9's Params column against the code's accepted keys", () => {
  *   every comparison above.
  */
 describe("§9's closed key set, and the refusal that enforces it", () => {
-  it('declares a key set for all 102 names — the closed set cannot have a hole', () => {
-    // 102 = every name §9 tabulates (see UNTABULATED_NAMES above, which is empty).
+  it('declares a key set for every name — the closed set cannot have a hole', () => {
+    // Every name in the closed set, the one UNTABULATED_NAMES holds included.
     expect(Object.keys(DECLARED_PARAMS).sort()).toEqual([...COMMAND_NAMES].sort());
     for (const name of COMMAND_NAMES) {
       // `asset.sweep` is one of the two commands that take no params at all (`hall.clear` the other): its declared set is empty, and an empty set still refuses
@@ -1030,7 +1032,7 @@ describe('one lookup, and the half-built state', () => {
     const withApply = COMMAND_NAMES.filter((name) => COMMAND_REGISTRY[name].apply !== undefined);
     expect(withApply).toHaveLength(5);
     expect(new Set(withApply)).toEqual(new Set(VIEW_COMMAND_NAMES));
-    expect(COMMAND_NAMES.length - withApply.length, '102 names less the five view applies').toBe(97);
+    expect(COMMAND_NAMES.length - withApply.length, '103 names less the five view applies').toBe(98);
     expect(COMMAND_REGISTRY['export.compile'].apply).toBeUndefined();
   });
 

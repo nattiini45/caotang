@@ -142,6 +142,7 @@ import { bodyApplies, synchronousSnapshotSink, type SnapshotSink } from './comma
 import { codexApplies } from './commands-codex.js';
 import { coherenceApplies } from './commands-coherence.js';
 import { deleteApplies } from './commands-delete.js';
+import { reviewCommandRegistrations } from './commands-review.js';
 import type { ProjectState } from './state.js';
 import { projectCommandRegistrations, type ProjectAssetPort } from './commands-project.js';
 import type { UndoRetentionLedger } from './picture-retention.js';
@@ -485,6 +486,7 @@ export function createProjectCommandRegistry(options: ProjectCommandOptions = {}
       ...(options.undoRetention === undefined ? {} : { undoRetention: options.undoRetention }),
       anchors,
     }),
+    reviewCommandRegistrations({ clock }),
   ];
   for (const registration of registrations) Object.assign(registry, registration);
   return registry;

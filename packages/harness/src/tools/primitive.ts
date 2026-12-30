@@ -85,6 +85,9 @@ export const NEVER_EXPOSED = [
   // A hall is a structure and a vocabulary decision (halls.md §5.1): the agent cannot apply, change or remove one.
   'hall.apply',
   'hall.clear',
+  // A document's pending review is the writer's own (review.md): the app writes it from the editor's two projections, and the
+  // agent's own suggestions stay in the editor's review layer.
+  'review.set',
   // Source imports take files the writer chose and staged; a future import tool may map onto them under its own name, never as primitives.
   'source.import',
   'source.importBatch',

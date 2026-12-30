@@ -1,10 +1,11 @@
 /**
- * The review bar (editor-engine §15): the keyboard-reachable way to keep or put back the words an agent edit changed.
+ * The review bar (editor-engine §15): the keyboard-reachable way to keep or put back the words a suggestion changed, whoever made the
+ * suggestion — an agent edit shown for review, or a review a redline left in the project (review.md, issue #439).
  *
  * Every control is a button, so Tab reaches it and Enter or Space presses it. Previous and Next move the editor's selection to the
  * next marked change; Accept and Reject act on the change the selection is in, and are off when it is in none; Accept all and Reject
  * all act on every change in the scene. The count is in a polite live region that is always on the page, so a screen reader hears it
- * change when the marks appear or go. Accepting changes nothing in the saved scene, because the agent's text is already saved;
+ * change when the marks appear or go. Accepting changes nothing in the saved scene, because the accepted text is already saved;
  * rejecting is the writer's own edit and is saved as one.
  */
 /* lingui-set comment="Review bar copy. Interpolated values: removed and added are the suggestion's old and new text." */
@@ -50,7 +51,7 @@ export function ReviewBar({ review, onUnsettled }: { review: ReviewApi; onUnsett
         {pending > 0 ? pendingLabel(pending) : ''}
       </span>
       {pending > 0 ? (
-        <section className="review-bar" aria-label={t`Review the agent’s changes`} data-testid="review-bar">
+        <section className="review-bar" aria-label={t`Review the suggested changes`} data-testid="review-bar">
           <p className="review-count">
             {pendingLabel(pending)}
             {current === null ? '' : t` · ${position} of ${pending}`}

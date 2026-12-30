@@ -15,6 +15,11 @@ export {
   type DocxResult,
   type DocxChanges,
   type DocxDropped,
+  type DocxReview,
+  type DocxReviewAlignment,
+  type DocxReviewChange,
+  type DocxReviewComment,
+  type DocxReviewPlace,
   type TrackedMode,
 } from './reader.js';
 export {

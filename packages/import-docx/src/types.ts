@@ -6,7 +6,11 @@
 
 import type { ImportDocument } from '@caotang/import-core';
 
-export type TrackedMode = 'accept' | 'reject' | 'keep';
+/**
+ * What to do with insertions and deletions. `review` (#439) keeps the accepted text as the document and hands the
+ * changes back beside it, so the import can store them as pending suggestions.
+ */
+export type TrackedMode = 'accept' | 'reject' | 'keep' | 'review';
 
 export interface DocxOptions {
   /** What to do with insertions and deletions. `accept` by default. */
@@ -48,6 +52,62 @@ export interface DocxDropped {
   toc: number;
 }
 
+/** One tracked change as the file wrote it: the Markdown fragment, who made it and when. */
+export interface DocxReviewChange {
+  kind: 'insert' | 'delete';
+  /** The fragment as it stands in the block's Markdown, so a stored suggestion reads back to the same text. */
+  text: string;
+  author?: string;
+  /** ISO-8601 as Word wrote it; absent when the change carries no date. */
+  date?: string;
+}
+
+/** One comment as the file wrote it, with the passage it was anchored to. */
+export interface DocxReviewComment {
+  text: string;
+  /** The anchored passage as it stands in the block's Markdown; empty when the comment anchored nothing. */
+  anchor: string;
+  author?: string;
+  date?: string;
+}
+
+/**
+ * How the two walks of a review read line up (#439): every block of one walk with the block of the other that came from
+ * the same paragraph or table, or `-1` where that walk holds no block for it — a whole paragraph a tracked change
+ * deleted or inserted. Both walks read the same elements in the same order, so the pairing is exact, never guessed.
+ */
+export interface DocxReviewAlignment {
+  /** By rejected block: the accepted block that came from the same source element, or `-1`. */
+  acceptedOfRejected: number[];
+  /** By accepted block: the rejected block that came from the same source element, or `-1`. */
+  rejectedOfAccepted: number[];
+}
+
+/**
+ * Where a change or a comment sits (#439): the block its paragraph produced in the accepted document, or — when a
+ * tracked change deleted the whole paragraph, so the accepted document holds no block for it — the block of the
+ * rejected document, where the words still stand.
+ */
+export interface DocxReviewPlace {
+  /** The block of the accepted document its paragraph produced; absent when a tracked change deleted the whole paragraph. */
+  blockIndex?: number;
+  /** The block of the rejected document its paragraph produced; present only when the accepted document holds none. */
+  rejectedBlockIndex?: number;
+}
+
+/**
+ * What `review` mode reads beside the document (#439): the same file with every tracked change rejected, every change
+ * and comment with the block it sits in, and the two walks lined up block by block. The import stores the accepted
+ * document and derives a pending review from the pair.
+ */
+export interface DocxReview {
+  /** The document as a reader who rejected every change sees it. */
+  rejected: ImportDocument;
+  changes: (DocxReviewPlace & { change: DocxReviewChange })[];
+  comments: (DocxReviewPlace & { comment: DocxReviewComment })[];
+  alignment: DocxReviewAlignment;
+}
+
 export interface DocxImport {
   document: ImportDocument;
   title: string;
@@ -59,6 +119,8 @@ export interface DocxImport {
   /** Deletions kept for the notes, in `keep` mode, by the block they sat in. */
   deletions: { blockIndex: number; text: string }[];
   remoteImages: string[];
+  /** Present only in `review` mode. */
+  review?: DocxReview;
 }
 
 export type DocxError =

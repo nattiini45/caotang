@@ -84,6 +84,7 @@ export type {
   LoadDiagnostics,
   LossWarningGroup,
   ReviewApi,
+  ReviewShowOutcome,
   ReviewState,
   ReviewSuggestion,
   ReviewableEditorInstance,

@@ -13,10 +13,12 @@ import { plural, t } from '@lingui/core/macro';
 import type { DocxError, DocxImport, TrackedMode } from '@caotang/import-docx';
 
 import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewChip, PreviewReportList, PreviewSettings, ScanExtra } from './model.js';
+import { docxReviewEntries } from './docx-review.js';
+import type { ImportPreviewSource, PreviewChip, PreviewReportList, PreviewSettings, ReviewEntriesInput, ReviewEntryToWrite, ScanExtra } from './model.js';
 import type { ReaderHost } from './reader-host.js';
 import type { ReaderOpen } from './reader-protocol.js';
 import { documentParts, droppedLines, picturesOption, readerCache, remotePicturesList, replyValue, reportList, type DocumentRead } from './source-factory.js';
+import { rulesFromSettings } from './splitter-plan.js';
 import { splitterPreviewSource } from './splitter-source.js';
 
 export const DOCX_CHIPS = { tracked: 'docx-tracked' } as const;
@@ -67,10 +69,15 @@ export function trackedDocumentSource<T extends TrackedDocumentRead>(input: {
   readonly commentsLabel: (count: number) => string;
   /** What the file carried and what the import removed, before the remote pictures. */
   readonly report: (read: T, settings: PreviewSettings) => PreviewReportList[];
+  /** Whether this reader can keep the tracked changes as suggestions to review in place (#439); Word's can, OpenDocument's cannot. */
+  readonly offersReview?: boolean;
+  /** What the read for these settings writes after the import, for a reader that keeps something beside the document. */
+  readonly reviewEntries?: (read: T | null, asked: ReviewEntriesInput) => readonly ReviewEntryToWrite[];
 }): ImportPreviewSource {
   const trackedOf = (settings: PreviewSettings): TrackedMode => {
     const value = settings.chips[input.trackedChip];
-    return value === 'reject' || value === 'keep' ? value : 'accept';
+    if (value === 'reject' || value === 'keep') return value;
+    return value === 'review' && input.offersReview === true ? 'review' : 'accept';
   };
   const optionsOf = (settings: PreviewSettings): TrackedReadOptions => ({
     tracked: trackedOf(settings),
@@ -90,7 +97,7 @@ export function trackedDocumentSource<T extends TrackedDocumentRead>(input: {
   const changes = (): number => (cache.current()?.changes.insertions ?? 0) + (cache.current()?.changes.deletions ?? 0);
   const comments = (): number => cache.current()?.document.comments?.length ?? 0;
 
-  return splitterPreviewSource({
+  const source = splitterPreviewSource({
     fileName: input.fileName,
     ...parts,
     readerChips: (): PreviewChip[] => changes() === 0 ? [] : [{
@@ -101,6 +108,7 @@ export function trackedDocumentSource<T extends TrackedDocumentRead>(input: {
         { value: 'accept', label: t`Accept them` },
         { value: 'reject', label: t`Reject them` },
         { value: 'keep', label: t`Accept, and list what was deleted` },
+        ...(input.offersReview === true ? [{ value: 'review', label: t`Keep them as suggestions to review in place` }] : []),
       ],
     }],
     readerOptions: () => [
@@ -120,6 +128,8 @@ export function trackedDocumentSource<T extends TrackedDocumentRead>(input: {
       return read === null ? [] : [...input.report(read, cache.settings()), ...remotePicturesList(read.remoteImages.length)];
     },
   });
+  const after = input.reviewEntries;
+  return after === undefined ? source : { ...source, reviewEntries: (asked: ReviewEntriesInput) => after(cache.readFor(asked.settings), asked) };
 }
 
 /** What a tracked document carried, counted the same way for Word and OpenDocument up to its comments. */
@@ -143,14 +153,34 @@ export function docxPreviewSource(fileName: string, bytes: Uint8Array): ImportPr
     trackedChip: DOCX_CHIPS.tracked,
     read: async (host, options, signal) => replyValue(await host.read({ kind: 'read', reader: 'docx', options }, signal), 'docx', t`It is not a Word import.`, docxErrorText),
     commentsLabel: (comments) => plural(comments, { one: 'Comments become scene notes (#)', other: 'Comments become scene notes (#)' }),
+    offersReview: true,
+    reviewEntries: (read, asked) =>
+      read?.review === undefined
+        ? []
+        : docxReviewEntries({
+            review: read.review,
+            rules: rulesFromSettings(asked.settings.chips, asked.overrides),
+            pictures: asked.settings.options[DOCX_OPTIONS.pictures] !== false,
+            tree: asked.plan.tree,
+            commit: asked.commit,
+            createdIds: asked.createdIds,
+            helpers: asked.helpers,
+          }),
     report: (read: DocxImport) => {
       const comments = read.document.comments?.length ?? 0;
       const marks = read.changes.paragraphMarks;
+      const reviewChanges = read.review?.changes.length ?? 0;
+      const reviewComments = read.review?.comments.length ?? 0;
       const carried = [
         ...changesCarried(read.changes.insertions, read.changes.deletions),
         ...(marks > 0 ? [plural(marks, { one: '# changed paragraph mark was counted; the paragraphs were not merged', other: '# changed paragraph marks were counted; the paragraphs were not merged' })] : []),
         ...notesCarried(read.document.footnotes?.length ?? 0),
         ...(comments > 0 ? [plural(comments, { one: '# comment became a scene note', other: '# comments became scene notes' })] : []),
+        // Review mode (#439): what the import does with what the file left pending, in the writer's own words.
+        ...(read.review === undefined ? [] : [
+          plural(reviewChanges, { one: '# tracked change is kept as a suggestion you can accept or reject in the imported document', other: '# tracked changes are kept as suggestions you can accept or reject in the imported documents' }),
+          ...(reviewComments === 0 ? [] : [plural(reviewComments, { one: '# comment is kept on the passage it was written against, and as a scene note', other: '# comments are kept on the passages they were written against, and as scene notes' })]),
+        ]),
       ];
       const dropped = read.dropped;
       const smallCaps = dropped.smallCaps;

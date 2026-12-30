@@ -52,13 +52,14 @@ Lists: a paragraph with `w:numPr` becomes `- ` or `1. ` by its level's format, i
 
 ## 4. Tracked changes, notes and comments
 
-`w:ins` and `w:del` are read in one of three modes, chosen in the preview:
+`w:ins` and `w:del` are read in one of four modes, chosen in the preview:
 
 | Mode | What happens |
 |---|---|
 | **accept** (default) | insertions kept, deletions dropped; both counted |
 | **reject** | insertions dropped, deletions kept; both counted |
 | **keep** | insertions kept, deletions listed in the notes of the scene that holds them |
+| **review** (#439) | the accepted text becomes the document, and the same file with every change rejected is returned beside it with each change and each comment, so the import can store them as pending suggestions ([review.md](review.md)) |
 
 `w:moveFrom` / `w:moveTo` follow the same rule. A paragraph mark that was inserted or deleted (`w:rPr/w:ins` inside `w:pPr`) does
 not merge or split paragraphs: the reader keeps the paragraph as it stands and counts it.
@@ -66,6 +67,18 @@ not merge or split paragraphs: the reader keeps the paragraph as it stands and c
 Footnotes and endnotes become inline `[^n]` where the reference stands, with the definition returned for the scene that holds it
 (decision 3). Comments become the notes of the chunk that owns their anchor, as `> "anchored text"` then the comment, its author
 and its date.
+
+**Review mode (#439).** `tracked: 'review'` reads the file twice: once as a reader who accepted every change (the document the
+import stores) and once as one who rejected every change. The pair, with the changes and the comments the first walk recorded, is
+what a pending review is derived from, so the two texts can never disagree about anything but the tracked changes themselves. Each
+block is returned with the block of the other walk that came from the same paragraph (`alignment`), so a paragraph only one walk holds
+is a whole paragraph a change deleted or inserted. They differ in nothing else by construction: a note reference inside a change still
+counts in both walks, so the labels after it agree, and **a picture inside a tracked change is left out of both** with a
+`tracked-change` loss, because a review holds words only. A comment is still a note of the scene that owns its anchor, and is
+additionally returned as a review comment with the passage it anchored, with the emphasis the block's Markdown gives it. A change or
+a comment is keyed to the block its paragraph produced in the accepted document, or, when a change deleted the whole paragraph, to the
+block of the rejected document. A batch zip offsets each file's changes and comments to the merged document, and the rejected
+document's own notes, comments and losses to the rejected document's blocks.
 
 ## 5. Pictures, tables and what is dropped
 
@@ -90,6 +103,7 @@ in the preview's `'self'` Worker with a timeout and Cancel. Every imported text 
 ## 7. Tests
 
 `packages/import-docx/test` builds synthetic `.docx` zips: heading styles and a `basedOn` chain, a Shunn manuscript (centred
-"Chapter One" and `#` breaks), a Google Docs export, German style names, a TOC field, tracked changes in all three modes, footnotes,
+"Chapter One" and `#` breaks), a Google Docs export, German style names, a TOC field, tracked changes in all four modes —
+review mode's two renderings, its comments, and the note and the pictures inside a change —, footnotes,
 endnotes, comments, literal Markdown punctuation beside real formatting, a list, a quote, a table, direct and nested text boxes,
 a PNG, two pictures in one picture-only paragraph, grouped drawings with pictures and text boxes, an EMF and an SVG, a `javascript:` link, and a batch zip with unreadable members.

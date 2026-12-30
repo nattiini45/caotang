@@ -9,7 +9,7 @@ import { attr, descendants, textOf, type XmlElement } from '@caotang/import-read
 
 import { R, W, escapeDocxInline, isOn, kid, kids, valOf } from './parts.js';
 import type { WalkState } from './state.js';
-import type { DocxDropped } from './types.js';
+import type { DocxDropped, DocxReviewChange } from './types.js';
 
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i;
 
@@ -111,8 +111,78 @@ function commentReference(part: XmlElement, state: WalkState): void {
     const who = [note.author, note.date.slice(0, 10)].filter((segment) => segment !== '').join(', ');
     const quote = anchored === '' ? '' : `> “${anchored}”\n\n`;
     state.commentList.push({ blockIndex: state.blocks.length, md: `${quote}${note.md}${who === '' ? '' : `\n\n— ${who}`}` });
+    // In review mode the comment is remembered beside the note, so the export can write it back as a Word comment on
+    // the passage it anchored (import-docx.md §4). The anchor is that passage as the block's Markdown holds it, which is
+    // what the stored body the review is placed against holds too.
+    if (state.options.tracked === 'review') {
+      state.reviewComments.push({
+        source: state.sourceBlocks.length,
+        comment: {
+          text: note.md,
+          anchor: open?.md ?? '',
+          ...(note.author === '' ? {} : { author: note.author }),
+          ...(note.date === '' ? {} : { date: note.date }),
+        },
+      });
+    }
   }
   state.openComments.delete(id);
+}
+
+/** A tracked change as the file wrote it: its fragment, its author and its date. */
+function reviewChange(element: XmlElement, kind: DocxReviewChange['kind'], text: string): DocxReviewChange | null {
+  if (text.trim() === '') return null;
+  const author = attr(element, 'author', W) ?? '';
+  const date = attr(element, 'date', W) ?? '';
+  return { kind, text, ...(author === '' ? {} : { author }), ...(date === '' ? {} : { date }) };
+}
+
+/**
+ * Renders a fragment the document will not hold, without letting it touch the document: the pictures, notes, comments,
+ * review records and assets it would register are taken back, so a deletion is recorded and nothing else changes.
+ *
+ * `keepNoteNumbering` is the review read's (#439): a note reference inside a tracked change still counts, because the
+ * other walk of the same file holds that fragment as live text and numbers its notes the same way. Without it the two
+ * walks' later note labels would disagree, and the pair would differ in more than the words a change touches.
+ */
+function renderDiscarded(element: XmlElement, state: WalkState, inherited: RunStyle, keepNoteNumbering = false): RenderedRuns {
+  const placements = state.imagePlacements.length;
+  const notes = state.notes.length;
+  const comments = state.commentList.length;
+  const assets = state.assets.length;
+  const reviewChanges = state.reviewChanges.length;
+  const reviewComments = state.reviewComments.length;
+  const openComments = new Map(state.openComments);
+  const targets = new Set(state.imageTargets.keys());
+  const noteIndex = state.noteIndex;
+  const imageIndex = state.imageIndex;
+  const rendered = renderRuns(element, state, inherited, false);
+  state.imagePlacements.length = placements;
+  state.notes.length = notes;
+  state.commentList.length = comments;
+  state.assets.length = assets;
+  state.reviewChanges.length = reviewChanges;
+  state.reviewComments.length = reviewComments;
+  // A comment range open around the fragment keeps the text it had anchored before it; one the fragment opened goes.
+  state.openComments.clear();
+  for (const [id, open] of openComments) state.openComments.set(id, open);
+  for (const ref of [...state.imageTargets.keys()]) if (!targets.has(ref)) state.imageTargets.delete(ref);
+  state.imageIndex = imageIndex;
+  if (!keepNoteNumbering) state.noteIndex = noteIndex;
+  return rendered;
+}
+
+/**
+ * A tracked change's fragment in a review read (#439): its words, with the pictures in it refused. A review holds words
+ * only, and the two walks of the file must differ in nothing but those words, so a picture inside a tracked change is
+ * left out of both — and the walk the import stores says so, once.
+ */
+function renderChange(element: XmlElement, state: WalkState, inherited: RunStyle, deleting: boolean, discard: boolean): RenderedRuns {
+  const was = state.inChange;
+  state.inChange = true;
+  const rendered = discard ? renderDiscarded(element, state, inherited, true) : renderRuns(element, state, inherited, deleting);
+  state.inChange = was;
+  return rendered;
 }
 
 /** The runs of a paragraph, as Markdown beside their source plain text, with the notes and pictures they carry. */
@@ -179,7 +249,10 @@ export function renderRuns(element: XmlElement, state: WalkState, inherited: Run
         }
       }
       if (!deleting) {
-        appendRendered(out, emphasise(text, { ...style, bold: style.bold || inherited.bold, italic: style.italic || inherited.italic, caps: style.caps || inherited.caps }, state.options.underlineAs), plain);
+        const md = emphasise(text, { ...style, bold: style.bold || inherited.bold, italic: style.italic || inherited.italic, caps: style.caps || inherited.caps }, state.options.underlineAs);
+        appendRendered(out, md, plain);
+        // A comment range open over this run anchors the Markdown the block will hold, so the review finds the passage again.
+        for (const open of state.openComments.values()) open.md += md;
       }
       for (const open of state.openComments.values()) open.text += text;
       continue;
@@ -187,16 +260,32 @@ export function renderRuns(element: XmlElement, state: WalkState, inherited: Run
     if (local === 'ins' || local === 'moveTo') {
       state.changes.insertions += 1;
       if (local === 'moveTo') state.changes.moves += 1;
-      if (state.options.tracked === 'reject') continue;
-      appendRuns(out, renderRuns(child, state, inherited, deleting));
+      if (state.options.tracked === 'reject') {
+        // The rejected walk of a review read still walks an insertion, so the note labels after it keep the numbers the
+        // accepted walk gave them; nothing it renders reaches the text.
+        if (state.reviewWalk) renderDiscarded(child, state, inherited, true);
+        continue;
+      }
+      const rendered = state.options.tracked === 'review' ? renderChange(child, state, inherited, deleting, false) : renderRuns(child, state, inherited, deleting);
+      if (state.options.tracked === 'review') {
+        const change = reviewChange(child, 'insert', rendered.md);
+        if (change !== null) state.reviewChanges.push({ source: state.sourceBlocks.length, change });
+      }
+      appendRuns(out, rendered);
       continue;
     }
     if (local === 'del' || local === 'moveFrom') {
       state.changes.deletions += 1;
       if (local === 'moveFrom') state.changes.moves += 1;
       if (state.options.tracked === 'accept') continue;
+      if (state.options.tracked === 'review') {
+        // The accepted document does not hold these words; the review records them so a reader can put them back.
+        const change = reviewChange(child, 'delete', renderChange(child, state, inherited, false, true).md);
+        if (change !== null) state.reviewChanges.push({ source: state.sourceBlocks.length, change });
+        continue;
+      }
       const placementStart = state.imagePlacements.length;
-      const rendered = renderRuns(child, state, inherited, false);
+      const rendered = state.reviewWalk ? renderChange(child, state, inherited, false, false) : renderRuns(child, state, inherited, false);
       if (state.options.tracked === 'keep') {
         state.imagePlacements.length = placementStart;
         if (rendered.md.trim() !== '') {
@@ -224,7 +313,7 @@ export function renderRuns(element: XmlElement, state: WalkState, inherited: Run
     }
     if (local === 'commentRangeStart') {
       const id = attr(child, 'id', W) ?? '';
-      state.openComments.set(id, { start: state.blocks.length, text: '' });
+      state.openComments.set(id, { start: state.blocks.length, text: '', md: '' });
       continue;
     }
     if (SKIPPED_RUN_TAGS.has(local)) continue;
@@ -293,6 +382,14 @@ const REFUSED_PICTURES: ReadonlyArray<{ pattern: RegExp; kind: 'svg' | 'emf'; me
 
 /** A picture element: its ref, or nothing when it cannot come in. */
 function imageOf(image: XmlElement, state: WalkState, parents: ReadonlyMap<XmlElement, XmlElement>): string {
+  if (state.inChange) {
+    // A review holds words only (#439): a picture inside a tracked change is left out of both walks of the file, so the
+    // two texts differ in nothing but the words a change touches. The walk the import stores says so, once.
+    if (state.options.tracked === 'review') {
+      state.losses.push({ code: 'tracked-change', message: 'A picture inside a tracked change was left out, because a review holds words only.', blockIndex: state.blocks.length });
+    }
+    return '';
+  }
   const id = attr(image, 'embed', R) ?? attr(image, 'id', R);
   const rel = id === undefined ? undefined : state.rels.get(id);
   if (rel === undefined) return '';

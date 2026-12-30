@@ -1,18 +1,22 @@
 /**
  * The editor pane's side of apply-then-review (editor-engine §15), kept out of the pane so a writer who never turns the mode on does not
  * load it. The pane renders it only for a document opened in review mode, and imports `reportLanding` when an agent edit lands there.
+ *
+ * The review bar itself is the pane's, shown for whatever marks are on screen — an agent edit's, or a stored review's (review.md, issue
+ * #439). What is left here is what only the agent controller can do: hold the open editor's marks for a turn's card, and note what is left
+ * marked in this document.
  */
+/* lingui-set comment="Review landing sentences. Interpolated value: unsettled is the number of suggestions from a redline." */
 
+import { plural } from '@lingui/core/macro';
 import { useEffect, type ReactNode } from 'react';
-import { useLingui } from '@lingui/react';
 import type { AgentEditOutcome } from '@caotang/editor';
 import type { TiptapEditorInstance } from '@caotang/editor/tiptap';
 
 import type { AgentController } from '../app/agent.js';
 import { activeAppDb } from '../app/app-db.js';
 import { recordPending } from '../app/review-notice.js';
-import { unresolvedNotice, landingNotice } from '../app/review-text.js';
-import { ReviewBar } from './ReviewBar.js';
+import { landingNotice } from '../app/review-text.js';
 import type { Report } from './shared.js';
 
 /**
@@ -46,27 +50,36 @@ function startReview(projectId: string, docId: string, agent: AgentController, e
   };
 }
 
-/** The review bar and the hold on the open editor's marks, for as long as the editor is open. */
+/** The hold on the open editor's marks, for as long as the editor is open. */
 export function ReviewSide({
   projectId,
   docId,
   agent,
   editor,
-  report,
 }: {
   projectId: string;
   docId: string;
   agent: AgentController;
   editor: TiptapEditorInstance;
-  report: Report;
 }): ReactNode {
-  useLingui();
   useEffect(() => startReview(projectId, docId, agent, editor), [projectId, docId, agent, editor]);
-  return <ReviewBar review={editor.review} onUnsettled={() => report({ text: unresolvedNotice(), tone: 'info' })} />;
+  return null;
 }
 
-/** Says why an agent edit replaced the text instead of being marked, when it did for a reason the writer should hear. */
+/**
+ * Says why an agent edit replaced the text instead of being marked, when it did for a reason the writer should hear. An edit that replaced
+ * a stored review's marks says what is still pending and when it comes back.
+ */
 export function reportLanding(outcome: AgentEditOutcome, report: Report): void {
+  if (outcome.landed === 'replaced' && outcome.reason === 'review') {
+    const unsettled = outcome.unsettled;
+    const text = plural(unsettled, {
+      one: 'The agent’s edit replaced the text, because a suggestion from a redline was on screen. That suggestion is still pending and comes back when this document is reopened.',
+      other: 'The agent’s edit replaced the text, because # suggestions from a redline were on screen. Those suggestions are still pending and come back when this document is reopened.',
+    });
+    report({ text, tone: 'info' });
+    return;
+  }
   const text = landingNotice(outcome);
   if (text !== null) report({ text, tone: 'info' });
 }
