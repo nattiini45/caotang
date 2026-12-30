@@ -657,24 +657,6 @@ msgstr "(einmal)"
 msgid "(page break)"
 msgstr "(Seitenumbruch)"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. placeholder {0}: read.review.comments.length
-#: apps/desktop/src/import-preview/docx-source.ts
-#~ msgid "{0, plural, one {# comment is kept on the passage it was written against, and as a scene note} other {# comments are kept on the passages they were written against, and as scene notes}}"
-#~ msgstr "{0, plural, one {# Kommentar bleibt an der Textstelle erhalten, zu der er geschrieben wurde, und als Szenennotiz} other {# Kommentare bleiben an den Textstellen erhalten, zu denen sie geschrieben wurden, und als Szenennotizen}}"
-
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. placeholder {0}: read.review.changes.length
-#: apps/desktop/src/import-preview/docx-source.ts
-#~ msgid "{0, plural, one {# tracked change is kept as a suggestion you can accept or reject in the imported document} other {# tracked changes are kept as suggestions you can accept or reject in the imported documents}}"
-#~ msgstr "{0, plural, one {# nachverfolgte Änderung bleibt als Vorschlag erhalten, den Sie im importierten Dokument annehmen oder ablehnen können} other {# nachverfolgte Änderungen bleiben als Vorschläge erhalten, die Sie in den importierten Dokumenten annehmen oder ablehnen können}}"
-
-#. Review landing sentences. Interpolated value: unsettled is the number of suggestions from a redline.
-#. placeholder {0}: outcome.unsettled
-#: apps/desktop/src/components/ReviewSide.tsx
-#~ msgid "{0, plural, one {The agent’s edit replaced the text, because a suggestion from a redline was on screen. That suggestion is still pending and comes back when this document is reopened.} other {The agent’s edit replaced the text, because # suggestions from a redline were on screen. Those suggestions are still pending and come back when this document is reopened.}}"
-#~ msgstr "{0, plural, one {Die Änderung des Agenten hat den Text ersetzt, weil ein Vorschlag aus einer Überarbeitung auf dem Bildschirm war. Dieser Vorschlag ist weiterhin offen und kommt zurück, wenn dieses Dokument erneut geöffnet wird.} other {Die Änderung des Agenten hat den Text ersetzt, weil # Vorschläge aus einer Überarbeitung auf dem Bildschirm waren. Diese Vorschläge sind weiterhin offen und kommen zurück, wenn dieses Dokument erneut geöffnet wird.}}"
-
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #: apps/desktop/src/components/binder/context-menu.ts
 msgid "{access} (set on {from})"
@@ -16204,11 +16186,6 @@ msgstr "Prüfbericht geöffnet"
 #: apps/desktop/src/components/BackgroundTasks.tsx
 msgid "Review reports ({count})"
 msgstr "Prüfberichte ({count})"
-
-#. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
-#: apps/desktop/src/components/ReviewBar.tsx
-#~ msgid "Review the agent’s changes"
-#~ msgstr "Die Änderungen des Agenten prüfen"
 
 #. The review of returned photographs. Interpolated values: number and count are page and panel numbers; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/media/ComicPhotoReturn.tsx
