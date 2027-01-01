@@ -189,9 +189,14 @@ function gate(): { readonly promise: Promise<void>; release: () => void } {
   return { promise, release: () => release() };
 }
 
-/** Lets the editor mount, the review land and the lazily loaded bar arrive. */
+/**
+ * Lets the editor mount, the review land and the lazily loaded bar arrive. The bar's chunk is fetched on demand, so a cold
+ * one under a busy runner can take more turns of the event loop than a fixed count allows: the wait ends when the bar
+ * stands and gives up after two seconds. A case that expects no bar does not come here.
+ */
 async function settle(): Promise<void> {
-  for (let tick = 0; tick < 20 && view.host.querySelector('[data-testid="review-bar"]') === null; tick += 1) {
+  const deadline = Date.now() + 2000;
+  while (view.host.querySelector('[data-testid="review-bar"]') === null && Date.now() < deadline) {
     await act(async () => {
       await new Promise((resolve) => {
         setTimeout(resolve, 0);
