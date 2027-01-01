@@ -19219,7 +19219,7 @@ msgstr ""
 
 #. What an export says when the writer cancels the save or the app cannot write the file.
 #: apps/desktop/src/app/bundle-save.ts
-msgid "The bundle could not be saved, so nothing was written. Try again."
+msgid "The bundle could not be saved. An incomplete file may be left where you chose, so check that place and delete it before trying again."
 msgstr ""
 
 #. Interpolated values: confirm, file, files, generation, name, path
@@ -19593,7 +19593,7 @@ msgstr ""
 
 #. What an export says when the writer cancels the save or the app cannot write the file.
 #: apps/desktop/src/app/bundle-save.ts
-msgid "The file could not be saved, so nothing was written. Try again."
+msgid "The file could not be saved. An incomplete file may be left where you chose, so check that place and delete it before trying again."
 msgstr ""
 
 #. Interpolated values: title, which

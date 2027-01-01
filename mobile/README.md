@@ -67,8 +67,9 @@ between the two TypeScript twins only; Java has no chunk size of its own.
 
 ## Looking at the running app
 
-WebView debugging is off in an ordinary build, and so is Capacitor's plugin-call logging (`loggingBehavior: 'none'`, because
-that log carries plugin arguments such as base64 file bytes). To turn both on for a local build, set
+WebView debugging is off in an ordinary build. Capacitor's plugin-call logging is off in every build
+(`loggingBehavior: 'none'`, because that log carries plugin arguments such as base64 file bytes and sealed values);
+attaching an inspector does not turn it on. To open the WebView to an inspector for a local build, set
 `CAPACITOR_WEBVIEW_DEBUG=1` before `cap sync`, install the APK, and forward the WebView's devtools socket:
 
 ```sh

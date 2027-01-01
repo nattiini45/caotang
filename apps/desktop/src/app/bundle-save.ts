@@ -22,7 +22,9 @@ export interface NotSaved {
 export function bundleNotSaved(outcome: SaveOutcome): NotSaved | null {
   if (outcome === 'cancelled') return { text: t`Nothing was saved.`, tone: 'info' };
   if (outcome === 'too-large') return { text: t`The bundle is too large for this app to save, so nothing was written.`, tone: 'error' };
-  if (outcome === 'unavailable') return { text: t`The bundle could not be saved, so nothing was written. Try again.`, tone: 'error' };
+  // A write that failed part-way can leave a file behind, so this one does not promise an empty place; only a refusal
+  // before the write says nothing was written.
+  if (outcome === 'unavailable') return { text: t`The bundle could not be saved. An incomplete file may be left where you chose, so check that place and delete it before trying again.`, tone: 'error' };
   return null;
 }
 
@@ -30,6 +32,6 @@ export function bundleNotSaved(outcome: SaveOutcome): NotSaved | null {
 export function fileNotSaved(outcome: SaveOutcome): NotSaved | null {
   if (outcome === 'cancelled') return { text: t`Nothing was saved.`, tone: 'info' };
   if (outcome === 'too-large') return { text: t`The file is too large for this app to save, so nothing was written.`, tone: 'error' };
-  if (outcome === 'unavailable') return { text: t`The file could not be saved, so nothing was written. Try again.`, tone: 'error' };
+  if (outcome === 'unavailable') return { text: t`The file could not be saved. An incomplete file may be left where you chose, so check that place and delete it before trying again.`, tone: 'error' };
   return null;
 }

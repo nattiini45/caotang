@@ -80,6 +80,8 @@ export function mimeForName(name: string): string {
   const dot = name.lastIndexOf('.');
   if (dot <= 0 || dot === name.length - 1) return OCTET_STREAM;
   const extension = name.slice(dot + 1).toLowerCase();
-  return MIME_BY_EXTENSION[extension] ?? OCTET_STREAM;
+  // An own-property lookup: an extension that is a name of Object.prototype (`constructor`, `toString`) is not a media type.
+  const known = Object.hasOwn(MIME_BY_EXTENSION, extension) ? MIME_BY_EXTENSION[extension] : undefined;
+  return known ?? OCTET_STREAM;
 }
 

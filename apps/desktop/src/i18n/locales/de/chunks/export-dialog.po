@@ -686,6 +686,11 @@ msgstr "Die Datei im Format {format} konnte nicht erstellt werden: {reason}"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
+msgid "The {format} file is too large for this app to save, so nothing was written. Compile a smaller part of the manuscript, or choose another format, and try again."
+msgstr "Die Datei im Format {format} ist zu groß, als dass diese App sie speichern könnte, daher wurde nichts geschrieben. Kompilieren Sie einen kleineren Teil des Manuskripts oder wählen Sie ein anderes Format und versuchen Sie es erneut."
+
+#. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/components/ExportDialog.tsx
 msgid "The {format} file was not found after it was made."
 msgstr "Die Datei im Format {format} wurde nach dem Erstellen nicht gefunden."
 

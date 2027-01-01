@@ -44,3 +44,11 @@ describe('checkFileOut', () => {
     expect(inlineFileTooLong(200 * 1024 * 1024)).toBe(true);
   });
 });
+
+describe('mimeForName for an extension that is not its own', () => {
+  it('answers the fallback for a name of Object.prototype, which is not a media type', () => {
+    for (const name of ['notes.constructor', 'notes.toString', 'notes.hasOwnProperty', 'notes.valueOf', 'notes.__proto__']) {
+      expect(mimeForName(name), name).toBe('application/octet-stream');
+    }
+  });
+});

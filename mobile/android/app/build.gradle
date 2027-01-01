@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 apply plugin: 'com.android.application'
 
 def androidxAppCompatVersion = rootProject.ext.androidxAppCompatVersion
@@ -52,6 +54,34 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+// The generated capacitor.config.json is rewritten by `cap sync` from mobile/capacitor.config.ts, so unsetting
+// CAPACITOR_WEBVIEW_DEBUG afterwards does not change it. A release build therefore refuses a generated configuration
+// that opens the WebView to an inspector or keeps Capacitor's plugin-call logging (which would log file bytes and
+// sealed values) anywhere other than "none" (docs/architecture/mobile.md section 4). Debug builds are not checked:
+// a local build turns both on on purpose with CAPACITOR_WEBVIEW_DEBUG=1.
+tasks.configureEach { task ->
+    if (task.name == 'preReleaseBuild') {
+        task.doFirst {
+            def configFile = file('src/main/assets/capacitor.config.json')
+            if (!configFile.isFile()) {
+                throw new GradleException('Release build refused: app/src/main/assets/capacitor.config.json is missing; run `cap sync` first.')
+            }
+            def config = new JsonSlurper().parse(configFile, 'UTF-8')
+            def android = (config instanceof Map) ? config.get('android') : null
+            def debugging = (android instanceof Map) ? android.get('webContentsDebuggingEnabled') : null
+            def logging = (android instanceof Map) ? android.get('loggingBehavior') : null
+            if (debugging == true || logging != 'none') {
+                throw new GradleException(
+                    'Release build refused: app/src/main/assets/capacitor.config.json must keep the WebView inspector off ' +
+                    '(webContentsDebuggingEnabled false) and plugin-call logging off (loggingBehavior "none"), but has ' +
+                    "webContentsDebuggingEnabled=" + debugging + ', loggingBehavior=' + logging +
+                    '. Run `cap sync` with CAPACITOR_WEBVIEW_DEBUG unset.'
+                )
+            }
+        }
+    }
+}
 
 try {
     def servicesJSON = file('google-services.json')

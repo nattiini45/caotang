@@ -78,22 +78,38 @@ final class SecureStoreStore {
         }
     }
 
-    synchronized boolean delete(String name) {
-        boolean existed = prefs.contains(name);
-        prefs.edit().remove(name).commit();
+    /**
+     * Removes the sealed value and its Keystore key. The two removals are checked apart: the disk commit answers
+     * whether the prefs write succeeded, and the Keystore is read back to confirm the alias is gone. When neither
+     * removal is confirmed the entry could still be read after a restart, so null is returned and the caller must
+     * not report a deletion. Otherwise the answer is whether the entry existed.
+     */
+    synchronized Boolean delete(String name) {
+        boolean hadValue = prefs.contains(name);
+        boolean valueRemoved = false;
+        try {
+            valueRemoved = prefs.edit().remove(name).commit();
+        } catch (Exception e) {
+            valueRemoved = false;
+        }
+        boolean hadKey = false;
+        boolean keyRemoved = false;
         try {
             KeyStore ks = keyStore();
-            if (ks.containsAlias(ALIAS_PREFIX + name)) {
-                ks.deleteEntry(ALIAS_PREFIX + name);
-                existed = true;
-            }
+            String alias = ALIAS_PREFIX + name;
+            hadKey = ks.containsAlias(alias);
+            if (hadKey) ks.deleteEntry(alias);
+            keyRemoved = !ks.containsAlias(alias);
         } catch (Exception e) {
-            // The sealed value is gone either way, so the entry no longer exists and nothing can open the key
-            // again. The failure is written to the log instead of being left silent, because the alias then
-            // stays in the Keystore until the app is uninstalled. Neither the name nor the value is logged.
-            Log.w(TAG, "could not remove the key of an entry that is already gone");
+            keyRemoved = false;
         }
-        return existed;
+        if (!valueRemoved && !keyRemoved) {
+            // Neither the sealed value on disk nor its key is confirmed gone: the entry could still be read after a
+            // restart, so this is a failure, not a deletion. Neither the name nor the value is logged.
+            Log.w(TAG, "an entry could be neither removed from disk nor stripped of its key");
+            return null;
+        }
+        return hadValue || hadKey;
     }
 
     synchronized boolean has(String name) {

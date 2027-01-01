@@ -23,13 +23,14 @@ const config: CapacitorConfig = {
     backgroundColor: '#00000000',
     allowMixedContent: false,
     captureInput: true,
-    // Off in every build the store sees. A local build turns it on with CAPACITOR_WEBVIEW_DEBUG=1 so a developer can
-    // attach Chrome's inspector to the WebView; the value is written into the app at `cap sync` time.
+    // Off unless a local build asks for it with CAPACITOR_WEBVIEW_DEBUG=1, so a developer can attach Chrome's inspector
+    // to the WebView. The value is written into the app at `cap sync` time and stays there, so a release build whose
+    // generated configuration has it on fails instead of shipping it (mobile.md §4).
     webContentsDebuggingEnabled: process.env['CAPACITOR_WEBVIEW_DEBUG'] === '1',
-    // Capacitor logs every plugin call's data (base64 file bytes, sealed values) while logging is on. 'none' turns it
-    // off in every build the store sees; the same CAPACITOR_WEBVIEW_DEBUG=1 switch a local build already uses turns it
-    // on, in any build type. Read by CapConfig.java as android.loggingBehavior.
-    loggingBehavior: process.env['CAPACITOR_WEBVIEW_DEBUG'] === '1' ? 'production' : 'none',
+    // Capacitor's own log of plugin calls carries their data — base64 file bytes, sealed values — and base64 redacts
+    // nothing, so it is off in every build. Attaching an inspector does not turn it on; what a developer needs is logged
+    // by the app's own plugins, with names and values left out. Read by CapConfig.java as android.loggingBehavior.
+    loggingBehavior: 'none',
   },
   server: {
     androidScheme: 'https',

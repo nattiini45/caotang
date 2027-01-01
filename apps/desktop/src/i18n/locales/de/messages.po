@@ -19219,8 +19219,8 @@ msgstr "Das Bundle konnte nicht erstellt werden: {error}"
 
 #. What an export says when the writer cancels the save or the app cannot write the file.
 #: apps/desktop/src/app/bundle-save.ts
-msgid "The bundle could not be saved, so nothing was written. Try again."
-msgstr "Das Bundle konnte nicht gespeichert werden, daher wurde nichts geschrieben. Versuchen Sie es erneut."
+msgid "The bundle could not be saved. An incomplete file may be left where you chose, so check that place and delete it before trying again."
+msgstr "Das Bundle konnte nicht gespeichert werden. Am gewählten Ort kann eine unvollständige Datei zurückbleiben; prüfen Sie ihn und löschen Sie sie, bevor Sie es erneut versuchen."
 
 #. Interpolated values: confirm, file, files, generation, name, path
 #: apps/desktop/src/components/RecoveryDialog.tsx
@@ -19593,8 +19593,8 @@ msgstr "Die Datei konnte nicht gelesen werden."
 
 #. What an export says when the writer cancels the save or the app cannot write the file.
 #: apps/desktop/src/app/bundle-save.ts
-msgid "The file could not be saved, so nothing was written. Try again."
-msgstr "Die Datei konnte nicht gespeichert werden, daher wurde nichts geschrieben. Versuchen Sie es erneut."
+msgid "The file could not be saved. An incomplete file may be left where you chose, so check that place and delete it before trying again."
+msgstr "Die Datei konnte nicht gespeichert werden. Am gewählten Ort kann eine unvollständige Datei zurückbleiben; prüfen Sie ihn und löschen Sie sie, bevor Sie es erneut versuchen."
 
 #. Interpolated values: title, which
 #. js-lingui-explicit-id

@@ -29,15 +29,16 @@ describe('the Capacitor shell config', () => {
     expect(config.plugins?.['SystemBars']?.disabled).not.toBe(true);
   });
 
-  it('leaves Capacitor\'s plugin-call logging off and the WebView inspector closed in every build the store sees', async () => {
+  it('leaves Capacitor\'s plugin-call logging off and the WebView inspector closed in an ordinary build', async () => {
     const config = await loadConfig(undefined);
     expect(config.android?.loggingBehavior).toBe('none');
     expect(config.android?.webContentsDebuggingEnabled).toBe(false);
   });
 
-  it('turns the WebView inspector and plugin-call logging on together for a local build', async () => {
+  it('opens the WebView inspector for a local build and still leaves plugin-call logging off', async () => {
     const config = await loadConfig('1');
-    expect(config.android?.loggingBehavior).toBe('production');
     expect(config.android?.webContentsDebuggingEnabled).toBe(true);
+    // The log carries plugin arguments — base64 file bytes, sealed values — so no build turns it on (mobile.md §4).
+    expect(config.android?.loggingBehavior).toBe('none');
   });
 });

@@ -64,8 +64,15 @@ public class SecureStorePlugin extends Plugin {
     public void delete(PluginCall call) {
         String name = acceptedName(call);
         if (name == null) return;
+        Boolean deleted = store.delete(name);
+        if (deleted == null) {
+            // Neither the sealed value nor its key could be confirmed removed; the entry may still be readable after
+            // a restart, so the deletion is not acknowledged.
+            call.reject("unavailable");
+            return;
+        }
         JSObject reply = new JSObject();
-        reply.put("deleted", store.delete(name));
+        reply.put("deleted", deleted);
         call.resolve(reply);
     }
 

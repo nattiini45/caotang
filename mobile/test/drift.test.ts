@@ -9,7 +9,15 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { INLINE_BODY_LIMIT, INLINE_FILE_LIMIT, STAGE_CHUNK_BYTES, chunksOf, fromBase64, toBase64 } from '../../apps/desktop/src/mobile/rules.js';
+import {
+  INLINE_BODY_LIMIT,
+  INLINE_FILE_LIMIT,
+  STAGE_CHUNK_BYTES,
+  STAGE_CHUNK_ENCODED_LIMIT,
+  chunksOf,
+  fromBase64,
+  toBase64,
+} from '../../apps/desktop/src/mobile/rules.js';
 import {
   ACCOUNT_ORIGIN_LIMIT,
   INLINE_BODY_LIMIT as TWIN_BODY_LIMIT,
@@ -228,6 +236,8 @@ describe('the page\'s wire rules and the native twins', () => {
     expect(FILE_OUT_NAME_LIMIT).toBe(120);
     expect(file.get('INLINE_FILE_LIMIT')).toBe(TWIN_FILE_LIMIT);
     expect(file.get('INLINE_FILE_BASE64_LIMIT')).toBe(INLINE_FILE_ENCODED_LIMIT);
+    expect(file.get('STAGE_CHUNK_BYTES')).toBe(STAGE_CHUNK_BYTES);
+    expect(file.get('STAGE_CHUNK_BASE64_LIMIT')).toBe(STAGE_CHUNK_ENCODED_LIMIT);
 
     const link = javaConstants(externalLinkJava);
     expect(link.get('EXTERNAL_LINK_LIMIT')).toBe(EXTERNAL_LINK_LIMIT);
@@ -253,6 +263,26 @@ describe('the page\'s wire rules and the native twins', () => {
       expect(guards[0]?.depth, `${method}: the guard sits with the bytes it measures`).toBe(javaDepthAt(body, declared));
       expect(deadBranches(body), `${method}: no dead branch`).toEqual([]);
     }
+  });
+
+  it('declare the Java staged-chunk encoded limit as the twin\'s formula, and guard on it before decoding in stage', () => {
+    expect(javaIntDeclarations(fileOutJava).get('STAGE_CHUNK_BASE64_LIMIT')).toBe('(STAGE_CHUNK_BYTES * 4) / 3 + 8');
+    expect(STAGE_CHUNK_ENCODED_LIMIT).toBe(Math.floor((STAGE_CHUNK_BYTES * 4) / 3) + 8);
+    expect(javaConstants(fileOutJava).get('STAGE_CHUNK_BYTES')).toBe(STAGE_CHUNK_BYTES);
+    expect(STAGE_CHUNK_BYTES).toBe(1_048_576);
+    expect(javaConstants(fileOutJava).get('STAGE_CHUNK_BASE64_LIMIT')).toBe(STAGE_CHUNK_ENCODED_LIMIT);
+    const body = javaMethodBody(fileOutJava, 'public void stage(PluginCall call)');
+    const guards = javaIfGuards(body).filter((guard) => guard.condition.includes('STAGE_CHUNK_BASE64_LIMIT'));
+    expect(guards, 'one encoded-length guard').toHaveLength(1);
+    // The condition is the rule itself, so a negated guard, a different limit or a comparison that is not this one fails here.
+    expect(guards[0]?.condition, "the guard's own condition").toBe('(long) chunk.length() > STAGE_CHUNK_BASE64_LIMIT');
+    const declared = body.indexOf('String chunk = call.getString("chunk")');
+    const decode = body.indexOf('Base64.decode(chunk, Base64.DEFAULT)');
+    expect(declared, 'the chunk is read').toBeGreaterThan(-1);
+    expect(decode, 'Base64.decode').toBeGreaterThan(-1);
+    expect(guards[0]?.index, 'guard comes before decoding').toBeLessThan(decode);
+    expect(guards[0]?.depth, 'the guard sits with the chunk it measures').toBe(javaDepthAt(body, declared));
+    expect(deadBranches(body), 'no dead branch').toEqual([]);
   });
 
   it('guard on the inline body length before decoding it, in the request that carries it', () => {
@@ -286,11 +316,24 @@ describe('the page\'s wire rules and the native twins', () => {
   });
 
   it('keep a staged body a live call owns, and remove what a refused stage leaves behind', () => {
-    // FileOut: a save in flight owns its stage, and each of the four refusals after the stage is known removes what
-    // earlier chunks wrote. A new refusal has to remove its bytes too, which is why the count is pinned.
+    // FileOut: a stage id that is already claimed (a pending save, a share copy in flight or another call) is refused
+    // without touching its bytes, the claim is taken before any refusal can delete them, and each refusal of a stage
+    // this call owns removes what earlier chunks wrote. The count is pinned so a new refusal has to remove its bytes too.
     const fileOutStage = javaMethodBody(fileOutJava, 'public void stage(PluginCall call)');
-    expect(fileOutStage).toContain('file.equals(pendingSave.stagedFile)');
-    expect(countOf(fileOutStage, 'discard(file)'), 'FileOut stage refusals that remove their bytes').toBe(4);
+    const fileOutClaimed = javaBlockAfter(fileOutStage, 'if (!claim(id, owner))');
+    expect(fileOutClaimed).toContain('call.reject("unavailable")');
+    expect(fileOutClaimed, 'the claimed-id refusal must not delete bytes the stage does not own').not.toContain('discard(');
+    expect(fileOutStage.indexOf('claim(id, owner)'), 'the claim is taken before any refusal can delete').toBeLessThan(
+      fileOutStage.indexOf('discard(file)'),
+    );
+    expect(countOf(fileOutStage, 'discard(file)'), 'FileOut stage refusals that remove their bytes').toBe(8);
+
+    // A save of a staged id is refused when the id is claimed, without deleting the claim's bytes, and a pending save's
+    // own stage is claimed against every other call.
+    const fileOutSave = javaMethodBody(fileOutJava, 'public void save(PluginCall call)');
+    const fileOutSaveClaimed = javaBlockAfter(fileOutSave, 'if (claimedIds.containsKey(id))');
+    expect(fileOutSaveClaimed).toContain('call.reject("unavailable")');
+    expect(fileOutSaveClaimed, 'the claimed-id refusal must not delete the open save\'s stage').not.toContain('discard(');
 
     // AccountHttp: a live request owns its stage, and the same four refusals remove what earlier chunks wrote.
     const accountStage = javaMethodBody(accountHttpJava, 'public void stage(PluginCall call)');

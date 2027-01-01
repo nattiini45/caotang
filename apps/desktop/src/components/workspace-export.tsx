@@ -38,7 +38,8 @@ export function useBundleExport(store: RuntimeStore, session: ProjectSession, ag
         const bundle = await exportBundle(store, session);
         const notSaved = bundleNotSaved(await saveDownloadedFile(bundle.bytes, bundle.filename));
         if (notSaved !== null) {
-          report(notSaved);
+          // The sweep already happened, so what it removed is said even when the save itself came to nothing.
+          report(before === null ? notSaved : { text: `${before} ${notSaved.text}`, tone: notSaved.tone });
           return;
         }
         report({ text: [...(before === null ? [] : [before]), t`Exported ${{ file: bundle.filename }}.`, ...bundle.notices].join(' '), tone: 'info' });

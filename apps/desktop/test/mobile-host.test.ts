@@ -169,20 +169,61 @@ describe('saving a file through the host', () => {
     expect((await save(() => { throw new Error('too-large'); }, new Uint8Array([1]))).result).toEqual({ ok: false, error: 'too-large' });
   });
 
-  it('stages a large file in chunks and writes it by id', async () => {
+  it('stages a large file in chunks, each at the offset it expects, and writes it by id with its size', async () => {
     const bytes = new Uint8Array(INLINE_FILE_LIMIT + 1).fill(7);
-    const { host, result } = await save(() => ({ saved: true }), bytes, 'bundle.caotang');
+    // The plugin answers the cumulative size it holds, which is what the page checks every chunk against.
+    let held = 0;
+    const { host, result } = await save((call) => {
+      if (call.method !== 'stage') return { saved: true };
+      const chunk = fromBase64(String(call.options['chunk']));
+      held += chunk.byteLength;
+      return { size: held };
+    }, bytes, 'bundle.caotang');
     expect(result).toEqual({ ok: true, value: { saved: true } });
     const stages = host.calls.filter((call) => call.method === 'stage');
     // A file is staged in chunks of the same size a request body is, whatever the inline limit is.
     expect(stages).toHaveLength(Math.ceil((INLINE_FILE_LIMIT + 1) / STAGE_CHUNK_BYTES));
     const id = stages[0]?.options['id'];
     expect(typeof id).toBe('string');
-    for (const stage of stages) expect(stage.options['id']).toBe(id);
-    expect(host.calls.at(-1)).toEqual({ plugin: 'FileOut', method: 'save', options: { id, name: 'bundle.caotang', staged: true } });
+    let expected = 0;
+    for (const stage of stages) {
+      expect(stage.options['id']).toBe(id);
+      // Every chunk says where it belongs, so a chunk that arrives after a lost one cannot be appended to a gap.
+      expect(stage.options['offset']).toBe(expected);
+      expected += fromBase64(String(stage.options['chunk'])).byteLength;
+    }
+    expect(expected).toBe(bytes.byteLength);
+    expect(host.calls.at(-1)).toEqual({ plugin: 'FileOut', method: 'save', options: { id, name: 'bundle.caotang', staged: true, size: bytes.byteLength } });
     const staged = stages.map((stage) => fromBase64(String(stage.options['chunk'])));
     expect(staged[0]?.byteLength).toBe(STAGE_CHUNK_BYTES);
     expect(staged.at(-1)?.byteLength).toBe((INLINE_FILE_LIMIT + 1) % STAGE_CHUNK_BYTES);
+  });
+
+  it('discards a stage that answers a size other than the one it expects, and writes nothing', async () => {
+    const bytes = new Uint8Array(INLINE_FILE_LIMIT + 1).fill(7);
+    const { host, result } = await save((call) => (call.method === 'stage' ? { size: 1 } : { saved: true }), bytes, 'bundle.caotang');
+    expect(result).toEqual({ ok: false, error: 'unavailable' });
+    // The first chunk already disagreed, so nothing more is staged and the stage is thrown away.
+    expect(host.calls.filter((call) => call.method === 'stage')).toHaveLength(1);
+    expect(host.calls.some((call) => call.method === 'save')).toBe(false);
+    expect(host.calls.at(-1)).toEqual({ plugin: 'FileOut', method: 'discard', options: { id: host.calls[0]?.options['id'] } });
+  });
+
+  it('answers a stage that is refused with the reason the contract names, and leaves no stage behind', async () => {
+    const bytes = new Uint8Array(INLINE_FILE_LIMIT + 1).fill(7);
+    const { host, result } = await save((call) => {
+      if (call.method === 'stage') throw new Error('too-large');
+      return { saved: true };
+    }, bytes, 'bundle.caotang');
+    expect(result).toEqual({ ok: false, error: 'too-large' });
+    expect(host.calls.some((call) => call.method === 'save')).toBe(false);
+  });
+
+  it('fits a name the platform picker would refuse before it sends it', async () => {
+    const bytes = new TextEncoder().encode('# Chapter one');
+    const { host, result } = await save(() => ({ saved: true }), bytes, '.Draft (timeline).png');
+    expect(result).toEqual({ ok: true, value: { saved: true } });
+    expect(host.calls).toEqual([{ plugin: 'FileOut', method: 'save', options: { name: 'Draft (timeline).png', bytes: toBase64(bytes) } }]);
   });
 });
 

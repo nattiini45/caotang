@@ -149,7 +149,7 @@ describe('saving the timeline image', () => {
   it('says the file could not be saved when the app cannot write it', async () => {
     const run = deps({ save: async () => 'unavailable' as const });
     const outcome = await saveTimelineImage({ state: project(), scopeId: null }, run.deps);
-    expect(outcome).toEqual({ ok: false, message: 'The file could not be saved, so nothing was written. Try again.' });
+    expect(outcome).toEqual({ ok: false, message: 'The file could not be saved. An incomplete file may be left where you chose, so check that place and delete it before trying again.' });
   });
 
   it('names the file beside the compiled timeline files', () => {

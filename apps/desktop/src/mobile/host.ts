@@ -11,6 +11,7 @@ import type { AccountProjects } from '../../../desktop-shell/src/account-contrac
 import type { DesktopBridge } from '../../../desktop-shell/src/folder-contract.cjs';
 import type { NativeCommand, NativeOsBridge, NativeShellState, NativeWindowState, SaveReply, SaveRequest } from '../../../desktop-shell/src/os-contract.cjs';
 import { capacitorBridge, refusalCode, type CapacitorBridge } from './capacitor.js';
+import { fitFileOutName } from './file-name.js';
 import { INLINE_FILE_LIMIT, chunksOf, toBase64 } from './rules.js';
 
 /** The account document the WebView may move to (mobile.md §4). */
@@ -26,14 +27,34 @@ const NO_ACCOUNT: AccountProjects = { state: 'none', projects: [] };
 async function saveFile(host: CapacitorBridge, request: SaveRequest): Promise<SaveReply> {
   const { name, bytes } = request;
   if (typeof name !== 'string' || !(bytes instanceof Uint8Array)) return { ok: false, error: 'invalid' };
+  // A generated name the platform's picker would refuse is fitted before anything is staged (mobile.md §6.2).
+  const fitted = fitFileOutName(name);
+  const discard = async (id: string): Promise<void> => { await host.nativePromise('FileOut', 'discard', { id }).catch(() => undefined); };
   try {
     if (bytes.byteLength <= INLINE_FILE_LIMIT) {
-      const reply = await host.nativePromise<{ saved?: unknown }>('FileOut', 'save', { name, bytes: toBase64(bytes) });
+      const reply = await host.nativePromise<{ saved?: unknown }>('FileOut', 'save', { name: fitted, bytes: toBase64(bytes) });
       return { ok: true, value: { saved: reply?.saved === true } };
     }
+    // A staged body is written by id, and every chunk says where it belongs: the plugin answers the cumulative size it
+    // holds, and a stage that answers anything else is discarded rather than written, so a file that lost a chunk under
+    // storage pressure is never announced as saved (mobile.md §6.2).
     const id = crypto.randomUUID();
-    for (const chunk of chunksOf(bytes)) await host.nativePromise('FileOut', 'stage', { id, chunk: toBase64(chunk) });
-    const reply = await host.nativePromise<{ saved?: unknown }>('FileOut', 'save', { id, name, staged: true });
+    let held = 0;
+    for (const chunk of chunksOf(bytes)) {
+      const reply = await host.nativePromise<{ size?: unknown }>('FileOut', 'stage', { id, chunk: toBase64(chunk), offset: held });
+      const size = reply?.size;
+      if (typeof size !== 'number' || size !== held + chunk.byteLength) {
+        await discard(id);
+        return { ok: false, error: 'unavailable' };
+      }
+      // The plugin's own count, so the total below is checked against what it holds and not against this page's arithmetic.
+      held = size;
+    }
+    if (held !== bytes.byteLength) {
+      await discard(id);
+      return { ok: false, error: 'unavailable' };
+    }
+    const reply = await host.nativePromise<{ saved?: unknown }>('FileOut', 'save', { id, name: fitted, staged: true, size: bytes.byteLength });
     return { ok: true, value: { saved: reply?.saved === true } };
   } catch (error) {
     const code = refusalCode(error);

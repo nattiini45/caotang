@@ -12,6 +12,11 @@ export const INLINE_BODY_LIMIT = 1_048_576;
 export const INLINE_FILE_LIMIT = 8_388_608;
 /** The size of one staged chunk. */
 export const STAGE_CHUNK_BYTES = 1_048_576;
+/**
+ * The longest base64 `chunk` string that can decode to a staged chunk within STAGE_CHUNK_BYTES. A longer one is refused
+ * on its length before anything is decoded; the Java plugin holds the same number (FileOutPlugin.java).
+ */
+export const STAGE_CHUNK_ENCODED_LIMIT = Math.floor((STAGE_CHUNK_BYTES * 4) / 3) + 8;
 
 /**
  * How many bytes one `String.fromCharCode` call takes. A chunk is a megabyte, and spreading a megabyte of arguments
