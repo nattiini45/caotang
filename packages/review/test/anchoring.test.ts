@@ -21,6 +21,10 @@
  *
  * What the ninth round fixed: an occurrence the entry's own words surround, and that no later identical mark's words name,
  * is that mark's own and is taken before anything is reserved for the later marks.
+ *
+ * What the tenth round fixed: an occurrence that one later mark's words name and no other mark's words name is left
+ * reachable, so a mark placed by distance never pushes that mark onto words that are not its own; and a mark that kept no
+ * words around its suggestion names no occurrence and contests none.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -165,6 +169,45 @@ describe('reanchor with a repeated insertion', () => {
       suggestions: [
         { id: 's1', kind: 'insert' as const, at: 2, text: 'ab', before: 'x ', after: ' y' },
         { id: 's2', kind: 'insert' as const, at: 40, text: 'ab', before: 'nothing like this' },
+      ],
+      comments: [],
+    };
+    const body = 'x ab y';
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([['s1', 2]]);
+    expect(rejectedText(body, reanchored.entry!)).toBe('x  y');
+  });
+
+  it('leaves the occurrence a later mark alone names, though its own words stand nowhere', () => {
+    // Two reviewers inserted the same words and the first one's surrounding words are gone. The second one's words still
+    // name the occurrence at 82, and the writer has since added an unrelated `ab` at the end. Placed by distance alone the
+    // first mark takes the occurrence at 82, and the second mark — its own place now behind the cursor — lands on the
+    // writer's own words: rejecting both takes those out and leaves the first reviewed insertion standing.
+    const body = `ab${'x'.repeat(80)}ab${'x'.repeat(36)}ab`;
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 80, text: 'ab', before: 'nothing like this' },
+        { id: 's2', kind: 'insert' as const, at: 84, text: 'ab', before: 'x'.repeat(80) },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(0);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s1', 0],
+      ['s2', 82],
+    ]);
+    expect(rejectedText(body, reanchored.entry!)).toBe(`${'x'.repeat(116)}ab`);
+  });
+
+  it('keeps a mark whose own words surround it, though a later mark kept no words around its copy', () => {
+    // An entry written before contexts were kept names no occurrence at all, so it must not contest the place a mark's
+    // own words surround: that mark keeps its place and the contextless one is dropped and counted.
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 2, text: 'ab', before: 'x ', after: ' y' },
+        { id: 's2', kind: 'insert' as const, at: 40, text: 'ab' },
       ],
       comments: [],
     };

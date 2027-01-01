@@ -33,3 +33,5 @@ section: Fixed
 - Where the same words overlap, opening a scene's review no longer lets an earlier change take the only place the later ones could share: the later changes keep their marks and the earlier one is left out and counted (#439).
 - A change whose words still stand where the scene's own text surrounds them keeps its mark, even when an identical change after it has no copy left; it is no longer moved onto another reviewer's words (#439).
 - A change whose marked word was shortened keeps its own reviewer's name and id although the mark carries the space behind the word (#439).
+- A change whose surrounding words are gone no longer takes the place that a later identical change alone names: rejecting the two no longer removes words you wrote and leaves a reviewed insertion standing (#439).
+- A change whose own words still surround it keeps its mark although a later identical change kept no words around its copy (#439).

@@ -669,7 +669,9 @@ function occurrences(body: string, text: string, from: number, fits: (at: number
 
 /**
  * Where a suggestion stands in `body`, searched near `at` and then from `from`; `null` when its text is gone. `later` are
- * the identical insertions still to be placed after it, whose places must be left for them.
+ * the identical insertions still to be placed after it, whose places must be left for them: an occurrence that only one of
+ * their words names is left reachable wherever a place is, and what stands behind a place must hold as many occurrences
+ * that do not overlap as there are marks after this one.
  */
 function place(body: string, suggestion: ReviewSuggestion, from: number, later: readonly ReviewSuggestion[] = []): number | null {
   if (suggestion.kind === 'delete') return placeDeletion(body, suggestion, from);
@@ -688,33 +690,47 @@ function place(body: string, suggestion: ReviewSuggestion, from: number, later: 
   }
   const { found, behind } = occurrences(body, text, from, fits);
   if (found.length === 0) return null;
+  // Whether a mark's own words stand around an occurrence. A mark that kept no words around its suggestion — one written
+  // before contexts were — names no occurrence at all, so it contests none.
+  const names = (at: number, mark: ReviewSuggestion): boolean =>
+    (mark.before !== undefined || mark.after !== undefined) && contextStands(body, text, at, mark.before, mark.after);
+  // The occurrences that one later mark's words name and no other mark's words name: where that mark stands, and nowhere
+  // else. A place that ends behind one of them puts the cursor past it, and the mark whose words name it could then only
+  // be put on words that are not its own — so this mark leaves each of them reachable wherever a place does.
+  const anchored = later.map((other) => found.filter((at) => names(at, other) && !names(at, suggestion) && later.every((rival) => rival === other || !names(at, rival))));
+  const leaves = (at: number): boolean => anchored.every((anchors) => anchors.length === 0 || anchors.some((anchor) => anchor >= at + text.length));
   // The words the entry kept around the suggestion name its own occurrence: where they stand at an occurrence that no later
   // identical mark's words name as well, that occurrence is this mark's own and is taken before anything is reserved for
   // the later marks — a mark must not be moved onto another reviewer's copy, nor dropped, because a later mark has nowhere
   // to go. An occurrence that several marks name is not any mark's own, and the reservation below stands for it.
   if (before !== undefined || after !== undefined) {
-    const own = found.filter((at) => contextStands(body, text, at, before, after) && later.every((other) => !contextStands(body, text, at, other.before, other.after)));
-    if (own.length > 0) return nearest(own, suggestion.at);
+    const own = found.filter((at) => contextStands(body, text, at, before, after) && later.every((other) => !names(at, other)));
+    const ownLeft = own.filter(leaves);
+    const ownPlaces = ownLeft.length > 0 ? ownLeft : own;
+    if (ownPlaces.length > 0) return nearest(ownPlaces, suggestion.at);
   }
   // A mark takes no occurrence the identical insertions still to be placed need: what stands behind a place must hold as
   // many occurrences that do not overlap as there are marks after this one, or those marks would have nowhere to go. Where
   // no place leaves that many, this one is dropped and counted, and the later marks keep the places they need.
   const allowed = found.filter((_, index) => (behind[index] as number) >= later.length);
+  // Nor one that ends behind an occurrence only a later mark names; where every place does, the reservation stands alone.
+  const left = allowed.filter(leaves);
+  const choices = left.length > 0 ? left : allowed;
   // An entry that kept no words around its suggestion — one written before contexts were — can only be looked for by its
   // own text: an exact match at or after the cursor, then near where it was, then from the cursor on.
   if (before === undefined && after === undefined) {
-    const exact = allowed.find((at) => at === suggestion.at);
+    const exact = choices.find((at) => at === suggestion.at);
     if (exact !== undefined) return exact;
-    const near = allowed.find((at) => at >= Math.max(from, suggestion.at - NEAR));
-    return near ?? allowed[0] ?? null;
+    const near = choices.find((at) => at >= Math.max(from, suggestion.at - NEAR));
+    return near ?? choices[0] ?? null;
   }
   // Words that read the same in several places are told apart by the text the entry kept around them: an occurrence that
   // stands in that context is preferred, and among the occurrences that are left the nearest to where the suggestion
   // stood is taken — an ambiguous tie is refused rather than guessed.
-  const matching = allowed.filter((at) => contextStands(body, text, at, before, after));
+  const matching = choices.filter((at) => contextStands(body, text, at, before, after));
   if (matching.length > 0) return nearest(matching, suggestion.at);
   // Nothing stands in the entry's context any more, so the occurrence is chosen by distance alone.
-  return nearest(allowed, suggestion.at);
+  return nearest(choices, suggestion.at);
 }
 
 /**
