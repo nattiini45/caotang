@@ -98,6 +98,41 @@ function mapOffset(regions: readonly Region[], at: number): number | null {
   return last !== undefined && at === last.aTo ? last.bTo : null;
 }
 
+/** The index of the deletion that covers `at` of the text `regions` was taken from; -1 when no deletion does. */
+function deletionAt(regions: readonly Region[], at: number): number {
+  return regions.findIndex((region) => region.kind === 'delete' && region.aFrom < region.aTo && at >= region.aFrom && at < region.aTo);
+}
+
+/**
+ * The insertion a deletion is the other half of, when the two stand together as a replacement: the words the deletion took
+ * out came back as other words. The halves of a replacement touch in both texts — the insertion covers the place the
+ * deletion left, and stands where the deletion ended or began — whichever of the two the diff put first. `null` when the
+ * deletion stands alone, which is a deletion and nothing else.
+ */
+function replacementOf(regions: readonly Region[], index: number): Region | null {
+  const region = regions[index];
+  if (region === undefined || region.kind !== 'delete' || region.aFrom === region.aTo) return null;
+  const next = regions[index + 1];
+  if (next !== undefined && next.kind === 'insert' && next.aFrom === region.aTo && next.bFrom === region.bTo) return next;
+  const before = regions[index - 1];
+  if (before !== undefined && before.kind === 'insert' && before.aTo === region.aFrom && before.bTo === region.bFrom) return before;
+  return null;
+}
+
+/** How many characters `a` and `b` share at their start. */
+function commonPrefix(a: string, b: string): number {
+  let length = 0;
+  while (length < a.length && length < b.length && a[length] === b[length]) length += 1;
+  return length;
+}
+
+/** How many characters `a` and `b` share at their end. */
+function commonSuffix(a: string, b: string): number {
+  let length = 0;
+  while (length < a.length && length < b.length && a[a.length - 1 - length] === b[b.length - 1 - length]) length += 1;
+  return length;
+}
+
 /**
  * The functions that bring a source into the accepted text: itself when the sources were read from that text, the mapped
  * place when the caller named the body they stood in, and nothing when no offset may be compared. An insertion stands over
@@ -112,20 +147,55 @@ function placer(space: ReviewSourceSpace | undefined, accepted: string): SourceP
   const body = space.body;
   const regions = diffRegions(body, accepted);
   if (regions === null) return nowhere;
-  const inDeletion = (at: number): boolean => regions.some((region) => region.kind === 'delete' && region.aFrom < region.aTo && at >= region.aFrom && at < region.aTo);
   return {
     place: (at) => (at === undefined ? undefined : mapOffset(regions, at) ?? undefined),
     span: (at, length) => {
       // An offset that does not stand in that body says nothing about the words: it is unknown, not gone.
       if (at === undefined || at < 0 || at >= body.length) return { at: undefined, gone: false };
       const end = Math.min(body.length, at + Math.max(1, length));
+      // Where every character of the span went: the first that still stands places it; one that stands in a deletion
+      // which is half of a replacement says the words were rewritten rather than taken out; one that stands nowhere the
+      // diff can name says nothing at all.
       let unknown = false;
+      let replaced = false;
+      let whole: number | null = null;
+      let several = false;
       for (let offset = at; offset < end; offset += 1) {
         const mapped = mapOffset(regions, offset);
         if (mapped !== null) return { at: mapped, gone: false };
-        if (!inDeletion(offset)) unknown = true;
+        const index = deletionAt(regions, offset);
+        if (index < 0) {
+          unknown = true;
+          continue;
+        }
+        if (replacementOf(regions, index) !== null) replaced = true;
+        if (whole === null) whole = index;
+        else if (whole !== index) several = true;
       }
-      return { at: undefined, gone: !unknown };
+      // A deletion that stands alone took the words out of the text: that change was undone.
+      if (unknown || !replaced) return { at: undefined, gone: !unknown };
+      // The words were replaced by other words, and what survived of them names the place — but only where that cannot be
+      // told two ways: a prefix that began where the deleted words began stands where the inserted ones begin, and a
+      // suffix that ended where the deleted words ended stands at the end of the inserted ones. A replacement that keeps
+      // no word of the source, or one whose words stand inside the deleted text and can be placed either way, says nothing
+      // about it: the change was edited and not undone, so its place is unknown rather than gone.
+      const region = whole === null || several ? undefined : regions[whole];
+      const insert = region === undefined || whole === null ? null : replacementOf(regions, whole);
+      if (region !== undefined && insert !== null) {
+        const source = body.slice(at, end);
+        const inserted = accepted.slice(insert.bFrom, insert.bTo);
+        if (at === region.aFrom && commonPrefix(source, inserted) > 0) return { at: insert.bFrom, gone: false };
+        if (end === region.aTo) {
+          const suffix = commonSuffix(source, inserted);
+          if (suffix > 0) {
+            // Where the surviving suffix stands, moved off the middle of a surrogate pair if the words end in one.
+            let place = insert.bTo - suffix;
+            while (place > insert.bFrom && splitsPair(accepted, place)) place -= 1;
+            return { at: place, gone: false };
+          }
+        }
+      }
+      return { at: undefined, gone: false };
     },
   };
 }
@@ -136,7 +206,8 @@ function placer(space: ReviewSourceSpace | undefined, accepted: string): SourceP
  * in it cannot be told — is ambiguous, so the suggestion is left without an author rather than credited to the wrong reviewer.
  * A source whose own words were all taken out of the body the sources stood in is not a candidate for an insertion: that
  * change was undone, and an insertion that stands in the text is another reviewer's. One that keeps part of its words is a
- * candidate at the place its first surviving character stands.
+ * candidate at the place its first surviving character stands, and so is one whose words were replaced by other words —
+ * that change was edited rather than undone, and it is placed where the words of it that survived stand.
  */
 function takeSource(unused: SourceSlot[], kind: ReviewChangeKind, text: string, at: number): SourceSlot | undefined {
   const candidates = unused.filter((slot) => pairs(slot.change, kind, text) && !(slot.gone && kind === 'insert'));
@@ -548,6 +619,31 @@ function reservedAfter(ordered: readonly ReviewSuggestion[], index: number): num
   return count;
 }
 
+/**
+ * Every place `text` stands in `body` at or after `from` where it fits, in order, and how many occurrences that do not
+ * overlap stand behind each of them — the most marks that can still be placed after it. Occurrences can overlap (`aa`
+ * stands four times in `aaaaa`) and only the ones that do not can hold marks side by side, so what stands behind a place
+ * is read from the last occurrence backwards over the first one that does not overlap it.
+ */
+function occurrences(body: string, text: string, from: number, fits: (at: number) => boolean): { readonly found: number[]; readonly behind: number[] } {
+  const found: number[] = [];
+  for (let at = body.indexOf(text, Math.max(0, from)); at >= 0; at = body.indexOf(text, at + 1)) {
+    if (fits(at)) found.push(at);
+  }
+  // The first occurrence that starts at or after the end of each one; the occurrences are in order, so one pass reads them.
+  const next: number[] = [];
+  let ahead = 0;
+  for (const at of found) {
+    while (ahead < found.length && (found[ahead] as number) < at + text.length) ahead += 1;
+    next.push(ahead);
+  }
+  // The most occurrences that do not overlap from each one on, read backwards; what stands behind an occurrence is that
+  // count from the first one that does not overlap it.
+  const capacity: number[] = new Array<number>(found.length + 1).fill(0);
+  for (let index = found.length - 1; index >= 0; index -= 1) capacity[index] = 1 + (capacity[next[index] as number] as number);
+  return { found, behind: found.map((_, index) => capacity[next[index] as number] as number) };
+}
+
 /** Where a suggestion stands in `body`, searched near `at` and then from `from`; `null` when its text is gone. */
 function place(body: string, suggestion: ReviewSuggestion, from: number, reserve = 0): number | null {
   if (suggestion.kind === 'delete') return placeDeletion(body, suggestion, from);
@@ -555,38 +651,36 @@ function place(body: string, suggestion: ReviewSuggestion, from: number, reserve
   const fits = (at: number): boolean => at >= from && at <= body.length && !splitsPair(body, at) && !splitsPair(body, at + text.length);
   const before = suggestion.before;
   const after = suggestion.after;
-  // An entry that kept no words around its suggestion — one written before contexts were, or an insertion of nothing —
-  // can only be looked for by its own text.
-  if (text === '' || (before === undefined && after === undefined)) {
-    // An exact match only counts at or after the cursor: one behind it would put the entry out of order.
-    if (fits(suggestion.at) && body.slice(suggestion.at, suggestion.at + text.length) === text) return suggestion.at;
+  // An insertion of nothing has no words to look for: it keeps its own place when that still fits, else the first place
+  // near where it was, then from the cursor on.
+  if (text === '') {
+    if (fits(suggestion.at)) return suggestion.at;
     const near = body.indexOf(text, Math.max(from, suggestion.at - NEAR));
     if (near >= 0 && fits(near)) return near;
     const anywhere = body.indexOf(text, from);
     return anywhere >= 0 && fits(anywhere) ? anywhere : null;
   }
+  const { found, behind } = occurrences(body, text, from, fits);
+  if (found.length === 0) return null;
+  // A mark takes no occurrence the identical insertions still to be placed need: what stands behind a place must hold as
+  // many occurrences that do not overlap as there are marks after this one, or those marks would have nowhere to go. Where
+  // no place leaves that many, this one is dropped and counted, and the later marks keep the places they need.
+  const allowed = found.filter((_, index) => (behind[index] as number) >= reserve);
+  // An entry that kept no words around its suggestion — one written before contexts were — can only be looked for by its
+  // own text: an exact match at or after the cursor, then near where it was, then from the cursor on.
+  if (before === undefined && after === undefined) {
+    const exact = allowed.find((at) => at === suggestion.at);
+    if (exact !== undefined) return exact;
+    const near = allowed.find((at) => at >= Math.max(from, suggestion.at - NEAR));
+    return near ?? allowed[0] ?? null;
+  }
   // Words that read the same in several places are told apart by the text the entry kept around them: an occurrence that
   // stands in that context is preferred, and among the occurrences that are left the nearest to where the suggestion
   // stood is taken — an ambiguous tie is refused rather than guessed.
-  const found: number[] = [];
-  for (let at = body.indexOf(text, Math.max(0, from)); at >= 0; at = body.indexOf(text, at + 1)) {
-    if (fits(at)) found.push(at);
-  }
-  if (found.length === 0) return null;
-  const matching = found.filter((at) => contextStands(body, text, at, before, after));
+  const matching = allowed.filter((at) => contextStands(body, text, at, before, after));
   if (matching.length > 0) return nearest(matching, suggestion.at);
-  // Nothing stands in the entry's context any more, so the occurrence is chosen by distance alone — but only among those that
-  // leave enough occurrences behind them for the identical insertions still to be placed: taking one the next mark needs
-  // would cost a pending suggestion. Where none leaves that many, this one is dropped and counted, and the later marks keep
-  // the occurrences they need. The occurrences are in order and the walk only moves forward, so the count behind each of
-  // them is read in one pass.
-  const leaving: number[] = [];
-  let next = 0;
-  for (const at of found) {
-    while (next < found.length && (found[next] as number) < at + text.length) next += 1;
-    if (found.length - next >= reserve) leaving.push(at);
-  }
-  return nearest(leaving, suggestion.at);
+  // Nothing stands in the entry's context any more, so the occurrence is chosen by distance alone.
+  return nearest(allowed, suggestion.at);
 }
 
 /**

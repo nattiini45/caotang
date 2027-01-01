@@ -30,7 +30,8 @@
  * sources' offsets stand in the body that entry was derived against, which is not the text this pair holds, so the watch names that body and
  * the derivation maps every offset into the accepted text before it compares one; a body the watch cannot name leaves a suggestion without an
  * author rather than crediting the wrong reviewer, and a source whose own words were taken out of the text is not the source of an insertion
- * that still stands, so an undo that brings back one of two identical insertions names the reviewer whose change is pending. Only a
+ * that still stands, so an undo that brings back one of two identical insertions names the reviewer whose change is pending; a source whose
+ * words were replaced by other words is not undone, so shortening one reviewer's words does not hand that change to another reviewer. Only a
  * change in **what is pending** is written: the offsets move with every plain edit, and writing those would put an undo step in the history
  * for typing that settled nothing. A stale offset is what `reanchor` is for, the next time the document is opened or exported.
  *

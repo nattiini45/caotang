@@ -3,7 +3,9 @@
  * why it refused when it derived nothing at all — so an import can say what it kept and what it dropped instead of
  * importing accepted text and staying silent. A source whose own words were taken out of the body it stood in is told apart
  * from one whose place cannot be told, so an insertion that still stands is never credited to the change that was undone,
- * and a source that keeps part of its words is placed at the first of them that still stands.
+ * and a source that keeps part of its words is placed at the first of them that still stands. A source whose words were
+ * replaced by other words is not undone: the words that survived the replacement place it, and where none did its place
+ * cannot be told rather than gone.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -100,6 +102,31 @@ describe('sources whose offsets stand in an earlier body', () => {
       { id: 's2', kind: 'insert', text: 'red ', at: 12, author: 'B' },
     ], [], { body: earlier });
     expect(derived.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.text, suggestion.author])).toEqual([['s1', 'red ', 'A']]);
+  });
+
+  it('credits a pending insertion to the reviewer whose words were shortened, not to the one whose change was accepted', () => {
+    // A's insertion "cats" was shortened to "cat" by an edit, and B's own insertion of "cat" stands further down and was
+    // accepted. The words that survived the replacement are A's, so the pending change at that place keeps A's id and author.
+    const earlier = 'x cats y cat z';
+    const derived = deriveReview('x cat y cat z', 'x y cat z', [
+      { id: 's1', kind: 'insert', text: 'cats', at: 2, author: 'A' },
+      { id: 's2', kind: 'insert', text: 'cat', at: 9, author: 'B' },
+    ], [], { body: earlier });
+    expect(derived.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.text, suggestion.author])).toEqual([['s1', 'cat ', 'A']]);
+  });
+
+  it('leaves a suggestion without an author when a source whose words were replaced cannot be told from another', () => {
+    // A's insertion was rewritten as other words and B's still stands; both name the words the pending insertion holds. A's
+    // place cannot be told, so the suggestion is left without an author rather than credited to B.
+    const earlier = 'x ab y ab z';
+    const derived = deriveReview('x zz y ab z', 'x y z', [
+      { id: 's1', kind: 'insert', text: 'ab', at: 2, author: 'A' },
+      { id: 's2', kind: 'insert', text: 'ab', at: 7, author: 'B' },
+    ], [], { body: earlier });
+    expect(derived.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.text, suggestion.author])).toEqual([
+      ['s1', 'zz ', undefined],
+      ['s2', ' ab', undefined],
+    ]);
   });
 
   it('keeps no author when the body they stood in cannot be named', () => {

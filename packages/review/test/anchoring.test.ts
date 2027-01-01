@@ -15,6 +15,9 @@
  *
  * What the seventh round fixed: a mark takes no occurrence a later identical mark needs, so where fewer occurrences than
  * marks stand the later ones keep them and the earlier mark is dropped and counted.
+ *
+ * What the eighth round fixed: what stands behind an occurrence is counted in occurrences that do not overlap, so a mark
+ * takes none that would leave the later identical marks without a place of their own.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -127,6 +130,28 @@ describe('reanchor with a repeated insertion', () => {
       ['s3', 7],
     ]);
     expect(rejectedText(body, reanchored.entry!)).toBe('x  y  z');
+  });
+
+  it('counts the occurrences behind a place that do not overlap, so no mark takes one the later ones could not share', () => {
+    // Three reviewers inserted the same two characters and the body holds five of them: four occurrences, of which at
+    // most two can stand side by side. Counting every occurrence behind a place would let the first mark take the one at
+    // the start, which leaves a single place for the two marks after it.
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 20, text: 'aa', before: 'nothing like this' },
+        { id: 's2', kind: 'insert' as const, at: 40, text: 'aa', before: 'nothing like this' },
+        { id: 's3', kind: 'insert' as const, at: 60, text: 'aa', before: 'nothing like this' },
+      ],
+      comments: [],
+    };
+    const body = 'aaaaa';
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s2', 1],
+      ['s3', 3],
+    ]);
+    expect(rejectedText(body, reanchored.entry!)).toBe('a');
   });
 
   it('refuses a repeated insertion whose context stands nowhere and whose places are equally near', () => {
