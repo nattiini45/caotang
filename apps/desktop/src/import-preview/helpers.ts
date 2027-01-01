@@ -6,8 +6,8 @@
 
 import { importScanSentence, scanImport } from '@caotang/harness';
 import { canonicalizeBody, canonicalizeBodyWithWarnings } from '@caotang/editor';
-import { keepsImportedBody } from '@caotang/store';
+import { keepsImportedBody, rewritePictureRefs } from '@caotang/store';
 
 import type { PreviewHelpers } from './model.js';
 
-export const PREVIEW_HELPERS: PreviewHelpers = { scanImport, importScanSentence, keepsImportedBody, canonicalizeBody, canonicalizeBodyWithWarnings };
+export const PREVIEW_HELPERS: PreviewHelpers = { scanImport, importScanSentence, keepsImportedBody, rewritePictureRefs, canonicalizeBody, canonicalizeBodyWithWarnings };

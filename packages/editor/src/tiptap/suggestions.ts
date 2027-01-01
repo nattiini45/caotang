@@ -372,12 +372,24 @@ export type LandOutcome =
 
 /** One editor's review calls, and the call that lands an agent edit or a stored review. */
 export interface ReviewDesk {
-  readonly api: ReviewApi;
+  /** The calls the review bar makes; the two #439 members about a stored review's generation and history are the instance's own. */
+  readonly api: Omit<ReviewApi, 'storedGeneration' | 'onStoredHistory'>;
   /**
    * #439: how many pending suggestions belong to no tool call — a stored review. No landing settles them, so the adapter asks
    * before it lands an agent turn.
    */
   unsettled(): number;
+  /**
+   * The number the next turn's marks take, whichever path makes them: a landing here, or a stored review the adapter prepares off-screen
+   * (#439). Reading it records nothing, so a stored review's marks stay marks of no tool call.
+   */
+  nextTurn(): number;
+  /**
+   * #439: the turns of the marks `doc` holds that this editor never recorded as a tool call's — a stored review's, in order.
+   */
+  storedTurnsOf(doc: PmNode): readonly number[];
+  /** #439: the ids of those marks, sorted: what a history transaction changed when it changed a stored review. */
+  storedIdsOf(doc: PmNode): readonly string[];
   /**
    * Shows `next`, which the store already holds, as marks over the text on screen, as one turn of `toolCallId` — or of no tool call at
    * all when it is `null` (#439's stored review), which leaves the marks pending and out of every per-turn row. Earlier marks of a
@@ -500,7 +512,7 @@ export const createReview = (layer: Omit<SuggestionLayer, 'createReview'>, host:
     host.commit(layer.select(editor.state, target));
     return true;
   };
-  const api: ReviewApi = {
+  const api: Omit<ReviewApi, 'storedGeneration' | 'onStoredHistory'> = {
     // The same object while nothing in it changed, so a view that reads it on every render sees a stable value.
     state: () => {
       const next = read();
@@ -540,6 +552,22 @@ export const createReview = (layer: Omit<SuggestionLayer, 'createReview'>, host:
     for (const id of ids) if (!turnTools.has(turnOf(id))) stored += 1;
     return stored;
   };
+  /**
+   * The number the next turn's marks take: one more than every turn this editor has minted, a tool call's or a stored review's, so a
+   * number is never used twice and a stored review's marks keep their identity through undo and redo.
+   */
+  let minted = 0;
+  const nextTurn = (): number => (minted += 1);
+  /** The ids of the marks `doc` holds whose turn this editor never recorded as a tool call's: a stored review's, read from the document's own marks. */
+  const storedIdsOf = (doc: PmNode): readonly string[] => {
+    const ids = new Set<string>();
+    doc.descendants((node) => {
+      for (const id of markIds(node)) if (!turnTools.has(turnOf(id))) ids.add(id);
+      return true;
+    });
+    return [...ids].sort();
+  };
+  const storedTurnsOf = (doc: PmNode): readonly number[] => [...new Set(storedIdsOf(doc).map((id) => turnOf(id)))].sort((a, b) => a - b);
   const land = (next: ParseResult, toolCallId: string | null): LandOutcome => {
     const fallback = (reason: 'diff' | 'mismatch'): LandOutcome => {
       host.replace(next);
@@ -560,7 +588,7 @@ export const createReview = (layer: Omit<SuggestionLayer, 'createReview'>, host:
         host.commit(earlier);
       }
     }
-    const turn = Math.max(0, ...turnTools.keys()) + 1;
+    const turn = nextTurn();
     let counter = 0;
     const tracked = layer.trackAgentEdit(
       editor.state,
@@ -576,7 +604,7 @@ export const createReview = (layer: Omit<SuggestionLayer, 'createReview'>, host:
     host.loaded(next);
     return { landed: 'suggestions', suggestions: api.state().pending };
   };
-  return { api, unsettled, land };
+  return { api, unsettled, nextTurn, storedTurnsOf, storedIdsOf, land };
 };
 
 /** Loads the review layer: the library, the diff engine and the helpers over them. The lazy module is this package's review boundary. */

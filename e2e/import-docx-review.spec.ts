@@ -7,7 +7,7 @@
 
 import { previewOf } from './import-flow.js';
 import { chooseFile, expectOneStepImport, scenesOf } from './import-support.js';
-import { binderTitle, bodyOf, compile, countOf, createProject, reopenProject } from './support.js';
+import { binderTitle, bodyOf, compile, countOf, createProject, reopenProject, trace } from './support.js';
 import { expect, test } from './test.js';
 import { storedZip, textEntry, zipEntries } from './zip-entries.js';
 
@@ -43,7 +43,9 @@ test('a redline imported as suggestions waits in the scene, comes back after a r
   const dialog = await previewOf(page, 'redline.docx');
   await dialog.getByRole('group', { name: 'Rules' }).getByLabel('Tracked changes').selectOption('review');
   const carried = dialog.getByRole('list', { name: 'What the file carried' });
-  await expect(carried).toContainText('2 tracked changes are kept as suggestions');
+  // The report counts what the import would keep: the entry the redline derives to, whose word diff splits the reworded phrase at the word
+  // both versions share, so two tracked changes are four suggestions.
+  await expect(carried).toContainText('4 suggestions are kept in the imported documents, where you can accept or reject them');
   await expect(carried).toContainText('1 comment is kept on the passage it was written against');
   await expect(dialog).toContainText('came at noon');
 
@@ -90,10 +92,13 @@ test('a redline imported as suggestions waits in the scene, comes back after a r
   expect(deleted).toContain('w:author="Mara"');
   expect(textEntry(entries, 'word/comments.xml')).toContain('Check the time.');
 
-  // Rejecting everything is the writer's own edit, and the stored review goes with it.
+  // Rejecting everything is the writer's own edit: the suggestions go with it, and the comment stays on the passage it was written
+  // against. The activity log is the sitting's own, so the reopen above started it empty and this resolution's `review.set` is its first.
   await expect(bar).toBeVisible();
   await bar.getByRole('button', { name: 'Reject all', exact: true }).click();
   await expect(bar).toHaveCount(0);
   await expect.poll(async () => (await bodyOf(page, id)) ?? '').toContain('The ferry left at dawn');
-  await expect.poll(async () => countOf(page, 'review.set')).toBe(2);
+  await expect.poll(async () => countOf(page, 'review.set')).toBe(1);
+  const settled = (await trace(page)).filter((row) => row.command === 'review.set');
+  expect(settled[0]?.summary).toContain('0 suggestions and 1 comment');
 });

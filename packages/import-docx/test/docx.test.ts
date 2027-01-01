@@ -730,4 +730,102 @@ describe('review mode (#439)', () => {
       [4, undefined, 'insert'],
     ]);
   });
+
+  it('keeps a discarded run out of the anchor and the note of a comment that spans it', async () => {
+    const body =
+      '<w:p><w:commentRangeStart w:id="1"/>' + run('The ferry ') +
+      del('1', 'Mara Vale', '2026-11-01T10:00:00Z', delRun('left at dawn ')) +
+      run('came at noon.') + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r></w:p>' +
+      '<w:p><w:commentRangeStart w:id="2"/>' + run('The letter ') +
+      ins('2', 'Mara Vale', '2026-11-02T09:00:00Z', run('never ')) +
+      run('arrived.') + '<w:commentRangeEnd w:id="2"/><w:r><w:commentReference w:id="2"/></w:r></w:p>';
+    const comments =
+      '<w:comment w:id="1" w:author="Mara Vale" w:date="2026-11-01T10:00:00Z">' + p('Check the time.') + '</w:comment>' +
+      '<w:comment w:id="2" w:author="Mara Vale" w:date="2026-11-02T09:00:00Z">' + p('Which day?') + '</w:comment>';
+    const bytes = docx({ body, comments });
+    const read = await readDocx(bytes, { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    // The accepted text never held the deleted words, so neither the review comment's anchor nor the scene's note may.
+    expect(mdOf(read.value.document.blocks, 0)).toBe('The ferry came at noon.');
+    expect(read.value.review?.comments[0]).toEqual({
+      blockIndex: 0, comment: { text: 'Check the time.', anchor: 'The ferry came at noon.', author: 'Mara Vale', date: '2026-11-01T10:00:00Z' },
+    });
+    expect(read.value.document.comments?.[0]?.md).toContain('> “The ferry came at noon.”');
+    expect(read.value.document.comments?.[0]?.md).not.toContain('left at dawn');
+    // The anchor is a passage of the accepted block, so the export finds the comment again.
+    expect(mdOf(read.value.document.blocks, 0)).toContain(read.value.review?.comments[0]?.comment.anchor ?? 'no anchor');
+    // The rejected walk holds the deleted words as live text, so its own note quotes them.
+    expect(read.value.review?.rejected.comments?.[0]?.md).toContain('> “The ferry left at dawn came at noon.”');
+    // The rejected text never held the inserted words, so the note the rejected walk writes does not quote them either.
+    expect(mdOf(read.value.review?.rejected.blocks ?? [], 1)).toBe('The letter arrived.');
+    expect(read.value.review?.comments[1]).toEqual({
+      blockIndex: 1, comment: { text: 'Which day?', anchor: 'The letter never arrived.', author: 'Mara Vale', date: '2026-11-02T09:00:00Z' },
+    });
+    expect(read.value.review?.rejected.comments?.[1]?.md).toContain('> “The letter arrived.”');
+    expect(read.value.review?.rejected.comments?.[1]?.md).not.toContain('never');
+    // Review mode stores what accept mode stores.
+    const accept = await readDocx(bytes, { tracked: 'accept' });
+    expect(read.value.document.comments).toEqual(accept.ok ? accept.value.document.comments : undefined);
+  });
+
+  it('keeps a deleted page break out of the accepted document, so it cannot split the manuscript', async () => {
+    const body =
+      p('The ferry came at noon.') +
+      '<w:p>' + run('The letter ') + del('1', 'Mara Vale', '2026-11-01T10:00:00Z', delRun('never ') + '<w:r><w:br w:type="page"/></w:r>') + run('arrived.') + '</w:p>';
+    const bytes = docx({ body });
+    const read = await readDocx(bytes, { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    // The deleted break never stood in the accepted text, so it must not split the imported manuscript.
+    expect(read.value.document.blocks.map((block) => block.kind)).toEqual(['para', 'para']);
+    // Review mode stores what accept mode stores.
+    const accept = await readDocx(bytes, { tracked: 'accept' });
+    expect(read.value.document).toEqual(accept.ok ? accept.value.document : undefined);
+    // The rejected walk holds the break the reviewer deleted, so it stands there and the change is still recorded.
+    expect(read.value.review?.rejected.blocks.map((block) => block.kind)).toEqual(['para', 'pagebreak', 'para']);
+    expect(read.value.review?.changes.map((entry) => entry.change)).toEqual([
+      { kind: 'delete', text: 'never ', author: 'Mara Vale', date: '2026-11-01T10:00:00Z' },
+    ]);
+  });
+
+  it('keeps the size of a deleted run out of the relative size of the paragraph that held it', async () => {
+    const sized = (text: string): string => `<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+    const body =
+      '<w:p>' + sized('The ferry came at noon.') + '</w:p>' +
+      '<w:p>' + sized('The letter ') + del('1', 'Mara Vale', '2026-11-01T10:00:00Z', '<w:r><w:rPr><w:sz w:val="96"/></w:rPr><w:delText xml:space="preserve">never </w:delText></w:r>') + run('arrived.') + '</w:p>';
+    const bytes = docx({ body });
+    const read = await readDocx(bytes, { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    // The deleted run is not the paragraph's own text, so its size is not the paragraph's own size.
+    expect(srcOf(read.value.document.blocks[1])?.['fontSizeRel']).toBeUndefined();
+    // Review mode stores what accept mode stores.
+    const accept = await readDocx(bytes, { tracked: 'accept' });
+    expect(read.value.document).toEqual(accept.ok ? accept.value.document : undefined);
+    // The rejected walk holds the big run as live text, so the paragraph's relative size stands there.
+    expect(srcOf(read.value.review?.rejected.blocks[1])?.['fontSizeRel']).toBe(4);
+  });
+
+  it('keeps a whitespace-only change, so the two texts still differ by it', async () => {
+    const body =
+      '<w:p>' + run('ice') + ins('1', 'Mara Vale', '2026-11-01T10:00:00Z', run(' ')) + run('cream') + '</w:p>' +
+      '<w:p>' + run('salt') + del('2', 'Mara Vale', '2026-11-02T09:00:00Z', delRun(' ')) + run('water') + '</w:p>';
+    const read = await readDocx(docx({ body }), { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const review = read.value.review;
+    expect(review).toBeDefined();
+    if (review === undefined) return;
+    expect(mdOf(read.value.document.blocks, 0)).toBe('ice cream');
+    expect(mdOf(review.rejected.blocks, 0)).toBe('icecream');
+    expect(mdOf(read.value.document.blocks, 1)).toBe('saltwater');
+    expect(mdOf(review.rejected.blocks, 1)).toBe('salt water');
+    // A space is a fragment the two texts differ by, so it is a change a reader can put back or take out.
+    expect(review.changes).toEqual([
+      { blockIndex: 0, change: { kind: 'insert', text: ' ', author: 'Mara Vale', date: '2026-11-01T10:00:00Z' } },
+      { blockIndex: 1, change: { kind: 'delete', text: ' ', author: 'Mara Vale', date: '2026-11-02T09:00:00Z' } },
+    ]);
+    expect(review.alignment).toEqual({ acceptedOfRejected: [0, 1], rejectedOfAccepted: [0, 1] });
+  });
 });

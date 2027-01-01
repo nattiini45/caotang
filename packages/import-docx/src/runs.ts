@@ -129,9 +129,12 @@ function commentReference(part: XmlElement, state: WalkState): void {
   state.openComments.delete(id);
 }
 
-/** A tracked change as the file wrote it: its fragment, its author and its date. */
+/**
+ * A tracked change as the file wrote it: its fragment, its author and its date. Only a fragment that rendered to nothing
+ * is left out: a space is text the two walks differ by, and a change that is not recorded cannot be put back or taken out.
+ */
 function reviewChange(element: XmlElement, kind: DocxReviewChange['kind'], text: string): DocxReviewChange | null {
-  if (text.trim() === '') return null;
+  if (text === '') return null;
   const author = attr(element, 'author', W) ?? '';
   const date = attr(element, 'date', W) ?? '';
   return { kind, text, ...(author === '' ? {} : { author }), ...(date === '' ? {} : { date }) };
@@ -139,7 +142,8 @@ function reviewChange(element: XmlElement, kind: DocxReviewChange['kind'], text:
 
 /**
  * Renders a fragment the document will not hold, without letting it touch the document: the pictures, notes, comments,
- * review records and assets it would register are taken back, so a deletion is recorded and nothing else changes.
+ * review records and assets it would register are taken back, the run sizes and the page-break flag it would set are put
+ * back, and a comment range open around it is restored by value, so a deletion is recorded and nothing else changes.
  *
  * `keepNoteNumbering` is the review read's (#439): a note reference inside a tracked change still counts, because the
  * other walk of the same file holds that fragment as live text and numbers its notes the same way. Without it the two
@@ -152,8 +156,12 @@ function renderDiscarded(element: XmlElement, state: WalkState, inherited: RunSt
   const assets = state.assets.length;
   const reviewChanges = state.reviewChanges.length;
   const reviewComments = state.reviewComments.length;
-  const openComments = new Map(state.openComments);
+  // Each open range is copied, so the fragment's runs are appended to the copies: a live range — the anchor a comment
+  // records and the passage its note quotes — never takes in words the document will not hold.
+  const openComments = new Map([...state.openComments].map(([id, open]) => [id, { ...open }] as const));
   const targets = new Set(state.imageTargets.keys());
+  const sizes = state.sizes.length;
+  const pageBreakInRuns = state.pageBreakInRuns;
   const noteIndex = state.noteIndex;
   const imageIndex = state.imageIndex;
   const rendered = renderRuns(element, state, inherited, false);
@@ -167,6 +175,9 @@ function renderDiscarded(element: XmlElement, state: WalkState, inherited: RunSt
   state.openComments.clear();
   for (const [id, open] of openComments) state.openComments.set(id, open);
   for (const ref of [...state.imageTargets.keys()]) if (!targets.has(ref)) state.imageTargets.delete(ref);
+  // A discarded run's size is not the paragraph's own, and a discarded page break is not a break of the document's.
+  state.sizes.length = sizes;
+  state.pageBreakInRuns = pageBreakInRuns;
   state.imageIndex = imageIndex;
   if (!keepNoteNumbering) state.noteIndex = noteIndex;
   return rendered;

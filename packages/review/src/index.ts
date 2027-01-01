@@ -12,18 +12,21 @@ export {
   REVIEW_ANCHOR_MAX,
   REVIEW_AUTHOR_MAX,
   REVIEW_COMMENTS_MAX,
+  REVIEW_CONTEXT_MAX,
   REVIEW_SUGGESTIONS_MAX,
   REVIEW_TEXT_MAX,
   hasPendingReview,
   type ReviewChange,
   type ReviewChangeKind,
+  type ReviewChangeSource,
   type ReviewComment,
   type ReviewCommentSource,
   type ReviewEntry,
   type ReviewSuggestion,
 } from './model.js';
-export { CELLS_MAX, TOKENS_MAX, diffRegions, tokenize, type Region, type Token } from './diff.js';
+export { CELLS_MAX, TOKENS_MAX, clampAtBoundary, diffRegions, splitsPair, tokenize, wellFormed, type Region, type Token } from './diff.js';
 export {
+  deriveReview,
   entryMatches,
   orderedSuggestions,
   pendingSpans,
@@ -34,4 +37,5 @@ export {
   reviewEntryOf,
   writeEntry,
   type PendingSpan,
+  type ReviewDerivation,
 } from './entry.js';

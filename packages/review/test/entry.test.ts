@@ -14,7 +14,7 @@ describe('reviewEntryOf', () => {
     const entry = reviewEntryOf(accepted, rejected);
     expect(entry).not.toBeNull();
     // The inserted fragment is the words and the space that follows them: without it the two texts would not read alike.
-    expect(entry?.suggestions).toEqual([{ id: 's1', kind: 'insert', at: 21, text: 'bright ' }]);
+    expect(entry?.suggestions).toEqual([{ id: 's1', kind: 'insert', at: 21, text: 'bright ', before: 'The lighthouse stood ', after: 'that night.' }]);
     expect(rejectedText(accepted, entry!)).toBe(rejected);
     expect(entryMatches(accepted, entry!)).toBe(true);
   });
@@ -23,7 +23,7 @@ describe('reviewEntryOf', () => {
     const accepted = 'The lighthouse stood that night.';
     const rejected = 'The lighthouse stood dark that night.';
     const entry = reviewEntryOf(accepted, rejected);
-    expect(entry?.suggestions).toEqual([{ id: 's1', kind: 'delete', at: 21, text: 'dark ' }]);
+    expect(entry?.suggestions).toEqual([{ id: 's1', kind: 'delete', at: 21, text: 'dark ', before: 'The lighthouse stood ', after: 'that night.' }]);
     expect(rejectedText(accepted, entry!)).toBe(rejected);
   });
 
@@ -32,8 +32,8 @@ describe('reviewEntryOf', () => {
     const rejected = 'The lighthouse stood dark that night.';
     const entry = reviewEntryOf(accepted, rejected);
     expect(orderedSuggestions(entry!)).toEqual([
-      { id: 's1', kind: 'delete', at: 21, text: 'dark' },
-      { id: 's2', kind: 'insert', at: 21, text: 'bright' },
+      { id: 's1', kind: 'delete', at: 21, text: 'dark', before: 'The lighthouse stood ', after: 'bright that night.' },
+      { id: 's2', kind: 'insert', at: 21, text: 'bright', before: 'The lighthouse stood ', after: ' that night.' },
     ]);
     expect(rejectedText(accepted, entry!)).toBe(rejected);
   });
@@ -94,14 +94,16 @@ describe('reviewEntryOf', () => {
 });
 
 describe('reanchor', () => {
-  it('keeps a deletion at its offset and drops an insertion that would land before it', () => {
+  it('drops a deletion whose surrounding text is gone and follows an insertion whose text moved', () => {
     const accepted = 'The lighthouse stood bright that night.';
     const rejected = 'The lighthouse stood dark that night.';
     const entry = reviewEntryOf(accepted, rejected)!;
     const moved = 'The lighthouse, bright and old, stood that night.';
     const reanchored = reanchor(moved, entry);
+    // The words the deletion stood between are gone, so it is dropped rather than put back at an offset that no longer
+    // means anything; the insertion still stands, and is found again where it is now.
     expect(reanchored.dropped).toBe(1);
-    expect(orderedSuggestions(reanchored.entry!)).toEqual([{ id: 's1', kind: 'delete', at: 21, text: 'dark' }]);
+    expect(orderedSuggestions(reanchored.entry!).map(({ id, kind, at, text }) => ({ id, kind, at, text }))).toEqual([{ id: 's2', kind: 'insert', at: 16, text: 'bright' }]);
     expect(entryMatches(moved, reanchored.entry!)).toBe(true);
   });
 
@@ -110,13 +112,13 @@ describe('reanchor', () => {
     const moved = 'one, two three four';
     const reanchored = reanchor(moved, entry);
     expect(reanchored.dropped).toBe(0);
-    expect(reanchored.entry?.suggestions).toEqual([{ id: 's1', kind: 'insert', at: 5, text: 'two ' }]);
+    expect(reanchored.entry?.suggestions.map(({ id, kind, at, text }) => ({ id, kind, at, text }))).toEqual([{ id: 's1', kind: 'insert', at: 5, text: 'two ' }]);
     expect(entryMatches(moved, reanchored.entry!)).toBe(true);
   });
 
   it('drops an insertion whose text is gone', () => {
     const entry = reviewEntryOf('one two three', 'one three')!;
-    expect(reanchor('nothing here at all', entry)).toEqual({ entry: null, dropped: 1 });
+    expect(reanchor('nothing here at all', entry)).toEqual({ entry: null, dropped: 1, droppedComments: 0 });
   });
 });
 
@@ -146,7 +148,7 @@ describe('diffRegions', () => {
 
   it('refuses a table larger than a scene should need', () => {
     const words = (prefix: string, count: number): string => Array.from({ length: count }, (_, index) => `${prefix}${index}`).join(' ');
-    // 8 193 words and the spaces between them: 16 385 tokens a side, none in common, so all of both texts is the changed middle.
+    // 8 193 words and the spaces between them: 16 385 tokens a side, none in common, so all of both texts is the changed middle — far past the interactive budget.
     expect(diffRegions(words('a', 8193), words('b', 8193))).toBeNull();
     // A table a scene does need is still diffed.
     expect(diffRegions(words('a', 1000), words('b', 1000))).not.toBeNull();

@@ -1602,3 +1602,42 @@ describe('§9 — a writer that throws is a failed write, not a save that never 
     expect(calls()).toBe(1);
   });
 });
+
+describe('§9 — the body a flush report carries (#439)', () => {
+  // A caller that must know what the store holds after a flush — the app, writing a review entry beside the text the entry was shown
+  // for — reads it from the report, whatever the outcome. A document this scheduler does not hold has none, so that caller can tell.
+  it('names the body it wrote on a saved flush', async () => {
+    const { autosave, typed } = harness();
+    typed('b', 3);
+
+    const [report] = await autosave.flush(DOC);
+
+    expect(report).toMatchObject({ outcome: 'saved', revision: 4, body: 'b' });
+  });
+
+  it('names the body the store still holds when the write failed', async () => {
+    const { autosave, typed } = harness([fail(new Error('quota exceeded'))]);
+    typed('b', 3);
+
+    const [report] = await autosave.flush(DOC);
+
+    expect(report).toMatchObject({ outcome: 'failed', body: 'a' });
+  });
+
+  it('names the stored body on a flush with nothing to write', async () => {
+    const { autosave } = harness();
+    autosave.open(DOC, { body: 'a', revision: 3 });
+
+    const [report] = await autosave.flush(DOC);
+
+    expect(report).toMatchObject({ outcome: 'skipped', body: 'a' });
+  });
+
+  it('names none for a document it does not hold', async () => {
+    const { autosave } = harness();
+
+    const [report] = await autosave.flush('n_2KD4RP8X1W6');
+
+    expect(report).toEqual({ docId: 'n_2KD4RP8X1W6', outcome: 'skipped' });
+  });
+});

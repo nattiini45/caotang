@@ -88,6 +88,7 @@ export type {
   ReviewState,
   ReviewSuggestion,
   ReviewableEditorInstance,
+  StoredReviewHistoryChange,
   TextAnchor,
 } from './seam.js';
 

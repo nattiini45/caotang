@@ -4,98 +4,196 @@
  * re-anchored. Pure: no DOM, no clock, no I/O.
  */
 
-import { diffRegions } from './diff.js';
+import { clampAtBoundary, diffRegions, splitsPair, wellFormed } from './diff.js';
 import {
   EMPTY_REVIEW,
   REVIEW_ANCHOR_MAX,
   REVIEW_AUTHOR_MAX,
   REVIEW_COMMENTS_MAX,
+  REVIEW_CONTEXT_MAX,
   REVIEW_SUGGESTIONS_MAX,
   REVIEW_TEXT_MAX,
   hasPendingReview,
   type ReviewChange,
+  type ReviewChangeKind,
+  type ReviewChangeSource,
   type ReviewComment,
   type ReviewCommentSource,
   type ReviewEntry,
   type ReviewSuggestion,
 } from './model.js';
 
+/** How far from where a suggestion stood a re-anchoring looks for its words before it looks from the cursor on. */
+const NEAR = 400;
+/** How far from where a comment stood a re-anchoring looks for its passage. */
+const NEAR_COMMENT = 200;
+
 const normalise = (text: string): string => text.replace(/\s+/gu, ' ').trim();
 
-const clampText = (text: string, max: number): string => (text.length > max ? text.slice(0, max) : text);
-
 /** Whether a change of this kind and text may be paired with a derived suggestion: the same kind, and one text inside the other. */
-function pairs(change: ReviewChange, kind: ReviewChange['kind'], text: string): boolean {
+function pairs(change: ReviewChange, kind: ReviewChangeKind, text: string): boolean {
   if (change.kind !== kind) return false;
   const a = normalise(change.text);
   const b = normalise(text);
-  return a !== '' && b !== '' && (a.includes(b) || b.includes(a));
+  // A change that is nothing but whitespace normalises to nothing: its words are compared as they stand, so the space
+  // a reviewer typed keeps the reviewer who typed it.
+  if (a === '' || b === '') return change.text !== '' && text !== '' && (change.text.includes(text) || text.includes(change.text));
+  return a.includes(b) || b.includes(a);
+}
+
+/** The body text around a suggestion's place: what stands before `at` and after `end`, cut at character boundaries. */
+function contextOf(body: string, at: number, end: number): { readonly before: string; readonly after: string } {
+  const from = Math.max(0, at - REVIEW_CONTEXT_MAX);
+  const to = Math.min(body.length, end + REVIEW_CONTEXT_MAX);
+  return {
+    before: body.slice(splitsPair(body, from) ? from + 1 : from, at),
+    after: body.slice(end, splitsPair(body, to) ? to - 1 : to),
+  };
+}
+
+/**
+ * The source change a derived suggestion belongs to, taken out of `unused`. One source that names the text is that
+ * source; several can only be told apart by where each stood, and a tie — or sources that say nothing about where they
+ * stood — is ambiguous, so the suggestion is left without an author rather than credited to the wrong reviewer.
+ */
+function takeSource(unused: ReviewChangeSource[], kind: ReviewChangeKind, text: string, at: number): ReviewChangeSource | undefined {
+  const candidates = unused.filter((change) => pairs(change, kind, text));
+  if (candidates.length === 0) return undefined;
+  let chosen: ReviewChangeSource | undefined;
+  if (candidates.length === 1) {
+    chosen = candidates[0];
+  } else if (candidates.every((change) => typeof change.at === 'number')) {
+    const ranked = candidates.map((change) => ({ change, distance: Math.abs((change.at as number) - at) })).sort((a, b) => a.distance - b.distance);
+    const first = ranked[0];
+    const second = ranked[1];
+    if (first !== undefined && second !== undefined && first.distance !== second.distance) chosen = first.change;
+  }
+  if (chosen === undefined) return undefined;
+  unused.splice(unused.indexOf(chosen), 1);
+  return chosen;
+}
+
+/** The id a derived suggestion carries: the one its source gave it when that is free, else the next free `s`n. */
+function mintId(preferred: string | undefined, counter: number, used: Set<string>): string {
+  if (preferred !== undefined && preferred !== '' && !used.has(preferred)) {
+    used.add(preferred);
+    return preferred;
+  }
+  let id = `s${counter}`;
+  while (used.has(id)) {
+    counter += 1;
+    id = `s${counter}`;
+  }
+  used.add(id);
+  return id;
+}
+
+/** What a derivation answers beside its entry: the comments it could not place, and why it derived nothing at all. */
+export interface ReviewDerivation {
+  /** The entry, or `null` when nothing is pending — the two texts are alike and no comment is left to place. */
+  readonly entry: ReviewEntry | null;
+  /** How many comments the sources named whose anchored passage could not be found in the accepted body. They are not in the entry. */
+  readonly droppedComments: number;
+  /** Why no entry was derived, when `entry` is `null` for a reason other than nothing pending. */
+  readonly refused: 'too-long' | 'caps' | null;
 }
 
 /**
  * The entry two texts describe: `accepted` (the stored body) and `rejected` (the same text with every change rejected).
- * `changes` are the source's own list, in document order, which gives a suggestion its author and date; a suggestion the
- * list does not name keeps none. `null` when the texts cannot be diffed (too long) or the result would exceed the caps.
+ * `changes` are the source's own list, in document order, which gives a suggestion its author and date — and, when the
+ * source says so, its id and where it stood; a suggestion the list does not name, or names ambiguously, keeps none.
+ * `comments` are the reviewer's comments, each with the passage it was anchored to and, when the source knows, where
+ * that passage starts in `accepted`. A comment whose passage cannot be found is dropped and counted, never placed at a
+ * guess. `entry` is `null` when nothing is pending, and when the pair cannot be diffed or a cap would be exceeded —
+ * `refused` tells the two apart.
  */
-export function reviewEntryOf(accepted: string, rejected: string, changes: readonly ReviewChange[] = [], comments: readonly ReviewCommentSource[] = []): ReviewEntry | null {
+export function deriveReview(accepted: string, rejected: string, changes: readonly ReviewChangeSource[] = [], comments: readonly ReviewCommentSource[] = []): ReviewDerivation {
+  if (comments.length > REVIEW_COMMENTS_MAX) return { entry: null, droppedComments: 0, refused: 'caps' };
   if (accepted === rejected) {
-    if (comments.length === 0) return null;
     const placed = placeComments(accepted, comments);
-    return placed === null ? null : { suggestions: [], comments: placed };
+    const entry: ReviewEntry = { suggestions: [], comments: placed.placed };
+    return { entry: hasPendingReview(entry) ? entry : null, droppedComments: placed.dropped, refused: null };
   }
   const regions = diffRegions(rejected, accepted);
-  if (regions === null) return null;
+  if (regions === null) return { entry: null, droppedComments: 0, refused: 'too-long' };
   const suggestions: ReviewSuggestion[] = [];
   const unused = [...changes];
+  const usedIds = new Set<string>();
   let counter = 0;
   for (const region of regions) {
     if (region.kind === 'equal') continue;
     const text = region.kind === 'insert' ? accepted.slice(region.bFrom, region.bTo) : rejected.slice(region.aFrom, region.aTo);
     if (text === '') continue;
-    // Shortened to the cap, the fragment would no longer read back to the text it came from: the derivation answers `null`.
-    if (text.length > REVIEW_TEXT_MAX) return null;
+    // Shortened to the cap, the fragment would no longer read back to the text it came from: the derivation refuses.
+    if (text.length > REVIEW_TEXT_MAX) return { entry: null, droppedComments: 0, refused: 'caps' };
     // Both kinds are placed by where they stand in the accepted text: an insertion covers its own range, a deletion
     // marks the place its words would come back to.
     const at = region.bFrom;
-    const kind = region.kind === 'insert' ? 'insert' : 'delete';
-    const index = unused.findIndex((change) => pairs(change, kind, text));
-    const source = index < 0 ? undefined : unused.splice(index, 1)[0];
+    const kind: ReviewChangeKind = region.kind === 'insert' ? 'insert' : 'delete';
+    const source = takeSource(unused, kind, text, at);
     counter += 1;
+    const end = kind === 'insert' ? at + text.length : at;
     suggestions.push({
-      id: `s${counter}`,
+      id: mintId(source?.id, counter, usedIds),
       kind,
       at,
       text,
-      ...(source?.author === undefined || source.author === '' ? {} : { author: clampText(source.author, REVIEW_AUTHOR_MAX) }),
+      ...contextOf(accepted, at, end),
+      ...(source?.author === undefined || source.author === '' ? {} : { author: clampAtBoundary(source.author, REVIEW_AUTHOR_MAX) }),
       ...(source?.date === undefined || source.date === '' ? {} : { date: source.date }),
     });
-    if (suggestions.length > REVIEW_SUGGESTIONS_MAX) return null;
+    if (suggestions.length > REVIEW_SUGGESTIONS_MAX) return { entry: null, droppedComments: 0, refused: 'caps' };
   }
   const placed = placeComments(accepted, comments);
-  if (placed === null) return null;
-  return { suggestions, comments: placed };
+  const entry: ReviewEntry = { suggestions, comments: placed.placed };
+  return { entry: hasPendingReview(entry) ? entry : null, droppedComments: placed.dropped, refused: null };
 }
 
-/** The comments, each placed at the passage it was anchored to, searched from the previous comment onwards. `null` past the cap. */
-function placeComments(body: string, comments: readonly ReviewCommentSource[]): ReviewComment[] | null {
-  if (comments.length > REVIEW_COMMENTS_MAX) return null;
-  const out: ReviewComment[] = [];
+/** The entry two texts describe, or `null` when nothing is pending or the pair cannot be derived. */
+export function reviewEntryOf(accepted: string, rejected: string, changes: readonly ReviewChangeSource[] = [], comments: readonly ReviewCommentSource[] = []): ReviewEntry | null {
+  return deriveReview(accepted, rejected, changes, comments).entry;
+}
+
+/** Where a comment's anchored passage starts in `body`; `null` when the passage is gone or cannot be placed. */
+function placeComment(body: string, anchor: string, mapped: number | undefined, cursor: number): number | null {
+  const fits = (at: number): boolean => at >= 0 && at <= body.length && !splitsPair(body, at);
+  const mappedAt = typeof mapped === 'number' && Number.isInteger(mapped) ? mapped : null;
+  // A comment that anchored no passage can only stand where the source says it stood.
+  if (anchor === '') return mappedAt !== null && fits(mappedAt) ? mappedAt : null;
+  // The body the source read: the passage stands exactly where it was told to.
+  if (mappedAt !== null && fits(mappedAt) && body.slice(mappedAt, mappedAt + anchor.length) === anchor) return mappedAt;
+  // A body that has moved: look near where the passage stood, then onwards from the previous comment.
+  if (mappedAt !== null) {
+    const near = body.indexOf(anchor, Math.max(0, mappedAt - NEAR_COMMENT));
+    if (near >= 0 && fits(near)) return near;
+  }
+  const onward = body.indexOf(anchor, cursor);
+  return onward >= 0 && fits(onward) ? onward : null;
+}
+
+/** The comments, each placed at the passage it was anchored to; the ones that cannot be placed are counted, not guessed. */
+function placeComments(body: string, comments: readonly ReviewCommentSource[]): { readonly placed: ReviewComment[]; readonly dropped: number } {
+  const placed: ReviewComment[] = [];
+  let dropped = 0;
   let cursor = 0;
   for (const [index, comment] of comments.entries()) {
-    const anchor = clampText(comment.anchor, REVIEW_ANCHOR_MAX);
-    const found = anchor === '' ? -1 : body.indexOf(anchor, cursor);
-    const at = found >= 0 ? found : cursor;
-    if (found >= 0) cursor = found + anchor.length;
-    out.push({
+    const anchor = clampAtBoundary(comment.anchor, REVIEW_ANCHOR_MAX);
+    const at = placeComment(body, anchor, comment.at, cursor);
+    if (at === null) {
+      dropped += 1;
+      continue;
+    }
+    cursor = at + anchor.length;
+    placed.push({
       id: `c${index + 1}`,
       at,
       anchor,
-      text: clampText(comment.text, REVIEW_TEXT_MAX),
-      ...(comment.author === undefined || comment.author === '' ? {} : { author: clampText(comment.author, REVIEW_AUTHOR_MAX) }),
+      text: clampAtBoundary(comment.text, REVIEW_TEXT_MAX),
+      ...(comment.author === undefined || comment.author === '' ? {} : { author: clampAtBoundary(comment.author, REVIEW_AUTHOR_MAX) }),
       ...(comment.date === undefined || comment.date === '' ? {} : { date: comment.date }),
     });
   }
-  return out;
+  return { placed, dropped };
 }
 
 /** The suggestions in the order they apply: by offset, a deletion before an insertion at the same place. */
@@ -105,14 +203,15 @@ export function orderedSuggestions(entry: ReviewEntry): ReviewSuggestion[] {
 
 /**
  * The body as a reader who rejected every pending change sees it: inserted words taken out, deleted words put back.
- * `null` when an insertion no longer stands where the entry says it does — the entry is stale and must be re-anchored.
+ * `null` when an insertion no longer stands where the entry says it does, or a suggestion's place falls between the two
+ * halves of a surrogate pair — the entry is stale and must be re-anchored.
  */
 export function rejectedText(body: string, entry: ReviewEntry): string | null {
   const ordered = orderedSuggestions(entry);
   let out = '';
   let at = 0;
   for (const suggestion of ordered) {
-    if (suggestion.at < at || suggestion.at > body.length) return null;
+    if (suggestion.at < at || suggestion.at > body.length || splitsPair(body, suggestion.at)) return null;
     out += body.slice(at, suggestion.at);
     at = suggestion.at;
     if (suggestion.kind === 'delete') {
@@ -121,6 +220,7 @@ export function rejectedText(body: string, entry: ReviewEntry): string | null {
     }
     if (body.slice(at, at + suggestion.text.length) !== suggestion.text) return null;
     at += suggestion.text.length;
+    if (splitsPair(body, at)) return null;
   }
   return out + body.slice(at);
 }
@@ -174,19 +274,33 @@ export function pendingSpans(body: string, entry: ReviewEntry): PendingSpan[] {
   return walkPending(body, entry).spans;
 }
 
-/** Whether every suggestion and comment of the entry still stands where the entry says it does. */
+/**
+ * Whether every suggestion and comment of the entry still stands where the entry says it does: an insertion over its own
+ * words, a deletion between the text it was derived with, a comment over the passage it was anchored to.
+ */
 export function entryMatches(body: string, entry: ReviewEntry): boolean {
-  return rejectedText(body, entry) !== null;
+  if (rejectedText(body, entry) === null) return false;
+  for (const suggestion of entry.suggestions) {
+    const end = suggestion.kind === 'insert' ? suggestion.at + suggestion.text.length : suggestion.at;
+    if (suggestion.before !== undefined && body.slice(Math.max(0, suggestion.at - suggestion.before.length), suggestion.at) !== suggestion.before) return false;
+    if (suggestion.after !== undefined && body.slice(end, end + suggestion.after.length) !== suggestion.after) return false;
+  }
+  for (const comment of entry.comments) {
+    if (comment.at < 0 || comment.at > body.length || splitsPair(body, comment.at)) return false;
+    if (comment.anchor !== '' && body.slice(comment.at, comment.at + comment.anchor.length) !== comment.anchor) return false;
+  }
+  return true;
 }
 
 /**
  * The entry as it stands against `body`: an insertion whose text moved is looked for again (near where it was, then from
- * the cursor), and one whose text is gone is dropped. A deletion has no text in the body to look for, so it keeps its
- * offset; the app re-derives the entry from the editor's two projections after any resolution or edit, so this is the
- * safety net for a file that changed underneath a review, not the path a review normally takes. Returns the entry and how
- * many suggestions were dropped; an entry with nothing left and no comments is `null`.
+ * the cursor), and one whose text is gone is dropped. A deletion has no words in the body to look for, so it is placed
+ * by the text that stood around it: the whole context when it stands, one side alone when that side stands exactly once
+ * in the body, and dropped when neither does — an ambiguous placement is refused rather than guessed. Comments are looked
+ * for again near their offset, and dropped when their passage is gone. Returns the entry, how many suggestions were
+ * dropped and how many comments; an entry with nothing left is `null`.
  */
-export function reanchor(body: string, entry: ReviewEntry): { readonly entry: ReviewEntry | null; readonly dropped: number } {
+export function reanchor(body: string, entry: ReviewEntry): { readonly entry: ReviewEntry | null; readonly dropped: number; readonly droppedComments: number } {
   const ordered = orderedSuggestions(entry);
   const kept: ReviewSuggestion[] = [];
   let dropped = 0;
@@ -199,30 +313,109 @@ export function reanchor(body: string, entry: ReviewEntry): { readonly entry: Re
       dropped += 1;
       continue;
     }
-    kept.push({ ...suggestion, at: placed });
-    at = suggestion.kind === 'insert' ? placed + suggestion.text.length : placed;
+    const end = suggestion.kind === 'insert' ? placed + suggestion.text.length : placed;
+    kept.push({ ...suggestion, at: placed, ...contextOf(body, placed, end) });
+    at = end;
   }
-  const comments = entry.comments.map((comment) => {
-    const found = comment.anchor === '' ? -1 : body.indexOf(comment.anchor, Math.max(0, comment.at - 200));
-    return found >= 0 ? { ...comment, at: found } : comment;
-  });
+  const comments: ReviewComment[] = [];
+  let droppedComments = 0;
+  for (const comment of entry.comments) {
+    const placed = placeCommentAgain(body, comment);
+    if (placed === null) {
+      droppedComments += 1;
+      continue;
+    }
+    comments.push(placed === comment.at ? comment : { ...comment, at: placed });
+  }
   const next: ReviewEntry = { suggestions: kept, comments };
-  return { entry: hasPendingReview(next) ? next : null, dropped };
+  return { entry: hasPendingReview(next) ? next : null, dropped, droppedComments };
+}
+
+/** Where a comment stands in `body`: where it stands now when its passage is still there, else near that; `null` when the passage is gone. */
+function placeCommentAgain(body: string, comment: ReviewComment): number | null {
+  const fits = (at: number): boolean => at >= 0 && at <= body.length && !splitsPair(body, at);
+  if (comment.anchor === '') return fits(comment.at) ? comment.at : null;
+  if (fits(comment.at) && body.slice(comment.at, comment.at + comment.anchor.length) === comment.anchor) return comment.at;
+  const near = body.indexOf(comment.anchor, Math.max(0, comment.at - NEAR_COMMENT));
+  return near >= 0 && fits(near) ? near : null;
+}
+
+/** The candidate nearest to where the suggestion stood, or `null` when two of them are equally near. */
+function nearest(candidates: readonly number[], at: number): number | null {
+  let best: number | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  let tied = false;
+  for (const candidate of candidates) {
+    const distance = Math.abs(candidate - at);
+    if (distance < bestDistance) {
+      best = candidate;
+      bestDistance = distance;
+      tied = false;
+      continue;
+    }
+    if (distance === bestDistance) tied = true;
+  }
+  return tied ? null : best;
+}
+
+/** Where `needle` stands in `body` when it stands exactly once from `from` on; `null` when it is absent or repeated. */
+function uniqueFrom(body: string, needle: string, from: number): number | null {
+  const first = body.indexOf(needle, Math.max(0, from));
+  if (first < 0 || body.indexOf(needle, first + 1) >= 0) return null;
+  return first;
+}
+
+/**
+ * Where a deletion would come back in `body`, at or after `from`: between the text that stood on both sides of it when
+ * that stands in the body, else beside the one side that stands exactly once. An entry written without context can only
+ * keep its offset. `null` when the place cannot be told.
+ */
+function placeDeletion(body: string, suggestion: ReviewSuggestion, from: number): number | null {
+  const fits = (at: number): boolean => at >= from && at <= body.length && !splitsPair(body, at);
+  const before = suggestion.before;
+  const after = suggestion.after;
+  if (before === undefined && after === undefined) return fits(suggestion.at) ? suggestion.at : null;
+  const head = before ?? '';
+  const tail = after ?? '';
+  if (head !== '' || tail !== '') {
+    const whole = head + tail;
+    const found: number[] = [];
+    for (let at = body.indexOf(whole, Math.max(0, from - head.length)); at >= 0; at = body.indexOf(whole, at + 1)) {
+      const place = at + head.length;
+      if (fits(place)) found.push(place);
+    }
+    const whole_place = nearest(found, suggestion.at);
+    if (whole_place !== null) return whole_place;
+  }
+  if (tail !== '') {
+    const place = uniqueFrom(body, tail, from);
+    if (place !== null && fits(place)) return place;
+  }
+  if (head !== '') {
+    const found = uniqueFrom(body, head, Math.max(0, from - head.length));
+    const place = found === null ? null : found + head.length;
+    if (place !== null && fits(place)) return place;
+  }
+  return null;
 }
 
 /** Where a suggestion stands in `body`, searched near `at` and then from `from`; `null` when its text is gone. */
 function place(body: string, suggestion: ReviewSuggestion, from: number): number | null {
-  if (suggestion.kind === 'delete') return suggestion.at >= from && suggestion.at <= body.length ? suggestion.at : null;
-  if (body.slice(suggestion.at, suggestion.at + suggestion.text.length) === suggestion.text) return suggestion.at;
-  const near = body.indexOf(suggestion.text, Math.max(0, suggestion.at - 400));
-  if (near >= 0) return near;
-  const anywhere = body.indexOf(suggestion.text, Math.max(0, from));
-  return anywhere >= 0 ? anywhere : null;
+  if (suggestion.kind === 'delete') return placeDeletion(body, suggestion, from);
+  const text = suggestion.text;
+  const fits = (at: number): boolean => at >= from && at <= body.length && !splitsPair(body, at) && !splitsPair(body, at + text.length);
+  // An exact match only counts at or after the cursor: one behind it would put the entry out of order.
+  if (fits(suggestion.at) && body.slice(suggestion.at, suggestion.at + text.length) === text) return suggestion.at;
+  const near = body.indexOf(text, Math.max(from, suggestion.at - NEAR));
+  if (near >= 0 && fits(near)) return near;
+  const anywhere = body.indexOf(text, from);
+  return anywhere >= 0 && fits(anywhere) ? anywhere : null;
 }
 
 /**
  * An entry read back from a manifest or a command: every field checked, an entry that cannot be read is `null` rather
- * than a half-trusted review. Unknown keys are dropped, as the manifest's other additive keys are.
+ * than a half-trusted review. Unknown keys are dropped, as the manifest's other additive keys are; so is a fragment with
+ * a lone surrogate, which no run of text could carry.
  */
 export function readEntry(value: unknown): ReviewEntry | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
@@ -239,13 +432,18 @@ export function readEntry(value: unknown): ReviewEntry | null {
       const at = item['at'];
       const text = item['text'];
       const id = item['id'];
+      const before = item['before'];
+      const after = item['after'];
       if ((kind !== 'insert' && kind !== 'delete') || typeof at !== 'number' || !Number.isInteger(at) || at < 0 || typeof text !== 'string' || typeof id !== 'string' || id === '') continue;
+      if (!wellFormed(text)) continue;
       suggestions.push({
         id,
         kind,
         at,
-        text: clampText(text, REVIEW_TEXT_MAX),
-        ...(typeof item['author'] === 'string' && item['author'] !== '' ? { author: clampText(item['author'], REVIEW_AUTHOR_MAX) } : {}),
+        text: clampAtBoundary(text, REVIEW_TEXT_MAX),
+        ...(typeof before === 'string' && wellFormed(before) ? { before: clampAtBoundary(before, REVIEW_CONTEXT_MAX) } : {}),
+        ...(typeof after === 'string' && wellFormed(after) ? { after: clampAtBoundary(after, REVIEW_CONTEXT_MAX) } : {}),
+        ...(typeof item['author'] === 'string' && item['author'] !== '' ? { author: clampAtBoundary(item['author'], REVIEW_AUTHOR_MAX) } : {}),
         ...(typeof item['date'] === 'string' && item['date'] !== '' ? { date: item['date'] } : {}),
       });
       if (suggestions.length > REVIEW_SUGGESTIONS_MAX) return null;
@@ -260,12 +458,13 @@ export function readEntry(value: unknown): ReviewEntry | null {
       const id = item['id'];
       const anchor = item['anchor'];
       if (typeof at !== 'number' || !Number.isInteger(at) || at < 0 || typeof text !== 'string' || typeof id !== 'string' || id === '' || typeof anchor !== 'string') continue;
+      if (!wellFormed(text) || !wellFormed(anchor)) continue;
       comments.push({
         id,
         at,
-        anchor: clampText(anchor, REVIEW_ANCHOR_MAX),
-        text: clampText(text, REVIEW_TEXT_MAX),
-        ...(typeof item['author'] === 'string' && item['author'] !== '' ? { author: clampText(item['author'], REVIEW_AUTHOR_MAX) } : {}),
+        anchor: clampAtBoundary(anchor, REVIEW_ANCHOR_MAX),
+        text: clampAtBoundary(text, REVIEW_TEXT_MAX),
+        ...(typeof item['author'] === 'string' && item['author'] !== '' ? { author: clampAtBoundary(item['author'], REVIEW_AUTHOR_MAX) } : {}),
         ...(typeof item['date'] === 'string' && item['date'] !== '' ? { date: item['date'] } : {}),
       });
       if (comments.length > REVIEW_COMMENTS_MAX) return null;
@@ -283,6 +482,8 @@ export function writeEntry(entry: ReviewEntry): { suggestions: unknown[]; commen
       kind: suggestion.kind,
       at: suggestion.at,
       text: suggestion.text,
+      ...(suggestion.before === undefined ? {} : { before: suggestion.before }),
+      ...(suggestion.after === undefined ? {} : { after: suggestion.after }),
       ...(suggestion.author === undefined ? {} : { author: suggestion.author }),
       ...(suggestion.date === undefined ? {} : { date: suggestion.date }),
     })),

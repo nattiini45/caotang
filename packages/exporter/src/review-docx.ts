@@ -21,9 +21,9 @@
  * - a deletion whose place stands in text the file does not write in place (a footnote definition, inline code, a
  *   picture's markup, a rebuilt run), and one that holds no words at all;
  * - a deletion whose fragment spans a paragraph break, which one deleted run cannot carry;
- * - a comment whose anchor no longer stands at its offset — `reanchor` keeps such a comment, so the anchor is checked
- *   here, and a range never wraps the words that happen to stand at the offset now — and one whose anchor stands in
- *   text the file does not write in place.
+ * - a comment whose anchored passage is gone from the body, which `reanchor` drops and counts — the anchor is still
+ *   checked where a comment stands, so a range never wraps the words that happen to stand at its offset now — and one
+ *   whose anchor stands in text the file does not write in place.
  *
  * An entry that no longer matches its body is re-anchored here (`reanchor`), and what it dropped is counted for the
  * compile log rather than thrown.
@@ -54,7 +54,7 @@ export interface ReviewTally {
   readonly spanning: number;
   /** Comments written into the file. */
   readonly comments: number;
-  /** Comments dropped because their anchor no longer stands where the entry says it does. */
+  /** Comments dropped because their anchored passage no longer stands where the entry says it does. */
   readonly commentsDropped: number;
   /** Comments left out because their anchor stands in no text this file writes. */
   readonly commentsUnplaced: number;
@@ -119,7 +119,7 @@ function coveredRanges(blocks: readonly ProseBlock[]): { readonly from: number; 
  * writes where it stands.
  */
 export function reviewWalk(body: string, entry: ReviewEntry, parsed: ParsedProse): ReviewWalk {
-  const { entry: standing, dropped } = reanchor(body, entry);
+  const { entry: standing, dropped, droppedComments } = reanchor(body, entry);
   const covered = coveredRanges(parsed.blocks);
   /** Whether the file writes body characters at `at`, or begins or ends a run there. */
   const covers = (at: number): boolean => covered.some((range) => range.from <= at && at <= range.to);
@@ -130,7 +130,7 @@ export function reviewWalk(body: string, entry: ReviewEntry, parsed: ParsedProse
   const keptComments: ReviewComment[] = [];
   let unplaced = 0;
   let spanning = 0;
-  let commentsDropped = 0;
+  let commentsDropped = droppedComments;
   let commentsUnplaced = 0;
 
   for (const suggestion of standing === null ? [] : orderedSuggestions(standing)) {
@@ -168,8 +168,8 @@ export function reviewWalk(body: string, entry: ReviewEntry, parsed: ParsedProse
       continue;
     }
     const to = comment.at + comment.anchor.length;
-    // `reanchor` keeps a comment whose anchor it cannot find, so the anchor is checked where the comment stands: a
-    // range must never wrap whatever now stands at its offset.
+    // `reanchor` has already dropped and counted a comment whose anchored passage it could not place; the anchor is
+    // checked again where the comment stands, so a range never wraps whatever now stands at its offset.
     if (body.slice(comment.at, to) !== comment.anchor) {
       commentsDropped += 1;
       continue;

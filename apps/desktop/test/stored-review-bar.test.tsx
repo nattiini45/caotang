@@ -24,6 +24,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDocument, createEmptyManifest, createProjectState } from '@caotang/store';
 import type { ReviewApi, ReviewState } from '@caotang/editor';
 
+import type { StoredReviewSeam } from '../src/app/stored-review.js';
 import { EditorPane, type EditorPaneProps } from '../src/components/EditorPane.js';
 import { reportLanding } from '../src/components/ReviewSide.js';
 import { findButton, setupView } from './support/dom.js';
@@ -70,12 +71,14 @@ function makeReview() {
   let state: ReviewState = NOTHING;
   let accepted = ACCEPTED;
   let rejected = ACCEPTED;
+  // The generation of the stored review whose marks are on screen; 0 while none is.
+  let generation = 0;
   const publish = (next: ReviewState): void => {
     state = next;
     for (const listener of [...listeners]) listener();
   };
   const suggestion = { id: '1.1', toolCallId: null, kind: 'replace' as const, added: 'silent', removed: 'quiet' };
-  const api: ReviewApi = {
+  const api: ReviewApi & StoredReviewSeam = {
     state: () => state,
     subscribe: (listener) => {
       listeners.add(listener);
@@ -96,12 +99,14 @@ function makeReview() {
     acceptAll: () => {
       calls.push('acceptAll');
       rejected = accepted;
+      generation = 0;
       publish(NOTHING);
       return 2;
     },
     rejectAll: () => {
       calls.push('rejectAll');
       accepted = rejected;
+      generation = 0;
       publish(NOTHING);
       return 2;
     },
@@ -115,6 +120,8 @@ function makeReview() {
       return true;
     },
     rejectedBody: () => rejected,
+    storedGeneration: () => generation,
+    onStoredHistory: () => () => undefined,
   };
   return {
     api,
@@ -122,6 +129,7 @@ function makeReview() {
     /** The review landed: two marks of no tool call are on screen. */
     show: (): void => {
       rejected = REJECTED;
+      generation = 1;
       publish({ ...NOTHING, pending: 2 });
     },
     content: (): string => accepted,
@@ -189,7 +197,8 @@ beforeEach(() => {
     hasUnsavedEdits: () => false,
     getSelection: () => null,
     destroy: () => undefined,
-    flush: async () => [],
+    // The store's own answer: the body it holds for the document after the write, which is what the pane's watch reads.
+    flush: async () => [{ docId, outcome: 'saved' as const, body: review.content() }],
     showReview: async () => {
       review.calls.push('showReview');
       review.show();

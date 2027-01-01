@@ -13,13 +13,34 @@
  *
  * Only a resolution call by the writer rewrites the entry. The watch holds no subscription to the review state, because the state cannot say
  * why it changed: the marks are gone after everything is settled and after the text is replaced under them alike. So the pane makes a gate over the
- * editor's review calls (`resolutionGate`), whose six resolution calls report to the watch, and the watch attaches to it when it starts. It
- * then sends the editor's pending body write, so the store holds the accepted text, and derives the entry again from the editor's two
- * projections. The previous entry's suggestions and
- * comments are the source list, so a suggestion that is still pending keeps its author and date. Only a change in **what is pending** is
- * written: the offsets move with every plain edit, and writing those would put an undo step in the history for typing that settled nothing.
- * A stale offset is what `reanchor` is for, the next time the document is opened or exported. The watch ends with the marks: nothing is on
- * screen, so there is no review left to keep true.
+ * editor's review calls (`resolutionGate`), whose six resolution calls report to the watch, and the watch attaches to it when it starts. A
+ * report carries the generation of the stored review whose marks were on screen when the call was made, and a report for any other
+ * generation — marks of an agent's edit, text with no marks — is not this watch's to answer.
+ *
+ * A resolution is captured at the gesture: the editor's two projections are read once, and the body write starts at once, while the editor
+ * is still there to be written from. What follows is the commit, which waits in a queue the session owns so that it finishes after the pane
+ * has gone. The manifest is written only when the store's own report says the write did not fail and that the store holds the accepted text
+ * of the pair the entry is derived from. A failed or conflicting write, a store that holds another body, and a refused `review.set` all
+ * leave the resolution retryable instead of settling it. Every gesture is a version, so a resolution that arrives while a write is in
+ * flight supersedes the manifest update of that pass, and the newest revision is flushed and committed on its own.
+ *
+ * The previous entry's suggestions and comments are the source list, so a suggestion that is still pending keeps its author and date. Only a
+ * change in **what is pending** is written: the offsets move with every plain edit, and writing those would put an undo step in the history
+ * for typing that settled nothing. A stale offset is what `reanchor` is for, the next time the document is opened or exported.
+ *
+ * ## Undo and redo
+ *
+ * Undoing a resolution brings its marks back, and the entry has to come back with them, or the review would be on screen and missing from
+ * the export. The editor says when a history transaction changed a stored review's marks (`onStoredHistory`); the watch then derives the
+ * entry again from the projections the transaction left, with the entry as it stood before the resolution as the source list, so the marks
+ * that return keep their author and date. The watch therefore does not end when the last mark is settled: it ends when the pane ends it.
+ *
+ * ## What ends it
+ *
+ * `stop` is the pane's ordinary unmount. The editor may be torn down behind it, so a commit that is already under way finishes from what
+ * its gesture captured and reads nothing more from the editor. `replaced` is the reviewed content being replaced under the marks — a
+ * rebase, a restore, an agent edit that answered `replaced/review` — and then nothing more is written at all, because the text the captured
+ * pair describes is no longer the document's.
  *
  * ## What is never written
  *
@@ -35,8 +56,41 @@
  * takes the marks off the screen, and writes nothing.
  */
 
-import { entryMatches, reanchor, rejectedText, reviewEntryOf, type ReviewEntry, type ReviewSuggestion } from '@caotang/review';
+import { deriveReview, entryMatches, reanchor, rejectedText, type ReviewEntry, type ReviewSuggestion } from '@caotang/review';
+import type { CommandError } from '@caotang/bus';
 import type { AgentEditOutcome, ReviewApi, ReviewShowOutcome } from '@caotang/editor';
+import type { FlushReport } from '@caotang/store';
+
+/** One answer of the editor's flush, with the body the store holds for the document when it answers. */
+export interface StoredReviewFlushReport extends FlushReport {
+  /**
+   * The body the store holds for the document after the flush, at the revision the report names. A report that cannot say leaves it out,
+   * and a commit that cannot read it writes nothing.
+   */
+  readonly body?: string;
+}
+
+/** What writing the entry answers: the command bus's `Result`, as `session.dispatch` returns it. */
+export type StoredReviewWrite = { readonly ok: true } | { readonly ok: false; readonly error: CommandError };
+
+/** A history transaction that changed a stored review's marks, as the editor's review calls report it. */
+export interface StoredReviewHistoryChange {
+  readonly direction: 'undo' | 'redo';
+  /** The generation of the stored review on screen before the transaction, and after it; 0 is none. */
+  readonly before: number;
+  readonly after: number;
+}
+
+/**
+ * What the watch needs of the editor's review calls beyond the review bar's: which stored review's marks are on screen, and when a history
+ * transaction changes them.
+ */
+export interface StoredReviewSeam {
+  /** The generation of the stored review whose marks are on screen, or 0 when none is; marks of an agent's edit are none. */
+  storedGeneration(): number;
+  /** Hears of every history transaction that changed a stored review's marks, until the returned function is called. */
+  onStoredHistory(listener: (change: StoredReviewHistoryChange) => void): () => void;
+}
 
 /** What showing a stored review needs from the open editor: the two calls the review layer gained for #439, and the flush before an entry is derived. */
 export interface StoredReviewEditor {
@@ -45,17 +99,17 @@ export interface StoredReviewEditor {
   /** Puts the rejected text on screen and marks the difference to the accepted text as suggestions of no tool call. */
   showReview(rejectedBody: string, acceptedBody: string): Promise<ReviewShowOutcome>;
   /** The editor's review calls, which the pane's gate wraps for the review bar. */
-  readonly review: ReviewApi;
+  readonly review: ReviewApi & StoredReviewSeam;
   /** Sends the pending body write now, so the store holds the accepted text before an entry is derived from it. */
-  flush(): Promise<unknown>;
+  flush(): Promise<readonly StoredReviewFlushReport[]>;
 }
 
 /** What it needs from the project: the document's entry as the manifest holds it, and the command that writes it. */
 export interface StoredReviewProject {
   /** The document's pending review, or `null` when the manifest holds none. */
   entry(): ReviewEntry | null;
-  /** Writes the document's pending review, or clears it with `null` (`review.set`). */
-  set(entry: ReviewEntry | null): void;
+  /** Writes the document's pending review, or clears it with `null` (`review.set`), and answers whether that landed. */
+  set(entry: ReviewEntry | null): StoredReviewWrite;
 }
 
 /** What opening a document that holds an entry asks for. */
@@ -68,12 +122,49 @@ export interface StoredReviewOpen {
   readonly rejected: string | null;
 }
 
-/** The watch on a document's stored review: what ends it, and what an agent edit tells it. */
+/** The watch on a document's stored review: what ends it, what an agent edit tells it, and what asks again for a resolution. */
 export interface StoredReviewWatch {
-  /** Ends the watch: nothing more is written for this document, whatever a sync still waiting for the store goes on to derive. */
+  /**
+   * The pane's ordinary unmount: no further request is taken, and a commit that is already under way finishes from what its gesture
+   * captured, because the editor may be torn down behind it.
+   */
   stop(): void;
+  /** The reviewed content was replaced under the marks (a rebase, a restore, an agent edit): nothing more is written for this document. */
+  replaced(): void;
   /** What the editor answered an agent edit with. An edit that replaced a stored review's marks ends the watch and leaves the entry as it is. */
   agentEdit(outcome: AgentEditOutcome): void;
+  /** Asks again for a resolution the store did not confirm; a no-op when there is none, or when the text has moved on since. */
+  retry(): void;
+}
+
+/**
+ * The queue a session owns for the commits of its stored reviews: each is run to its end, in the order it was asked for, whatever becomes
+ * of the pane that asked. A document that opens while a commit is on its way starts behind it, so it never shows a review already settled.
+ */
+export interface StoredReviewQueue {
+  /** Adds a commit to the queue. */
+  enqueue(work: () => Promise<void>): void;
+  /** Whether a commit is still to be made. */
+  busy(): boolean;
+  /** What the queue has been given so far, once every commit in it is made. */
+  settled(): Promise<void>;
+}
+
+/** A queue of commits: one at a time, in the order they were asked for, and a failure in one does not keep the next from running. */
+export function createStoredReviewQueue(): StoredReviewQueue {
+  let tail: Promise<void> = Promise.resolve();
+  let waiting = 0;
+  const done = (): void => {
+    waiting -= 1;
+  };
+  return {
+    enqueue: (work) => {
+      waiting += 1;
+      tail = tail.then(work).then(done, done);
+    },
+    busy: () => waiting > 0,
+    settled: () => tail,
+  };
 }
 
 /**
@@ -90,15 +181,14 @@ export function openStoredReview(body: string, stored: ReviewEntry): StoredRevie
 
 /**
  * The entry the editor's two projections describe: `accepted` with every pending suggestion kept, `rejected` with every one put back.
- * The previous entry's suggestions and comments are the source list, so a suggestion that is still pending keeps its author and date.
- * `null` is a document with nothing pending. `undefined` is a pair the review package cannot read as a review (its caps), which says
- * nothing about the document and must change nothing.
+ * The previous entry's suggestions and comments are the source list, so a suggestion that is still pending keeps its author, its date and
+ * its id. `null` is a document with nothing pending, which includes a comment whose passage left the accepted text with the change it
+ * was about. `undefined` is a pair the review package cannot read as a review (its caps), which says nothing about the document and must
+ * change nothing.
  */
 export function reviewEntryFrom(accepted: string, rejected: string, previous: ReviewEntry | null): ReviewEntry | null | undefined {
-  const next = reviewEntryOf(accepted, rejected, previous?.suggestions ?? [], previous?.comments ?? []);
-  // `null` means nothing pending only when the two texts are alike and no comment is left to place; any other `null` is a refusal.
-  if (next === null && (accepted !== rejected || (previous?.comments.length ?? 0) > 0)) return undefined;
-  return next;
+  const derived = deriveReview(accepted, rejected, previous?.suggestions ?? [], previous?.comments ?? []);
+  return derived.refused === null ? derived.entry : undefined;
 }
 
 const sameSuggestion = (a: ReviewSuggestion, b: ReviewSuggestion): boolean => a.kind === b.kind && a.text === b.text && a.author === b.author && a.date === b.date;
@@ -128,20 +218,22 @@ export function samePendingReview(a: ReviewEntry | null, b: ReviewEntry | null):
  */
 export interface ResolutionGate {
   /** The review calls to hand the review bar: the editor's own, with every resolution call reported to the attached watch once it is made. */
-  readonly review: ReviewApi;
-  /** Attaches the function that hears of a resolution, or `null` when there is none. */
-  attach(resolved: (() => void) | null): void;
+  readonly review: ReviewApi & StoredReviewSeam;
+  /** Attaches the function that hears of a resolution and the generation of stored marks it was made against, or `null` when there is none. */
+  attach(resolved: ((generation: number) => void) | null): void;
 }
 
 /**
  * A gate over the editor's review calls: `state`, `subscribe`, `next`, `previous` and `rejectedBody` are the editor's own, and each of the
  * six resolution calls is reported to the attached function once it has been made.
  */
-export function resolutionGate(review: ReviewApi): ResolutionGate {
-  let hearing: (() => void) | null = null;
+export function resolutionGate(review: ReviewApi & StoredReviewSeam): ResolutionGate {
+  let hearing: ((generation: number) => void) | null = null;
   const noted = (settle: () => number): number => {
+    // Read before the call: a resolution that settles the last mark leaves no stored review on screen to read afterwards.
+    const generation = review.storedGeneration();
     const settled = settle();
-    hearing?.();
+    hearing?.(generation);
     return settled;
   };
   return {
@@ -153,6 +245,8 @@ export function resolutionGate(review: ReviewApi): ResolutionGate {
       rejectToolCall: (toolCallId) => noted(() => review.rejectToolCall(toolCallId)),
       acceptAll: () => noted(() => review.acceptAll()),
       rejectAll: () => noted(() => review.rejectAll()),
+      storedGeneration: () => review.storedGeneration(),
+      onStoredHistory: (listener) => review.onStoredHistory(listener),
     },
     attach: (resolved) => {
       hearing = resolved;
@@ -160,78 +254,151 @@ export function resolutionGate(review: ReviewApi): ResolutionGate {
   };
 }
 
-/**
- * Shows the document's stored review when its editor is mounted, and keeps the entry true while the writer resolves it. `body` is the
- * document's stored text, which the editor holds as its accepted projection. `gate` is the pane's gate over the editor's review calls,
- * which the review bar resolves through. Returns the watch: what ends it, and what an agent edit tells it.
- */
-export function startStoredReview(editor: StoredReviewEditor, project: StoredReviewProject, body: string, gate: ResolutionGate | null = null): StoredReviewWatch {
-  let alive = true;
-  let resolution: (() => void) | null = null;
-  const end = (): void => {
-    alive = false;
-    resolution = null;
-    gate?.attach(null);
-  };
-  gate?.attach(() => resolution?.());
-  const watch: StoredReviewWatch = {
-    stop: end,
-    agentEdit: (outcome) => {
-      if (outcome.landed === 'replaced' && outcome.reason === 'review') end();
-    },
-  };
-  const stored = project.entry();
-  if (stored === null) return watch;
-  const open = openStoredReview(body, stored);
-  if (open.write) project.set(open.entry);
-  if (open.rejected === null) return watch;
-  void editor.showReview(open.rejected, body).then(
-    (outcome) => {
-      // Marks on screen are the only thing worth watching; a document whose review was replaced keeps the entry it has.
-      if (alive && outcome.landed === 'suggestions' && editor.review.state().pending > 0) resolution = keepTrue(editor, project, () => alive);
-    },
-    // A review that could not be put on screen is not one that was settled, so it is handled as a review that did not land.
-    () => undefined,
-  );
-  return watch;
+/** A resolution or a history transaction as its gesture left the editor: the two projections, and which request this is. */
+interface Capture {
+  readonly version: number;
+  readonly kind: 'resolution' | 'history';
+  readonly accepted: string;
+  readonly rejected: string;
 }
 
 /**
- * Keeps a stored entry true for an editor whose marks are on screen: every resolution call sends the editor's pending body write, then
- * derives the entry again and writes it when what is pending changed. One sync runs at a time and one more waits behind it, so a burst of
- * resolutions is a second pass over the state the burst left, not a pass each. The watch ends with the marks, or when it is told to.
+ * Shows the document's stored review when its editor is mounted, and keeps the entry true while the writer resolves it. `body` is the
+ * document's stored text, which the editor holds as its accepted projection. `gate` is the pane's gate over the editor's review calls,
+ * which the review bar resolves through. `queue` is the session's queue of commits, so that one made just before the pane went is finished
+ * before the next document starts. Returns the watch: what ends it, what an agent edit tells it, and what asks again for a resolution.
  */
-function keepTrue(editor: StoredReviewEditor, project: StoredReviewProject, alive: () => boolean): () => void {
-  let watching = true;
-  let running = false;
-  let waiting = false;
-  const sync = async (): Promise<void> => {
-    await editor.flush();
-    // A watch that ended while the store was answering writes nothing: the text may have been replaced under the marks.
-    if (!alive() || !watching) return;
-    const previous = project.entry();
-    const next = reviewEntryFrom(editor.getContent(), editor.review.rejectedBody(), previous);
-    if (next === undefined || samePendingReview(previous, next)) return;
-    project.set(next);
-  };
-  const drain = async (): Promise<void> => {
-    try {
-      do {
-        waiting = false;
-        await sync();
-        if (editor.review.state().pending === 0) watching = false;
-      } while (waiting && alive() && watching);
-    } finally {
-      running = false;
-    }
-  };
-  return () => {
-    if (!watching) return;
-    if (running) {
-      waiting = true;
+export function startStoredReview(
+  editor: StoredReviewEditor,
+  project: StoredReviewProject,
+  body: string,
+  gate: ResolutionGate | null = null,
+  queue: StoredReviewQueue = createStoredReviewQueue(),
+): StoredReviewWatch {
+  // A request is taken while the watch is attached; the editor's own projections are read while it is mounted.
+  let attached = true;
+  let mounted = true;
+  // The generation of the marks this watch keeps true, once they are on screen.
+  let watching: number | null = null;
+  // The newest request, which is the only one the manifest may be written for.
+  let newest: Capture | null = null;
+  // A request the store did not confirm, kept for another try.
+  let retryable: Capture | null = null;
+  // The entry as it stood before the newest change that was written: the source list a history transaction derives from.
+  let retained: ReviewEntry | null = null;
+  let offHistory: (() => void) | null = null;
+  let version = 0;
+
+  const commit = async (capture: Capture, writing: Promise<readonly StoredReviewFlushReport[]>): Promise<void> => {
+    const reports = await writing;
+    // A newer request owns the manifest now, or the content was replaced: this pass writes nothing, and the newest request flushes its own revision.
+    if (newest?.version !== capture.version) return;
+    const held = reports.find((report) => report.outcome !== 'failed' && report.outcome !== 'conflict')?.body;
+    let pair: { readonly accepted: string; readonly rejected: string } | null = null;
+    if (held === capture.accepted) pair = capture;
+    // A write that carried a later plain edit of the writer's is still this request's: the editor's own pair, while the editor can be read.
+    else if (mounted && held !== undefined && held === editor.getContent()) pair = { accepted: held, rejected: editor.review.rejectedBody() };
+    if (pair === null) {
+      retryable = capture;
       return;
     }
-    running = true;
-    void drain();
+    const previous = project.entry();
+    const source = capture.kind === 'history' ? retained : previous ?? retained;
+    const next = reviewEntryFrom(pair.accepted, pair.rejected, source);
+    // A pair the package cannot read as a review says nothing about the document: nothing is written, and there is nothing to try again.
+    if (next === undefined) {
+      retryable = null;
+      return;
+    }
+    // A `set` that answers nothing cannot be confirmed either, so it is kept like a refusal.
+    if (!samePendingReview(previous, next) && project.set(next)?.ok !== true) {
+      retryable = capture;
+      return;
+    }
+    retained = source;
+    retryable = null;
   };
+
+  const launch = (kind: Capture['kind']): void => {
+    version += 1;
+    const capture: Capture = { version, kind, accepted: editor.getContent(), rejected: editor.review.rejectedBody() };
+    newest = capture;
+    // The write starts at the gesture, while the editor is still there to be written from; the commit only reads what it answers.
+    const writing = editor.flush().catch(() => []);
+    queue.enqueue(() => commit(capture, writing));
+  };
+
+  const detach = (): void => {
+    attached = false;
+    gate?.attach(null);
+    offHistory?.();
+    offHistory = null;
+  };
+
+  const begin = (current: string): void => {
+    const stored = project.entry();
+    if (stored === null) return;
+    retained = stored;
+    const open = openStoredReview(current, stored);
+    if (open.write) project.set(open.entry);
+    if (open.rejected === null) return;
+    void editor.showReview(open.rejected, current).then(
+      (outcome) => {
+        // Marks on screen are the only thing worth watching; a document whose review was replaced keeps the entry it has.
+        if (!attached || outcome.landed !== 'suggestions' || editor.review.state().pending === 0) return;
+        watching = editor.review.storedGeneration();
+        offHistory = editor.review.onStoredHistory((change) => {
+          if (attached && (change.before === watching || change.after === watching)) launch('history');
+        });
+      },
+      // A review that could not be put on screen is not one that was settled, so it is handled as a review that did not land.
+      () => undefined,
+    );
+  };
+
+  const start = (): void => {
+    if (!queue.busy()) {
+      begin(body);
+      return;
+    }
+    // A commit for this document may still be on its way — the writer settled it and came back at once — so it starts behind that commit,
+    // against the body the store holds then.
+    void queue.settled().then(async () => {
+      if (!attached) return;
+      const reports = await editor.flush().catch(() => []);
+      if (!attached) return;
+      begin(reports.find((report) => typeof report.body === 'string')?.body ?? body);
+    });
+  };
+
+  gate?.attach((generation) => {
+    if (attached && generation === watching) launch('resolution');
+  });
+
+  const watch: StoredReviewWatch = {
+    stop: () => {
+      mounted = false;
+      detach();
+    },
+    replaced: () => {
+      newest = null;
+      retryable = null;
+      detach();
+    },
+    agentEdit: (outcome) => {
+      if (outcome.landed === 'replaced' && outcome.reason === 'review') watch.replaced();
+    },
+    retry: () => {
+      const capture = retryable;
+      if (!attached || capture === null) return;
+      // The text moved on since the request was captured, so there is no resolution left to finish.
+      if (editor.getContent() !== capture.accepted || editor.review.rejectedBody() !== capture.rejected) {
+        retryable = null;
+        return;
+      }
+      launch(capture.kind);
+    },
+  };
+  start();
+  return watch;
 }

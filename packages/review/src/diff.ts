@@ -7,11 +7,13 @@
  * two renderings) and a review the writer has since resolved (the editor's two projections).
  *
  * **Tokens.** A word, a run of spaces or one punctuation character; a Markdown mark (`*`, `_`, `~`, `\`, `#`, `>`, `-` at
- * a line start, a bracket) is punctuation, so a fragment that carries syntax is compared as the characters it is.
+ * a line start, a bracket) is punctuation, so a fragment that carries syntax is compared as the characters it is. A
+ * token is a whole character: an emoji is one token, never two surrogate halves, while every offset stays a UTF-16 offset
+ * into the text it came from.
  *
- * **Cost.** The common prefix and suffix are trimmed first, so the table is only as large as the changed middle; past
- * `TOKENS_MAX` tokens on either side, or `CELLS_MAX` cells of the table, the diff refuses (`null`) rather than allocating a
- * table a scene should never need.
+ * **Cost.** The common prefix and suffix are trimmed first, so the table is only as large as the changed middle.
+ * Tokenizing stops at `TOKENS_MAX` tokens on either side, and past `CELLS_MAX` cells of the table the diff refuses
+ * (`null`) rather than allocating a table that would stall the renderer it runs on.
  */
 
 /** One token of a text: its characters and where it stands in the text it came from. */
@@ -36,27 +38,62 @@ export interface Region {
 export const TOKENS_MAX = 40_000;
 
 /**
- * The most cells the table over the changed middle may hold before the diff refuses: the table two texts of about 16 000
- * tokens each need (a scene of some 10 000 words), 1 GiB of `Uint32`. A token count per side alone would allow far more.
+ * The most cells the table over the changed middle may hold before the diff refuses: 4 194 304 cells, 16 MiB of
+ * `Uint32`, which is a changed middle of about 2 000 tokens a side. A wholesale rewrite bigger than that is refused
+ * rather than allocated on the thread that is showing the writer the import; the caller reports the refusal.
  */
-export const CELLS_MAX = 268_435_456;
+export const CELLS_MAX = 4_194_304;
 
 const WORD = /[\p{L}\p{N}_]/u;
 
-/** The tokens of a text, in order. */
-export function tokenize(text: string): Token[] {
+const isHigh = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
+const isLow = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff;
+
+/** The length in UTF-16 code units of the character that starts at `at`: two for a surrogate pair. */
+const charLength = (text: string, at: number): number => (at + 1 < text.length && isHigh(text.charCodeAt(at)) && isLow(text.charCodeAt(at + 1)) ? 2 : 1);
+
+/** Whether an offset falls between the two halves of a surrogate pair, where no character boundary is. */
+export function splitsPair(text: string, at: number): boolean {
+  return at > 0 && at < text.length && isHigh(text.charCodeAt(at - 1)) && isLow(text.charCodeAt(at));
+}
+
+/** `text` shortened to `max` characters, never cut between the halves of a surrogate pair. */
+export function clampAtBoundary(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return text.slice(0, splitsPair(text, max) ? max - 1 : max);
+}
+
+/** Whether every surrogate in the text has its partner: a lone half cannot be written as a run of text. */
+export function wellFormed(text: string): boolean {
+  for (let at = 0; at < text.length; at += 1) {
+    const code = text.charCodeAt(at);
+    if (isHigh(code)) {
+      if (at + 1 >= text.length || !isLow(text.charCodeAt(at + 1))) return false;
+      at += 1;
+      continue;
+    }
+    if (isLow(code)) return false;
+  }
+  return true;
+}
+
+/** The tokens of a text up to `limit`, in order; `null` when the text holds more than the limit. */
+function tokenizeBounded(text: string, limit: number): Token[] | null {
   const out: Token[] = [];
   let at = 0;
   while (at < text.length) {
-    const char = text.charAt(at);
-    const klass = /\s/u.test(char) ? 0 : WORD.test(char) ? 1 : 2;
-    let end = at + 1;
+    if (out.length >= limit) return null;
+    const size = charLength(text, at);
+    const unit = text.slice(at, at + size);
+    const klass = /\s/u.test(unit) ? 0 : WORD.test(unit) ? 1 : 2;
+    let end = at + size;
     // A word and a run of spaces stay whole; anything else is one token, so punctuation is compared character by character.
     while (klass !== 2 && end < text.length) {
-      const next = text.charAt(end);
+      const nextSize = charLength(text, end);
+      const next = text.slice(end, end + nextSize);
       const nextKlass = /\s/u.test(next) ? 0 : WORD.test(next) ? 1 : 2;
       if (nextKlass !== klass) break;
-      end += 1;
+      end += nextSize;
     }
     out.push({ text: text.slice(at, end), from: at, to: end });
     at = end;
@@ -64,14 +101,19 @@ export function tokenize(text: string): Token[] {
   return out;
 }
 
+/** The tokens of a text, in order. */
+export function tokenize(text: string): Token[] {
+  return tokenizeBounded(text, Number.MAX_SAFE_INTEGER) ?? [];
+}
+
 /**
  * The regions that turn `a` (the rejected text) into `b` (the accepted one), in order. `null` when either text is too
  * long to diff, or when the two texts are not the same text with changes (an empty side is allowed).
  */
 export function diffRegions(a: string, b: string): Region[] | null {
-  const left = tokenize(a);
-  const right = tokenize(b);
-  if (left.length > TOKENS_MAX || right.length > TOKENS_MAX) return null;
+  const left = tokenizeBounded(a, TOKENS_MAX);
+  const right = tokenizeBounded(b, TOKENS_MAX);
+  if (left === null || right === null) return null;
 
   let start = 0;
   while (start < left.length && start < right.length && left[start]?.text === right[start]?.text) start += 1;
@@ -125,8 +167,10 @@ export function diffRegions(a: string, b: string): Region[] | null {
       middle.push({ kind: 'insert', aFrom: (left[start + i] as Token).from, aTo: (left[start + i] as Token).from, bFrom: (right[start + j] as Token).from, bTo: (right[start + j] as Token).to });
       j += 1;
     }
-    const bAt = (): number => (j < n ? (right[start + j] as Token).from : b.length);
-    const aAt = (): number => (i < m ? (left[start + i] as Token).from : a.length);
+    // What one side still holds when the other is used up stands where the changed middle ends, which is where the
+    // common suffix begins — not at the end of the text.
+    const bAt = (): number => right[start + j]?.from ?? b.length;
+    const aAt = (): number => left[start + i]?.from ?? a.length;
     while (i < m) {
       middle.push({ kind: 'delete', aFrom: (left[start + i] as Token).from, aTo: (left[start + i] as Token).to, bFrom: bAt(), bTo: bAt() });
       i += 1;

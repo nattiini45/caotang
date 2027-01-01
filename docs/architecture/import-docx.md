@@ -74,10 +74,14 @@ what a pending review is derived from, so the two texts can never disagree about
 block is returned with the block of the other walk that came from the same paragraph (`alignment`), so a paragraph only one walk holds
 is a whole paragraph a change deleted or inserted. They differ in nothing else by construction: a note reference inside a change still
 counts in both walks, so the labels after it agree, and **a picture inside a tracked change is left out of both** with a
-`tracked-change` loss, because a review holds words only. A comment is still a note of the scene that owns its anchor, and is
-additionally returned as a review comment with the passage it anchored, with the emphasis the block's Markdown gives it. A change or
+`tracked-change` loss, because a review holds words only. A fragment a walk does not hold — a deletion in the accepted walk, an
+insertion in the rejected one — leaves that walk as it was: the fragment's run sizes and page breaks are put back, and a comment
+range open around it keeps the passage it had anchored before it. A comment is still a note of the scene that owns its anchor, and
+is additionally returned as a review comment with the passage it anchored, with the emphasis the block's Markdown gives it and
+without the words of a change the walk does not hold: a comment spanning `A`, a deleted `old` and `B` is anchored to `AB`. A change or
 a comment is keyed to the block its paragraph produced in the accepted document, or, when a change deleted the whole paragraph, to the
-block of the rejected document. A batch zip offsets each file's changes and comments to the merged document, and the rejected
+block of the rejected document. A change is recorded whenever its fragment rendered to anything at all, a space or a tab included;
+only a fragment that rendered to nothing — the picture a change carried — is not recorded. A batch zip offsets each file's changes and comments to the merged document, and the rejected
 document's own notes, comments and losses to the rejected document's blocks.
 
 ## 5. Pictures, tables and what is dropped
@@ -104,6 +108,7 @@ in the preview's `'self'` Worker with a timeout and Cancel. Every imported text 
 
 `packages/import-docx/test` builds synthetic `.docx` zips: heading styles and a `basedOn` chain, a Shunn manuscript (centred
 "Chapter One" and `#` breaks), a Google Docs export, German style names, a TOC field, tracked changes in all four modes —
-review mode's two renderings, its comments, and the note and the pictures inside a change —, footnotes,
+review mode's two renderings, its comments, and the note and the pictures inside a change, a discarded run's page break and size,
+and a whitespace-only change —, footnotes,
 endnotes, comments, literal Markdown punctuation beside real formatting, a list, a quote, a table, direct and nested text boxes,
 a PNG, two pictures in one picture-only paragraph, grouped drawings with pictures and text boxes, an EMF and an SVG, a `javascript:` link, and a batch zip with unreadable members.

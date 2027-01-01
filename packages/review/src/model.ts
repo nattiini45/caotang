@@ -9,7 +9,8 @@
  *
  * **Why offsets into the body and not a second copy of the text.** The project format's rule is that a body file stays
  * the writer's own Markdown (project-format §3); a second copy of the scene in the manifest would drift the moment the
- * writer typed. An offset that no longer matches its fragment is re-anchored or dropped, never trusted.
+ * writer typed. An offset that no longer matches its fragment is re-anchored or dropped, never trusted, and the words
+ * around it are kept with it so a deletion — which has no words in the body to look for — can be found again.
  */
 
 /** What a pending change does to the text: `insert` adds words that are in the body, `delete` takes words that are not. */
@@ -25,6 +26,18 @@ export interface ReviewChange {
   readonly date?: string;
 }
 
+/**
+ * A change a source described, with what the source can say about which change it was and where it stood. A caller that
+ * re-derives an entry passes the previous entry's suggestions, which carry both, so a suggestion that survives keeps its
+ * reviewer and a repeated fragment is not credited to the wrong one.
+ */
+export interface ReviewChangeSource extends ReviewChange {
+  /** The id the source gave the change, when it has one: a suggestion that survives a re-derivation keeps it. */
+  readonly id?: string;
+  /** Where the source placed the change in the accepted body, when it knows. */
+  readonly at?: number;
+}
+
 /** One pending suggestion, placed in the document's stored body. */
 export interface ReviewSuggestion extends ReviewChange {
   /** `s1`, `s2`, … in document order. Local to the entry; nothing outside the project refers to it. */
@@ -34,6 +47,13 @@ export interface ReviewSuggestion extends ReviewChange {
    * where its text would come back, so a replacement is a delete and an insert at the same offset.
    */
   readonly at: number;
+  /**
+   * The body text that stands immediately before `at` (empty at the start of the body), up to `REVIEW_CONTEXT_MAX`
+   * characters. Absent in an entry written before contexts were kept: such a deletion can only keep its offset.
+   */
+  readonly before?: string;
+  /** The body text that stands immediately after the suggestion's place: after `at + text.length` for an insertion, after `at` for a deletion. */
+  readonly after?: string;
 }
 
 /** One comment a reviewer left against a passage of the body. */
@@ -59,6 +79,11 @@ export interface ReviewCommentSource {
   readonly text: string;
   /** The passage it was anchored to; empty when the source anchored nothing. */
   readonly anchor: string;
+  /**
+   * Where the anchored passage starts in the accepted body, when the source knows. A comment whose passage cannot be
+   * found is dropped and counted, never placed at a guess.
+   */
+  readonly at?: number;
   readonly author?: string;
   readonly date?: string;
 }
@@ -73,6 +98,8 @@ export const REVIEW_TEXT_MAX = 20_000;
 export const REVIEW_AUTHOR_MAX = 200;
 /** A comment's anchored passage, in characters. */
 export const REVIEW_ANCHOR_MAX = 2_000;
+/** The body text an entry keeps on each side of a suggestion's place, so the suggestion can be found again after an edit. */
+export const REVIEW_CONTEXT_MAX = 80;
 
 /** An entry with nothing in it: what a document has when its last suggestion was settled. */
 export const EMPTY_REVIEW: ReviewEntry = { suggestions: [], comments: [] };

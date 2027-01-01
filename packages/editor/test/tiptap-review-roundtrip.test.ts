@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * #439 — a stored review shown in place: `showReview` puts the rejected text on screen and marks the difference to the accepted text as
- * suggestions that belong to no tool call, and `review.rejectedBody()` reads the all-rejected projection back out of the live document.
+ * #439 — a stored review shown in place: `showReview` marks the difference from the rejected text to the accepted text as suggestions
+ * that belong to no tool call, and `review.rejectedBody()` reads the all-rejected projection back out of the live document.
  *
  * ## What is measured, and against what
  *
@@ -14,9 +14,14 @@
  * - The mounts here never ask for the review layer, so an on-demand load is the only thing that can put marks on screen; one mount is in
  *   review mode already, where no view is built again.
  * - A layer that cannot load, and a stand-in diff engine that calls two different texts equal, are both seen to leave the accepted text.
+ * - A review that is not shown leaves the document, the view and the store as they were: the dirty editor, the failed layer, the
+ *   superseded load and the refused marks are each read back as the same document node, the same view and the same pending write.
+ * - Every document state the view passes through is recorded (`onChange`), so the rejected text is seen never to be in the editable
+ *   view unmarked.
  */
 import { describe, expect, it, vi } from 'vitest';
 import { REVIEW_ACCEPT } from '../src/tiptap/extensions.js';
+import type { TiptapMountOptions } from '../src/tiptap/index.js';
 import { loadSuggestionLayer } from '../src/tiptap/suggestions.js';
 import type { DiffEngine } from '../src/tiptap/suggestions.js';
 import { focusDom, mountInto, mountStored } from './tiptap-harness.js';
@@ -32,6 +37,9 @@ const REJECTED =
   'The rain kept falling on the harbour.\n\n' +
   'The clerk counted the crates twice, and nobody believed the manifest.\n\n' +
   'The ship had already gone.\n';
+
+/** The accepted text with the writer's keystroke at its start: what the editor shows once `Typed. ` is typed into it. */
+const TYPED = ACCEPTED.replace('The rain', 'Typed. The rain');
 
 /** A diff engine that calls two different texts equal: the marks it makes cannot add up to the accepted text. */
 const blind: DiffEngine = { diff_main: (text) => [[0, text]], diff_cleanupSemantic: () => {} };
@@ -140,7 +148,7 @@ describe('a stored review that cannot be shown as marks', () => {
     expect(marks(host)).toBe(0);
   });
 
-  it('reports typing that arrives while the review layer loads as unsaved, and keeps the accepted text', async () => {
+  it('reports typing that arrives while the review layer loads as unsaved, and keeps the typing', async () => {
     let release = (): void => undefined;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -157,15 +165,17 @@ describe('a stored review that cannot be shown as marks', () => {
     expect(instance.hasUnsavedEdits()).toBe(true);
     release();
     expect(await landing).toEqual({ landed: 'replaced', reason: 'unsaved' });
-    expect(instance.getContent()).toBe(ACCEPTED);
+    expect(instance.getContent()).toBe(TYPED);
+    expect(instance.hasUnsavedEdits()).toBe(true);
   });
 
-  it('replaces the text, and says so, when the writer has unsaved edits', async () => {
+  it('leaves the text and the unsaved edit alone, and says so, when the writer has unsaved edits', async () => {
     const { instance, editor } = await mountInto(ACCEPTED);
     editor.view.dispatch(editor.state.tr.insertText('Typed. ', 1));
     expect(instance.hasUnsavedEdits()).toBe(true);
     expect(await instance.showReview(REJECTED, ACCEPTED)).toEqual({ landed: 'replaced', reason: 'unsaved' });
-    expect(instance.getContent()).toBe(ACCEPTED);
+    expect(instance.getContent()).toBe(TYPED);
+    expect(instance.hasUnsavedEdits()).toBe(true);
   });
 });
 
@@ -279,32 +289,213 @@ describe('an agent edit while a stored review is on screen (#439)', () => {
 });
 
 describe('typing that arrives while a stored review is being shown (#439)', () => {
-  it('never stores the rejected text: a keystroke typed while it is on screen unmarked is read again from the document the marks leave', async () => {
+  it('never stores the rejected text: an edit and a flush that arrive while the review is prepared write the writer\'s text', async () => {
     const { instance, editor, write } = await mountStored(ACCEPTED, { revision: 1, agentEditMode: 'suggestions' });
     const landing = instance.showReview(REJECTED, ACCEPTED);
-    // The rejected text is on screen from the first parse until the marks land. Typing inside that window is what the second
-    // landing's capture would freeze, and the store must never hold it.
+    // The rejected text is never put in the view, so this runs its course; it is here to reach the point a flush could once have
+    // read the rejected text out of the document, where a keystroke and a flush must still write the writer's text.
     for (let tick = 0; tick < 20 && instance.getContent() !== REJECTED; tick += 1) {
       await Promise.resolve();
     }
-    expect(instance.getContent()).toBe(REJECTED);
     editor.view.dispatch(editor.state.tr.insertText('Typed. ', 1));
-    await landing;
     await instance.flush();
+    await landing;
     const bodies = write.mock.calls.map((call) => call[0].body);
     expect(bodies.some((body) => body.includes('twice') || body.includes('believed'))).toBe(false);
-    expect(write).not.toHaveBeenCalled();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(bodies[0]).toContain('Typed. ');
   });
 
-  it('keeps a keystroke typed before the rejected text goes in: it is still stored as the writer edit', async () => {
+  it('keeps a keystroke typed while the review is prepared: it is still stored as the writer edit, and the review does not land', async () => {
     const { instance, editor, write } = await mountStored(ACCEPTED, { revision: 1, agentEditMode: 'suggestions' });
     const landing = instance.showReview(REJECTED, ACCEPTED);
     editor.view.dispatch(editor.state.tr.insertText('Typed. ', 1));
-    await landing;
+    expect(await landing).toEqual({ landed: 'replaced', reason: 'unsaved' });
     await instance.flush();
     expect(write).toHaveBeenCalledTimes(1);
     const sent = write.mock.calls[0]?.[0];
-    expect(sent?.body).toContain('Typed. ');
+    expect(sent?.body).toBe(TYPED);
     expect(sent?.body).not.toContain('twice');
   });
 });
+
+describe('a stored review that is not shown (#439)', () => {
+  it('leaves the document, the view and the pending write alone when the writer has unsaved edits', async () => {
+    const { host, instance, editor, write, autosave } = await mountStored(ACCEPTED, { revision: 1 });
+    const view = focusDom(host);
+    editor.view.dispatch(editor.state.tr.insertText('Typed. ', 1));
+    const doc = editor.state.doc;
+    const transactions = vi.fn();
+    editor.on('transaction', transactions);
+    expect(await instance.showReview(REJECTED, ACCEPTED)).toEqual({ landed: 'replaced', reason: 'unsaved' });
+    // Nothing was replaced, so no transaction reached the view, the document is the writer's own, and the store still holds the keystroke.
+    expect(transactions).not.toHaveBeenCalled();
+    expect(editor.state.doc).toBe(doc);
+    expect(focusDom(host)).toBe(view);
+    expect(instance.getContent()).toBe(TYPED);
+    expect(instance.hasUnsavedEdits()).toBe(true);
+    await instance.flush();
+    expect(write).toHaveBeenCalledTimes(1);
+    const sent = write.mock.calls[0]?.[0];
+    expect(sent?.body).toBe(TYPED);
+    expect(sent?.expectedRevision).toBe(1);
+    expect(autosave.status('doc-under-test').revision).toBe(2);
+  });
+
+  it('leaves the document, the view and the store alone when the review layer cannot be loaded', async () => {
+    const failure = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { host, instance, editor, write, autosave } = await mountStored(ACCEPTED, {
+      revision: 1,
+      loadReviewLayer: async () => {
+        throw new Error('chunk failed');
+      },
+    });
+    const view = focusDom(host);
+    const doc = editor.state.doc;
+    const transactions = vi.fn();
+    editor.on('transaction', transactions);
+    expect(await instance.showReview(REJECTED, ACCEPTED)).toEqual({ landed: 'replaced', reason: 'no-layer' });
+    // The document already holds the accepted text: no replacement, no re-seat of the store, no write.
+    expect(transactions).not.toHaveBeenCalled();
+    expect(editor.state.doc).toBe(doc);
+    expect(focusDom(host)).toBe(view);
+    expect(instance.getContent()).toBe(ACCEPTED);
+    expect(instance.hasUnsavedEdits()).toBe(false);
+    await instance.flush();
+    expect(write).not.toHaveBeenCalled();
+    expect(autosave.status('doc-under-test').revision).toBe(1);
+    failure.mockRestore();
+  });
+});
+
+describe('a newer load while a stored review is being shown (#439)', () => {
+  it('never rolls a completed replacement back: a layer that arrives after it is not attached, and nothing lands', async () => {
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { host, instance, editor, write, autosave } = await mountStored(ACCEPTED, {
+      revision: 1,
+      loadReviewLayer: async () => {
+        await gate;
+        return loadSuggestionLayer();
+      },
+    });
+    const view = focusDom(host);
+    const landing = instance.showReview(REJECTED, ACCEPTED);
+    // The agent's turn takes over and completes while the chunk is still loading.
+    expect(await instance.showAgentEdit(NEXT, agentTurn())).toEqual({ landed: 'replaced', reason: 'off' });
+    expect(instance.getContent()).toBe(NEXT);
+    release();
+    expect(await landing).toEqual({ landed: 'replaced', reason: 'superseded' });
+    expect(instance.getContent()).toBe(NEXT);
+    expect(instance.review.state().pending).toBe(0);
+    expect(focusDom(host)).toBe(view);
+    await instance.flush();
+    expect(write).not.toHaveBeenCalled();
+    expect(autosave.status('doc-under-test').revision).toBe(2);
+    // The writer's next keystroke is written against the agent's revision, from the agent's text.
+    editor.view.dispatch(editor.state.tr.insertText('Typed. ', 1));
+    await instance.flush();
+    const sent = write.mock.calls[0]?.[0];
+    expect(sent?.expectedRevision).toBe(2);
+    expect(sent?.body).toContain('long since sailed');
+    expect(sent?.body).not.toContain('twice');
+  });
+});
+
+describe('the rejected text in the editable view (#439)', () => {
+  it('is never there: the marked review is committed in one step, on a mount with the layer and on one that loads it', async () => {
+    const mounts: Array<Partial<TiptapMountOptions>> = [{}, { agentEditMode: 'suggestions' }];
+    for (const opts of mounts) {
+      const seen: Array<{ content: string; pending: number }> = [];
+      const mounted = await mountInto(ACCEPTED, {
+        ...opts,
+        onChange: () => seen.push({ content: mounted.instance.getContent(), pending: mounted.instance.review.state().pending }),
+      });
+      expect(await mounted.instance.showReview(REJECTED, ACCEPTED)).toEqual({ landed: 'suggestions', suggestions: 2 });
+      // One document state, and it is the accepted text with its marks: the rejected text was never the editable document.
+      expect(seen).toEqual([{ content: ACCEPTED, pending: 2 }]);
+      expect(mounted.instance.review.rejectedBody()).toBe(REJECTED);
+      expect(marks(mounted.host)).toBeGreaterThan(0);
+    }
+  });
+
+  it('is never there when the marks are refused: every document the view passes through is the accepted text', async () => {
+    // The editor holds the accepted text, and then another body: the refused marks put the accepted text there, in one step, and
+    // the rejected text is never the document in between.
+    for (const initial of [ACCEPTED, NEXT]) {
+      const seen: string[] = [];
+      const mounted = await mountInto(initial, {
+        loadReviewLayer: () => loadSuggestionLayer(blind),
+        onChange: () => seen.push(mounted.instance.getContent()),
+      });
+      expect(await mounted.instance.showReview(REJECTED, ACCEPTED)).toEqual({ landed: 'replaced', reason: 'mismatch' });
+      expect(seen.filter((body) => body !== ACCEPTED)).toEqual([]);
+      expect(mounted.instance.getContent()).toBe(ACCEPTED);
+      expect(marks(mounted.host)).toBe(0);
+    }
+  });
+});
+
+describe('which stored review is on screen (#439)', () => {
+  it('mints one generation per landed review, and answers none while no stored review is on screen', async () => {
+    const { instance } = await mountInto(ACCEPTED);
+    expect(instance.review.storedGeneration()).toBe(0);
+    expect(await instance.showReview(REJECTED, ACCEPTED)).toEqual({ landed: 'suggestions', suggestions: 2 });
+    const first = instance.review.storedGeneration();
+    expect(first).toBeGreaterThan(0);
+    // Every suggestion accepted: nothing of a stored review is on screen any more, and accepting is not an edit to save.
+    expect(instance.review.acceptAll()).toBe(2);
+    expect(instance.review.storedGeneration()).toBe(0);
+    // The same editor shows the same pair again, and it is another review: a generation is never reused.
+    expect(await instance.showReview(REJECTED, ACCEPTED)).toEqual({ landed: 'suggestions', suggestions: 2 });
+    expect(instance.review.storedGeneration()).toBeGreaterThan(first);
+  });
+
+  it('answers none for the marks of an agent edit', async () => {
+    const { instance } = await mountInto(ACCEPTED, { agentEditMode: 'suggestions' });
+    expect((await instance.showAgentEdit(NEXT, agentTurn())).landed).toBe('suggestions');
+    expect(instance.review.state().pending).toBeGreaterThan(0);
+    expect(instance.review.storedGeneration()).toBe(0);
+  });
+
+  it('tells of an undo or redo that changed a stored review\'s marks, with the generation before and after', async () => {
+    const { instance } = await mountInto(ACCEPTED);
+    await instance.showReview(REJECTED, ACCEPTED);
+    const generation = instance.review.storedGeneration();
+    const changes: Array<{ direction: string; before: number; after: number }> = [];
+    const off = instance.review.onStoredHistory((change) => changes.push(change));
+    // A resolution is not a history transaction: it settles the marks and reports nothing.
+    expect(instance.review.rejectAll()).toBe(2);
+    expect(changes).toEqual([]);
+    expect(instance.undo()).toBe(true);
+    expect(changes).toEqual([{ direction: 'undo', before: 0, after: generation }]);
+    expect(instance.review.storedGeneration()).toBe(generation);
+    expect(instance.redo()).toBe(true);
+    expect(changes).toEqual([
+      { direction: 'undo', before: 0, after: generation },
+      { direction: 'redo', before: generation, after: 0 },
+    ]);
+    // The listener is let go of, and a later undo reports nothing.
+    off();
+    expect(instance.undo()).toBe(true);
+    expect(changes).toHaveLength(2);
+  });
+
+  it('reports nothing for a plain edit and its undo, which leave the marks as they are', async () => {
+    // The mount asks for the review layer, so the view is not built again and `editor` is the one the review landed in.
+    const { instance, editor } = await mountInto(ACCEPTED, { agentEditMode: 'suggestions' });
+    await instance.showReview(REJECTED, ACCEPTED);
+    const changes: unknown[] = [];
+    const off = instance.review.onStoredHistory((change) => changes.push(change));
+    editor.view.dispatch(editor.state.tr.insertText('Typed. ', 1));
+    expect(instance.undo()).toBe(true);
+    // The keystroke is gone, the marks are as they were, and nothing was reported.
+    expect(instance.getContent()).toBe(ACCEPTED);
+    expect(instance.review.state().pending).toBe(2);
+    expect(changes).toEqual([]);
+    off();
+  });
+});
+

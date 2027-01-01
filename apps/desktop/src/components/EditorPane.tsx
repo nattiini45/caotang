@@ -65,7 +65,7 @@ import { takePending } from '../app/review-notice.js';
 import { pendingNotice, unresolvedNotice } from '../app/review-text.js';
 import type { ProjectSession } from '../app/session.js';
 import type { AgentEditMode } from '../app/settings.js';
-import { resolutionGate, startStoredReview, type StoredReviewWatch } from '../app/stored-review.js';
+import { createStoredReviewQueue, resolutionGate, startStoredReview, type StoredReviewWatch } from '../app/stored-review.js';
 import { registerSelectionReader } from '../app/test-hook.js';
 import type { TargetProgress } from '../app/session-progress.js';
 import { ImportNotice, usePictureImporter } from '../media/picture-hooks.js';
@@ -277,6 +277,8 @@ function DocumentEditor({
   // (stored-review.ts).
   const storedWatch = useRef<StoredReviewWatch | null>(null);
   const reviewGate = useMemo(() => (editor === null ? null : resolutionGate(editor.review)), [editor]);
+  // The session's queue of review commits: one made just before the writer leaves a document is finished before the next one starts.
+  const reviewQueue = useMemo(() => createStoredReviewQueue(), [session]);
   const barReview = reviewGate?.review ?? null;
   const [load, setLoad] = useState<LoadResult | null>(null);
   const [bannerOpen, setBannerOpen] = useState(true);
@@ -336,6 +338,8 @@ function DocumentEditor({
           module.reportLanding(outcome, report);
         } else {
           await editor.setContent(mark.body, { historyExcluded: true, discardUnsaved: true, revision: mark.revision });
+          // The reviewed text was replaced under the marks: nothing more is written for this document (stored-review.ts).
+          storedWatch.current?.replaced();
         }
       } catch (error: unknown) {
         if (error instanceof LoadSupersededError) return false;
@@ -392,19 +396,23 @@ function DocumentEditor({
       editor,
       {
         entry: () => session.state.manifest.review?.[docId] ?? null,
-        set: (entry) => {
-          session.dispatch('review.set', { docId, entry });
-        },
+        set: (entry) => session.dispatch('review.set', { docId, entry }),
       },
       getBody(session.state, docId),
       reviewGate,
+      reviewQueue,
     );
     storedWatch.current = watch;
     return () => {
       storedWatch.current = null;
       watch.stop();
     };
-  }, [editor, session, docId, reviewGate]);
+  }, [editor, session, docId, reviewGate, reviewQueue]);
+
+  // A resolution the store did not confirm is asked for again once the document's save is clean (stored-review.ts).
+  useEffect(() => {
+    if (save.state === 'clean') storedWatch.current?.retry();
+  }, [editor, save.state, revision]);
 
   // What an earlier visit left marked is said once, whichever mode this visit opened in: the row is taken on every open, so it cannot
   // outlive the mode and be said later about a scene the writer has since edited another way (editor-engine §15).

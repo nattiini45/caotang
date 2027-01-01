@@ -1,0 +1,146 @@
+/**
+ * What the review's third round fixed (review.md §3, §5; issue #439, PR #1191): a deletion follows the text around it
+ * instead of keeping a stale offset, a repeated insertion is not dropped for a later valid match, a trailing deletion
+ * stays before the common suffix, an emoji is never cut into surrogate halves, an author is credited by the suggestion
+ * that survived rather than by its words, a comment keeps the passage the source named, and the diff refuses a table
+ * that would stall the renderer.
+ */
+import { describe, expect, it } from 'vitest';
+
+import { REVIEW_TEXT_MAX, diffRegions, entryMatches, readEntry, reanchor, rejectedText, reviewEntryOf } from '../src/index.js';
+
+/** Whether the text holds a surrogate half with no partner: no XML run can carry one. */
+function hasLoneSurrogate(text: string): boolean {
+  for (let at = 0; at < text.length; at += 1) {
+    const code = text.charCodeAt(at);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = at + 1 < text.length ? text.charCodeAt(at + 1) : 0;
+      if (next < 0xdc00 || next > 0xdfff) return true;
+      at += 1;
+      continue;
+    }
+    if (code >= 0xdc00 && code <= 0xdfff) return true;
+  }
+  return false;
+}
+
+describe('a deletion that no longer stands where the entry says', () => {
+  it('follows the text around it, so reopening reads the words back in their place', () => {
+    const entry = reviewEntryOf('A B', 'A old B')!;
+    expect(entry.suggestions).toEqual([{ id: 's1', kind: 'delete', at: 2, text: 'old ', before: 'A ', after: 'B' }]);
+    const moved = 'X A B';
+    // The offset is stale: the entry must say so rather than put the words back where they used to stand.
+    expect(entryMatches(moved, entry)).toBe(false);
+    const reanchored = reanchor(moved, entry);
+    expect(reanchored.dropped).toBe(0);
+    expect(reanchored.entry?.suggestions[0]?.at).toBe(4);
+    expect(rejectedText(moved, reanchored.entry!)).toBe('X A old B');
+  });
+
+  it('refuses a placement it cannot tell apart, rather than guessing', () => {
+    // The same context stands twice in the body and both places are as far from where the deletion stood: the deletion
+    // is dropped and counted, never put back at a guess.
+    const entry = { suggestions: [{ id: 's1', kind: 'delete' as const, at: 4, text: 'old ', before: 'A ', after: 'B' }], comments: [] };
+    const reanchored = reanchor('A B A B', entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.droppedComments).toBe(0);
+    expect(reanchored.entry).toBeNull();
+  });
+});
+
+describe('reanchor with a repeated insertion', () => {
+  it('keeps both of two identical insertions that still stand, the later match included', () => {
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 20, text: 'ab' },
+        { id: 's2', kind: 'insert' as const, at: 40, text: 'ab' },
+      ],
+      comments: [],
+    };
+    const body = 'x ab y ab z';
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(0);
+    expect(reanchored.entry?.suggestions.map((suggestion) => suggestion.at)).toEqual([2, 7]);
+    expect(rejectedText(body, reanchored.entry!)).toBe('x  y  z');
+  });
+});
+
+describe('a trailing deletion', () => {
+  it('stays before the common suffix, so rejecting all reads back to the rejected text', () => {
+    const rejected = 'p y w z s';
+    const accepted = 'p w s';
+    const entry = reviewEntryOf(accepted, rejected)!;
+    expect(rejectedText(accepted, entry)).toBe(rejected);
+  });
+});
+
+describe('an emoji in a tracked change', () => {
+  it('is never cut into surrogate halves', () => {
+    const accepted = 'a \u{1F600} b';
+    const rejected = 'a \u{1F603} b';
+    const entry = reviewEntryOf(accepted, rejected)!;
+    for (const suggestion of entry.suggestions) expect(hasLoneSurrogate(suggestion.text)).toBe(false);
+    expect(rejectedText(accepted, entry)).toBe(rejected);
+  });
+
+  it('is not cut in half when a stored fragment is clamped to its cap', () => {
+    const text = `${'x'.repeat(REVIEW_TEXT_MAX - 1)}\u{1F600}`;
+    const entry = readEntry({ suggestions: [{ id: 's1', kind: 'insert', at: 0, text }] });
+    const stored = entry?.suggestions[0]?.text ?? '';
+    expect(stored.length).toBeLessThanOrEqual(REVIEW_TEXT_MAX);
+    expect(hasLoneSurrogate(stored)).toBe(false);
+  });
+});
+
+describe('who a surviving suggestion is credited to', () => {
+  it('is the reviewer whose own suggestion still stands, not the first source with the same words', () => {
+    const accepted = 'one bright two bright three';
+    const rejected = 'one bright two three';
+    const entry = reviewEntryOf(accepted, rejected, [
+      { id: 's1', kind: 'insert', text: 'bright', author: 'A', at: 4 },
+      { id: 's2', kind: 'insert', text: 'bright', author: 'B', at: 16 },
+    ])!;
+    expect(entry.suggestions).toHaveLength(1);
+    expect(entry.suggestions[0]?.author).toBe('B');
+    expect(entry.suggestions[0]?.id).toBe('s2');
+  });
+
+  it('is the reviewer who made a change that is nothing but whitespace', () => {
+    // The words the reviewer changed are a single space; the diff reads the whole phrase as the change, and the space
+    // stands inside it.
+    const entry = reviewEntryOf('ice cream', 'icecream', [{ kind: 'insert', text: ' ', author: 'M. Reviewer' }])!;
+    // The diff reads the pair as a replacement: the one word taken out, the two words and the space put in.
+    expect(entry.suggestions.map((suggestion) => suggestion.kind)).toEqual(['delete', 'insert']);
+    expect(entry.suggestions.find((suggestion) => suggestion.kind === 'insert')?.author).toBe('M. Reviewer');
+    expect(entry.suggestions.find((suggestion) => suggestion.kind === 'delete')?.author).toBeUndefined();
+  });
+
+  it('is nobody when two sources name the same words and neither says where it stood', () => {
+    const entry = reviewEntryOf('one bright two bright three', 'one bright two three', [
+      { kind: 'insert', text: 'bright', author: 'A' },
+      { kind: 'insert', text: 'bright', author: 'B' },
+    ])!;
+    expect(entry.suggestions[0]?.author).toBeUndefined();
+  });
+});
+
+describe('a comment the source placed', () => {
+  it('stands at the passage the source named, not at an earlier one that reads the same', () => {
+    const body = 'bright and bright';
+    const entry = reviewEntryOf(body, body, [], [{ text: 'Which one?', anchor: 'bright', at: 11 }])!;
+    expect(entry.comments).toEqual([{ id: 'c1', at: 11, anchor: 'bright', text: 'Which one?' }]);
+  });
+
+  it('makes an entry stop matching when its passage no longer stands there', () => {
+    const entry = reviewEntryOf('The lighthouse stood bright.', 'The lighthouse stood bright.', [], [{ text: 'Why?', anchor: 'bright' }])!;
+    expect(entryMatches('The lighthouse stood dark.', entry)).toBe(false);
+  });
+});
+
+describe('the diff budget', () => {
+  it('refuses a changed middle that would stall the renderer instead of diffing it', () => {
+    const words = (prefix: string, count: number): string => Array.from({ length: count }, (_, index) => `${prefix}${index}`).join(' ');
+    // 3 000 words a side with nothing in common: about 36 million cells of table.
+    expect(diffRegions(words('a', 3000), words('b', 3000))).toBeNull();
+  });
+});

@@ -872,7 +872,7 @@ msgstr "{collectionCount, plural, one {# collection becomes collection keywords 
 msgid "{collectionCount, plural, one {Import # collection as keywords} other {Import # collections as keywords}}"
 msgstr "{collectionCount, plural, one {Import # collection as keywords} other {Import # collections as keywords}}"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{colours, plural, one {# colour or highlight was not kept} other {# colours or highlights were not kept}}"
 msgstr "{colours, plural, one {# colour or highlight was not kept} other {# colours or highlights were not kept}}"
@@ -907,10 +907,20 @@ msgstr "{comments, plural, one {# annotation became a scene note} other {# annot
 msgid "{comments, plural, one {# comment became a note} other {# comments became notes}}"
 msgstr "{comments, plural, one {# comment became a note} other {# comments became notes}}"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{comments, plural, one {# comment became a scene note} other {# comments became scene notes}}"
 msgstr "{comments, plural, one {# comment became a scene note} other {# comments became scene notes}}"
+
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
+#: apps/desktop/src/import-preview/docx-source.ts
+msgid "{comments, plural, one {# comment could not be placed on the passage it was written against, so it is kept as a scene note only.} other {# comments could not be placed on the passages they were written against, so they are kept as scene notes only.}}"
+msgstr "{comments, plural, one {# comment could not be placed on the passage it was written against, so it is kept as a scene note only.} other {# comments could not be placed on the passages they were written against, so they are kept as scene notes only.}}"
+
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
+#: apps/desktop/src/import-preview/docx-source.ts
+msgid "{comments, plural, one {# comment is kept on the passage it was written against, and as a scene note} other {# comments are kept on the passages they were written against, and as scene notes}}"
+msgstr "{comments, plural, one {# comment is kept on the passage it was written against, and as a scene note} other {# comments are kept on the passages they were written against, and as scene notes}}"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/skills/review.tsx
@@ -927,7 +937,7 @@ msgstr "{comments, plural, one {# comment} other {# comments}}"
 msgid "{comments, plural, one {Annotations become scene notes (#)} other {Annotations become scene notes (#)}}"
 msgstr "{comments, plural, one {Annotations become scene notes (#)} other {Annotations become scene notes (#)}}"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{comments, plural, one {Comments become scene notes (#)} other {Comments become scene notes (#)}}"
 msgstr "{comments, plural, one {Comments become scene notes (#)} other {Comments become scene notes (#)}}"
@@ -1524,7 +1534,7 @@ msgstr "{degree, select, least {at least} most {at most} other {about}} {count} 
 msgid "{degree, select, least {at least} most {at most} other {about}} {count} {target, plural, one {word} other {words}} this week"
 msgstr "{degree, select, least {at least} most {at most} other {about}} {count} {target, plural, one {word} other {words}} this week"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{deletions, plural, one {# deletion was read} other {# deletions were read}}"
 msgstr "{deletions, plural, one {# deletion was read} other {# deletions were read}}"
@@ -1533,6 +1543,26 @@ msgstr "{deletions, plural, one {# deletion was read} other {# deletions were re
 #: apps/desktop/src/components/shell/modern/new-menu.tsx
 msgid "{detail} · opens on desktop"
 msgstr "{detail} · opens on desktop"
+
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
+#: apps/desktop/src/import-preview/docx-source.ts
+msgid "{documents, plural, one {# document holds more tracked changes or comments than one review can keep, so it is imported without them.} other {# documents hold more tracked changes or comments than one review can keep, so they are imported without them.}}"
+msgstr "{documents, plural, one {# document holds more tracked changes or comments than one review can keep, so it is imported without them.} other {# documents hold more tracked changes or comments than one review can keep, so they are imported without them.}}"
+
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
+#: apps/desktop/src/import-preview/docx-source.ts
+msgid "{documents, plural, one {# document holds text the import could not match its tracked changes to, so it is imported without them.} other {# documents hold text the import could not match their tracked changes to, so they are imported without them.}}"
+msgstr "{documents, plural, one {# document holds text the import could not match its tracked changes to, so it is imported without them.} other {# documents hold text the import could not match their tracked changes to, so they are imported without them.}}"
+
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
+#: apps/desktop/src/import-preview/docx-source.ts
+msgid "{documents, plural, one {# document is imported without its tracked changes, because the import could not match it to the file with those changes rejected.} other {# documents are imported without their tracked changes, because the import could not match them to the file with those changes rejected.}}"
+msgstr "{documents, plural, one {# document is imported without its tracked changes, because the import could not match it to the file with those changes rejected.} other {# documents are imported without their tracked changes, because the import could not match them to the file with those changes rejected.}}"
+
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
+#: apps/desktop/src/import-preview/docx-source.ts
+msgid "{documents, plural, one {# document is too long for the import to work out its tracked changes, so it is imported without them.} other {# documents are too long for the import to work out their tracked changes, so they are imported without them.}}"
+msgstr "{documents, plural, one {# document is too long for the import to work out its tracked changes, so it is imported without them.} other {# documents are too long for the import to work out their tracked changes, so they are imported without them.}}"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model/runs.ts
@@ -1589,7 +1619,7 @@ msgstr "{duration} (not in the list)"
 msgid "{effect} a folder or document this project no longer has ({tool})"
 msgstr "{effect} a folder or document this project no longer has ({tool})"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{emf, plural, one {# Windows metafile picture (EMF or WMF) was left out} other {# Windows metafile pictures (EMF or WMF) were left out}}"
 msgstr "{emf, plural, one {# Windows metafile picture (EMF or WMF) was left out} other {# Windows metafile pictures (EMF or WMF) were left out}}"
@@ -1812,7 +1842,7 @@ msgstr "{file} is too large to import as {formatName}: the import reads files up
 msgid "{file} is too large to import as a table: the import reads files up to {limit} MB."
 msgstr "{file} is too large to import as a table: the import reads files up to {limit} MB."
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{file} is too large to import as a Word file ({limit} MB max)."
 msgstr "{file} is too large to import as a Word file ({limit} MB max)."
@@ -1961,12 +1991,12 @@ msgstr "{imageCount, plural, one {# embedded image} other {# embedded images}}"
 msgid "{images, plural, one {# image} other {# images}}"
 msgstr "{images, plural, one {# image} other {# images}}"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{indents, plural, one {# indent was not kept} other {# indents were not kept}}"
 msgstr "{indents, plural, one {# indent was not kept} other {# indents were not kept}}"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{insertions, plural, one {# insertion was read} other {# insertions were read}}"
 msgstr "{insertions, plural, one {# insertion was read} other {# insertions were read}}"
@@ -2057,7 +2087,7 @@ msgstr "{lines} {lineCount, plural, one {line} other {lines}} in {scenes} {scene
 msgid "{markdownCount, plural, one {# Markdown note becomes a prose document beside the screenplay.} other {# Markdown notes become prose documents beside the screenplay.}}"
 msgstr "{markdownCount, plural, one {# Markdown note becomes a prose document beside the screenplay.} other {# Markdown notes become prose documents beside the screenplay.}}"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{marks, plural, one {# changed paragraph mark was counted; the paragraphs were not merged} other {# changed paragraph marks were counted; the paragraphs were not merged}}"
 msgstr "{marks, plural, one {# changed paragraph mark was counted; the paragraphs were not merged} other {# changed paragraph marks were counted; the paragraphs were not merged}}"
@@ -2263,7 +2293,7 @@ msgstr "{named, plural, one {# chapter title came from the book’s contents} ot
 msgid "{names} are cued as one character. Use one spelling."
 msgstr "{names} are cued as one character. Use one spelling."
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{notes, plural, one {# note became a footnote of its scene} other {# notes became footnotes of their scenes}}"
 msgstr "{notes, plural, one {# note became a footnote of its scene} other {# notes became footnotes of their scenes}}"
@@ -2595,16 +2625,6 @@ msgstr "{resultCut} characters of this result were cut to keep the record small.
 msgid "{reused, plural, one {# picture was already in the project.} other {# pictures were already in the project.}}"
 msgstr "{reused, plural, one {# picture was already in the project.} other {# pictures were already in the project.}}"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#: apps/desktop/src/import-preview/docx-source.ts
-msgid "{reviewChanges, plural, one {# tracked change is kept as a suggestion you can accept or reject in the imported document} other {# tracked changes are kept as suggestions you can accept or reject in the imported documents}}"
-msgstr "{reviewChanges, plural, one {# tracked change is kept as a suggestion you can accept or reject in the imported document} other {# tracked changes are kept as suggestions you can accept or reject in the imported documents}}"
-
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#: apps/desktop/src/import-preview/docx-source.ts
-msgid "{reviewComments, plural, one {# comment is kept on the passage it was written against, and as a scene note} other {# comments are kept on the passages they were written against, and as scene notes}}"
-msgstr "{reviewComments, plural, one {# comment is kept on the passage it was written against, and as a scene note} other {# comments are kept on the passages they were written against, and as scene notes}}"
-
 #. A root of the picture sweep's inventory, named in the sentence that says why a sweep was refused. key is a document's journal key; root is the name of another root; reason is a sentence.
 #: apps/desktop/src/app/picture-retention-host.ts
 msgid "{root}: {reason}"
@@ -2844,7 +2864,7 @@ msgstr "{skippedCount, plural, one {# page skipped} other {# pages skipped}}."
 msgid "{skippedCount, plural, one {Import Archive and Trash (# document)} other {Import Archive and Trash (# documents)}}"
 msgstr "{skippedCount, plural, one {Import Archive and Trash (# document)} other {Import Archive and Trash (# documents)}}"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{smallCaps, plural, one {# small-caps run lost its capitals} other {# small-caps runs lost their capitals}}"
 msgstr "{smallCaps, plural, one {# small-caps run lost its capitals} other {# small-caps runs lost their capitals}}"
@@ -2919,6 +2939,11 @@ msgstr "{subject} could not be loaded"
 #: apps/desktop/src/components/lazy-view.tsx
 msgid "{subject} still could not be loaded"
 msgstr "{subject} still could not be loaded"
+
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
+#: apps/desktop/src/import-preview/docx-source.ts
+msgid "{suggestions, plural, one {# suggestion is kept in the imported document, where you can accept or reject it} other {# suggestions are kept in the imported documents, where you can accept or reject them}}"
+msgstr "{suggestions, plural, one {# suggestion is kept in the imported document, where you can accept or reject it} other {# suggestions are kept in the imported documents, where you can accept or reject them}}"
 
 #. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
 #: apps/desktop/src/import-preview/source-factory.ts
@@ -3045,7 +3070,7 @@ msgstr "{titles} kept the Ink as written, because the ids would have stopped it 
 msgid "{titles} would not come back unchanged from a save, so nothing was imported. Leave {leaveOut} out and import again."
 msgstr "{titles} would not come back unchanged from a save, so nothing was imported. Leave {leaveOut} out and import again."
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "{toc, plural, one {# line of the generated contents was kept out of the chapters} other {# lines of the generated contents were kept out of the chapters}}"
 msgstr "{toc, plural, one {# line of the generated contents was kept out of the chapters} other {# lines of the generated contents were kept out of the chapters}}"
@@ -4318,12 +4343,12 @@ msgstr "Accept"
 msgid "Accept all"
 msgstr "Accept all"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "Accept them"
 msgstr "Accept them"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "Accept, and list what was deleted"
 msgstr "Accept, and list what was deleted"
@@ -7712,7 +7737,7 @@ msgstr "Deleted"
 msgid "Deleted “{title}”. Ctrl+Z restores it right after."
 msgstr "Deleted “{title}”. Ctrl+Z restores it right after."
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "Deleted text the import keeps in the notes"
 msgstr "Deleted text the import keeps in the notes"
@@ -10789,7 +10814,7 @@ msgstr "It is not a Scrivener import."
 msgid "It is not a TextBundle import."
 msgstr "It is not a TextBundle import."
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "It is not a Word import."
 msgstr "It is not a Word import."
@@ -11048,7 +11073,7 @@ msgstr "Keep the note"
 msgid "Keep the old rule"
 msgstr "Keep the old rule"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "Keep them as suggestions to review in place"
 msgstr "Keep them as suggestions to review in place"
@@ -11521,7 +11546,7 @@ msgstr "Link a picture the project holds"
 msgid "Link a picture…"
 msgstr "Link a picture…"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "Link targets"
 msgstr "Link targets"
@@ -13578,7 +13603,7 @@ msgid "Off in Settings"
 msgstr "Off in Settings"
 
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
 msgid "Off, underlined text is kept without its underline."
@@ -15554,7 +15579,7 @@ msgstr "Reject"
 msgid "Reject all"
 msgstr "Reject all"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "Reject them"
 msgstr "Reject them"
@@ -21711,7 +21736,7 @@ msgstr "This is not a HEIC photo."
 msgid "This is not a Kanka export. In Kanka, open Settings, choose Export, and download the JSON zip."
 msgstr "This is not a Kanka export. In Kanka, open Settings, choose Export, and download the JSON zip."
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "This is not a Word .docx file. In Word, choose Save As and the .docx format; a .doc file cannot be read."
 msgstr "This is not a Word .docx file. In Word, choose Save As and the .docx format; a .doc file cannot be read."
@@ -22193,7 +22218,7 @@ msgstr "This Twine story becomes one dialogue container. Read what the import ch
 msgid "This window is narrower than {width} px. Open Caotang on a desktop, or in a wider window, to use it."
 msgstr "This window is narrower than {width} px. Open Caotang on a desktop, or in a wider window, to use it."
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "This Word file has no text."
 msgstr "This Word file has no text."
@@ -22434,7 +22459,7 @@ msgstr "Traced turns"
 msgid "Traces are off"
 msgstr "Traces are off"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "Tracked changes"
 msgstr "Tracked changes"
@@ -22631,7 +22656,7 @@ msgid "under the speech"
 msgstr "under the speech"
 
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
 msgid "Underline becomes italics"
@@ -23232,6 +23257,11 @@ msgstr "What are you writing?"
 msgid "What changed since the last scan"
 msgstr "What changed since the last scan"
 
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
+#: apps/desktop/src/import-preview/docx-source.ts
+msgid "What could not be kept as suggestions"
+msgstr "What could not be kept as suggestions"
+
 #. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/novelcrafter-source.ts
 msgid "What could not be read"
@@ -23295,7 +23325,7 @@ msgid "What the campaign carried"
 msgstr "What the campaign carried"
 
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 #: apps/desktop/src/import-preview/odt-source.ts
 msgid "What the file carried"
@@ -23333,7 +23363,7 @@ msgstr "What the import mapped"
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/docx-source.ts
 #: apps/desktop/src/import-preview/epub-source.ts
@@ -23548,8 +23578,9 @@ msgstr "withheld by a read rule"
 msgid "Within capacity"
 msgstr "Within capacity"
 
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
+#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes), limit (the largest file the import reads); the plural counts are pictures, changes, notes, suggestions, comments or documents.
 #: apps/desktop/src/import-preview/docx-source.ts
 msgid "Word"
 msgstr "Word"

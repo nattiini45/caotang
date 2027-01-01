@@ -14,19 +14,28 @@
  * - The bar's review calls are the editor's behind a gate (`resolutionGate`): each resolution call is reported to the watch, which attaches
  *   to the gate when it starts. A notification of the review state is what every other change makes — the caret moving among the marks, a
  *   plain edit, the text replaced under the marks — and must write nothing.
+ * - The store is modelled: a flush takes the body that is on screen when it is called and stores it when it answers, so its report names
+ *   what the store holds. A held flush is a write that has not landed yet.
+ * - The marks on screen are a generation. A resolution reports the generation it was made against, and a history transaction that changes
+ *   a stored review's marks is told to the watch as the editor tells it (`onStoredHistory`).
  */
 import { describe, expect, it, vi } from 'vitest';
-import { rejectedText, type ReviewEntry } from '@caotang/review';
+import { REVIEW_CONTEXT_MAX, rejectedText, type ReviewEntry } from '@caotang/review';
 import type { ReviewApi, ReviewShowOutcome } from '@caotang/editor';
 
 import {
+  createStoredReviewQueue,
   openStoredReview,
   resolutionGate,
   reviewEntryFrom,
   samePendingReview,
   startStoredReview,
   type StoredReviewEditor,
+  type StoredReviewFlushReport,
+  type StoredReviewHistoryChange,
   type StoredReviewProject,
+  type StoredReviewSeam,
+  type StoredReviewWrite,
 } from '../src/app/stored-review.js';
 
 /** The stored body: the all-accepted text, with two words a redline replaced. */
@@ -62,6 +71,11 @@ function inserted(): ReviewEntry {
   };
 }
 
+/** The body text around a suggestion's place, as the review package keeps it: what stands before it, and what stands after it. */
+function context(body: string, at: number, length: number): { before: string; after: string } {
+  return { before: body.slice(Math.max(0, at - REVIEW_CONTEXT_MAX), at), after: body.slice(at + length, at + length + REVIEW_CONTEXT_MAX) };
+}
+
 /** What the stand-in editor holds: the two projections, how many marks are on screen, and what a call waits for. */
 interface EditorState {
   accepted: string;
@@ -70,26 +84,41 @@ interface EditorState {
   outcome?: ReviewShowOutcome;
   /** A call waits for this before it answers: nothing by default, a held promise where a test needs one to wait. */
   wait?: () => Promise<void>;
+  /** The body the store holds for the document; a flush that lands makes it the body that was on screen when the flush was called. */
+  stored?: string;
+  /** How the store answers the next body write: it lands by default, and a write that does not land leaves the stored body as it was. */
+  write?: 'saved' | 'unchanged' | 'skipped' | 'failed' | 'conflict';
+  /** The generation of the stored review whose marks are on screen; 0 when none is. */
+  generation?: number;
 }
 
-function makeEditor(state: EditorState) {
+function makeEditor(initial: EditorState) {
+  const state: EditorState = { stored: initial.accepted, generation: 1, ...initial };
   const listeners = new Set<() => void>();
+  const heard = new Set<(change: StoredReviewHistoryChange) => void>();
   const calls: string[] = [];
   const show = vi.fn(async (rejectedBody: string, acceptedBody: string): Promise<ReviewShowOutcome> => {
     calls.push(`show ${rejectedBody} | ${acceptedBody}`);
     await state.wait?.();
     return state.outcome ?? { landed: 'suggestions', suggestions: state.pending };
   });
-  const flush = vi.fn(async (): Promise<void> => {
+  // The body belongs to the write: it is taken when the flush is called and stored when the flush answers, as the store's scheduler does.
+  const flush = vi.fn(async (): Promise<StoredReviewFlushReport[]> => {
     calls.push('flush');
+    const body = state.accepted;
     await state.wait?.();
+    const outcome = state.write ?? 'saved';
+    if (outcome === 'saved') state.stored = body;
+    return [{ docId: 'n_STORED0001', outcome, body: state.stored }];
   });
   /** A resolution call: it settles what the test set up in `state`, and answers how many suggestions that was. */
   const settle = (call: string, count: number): number => {
     calls.push(call);
+    // The last mark leaves the screen, and the stored review they belonged to with it.
+    if (state.pending === 0) state.generation = 0;
     return count;
   };
-  const review: ReviewApi = {
+  const review: ReviewApi & StoredReviewSeam = {
     state: () => ({ pending: state.pending, byToolCall: [], current: null, selected: 0, position: 0 }),
     subscribe: (listener) => {
       listeners.add(listener);
@@ -112,6 +141,13 @@ function makeEditor(state: EditorState) {
       return true;
     },
     rejectedBody: () => state.rejected,
+    storedGeneration: () => state.generation ?? 0,
+    onStoredHistory: (listener) => {
+      heard.add(listener);
+      return () => {
+        heard.delete(listener);
+      };
+    },
   };
   const editor: StoredReviewEditor = { getContent: () => state.accepted, showReview: show, review, flush };
   return {
@@ -127,14 +163,24 @@ function makeEditor(state: EditorState) {
     },
     /** How many subscribers the review state holds. */
     watching: (): number => listeners.size,
+    /** A history transaction changed a stored review's marks: the marks come back or go again, and the editor says so. */
+    history: (direction: 'undo' | 'redo', next: { accepted: string; rejected: string; pending: number }): void => {
+      const before = state.generation ?? 0;
+      state.accepted = next.accepted;
+      state.rejected = next.rejected;
+      state.pending = next.pending;
+      state.generation = next.pending > 0 ? 1 : 0;
+      for (const listener of [...heard]) listener({ direction, before, after: state.generation });
+    },
   };
 }
 
 /** A project that holds one document's entry, and records every write to it. */
 function makeProject(stored: ReviewEntry | null) {
   let entry = stored;
-  const set = vi.fn((next: ReviewEntry | null): void => {
+  const set = vi.fn((next: ReviewEntry | null): StoredReviewWrite => {
     entry = next;
+    return { ok: true };
   });
   const project: StoredReviewProject = { entry: () => entry, set };
   return { project, set, held: (): ReviewEntry | null => entry };
@@ -153,6 +199,18 @@ function gate(): { readonly promise: Promise<void>; release: () => void } {
     release = resolve;
   });
   return { promise, release: () => release() };
+}
+
+/** The sample document open with its redline on screen, and the review calls the pane hands the bar. */
+async function openReview() {
+  const editor = makeEditor({ accepted: ACCEPTED, rejected: REJECTED, pending: 2 });
+  const stored = redline();
+  const project = makeProject(stored);
+  const gate = resolutionGate(editor.review);
+  const watch = startStoredReview(editor.editor, project.project, ACCEPTED, gate);
+  const review = gate.review;
+  await settle();
+  return { editor, project, stored, watch, review };
 }
 
 describe('opening a document that holds a review entry', () => {
@@ -182,8 +240,8 @@ describe('opening a document that holds a review entry', () => {
     expect(project.set).toHaveBeenCalledTimes(1);
     expect(project.set.mock.calls[0]?.[0]).toEqual({
       suggestions: [
-        { id: 's1', kind: 'insert', at: body.indexOf('silent'), text: 'silent', author: AUTHOR, date: DATE },
-        { id: 's2', kind: 'insert', at: body.indexOf('late'), text: 'late', author: AUTHOR, date: DATE },
+        { id: 's1', kind: 'insert', at: body.indexOf('silent'), text: 'silent', ...context(body, body.indexOf('silent'), 'silent'.length), author: AUTHOR, date: DATE },
+        { id: 's2', kind: 'insert', at: body.indexOf('late'), text: 'late', ...context(body, body.indexOf('late'), 'late'.length), author: AUTHOR, date: DATE },
       ],
       comments: [],
     });
@@ -262,18 +320,6 @@ describe('opening a document that holds a review entry', () => {
 });
 
 describe('keeping a stored entry true while the review is resolved', () => {
-  /** The sample document open with its redline on screen, and the review calls the pane hands the bar. */
-  async function openReview() {
-    const editor = makeEditor({ accepted: ACCEPTED, rejected: REJECTED, pending: 2 });
-    const stored = redline();
-    const project = makeProject(stored);
-    const gate = resolutionGate(editor.review);
-    const watch = startStoredReview(editor.editor, project.project, ACCEPTED, gate);
-    const review = gate.review;
-    await settle();
-    return { editor, project, stored, watch, review };
-  }
-
   it('recomputes the entry from the two projections after a resolution, and keeps who made each change', async () => {
     const { editor, project, review } = await openReview();
 
@@ -311,7 +357,7 @@ describe('keeping a stored entry true while the review is resolved', () => {
     expect(project.set).toHaveBeenCalledTimes(1);
   });
 
-  it('clears the entry when everything is accepted, and ends the watch', async () => {
+  it('clears the entry when everything is accepted', async () => {
     const { editor, project, review } = await openReview();
 
     editor.state.rejected = ACCEPTED;
@@ -321,11 +367,6 @@ describe('keeping a stored entry true while the review is resolved', () => {
 
     expect(project.set).toHaveBeenCalledExactlyOnceWith(null);
     expect(project.held()).toBeNull();
-    // Nothing is left on screen, so the watch has ended: a later resolution call is not answered with a write either.
-    review.rejectAll();
-    await settle();
-    expect(editor.flush).toHaveBeenCalledTimes(1);
-    expect(project.set).toHaveBeenCalledTimes(1);
   });
 
   it('writes nothing for a change of the review state that no resolution made', async () => {
@@ -367,27 +408,39 @@ describe('keeping a stored entry true while the review is resolved', () => {
     expect(project.held()).toEqual(redline());
   });
 
-  it('coalesces a burst of resolutions: one sync in flight, one waiting, and a single write for what the burst left', async () => {
+  it('does not record a second resolution before its own body is stored: the newest revision is flushed first', async () => {
     const { editor, project, review } = await openReview();
-    const writing = gate();
-    editor.state.wait = () => writing.promise;
+    const first = gate();
+    const second = gate();
+    let writes = 0;
+    editor.state.wait = () => (writes++ === 0 ? first.promise : second.promise);
 
-    review.reject();
-    await settle();
-    expect(editor.flush).toHaveBeenCalledTimes(1);
-    // Two more resolutions arrive while the first sync waits for the store, and the last one leaves a resolution behind.
+    // The first suggestion is rejected, and the store has not answered yet.
     editor.state.accepted = REJECTED.replace('slow', 'late');
     editor.state.pending = 1;
     review.reject();
+    await settle();
+    expect(editor.flush).toHaveBeenCalledTimes(1);
+
+    // The second is rejected while the first write is in flight, so the store still holds the first rejection only.
+    editor.state.accepted = REJECTED;
+    editor.state.rejected = REJECTED;
+    editor.state.pending = 0;
     review.reject();
-
-    writing.release();
-    await settle();
-    await settle();
-
     expect(editor.flush).toHaveBeenCalledTimes(2);
-    expect(project.set).toHaveBeenCalledTimes(1);
-    expect((project.set.mock.calls[0]?.[0] as ReviewEntry).suggestions).toHaveLength(2);
+
+    first.release();
+    await settle();
+    // The first write landed with the first rejection alone, so the manifest must still say that nothing was settled.
+    expect(editor.state.stored).toBe(REJECTED.replace('slow', 'late'));
+    expect(project.set).not.toHaveBeenCalled();
+
+    second.release();
+    await settle();
+    await settle();
+    expect(editor.state.stored).toBe(REJECTED);
+    expect(project.set).toHaveBeenCalledExactlyOnceWith(null);
+    expect(project.held()).toBeNull();
   });
 
   it('leaves the stored entry alone when the two projections cannot be read as a review', async () => {
@@ -404,19 +457,223 @@ describe('keeping a stored entry true while the review is resolved', () => {
   });
 });
 
-describe('an agent edit that replaces the text under a stored review', () => {
-  /** The sample document open with its redline on screen, and the review calls the pane hands the bar. */
-  async function openReview() {
-    const editor = makeEditor({ accepted: ACCEPTED, rejected: REJECTED, pending: 2 });
-    const stored = redline();
-    const project = makeProject(stored);
-    const gate = resolutionGate(editor.review);
-    const watch = startStoredReview(editor.editor, project.project, ACCEPTED, gate);
-    const review = gate.review;
-    await settle();
-    return { editor, project, stored, watch, review };
-  }
+describe('a resolution the store does not confirm', () => {
+  it('keeps the entry when the body write conflicts, and finishes the resolution when a later write lands', async () => {
+    const { editor, project, review, watch } = await openReview();
+    editor.state.write = 'conflict';
 
+    // The last suggestion is rejected while the store refuses the body: the store still holds the accepted text.
+    editor.state.accepted = REJECTED;
+    editor.state.rejected = REJECTED;
+    editor.state.pending = 0;
+    review.reject();
+    await settle();
+
+    expect(editor.state.stored).toBe(ACCEPTED);
+    expect(project.set).not.toHaveBeenCalled();
+    expect(project.held()).toEqual(redline());
+
+    // The conflict is gone and the save is clean: the pane asks again, and the resolution finishes.
+    editor.state.write = 'saved';
+    watch.retry();
+    await settle();
+
+    expect(editor.flush).toHaveBeenCalledTimes(2);
+    expect(project.set).toHaveBeenCalledExactlyOnceWith(null);
+    expect(project.held()).toBeNull();
+  });
+
+  it('writes nothing when the store holds another body than the resolution left', async () => {
+    const { editor, project, review } = await openReview();
+
+    // A write this editor did not make holds the document: the flush answers, and what the store holds is not this resolution's body.
+    editor.state.stored = 'The harbour was calm and the tide was early.\n';
+    editor.state.write = 'unchanged';
+    editor.state.accepted = REJECTED.replace('slow', 'late');
+    editor.state.pending = 1;
+    review.reject();
+    await settle();
+
+    expect(project.set).not.toHaveBeenCalled();
+    expect(project.held()).toEqual(redline());
+  });
+
+  it('keeps a refused review.set for another try', async () => {
+    const { editor, project, review, watch } = await openReview();
+    project.set.mockReturnValueOnce({ ok: false, error: { code: 'io-error', message: 'The manifest could not be written.' } });
+
+    editor.state.accepted = REJECTED.replace('slow', 'late');
+    editor.state.pending = 1;
+    review.reject();
+    await settle();
+
+    // The body is stored, but the manifest refused the write: the entry is still the old one.
+    expect(project.set).toHaveBeenCalledTimes(1);
+    expect(project.held()).toEqual(redline());
+
+    watch.retry();
+    await settle();
+
+    expect(editor.flush).toHaveBeenCalledTimes(2);
+    expect(project.set).toHaveBeenCalledTimes(2);
+    expect(project.held()?.suggestions.map((suggestion) => suggestion.text)).toEqual(['slow', 'late']);
+  });
+});
+
+describe('a resolution that is still on its way when the pane goes', () => {
+  it('finishes the commit of a resolution made before the pane was stopped', async () => {
+    const { editor, project, review, watch } = await openReview();
+    const writing = gate();
+    editor.state.wait = () => writing.promise;
+
+    editor.state.rejected = ACCEPTED;
+    editor.state.pending = 0;
+    review.acceptAll();
+    await settle();
+    expect(editor.flush).toHaveBeenCalledTimes(1);
+
+    // The writer moves to another document while the store is still answering.
+    watch.stop();
+    writing.release();
+    await settle();
+
+    expect(project.set).toHaveBeenCalledExactlyOnceWith(null);
+    expect(project.held()).toBeNull();
+  });
+
+  it('abandons the commit when the reviewed content was replaced before the store answered', async () => {
+    const { editor, project, stored, review, watch } = await openReview();
+    const writing = gate();
+    editor.state.wait = () => writing.promise;
+
+    editor.state.accepted = REJECTED.replace('slow', 'late');
+    editor.state.pending = 1;
+    review.reject();
+    await settle();
+
+    // A rebase puts another body in the document while the write is in flight.
+    watch.replaced();
+    writing.release();
+    await settle();
+
+    expect(project.set).not.toHaveBeenCalled();
+    expect(project.held()).toBe(stored);
+  });
+
+  it('opens behind a commit that is still on its way for the same document', async () => {
+    const queue = createStoredReviewQueue();
+    const editor = makeEditor({ accepted: ACCEPTED, rejected: REJECTED, pending: 2 });
+    const project = makeProject(redline());
+    const bar = resolutionGate(editor.review);
+    const watch = startStoredReview(editor.editor, project.project, ACCEPTED, bar, queue);
+    await settle();
+    const writing = gate();
+    editor.state.wait = () => writing.promise;
+
+    // Everything is accepted and the writer leaves at once, while the store has not answered yet.
+    editor.state.rejected = ACCEPTED;
+    editor.state.pending = 0;
+    bar.review.acceptAll();
+    await settle();
+    watch.stop();
+
+    // The document is reopened on a new editor while the first pane's commit is still to be made.
+    const next = makeEditor({ accepted: ACCEPTED, rejected: ACCEPTED, pending: 0 });
+    const reopened = startStoredReview(next.editor, project.project, ACCEPTED, null, queue);
+    writing.release();
+    await settle();
+    await settle();
+
+    expect(project.set).toHaveBeenCalledExactlyOnceWith(null);
+    // The entry is gone by the time the reopened document starts, so there is no review to put on screen.
+    expect(next.show).not.toHaveBeenCalled();
+    reopened.stop();
+  });
+});
+
+describe('undo and redo of a resolution', () => {
+  it('brings the entry back with the marks an undo restores, and clears it again on redo', async () => {
+    const { editor, project, review } = await openReview();
+
+    editor.state.rejected = ACCEPTED;
+    editor.state.pending = 0;
+    review.acceptAll();
+    await settle();
+    expect(project.held()).toBeNull();
+
+    // Ctrl+Z: the accepted suggestions are marks again, and the editor says that a stored review's marks changed.
+    editor.history('undo', { accepted: ACCEPTED, rejected: REJECTED, pending: 2 });
+    await settle();
+
+    expect(project.set).toHaveBeenCalledTimes(2);
+    const restored = project.held();
+    expect(restored?.suggestions.map((suggestion) => [suggestion.kind, suggestion.text, suggestion.author, suggestion.date])).toEqual([
+      ['delete', 'quiet', AUTHOR, DATE],
+      ['insert', 'silent', AUTHOR, DATE],
+      ['delete', 'slow', AUTHOR, DATE],
+      ['insert', 'late', AUTHOR, DATE],
+    ]);
+    expect(rejectedText(ACCEPTED, restored as ReviewEntry)).toBe(REJECTED);
+
+    // Ctrl+Y: the marks go again, and so does the entry.
+    editor.history('redo', { accepted: ACCEPTED, rejected: ACCEPTED, pending: 0 });
+    await settle();
+
+    expect(project.set).toHaveBeenCalledTimes(3);
+    expect(project.held()).toBeNull();
+  });
+
+  it('takes a resolution made on the marks an undo brought back', async () => {
+    const { editor, project, review } = await openReview();
+
+    editor.state.rejected = ACCEPTED;
+    editor.state.pending = 0;
+    review.acceptAll();
+    await settle();
+    editor.history('undo', { accepted: ACCEPTED, rejected: REJECTED, pending: 2 });
+    await settle();
+    expect(project.set).toHaveBeenCalledTimes(2);
+
+    // The first suggestion is rejected again, on the marks that came back.
+    editor.state.accepted = REJECTED.replace('slow', 'late');
+    editor.state.pending = 1;
+    review.reject();
+    await settle();
+
+    expect(editor.flush).toHaveBeenCalledTimes(3);
+    expect(project.set).toHaveBeenCalledTimes(3);
+    expect(project.held()?.suggestions.map((suggestion) => suggestion.text)).toEqual(['slow', 'late']);
+  });
+});
+
+describe('text replaced under a stored review', () => {
+  it('answers no resolution made on marks of another generation', async () => {
+    const { editor, project, review } = await openReview();
+
+    // The text was replaced and an agent's edit is on screen as marks: they belong to no stored review.
+    editor.state.accepted = 'The harbour was calm and the tide was early.\n';
+    editor.state.rejected = 'The harbour was still and the tide was early.\n';
+    editor.state.pending = 1;
+    editor.state.generation = 0;
+    review.reject();
+    await settle();
+
+    expect(editor.flush).not.toHaveBeenCalled();
+    expect(project.set).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing for a resolution made after the content was replaced', async () => {
+    const { editor, project, stored, review, watch } = await openReview();
+
+    watch.replaced();
+    review.rejectAll();
+    await settle();
+
+    expect(editor.flush).not.toHaveBeenCalled();
+    expect(project.set).not.toHaveBeenCalled();
+    expect(project.held()).toBe(stored);
+  });
+});describe('an agent edit that replaces the text under a stored review', () => {
   it('leaves the stored entry exactly as it is, ends the watch, and the next open shows the review from where the text stands now', async () => {
     const { editor, project, stored, watch, review } = await openReview();
 
@@ -480,8 +737,27 @@ describe('the derivation of an entry', () => {
     expect(reviewEntryFrom(ACCEPTED, ACCEPTED, null)).toBeNull();
   });
 
-  it('places each suggestion of the pair and keeps the previous author and date', () => {
-    expect(reviewEntryFrom(ACCEPTED, REJECTED, redline())).toEqual(redline());
+  it('places each suggestion of the pair, keeps the previous author and date, and keeps the words around each', () => {
+    const derived = reviewEntryFrom(ACCEPTED, REJECTED, redline());
+    const kept = (entry: ReviewEntry | null | undefined): unknown =>
+      entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.kind, suggestion.at, suggestion.text, suggestion.author, suggestion.date]);
+    expect(kept(derived)).toEqual(kept(redline()));
+    // The words around each place are read from the body, so a deletion can be found again after an edit.
+    for (const suggestion of derived?.suggestions ?? []) {
+      const end = suggestion.kind === 'insert' ? suggestion.at + suggestion.text.length : suggestion.at;
+      expect(suggestion).toMatchObject(context(ACCEPTED, suggestion.at, end - suggestion.at));
+    }
+  });
+
+  it('lets a comment go when the passage it was anchored to left the accepted text', () => {
+    const at = ACCEPTED.indexOf('silent');
+    const entry: ReviewEntry = {
+      suggestions: [{ id: 's1', kind: 'insert', at, text: 'silent', author: AUTHOR, date: DATE }],
+      comments: [{ id: 'c1', at, anchor: 'silent', text: 'Is this the right word?', author: AUTHOR, date: DATE }],
+    };
+    // The insertion is rejected: its words leave the body, and the comment was about them.
+    const both = 'The harbour was  and the tide was late.\n';
+    expect(reviewEntryFrom(both, both, entry)).toBeNull();
   });
 
   it('holds the same pending changes whatever the offsets are', () => {
