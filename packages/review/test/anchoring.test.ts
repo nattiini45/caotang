@@ -8,6 +8,10 @@
  * What the fifth round fixed: a repeated insertion is placed where the words the entry kept around it stand rather than at
  * a stale offset that reads the same, a deletion whose context names one side alone goes through the guards that refuse a
  * place where its words already stand, and an entry that keeps no context is still looked for by its words alone.
+ *
+ * What the sixth round fixed: an occurrence that the identical insertions still to be placed need is left for them, a deletion
+ * whose own place, edge and context still stand is kept though its words stand earlier too, and a source whose words were
+ * taken out of the body it stood in is not credited with an insertion that still stands.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -79,6 +83,26 @@ describe('reanchor with a repeated insertion', () => {
     expect(reanchored.dropped).toBe(0);
     expect(reanchored.entry?.suggestions[0]?.at).toBe(18);
     expect(rejectedText(body, reanchored.entry!)).toBe('a red apple and a pear');
+  });
+
+  it('keeps both of two identical insertions whose context no longer stands, the later occurrence reserved for the second', () => {
+    // Neither suggestion's words around it stand any more, so both are placed by distance — and the first must not take
+    // the occurrence the second one needs.
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 20, text: 'ab', before: 'nothing like this' },
+        { id: 's2', kind: 'insert' as const, at: 40, text: 'ab', before: 'nothing like this' },
+      ],
+      comments: [],
+    };
+    const body = 'x ab y ab z';
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(0);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s1', 2],
+      ['s2', 7],
+    ]);
+    expect(rejectedText(body, reanchored.entry!)).toBe('x  y  z');
   });
 
   it('refuses a repeated insertion whose context stands nowhere and whose places are equally near', () => {
@@ -183,6 +207,21 @@ describe('a deletion whose words already stand in the body', () => {
     const reanchored = reanchor('the cat', entry);
     expect(reanchored.dropped).toBe(0);
     expect(rejectedText('the cat', reanchored.entry!)).toBe('the the cat');
+  });
+
+  it('is kept at the edge of the body where its own place, edge and context still stand, though its words stand earlier too', () => {
+    // A stale comment makes the entry stale; the trailing deletion still stands at the end of the body, and its words
+    // stand once before it as well.
+    const entry = {
+      suggestions: [{ id: 's1', kind: 'delete' as const, at: 11, text: ' one', before: 'one two one', after: '' }],
+      comments: [{ id: 'c1', at: 3, anchor: 'two', text: 'Which one?' }],
+    };
+    const reanchored = reanchor('one two one', entry);
+    expect(reanchored.dropped).toBe(0);
+    expect(reanchored.droppedComments).toBe(0);
+    expect(reanchored.entry?.suggestions[0]?.at).toBe(11);
+    expect(rejectedText('one two one', reanchored.entry!)).toBe('one two one one');
+    expect(reanchored.entry?.comments[0]?.at).toBe(4);
   });
 
   it('is dropped when only one side of its context names the place, rather than put back beside its own words', () => {

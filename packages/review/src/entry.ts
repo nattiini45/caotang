@@ -65,6 +65,14 @@ export interface ReviewSourceSpace {
 interface SourceSlot {
   readonly change: ReviewChangeSource;
   readonly at: number | undefined;
+  /** Whether the text the source stood in was provably taken out: its place in the body the sources were read from is gone. */
+  readonly gone: boolean;
+}
+
+/** What a caller that names the body the sources' offsets stand in gets: their place in the accepted text, and whether they are gone. */
+interface SourcePlacer {
+  readonly place: (at: number | undefined) => number | undefined;
+  readonly gone: (at: number | undefined) => boolean;
 }
 
 /**
@@ -85,24 +93,32 @@ function mapOffset(regions: readonly Region[], at: number): number | null {
 }
 
 /**
- * The function that brings a source's offset into the accepted text: itself when the sources were read from that text, the
- * mapped place when the caller named the body they stood in, and nothing when no offset may be compared.
+ * The functions that bring a source's offset into the accepted text: itself when the sources were read from that text, the
+ * mapped place when the caller named the body they stood in, and nothing when no offset may be compared. `gone` tells an
+ * offset whose own text was taken out of the accepted text apart from one whose place simply cannot be told: the first is
+ * a change that no longer stands, the second is one this derivation knows nothing about.
  */
-function placer(space: ReviewSourceSpace | undefined, accepted: string): (at: number | undefined) => number | undefined {
-  if (space === undefined || space.body === accepted) return (at) => at;
-  if (space.unknown === true || typeof space.body !== 'string') return () => undefined;
+function placer(space: ReviewSourceSpace | undefined, accepted: string): SourcePlacer {
+  const nowhere: SourcePlacer = { place: () => undefined, gone: () => false };
+  if (space === undefined || space.body === accepted) return { place: (at) => at, gone: () => false };
+  if (space.unknown === true || typeof space.body !== 'string') return nowhere;
   const regions = diffRegions(space.body, accepted);
-  if (regions === null) return () => undefined;
-  return (at) => (at === undefined ? undefined : mapOffset(regions, at) ?? undefined);
+  if (regions === null) return nowhere;
+  return {
+    place: (at) => (at === undefined ? undefined : mapOffset(regions, at) ?? undefined),
+    gone: (at) => at !== undefined && regions.some((region) => region.kind === 'delete' && region.aFrom < region.aTo && at >= region.aFrom && at < region.aTo),
+  };
 }
 
 /**
  * The source change a derived suggestion belongs to, taken out of `unused`. One source that names the text is that
  * source; several can only be told apart by where each stood **in the accepted text**, and a tie — or a source whose place
  * in it cannot be told — is ambiguous, so the suggestion is left without an author rather than credited to the wrong reviewer.
+ * A source whose own text was taken out of the body the sources stood in is not a candidate for an insertion: those words
+ * were undone, and the insertion that stands in the text is another reviewer's.
  */
 function takeSource(unused: SourceSlot[], kind: ReviewChangeKind, text: string, at: number): SourceSlot | undefined {
-  const candidates = unused.filter((slot) => pairs(slot.change, kind, text));
+  const candidates = unused.filter((slot) => pairs(slot.change, kind, text) && !(slot.gone && kind === 'insert'));
   if (candidates.length === 0) return undefined;
   let chosen: SourceSlot | undefined;
   if (candidates.length === 1) {
@@ -163,8 +179,8 @@ export function deriveReview(
 ): ReviewDerivation {
   if (comments.length > REVIEW_COMMENTS_MAX) return { entry: null, droppedComments: 0, refused: 'caps' };
   // Every offset a source carries is brought into the accepted text before it is compared with one of it.
-  const place = placer(space, accepted);
-  const sources = comments.map((comment) => ({ ...comment, at: place(comment.at) }));
+  const brought = placer(space, accepted);
+  const sources = comments.map((comment) => ({ ...comment, at: brought.place(comment.at) }));
   if (accepted === rejected) {
     const placed = placeComments(accepted, sources);
     const entry: ReviewEntry = { suggestions: [], comments: placed.placed };
@@ -173,7 +189,7 @@ export function deriveReview(
   const regions = diffRegions(rejected, accepted);
   if (regions === null) return { entry: null, droppedComments: 0, refused: 'too-long' };
   const suggestions: ReviewSuggestion[] = [];
-  const unused: SourceSlot[] = changes.map((change) => ({ change, at: place(change.at) }));
+  const unused: SourceSlot[] = changes.map((change) => ({ change, at: brought.place(change.at), gone: brought.gone(change.at) }));
   const usedIds = new Set<string>();
   let counter = 0;
   for (const region of regions) {
@@ -366,8 +382,8 @@ export function reanchor(body: string, entry: ReviewEntry): { readonly entry: Re
   const kept: ReviewSuggestion[] = [];
   let dropped = 0;
   let at = 0;
-  for (const suggestion of ordered) {
-    const placed = place(body, suggestion, at);
+  for (const [index, suggestion] of ordered.entries()) {
+    const placed = place(body, suggestion, at, reservedAfter(ordered, index));
     // A suggestion that would land before the one already placed would make the entry read out of order: it is dropped
     // with the count, never kept where it cannot stand.
     if (placed === null || placed < at) {
@@ -451,6 +467,13 @@ function placeDeletion(body: string, suggestion: ReviewSuggestion, from: number)
   if (before === undefined && after === undefined) return fits(suggestion.at) ? suggestion.at : null;
   const head = before ?? '';
   const tail = after ?? '';
+  // A side the entry kept as nothing is the edge of the body the suggestion stood in. Where its own place still fits, that
+  // edge still holds and the other side still stands beside it, the deletion is kept where it is: nothing about it moved,
+  // and words that read the same elsewhere in the body are not its words. The guards below are for a place that has to be
+  // looked for again, not for one that never left.
+  if (typeof before === 'string' && typeof after === 'string' && (before === '' || after === '') && fits(suggestion.at) && contextStands(body, '', suggestion.at, before, after)) {
+    return suggestion.at;
+  }
   // The whole context is only the text between the two sides when both were kept: one side alone is the guess the guards
   // below are for, and read as a whole context it would place the deletion beside its own words.
   if (head !== '' && tail !== '') {
@@ -484,8 +507,23 @@ function contextStands(body: string, text: string, at: number, before: string | 
   return true;
 }
 
+/**
+ * How many insertions that read the same still come after the one at `index` of the ordered suggestions: occurrences in the
+ * body that are left for them, so that one mark is never put on the words the next one needs.
+ */
+function reservedAfter(ordered: readonly ReviewSuggestion[], index: number): number {
+  const suggestion = ordered[index];
+  if (suggestion === undefined || suggestion.kind !== 'insert') return 0;
+  let count = 0;
+  for (let later = index + 1; later < ordered.length; later += 1) {
+    const other = ordered[later];
+    if (other !== undefined && other.kind === 'insert' && other.text === suggestion.text) count += 1;
+  }
+  return count;
+}
+
 /** Where a suggestion stands in `body`, searched near `at` and then from `from`; `null` when its text is gone. */
-function place(body: string, suggestion: ReviewSuggestion, from: number): number | null {
+function place(body: string, suggestion: ReviewSuggestion, from: number, reserve = 0): number | null {
   if (suggestion.kind === 'delete') return placeDeletion(body, suggestion, from);
   const text = suggestion.text;
   const fits = (at: number): boolean => at >= from && at <= body.length && !splitsPair(body, at) && !splitsPair(body, at + text.length);
@@ -510,7 +548,18 @@ function place(body: string, suggestion: ReviewSuggestion, from: number): number
   }
   if (found.length === 0) return null;
   const matching = found.filter((at) => contextStands(body, text, at, before, after));
-  return nearest(matching.length > 0 ? matching : found, suggestion.at);
+  if (matching.length > 0) return nearest(matching, suggestion.at);
+  // Nothing stands in the entry's context any more, so the occurrence is chosen by distance alone — but not one that leaves
+  // fewer occurrences behind it than the identical insertions still to be placed need. Where no occurrence leaves that many,
+  // the nearest is taken as before, and the marks that find nothing are dropped and counted.
+  // The occurrences are in order and the walk only moves forward, so the count behind each of them is read in one pass.
+  const leaving: number[] = [];
+  let next = 0;
+  for (const at of found) {
+    while (next < found.length && (found[next] as number) < at + text.length) next += 1;
+    if (found.length - next >= reserve) leaving.push(at);
+  }
+  return nearest(leaving.length > 0 ? leaving : found, suggestion.at);
 }
 
 /**

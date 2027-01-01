@@ -1,7 +1,8 @@
 /**
  * What a derivation reports beside its entry (review.md §3; issue #439, PR #1191): the comments it could not place, and
  * why it refused when it derived nothing at all — so an import can say what it kept and what it dropped instead of
- * importing accepted text and staying silent.
+ * importing accepted text and staying silent. A source whose own words were taken out of the body it stood in is told apart
+ * from one whose place cannot be told, so an insertion that still stands is never credited to the change that was undone.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -76,6 +77,17 @@ describe('sources whose offsets stand in an earlier body', () => {
     const derived = deriveReview(accepted, rejected, sources, [], { body: previous });
     expect(derived.entry?.suggestions.map((suggestion) => suggestion.author)).toEqual(['A', 'B']);
     expect(derived.entry?.suggestions.map((suggestion) => suggestion.id)).toEqual(['s2', 's3']);
+  });
+
+  it('credits no insertion to a source whose own words were taken out of the body they stood in', () => {
+    // Two reviewers each inserted the same word; the first one's words are gone from the accepted text, the second one's
+    // still stand. The change that was undone is not the source of the change that is pending.
+    const earlier = 'one the two the three';
+    const derived = deriveReview('one two the three', 'one two three', [
+      { id: 's1', kind: 'insert', text: 'the ', at: 4, author: 'A' },
+      { id: 's2', kind: 'insert', text: 'the ', at: 12, author: 'B' },
+    ], [], { body: earlier });
+    expect(derived.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.text, suggestion.author])).toEqual([['s2', 'the ', 'B']]);
   });
 
   it('keeps no author when the body they stood in cannot be named', () => {

@@ -692,6 +692,46 @@ describe('undo and redo of a resolution', () => {
     expect(project.held()?.suggestions.map((suggestion) => suggestion.text)).toEqual(['slow', 'late']);
   });
 
+  it('keeps the surviving reviewer when an undo restores one of two identical insertions', async () => {
+    // Two reviewers each inserted the same word; one is rejected and the other accepted, each in its own commit.
+    const body = 'one the two the three';
+    const rejected = 'one two three';
+    const stored: ReviewEntry = {
+      suggestions: [
+        { id: 's1', kind: 'insert', at: 4, text: 'the ', author: 'A. Reviewer', date: '2026-01-05T09:00:00Z' },
+        { id: 's2', kind: 'insert', at: 12, text: 'the ', author: 'B. Reviewer', date: '2026-01-06T09:00:00Z' },
+      ],
+      comments: [],
+    };
+    const editor = makeEditor({ accepted: body, rejected, pending: 2 });
+    const project = makeProject(stored);
+    const gate = resolutionGate(editor.review);
+    startStoredReview(editor.editor, project.project, body, gate);
+    const review = gate.review;
+    await settle();
+
+    // The first word is rejected: it leaves the text, and the second is still to be settled.
+    editor.state.accepted = 'one two the three';
+    editor.state.pending = 1;
+    review.reject();
+    await settle();
+
+    // The second is accepted in a commit of its own, so nothing is pending any more.
+    editor.state.rejected = 'one two the three';
+    editor.state.pending = 0;
+    review.accept();
+    await settle();
+    expect(project.held()).toBeNull();
+
+    // Ctrl+Z: the accepted word is a mark again, and it must come back as the second reviewer's change.
+    editor.history('undo', { accepted: 'one two the three', rejected, pending: 1 });
+    await settle();
+
+    expect(project.held()?.suggestions.map((suggestion) => [suggestion.id, suggestion.text, suggestion.author, suggestion.date])).toEqual([
+      ['s2', 'the ', 'B. Reviewer', '2026-01-06T09:00:00Z'],
+    ]);
+  });
+
   it('keeps the reviewer of a suggestion that a second undo brings back', async () => {
     // Two reviewers each added a word, and each is accepted in its own commit, so each undo brings one of them back.
     const body = ACCEPTED;
