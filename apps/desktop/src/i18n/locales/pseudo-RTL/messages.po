@@ -13444,6 +13444,12 @@ msgstr ""
 msgid "Nothing was opened or changed."
 msgstr ""
 
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "Nothing was saved."
+msgstr ""
+
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
 msgid "Nothing was scanned: no document was open to this scan.{why}"
@@ -19211,9 +19217,19 @@ msgstr ""
 msgid "The bundle could not be made: {error}"
 msgstr ""
 
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "The bundle could not be saved, so nothing was written. Try again."
+msgstr ""
+
 #. Interpolated values: confirm, file, files, generation, name, path
 #: apps/desktop/src/components/RecoveryDialog.tsx
 msgid "The bundle file itself is not changed. Its unreadable caotang.json is not kept, so keep the bundle file if you may need that copy."
+msgstr ""
+
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "The bundle is too large for this app to save, so nothing was written."
 msgstr ""
 
 #. The corkboard's cards. Interpolated values: title, count.
@@ -19575,6 +19591,11 @@ msgstr ""
 msgid "The file could not be read."
 msgstr ""
 
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "The file could not be saved, so nothing was written. Try again."
+msgstr ""
+
 #. Interpolated values: title, which
 #. js-lingui-explicit-id
 #: packages/store/src/read.ts
@@ -19626,6 +19647,11 @@ msgstr ""
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "The file is read as {encoding}, a guess. If letters look wrong, choose another encoding."
+msgstr ""
+
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "The file is too large for this app to save, so nothing was written."
 msgstr ""
 
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.

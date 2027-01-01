@@ -1,0 +1,39 @@
+import type { CapacitorConfig } from '@capacitor/cli';
+
+/**
+ * Caotang for Android (docs/architecture/mobile.md §3). The web build is the studio; this file only says where it
+ * lives, what the app is called and which platform floors it has. No server address and no key is configured here.
+ */
+const config: CapacitorConfig = {
+  appId: 'app.caotang.mobile',
+  appName: 'Caotang',
+  // The mobile mode of the app's own build (`pnpm --filter @caotang/web build:mobile`), never the web build: the three
+  // entries and the host bridge live there (mobile.md §3.1).
+  webDir: '../apps/desktop/dist-mobile',
+  plugins: {
+    // Capacitor's own HTTP and cookie plugins are not registered on the bridge (Bridge.java: isDisabled reads `disabled`
+    // for these two). Every account request goes through the AccountHttp plugin, and the account document's
+    // connect-src 'self' stays the page's own rule (mobile.md §4). SystemBars stays registered: the studio draws behind
+    // the system bars.
+    CapacitorHttp: { disabled: true },
+    CapacitorCookies: { disabled: true },
+  },
+  android: {
+    // The studio draws behind the system bars (index.html: viewport-fit=cover).
+    backgroundColor: '#00000000',
+    allowMixedContent: false,
+    captureInput: true,
+    // Off in every build the store sees. A local build turns it on with CAPACITOR_WEBVIEW_DEBUG=1 so a developer can
+    // attach Chrome's inspector to the WebView; the value is written into the app at `cap sync` time.
+    webContentsDebuggingEnabled: process.env['CAPACITOR_WEBVIEW_DEBUG'] === '1',
+    // Capacitor logs every plugin call's data (base64 file bytes, sealed values) while logging is on. 'none' turns it
+    // off in every build the store sees; the same CAPACITOR_WEBVIEW_DEBUG=1 switch a local build already uses turns it
+    // on, in any build type. Read by CapConfig.java as android.loggingBehavior.
+    loggingBehavior: process.env['CAPACITOR_WEBVIEW_DEBUG'] === '1' ? 'production' : 'none',
+  },
+  server: {
+    androidScheme: 'https',
+  },
+};
+
+export default config;

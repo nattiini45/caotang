@@ -16,7 +16,7 @@ There is **no backend server, no account, no telemetry**. The app is static file
 | E2E | Playwright `1.63` (Chromium, Firefox and WebKit on pull requests; Firefox and WebKit nightly) |
 | Lint | ESLint `9` + typescript-eslint |
 
-Workspace globs (`pnpm-workspace.yaml`): `apps/*`, `packages/*`, `vendor/*`, `site`.
+Workspace globs (`pnpm-workspace.yaml`): `apps/*`, `packages/*`, `vendor/*`, `mobile`, `site`.
 
 ## Setup
 
@@ -44,6 +44,9 @@ pnpm build               # → apps/desktop/dist/
 pnpm --filter @caotang/web preview   # serves the built app on :4173
 pnpm --filter @caotang/web dev       # dev server on :5173
 
+pnpm --filter @caotang/web build:mobile   # the studio and the two account pages → apps/desktop/dist-mobile
+pnpm --dir mobile exec cap sync android   # copies dist-mobile into the Android project (mobile/README.md has the rest)
+
 pnpm exec playwright install chromium     # once per machine
 
 pnpm --filter @caotang/mcp-server build   # → packages/mcp-server/dist/caotang-mcp.mjs
@@ -61,6 +64,7 @@ Gotchas that bite:
 - `pnpm test:e2e` starts its own dev server, and a second preview server on **dev port + 1000**. Set `CAOTANG_E2E_PORT` (and `CAOTANG_E2E_PREVIEW_PORT`) when running a second checkout beside another.
 - **Do not add `onlyBuiltDependencies` to `pnpm-workspace.yaml`** naming a package that is not installed. `test/toolchain-floor.test.ts` asserts every allowlist entry is actually present, so an orphan entry fails that test. The allowlist belongs in `pnpm-workspace.yaml` — pnpm 12 reads it from there, not from the `pnpm` block in `package.json`, and an entry left in `package.json` makes pnpm 12 fail the install with `ERR_PNPM_IGNORED_BUILDS`. Vite 8 bundles with rolldown/oxc, so `esbuild` no longer resolves anywhere in the tree — that is why the allowlist is empty.
 - `pnpm build` writes `THIRD-PARTY-NOTICES.md` into `apps/desktop/dist/`. A test fails when the committed copy drifts from the lockfile — regenerate it with the tool above whenever a dependency changes.
+- `@capacitor/cli` declares Node 24 and up, which the engine-strict Node 22 install refuses; `patches/@capacitor__cli@9.2.1.patch` lowers it to the 22 floor, and `test/toolchain-floor.test.ts` fails when an installed package excludes Node 22 without a patch that says why.
 
 ## Layout
 
@@ -108,6 +112,7 @@ packages/storyboard/     shot cards and animatics
 packages/tasks/          recurring agent tasks: tasks.json, when a task is due, what a task may do (pure; the run and the history are the app's)
 packages/video-prompt-pack/
 packages/windows/        the windowed desktop's pure layout model: windows, tabs, z-order, snapping, presets, saved form (no DOM)
+mobile/                  the Android app's Capacitor project (docs/architecture/mobile.md): the committed Android project, the pure twins under src/ and their tests under test/
 vendor/noto-sans-cjk/    @caotang/font-noto-cjk
 vendor/noto-emoji/       @caotang/font-noto-emoji
 vendor/noto-color-emoji/ @caotang/font-noto-color-emoji (the colour emoji, compiled offline to PDF operators)

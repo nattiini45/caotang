@@ -1,0 +1,31 @@
+{
+  "cookieName": "__Host-caotang-session",
+  "maxBodyBytes": 67108864,
+  "maxResponseBytes": 67108864,
+  "maxCalls": 8,
+  "maxHeaders": 12,
+  "maxHeaderValue": 1024,
+  "maxUrlLength": 2048,
+  "timeoutMs": 30000,
+  "followRedirects": false,
+  "allowedHeaders": [
+    "content-type",
+    "if-match",
+    "if-none-match",
+    "idempotency-key",
+    "x-caotang-account",
+    "x-caotang-device",
+    "x-caotang-takeover",
+    "x-caotang-active"
+  ],
+  "exposedResponseHeaders": ["etag", "content-type"],
+  "routes": [
+    { "path": "/v1/session", "methods": ["GET"], "bodyMethods": [] },
+    { "path": "/v1/account", "methods": ["GET"], "bodyMethods": [] },
+    { "path": "/v1/account/key-record", "methods": ["GET"], "bodyMethods": [] },
+    { "path": "/v1/projects", "methods": ["GET"], "bodyMethods": [] },
+    { "pattern": "^/v1/projects/[A-Za-z0-9_-]{1,64}/lease$", "methods": ["POST", "DELETE"], "bodyMethods": [] },
+    { "pattern": "^/v1/projects/[A-Za-z0-9_-]{1,64}/blobs$", "methods": ["GET"], "bodyMethods": [] },
+    { "pattern": "^/v1/projects/[A-Za-z0-9_-]{1,64}/blobs/[a-z0-9-]{1,64}$", "methods": ["GET", "PUT", "DELETE"], "bodyMethods": ["PUT"] }
+  ]
+}

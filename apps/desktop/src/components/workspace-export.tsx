@@ -10,8 +10,10 @@ import { messageOf } from '@caotang/ids';
 import type { RuntimeStore, SweepCandidate } from '@caotang/store';
 
 import type { AgentController } from '../app/agent.js';
+import { bundleNotSaved } from '../app/bundle-save.js';
 import { downloadBytes } from '../app/download.js';
 import { exportBundle } from '../app/lifecycle.js';
+import { saveDownloadedFile } from '../app/native-save.js';
 import type { ProjectSession } from '../app/session.js';
 import { ExportSweepOffer, sweepBeforeExport, sweepOfferBeforeExport } from '../media/PictureStorage.js';
 import { useModalValue } from './modal.js';
@@ -34,7 +36,11 @@ export function useBundleExport(store: RuntimeStore, session: ProjectSession, ag
     void (async () => {
       try {
         const bundle = await exportBundle(store, session);
-        downloadBytes(bundle.bytes, bundle.filename);
+        const notSaved = bundleNotSaved(await saveDownloadedFile(bundle.bytes, bundle.filename));
+        if (notSaved !== null) {
+          report(notSaved);
+          return;
+        }
         report({ text: [...(before === null ? [] : [before]), t`Exported ${{ file: bundle.filename }}.`, ...bundle.notices].join(' '), tone: 'info' });
       } catch (error) {
         report({ text: t`The bundle could not be made: ${{ error: messageOf(error) }}`, tone: 'error' });

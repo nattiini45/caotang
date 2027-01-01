@@ -104,9 +104,14 @@ export interface NativeShellState {
   readonly desktop?: NativeDesktop;
 }
 
+/**
+ * What became of a save. `invalid` is a request no host will ever write (a name that is a path, an empty file);
+ * `too-large` is a file this host cannot hold or stage, which trying again cannot fix; `unavailable` is a host that
+ * could not write it just now. The Android app answers `too-large` for a file past its staging limit (mobile.md §6.2).
+ */
 export type SaveReply =
   | { readonly ok: true; readonly value: { readonly saved: boolean } }
-  | { readonly ok: false; readonly error: 'invalid' | 'unavailable' };
+  | { readonly ok: false; readonly error: 'invalid' | 'too-large' | 'unavailable' };
 
 /** A file the studio asks the operating system to save: the bytes exactly as the exporter made them, and the name to offer. */
 export interface SaveRequest {
@@ -119,6 +124,25 @@ export interface NativeOsBridge {
   timeZone(): Promise<string>;
   /** The native Save dialog, then one atomic write. `saved: false` means the writer cancelled and nothing was written. */
   saveFile(request: SaveRequest): Promise<SaveReply>;
+  /**
+   * Whether a page in this host writes a file through its own download path (a `blob:` address on a link). Absent or
+   * `true` in the desktop shell and in every browser, where the download works; `false` in a host that has no download —
+   * the Android app's WebView (mobile.md §6.2) — so the studio asks `saveFile` for a file it would otherwise download.
+   */
+  readonly downloadsFiles?: boolean;
+  /**
+   * Whether a page in this host may open a folder with the browser's own directory picker (`showDirectoryPicker`). Absent
+   * or `true` in the desktop shell and in every browser, where the picker works; `false` in a host whose WebView has no
+   * folder picker — the Android app (mobile.md §3.2) — so the studio offers no folder projects rather than a button that
+   * does nothing.
+   */
+  readonly folderPicker?: boolean;
+  /**
+   * Whether this host can hold its window in a system tray when the window is closed. Absent or `true` in the desktop
+   * shell (version 7 and later), which has one; `false` in a host with no tray and no window to close — the Android app
+   * (mobile.md §3.2) — so the studio offers no tray setting rather than a switch that does nothing.
+   */
+  readonly tray?: boolean;
   /** The commands that arrived before this page was listening, oldest first. Each is delivered once. */
   takeCommands(): Promise<readonly NativeCommand[]>;
   onCommand(listener: (command: NativeCommand) => void): () => void;

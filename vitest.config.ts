@@ -38,6 +38,9 @@ export default defineConfig({
       // The shell's own checks of the main process (#869): a case that needs a vault which opens slowly, or a page that
       // aborts mid-call, cannot be told to a launched app on a runner with no keychain. `*.spec.ts` stays Playwright's.
       'apps/desktop-shell/test/**/*.test.ts',
+      // The Android shell's pure twins (docs/architecture/mobile.md §9): the transport policy, the refusals and the
+      // argument shapes the Java plugins are held to. `mobile/` is a workspace package, so a `packages/*` glob misses it.
+      'mobile/test/**/*.test.ts',
     ],
     // The Ink compiler loads on demand, so every test file starts with it loaded, as a Node host's entry does.
     setupFiles: ['test/setup-ink-compiler.ts'],

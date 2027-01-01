@@ -13444,6 +13444,12 @@ msgstr "Nothing was left out."
 msgid "Nothing was opened or changed."
 msgstr "Nothing was opened or changed."
 
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "Nothing was saved."
+msgstr "Nothing was saved."
+
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
 msgid "Nothing was scanned: no document was open to this scan.{why}"
@@ -19211,10 +19217,20 @@ msgstr "The browser would not let the canvas be read."
 msgid "The bundle could not be made: {error}"
 msgstr "The bundle could not be made: {error}"
 
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "The bundle could not be saved, so nothing was written. Try again."
+msgstr "The bundle could not be saved, so nothing was written. Try again."
+
 #. Interpolated values: confirm, file, files, generation, name, path
 #: apps/desktop/src/components/RecoveryDialog.tsx
 msgid "The bundle file itself is not changed. Its unreadable caotang.json is not kept, so keep the bundle file if you may need that copy."
 msgstr "The bundle file itself is not changed. Its unreadable caotang.json is not kept, so keep the bundle file if you may need that copy."
+
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "The bundle is too large for this app to save, so nothing was written."
+msgstr "The bundle is too large for this app to save, so nothing was written."
 
 #. The corkboard's cards. Interpolated values: title, count.
 #: apps/desktop/src/components/corkboard-card.tsx
@@ -19575,6 +19591,11 @@ msgstr "The file could not be read for a preview: {reason}"
 msgid "The file could not be read."
 msgstr "The file could not be read."
 
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "The file could not be saved, so nothing was written. Try again."
+msgstr "The file could not be saved, so nothing was written. Try again."
+
 #. Interpolated values: title, which
 #. js-lingui-explicit-id
 #: packages/store/src/read.ts
@@ -19627,6 +19648,11 @@ msgstr "The file is read as {encoding}, a guess. If letters look wrong in the te
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "The file is read as {encoding}, a guess. If letters look wrong, choose another encoding."
 msgstr "The file is read as {encoding}, a guess. If letters look wrong, choose another encoding."
+
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "The file is too large for this app to save, so nothing was written."
+msgstr "The file is too large for this app to save, so nothing was written."
 
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
 #: apps/desktop/src/components/ExportPreviewPanel.tsx

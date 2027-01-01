@@ -8,7 +8,9 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   BUDGET,
+  MOBILE_BUDGET,
   analyse,
+  budgetFor,
   chunkName,
   initialFilesOf,
   initialStylesOf,
@@ -264,5 +266,68 @@ describe('BUDGET', () => {
   it('has a ceiling for the first load and for all JS', () => {
     expect(BUDGET.initialGzip).toBeGreaterThan(0);
     expect(BUDGET.totalJs).toBeGreaterThan(BUDGET.chunkLimit);
+  });
+});
+
+describe('MOBILE_BUDGET: the mobile build (mobile.md §3.1)', () => {
+  const bytes = (file: string, size: number): Chunk => ({ file, bytes: size, gzip: Math.round(size / 3) });
+
+  /**
+   * A build holding every chunk the budget names: each allow-listed chunk over the 500 kB limit and under its own cap, each lazy
+   * chunk small and on use, and the entry stylesheet beside every lazy stylesheet. `package-shared` and the entry stylesheet take
+   * the sizes given, which is how the first mobile build measured.
+   */
+  function mobileBuild(packageShared: number, entryCss: number) {
+    const onUse = ['fontkit.es', 'pdf.worker.min'];
+    const allow = Object.keys(BUDGET.allow).map((name) => bytes(`${name}-AAAAAAAA.js`, name === 'package-shared' ? packageShared : 520_000));
+    const lazy = Object.keys(BUDGET.lazy ?? {}).map((name) => bytes(`${name}-AAAAAAAA.js`, 1_000));
+    const entry = bytes('index-AAAAAAAA.js', 400_000);
+    const initial = [
+      'index-AAAAAAAA.js',
+      ...Object.keys(BUDGET.allow)
+        .filter((name) => !onUse.includes(name))
+        .map((name) => `${name}-AAAAAAAA.js`),
+    ];
+    const styles = {
+      files: [bytes('app-shared-BxR6_eKF.css', entryCss), ...Object.keys(BUDGET.css?.caps ?? {}).map((name) => bytes(`${name}-AAAAAAAA.css`, 1_000))],
+      initial: ['app-shared-BxR6_eKF.css'],
+    };
+    return { chunks: [entry, ...allow, ...lazy], initial, styles };
+  }
+
+  it('is the web budget with two numbers of its own: package-shared and the entry stylesheet', () => {
+    expect(MOBILE_BUDGET.chunkLimit).toBe(BUDGET.chunkLimit);
+    expect(MOBILE_BUDGET.initialGzip).toBe(BUDGET.initialGzip);
+    expect(MOBILE_BUDGET.totalJs).toBe(BUDGET.totalJs);
+    expect(MOBILE_BUDGET.lazy).toEqual(BUDGET.lazy);
+    expect(MOBILE_BUDGET.modernFirstLoadDelta).toBe(BUDGET.modernFirstLoadDelta);
+    expect(MOBILE_BUDGET.css?.entryMargin).toBe(BUDGET.css?.entryMargin);
+    expect(MOBILE_BUDGET.css?.caps).toEqual(BUDGET.css?.caps);
+    expect({ ...MOBILE_BUDGET.allow, 'package-shared': BUDGET.allow['package-shared'] }).toEqual(BUDGET.allow);
+    expect(MOBILE_BUDGET.allow['package-shared']).toBe(575_000);
+    expect(MOBILE_BUDGET.css?.entry).toBe(108_357);
+  });
+
+  it('measures a dist-mobile directory against it, and every other build against the web budget', () => {
+    expect(budgetFor(join('apps', 'desktop', 'dist-mobile'))).toBe(MOBILE_BUDGET);
+    expect(budgetFor(join('apps', 'desktop', 'dist'))).toBe(BUDGET);
+    expect(budgetFor(join('apps', 'desktop', 'dist-account'))).toBe(BUDGET);
+  });
+
+  it('accepts the first mobile build, which the web budget refuses', () => {
+    const build = mobileBuild(568_444, 108_357);
+    expect(analyse(build.chunks, build.initial, MOBILE_BUDGET, build.styles).problems).toEqual([]);
+    expect(analyse(build.chunks, build.initial, BUDGET, build.styles).problems).toEqual([
+      expect.stringContaining('package-shared-AAAAAAAA.js is 568.4 kB, over its allow-list cap of 543.0 kB'),
+      expect.stringContaining('the entry stylesheet is 108.4 kB, over 106.6 kB measured plus 1%'),
+    ]);
+  });
+
+  it('still fails a mobile build that grows past its own measurement', () => {
+    const build = mobileBuild(575_001, 109_441);
+    expect(analyse(build.chunks, build.initial, MOBILE_BUDGET, build.styles).problems).toEqual([
+      expect.stringContaining('package-shared-AAAAAAAA.js is 575.0 kB, over its allow-list cap of 575.0 kB'),
+      expect.stringContaining('the entry stylesheet is 109.4 kB, over 108.4 kB measured plus 1%'),
+    ]);
   });
 });

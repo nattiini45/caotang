@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The only directory this app's FileProvider may serve: the per-share copies FileOutPlugin writes. The staging
+     directory beside it (cache/file_out/stage/) is never served. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="file_out" path="file_out/out/" />
+</paths>

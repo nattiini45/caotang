@@ -202,7 +202,7 @@ than one project per launch; and opening a second project from outside while one
 
 The exporter makes the bytes and the name; the shell shows the operating system's Save dialog and writes once. `os.saveFile` takes
 a name and bytes, refuses a name that is a path or holds a control character, an empty file and one over 256 MiB, and answers
-`saved: false` when the writer cancels — nothing is written and that is not an error. The default place is the writer's Documents
+`saved: false` when the writer cancels — nothing is written and that is not an error. A host that cannot hold a file at all answers `too-large`, and the page says the file is too large to save instead of offering to try again (the Android app, mobile.md §6.2); this shell's own over-size refusal is `invalid`. The default place is the writer's Documents
 folder and the dialog filters by the file's own extension. The write goes through a temporary name in the same folder and a rename,
 so the file appears whole or not at all; Windows, which will not rename over an existing file, first moves the file already there
 aside to its own name and puts it back if the replacement fails, so a save that cannot finish costs neither copy — the dialog having
@@ -212,7 +212,8 @@ Compile… offers it for what a compile writes: the one file the format makes, o
 read through `ExportStore.read`, whose `isBinaryPath` list decides text from bytes — a Markdown or plain-text export is its text
 encoded as UTF-8, and a DOCX, EPUB, XLSX or PDF is the bytes as made. Cancelling leaves the dialog open saying "Nothing was saved."
 The project bundle's **Export bundle** keeps the browser's download, because it is a copy of the whole project rather than a file the
-writer is placing. The browser build is unchanged: with no shell the same call downloads.
+writer is placing. The browser build is unchanged: with no shell the same call downloads. A host that reports `downloadsFiles: false`
+has no download to keep — the Android app ([mobile.md](mobile.md) §6.2) — and is asked to save the bundle instead.
 
 ## The system timezone (#407)
 
@@ -226,7 +227,7 @@ honest reading a page has. No project format, schema or setting changes.
 
 Closing the window **quits** by default, including on macOS. In Settings › Appearance › Desktop window, a writer can opt to keep
 Caotang running in the system tray instead. The page publishes that preference and the localized first-hide message over the existing
-`os:publish` bridge (v7). The shell creates the tray only when enabled and only hides the window if the tray was created. Before the
+`os:publish` bridge (v7). The setting is shown only to a host that can hold a window in a tray: `os.tray` is `false` in a host with none (the Android app, [mobile.md](mobile.md) §3.2), and a shell that leaves it out keeps the setting. The shell creates the tray only when enabled and only hides the window if the tray was created. Before the
 first hide it shows a native notice explaining how to reopen or quit. A flag in the shell's `window.json` remembers that notice.
 Quit — from the app menu, the tray, or Cmd+Q/Ctrl+Q — always quits.
 
