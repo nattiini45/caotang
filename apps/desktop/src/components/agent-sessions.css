@@ -90,7 +90,12 @@
   overflow-wrap: anywhere;
 }
 
-.agent-session-list strong {
+/* Every control a keyboard reaches in the list scrolls in with a margin, so a focused row action is never aligned
+   flush against the list's edge: that alignment is a whole-pixel snap of a fractional offset, and the control can
+   hang a fraction of a pixel outside the visible list. */
+.agent-session-list strong,
+.agent-session-list button,
+.agent-session-list summary {
   scroll-margin-block: var(--space-2);
 }
 

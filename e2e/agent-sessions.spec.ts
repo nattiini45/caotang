@@ -396,6 +396,10 @@ for (const variant of [
     await content.getByRole('button', { name: words.newSession, exact: true }).focus();
     for (let index = 0; index < 12 && !(await lastOpen.evaluate((element) => element === document.activeElement)); index++) await page.keyboard.press('Tab');
     await expect(lastOpen).toBeFocused();
+    // A keyboard-focused row action is scrolled in with the list's scroll margin, not flush against its edge: a flush
+    // alignment is a whole-pixel snap of a fractional offset, so the control can hang a fraction outside the visible
+    // list (#1199). The margin is --space-2, and the snap costs up to half a pixel.
+    expect(await lastOpen.evaluate((element) => element.closest('.agent-session-list')!.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(2);
     await expect(lastOpen).toBeInViewport({ ratio: 1 });
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath(`sessions-${variant.shell}-${variant.language}-${variant.width}-opened-last.png`) });
     await toggle.press('Escape');
