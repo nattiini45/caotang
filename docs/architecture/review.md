@@ -79,7 +79,10 @@ A redline is two texts: what the reviewer read (every change rejected) and what 
 with the entry alone, for a caller that needs no report. A source may say more than the words: a change can carry the `id` it
 had and the offset `at` it stood at, and a comment the offset `at` where its anchored passage starts in the accepted body.
 `space` says where those offsets stand when that is not `accepted` itself: `{ body }` names the earlier body they were taken from,
-and every offset is mapped into `accepted` before it is used; `{ unknown: true }` says the caller cannot name that body, and then no
+and every offset is mapped into `accepted` before it is used — a region of the diff covers the half-open interval `[aFrom, aTo)` of
+the earlier body, so the first character that still stands after a deletion keeps its place and an insertion, which covers no
+character of the earlier body, claims no offset of it; an offset inside a deletion has no place in the accepted text, and the end of
+the earlier body maps to the end of the accepted one; `{ unknown: true }` says the caller cannot name that body, and then no
 offset of one text is compared with an offset of the other. An import passes neither, because its offsets stand in the accepted text.
 
 1. **The diff** (`diff.ts`) tokenises both texts — a word, a run of spaces or one punctuation character, so a fragment that
@@ -130,14 +133,17 @@ The writer may edit a scene without touching a suggestion, and a file may change
 
 - `entryMatches(body, entry)` — whether every insertion still stands over its own words, every deletion still stands between the
   text it was derived with, and every comment still stands over its anchored passage.
-- `reanchor(body, entry)` → `{ entry, dropped, droppedComments }` — an insertion whose text moved is looked for again: an exact
-  match at or after the cursor, then near where it was (from `max(cursor, at − 400)`), then from the cursor on; one whose text is
-  gone is dropped. A deletion has no words in the body to look for, so it is placed by the text that stood around it: the whole
-  context when that stands in the body (the nearest occurrence when there are several), one side alone when that side stands
-  exactly once **and the deleted words do not already stand beside that place** — a place read from one side alone is a guess, and
-  where the words it would put back already stand there, rejecting the mark would put them in the text twice — and dropped when
-  neither does: an ambiguous placement is refused rather than guessed, and an entry written without context can only keep its
-  offset. Comments keep an exact match, are placed where the body holds their passage exactly once when the body moved, and are
+- `reanchor(body, entry)` → `{ entry, dropped, droppedComments }` — an insertion whose text moved is looked for again: an entry
+  that kept the words around it is placed where those words stand (the nearest such occurrence when there are several), and one
+  that kept none — an entry written before contexts were kept, or an insertion of nothing — by its own text, an exact match at or
+  after the cursor, then near where it was (from `max(cursor, at − 400)`), then from the cursor on; where no occurrence stands in
+  the kept context the nearest of the others is taken, and an ambiguous tie is refused rather than guessed. One whose text is gone
+  is dropped. A deletion has no words in the body to look for, so it is placed by the text that stood around it: the whole context
+  when the entry kept **both** sides and that text stands in the body (the nearest occurrence when there are several), one side
+  alone when that side stands exactly once **and the deleted words do not already stand beside that place** — a place read from one
+  side alone is a guess, and where the words it would put back already stand there, rejecting the mark would put them in the text
+  twice — and dropped when neither does: an ambiguous placement is refused rather than guessed, and an entry written without
+  context can only keep its offset. Comments keep an exact match, are placed where the body holds their passage exactly once when the body moved, and are
   dropped when their passage is gone or reads the same in several places. A suggestion that would land before one already placed is dropped with the count
   rather than kept where it cannot stand. An entry with nothing left is `null`.
 
@@ -148,7 +154,9 @@ safety net is this section, not a store-side repair.
 
 The app also re-derives the entry while the marks are on screen — after a resolution, and after an undo or redo that brought its
 marks back or took them away — and writes it only when the store's own report says the body write did not fail and that the
-store holds the accepted text of the pair it derived from. A failed or conflicting write, a store that holds another body and a
+store holds the accepted text of the pair it derived from. A resolution derives from the entry the manifest held before it; a
+history transaction derives from the entry the document opened with and the body that entry's offsets stand in, so a suggestion
+that comes back after more than one undo still finds the reviewer who made it. A failed or conflicting write, a store that holds another body and a
 refused `review.set` each leave that resolution to be asked for again — from the projections the editor holds then, so typing since
 the resolution is part of the pair the entry is derived from and the choice is not lost. An entry is never written against a body the
 store does not hold.
@@ -171,7 +179,7 @@ are written here by the app, never by the agent.
 | Where | What it does |
 |---|---|
 | **Import** ([import-docx.md](import-docx.md) §4, [import-preview.md](import-preview.md)) | The reader's `review` mode reads the file twice — accepted and rejected — and the preview derives an entry per imported document and writes it after `binder.importTree`. |
-| **Editor** ([editor-engine.md](editor-engine.md) §15) | Opening a document that holds an entry shows it as suggestion marks (`showReview`); after a resolution the app recomputes the entry from the editor's two projections (`getContent()`, `review.rejectedBody()`) and writes it with `review.set`. The pair is captured at the gesture and its body write starts there, so a resolution made just before the writer leaves the document is still committed; the entry is written only when the store's report says the write did not fail and that the store holds the accepted text of that pair, and only for the newest resolution — one made while a write is in flight is not recorded until its own body is stored. A resolution the store does not confirm is kept and asked for again when the document's save is clean, from the projections the editor holds then. Undo and redo of a resolution bring its marks back or take them away, and the entry follows them, keeping the author and date the entry held before the resolution. A resolution is answered only for the stored review whose marks were on screen when it was made: marks of an agent's edit, and text replaced under the marks by a rebase or a restore, are none. An agent edit does not resolve it: while its marks are on screen the editor replaces the text and answers `reason: 'review'` with `unsettled`, and the app keeps the entry and re-anchors it the next time the document is opened (§5). |
+| **Editor** ([editor-engine.md](editor-engine.md) §15) | Opening a document that holds an entry shows it as suggestion marks (`showReview`); after a resolution the app recomputes the entry from the editor's two projections (`getContent()`, `review.rejectedBody()`) and writes it with `review.set`. The pair is captured at the gesture and its body write starts there, so a resolution made just before the writer leaves the document is still committed; the entry is written only when the store's report says the write did not fail and that the store holds the accepted text of that pair, and only for the newest resolution — one made while a write is in flight is not recorded until its own body is stored. A resolution the store does not confirm is kept and asked for again when the document's save is clean, from the projections the editor holds then. Undo and redo of a resolution bring its marks back or take them away, and the entry follows them, keeping the author and date of the entry the document opened with, however many resolutions were made and undone in between. A resolution is answered only for the stored review whose marks were on screen when it was made: marks of an agent's edit, and text replaced under the marks by a rebase or a restore, are none. An agent edit does not resolve it: while its marks are on screen the editor replaces the text and answers `reason: 'review'` with `unsettled`, and the app keeps the entry and re-anchors it the next time the document is opened (§5). |
 | **Export** ([exporter.md](exporter.md) §3) | A DOCX compile writes each document's pending suggestions as Word tracked changes and its comments as Word comments; every other format exports the accepted body, unchanged. |
 
 ## 8. What a review does not hold
@@ -190,9 +198,13 @@ are written here by the app, never by the agent.
 offset, authors and dates paired, an unnamed change), the rejected and pending readings, ordering, re-anchoring (moved text,
 gone text, out-of-order dropped), the caps, and the strict reader and canonical writer.
 `packages/review/test/anchoring.test.ts`: a deletion that follows the text around it and is refused when its place cannot be
-told, a deletion whose words already stand in the body and is dropped rather than marked a second time, a repeated insertion that
-keeps its later match, a trailing deletion that stays before the common suffix, an emoji that is never cut into surrogate halves, a
-surviving suggestion credited to the reviewer who made it, a comment placed where the source put it, a comment whose passage no
-longer stands where the entry says and is dropped when the body holds it in several places, and the diff budget.
+told, a deletion whose words already stand in the body and is dropped rather than marked a second time — including one whose
+context names a single side — a repeated insertion that keeps its later match, a repeated insertion placed where the words the
+entry kept around it stand and refused on an ambiguous tie, a trailing deletion that stays before the common suffix, an emoji that
+is never cut into surrogate halves, a surviving suggestion credited to the reviewer who made it, a comment placed where the source
+put it, a comment whose passage no longer stands where the entry says and is dropped when the body holds it in several places, and
+the diff budget.
 `packages/review/test/derivation.test.ts`: what a derivation reports beside its entry — the comments it dropped, and why it
-refused — and a source list whose offsets stand in an earlier body, which keeps each suggestion with its own reviewer.
+refused — a source list whose offsets stand in an earlier body, which keeps each suggestion with its own reviewer, and a source
+offset that stands at the edge of a change, which keeps a comment on the first character that still stands and maps the end of the
+earlier body to the end of the accepted one.

@@ -37,8 +37,9 @@
  *
  * Undoing a resolution brings its marks back, and the entry has to come back with them, or the review would be on screen and missing from
  * the export. The editor says when a history transaction changed a stored review's marks (`onStoredHistory`); the watch then derives the
- * entry again from the projections the transaction left, with the entry as it stood before the resolution as the source list, so the marks
- * that return keep their author and date. The watch therefore does not end when the last mark is settled: it ends when the pane ends it.
+ * entry again from the projections the transaction left, with the entry the document opened with as the source list, so the marks that
+ * return keep their author and date however many resolutions were made and undone in between. The watch therefore does not end when the
+ * last mark is settled: it ends when the pane ends it.
  *
  * ## What ends it
  *
@@ -324,7 +325,8 @@ export function startStoredReview(
   let newest: Capture | null = null;
   // A request the store did not confirm, kept for another try.
   let retryable: Capture | null = null;
-  // The entry as it stood before the newest change that was written, and the body its offsets stand in: the source list a history transaction derives from.
+  // The entry the document opened with, and the body its offsets stand in: the source list every history transaction of this generation derives
+  // from, so that a suggestion which comes back after more than one undo still finds the reviewer who made it.
   let retained: ReviewEntry | null = null;
   let retainedBody: string | null = null;
   // The manifest entry this watch knows the body of, and that body: an entry it did not write, or could not place, is one whose offsets stand in a body it cannot name.
@@ -364,8 +366,8 @@ export function startStoredReview(
       retryable = capture;
       return;
     }
-    retained = source;
-    retainedBody = sourceBody;
+    // The retained entry is the one the document opened with and is not moved on: a history transaction derives from it, and an entry written after a
+    // resolution holds only what was still pending then, so a second undo would bring a suggestion back without its reviewer.
     // The manifest holds the entry just derived, whose offsets stand in the accepted text it was derived from; what it held before keeps the body it had.
     if (written) {
       // Read back: the store holds a copy of what was written, normalised by the command's strict reader.

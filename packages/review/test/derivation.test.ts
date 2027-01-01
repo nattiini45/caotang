@@ -88,3 +88,19 @@ describe('sources whose offsets stand in an earlier body', () => {
     expect(derived.entry?.comments).toEqual([{ id: 'c1', at: 11, anchor: 'A B', text: 'Which one?' }]);
   });
 });
+
+describe('a source offset that stands at the edge of a change', () => {
+  it('keeps a comment on the first character that still stands after a deletion', () => {
+    // The accepted text lost its opening words; the comment was anchored to the first word that is still there, and the
+    // passage it names reads the same twice, so only its offset can place it.
+    const derived = deriveReview('cat sat. The cat ran.', 'The cat sat. The cat ran.', [], [{ text: 'Which cat?', anchor: 'cat', at: 4 }], { body: 'The cat sat. The cat ran.' });
+    expect(derived.droppedComments).toBe(0);
+    expect(derived.entry?.comments).toEqual([{ id: 'c1', at: 0, anchor: 'cat', text: 'Which cat?' }]);
+  });
+
+  it('maps the end of the source body to the end of the accepted one', () => {
+    const derived = deriveReview('The cat sat', 'The cat sat.', [], [{ text: 'A note on the scene', anchor: '', at: 12 }], { body: 'The cat sat.' });
+    expect(derived.droppedComments).toBe(0);
+    expect(derived.entry?.comments).toEqual([{ id: 'c1', at: 11, anchor: '', text: 'A note on the scene' }]);
+  });
+});

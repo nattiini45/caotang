@@ -4,6 +4,10 @@
  * stays before the common suffix, an emoji is never cut into surrogate halves, an author is credited by the suggestion
  * that survived rather than by its words, a comment keeps the passage the source named, and the diff refuses a table
  * that would stall the renderer.
+ *
+ * What the fifth round fixed: a repeated insertion is placed where the words the entry kept around it stand rather than at
+ * a stale offset that reads the same, a deletion whose context names one side alone goes through the guards that refuse a
+ * place where its words already stand, and an entry that keeps no context is still looked for by its words alone.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -62,6 +66,31 @@ describe('reanchor with a repeated insertion', () => {
     expect(reanchored.dropped).toBe(0);
     expect(reanchored.entry?.suggestions.map((suggestion) => suggestion.at)).toEqual([2, 7]);
     expect(rejectedText(body, reanchored.entry!)).toBe('x  y  z');
+  });
+
+  it('puts a repeated insertion where the words around it stand, not at a stale offset that reads the same', () => {
+    // The reviewer added "red " before pear; the same words already stood before apple, and the entry's offset points there.
+    const entry = {
+      suggestions: [{ id: 's1', kind: 'insert' as const, at: 2, text: 'red ', before: 'and a ', after: 'pear' }],
+      comments: [],
+    };
+    const body = 'a red apple and a red pear';
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(0);
+    expect(reanchored.entry?.suggestions[0]?.at).toBe(18);
+    expect(rejectedText(body, reanchored.entry!)).toBe('a red apple and a pear');
+  });
+
+  it('refuses a repeated insertion whose context stands nowhere and whose places are equally near', () => {
+    // Nothing around either place reads as the entry's context, and both are as far from where the suggestion stood:
+    // the insertion is dropped and counted, never put back at a guess.
+    const entry = {
+      suggestions: [{ id: 's1', kind: 'insert' as const, at: 3, text: 'ab', before: 'nothing like this' }],
+      comments: [],
+    };
+    const reanchored = reanchor('ab xy ab', entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry).toBeNull();
   });
 });
 
@@ -154,6 +183,15 @@ describe('a deletion whose words already stand in the body', () => {
     const reanchored = reanchor('the cat', entry);
     expect(reanchored.dropped).toBe(0);
     expect(rejectedText('the cat', reanchored.entry!)).toBe('the the cat');
+  });
+
+  it('is dropped when only one side of its context names the place, rather than put back beside its own words', () => {
+    // The reviewer deleted the opening words: nothing stood before them, so one side alone names the place, and the words
+    // it would put back already stand there.
+    const entry = { suggestions: [{ id: 's1', kind: 'delete' as const, at: 0, text: 'Hello ', before: '', after: 'world' }], comments: [] };
+    const reanchored = reanchor('Hello world', entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry).toBeNull();
   });
 });
 

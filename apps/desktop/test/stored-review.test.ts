@@ -691,6 +691,49 @@ describe('undo and redo of a resolution', () => {
     expect(project.set).toHaveBeenCalledTimes(3);
     expect(project.held()?.suggestions.map((suggestion) => suggestion.text)).toEqual(['slow', 'late']);
   });
+
+  it('keeps the reviewer of a suggestion that a second undo brings back', async () => {
+    // Two reviewers each added a word, and each is accepted in its own commit, so each undo brings one of them back.
+    const body = ACCEPTED;
+    const rejected = 'The harbour was and the tide was .\n';
+    const stored: ReviewEntry = {
+      suggestions: [
+        { id: 's1', kind: 'insert', at: body.indexOf('silent'), text: 'silent ', author: 'A. Reviewer', date: '2026-01-05T09:00:00Z' },
+        { id: 's2', kind: 'insert', at: body.indexOf('late'), text: 'late', author: 'B. Reviewer', date: '2026-01-06T09:00:00Z' },
+      ],
+      comments: [],
+    };
+    const editor = makeEditor({ accepted: body, rejected, pending: 2 });
+    const project = makeProject(stored);
+    const gate = resolutionGate(editor.review);
+    startStoredReview(editor.editor, project.project, body, gate);
+    const review = gate.review;
+    await settle();
+
+    // The first word is accepted: it stays, and only the second is still to be rejected.
+    editor.state.rejected = 'The harbour was silent and the tide was .\n';
+    editor.state.pending = 1;
+    review.accept();
+    await settle();
+
+    // The second is accepted in a commit of its own, so nothing is pending any more.
+    editor.state.rejected = body;
+    editor.state.pending = 0;
+    review.accept();
+    await settle();
+    expect(project.held()).toBeNull();
+
+    // Ctrl+Z twice: each undo brings one suggestion back, and both must come back with the reviewer who made them.
+    editor.history('undo', { accepted: body, rejected: 'The harbour was silent and the tide was .\n', pending: 1 });
+    await settle();
+    editor.history('undo', { accepted: body, rejected, pending: 2 });
+    await settle();
+
+    expect(project.held()?.suggestions.map((suggestion) => [suggestion.id, suggestion.text, suggestion.author, suggestion.date])).toEqual([
+      ['s1', 'silent ', 'A. Reviewer', '2026-01-05T09:00:00Z'],
+      ['s2', 'late', 'B. Reviewer', '2026-01-06T09:00:00Z'],
+    ]);
+  });
 });
 
 describe('text replaced under a stored review', () => {

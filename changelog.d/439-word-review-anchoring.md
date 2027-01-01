@@ -23,3 +23,6 @@ section: Fixed
 - Opening a scene's review says which suggestions and comments it could not place in the scene's text, instead of dropping them in silence (#439).
 - A choice the scene's save did not confirm is asked for again even if you typed since, instead of being dropped (#439).
 - A scene opened again while a choice made in it is still being stored waits for it, instead of showing a review that was already settled (#439).
+- A change whose words read the same in several places is marked where the words around it stand, so rejecting it no longer takes the same words out of another sentence (#439).
+- A comment on the first words that survive a deletion is kept, instead of being dropped because the deletion ended where those words begin (#439).
+- A suggestion that a second undo brings back keeps its reviewer's name and date (#439).

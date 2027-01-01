@@ -69,14 +69,19 @@ interface SourceSlot {
 
 /**
  * Where an offset of the text `regions` was taken from stands in the text they turn it into; `null` when the text around
- * it changed, so that no offset of the new text can be told for it.
+ * it changed, so that no offset of the new text can be told for it. A region covers the half-open interval
+ * `[aFrom, aTo)` of the source text: the end of a run belongs to what follows it, so the first character that still
+ * stands after a deletion keeps its place, and an insertion — which covers no character of the source text — claims no
+ * offset at all. The end of the source text is the end of the text it turns into.
  */
 function mapOffset(regions: readonly Region[], at: number): number | null {
   for (const region of regions) {
+    if (region.aFrom === region.aTo) continue;
     if (at < region.aFrom) return null;
-    if (at <= region.aTo) return region.kind === 'equal' ? region.bFrom + (at - region.aFrom) : null;
+    if (at < region.aTo) return region.kind === 'equal' ? region.bFrom + (at - region.aFrom) : null;
   }
-  return null;
+  const last = regions[regions.length - 1];
+  return last !== undefined && at === last.aTo ? last.bTo : null;
 }
 
 /**
@@ -348,12 +353,13 @@ export function entryMatches(body: string, entry: ReviewEntry): boolean {
 }
 
 /**
- * The entry as it stands against `body`: an insertion whose text moved is looked for again (near where it was, then from
- * the cursor), and one whose text is gone is dropped. A deletion has no words in the body to look for, so it is placed
- * by the text that stood around it: the whole context when it stands, one side alone when that side stands exactly once
- * in the body, and dropped when neither does — an ambiguous placement is refused rather than guessed. Comments are looked
- * for again near their offset, and dropped when their passage is gone. Returns the entry, how many suggestions were
- * dropped and how many comments; an entry with nothing left is `null`.
+ * The entry as it stands against `body`: an insertion whose text moved is looked for again — where the words the entry kept
+ * around it stand, else near where it was and then from the cursor — and one whose text is gone is dropped. A deletion
+ * has no words in the body to look for, so it is placed by the text that stood around it: the whole context when the
+ * entry kept both sides and it stands, one side alone when that side stands exactly once in the body, and dropped when
+ * neither does — an ambiguous placement is refused rather than guessed. Comments are looked for again near their offset,
+ * and dropped when their passage is gone. Returns the entry, how many suggestions were dropped and how many comments; an
+ * entry with nothing left is `null`.
  */
 export function reanchor(body: string, entry: ReviewEntry): { readonly entry: ReviewEntry | null; readonly dropped: number; readonly droppedComments: number } {
   const ordered = orderedSuggestions(entry);
@@ -431,11 +437,11 @@ function alreadyStands(body: string, text: string, at: number): boolean {
 }
 
 /**
- * Where a deletion would come back in `body`, at or after `from`: between the text that stood on both sides of it when
- * that stands in the body, else beside the one side that stands exactly once. An entry written without context can only
- * keep its offset. A place read from one side alone is a guess, so it is refused where the deleted words already stand
- * beside it: the deletion was settled somewhere the entry was not told, and rejecting the mark there would put those words
- * in the text twice. `null` when the place cannot be told.
+ * Where a deletion would come back in `body`, at or after `from`: between the text that stood on both sides of it when the
+ * entry kept both sides and that text stands in the body, else beside the one side that stands exactly once. An entry
+ * written without context can only keep its offset. A place read from one side alone is a guess, so it is refused where
+ * the deleted words already stand beside it: the deletion was settled somewhere the entry was not told, and rejecting the
+ * mark there would put those words in the text twice. `null` when the place cannot be told.
  */
 function placeDeletion(body: string, suggestion: ReviewSuggestion, from: number): number | null {
   const fits = (at: number): boolean => at >= from && at <= body.length && !splitsPair(body, at);
@@ -445,7 +451,9 @@ function placeDeletion(body: string, suggestion: ReviewSuggestion, from: number)
   if (before === undefined && after === undefined) return fits(suggestion.at) ? suggestion.at : null;
   const head = before ?? '';
   const tail = after ?? '';
-  if (head !== '' || tail !== '') {
+  // The whole context is only the text between the two sides when both were kept: one side alone is the guess the guards
+  // below are for, and read as a whole context it would place the deletion beside its own words.
+  if (head !== '' && tail !== '') {
     const whole = head + tail;
     const found: number[] = [];
     for (let at = body.indexOf(whole, Math.max(0, from - head.length)); at >= 0; at = body.indexOf(whole, at + 1)) {
@@ -467,17 +475,42 @@ function placeDeletion(body: string, suggestion: ReviewSuggestion, from: number)
   return null;
 }
 
+/** Whether the words the entry kept around a suggestion stand around its text at `at` in `body`. */
+function contextStands(body: string, text: string, at: number, before: string | undefined, after: string | undefined): boolean {
+  // A side the entry kept as nothing is the edge of the body the suggestion stood in: its text began that body, or ended it.
+  if (before !== undefined && (before === '' ? at !== 0 : body.slice(Math.max(0, at - before.length), at) !== before)) return false;
+  const end = at + text.length;
+  if (after !== undefined && (after === '' ? end !== body.length : body.slice(end, end + after.length) !== after)) return false;
+  return true;
+}
+
 /** Where a suggestion stands in `body`, searched near `at` and then from `from`; `null` when its text is gone. */
 function place(body: string, suggestion: ReviewSuggestion, from: number): number | null {
   if (suggestion.kind === 'delete') return placeDeletion(body, suggestion, from);
   const text = suggestion.text;
   const fits = (at: number): boolean => at >= from && at <= body.length && !splitsPair(body, at) && !splitsPair(body, at + text.length);
-  // An exact match only counts at or after the cursor: one behind it would put the entry out of order.
-  if (fits(suggestion.at) && body.slice(suggestion.at, suggestion.at + text.length) === text) return suggestion.at;
-  const near = body.indexOf(text, Math.max(from, suggestion.at - NEAR));
-  if (near >= 0 && fits(near)) return near;
-  const anywhere = body.indexOf(text, from);
-  return anywhere >= 0 && fits(anywhere) ? anywhere : null;
+  const before = suggestion.before;
+  const after = suggestion.after;
+  // An entry that kept no words around its suggestion — one written before contexts were, or an insertion of nothing —
+  // can only be looked for by its own text.
+  if (text === '' || (before === undefined && after === undefined)) {
+    // An exact match only counts at or after the cursor: one behind it would put the entry out of order.
+    if (fits(suggestion.at) && body.slice(suggestion.at, suggestion.at + text.length) === text) return suggestion.at;
+    const near = body.indexOf(text, Math.max(from, suggestion.at - NEAR));
+    if (near >= 0 && fits(near)) return near;
+    const anywhere = body.indexOf(text, from);
+    return anywhere >= 0 && fits(anywhere) ? anywhere : null;
+  }
+  // Words that read the same in several places are told apart by the text the entry kept around them: an occurrence that
+  // stands in that context is preferred, and among the occurrences that are left the nearest to where the suggestion
+  // stood is taken — an ambiguous tie is refused rather than guessed.
+  const found: number[] = [];
+  for (let at = body.indexOf(text, Math.max(0, from)); at >= 0; at = body.indexOf(text, at + 1)) {
+    if (fits(at)) found.push(at);
+  }
+  if (found.length === 0) return null;
+  const matching = found.filter((at) => contextStands(body, text, at, before, after));
+  return nearest(matching.length > 0 ? matching : found, suggestion.at);
 }
 
 /**
