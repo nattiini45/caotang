@@ -44,10 +44,12 @@ import org.json.JSONObject;
  * save or share from the moment it takes the id until its cleanup, and a pending save for the whole life of the
  * picker and the asynchronous copy. Any other call on a claimed id is refused without touching its bytes.
  *
- * A save is persisted under cache/file_out/pending (a private source holding exactly the bytes and a small metadata
- * file) before the picker opens, so a result that comes back to a recreated activity still has the bytes to write.
- * Once a destination is accepted those bytes are moved into a directory of their own under cache/file_out/writing and
- * the pending directory is removed, so no other instance can take them or remove them while they are being copied.
+ * A save is persisted under cache/file_out/pending/<generation> (a private source holding exactly the bytes and a
+ * small metadata file) before the picker opens, so a result that comes back to a recreated activity still has the
+ * bytes to write. Every save owns one generation directory and only ever removes that one, so a call still running on
+ * a destroyed instance can neither take a newer save's bytes nor delete them. Once a destination is accepted those
+ * bytes are moved into a directory of their own under cache/file_out/writing and the generation is removed, so no
+ * other instance can take them or remove them while they are being copied.
  */
 @CapacitorPlugin(name = "FileOut")
 public class FileOutPlugin extends Plugin {
@@ -73,14 +75,18 @@ public class FileOutPlugin extends Plugin {
     private static final int PENDING_META_LIMIT = 65536;
     /** The writer directories this process is copying from right now; a later instance never prunes one of these. */
     private static final Set<String> ACTIVE_WRITERS = ConcurrentHashMap.newKeySet();
+    /** The pending generations an instance of this process owns right now, by owner; a later instance never prunes one of these. */
+    private static final Map<String, FileOutPlugin> ACTIVE_PENDING = new ConcurrentHashMap<>();
 
     private static final class SavePending {
         final String name;
         final String mime;
         /** The inline body while it is still in memory; null for a staged save and for a restored one. */
         final byte[] bytes;
-        /** The private source file holding exactly the bytes to write (cache/file_out/pending/body). */
-        final File sourceFile;
+        /** This save's own directory under cache/file_out/pending; no other save writes into it or removes it. */
+        final File dir;
+        /** The name of that directory, the generation this pending is registered under. */
+        final String generation;
         /** The staged id this pending save owns, or null for an inline save. */
         final String id;
         /** The claim token of this pending's id. */
@@ -89,24 +95,32 @@ public class FileOutPlugin extends Plugin {
         final long size;
         /** True when a fresh instance read this pending back from disk, not one this instance opened the picker for. */
         final boolean restored;
+        /** True once a picker was started for this save, by this instance or by the one a restored pending came from. */
+        volatile boolean launched;
 
-        SavePending(String name, String mime, byte[] bytes, File sourceFile, String id, Object owner, long createdAt, long size, boolean restored) {
+        SavePending(String name, String mime, byte[] bytes, File dir, String id, Object owner, long createdAt, long size, boolean restored) {
             this.name = name;
             this.mime = mime;
             this.bytes = bytes;
-            this.sourceFile = sourceFile;
+            this.dir = dir;
+            this.generation = dir.getName();
             this.id = id;
             this.owner = owner;
             this.createdAt = createdAt;
             this.size = size;
             this.restored = restored;
+            // A restored pending's picker was started by the instance that persisted it, and may still be in front.
+            this.launched = restored;
+        }
+
+        /** The private source file holding exactly the bytes to write (<dir>/body). */
+        File bodyFile() {
+            return new File(dir, "body");
         }
     }
 
     private ExecutorService executor;
     private SavePending pendingSave;
-    /** The pending save whose bytes are on disk under the pending directory; null when the directory holds none. */
-    private SavePending persisted;
     /** True once this instance's bridge has been destroyed, so no picker or chooser can be shown from it any more. */
     private volatile boolean destroyed = false;
     /** Stage ids owned right now: by a stage call, a share copy, a save being set up, or a pending save. */
@@ -122,26 +136,25 @@ public class FileOutPlugin extends Plugin {
             thread.setDaemon(true);
             return thread;
         });
-        // Restore a pending save before pruning anything: the activity can be destroyed while the picker is in front
-        // ("Don't keep activities"), and the result then arrives in a recreated activity that must still find the
-        // bytes and the destination name.
+        // Restore the newest pending save before pruning anything: the activity can be destroyed while the picker is in
+        // front ("Don't keep activities"), and the result then arrives in a recreated activity that must still find
+        // the bytes and the destination name.
         SavePending restored = readPending();
-        if (restored != null && System.currentTimeMillis() - restored.createdAt > PENDING_MAX_AGE_MS) {
-            // A persisted pending save is kept for at most PENDING_MAX_AGE_MS (24 hours): a picker the writer left
-            // open, or a result the system never delivers, must not hold its bytes or the save slot forever. While
-            // it is kept, its own files are never pruned; and once this instance has resumed, a new save supersedes
-            // it (see save), so a lost result does not lock the writer out until the age rule prunes it.
-            deleteRecursively(pendingDir());
-            restored = null;
-        }
-        if (restored == null) {
-            deleteRecursively(pendingDir());
-        } else {
-            synchronized (this) {
+        synchronized (this) {
+            if (restored != null && System.currentTimeMillis() - restored.createdAt > PENDING_MAX_AGE_MS) {
+                // A persisted pending save is kept for at most PENDING_MAX_AGE_MS (24 hours): a picker the writer left
+                // open, or a result the system never delivers, must not hold its bytes or the save slot forever. While
+                // it is kept, its own files are never pruned; and once this instance has resumed, a new save supersedes
+                // it (see save), so a lost result does not lock the writer out until the age rule prunes it.
+                deleteRecursively(restored.dir);
+                restored = null;
+            }
+            if (restored != null) {
                 pendingSave = restored;
-                persisted = restored;
+                ACTIVE_PENDING.put(restored.generation, this);
                 if (restored.id != null) claimedIds.put(restored.id, restored.owner);
             }
+            prunePendingGenerations(restored);
         }
         pruneStale(restored);
     }
@@ -157,6 +170,20 @@ public class FileOutPlugin extends Plugin {
         }
         pruneOldShares();
         pruneFinishedWriters();
+    }
+
+    /**
+     * Removes every pending generation a fresh launch no longer needs: the newest one is what it restores, and one an
+     * instance of this process still owns is never removed, so a save another instance is writing cannot lose its bytes.
+     */
+    private void prunePendingGenerations(SavePending keep) {
+        File[] generations = pendingDir().listFiles();
+        if (generations == null) return;
+        for (File entry : generations) {
+            if (keep != null && entry.getName().equals(keep.generation)) continue;
+            if (ACTIVE_PENDING.containsKey(entry.getName())) continue;
+            deleteRecursively(entry);
+        }
     }
 
     /**
@@ -205,17 +232,22 @@ public class FileOutPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        // The disk copy is what the next instance restores; the in-memory slot belongs to this instance alone, and a
-        // destroyed instance no longer owns the pending directory, so its later cleanup cannot remove a newer save's files.
-        destroyed = true;
         synchronized (this) {
+            // A destroyed instance can neither show a picker nor write. A pending whose picker was started keeps its
+            // own generation on disk, which the next instance restores; one whose picker was never started can get no
+            // result at all, so its generation leaves the cache now instead of waiting for the next launch.
+            destroyed = true;
+            SavePending pending = pendingSave;
             pendingSave = null;
-            persisted = null;
+            if (pending != null) {
+                if (pending.launched) ACTIVE_PENDING.remove(pending.generation, this);
+                else finishPending(pending);
+            }
         }
         ExecutorService pool = executor;
-        // An accepted result's write may still be running; it finishes on this instance's daemon thread. A share
-        // still queued is not dropped unheard: it runs, sees this instance is destroyed and refuses with its cleanup.
-        if (pool != null && !resultWriting) pool.shutdown();
+        // An orderly shutdown: an accepted result's write runs to completion on this instance's daemon thread, and a
+        // share still queued sees this instance is destroyed and refuses with its cleanup. Nothing is left idle behind.
+        if (pool != null) pool.shutdown();
     }
 
     /**
@@ -417,6 +449,14 @@ public class FileOutPlugin extends Plugin {
         }
         final SavePending pending;
         synchronized (this) {
+            if (destroyed) {
+                // A call still running on a destroyed instance can show no picker: it takes no slot and writes nothing,
+                // and only the stage body it claimed is removed. A newer save of a recreated activity keeps its files.
+                discard(stagedFile);
+                release(stagedId, stagedOwner);
+                call.reject("unavailable");
+                return;
+            }
             if (pendingSave != null) {
                 if (pendingSave.restored && resumedOnce && !resultWriting) {
                     // A pending restored by load() whose instance has resumed without its result: its picker can no
@@ -431,10 +471,10 @@ public class FileOutPlugin extends Plugin {
                     return;
                 }
             }
-            pending = new SavePending(name, mime, bytes, new File(pendingDir(), "body"), stagedId, stagedOwner, System.currentTimeMillis(), total, false);
+            pending = new SavePending(name, mime, bytes, new File(pendingDir(), UUID.randomUUID().toString()), stagedId, stagedOwner, System.currentTimeMillis(), total, false);
             pendingSave = pending;
-            // From here this pending owns the pending directory on disk, so finishing it removes what it wrote.
-            persisted = pending;
+            // From here this pending owns its own generation on disk, so finishing it removes what it wrote and nothing else.
+            ACTIVE_PENDING.put(pending.generation, this);
         }
         Activity activity = getActivity();
         if (activityGone(activity)) {
@@ -450,6 +490,12 @@ public class FileOutPlugin extends Plugin {
             call.reject("unavailable");
             return;
         }
+        if (activityGone(activity)) {
+            // Destroyed while the bytes were written: no picker can be shown, so this pending's own generation goes.
+            finishPending(pending);
+            call.reject("unavailable");
+            return;
+        }
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(mime);
@@ -459,6 +505,8 @@ public class FileOutPlugin extends Plugin {
                 // The activity can also be destroyed while this post waits to run on the main thread.
                 if (activityGone(activity)) throw new IllegalStateException("no activity");
                 startActivityForResult(call, intent, "saveResult");
+                // From here a result can come back, to this instance or to a recreated one, so the generation stays.
+                pending.launched = true;
             } catch (Exception e) {
                 // No picker on this device, or the activity went away first: nothing was written, the slot is free
                 // again and the staged bytes are gone.
@@ -503,28 +551,29 @@ public class FileOutPlugin extends Plugin {
         synchronized (this) {
             claimed = pendingSave;
             resultWriting = true;
+            File claimedBody = claimed == null ? null : claimed.bodyFile();
             if (result != null && result.getResultCode() == Activity.RESULT_OK && uri != null && claimed != null
-                && claimed.sourceFile.exists() && claimed.sourceFile.length() == claimed.size) {
+                && claimedBody.exists() && claimedBody.length() == claimed.size) {
                 // An accepted save's bytes leave the restorable slot before anything is copied: they are moved into a
-                // directory this write alone owns, and the slot's own files are removed in the same lock. A recreated
-                // activity can then neither restore, supersede nor prune bytes another instance is copying, and this
-                // write can never read the bytes of a save that replaced it. The directory's name is reserved before it
-                // exists, so a later instance's prune cannot remove it between the move and the copy.
+                // directory this write alone owns, and the pending's own generation is removed in the same lock. A
+                // recreated activity can then neither restore, supersede nor prune bytes another instance is copying,
+                // and this write can never read the bytes of a save that replaced it. The directory's name is reserved
+                // before it exists, so a later instance's prune cannot remove it between the move and the copy.
                 String writerId = UUID.randomUUID().toString();
                 ACTIVE_WRITERS.add(writerId);
                 File dir = new File(writingDir(), writerId);
                 File body = new File(dir, "body");
                 boolean moved = false;
                 try {
-                    moved = dir.mkdirs() && claimed.sourceFile.renameTo(body) && body.length() == claimed.size;
+                    moved = dir.mkdirs() && claimedBody.renameTo(body) && body.length() == claimed.size;
                 } catch (Exception e) {
                     moved = false;
                 }
                 if (moved) {
                     writerDir = dir;
                     writerBody = body;
-                    if (persisted == claimed) persisted = null;
-                    deleteRecursively(pendingDir());
+                    deleteRecursively(claimed.dir);
+                    ACTIVE_PENDING.remove(claimed.generation, this);
                 } else {
                     abandonWriter(dir);
                 }
@@ -786,14 +835,19 @@ public class FileOutPlugin extends Plugin {
     // ---- pending save on disk -------------------------------------------------------------------------------------
 
     /**
-     * Writes the pending save's private source file and its metadata under cache/file_out/pending, flushed to disk
-     * before the picker opens. A staged body is promoted to the pending's own source file, so the stage directory
-     * can be pruned safely while the picker is in front.
+     * Writes the pending save's private source file and its metadata into the pending's own directory under
+     * cache/file_out/pending, flushed to disk before the picker opens. A staged body is promoted to that source file,
+     * so the stage directory can be pruned safely while the picker is in front.
      */
     private boolean persistPending(SavePending pending) {
-        File dir = pendingDir();
+        synchronized (this) {
+            // A destroyed instance, or one whose slot moved on, writes nothing: this pending's own generation is the
+            // only directory it may create, and only while it is still this instance's pending save.
+            if (destroyed || pendingSave != pending) return false;
+        }
+        File dir = pending.dir;
         if (!dir.exists() && !dir.mkdirs()) return false;
-        File body = pending.sourceFile;
+        File body = pending.bodyFile();
         File meta = new File(dir, "meta");
         File tmpMeta = new File(dir, "meta.tmp");
         try {
@@ -813,7 +867,7 @@ public class FileOutPlugin extends Plugin {
                         out.getFD().sync();
                     }
                 }
-                // The bytes live in the pending directory now; the stage file is no longer the source.
+                // The bytes live in this pending's own directory now; the stage file is no longer the source.
                 discard(stage);
             }
             // The written or promoted source must hold exactly the bytes the page says it staged.
@@ -837,15 +891,37 @@ public class FileOutPlugin extends Plugin {
                 tmpMeta.delete();
                 return false;
             }
+            synchronized (this) {
+                // Destroyed, or no longer this instance's pending, while the bytes were written: the caller removes this
+                // pending's own generation, so nothing of it is left for a later instance to restore.
+                if (destroyed || pendingSave != pending) return false;
+            }
             return true;
         } catch (Exception e) {
             return false;
         }
     }
 
-    /** Reads the pending save persisted before the picker opened; null when there is none or its metadata is bad. */
+    /**
+     * Reads the newest pending save persisted before a picker opened; null when there is none or its metadata is bad.
+     * A generation whose metadata cannot be read is left for the prune, which removes everything it does not keep.
+     */
     private SavePending readPending() {
-        File meta = new File(pendingDir(), "meta");
+        File[] generations = pendingDir().listFiles();
+        if (generations == null) return null;
+        SavePending newest = null;
+        for (File dir : generations) {
+            if (!dir.isDirectory()) continue;
+            SavePending candidate = readGeneration(dir);
+            if (candidate == null) continue;
+            if (newest == null || candidate.createdAt > newest.createdAt) newest = candidate;
+        }
+        return newest;
+    }
+
+    /** Reads one pending generation; null when its metadata is missing, too large or not a pending save's. */
+    private SavePending readGeneration(File dir) {
+        File meta = new File(dir, "meta");
         if (!meta.isFile() || meta.length() == 0 || meta.length() > PENDING_META_LIMIT) return null;
         try {
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -867,7 +943,7 @@ public class FileOutPlugin extends Plugin {
             long size = fields.getLong("size");
             long created = fields.getLong("created");
             if (!isValidName(name) || !MIME.matcher(mime).matches() || size < 0 || created <= 0) return null;
-            return new SavePending(name, mime, null, new File(pendingDir(), "body"), id, new Object(), created, size, true);
+            return new SavePending(name, mime, null, dir, id, new Object(), created, size, true);
         } catch (Exception e) {
             return null;
         }
@@ -880,13 +956,11 @@ public class FileOutPlugin extends Plugin {
     private void finishPending(SavePending pending) {
         if (pending == null) return;
         synchronized (this) {
-            // Only the pending whose bytes are on disk removes the shared pending directory; a superseded one must
-            // not delete the files of the save that replaced it. The directory goes before the slot is freed, so a
-            // new save can never write into a directory that is still being removed.
-            if (persisted == pending) {
-                persisted = null;
-                deleteRecursively(pendingDir());
-            }
+            // Each pending owns one generation directory, so this removes only its own bytes: a save that superseded it,
+            // or a later instance's save, keeps its files. The directory goes before the slot is freed, so a new save
+            // can never write into a directory that is still being removed.
+            deleteRecursively(pending.dir);
+            ACTIVE_PENDING.remove(pending.generation, this);
             if (pendingSave == pending) pendingSave = null;
             if (pending.id != null) discard(stageFile(pending.id));
             release(pending.id, pending.owner);

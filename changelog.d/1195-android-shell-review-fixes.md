@@ -12,3 +12,4 @@ section: Fixed
 - A sealed value is removed from the phone's secure store only when the value or its key is confirmed gone; when neither can be confirmed the app says so instead of reporting a deletion (#1195).
 - An export the picker accepted moves its bytes to a copy of its own before the write starts, so an activity the platform recreates cannot replace them or remove them under the write (#1195).
 - The newest share copies survive a restart, so a share sheet's read grant still resolves when the receiving app opens it late (#1195).
+- A save the app was still setting up when the platform destroyed its activity no longer takes the place of the next save or removes its files, and a save whose picker never opened no longer waits in the cache (#1195).

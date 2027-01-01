@@ -347,6 +347,50 @@ describe('the page\'s wire rules and the native twins', () => {
     expect(duplicate, 'the duplicate-id refusal must not delete the live call\'s staged body').not.toContain('refuse(');
   });
 
+  it('let a destroyed instance admit no save, and let a pending save remove only its own files', () => {
+    // FileOut: a save still running on a destroyed instance takes no slot and writes nothing, so it can neither take
+    // the place of a recreated activity's save nor remove its files. The refusal comes first in the admission lock.
+    const fileOutSave = javaMethodBody(fileOutJava, 'public void save(PluginCall call)');
+    const destroyed = javaBlockAfter(fileOutSave, 'if (destroyed)');
+    expect(destroyed).toContain('call.reject("unavailable")');
+    expect(destroyed, 'the refusal removes the stage body this call claimed and nothing else').toContain('discard(stagedFile)');
+    expect(fileOutSave.indexOf('if (destroyed)'), 'the refusal comes before the slot is assigned').toBeLessThan(
+      fileOutSave.indexOf('pendingSave = pending'),
+    );
+    // Every save owns one pending directory of its own, named when it is admitted, and is registered to this instance.
+    expect(fileOutSave).toContain('new File(pendingDir(), UUID.randomUUID().toString())');
+    expect(fileOutSave).toContain('ACTIVE_PENDING.put(pending.generation, this)');
+    // A pending counts as launched only once the picker was really started, so a destroy keeps what a result still needs.
+    expect(fileOutSave).toContain('pending.launched = true;');
+    expect(fileOutSave.indexOf('pending.launched = true;'), 'launched is set after the picker was started').toBeGreaterThan(
+      fileOutSave.indexOf('startActivityForResult(call, intent, "saveResult")'),
+    );
+
+    // Nothing is written for a pending that is no longer this instance's, before or after the bytes are written.
+    const persist = javaMethodBody(fileOutJava, 'private boolean persistPending(SavePending pending)');
+    expect(persist.match(/if \(destroyed \|\| pendingSave != pending\) return false;/g), 'the guard is checked twice').toHaveLength(2);
+
+    // Finishing a pending removes that directory and never the one another save writes into.
+    const finish = javaMethodBody(fileOutJava, 'private void finishPending(SavePending pending)');
+    expect(finish).toContain('deleteRecursively(pending.dir)');
+    expect(finish, 'a finished pending never removes the directory another save writes into').not.toContain('pendingDir()');
+    expect(finish, 'only the instance that registered a generation unregisters it').toContain('ACTIVE_PENDING.remove(pending.generation, this)');
+
+    // A later launch reads the newest generation back and prunes the others, keeping what a live instance owns.
+    expect(javaMethodBody(fileOutJava, 'public void load()')).toContain('prunePendingGenerations(restored)');
+    expect(javaMethodBody(fileOutJava, 'private SavePending readPending()')).toContain('readGeneration(dir)');
+    expect(javaMethodBody(fileOutJava, 'private void prunePendingGenerations(SavePending keep)')).toContain(
+      'ACTIVE_PENDING.containsKey(entry.getName())',
+    );
+
+    // The destroy callback keeps a pending whose picker was started for the next instance, removes one whose picker
+    // was never started, and always shuts the pool down.
+    const destroy = javaMethodBody(fileOutJava, 'protected void handleOnDestroy()');
+    expect(destroy).toContain('if (pending.launched) ACTIVE_PENDING.remove(pending.generation, this);');
+    expect(destroy).toContain('else finishPending(pending);');
+    expect(destroy).toContain('if (pool != null) pool.shutdown();');
+  });
+
   it('chunk a payload the way the twins say a body is staged', () => {
     const bytes = new Uint8Array(TWIN_CHUNK + 1);
     const chunks = chunksOf(bytes);

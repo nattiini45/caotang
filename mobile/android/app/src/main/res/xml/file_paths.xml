@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The only directory this app's FileProvider may serve: the per-share copies FileOutPlugin writes. The staging
-     directory beside it (cache/file_out/stage/) and the directory an accepted save's bytes are copied from
-     (cache/file_out/writing/) are never served. -->
+     directory beside it (cache/file_out/stage/), the directory a pending save is persisted in (cache/file_out/pending/)
+     and the directory an accepted save's bytes are copied from (cache/file_out/writing/) are never served. -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="file_out" path="file_out/out/" />
 </paths>
