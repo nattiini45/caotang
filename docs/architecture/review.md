@@ -74,10 +74,13 @@ The caps are ceilings, not targets — a scene rarely carries a dozen suggestion
 ## 3. Deriving an entry from two texts
 
 A redline is two texts: what the reviewer read (every change rejected) and what accepting every change gives (the stored body).
-`deriveReview(accepted, rejected, changes?, comments?)` derives the entry from the pair, so the same function serves an import
+`deriveReview(accepted, rejected, changes?, comments?, space?)` derives the entry from the pair, so the same function serves an import
 (the reader's two renderings) and a review the writer has since resolved (the editor's two projections). `reviewEntryOf` answers
 with the entry alone, for a caller that needs no report. A source may say more than the words: a change can carry the `id` it
 had and the offset `at` it stood at, and a comment the offset `at` where its anchored passage starts in the accepted body.
+`space` says where those offsets stand when that is not `accepted` itself: `{ body }` names the earlier body they were taken from,
+and every offset is mapped into `accepted` before it is used; `{ unknown: true }` says the caller cannot name that body, and then no
+offset of one text is compared with an offset of the other. An import passes neither, because its offsets stand in the accepted text.
 
 1. **The diff** (`diff.ts`) tokenises both texts — a word, a run of spaces or one punctuation character, so a fragment that
    carries Markdown syntax is compared as the characters it is, and a token is a whole character, so an emoji is never cut into
@@ -92,13 +95,16 @@ had and the offset `at` it stood at, and a comment the offset `at` where its anc
 3. **Authors and dates** come from `changes`, the source's own list in document order: a derived suggestion is paired with an
    unused source change of the same kind whose text contains it or is contained by it, and a change that is nothing but whitespace
    is compared as it stands so the reviewer's space keeps its reviewer. When several sources name the same words, only the offsets
-   they carry can tell them apart: the nearest is taken, and a tie — or sources that say nothing about where they stood — leaves
+   they carry can tell them apart, and only once `space` has brought each of them into the accepted text: the nearest is taken, and a
+   tie, a source whose place in the accepted text cannot be told, or a caller that cannot name the body the sources stood in, leaves
    the suggestion without an author rather than crediting the wrong reviewer. A source that names an id gives the derived
    suggestion that id. A suggestion the list does not name keeps none — a suggestion without an author is still a suggestion.
-4. **Comments** are placed where the source says their anchored passage starts, so a comment on an unchanged body annotates the
-   passage it was written against and not an earlier one that reads the same. A stale offset is searched near where the passage
-   stood and then onwards from the previous comment. A comment whose anchored passage is gone from the body, and one that anchored
-   nothing and was given no place, is **dropped and counted** — never placed at a guess.
+4. **Comments** are placed where the source says their anchored passage starts — the offset `space` mapped into the accepted text —
+   so a comment on an unchanged body annotates the passage it was written against and not an earlier one that reads the same. When
+   the body has moved and the passage no longer stands where the source said, the comment is placed only where the body holds that
+   passage **exactly once**; a passage that reads the same in several places cannot be told apart, so the comment is **dropped and
+   counted** — never placed at a guess. So is a comment whose anchored passage is gone from the body, and one that anchored nothing
+   and was given no place.
 5. `deriveReview` answers `{ entry, droppedComments, refused }`: `entry` is `null` when nothing is pending — the two texts are alike
    and no comment is left to place — `refused` is `'too-long'` when the pair cannot be diffed and `'caps'` when a cap would be
    exceeded, and `droppedComments` counts the comments that could not be placed. A comment's text, anchor and author are clamped
@@ -128,20 +134,24 @@ The writer may edit a scene without touching a suggestion, and a file may change
   match at or after the cursor, then near where it was (from `max(cursor, at − 400)`), then from the cursor on; one whose text is
   gone is dropped. A deletion has no words in the body to look for, so it is placed by the text that stood around it: the whole
   context when that stands in the body (the nearest occurrence when there are several), one side alone when that side stands
-  exactly once, and dropped when neither does — an ambiguous placement is refused rather than guessed, and an entry written
-  without context can only keep its offset. Comments keep an exact match, are looked for near their offset when the body moved,
-  and are dropped when their passage is gone. A suggestion that would land before one already placed is dropped with the count
+  exactly once **and the deleted words do not already stand beside that place** — a place read from one side alone is a guess, and
+  where the words it would put back already stand there, rejecting the mark would put them in the text twice — and dropped when
+  neither does: an ambiguous placement is refused rather than guessed, and an entry written without context can only keep its
+  offset. Comments keep an exact match, are placed where the body holds their passage exactly once when the body moved, and are
+  dropped when their passage is gone or reads the same in several places. A suggestion that would land before one already placed is dropped with the count
   rather than kept where it cannot stand. An entry with nothing left is `null`.
 
 **Who re-anchors.** The app, when it opens a document that holds an entry, and the exporter, when it compiles one — each writes
-or logs what it dropped. A plain edit does not rewrite the entry, so the manifest is never rewritten on every keystroke; the
+or logs what it dropped: the app reports the suggestions and the comments it could not place in the body, and the exporter writes
+them into the compile log. A plain edit does not rewrite the entry, so the manifest is never rewritten on every keystroke; the
 safety net is this section, not a store-side repair.
 
 The app also re-derives the entry while the marks are on screen — after a resolution, and after an undo or redo that brought its
 marks back or took them away — and writes it only when the store's own report says the body write did not fail and that the
 store holds the accepted text of the pair it derived from. A failed or conflicting write, a store that holds another body and a
-refused `review.set` each leave that resolution to be asked for again, so an entry is never written against a body the store
-does not hold.
+refused `review.set` each leave that resolution to be asked for again — from the projections the editor holds then, so typing since
+the resolution is part of the pair the entry is derived from and the choice is not lost. An entry is never written against a body the
+store does not hold.
 
 ## 6. Reading and writing an entry
 
@@ -161,7 +171,7 @@ are written here by the app, never by the agent.
 | Where | What it does |
 |---|---|
 | **Import** ([import-docx.md](import-docx.md) §4, [import-preview.md](import-preview.md)) | The reader's `review` mode reads the file twice — accepted and rejected — and the preview derives an entry per imported document and writes it after `binder.importTree`. |
-| **Editor** ([editor-engine.md](editor-engine.md) §15) | Opening a document that holds an entry shows it as suggestion marks (`showReview`); after a resolution the app recomputes the entry from the editor's two projections (`getContent()`, `review.rejectedBody()`) and writes it with `review.set`. The pair is captured at the gesture and its body write starts there, so a resolution made just before the writer leaves the document is still committed; the entry is written only when the store's report says the write did not fail and that the store holds the accepted text of that pair, and only for the newest resolution — one made while a write is in flight is not recorded until its own body is stored. A resolution the store does not confirm is kept and asked for again when the document's save is clean. Undo and redo of a resolution bring its marks back or take them away, and the entry follows them, keeping the author and date the entry held before the resolution. A resolution is answered only for the stored review whose marks were on screen when it was made: marks of an agent's edit, and text replaced under the marks by a rebase or a restore, are none. An agent edit does not resolve it: while its marks are on screen the editor replaces the text and answers `reason: 'review'` with `unsettled`, and the app keeps the entry and re-anchors it the next time the document is opened (§5). |
+| **Editor** ([editor-engine.md](editor-engine.md) §15) | Opening a document that holds an entry shows it as suggestion marks (`showReview`); after a resolution the app recomputes the entry from the editor's two projections (`getContent()`, `review.rejectedBody()`) and writes it with `review.set`. The pair is captured at the gesture and its body write starts there, so a resolution made just before the writer leaves the document is still committed; the entry is written only when the store's report says the write did not fail and that the store holds the accepted text of that pair, and only for the newest resolution — one made while a write is in flight is not recorded until its own body is stored. A resolution the store does not confirm is kept and asked for again when the document's save is clean, from the projections the editor holds then. Undo and redo of a resolution bring its marks back or take them away, and the entry follows them, keeping the author and date the entry held before the resolution. A resolution is answered only for the stored review whose marks were on screen when it was made: marks of an agent's edit, and text replaced under the marks by a rebase or a restore, are none. An agent edit does not resolve it: while its marks are on screen the editor replaces the text and answers `reason: 'review'` with `unsettled`, and the app keeps the entry and re-anchors it the next time the document is opened (§5). |
 | **Export** ([exporter.md](exporter.md) §3) | A DOCX compile writes each document's pending suggestions as Word tracked changes and its comments as Word comments; every other format exports the accepted body, unchanged. |
 
 ## 8. What a review does not hold
@@ -180,8 +190,9 @@ are written here by the app, never by the agent.
 offset, authors and dates paired, an unnamed change), the rejected and pending readings, ordering, re-anchoring (moved text,
 gone text, out-of-order dropped), the caps, and the strict reader and canonical writer.
 `packages/review/test/anchoring.test.ts`: a deletion that follows the text around it and is refused when its place cannot be
-told, a repeated insertion that keeps its later match, a trailing deletion that stays before the common suffix, an emoji that is
-never cut into surrogate halves, a surviving suggestion credited to the reviewer who made it, a comment placed where the source
-put it, and the diff budget.
+told, a deletion whose words already stand in the body and is dropped rather than marked a second time, a repeated insertion that
+keeps its later match, a trailing deletion that stays before the common suffix, an emoji that is never cut into surrogate halves, a
+surviving suggestion credited to the reviewer who made it, a comment placed where the source put it, a comment whose passage no
+longer stands where the entry says and is dropped when the body holds it in several places, and the diff budget.
 `packages/review/test/derivation.test.ts`: what a derivation reports beside its entry — the comments it dropped, and why it
-refused.
+refused — and a source list whose offsets stand in an earlier body, which keeps each suggestion with its own reviewer.

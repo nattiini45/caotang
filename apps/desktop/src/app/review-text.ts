@@ -22,6 +22,33 @@ export function pendingNotice(count: number): string {
 export const unresolvedNotice = (): string =>
   t`That change could not be resolved. Ctrl+Z still undoes what you did here, and ‘Restore to before this turn’ is on that turn’s card in the agent panel.`;
 
+/** What opening a document's review could not place in its body says: the suggestions and the comments that are not in the review now on screen. */
+function droppedSuggestions(count: number): string {
+  const noun = plural(count, { one: '# suggestion', other: '# suggestions' });
+  return count === 1
+    ? t`${noun} of this scene’s review no longer fits its text and was left out.`
+    : t`${noun} of this scene’s review no longer fit its text and were left out.`;
+}
+
+/** The same sentence for the comments whose passage could not be placed. */
+function droppedComments(count: number): string {
+  const noun = plural(count, { one: '# comment', other: '# comments' });
+  return count === 1
+    ? t`${noun} of this scene’s review could not be placed in its text and was left out.`
+    : t`${noun} of this scene’s review could not be placed in its text and were left out.`;
+}
+
+/**
+ * What the pane says when opening a document's review left part of the entry out, because it no longer fits the body the document holds
+ * (review.md §5). The body itself was not touched.
+ */
+export function droppedNotice(suggestions: number, comments: number): string {
+  const parts: string[] = [];
+  if (suggestions > 0) parts.push(droppedSuggestions(suggestions));
+  if (comments > 0) parts.push(droppedComments(comments));
+  return [...parts, t`The scene’s text is unchanged.`].join(' ');
+}
+
 /**
  * What to tell the writer when an agent edit replaced the text instead of being marked, or `null` when no notice is owed: `off` (the
  * editor was not in review mode) and `superseded` (the newer load reports itself) stay silent (editor-engine §15).

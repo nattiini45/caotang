@@ -62,10 +62,10 @@ import { publishEditorCaret, type EditorCaret } from '../app/editor-selection.js
 import { publishEditorReady } from '../app/editor-ready.js';
 import type { AgentController, AgentSnapshot } from '../app/agent.js';
 import { takePending } from '../app/review-notice.js';
-import { pendingNotice, unresolvedNotice } from '../app/review-text.js';
+import { droppedNotice, pendingNotice, unresolvedNotice } from '../app/review-text.js';
 import type { ProjectSession } from '../app/session.js';
 import type { AgentEditMode } from '../app/settings.js';
-import { createStoredReviewQueue, resolutionGate, startStoredReview, type StoredReviewWatch } from '../app/stored-review.js';
+import { createStoredReviewQueue, resolutionGate, startStoredReview, type StoredReviewQueue, type StoredReviewWatch } from '../app/stored-review.js';
 import { registerSelectionReader } from '../app/test-hook.js';
 import type { TargetProgress } from '../app/session-progress.js';
 import { ImportNotice, usePictureImporter } from '../media/picture-hooks.js';
@@ -154,6 +154,9 @@ export function EditorPane({
   const keyboardLayout = useSyncExternalStore(keyboardLayoutStore.subscribe, keyboardLayoutStore.snapshot);
   const narrow = useNarrow();
   const node = docId === null ? undefined : nodeById(session.state, docId);
+  // The session's queue of review commits: one made just before the writer leaves a document is finished before the next one starts, so a
+  // document opened meanwhile never shows a review that was already settled (stored-review.ts).
+  const reviewQueue = useMemo(() => createStoredReviewQueue(), [session]);
 
   if (docId === null || node === undefined || node.type !== 'document') {
     return (
@@ -196,6 +199,7 @@ export function EditorPane({
       keepsCaret={keepsCaret}
       onDiscussPassage={onDiscussPassage}
       onOpenSourcePassage={onOpenSourcePassage}
+      reviewQueue={reviewQueue}
     />
   );
 }
@@ -221,6 +225,8 @@ type DocumentEditorProps = Required<
     readonly visible: boolean;
     readonly focusRequested: boolean;
     readonly reveal: RevealRequest | null;
+    /** The session's queue of review commits, which every document this pane opens shares (stored-review.ts). */
+    readonly reviewQueue: StoredReviewQueue;
   };
 
 /** The part of the agent's snapshot this pane reads, and what it reads before the controller has loaded: no draft waits. */
@@ -249,6 +255,7 @@ function DocumentEditor({
   keepsCaret,
   onDiscussPassage,
   onOpenSourcePassage,
+  reviewQueue,
 }: DocumentEditorProps): ReactNode {
   const { i18n } = useLingui();
   useSession(session);
@@ -277,8 +284,6 @@ function DocumentEditor({
   // (stored-review.ts).
   const storedWatch = useRef<StoredReviewWatch | null>(null);
   const reviewGate = useMemo(() => (editor === null ? null : resolutionGate(editor.review)), [editor]);
-  // The session's queue of review commits: one made just before the writer leaves a document is finished before the next one starts.
-  const reviewQueue = useMemo(() => createStoredReviewQueue(), [session]);
   const barReview = reviewGate?.review ?? null;
   const [load, setLoad] = useState<LoadResult | null>(null);
   const [bannerOpen, setBannerOpen] = useState(true);
@@ -401,13 +406,15 @@ function DocumentEditor({
       getBody(session.state, docId),
       reviewGate,
       reviewQueue,
+      // What the entry could not place in this body is said, not dropped in silence (review.md §5).
+      (dropped) => report({ text: droppedNotice(dropped.suggestions, dropped.comments), tone: 'info' }),
     );
     storedWatch.current = watch;
     return () => {
       storedWatch.current = null;
       watch.stop();
     };
-  }, [editor, session, docId, reviewGate, reviewQueue]);
+  }, [editor, session, docId, reviewGate, reviewQueue, report]);
 
   // A resolution the store did not confirm is asked for again once the document's save is clean (stored-review.ts).
   useEffect(() => {

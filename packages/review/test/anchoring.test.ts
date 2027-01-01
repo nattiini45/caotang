@@ -137,6 +137,42 @@ describe('a comment the source placed', () => {
   });
 });
 
+describe('a deletion whose words already stand in the body', () => {
+  it('is dropped and counted, never placed where rejecting it would put those words twice', () => {
+    const entry = reviewEntryOf('The ferry came at noon.', 'The ferry left at dawn came at noon.')!;
+    // The deletion was settled somewhere the entry was not told: its words are back in the body, and the entry no longer matches it.
+    const body = 'The ferry left at dawn came at noon.';
+    expect(entryMatches(body, entry)).toBe(false);
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry).toBeNull();
+  });
+
+  it('is kept when the text beside it repeats its words, because that is the entry\'s own context', () => {
+    // The reviewer deleted one of two identical words: the other still stands right before the place, and the entry says so.
+    const entry = reviewEntryOf('the cat', 'the the cat')!;
+    const reanchored = reanchor('the cat', entry);
+    expect(reanchored.dropped).toBe(0);
+    expect(rejectedText('the cat', reanchored.entry!)).toBe('the the cat');
+  });
+});
+
+describe('a comment whose passage no longer stands where the entry says', () => {
+  it('is dropped and counted when the body holds that passage in several places', () => {
+    const entry = { suggestions: [], comments: [{ id: 'c1', at: 5, anchor: 'A B', text: 'Which one?' }] };
+    const reanchored = reanchor('A B. first A B came at dawn.', entry);
+    expect(reanchored.droppedComments).toBe(1);
+    expect(reanchored.entry).toBeNull();
+  });
+
+  it('is placed when the body holds that passage exactly once', () => {
+    const entry = { suggestions: [], comments: [{ id: 'c1', at: 5, anchor: 'A B', text: 'Which one?' }] };
+    const reanchored = reanchor('first A B came at dawn.', entry);
+    expect(reanchored.droppedComments).toBe(0);
+    expect(reanchored.entry?.comments[0]?.at).toBe(6);
+  });
+});
+
 describe('the diff budget', () => {
   it('refuses a changed middle that would stall the renderer instead of diffing it', () => {
     const words = (prefix: string, count: number): string => Array.from({ length: count }, (_, index) => `${prefix}${index}`).join(' ');

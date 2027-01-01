@@ -4,7 +4,7 @@
  * re-anchored. Pure: no DOM, no clock, no I/O.
  */
 
-import { clampAtBoundary, diffRegions, splitsPair, wellFormed } from './diff.js';
+import { clampAtBoundary, diffRegions, splitsPair, wellFormed, type Region } from './diff.js';
 import {
   EMPTY_REVIEW,
   REVIEW_ANCHOR_MAX,
@@ -25,8 +25,6 @@ import {
 
 /** How far from where a suggestion stood a re-anchoring looks for its words before it looks from the cursor on. */
 const NEAR = 400;
-/** How far from where a comment stood a re-anchoring looks for its passage. */
-const NEAR_COMMENT = 200;
 
 const normalise = (text: string): string => text.replace(/\s+/gu, ' ').trim();
 
@@ -52,21 +50,63 @@ function contextOf(body: string, at: number, end: number): { readonly before: st
 }
 
 /**
- * The source change a derived suggestion belongs to, taken out of `unused`. One source that names the text is that
- * source; several can only be told apart by where each stood, and a tie — or sources that say nothing about where they
- * stood — is ambiguous, so the suggestion is left without an author rather than credited to the wrong reviewer.
+ * Where the sources' offsets stand, as a caller can say it. Offsets of two different texts cannot be compared, so a caller
+ * that re-derives an entry from sources whose offsets stand in an earlier body says which body that was, and every offset is
+ * mapped into the accepted text before it is used.
  */
-function takeSource(unused: ReviewChangeSource[], kind: ReviewChangeKind, text: string, at: number): ReviewChangeSource | undefined {
-  const candidates = unused.filter((change) => pairs(change, kind, text));
+export interface ReviewSourceSpace {
+  /** The accepted body the sources' offsets stand in. Omitted when they stand in the accepted text itself, as an import's do. */
+  readonly body?: string;
+  /** The sources' offsets stand in a body this caller cannot name: none of them may be compared with an offset of the accepted text. */
+  readonly unknown?: boolean;
+}
+
+/** A source change with where it stood, as this derivation can compare it: an offset of the accepted text, or none that can be told. */
+interface SourceSlot {
+  readonly change: ReviewChangeSource;
+  readonly at: number | undefined;
+}
+
+/**
+ * Where an offset of the text `regions` was taken from stands in the text they turn it into; `null` when the text around
+ * it changed, so that no offset of the new text can be told for it.
+ */
+function mapOffset(regions: readonly Region[], at: number): number | null {
+  for (const region of regions) {
+    if (at < region.aFrom) return null;
+    if (at <= region.aTo) return region.kind === 'equal' ? region.bFrom + (at - region.aFrom) : null;
+  }
+  return null;
+}
+
+/**
+ * The function that brings a source's offset into the accepted text: itself when the sources were read from that text, the
+ * mapped place when the caller named the body they stood in, and nothing when no offset may be compared.
+ */
+function placer(space: ReviewSourceSpace | undefined, accepted: string): (at: number | undefined) => number | undefined {
+  if (space === undefined || space.body === accepted) return (at) => at;
+  if (space.unknown === true || typeof space.body !== 'string') return () => undefined;
+  const regions = diffRegions(space.body, accepted);
+  if (regions === null) return () => undefined;
+  return (at) => (at === undefined ? undefined : mapOffset(regions, at) ?? undefined);
+}
+
+/**
+ * The source change a derived suggestion belongs to, taken out of `unused`. One source that names the text is that
+ * source; several can only be told apart by where each stood **in the accepted text**, and a tie — or a source whose place
+ * in it cannot be told — is ambiguous, so the suggestion is left without an author rather than credited to the wrong reviewer.
+ */
+function takeSource(unused: SourceSlot[], kind: ReviewChangeKind, text: string, at: number): SourceSlot | undefined {
+  const candidates = unused.filter((slot) => pairs(slot.change, kind, text));
   if (candidates.length === 0) return undefined;
-  let chosen: ReviewChangeSource | undefined;
+  let chosen: SourceSlot | undefined;
   if (candidates.length === 1) {
     chosen = candidates[0];
-  } else if (candidates.every((change) => typeof change.at === 'number')) {
-    const ranked = candidates.map((change) => ({ change, distance: Math.abs((change.at as number) - at) })).sort((a, b) => a.distance - b.distance);
+  } else if (candidates.every((slot) => typeof slot.at === 'number')) {
+    const ranked = candidates.map((slot) => ({ slot, distance: Math.abs((slot.at as number) - at) })).sort((a, b) => a.distance - b.distance);
     const first = ranked[0];
     const second = ranked[1];
-    if (first !== undefined && second !== undefined && first.distance !== second.distance) chosen = first.change;
+    if (first !== undefined && second !== undefined && first.distance !== second.distance) chosen = first.slot;
   }
   if (chosen === undefined) return undefined;
   unused.splice(unused.indexOf(chosen), 1);
@@ -103,21 +143,32 @@ export interface ReviewDerivation {
  * `changes` are the source's own list, in document order, which gives a suggestion its author and date — and, when the
  * source says so, its id and where it stood; a suggestion the list does not name, or names ambiguously, keeps none.
  * `comments` are the reviewer's comments, each with the passage it was anchored to and, when the source knows, where
- * that passage starts in `accepted`. A comment whose passage cannot be found is dropped and counted, never placed at a
- * guess. `entry` is `null` when nothing is pending, and when the pair cannot be diffed or a cap would be exceeded —
+ * that passage starts. A comment is placed where the source says, and otherwise only where its passage stands exactly once
+ * in `accepted`; one whose passage cannot be placed is dropped and counted, never placed at a guess. `space` says where
+ * the sources' offsets stand when that is not `accepted` itself, so that no offset of one text is compared with an offset of
+ * another. `entry` is `null` when nothing is pending, and when the pair cannot be diffed or a cap would be exceeded —
  * `refused` tells the two apart.
  */
-export function deriveReview(accepted: string, rejected: string, changes: readonly ReviewChangeSource[] = [], comments: readonly ReviewCommentSource[] = []): ReviewDerivation {
+export function deriveReview(
+  accepted: string,
+  rejected: string,
+  changes: readonly ReviewChangeSource[] = [],
+  comments: readonly ReviewCommentSource[] = [],
+  space?: ReviewSourceSpace,
+): ReviewDerivation {
   if (comments.length > REVIEW_COMMENTS_MAX) return { entry: null, droppedComments: 0, refused: 'caps' };
+  // Every offset a source carries is brought into the accepted text before it is compared with one of it.
+  const place = placer(space, accepted);
+  const sources = comments.map((comment) => ({ ...comment, at: place(comment.at) }));
   if (accepted === rejected) {
-    const placed = placeComments(accepted, comments);
+    const placed = placeComments(accepted, sources);
     const entry: ReviewEntry = { suggestions: [], comments: placed.placed };
     return { entry: hasPendingReview(entry) ? entry : null, droppedComments: placed.dropped, refused: null };
   }
   const regions = diffRegions(rejected, accepted);
   if (regions === null) return { entry: null, droppedComments: 0, refused: 'too-long' };
   const suggestions: ReviewSuggestion[] = [];
-  const unused = [...changes];
+  const unused: SourceSlot[] = changes.map((change) => ({ change, at: place(change.at) }));
   const usedIds = new Set<string>();
   let counter = 0;
   for (const region of regions) {
@@ -134,56 +185,60 @@ export function deriveReview(accepted: string, rejected: string, changes: readon
     counter += 1;
     const end = kind === 'insert' ? at + text.length : at;
     suggestions.push({
-      id: mintId(source?.id, counter, usedIds),
+      id: mintId(source?.change.id, counter, usedIds),
       kind,
       at,
       text,
       ...contextOf(accepted, at, end),
-      ...(source?.author === undefined || source.author === '' ? {} : { author: clampAtBoundary(source.author, REVIEW_AUTHOR_MAX) }),
-      ...(source?.date === undefined || source.date === '' ? {} : { date: source.date }),
+      ...(source?.change.author === undefined || source.change.author === '' ? {} : { author: clampAtBoundary(source.change.author, REVIEW_AUTHOR_MAX) }),
+      ...(source?.change.date === undefined || source.change.date === '' ? {} : { date: source.change.date }),
     });
     if (suggestions.length > REVIEW_SUGGESTIONS_MAX) return { entry: null, droppedComments: 0, refused: 'caps' };
   }
-  const placed = placeComments(accepted, comments);
+  const placed = placeComments(accepted, sources);
   const entry: ReviewEntry = { suggestions, comments: placed.placed };
   return { entry: hasPendingReview(entry) ? entry : null, droppedComments: placed.dropped, refused: null };
 }
 
 /** The entry two texts describe, or `null` when nothing is pending or the pair cannot be derived. */
-export function reviewEntryOf(accepted: string, rejected: string, changes: readonly ReviewChangeSource[] = [], comments: readonly ReviewCommentSource[] = []): ReviewEntry | null {
-  return deriveReview(accepted, rejected, changes, comments).entry;
+export function reviewEntryOf(
+  accepted: string,
+  rejected: string,
+  changes: readonly ReviewChangeSource[] = [],
+  comments: readonly ReviewCommentSource[] = [],
+  space?: ReviewSourceSpace,
+): ReviewEntry | null {
+  return deriveReview(accepted, rejected, changes, comments, space).entry;
 }
 
-/** Where a comment's anchored passage starts in `body`; `null` when the passage is gone or cannot be placed. */
-function placeComment(body: string, anchor: string, mapped: number | undefined, cursor: number): number | null {
+/**
+ * Where a comment's anchored passage starts in `body`; `null` when the passage is gone or cannot be placed. The passage
+ * stands where the source says when it stands there; otherwise it must stand exactly once in the body, because a passage
+ * that reads the same in several places cannot be told apart and a comment must never be put on a guess.
+ */
+function placeComment(body: string, anchor: string, mapped: number | undefined): number | null {
   const fits = (at: number): boolean => at >= 0 && at <= body.length && !splitsPair(body, at);
   const mappedAt = typeof mapped === 'number' && Number.isInteger(mapped) ? mapped : null;
   // A comment that anchored no passage can only stand where the source says it stood.
   if (anchor === '') return mappedAt !== null && fits(mappedAt) ? mappedAt : null;
   // The body the source read: the passage stands exactly where it was told to.
   if (mappedAt !== null && fits(mappedAt) && body.slice(mappedAt, mappedAt + anchor.length) === anchor) return mappedAt;
-  // A body that has moved: look near where the passage stood, then onwards from the previous comment.
-  if (mappedAt !== null) {
-    const near = body.indexOf(anchor, Math.max(0, mappedAt - NEAR_COMMENT));
-    if (near >= 0 && fits(near)) return near;
-  }
-  const onward = body.indexOf(anchor, cursor);
-  return onward >= 0 && fits(onward) ? onward : null;
+  // A body that has moved: the passage is placed only where the body holds it exactly once.
+  const only = uniqueFrom(body, anchor, 0);
+  return only !== null && fits(only) ? only : null;
 }
 
 /** The comments, each placed at the passage it was anchored to; the ones that cannot be placed are counted, not guessed. */
 function placeComments(body: string, comments: readonly ReviewCommentSource[]): { readonly placed: ReviewComment[]; readonly dropped: number } {
   const placed: ReviewComment[] = [];
   let dropped = 0;
-  let cursor = 0;
   for (const [index, comment] of comments.entries()) {
     const anchor = clampAtBoundary(comment.anchor, REVIEW_ANCHOR_MAX);
-    const at = placeComment(body, anchor, comment.at, cursor);
+    const at = placeComment(body, anchor, comment.at);
     if (at === null) {
       dropped += 1;
       continue;
     }
-    cursor = at + anchor.length;
     placed.push({
       id: `c${index + 1}`,
       at,
@@ -331,13 +386,16 @@ export function reanchor(body: string, entry: ReviewEntry): { readonly entry: Re
   return { entry: hasPendingReview(next) ? next : null, dropped, droppedComments };
 }
 
-/** Where a comment stands in `body`: where it stands now when its passage is still there, else near that; `null` when the passage is gone. */
+/**
+ * Where a comment stands in `body`: where it stands now when its passage is still there, else where the body holds that
+ * passage exactly once; `null` when the passage is gone, or reads the same in several places and cannot be told apart.
+ */
 function placeCommentAgain(body: string, comment: ReviewComment): number | null {
   const fits = (at: number): boolean => at >= 0 && at <= body.length && !splitsPair(body, at);
   if (comment.anchor === '') return fits(comment.at) ? comment.at : null;
   if (fits(comment.at) && body.slice(comment.at, comment.at + comment.anchor.length) === comment.anchor) return comment.at;
-  const near = body.indexOf(comment.anchor, Math.max(0, comment.at - NEAR_COMMENT));
-  return near >= 0 && fits(near) ? near : null;
+  const only = uniqueFrom(body, comment.anchor, 0);
+  return only !== null && fits(only) ? only : null;
 }
 
 /** The candidate nearest to where the suggestion stood, or `null` when two of them are equally near. */
@@ -365,13 +423,23 @@ function uniqueFrom(body: string, needle: string, from: number): number | null {
   return first;
 }
 
+/** Whether the words a deletion would put back already stand in `body` immediately before or after `at`. */
+function alreadyStands(body: string, text: string, at: number): boolean {
+  if (text === '') return false;
+  if (at + text.length <= body.length && body.startsWith(text, at)) return true;
+  return at >= text.length && body.slice(at - text.length, at) === text;
+}
+
 /**
  * Where a deletion would come back in `body`, at or after `from`: between the text that stood on both sides of it when
  * that stands in the body, else beside the one side that stands exactly once. An entry written without context can only
- * keep its offset. `null` when the place cannot be told.
+ * keep its offset. A place read from one side alone is a guess, so it is refused where the deleted words already stand
+ * beside it: the deletion was settled somewhere the entry was not told, and rejecting the mark there would put those words
+ * in the text twice. `null` when the place cannot be told.
  */
 function placeDeletion(body: string, suggestion: ReviewSuggestion, from: number): number | null {
   const fits = (at: number): boolean => at >= from && at <= body.length && !splitsPair(body, at);
+  const beside = (at: number): boolean => !alreadyStands(body, suggestion.text, at);
   const before = suggestion.before;
   const after = suggestion.after;
   if (before === undefined && after === undefined) return fits(suggestion.at) ? suggestion.at : null;
@@ -384,17 +452,17 @@ function placeDeletion(body: string, suggestion: ReviewSuggestion, from: number)
       const place = at + head.length;
       if (fits(place)) found.push(place);
     }
-    const whole_place = nearest(found, suggestion.at);
-    if (whole_place !== null) return whole_place;
+    const wholePlace = nearest(found, suggestion.at);
+    if (wholePlace !== null) return wholePlace;
   }
   if (tail !== '') {
     const place = uniqueFrom(body, tail, from);
-    if (place !== null && fits(place)) return place;
+    if (place !== null && fits(place) && beside(place)) return place;
   }
   if (head !== '') {
     const found = uniqueFrom(body, head, Math.max(0, from - head.length));
     const place = found === null ? null : found + head.length;
-    if (place !== null && fits(place)) return place;
+    if (place !== null && fits(place) && beside(place)) return place;
   }
   return null;
 }

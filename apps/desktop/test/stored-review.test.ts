@@ -20,7 +20,7 @@
  *   a stored review's marks is told to the watch as the editor tells it (`onStoredHistory`).
  */
 import { describe, expect, it, vi } from 'vitest';
-import { REVIEW_CONTEXT_MAX, rejectedText, type ReviewEntry } from '@caotang/review';
+import { REVIEW_CONTEXT_MAX, rejectedText, reviewEntryOf, type ReviewEntry } from '@caotang/review';
 import type { ReviewApi, ReviewShowOutcome } from '@caotang/editor';
 
 import {
@@ -259,6 +259,25 @@ describe('opening a document that holds a review entry', () => {
     expect(project.set).toHaveBeenCalledExactlyOnceWith(null);
     expect(editor.show).not.toHaveBeenCalled();
     expect(editor.watching()).toBe(0);
+  });
+
+  it('says what the entry could not place in the body, instead of dropping it in silence', async () => {
+    // The scene was edited under the review: one suggestion's words are gone, and one comment's passage reads the same in two places.
+    const body = 'The tide was late and the tide was early.\n';
+    const editor = makeEditor({ accepted: body, rejected: body, pending: 0 });
+    const project = makeProject({
+      suggestions: [{ id: 's1', kind: 'insert', at: 0, text: 'silent', author: AUTHOR, date: DATE }],
+      comments: [{ id: 'c1', at: 0, anchor: 'tide was', text: 'Is this the right word?', author: AUTHOR, date: DATE }],
+    });
+    const dropped = vi.fn();
+
+    startStoredReview(editor.editor, project.project, body, null, createStoredReviewQueue(), dropped);
+    await settle();
+
+    expect(dropped).toHaveBeenCalledExactlyOnceWith({ suggestions: 1, comments: 1 });
+    // Nothing is left to mark, so the entry is cleared and nothing is shown.
+    expect(project.set).toHaveBeenCalledExactlyOnceWith(null);
+    expect(editor.show).not.toHaveBeenCalled();
   });
 
   it('leaves the stored entry alone when the marks do not land, and starts nothing', async () => {
@@ -518,6 +537,34 @@ describe('a resolution the store does not confirm', () => {
     expect(project.set).toHaveBeenCalledTimes(2);
     expect(project.held()?.suggestions.map((suggestion) => suggestion.text)).toEqual(['slow', 'late']);
   });
+
+  it('asks again though the writer typed since the resolution was captured', async () => {
+    const { editor, project, review, watch } = await openReview();
+    editor.state.write = 'conflict';
+
+    // The first replacement is rejected while the store refuses the body.
+    const settled = REJECTED.replace('slow', 'late');
+    editor.state.accepted = settled;
+    editor.state.pending = 1;
+    review.reject();
+    await settle();
+    expect(project.set).not.toHaveBeenCalled();
+
+    // The writer types a line above the review before the save is clean: the choice is still in the text, and it is asked for again.
+    const typed = 'It was dusk.\n\n';
+    editor.state.accepted = `${typed}${settled}`;
+    editor.state.rejected = `${typed}${REJECTED}`;
+    editor.state.write = 'saved';
+    watch.retry();
+    await settle();
+
+    expect(editor.flush).toHaveBeenCalledTimes(2);
+    expect(project.set).toHaveBeenCalledTimes(1);
+    expect(project.held()?.suggestions.map((suggestion) => [suggestion.kind, suggestion.text, suggestion.author])).toEqual([
+      ['delete', 'slow', AUTHOR],
+      ['insert', 'late', AUTHOR],
+    ]);
+  });
 });
 
 describe('a resolution that is still on its way when the pane goes', () => {
@@ -766,5 +813,35 @@ describe('the derivation of an entry', () => {
     expect(samePendingReview(inserted(), moved.entry)).toBe(true);
     expect(samePendingReview(inserted(), null)).toBe(false);
     expect(samePendingReview(inserted(), redline())).toBe(false);
+  });
+});
+
+describe('a source list whose offsets stand in an earlier body', () => {
+  it('keeps each suggestion with the reviewer who made it, though the scene was edited above it', async () => {
+    // Two reviewers inserted words that read the same, and the entry was written against the body before the writer typed above both.
+    const earlier = 'one two the three the four';
+    const rejectedEarlier = 'one two three four';
+    const stored = reviewEntryOf(earlier, rejectedEarlier, [
+      { id: 's2', kind: 'insert', at: 8, text: 'the ', author: 'A' },
+      { id: 's3', kind: 'insert', at: 17, text: ' the', author: 'B' },
+    ])!;
+    const editor = makeEditor({ accepted: earlier, rejected: rejectedEarlier, pending: 2 });
+    const project = makeProject(stored);
+    const gate = resolutionGate(editor.review);
+    startStoredReview(editor.editor, project.project, earlier, gate);
+    await settle();
+    expect(editor.show).toHaveBeenCalledExactlyOnceWith(rejectedEarlier, earlier);
+
+    // The offsets the entry carries stand in the body before the typing: a derivation that compared them with this pair's would credit each
+    // suggestion to the other reviewer, and write that.
+    const typed = 'xxxxxxxxx ';
+    editor.state.accepted = `${typed}${earlier}`;
+    editor.state.rejected = `${typed}${rejectedEarlier}`;
+    editor.notify();
+    gate.review.acceptToolCall('turn-1');
+    await settle();
+
+    expect(project.set).not.toHaveBeenCalled();
+    expect(project.held()?.suggestions.map((suggestion) => [suggestion.id, suggestion.author])).toEqual([['s2', 'A'], ['s3', 'B']]);
   });
 });

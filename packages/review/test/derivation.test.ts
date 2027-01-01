@@ -47,9 +47,44 @@ describe('deriveReview', () => {
     expect(deriveReview(long, '').refused).toBe('caps');
   });
 
+  it('drops a comment whose passage reads the same in several places and no longer stands where the source said', () => {
+    const body = 'A B. first A B came at dawn.';
+    const derived = deriveReview(body, body, [], [{ text: 'Which one?', anchor: 'A B', at: 5 }]);
+    expect(derived.entry).toBeNull();
+    expect(derived.droppedComments).toBe(1);
+  });
+
   it('is what reviewEntryOf answers with, so a caller that needs no report is unchanged', () => {
     const accepted = 'The lighthouse stood bright that night.';
     const rejected = 'The lighthouse stood dark that night.';
     expect(reviewEntryOf(accepted, rejected)).toEqual(deriveReview(accepted, rejected).entry);
+  });
+});
+
+describe('sources whose offsets stand in an earlier body', () => {
+  const previous = 'one two the three the four';
+  const sources = [
+    { id: 's2', kind: 'insert' as const, text: 'the ', at: 8, author: 'A' },
+    { id: 's3', kind: 'insert' as const, text: ' the', at: 17, author: 'B' },
+  ];
+  const accepted = `xxxxxxxxx ${previous}`;
+  const rejected = 'xxxxxxxxx one two three four';
+
+  it('credits each surviving suggestion to the reviewer who made it, though the body has shifted', () => {
+    // Both sources name words that read the same, and the body has grown in front of both: an offset of the earlier body
+    // must be brought into this one before it is compared, or the nearer raw number credits the wrong reviewer.
+    const derived = deriveReview(accepted, rejected, sources, [], { body: previous });
+    expect(derived.entry?.suggestions.map((suggestion) => suggestion.author)).toEqual(['A', 'B']);
+    expect(derived.entry?.suggestions.map((suggestion) => suggestion.id)).toEqual(['s2', 's3']);
+  });
+
+  it('keeps no author when the body they stood in cannot be named', () => {
+    const derived = deriveReview(accepted, rejected, sources, [], { unknown: true });
+    expect(derived.entry?.suggestions.map((suggestion) => suggestion.author)).toEqual([undefined, undefined]);
+  });
+
+  it('places a comment on the passage it was written against, though the body has shifted', () => {
+    const derived = deriveReview('first A B. A B came at dawn.', 'first A B. A B came at dawn.', [], [{ text: 'Which one?', anchor: 'A B', at: 5 }], { body: 'A B. A B came at dawn.' });
+    expect(derived.entry?.comments).toEqual([{ id: 'c1', at: 11, anchor: 'A B', text: 'Which one?' }]);
   });
 });

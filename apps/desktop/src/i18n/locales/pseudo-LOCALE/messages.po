@@ -997,6 +997,11 @@ msgstr ""
 msgid "{count, plural, one {# check or document was skipped. It is not evidence of a pass.} other {# checks or documents were skipped. They are not evidence of a pass.}}"
 msgstr ""
 
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
+#: apps/desktop/src/app/review-text.ts
+msgid "{count, plural, one {# comment} other {# comments}}"
+msgstr ""
+
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "{count, plural, one {# CSV file became paragraphs, one per row; its columns are not kept.} other {# CSV files became paragraphs, one per row; their columns are not kept.}}"
@@ -1124,6 +1129,7 @@ msgstr ""
 msgid "{count, plural, one {# suggestion pending review} other {# suggestions pending review}}"
 msgstr ""
 
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
 #. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
 #: apps/desktop/src/app/review-text.ts
 msgid "{count, plural, one {# suggestion} other {# suggestions}}"
@@ -2316,6 +2322,26 @@ msgstr ""
 #. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
 #: apps/desktop/src/app/review-text.ts
 msgid "{noun} from the last agent turn were kept as written on reload — ‘Restore to before this turn’ is on that turn’s card in the agent panel."
+msgstr ""
+
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
+#: apps/desktop/src/app/review-text.ts
+msgid "{noun} of this scene’s review could not be placed in its text and was left out."
+msgstr ""
+
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
+#: apps/desktop/src/app/review-text.ts
+msgid "{noun} of this scene’s review could not be placed in its text and were left out."
+msgstr ""
+
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
+#: apps/desktop/src/app/review-text.ts
+msgid "{noun} of this scene’s review no longer fit its text and were left out."
+msgstr ""
+
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
+#: apps/desktop/src/app/review-text.ts
+msgid "{noun} of this scene’s review no longer fits its text and was left out."
 msgstr ""
 
 #. Folder diff notes. Interpolated values: count, omittedContext, omittedFolderLines and omittedTabLines are omitted-line counts, kind is the line kind.
@@ -20802,6 +20828,11 @@ msgstr ""
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/workspace-routes.ts
 msgid "The scene’s synopsis is not showing, so the chord could not open it."
+msgstr ""
+
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
+#: apps/desktop/src/app/review-text.ts
+msgid "The scene’s text is unchanged."
 msgstr ""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.

@@ -17,3 +17,9 @@ section: Fixed
 - A comment from a Word file is placed on the passage it was written against, not on an earlier passage that reads the same (#439).
 - A scene that a tracked change inserted as a whole keeps its review, and a scene whose matching is ambiguous is imported without one instead of with a guessed one (#439).
 - The Word import preview now says how many suggestions and comments the import keeps, and which scenes it must import without their tracked changes, and why (#439).
+- A suggestion keeps its own reviewer's name though the scene was edited above it, instead of crediting another reviewer (#439).
+- A pending deletion whose words already stand in the scene is left out of the review and counted, instead of being marked a second time (#439).
+- A comment whose passage reads the same in several places after an edit is left out, instead of being put on a passage it may not be about (#439).
+- Opening a scene's review says which suggestions and comments it could not place in the scene's text, instead of dropping them in silence (#439).
+- A choice the scene's save did not confirm is asked for again even if you typed since, instead of being dropped (#439).
+- A scene opened again while a choice made in it is still being stored waits for it, instead of showing a review that was already settled (#439).

@@ -997,6 +997,11 @@ msgstr "{count, plural, one {# Zelle wird} other {# Zellen werden}} an Excels ei
 msgid "{count, plural, one {# check or document was skipped. It is not evidence of a pass.} other {# checks or documents were skipped. They are not evidence of a pass.}}"
 msgstr "{count, plural, one {# Prüfung oder Dokument wurde übersprungen. Das belegt kein Bestehen.} other {# Prüfungen oder Dokumente wurden übersprungen. Sie belegen kein Bestehen.}}"
 
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
+#: apps/desktop/src/app/review-text.ts
+msgid "{count, plural, one {# comment} other {# comments}}"
+msgstr "{count, plural, one {# Kommentar} other {# Kommentare}}"
+
 #. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #: apps/desktop/src/import-preview/textbundle-source.ts
 msgid "{count, plural, one {# CSV file became paragraphs, one per row; its columns are not kept.} other {# CSV files became paragraphs, one per row; their columns are not kept.}}"
@@ -1124,6 +1129,7 @@ msgstr "{count, plural, one {# Segment hat keine Zeitangabe und bleibt außerhal
 msgid "{count, plural, one {# suggestion pending review} other {# suggestions pending review}}"
 msgstr "{count, plural, one {# Vorschlag zur Prüfung offen} other {# Vorschläge zur Prüfung offen}}"
 
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
 #. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
 #: apps/desktop/src/app/review-text.ts
 msgid "{count, plural, one {# suggestion} other {# suggestions}}"
@@ -2317,6 +2323,26 @@ msgstr "{noun} aus dem letzten Agenten-Zug wurde beim Neuladen wie geschrieben b
 #: apps/desktop/src/app/review-text.ts
 msgid "{noun} from the last agent turn were kept as written on reload — ‘Restore to before this turn’ is on that turn’s card in the agent panel."
 msgstr "{noun} aus dem letzten Agenten-Zug wurden beim Neuladen wie geschrieben behalten — „Zustand vor diesem Zug wiederherstellen“ steht auf der Karte dieses Zugs im Agenten-Panel."
+
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
+#: apps/desktop/src/app/review-text.ts
+msgid "{noun} of this scene’s review could not be placed in its text and was left out."
+msgstr "{noun} der Prüfung dieser Szene konnte nicht in ihrem Text platziert werden und wurde weggelassen."
+
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
+#: apps/desktop/src/app/review-text.ts
+msgid "{noun} of this scene’s review could not be placed in its text and were left out."
+msgstr "{noun} der Prüfung dieser Szene konnten nicht in ihrem Text platziert werden und wurden weggelassen."
+
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
+#: apps/desktop/src/app/review-text.ts
+msgid "{noun} of this scene’s review no longer fit its text and were left out."
+msgstr "{noun} der Prüfung dieser Szene passen nicht mehr zu ihrem Text und wurden weggelassen."
+
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
+#: apps/desktop/src/app/review-text.ts
+msgid "{noun} of this scene’s review no longer fits its text and was left out."
+msgstr "{noun} der Prüfung dieser Szene passt nicht mehr zu ihrem Text und wurde weggelassen."
 
 #. Folder diff notes. Interpolated values: count, omittedContext, omittedFolderLines and omittedTabLines are omitted-line counts, kind is the line kind.
 #. Folder diff notes. Interpolated values: count, omittedContext, omittedFolderLines and omittedTabLines are omitted-line counts, kind is the line kind.
@@ -20803,6 +20829,11 @@ msgstr "die Szenenüberschrift „{name}“"
 #: apps/desktop/src/components/workspace-routes.ts
 msgid "The scene’s synopsis is not showing, so the chord could not open it."
 msgstr "Die Synopsis der Szene wird nicht angezeigt, daher konnte die Tastenfolge sie nicht öffnen."
+
+#. Review-bar sentences. Interpolated values: count and noun are the suggestion count and its plural phrase.
+#: apps/desktop/src/app/review-text.ts
+msgid "The scene’s text is unchanged."
+msgstr "Der Text der Szene ist unverändert."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #: apps/desktop/src/app/findings-model/labels.ts

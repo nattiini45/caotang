@@ -6,8 +6,10 @@
  * ## Opening
  *
  * An entry that no longer matches the stored body is re-anchored and written back before anything is shown, so the manifest and the marks
- * agree from the first frame; an entry with nothing left is cleared. The rejected text then goes on screen and the difference to the stored
- * body is marked (`showReview`). A document that holds no entry never reaches the editor's review layer at all.
+ * agree from the first frame; an entry with nothing left is cleared. What the entry could not place in the body — a suggestion whose words
+ * are gone, a comment whose passage reads the same in several places — is told to the pane, which reports it; a review is never dropped in
+ * silence. The rejected text then goes on screen and the difference to the stored body is marked (`showReview`). A document that holds no
+ * entry never reaches the editor's review layer at all.
  *
  * ## Keeping it true
  *
@@ -24,7 +26,10 @@
  * leave the resolution retryable instead of settling it. Every gesture is a version, so a resolution that arrives while a write is in
  * flight supersedes the manifest update of that pass, and the newest revision is flushed and committed on its own.
  *
- * The previous entry's suggestions and comments are the source list, so a suggestion that is still pending keeps its author and date. Only a
+ * The previous entry's suggestions and comments are the source list, so a suggestion that is still pending keeps its author and date. Those
+ * sources' offsets stand in the body that entry was derived against, which is not the text this pair holds, so the watch names that body and
+ * the derivation maps every offset into the accepted text before it compares one; a body the watch cannot name leaves a suggestion without an
+ * author rather than crediting the wrong reviewer. Only a
  * change in **what is pending** is written: the offsets move with every plain edit, and writing those would put an undo step in the history
  * for typing that settled nothing. A stale offset is what `reanchor` is for, the next time the document is opened or exported.
  *
@@ -56,7 +61,7 @@
  * takes the marks off the screen, and writes nothing.
  */
 
-import { deriveReview, entryMatches, reanchor, rejectedText, type ReviewEntry, type ReviewSuggestion } from '@caotang/review';
+import { deriveReview, entryMatches, reanchor, rejectedText, writeEntry, type ReviewEntry, type ReviewSourceSpace, type ReviewSuggestion } from '@caotang/review';
 import type { CommandError } from '@caotang/bus';
 import type { AgentEditOutcome, ReviewApi, ReviewShowOutcome } from '@caotang/editor';
 import type { FlushReport } from '@caotang/store';
@@ -120,6 +125,16 @@ export interface StoredReviewOpen {
   readonly write: boolean;
   /** The text to put on screen with every pending change rejected, or `null` when there is nothing to mark. */
   readonly rejected: string | null;
+  /** How many suggestions the stored entry lost because they could not be placed in this body; they are not in `entry`. */
+  readonly dropped: number;
+  /** How many comments the stored entry lost because their passage could not be placed in this body; they are not in `entry`. */
+  readonly droppedComments: number;
+}
+
+/** What opening a document's review could not place in its body: the suggestions and the comments that are not in the entry it shows. */
+export interface StoredReviewDropped {
+  readonly suggestions: number;
+  readonly comments: number;
 }
 
 /** The watch on a document's stored review: what ends it, what an agent edit tells it, and what asks again for a resolution. */
@@ -133,7 +148,7 @@ export interface StoredReviewWatch {
   replaced(): void;
   /** What the editor answered an agent edit with. An edit that replaced a stored review's marks ends the watch and leaves the entry as it is. */
   agentEdit(outcome: AgentEditOutcome): void;
-  /** Asks again for a resolution the store did not confirm; a no-op when there is none, or when the text has moved on since. */
+  /** Asks again for a resolution the store did not confirm, from the projections the editor holds now; a no-op when there is none. */
   retry(): void;
 }
 
@@ -173,22 +188,45 @@ export function createStoredReviewQueue(): StoredReviewQueue {
  */
 export function openStoredReview(body: string, stored: ReviewEntry): StoredReviewOpen {
   const matches = entryMatches(body, stored);
-  const entry = matches ? stored : reanchor(body, stored).entry;
+  const anchored = matches ? { entry: stored, dropped: 0, droppedComments: 0 } : reanchor(body, stored);
+  const entry = anchored.entry;
   const rejected = entry === null ? null : rejectedText(body, entry);
   // Comments alone, or suggestions whose words are empty, leave the two texts alike: there is no difference to mark.
-  return { entry, write: !matches, rejected: rejected === null || rejected === body ? null : rejected };
+  return {
+    entry,
+    write: !matches,
+    rejected: rejected === null || rejected === body ? null : rejected,
+    dropped: anchored.dropped,
+    droppedComments: anchored.droppedComments,
+  };
 }
 
 /**
  * The entry the editor's two projections describe: `accepted` with every pending suggestion kept, `rejected` with every one put back.
  * The previous entry's suggestions and comments are the source list, so a suggestion that is still pending keeps its author, its date and
- * its id. `null` is a document with nothing pending, which includes a comment whose passage left the accepted text with the change it
- * was about. `undefined` is a pair the review package cannot read as a review (its caps), which says nothing about the document and must
- * change nothing.
+ * its id. `space` says where the previous entry's offsets stand when that is not `accepted`: an entry read from the manifest was derived
+ * against an earlier body, and comparing its offsets with this pair's would credit a suggestion to the wrong reviewer. `null` is a document
+ * with nothing pending, which includes a comment whose passage left the accepted text with the change it was about. `undefined` is a pair the
+ * review package cannot read as a review (its caps), which says nothing about the document and must change nothing.
  */
-export function reviewEntryFrom(accepted: string, rejected: string, previous: ReviewEntry | null): ReviewEntry | null | undefined {
-  const derived = deriveReview(accepted, rejected, previous?.suggestions ?? [], previous?.comments ?? []);
+export function reviewEntryFrom(
+  accepted: string,
+  rejected: string,
+  previous: ReviewEntry | null,
+  space?: ReviewSourceSpace,
+): ReviewEntry | null | undefined {
+  const derived = deriveReview(accepted, rejected, previous?.suggestions ?? [], previous?.comments ?? [], space);
   return derived.refused === null ? derived.entry : undefined;
+}
+
+/**
+ * Whether two entries are the same manifest state: what the canonical writer writes for each, field by field. The store writes a copy of
+ * what a caller hands it, so an entry the manifest holds is told from another by what it says rather than by which object it is.
+ */
+function sameEntry(a: ReviewEntry | null, b: ReviewEntry | null): boolean {
+  if (a === b) return true;
+  if (a === null || b === null) return false;
+  return JSON.stringify(writeEntry(a)) === JSON.stringify(writeEntry(b));
 }
 
 const sameSuggestion = (a: ReviewSuggestion, b: ReviewSuggestion): boolean => a.kind === b.kind && a.text === b.text && a.author === b.author && a.date === b.date;
@@ -266,7 +304,8 @@ interface Capture {
  * Shows the document's stored review when its editor is mounted, and keeps the entry true while the writer resolves it. `body` is the
  * document's stored text, which the editor holds as its accepted projection. `gate` is the pane's gate over the editor's review calls,
  * which the review bar resolves through. `queue` is the session's queue of commits, so that one made just before the pane went is finished
- * before the next document starts. Returns the watch: what ends it, what an agent edit tells it, and what asks again for a resolution.
+ * before the next document starts. `onDropped` hears what the entry could not place in the body when the document opens. Returns the watch:
+ * what ends it, what an agent edit tells it, and what asks again for a resolution.
  */
 export function startStoredReview(
   editor: StoredReviewEditor,
@@ -274,6 +313,7 @@ export function startStoredReview(
   body: string,
   gate: ResolutionGate | null = null,
   queue: StoredReviewQueue = createStoredReviewQueue(),
+  onDropped: (dropped: StoredReviewDropped) => void = () => undefined,
 ): StoredReviewWatch {
   // A request is taken while the watch is attached; the editor's own projections are read while it is mounted.
   let attached = true;
@@ -284,8 +324,12 @@ export function startStoredReview(
   let newest: Capture | null = null;
   // A request the store did not confirm, kept for another try.
   let retryable: Capture | null = null;
-  // The entry as it stood before the newest change that was written: the source list a history transaction derives from.
+  // The entry as it stood before the newest change that was written, and the body its offsets stand in: the source list a history transaction derives from.
   let retained: ReviewEntry | null = null;
+  let retainedBody: string | null = null;
+  // The manifest entry this watch knows the body of, and that body: an entry it did not write, or could not place, is one whose offsets stand in a body it cannot name.
+  let knownEntry: ReviewEntry | null = null;
+  let knownBody: string | null = null;
   let offHistory: (() => void) | null = null;
   let version = 0;
 
@@ -303,19 +347,31 @@ export function startStoredReview(
       return;
     }
     const previous = project.entry();
-    const source = capture.kind === 'history' ? retained : previous ?? retained;
-    const next = reviewEntryFrom(pair.accepted, pair.rejected, source);
+    // The source list's offsets stand in the body that entry was derived against, which is not the text this pair holds: the derivation brings
+    // them into the accepted text before it compares one, and a body this watch cannot name leaves a suggestion without an author.
+    const fromRetained = capture.kind === 'history' || previous === null;
+    const source = fromRetained ? retained : previous;
+    const sourceBody = fromRetained ? retainedBody : sameEntry(previous, knownEntry) ? knownBody : null;
+    const next = reviewEntryFrom(pair.accepted, pair.rejected, source, sourceBody === null ? { unknown: true } : { body: sourceBody });
     // A pair the package cannot read as a review says nothing about the document: nothing is written, and there is nothing to try again.
     if (next === undefined) {
       retryable = null;
       return;
     }
     // A `set` that answers nothing cannot be confirmed either, so it is kept like a refusal.
-    if (!samePendingReview(previous, next) && project.set(next)?.ok !== true) {
+    const written = !samePendingReview(previous, next);
+    if (written && project.set(next)?.ok !== true) {
       retryable = capture;
       return;
     }
     retained = source;
+    retainedBody = sourceBody;
+    // The manifest holds the entry just derived, whose offsets stand in the accepted text it was derived from; what it held before keeps the body it had.
+    if (written) {
+      // Read back: the store holds a copy of what was written, normalised by the command's strict reader.
+      knownEntry = project.entry();
+      knownBody = pair.accepted;
+    }
     retryable = null;
   };
 
@@ -338,9 +394,17 @@ export function startStoredReview(
   const begin = (current: string): void => {
     const stored = project.entry();
     if (stored === null) return;
-    retained = stored;
     const open = openStoredReview(current, stored);
-    if (open.write) project.set(open.entry);
+    // The manifest holds the re-anchored entry from here on, and its offsets stand in `current`; a write that did not land leaves an entry whose
+    // body this watch cannot name.
+    const landed = !open.write || project.set(open.entry)?.ok === true;
+    knownEntry = landed ? project.entry() : null;
+    knownBody = landed ? current : null;
+    // The entry on screen is derived against `current` whatever the manifest holds, so it is the source list a history transaction takes.
+    retained = open.entry;
+    retainedBody = current;
+    // What the entry could not place in this body is said to the pane, which reports it (review.md §5).
+    if (open.dropped > 0 || open.droppedComments > 0) onDropped({ suggestions: open.dropped, comments: open.droppedComments });
     if (open.rejected === null) return;
     void editor.showReview(open.rejected, current).then(
       (outcome) => {
@@ -391,11 +455,9 @@ export function startStoredReview(
     retry: () => {
       const capture = retryable;
       if (!attached || capture === null) return;
-      // The text moved on since the request was captured, so there is no resolution left to finish.
-      if (editor.getContent() !== capture.accepted || editor.review.rejectedBody() !== capture.rejected) {
-        retryable = null;
-        return;
-      }
+      // Asked again from the projections the editor holds now: typing since the request was captured is part of the pair the entry is derived
+      // from, and the resolution the pair carries is still in it.
+      retryable = null;
       launch(capture.kind);
     },
   };

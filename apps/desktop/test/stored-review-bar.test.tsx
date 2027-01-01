@@ -23,6 +23,7 @@ import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { addDocument, createEmptyManifest, createProjectState } from '@caotang/store';
 import type { ReviewApi, ReviewState } from '@caotang/editor';
+import type { ReviewEntry } from '@caotang/review';
 
 import type { StoredReviewSeam } from '../src/app/stored-review.js';
 import { EditorPane, type EditorPaneProps } from '../src/components/EditorPane.js';
@@ -157,6 +158,37 @@ let review: ReturnType<typeof makeReview>;
 let dispatch: ReturnType<typeof vi.fn>;
 let props: EditorPaneProps;
 
+/** The editor the pane mounts: the review stand-in's own calls, and a flush that answers what the store holds for the document. */
+function makeMount(flush: () => Promise<readonly { docId: string; outcome: 'saved'; body: string }[]>) {
+  return {
+    ghost: {},
+    getContent: review.content,
+    setRevision: () => undefined,
+    setContent: async () => undefined,
+    loadResult: () => ({ groups: [], dialect: [] }),
+    setLabels: () => undefined,
+    hasUnsavedEdits: () => false,
+    getSelection: () => null,
+    destroy: () => undefined,
+    flush,
+    showReview: async () => {
+      review.calls.push('showReview');
+      review.show();
+      return { landed: 'suggestions' as const, suggestions: 2 };
+    },
+    review: review.api,
+  };
+}
+
+/** A promise a case releases. */
+function gate(): { readonly promise: Promise<void>; release: () => void } {
+  let release: () => void = () => undefined;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release: () => release() };
+}
+
 /** Lets the editor mount, the review land and the lazily loaded bar arrive. */
 async function settle(): Promise<void> {
   for (let tick = 0; tick < 20 && view.host.querySelector('[data-testid="review-bar"]') === null; tick += 1) {
@@ -187,25 +219,8 @@ beforeEach(() => {
   review = makeReview();
   dispatch = vi.fn();
   seam.report.mockClear();
-  seam.mount.mockResolvedValue({
-    ghost: {},
-    getContent: review.content,
-    setRevision: () => undefined,
-    setContent: async () => undefined,
-    loadResult: () => ({ groups: [], dialect: [] }),
-    setLabels: () => undefined,
-    hasUnsavedEdits: () => false,
-    getSelection: () => null,
-    destroy: () => undefined,
-    // The store's own answer: the body it holds for the document after the write, which is what the pane's watch reads.
-    flush: async () => [{ docId, outcome: 'saved' as const, body: review.content() }],
-    showReview: async () => {
-      review.calls.push('showReview');
-      review.show();
-      return { landed: 'suggestions' as const, suggestions: 2 };
-    },
-    review: review.api,
-  });
+  // The store's own answer: the body it holds for the document after the write, which is what the pane's watch reads.
+  seam.mount.mockResolvedValue(makeMount(async () => [{ docId, outcome: 'saved' as const, body: review.content() }]));
   const state = createProjectState(createEmptyManifest('Stored review', new Date(), { locale: 'en-US' }));
   addDocument(state, { id: docId, parentId: 'manuscript', title: 'Scene', body: ACCEPTED, now: new Date() });
   state.manifest.review = { [docId]: redline() };
@@ -294,6 +309,47 @@ describe('a stored review shown in the default mode', () => {
     });
     await settle();
     expect(bar()).not.toBeNull();
+  });
+
+  it('opens a document behind a commit that is still on its way for it, because the queue belongs to the session', async () => {
+    // The store answers the first body write only when the case releases it.
+    const writing = gate();
+    let flushes = 0;
+    seam.mount.mockResolvedValue(makeMount(async () => {
+      flushes += 1;
+      if (flushes === 1) await writing.promise;
+      return [{ docId, outcome: 'saved' as const, body: review.content() }];
+    }));
+    // The manifest follows the pane's command, as the store's does.
+    dispatch.mockImplementation((name: string, params: { docId: string; entry: ReviewEntry | null }) => {
+      const entries = props.session.state.manifest.review ?? (props.session.state.manifest.review = {});
+      if (name === 'review.set') {
+        if (params.entry === null) delete entries[params.docId];
+        else entries[params.docId] = params.entry;
+      }
+      return { ok: true };
+    });
+
+    await view.render(<EditorPane {...props} />);
+    await settle();
+    expect(review.calls).toEqual(['showReview']);
+
+    // Everything is rejected and the writer leaves the document at once, while the store has not answered yet.
+    await act(async () => findButton(view.host, 'Reject all').click());
+    await ticks(4);
+    expect(flushes).toBe(1);
+
+    // The document is opened again in the same session: it starts behind that commit, so it never shows a review that was settled.
+    await view.render(<EditorPane {...props} docId={null} />);
+    await ticks(4);
+    await view.render(<EditorPane {...props} />);
+    await ticks(6);
+    expect(review.calls.filter((call) => call === 'showReview')).toHaveLength(1);
+
+    writing.release();
+    await ticks(10);
+    expect(review.calls.filter((call) => call === 'showReview')).toHaveLength(1);
+    expect(dispatch).toHaveBeenCalledExactlyOnceWith('review.set', { docId, entry: null });
   });
 });
 

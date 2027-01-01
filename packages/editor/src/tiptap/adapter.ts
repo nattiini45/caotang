@@ -713,8 +713,9 @@ const createInstance = (
     // The last gate. Nothing below yields, so the generation cannot move between this check and the commit.
     const beforeLanding = stale();
     if (beforeLanding !== null) return { landed: 'replaced', reason: beforeLanding };
-    // The marks are part of the schema the view is built with, so a layer that arrived on demand is attached here — at the one moment
-    // the review is known to land, so a review that does not land never rebuilds the view.
+    // The marks are part of the schema the view is built with, so a layer that arrived on demand is attached here — after the gates that leave
+    // the editor as it is, so a review that answers `unsaved`, `superseded` or `no-layer` never rebuilds the view. One that answers `diff` or
+    // `mismatch` has the layer attached and then puts the accepted text in by replacement.
     if (layer === null) attachLayer(arrived);
     // Off-screen: the marks are made over the rejected text on a state of its own, so the rejected text is never the editable document
     // and no body the store must not hold can be read from it. The turn is the desk's and is not recorded as a tool call's, so the

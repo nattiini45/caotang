@@ -98,7 +98,12 @@ export const BUDGET = {
     // so it cannot move to an on-use chunk; the scanner itself rides vendor-store under its cap, no dependency was added and
     // no module moved onto the first load. The cap is that measurement plus about 1%, rounded up to the thousand.
     // [bundle-raise rule 2026-12-27]
-    'package-shared': 543_000,
+    // The Word redline's review (#439) adds the entry's model and caps and the `review.set` descriptor the bus registers at start:
+    // 544,428 bytes raw measured on this branch over main 2207edc28, where main measures 541,799. Tried first: marking
+    // `packages/review` side-effect-free in the build's tree-shaking changed no byte of the build (measured), and the descriptor is in
+    // the registry the app builds at start, so it cannot load on use. The first-load ceiling is untouched at 1,115.2 kB gzip measured
+    // (1,131,000). The cap is that measurement plus about 1%, rounded up to the thousand: 550,000. [bundle-raise rule 2027-01-01]
+    'package-shared': 550_000,
     // #389's shared-preview validation adds the explicitly unattached codex row shape: 716.0 kB raw measured, while the whole first load stays under its fixed ceiling. The cap is that measurement plus about 1%, rounded up to the thousand. [bundle-raise rule 2026-12-03]
     // A hall's starter (H-3, halls.md §5.1) adds the compound \`hall.apply\` apply and the plan it commits: 728.0 kB raw measured on the merged
     // Halls phases, +8.9 kB over main's 719.1 kB. Tried first: the apply reuses the store's own \`addNode\`/\`addDocument\`, \`mintFurnitureId\` and
@@ -133,7 +138,14 @@ export const BUDGET = {
     // project load validates; main's new command tables were not moved, because that would change another feature's loading path and
     // belongs in that feature's own change. The cap is that measurement plus about 1%, rounded up to the thousand: 787,000.
     // [bundle-raise rule 2026-12-28]
-    'vendor-store': 787_000,
+    // The Word redline's review (#439) adds `review.set`'s apply, the manifest's read and write of the additive `review` key and the
+    // entry reader the project validator runs on every load: 792,539 bytes raw measured on this branch over main 2207edc28, where
+    // main measures 780,472. Tried first: marking `packages/review` side-effect-free in the build's tree-shaking changed no byte of
+    // the build (measured); the validator and the manifest writer run on every project load, so neither can load on use, and a split
+    // of the entry's reader from its derivation was not taken, because the reader clamps at character boundaries through `diff.ts`
+    // and the store would carry that module all the same. The first-load ceiling is untouched at 1,115.2 kB gzip measured
+    // (1,131,000). The cap is that measurement plus about 1%, rounded up to the thousand: 801,000. [bundle-raise rule 2027-01-01]
+    'vendor-store': 801_000,
     // H-11c (csl.md §14) adds the citation style a recipe names and the `citation` block a codex `source` entry carries — the recipe
     // option's validation and serializer, five new `codex.upsert` citation fields with their refusals, and the load's tolerant read of
     // the line. Measured at 733.6 kB raw (733,566 bytes) on the rebase onto main after H-3 and H-6, inside H-3's 736.0 kB cap with

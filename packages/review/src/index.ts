@@ -38,4 +38,5 @@ export {
   writeEntry,
   type PendingSpan,
   type ReviewDerivation,
+  type ReviewSourceSpace,
 } from './entry.js';
