@@ -100,7 +100,7 @@ offset of one text is compared with an offset of the other. An import passes nei
    is compared as it stands so the reviewer's space keeps its reviewer. When several sources name the same words, only the offsets
    they carry can tell them apart, and only once `space` has brought each of them into the accepted text: the nearest is taken, and a
    tie, a source whose place in the accepted text cannot be told, or a caller that cannot name the body the sources stood in, leaves
-   the suggestion without an author rather than crediting the wrong reviewer. A source whose own place was taken out of the body the sources stood in — its offset lies inside a deletion of that body — is no candidate for an insertion at all: those words were undone, and an insertion that still stands in the text is another reviewer's change. A source that names an id gives the derived
+   the suggestion without an author rather than crediting the wrong reviewer. An insertion source is read over the whole of its words in the body the sources stood in: the first of its characters that still stands in the accepted text places it, and only a source none of whose characters stands any more is no candidate for an insertion — that change was undone, and an insertion that still stands in the text is another reviewer's; an offset that cannot be told because the text around it changed leaves the attribution unset. A source that names an id gives the derived
    suggestion that id. A suggestion the list does not name keeps none — a suggestion without an author is still a suggestion.
 4. **Comments** are placed where the source says their anchored passage starts — the offset `space` mapped into the accepted text —
    so a comment on an unchanged body annotates the passage it was written against and not an earlier one that reads the same. When
@@ -137,7 +137,7 @@ The writer may edit a scene without touching a suggestion, and a file may change
   that kept the words around it is placed where those words stand (the nearest such occurrence when there are several), and one
   that kept none — an entry written before contexts were kept, or an insertion of nothing — by its own text, an exact match at or
   after the cursor, then near where it was (from `max(cursor, at − 400)`), then from the cursor on; where no occurrence stands in
-  the kept context the nearest of the others is taken, though not one that leaves fewer occurrences behind it than the identical insertions still to be placed need — the first mark must not take the words the second one needs — and an ambiguous tie is refused rather than guessed. One whose text is gone
+  the kept context the nearest of the others is taken among those that leave enough occurrences behind them for the identical insertions still to be placed — a mark must never take the words a later mark needs, so where none leaves that many the suggestion is dropped and counted and the later marks keep the occurrences they need — and an ambiguous tie is refused rather than guessed. One whose text is gone
   is dropped. A deletion has no words in the body to look for, so it is placed by the text that stood around it: the whole context
   when the entry kept **both** sides and that text stands in the body (the nearest occurrence when there are several), one side
   alone when that side stands exactly once **and the deleted words do not already stand beside that place** — a place read from one
@@ -200,11 +200,11 @@ gone text, out-of-order dropped), the caps, and the strict reader and canonical 
 `packages/review/test/anchoring.test.ts`: a deletion that follows the text around it and is refused when its place cannot be
 told, a deletion whose words already stand in the body and is dropped rather than marked a second time — including one whose
 context names a single side — a repeated insertion that keeps its later match, a repeated insertion placed where the words the
-entry kept around it stand and refused on an ambiguous tie, two identical insertions whose context stands nowhere and each of which keeps an occurrence, a deletion kept at the edge of the body where its own place, edge and context still stand, a trailing deletion that stays before the common suffix, an emoji that
+entry kept around it stand and refused on an ambiguous tie, two identical insertions whose context stands nowhere and each of which keeps an occurrence, three identical insertions of which only two occurrences stand, where the later two keep them and the first is dropped and counted, a deletion kept at the edge of the body where its own place, edge and context still stand, a trailing deletion that stays before the common suffix, an emoji that
 is never cut into surrogate halves, a surviving suggestion credited to the reviewer who made it, a comment placed where the source
 put it, a comment whose passage no longer stands where the entry says and is dropped when the body holds it in several places, and
 the diff budget.
 `packages/review/test/derivation.test.ts`: what a derivation reports beside its entry — the comments it dropped, and why it
-refused — a source list whose offsets stand in an earlier body, which keeps each suggestion with its own reviewer, a source whose own words were taken out of that body, which is not credited with an insertion that still stands, and a source
+refused — a source list whose offsets stand in an earlier body, which keeps each suggestion with its own reviewer, a source whose words were all taken out of that body, which is not credited with an insertion that still stands, a partly retained insertion, which keeps its own reviewer though its first word is gone, and a source
 offset that stands at the edge of a change, which keeps a comment on the first character that still stands and maps the end of the
 earlier body to the end of the accepted one.

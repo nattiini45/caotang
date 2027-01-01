@@ -69,10 +69,16 @@ interface SourceSlot {
   readonly gone: boolean;
 }
 
-/** What a caller that names the body the sources' offsets stand in gets: their place in the accepted text, and whether they are gone. */
+/** Where a source's words stand in the accepted text, and whether none of them stands there any more. */
+interface SourceSpan {
+  readonly at: number | undefined;
+  readonly gone: boolean;
+}
+
+/** What a caller that names the body the sources' offsets stand in gets: the place of an offset, and of an insertion's words. */
 interface SourcePlacer {
   readonly place: (at: number | undefined) => number | undefined;
-  readonly gone: (at: number | undefined) => boolean;
+  readonly span: (at: number | undefined, length: number) => SourceSpan;
 }
 
 /**
@@ -93,20 +99,34 @@ function mapOffset(regions: readonly Region[], at: number): number | null {
 }
 
 /**
- * The functions that bring a source's offset into the accepted text: itself when the sources were read from that text, the
- * mapped place when the caller named the body they stood in, and nothing when no offset may be compared. `gone` tells an
- * offset whose own text was taken out of the accepted text apart from one whose place simply cannot be told: the first is
- * a change that no longer stands, the second is one this derivation knows nothing about.
+ * The functions that bring a source into the accepted text: itself when the sources were read from that text, the mapped
+ * place when the caller named the body they stood in, and nothing when no offset may be compared. An insertion stands over
+ * its own words in that body, so `span` reads the whole of it: the first of its characters that still stands places it, and
+ * only an insertion none of whose characters stands any more is gone. An offset that cannot be told because the text around
+ * it changed is not gone — this derivation knows nothing about it.
  */
 function placer(space: ReviewSourceSpace | undefined, accepted: string): SourcePlacer {
-  const nowhere: SourcePlacer = { place: () => undefined, gone: () => false };
-  if (space === undefined || space.body === accepted) return { place: (at) => at, gone: () => false };
+  const nowhere: SourcePlacer = { place: () => undefined, span: () => ({ at: undefined, gone: false }) };
+  if (space === undefined || space.body === accepted) return { place: (at) => at, span: (at) => ({ at, gone: false }) };
   if (space.unknown === true || typeof space.body !== 'string') return nowhere;
-  const regions = diffRegions(space.body, accepted);
+  const body = space.body;
+  const regions = diffRegions(body, accepted);
   if (regions === null) return nowhere;
+  const inDeletion = (at: number): boolean => regions.some((region) => region.kind === 'delete' && region.aFrom < region.aTo && at >= region.aFrom && at < region.aTo);
   return {
     place: (at) => (at === undefined ? undefined : mapOffset(regions, at) ?? undefined),
-    gone: (at) => at !== undefined && regions.some((region) => region.kind === 'delete' && region.aFrom < region.aTo && at >= region.aFrom && at < region.aTo),
+    span: (at, length) => {
+      // An offset that does not stand in that body says nothing about the words: it is unknown, not gone.
+      if (at === undefined || at < 0 || at >= body.length) return { at: undefined, gone: false };
+      const end = Math.min(body.length, at + Math.max(1, length));
+      let unknown = false;
+      for (let offset = at; offset < end; offset += 1) {
+        const mapped = mapOffset(regions, offset);
+        if (mapped !== null) return { at: mapped, gone: false };
+        if (!inDeletion(offset)) unknown = true;
+      }
+      return { at: undefined, gone: !unknown };
+    },
   };
 }
 
@@ -114,8 +134,9 @@ function placer(space: ReviewSourceSpace | undefined, accepted: string): SourceP
  * The source change a derived suggestion belongs to, taken out of `unused`. One source that names the text is that
  * source; several can only be told apart by where each stood **in the accepted text**, and a tie — or a source whose place
  * in it cannot be told — is ambiguous, so the suggestion is left without an author rather than credited to the wrong reviewer.
- * A source whose own text was taken out of the body the sources stood in is not a candidate for an insertion: those words
- * were undone, and the insertion that stands in the text is another reviewer's.
+ * A source whose own words were all taken out of the body the sources stood in is not a candidate for an insertion: that
+ * change was undone, and an insertion that stands in the text is another reviewer's. One that keeps part of its words is a
+ * candidate at the place its first surviving character stands.
  */
 function takeSource(unused: SourceSlot[], kind: ReviewChangeKind, text: string, at: number): SourceSlot | undefined {
   const candidates = unused.filter((slot) => pairs(slot.change, kind, text) && !(slot.gone && kind === 'insert'));
@@ -189,7 +210,12 @@ export function deriveReview(
   const regions = diffRegions(rejected, accepted);
   if (regions === null) return { entry: null, droppedComments: 0, refused: 'too-long' };
   const suggestions: ReviewSuggestion[] = [];
-  const unused: SourceSlot[] = changes.map((change) => ({ change, at: brought.place(change.at), gone: brought.gone(change.at) }));
+  // An insertion source is read over its whole span, so that a change whose first word was deleted still names the place
+  // its remaining words stand at; a deletion source has no words in that body and keeps the place of its offset.
+  const unused: SourceSlot[] = changes.map((change) => {
+    const placed = change.kind === 'insert' ? brought.span(change.at, change.text.length) : { at: brought.place(change.at), gone: false };
+    return { change, at: placed.at, gone: placed.gone };
+  });
   const usedIds = new Set<string>();
   let counter = 0;
   for (const region of regions) {
@@ -549,17 +575,18 @@ function place(body: string, suggestion: ReviewSuggestion, from: number, reserve
   if (found.length === 0) return null;
   const matching = found.filter((at) => contextStands(body, text, at, before, after));
   if (matching.length > 0) return nearest(matching, suggestion.at);
-  // Nothing stands in the entry's context any more, so the occurrence is chosen by distance alone — but not one that leaves
-  // fewer occurrences behind it than the identical insertions still to be placed need. Where no occurrence leaves that many,
-  // the nearest is taken as before, and the marks that find nothing are dropped and counted.
-  // The occurrences are in order and the walk only moves forward, so the count behind each of them is read in one pass.
+  // Nothing stands in the entry's context any more, so the occurrence is chosen by distance alone — but only among those that
+  // leave enough occurrences behind them for the identical insertions still to be placed: taking one the next mark needs
+  // would cost a pending suggestion. Where none leaves that many, this one is dropped and counted, and the later marks keep
+  // the occurrences they need. The occurrences are in order and the walk only moves forward, so the count behind each of
+  // them is read in one pass.
   const leaving: number[] = [];
   let next = 0;
   for (const at of found) {
     while (next < found.length && (found[next] as number) < at + text.length) next += 1;
     if (found.length - next >= reserve) leaving.push(at);
   }
-  return nearest(leaving.length > 0 ? leaving : found, suggestion.at);
+  return nearest(leaving, suggestion.at);
 }
 
 /**

@@ -26,6 +26,6 @@ section: Fixed
 - A change whose words read the same in several places is marked where the words around it stand, so rejecting it no longer takes the same words out of another sentence (#439).
 - A comment on the first words that survive a deletion is kept, instead of being dropped because the deletion ended where those words begin (#439).
 - A suggestion that a second undo brings back keeps its reviewer's name and date (#439).
-- Two identical changes whose surroundings no longer stand both keep their mark, instead of the first taking the words the second needs (#439).
+- Two identical changes whose surroundings no longer stand both keep their mark, instead of the first taking the words the second needs; where fewer occurrences than changes still stand, the later changes keep them and the earlier one is left out and counted (#439).
 - A deletion that still stands at the very start or end of the scene is kept, instead of being left out because its words also stand elsewhere (#439).
-- An undo that brings back one of two identical insertions names the reviewer whose change is pending (#439).
+- An undo that brings back one of two identical insertions names the reviewer whose change is pending, and an insertion that lost only its first word still names the reviewer who made it (#439).

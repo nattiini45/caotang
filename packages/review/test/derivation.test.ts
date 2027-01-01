@@ -2,7 +2,8 @@
  * What a derivation reports beside its entry (review.md §3; issue #439, PR #1191): the comments it could not place, and
  * why it refused when it derived nothing at all — so an import can say what it kept and what it dropped instead of
  * importing accepted text and staying silent. A source whose own words were taken out of the body it stood in is told apart
- * from one whose place cannot be told, so an insertion that still stands is never credited to the change that was undone.
+ * from one whose place cannot be told, so an insertion that still stands is never credited to the change that was undone,
+ * and a source that keeps part of its words is placed at the first of them that still stands.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -88,6 +89,17 @@ describe('sources whose offsets stand in an earlier body', () => {
       { id: 's2', kind: 'insert', text: 'the ', at: 12, author: 'B' },
     ], [], { body: earlier });
     expect(derived.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.text, suggestion.author])).toEqual([['s2', 'the ', 'B']]);
+  });
+
+  it('credits a partly retained insertion to the reviewer who made it, though its first word is gone', () => {
+    // A inserted "the red " and B inserted "red ". The first word of A's insertion was deleted, so what still stands is
+    // A's; only an insertion none of whose words stands any more may be left out.
+    const earlier = 'x the red y red z';
+    const derived = deriveReview('x red y red z', 'x y red z', [
+      { id: 's1', kind: 'insert', text: 'the red ', at: 2, author: 'A' },
+      { id: 's2', kind: 'insert', text: 'red ', at: 12, author: 'B' },
+    ], [], { body: earlier });
+    expect(derived.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.text, suggestion.author])).toEqual([['s1', 'red ', 'A']]);
   });
 
   it('keeps no author when the body they stood in cannot be named', () => {

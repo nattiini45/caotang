@@ -12,6 +12,9 @@
  * What the sixth round fixed: an occurrence that the identical insertions still to be placed need is left for them, a deletion
  * whose own place, edge and context still stand is kept though its words stand earlier too, and a source whose words were
  * taken out of the body it stood in is not credited with an insertion that still stands.
+ *
+ * What the seventh round fixed: a mark takes no occurrence a later identical mark needs, so where fewer occurrences than
+ * marks stand the later ones keep them and the earlier mark is dropped and counted.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -101,6 +104,27 @@ describe('reanchor with a repeated insertion', () => {
     expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
       ['s1', 2],
       ['s2', 7],
+    ]);
+    expect(rejectedText(body, reanchored.entry!)).toBe('x  y  z');
+  });
+
+  it('leaves the occurrences the later identical insertions need, and drops the first rather than two of the later ones', () => {
+    // Three reviewers inserted the same words and only two occurrences still stand: taking one of them for the first mark
+    // would cost the other two marks, so the first is dropped and counted instead.
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 20, text: 'ab', before: 'nothing like this' },
+        { id: 's2', kind: 'insert' as const, at: 40, text: 'ab', before: 'nothing like this' },
+        { id: 's3', kind: 'insert' as const, at: 60, text: 'ab', before: 'nothing like this' },
+      ],
+      comments: [],
+    };
+    const body = 'x ab y ab z';
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s2', 2],
+      ['s3', 7],
     ]);
     expect(rejectedText(body, reanchored.entry!)).toBe('x  y  z');
   });
