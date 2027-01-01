@@ -14,7 +14,8 @@ import { useState, type ReactNode } from 'react';
 
 import type { TreeNode } from '@caotang/store';
 
-import { downloadBytes } from '../app/download.js';
+import { fileNotSaved } from '../app/bundle-save.js';
+import { saveDownloadedFile } from '../app/native-save.js';
 import type { ProjectSession } from '../app/session.js';
 import { useSession } from '../components/shared.js';
 import type { PackArtifact } from './engines.js';
@@ -51,7 +52,7 @@ export function PromptPackPanel({ session, folder, ports, onFix }: PromptPackPan
     return <p className="muted"><Trans>No target model is selected, so there is no pack to show.</Trans></p>;
   }
 
-  const exportArtifact = (artifact: PackArtifact): void => {
+  const exportArtifact = async (artifact: PackArtifact): Promise<void> => {
     const outcome = exportPackOf(session.state, folder.id, preview.template.id, artifact, assets);
     if (outcome === null) return;
     const label = PACK_ARTIFACTS.find((item) => item.artifact === artifact)?.label ?? 'pack';
@@ -61,7 +62,11 @@ export function PromptPackPanel({ session, folder, ports, onFix }: PromptPackPan
       return;
     }
     const mime = PACK_ARTIFACTS.find((item) => item.artifact === artifact)?.mime ?? 'text/plain';
-    downloadBytes(new TextEncoder().encode(outcome.text), outcome.fileName, mime);
+    const notSaved = fileNotSaved(await saveDownloadedFile(new TextEncoder().encode(outcome.text), outcome.fileName, mime));
+    if (notSaved !== null) {
+      setMessage(notSaved.text);
+      return;
+    }
     // A record the pack could not read is left out of the file, and the file must say so, not only the checks list.
     const unread = preview.issues.filter((issue) => issue.code === 'unreadable-record' && issue.severity === 'warning').length;
     const fileName = outcome.fileName;
@@ -111,7 +116,7 @@ export function PromptPackPanel({ session, folder, ports, onFix }: PromptPackPan
             type="button"
             className={`button${item.artifact === 'json' ? ' is-primary' : ''}`}
             disabled={!preview.canExport || preview.rows.length === 0}
-            onClick={() => exportArtifact(item.artifact)}
+            onClick={() => void exportArtifact(item.artifact)}
           >
             {item.label}
           </button>

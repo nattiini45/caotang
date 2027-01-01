@@ -10,8 +10,7 @@ import { messageOf } from '@caotang/ids';
 import type { RuntimeStore, SweepCandidate } from '@caotang/store';
 
 import type { AgentController } from '../app/agent.js';
-import { bundleNotSaved } from '../app/bundle-save.js';
-import { downloadBytes } from '../app/download.js';
+import { bundleNotSaved, fileNotSaved } from '../app/bundle-save.js';
 import { exportBundle } from '../app/lifecycle.js';
 import { saveDownloadedFile } from '../app/native-save.js';
 import type { ProjectSession } from '../app/session.js';
@@ -70,7 +69,11 @@ export function useBundleExport(store: RuntimeStore, session: ProjectSession, ag
     const markdown = activityMarkdown({ title: projectName, entries: session.log.entries(), turns: agent?.snapshot().turns ?? [] });
     const stem = projectName.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
     const name = `${stem === '' ? 'project' : stem}${'-activity' + '.md'}`;
-    downloadBytes(new TextEncoder().encode(markdown), name, 'text/markdown');
+    const notSaved = fileNotSaved(await saveDownloadedFile(new TextEncoder().encode(markdown), name, 'text/markdown'));
+    if (notSaved !== null) {
+      report(notSaved);
+      return;
+    }
     report({ text: t`Exported the activity log as ${{ file: name }}.`, tone: 'info' });
   };
   const sweepDialog = (

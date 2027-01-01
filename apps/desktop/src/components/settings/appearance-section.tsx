@@ -6,7 +6,7 @@
  */
 /* lingui-set comment="Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size" */
 
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { Checkbox } from '@ui-sdk/react/checkbox';
@@ -15,6 +15,8 @@ import { applyInterface, interfaceStatus, rememberInterface, subscribeInterface,
 import { currentWindows, setWindows, subscribeWindows } from '../../app/windows-preference.js';
 import { readModernPreferences, setModernPreference, type ModernPreferences } from '../../app/modern-preferences.js';
 import { canSetCloseToTray } from '../../app/native-os.js';
+import { openLink } from '../../app/open-external.js';
+import { inMobileApp } from '../../mobile/host.js';
 import { activeTheme, applyTheme, rememberTheme, type Theme } from '../../app/theme.js';
 import type { AppServices } from '../../app/services.js';
 import { developerLanguageExposure, languageRevision, subscribeLanguage, switchInterfaceLanguage } from '../../i18n/language.js';
@@ -97,6 +99,15 @@ export function AppearanceSection({ services }: { readonly services: AppServices
   const [modernPrefs, setModernPrefs] = useState<ModernPreferences>(() => readModernPreferences());
   const chooseModernPref = (name: keyof ModernPreferences, on: boolean): void => setModernPrefs(setModernPreference(name, on));
   const windows = useSyncExternalStore(subscribeWindows, currentWindows);
+  const guideLink = guideHref(activeTag(), 'settings');
+  /** In the Android app the guide opens in the platform's browser; the WebView never navigates to it. */
+  const openGuide = (event: MouseEvent<HTMLAnchorElement>, href: string): void => {
+    if (!inMobileApp()) return;
+    event.preventDefault();
+    void openLink(href).then((outcome) => {
+      if (outcome === 'refused') setStatus({ kind: 'notice', tone: 'error', message: t`Caotang could not open that address.` });
+    });
+  };
   return (
     <section className="settings-section" aria-labelledby="settings-appearance">
       <h3 id="settings-appearance">
@@ -232,7 +243,7 @@ export function AppearanceSection({ services }: { readonly services: AppServices
         {t`The interface language changes straight away. The manuscript stays in its own language.`}
       </p>
       <p className="muted">
-        <a href={guideHref(activeTag(), 'settings')} target="_blank" rel="noopener noreferrer">
+        <a href={guideLink} target="_blank" rel="noopener noreferrer" onClick={(event) => openGuide(event, guideLink)}>
           <Trans>Read the user guide</Trans>
         </a>
       </p>

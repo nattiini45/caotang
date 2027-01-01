@@ -13,7 +13,8 @@ import { AgentGhosts } from './agent-ghosts.js';
 import type { TurnRecord } from './agent-model.js';
 import { projectSessionTurn, recentSessionTurns, sessionMarkdown, sessionPresentation, type SessionTurnPresentation } from './agent-session-model.js';
 import { sessionSelectionMachine } from './agent-session-state.js';
-import { downloadBytes } from './download.js';
+import { fileNotSaved } from './bundle-save.js';
+import { saveDownloadedFile } from './native-save.js';
 import { saveChannelMachine } from './save-channel.js';
 import type { RestoreResult } from './session.js';
 import { formatCount } from '../i18n/locale.js';
@@ -270,7 +271,13 @@ export abstract class AgentConversations extends AgentGhosts {
       const row = this.conversations.find((item) => item.sessionId === sessionId);
       if (row === undefined) throw new Error(t`That session is no longer available.`);
       const turns = await this.readSessionRecords(row);
-      downloadBytes(new TextEncoder().encode(sessionMarkdown(row, turns)), `session-${row.sessionId}.md`, 'text/markdown;charset=utf-8');
+      const outcome = await saveDownloadedFile(
+        new TextEncoder().encode(sessionMarkdown(row, turns)),
+        `session-${row.sessionId}.md`,
+        'text/markdown;charset=utf-8',
+      );
+      const notSaved = fileNotSaved(outcome);
+      if (notSaved !== null) this.say(notSaved.text, undefined);
     } catch (error) {
       this.say(t`The session could not be exported: ${{ reason: messageOf(error) }}. Your saved session has not changed.`, undefined);
     }

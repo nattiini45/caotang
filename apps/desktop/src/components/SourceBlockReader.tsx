@@ -12,7 +12,7 @@ import { Textarea } from '@ui-sdk/react/textarea';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 
 import { joined, sourceProjectionArtifactPath, type ProjectionBlock, type Source, type SourceAnnotation } from '@caotang/sources';
 import { validSourceAddress } from '@caotang/bus/source-url';
@@ -21,6 +21,8 @@ import { readSourceFile } from '@caotang/store';
 import type { ProjectSession } from '../app/session.js';
 import type { SourcePassageRequest } from './SourceReader.js';
 import { isImeEnter } from '../app/keymap.js';
+import { openLink } from '../app/open-external.js';
+import { inMobileApp } from '../mobile/host.js';
 import { chooseOccurrence } from '../source-pdf/text-items.js';
 import { explain } from './actions.js';
 import { useReport } from './shared.js';
@@ -70,6 +72,14 @@ function blockSelector(blockId: string): string {
 export function SourceBlockReader({ session, source, annotations, passageRequest, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest; readonly onDiscussPassage?: (attachment: { readonly kind: 'source-passage'; readonly sourceId: string; readonly address: { readonly block: string }; readonly quote: string }) => void }): ReactNode {
   useLingui();
   const report = useReport();
+  /** In the Android app the saved address opens in the platform's browser; the WebView never loads it itself. */
+  const followOrigin = (event: MouseEvent<HTMLAnchorElement>, href: string): void => {
+    if (!inMobileApp()) return;
+    event.preventDefault();
+    void openLink(href).then((outcome) => {
+      if (outcome === 'refused') report({ text: t`Caotang could not open that address.`, tone: 'error' });
+    });
+  };
   const [blocks, setBlocks] = useState<readonly ProjectionBlock[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [find, setFind] = useState('');
@@ -223,6 +233,7 @@ export function SourceBlockReader({ session, source, annotations, passageRequest
     // The ref reads happen inside the closure, at menu-layout time — never during render.
     getBoundingClientRect: () => scrollRef.current?.querySelector(blockSelector(passage.blockId))?.getBoundingClientRect() ?? new DOMRect(),
   }), [passage]);
+  const originUrl = source.origin.url !== undefined && validSourceAddress(source.origin.url) ? source.origin.url : undefined;
 
   return (
     <section className="source-reader-pane source-block-reader" aria-label={t`Source reader`}>
@@ -234,8 +245,8 @@ export function SourceBlockReader({ session, source, annotations, passageRequest
         <div className="source-reader-counts">
           {annotations.length === 0 ? null : <span>{countAnnotations(annotations.length)}</span>}
           <span>{source.origin.fileName}</span>
-          {source.origin.url === undefined || !validSourceAddress(source.origin.url) ? null : (
-            <a className="source-origin-link" href={source.origin.url} target="_blank" rel="noreferrer" title={t`Caotang keeps the file you imported; it does not open the address later.`}><Trans>Open the saved address</Trans></a>
+          {originUrl === undefined ? null : (
+            <a className="source-origin-link" href={originUrl} target="_blank" rel="noreferrer" title={t`Caotang keeps the file you imported; it does not open the address later.`} onClick={(event) => followOrigin(event, originUrl)}><Trans>Open the saved address</Trans></a>
           )}
         </div>
       </header>

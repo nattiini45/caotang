@@ -16,7 +16,7 @@
  */
 /* lingui-set comment="Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words" */
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
@@ -52,7 +52,7 @@ import { LazyBoundary } from './lazy-view.js';
 import { EditorPane } from './EditorPane.js';
 import type { ExportSelection } from './ExportDialog.js';
 import { openDialog } from './dialog-requests.js';
-import { ModalStackState, useModalValue } from './modal.js';
+import { DialogShell, ModalStackState, useModalValue } from './modal.js';
 import { ImportPreviewHost } from '../import-preview/ImportPreviewHost.js';
 import { Settings, type SettingsSection } from './LazySettings.js';
 import { StaleTabNotice } from './StaleTabNotice.js';
@@ -65,6 +65,7 @@ import { OpenOnDesktop } from './narrow.js';
 import type { RailTab, ShellView } from './shell/regions.js';
 import { Shell } from './shell/Shell.js';
 import { useNarrowPanels } from './use-narrow-panel.js';
+import { useBackNavigation } from './shell/use-back-navigation.js';
 import { usePanelRequests } from './use-panel-requests.js';
 import { useWorkspaceAgent } from './use-workspace-agent.js';
 import { useWorkspaceCenter } from './use-workspace-center.js';
@@ -196,6 +197,23 @@ export function Workspace({
   const { agent, recurring, activity: agentActivity, submit: submitToAgent, chatModel, pickChatModel } = useWorkspaceAgent(session, services);
   const target = useDailyTarget(store, session, settingsNow.session.dailyTargetWords, report);
   const sample = settingsNow.sampleProjectIds.includes(session.projectId);
+  // The hardware back and the back gesture (mobile.md §6.1): a narrow panel, a dialog and an account project each hold one history
+  // entry, and a back pops what is open before it leaves the project, asking first while edits are unsent.
+  const [leaveAsked, setLeaveAsked] = useModalValue<true>('back-leave');
+  const leaveTitleId = useId();
+  const leaveTextId = useId();
+  /** A dirty session or a background task still being drafted: the condition the tab's own leave guard uses. */
+  const hasUnsentEdits = useCallback((): boolean => session.saveState() !== 'saved' || (agent?.tasksWorking() ?? false), [session, agent]);
+  useBackNavigation({
+    panelOpen: narrow && (openPanel !== null || agentOpen),
+    closePanel: () => {
+      if (agentOpen) setAgentOpen(false);
+      else setPanel(null);
+    },
+    unsentEdits: hasUnsentEdits,
+    leave,
+    ask: () => setLeaveAsked(true),
+  });
 
   const clearFocus = useCallback(() => setFocusDocId(null), [setFocusDocId]);
   /**
@@ -432,12 +450,12 @@ export function Workspace({
   // still being drafted: it runs only while the project is open in this tab.
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent): void => {
-      if (session.saveState() === 'saved' && !(agent?.tasksWorking() ?? false)) return;
+      if (!hasUnsentEdits()) return;
       event.preventDefault();
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [session, agent]);
+  }, [hasUnsentEdits]);
 
   const deletion = useDeleteQuestion(session, report, (place) => {
     setRenaming(null);
@@ -670,6 +688,40 @@ export function Workspace({
         </ConfirmDialog>
 
         {leaveDialog}
+
+        {leaveAsked === null ? null : (
+          <DialogShell
+            priority="confirm"
+            titleId={leaveTitleId}
+            textId={leaveTextId}
+            aria-labelledby={leaveTitleId}
+            aria-describedby={leaveTextId}
+            data-testid="leave-unsaved"
+            title={<Trans>Leave this project?</Trans>}
+            onCancel={() => setLeaveAsked(null)}
+            actions={
+              <>
+                <button type="button" className="button" autoFocus onClick={() => setLeaveAsked(null)}>
+                  <Trans>Cancel</Trans>
+                </button>
+                <button
+                  type="button"
+                  className="button is-danger"
+                  onClick={() => {
+                    setLeaveAsked(null);
+                    leave();
+                  }}
+                >
+                  <Trans>Leave the project</Trans>
+                </button>
+              </>
+            }
+          >
+            <p>
+              <Trans>Your latest changes are not saved yet. Cancel keeps the project open; leaving closes it and goes back to your projects.</Trans>
+            </p>
+          </DialogShell>
+        )}
 
         {bundle.sweepDialog}
 

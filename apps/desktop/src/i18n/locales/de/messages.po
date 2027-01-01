@@ -5818,6 +5818,7 @@ msgstr "Kampagnen-Übersicht"
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: calls
 #. Interpolated values: calls, cap
 #. Interpolated values: confirm, file, files, generation, name, path
@@ -5863,6 +5864,7 @@ msgstr "Kampagnen-Übersicht"
 #: apps/desktop/src/components/skills/new-skill.tsx
 #: apps/desktop/src/components/TargetQuickSet.tsx
 #: apps/desktop/src/components/trace/export-dialog.tsx
+#: apps/desktop/src/components/Workspace.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/media/DialogueView.tsx
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
@@ -5973,6 +5975,13 @@ msgstr "Caotang konnte nicht auf den Projektordner zugreifen. Prüfe die Berecht
 #: apps/desktop/src/App.tsx
 msgid "Caotang could not open its storage"
 msgstr "Caotang konnte seinen Speicher nicht öffnen"
+
+#. Interpolated values: title is the writer's reference title.
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#: apps/desktop/src/components/CodexReferences.tsx
+#: apps/desktop/src/components/ElicitationCard.tsx
+msgid "Caotang could not open that address."
+msgstr "Caotang konnte diese Adresse nicht öffnen."
 
 #. Interpolated values: count, path, reason
 #: apps/desktop/src/app/folder-preview.ts
@@ -11334,6 +11343,16 @@ msgstr "Nicht mitzählen"
 #: apps/desktop/src/components/PromptPreview.tsx
 msgid "Leave out optional context"
 msgstr "Optionalen Kontext weglassen"
+
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
+#: apps/desktop/src/components/Workspace.tsx
+msgid "Leave the project"
+msgstr "Projekt verlassen"
+
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
+#: apps/desktop/src/components/Workspace.tsx
+msgid "Leave this project?"
+msgstr "Dieses Projekt verlassen?"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/use-workspace-center.tsx
@@ -23801,6 +23820,11 @@ msgstr "Ihr erster abgeschlossener Durchgang wird hier aufbewahrt."
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 msgid "Your instructions to the agent"
 msgstr "Ihre Anweisungen an den Agenten"
+
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
+#: apps/desktop/src/components/Workspace.tsx
+msgid "Your latest changes are not saved yet. Cancel keeps the project open; leaving closes it and goes back to your projects."
+msgstr "Ihre letzten Änderungen sind noch nicht gespeichert. Abbrechen hält das Projekt geöffnet; beim Verlassen wird es geschlossen und Sie kehren zu Ihren Projekten zurück."
 
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.

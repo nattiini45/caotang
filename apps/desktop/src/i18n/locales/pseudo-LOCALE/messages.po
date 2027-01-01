@@ -5818,6 +5818,7 @@ msgstr ""
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: calls
 #. Interpolated values: calls, cap
 #. Interpolated values: confirm, file, files, generation, name, path
@@ -5863,6 +5864,7 @@ msgstr ""
 #: apps/desktop/src/components/skills/new-skill.tsx
 #: apps/desktop/src/components/TargetQuickSet.tsx
 #: apps/desktop/src/components/trace/export-dialog.tsx
+#: apps/desktop/src/components/Workspace.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/media/DialogueView.tsx
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
@@ -5972,6 +5974,13 @@ msgstr ""
 #. Interpolated values: error
 #: apps/desktop/src/App.tsx
 msgid "Caotang could not open its storage"
+msgstr ""
+
+#. Interpolated values: title is the writer's reference title.
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#: apps/desktop/src/components/CodexReferences.tsx
+#: apps/desktop/src/components/ElicitationCard.tsx
+msgid "Caotang could not open that address."
 msgstr ""
 
 #. Interpolated values: count, path, reason
@@ -11333,6 +11342,16 @@ msgstr ""
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/PromptPreview.tsx
 msgid "Leave out optional context"
+msgstr ""
+
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
+#: apps/desktop/src/components/Workspace.tsx
+msgid "Leave the project"
+msgstr ""
+
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
+#: apps/desktop/src/components/Workspace.tsx
+msgid "Leave this project?"
 msgstr ""
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
@@ -23800,6 +23819,11 @@ msgstr ""
 #. Agent instructions copy. Interpolated values: title and name are note titles, path is a file path, used, sent, allowed and count are token counts.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 msgid "Your instructions to the agent"
+msgstr ""
+
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
+#: apps/desktop/src/components/Workspace.tsx
+msgid "Your latest changes are not saved yet. Cancel keeps the project open; leaving closes it and goes back to your projects."
 msgstr ""
 
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.

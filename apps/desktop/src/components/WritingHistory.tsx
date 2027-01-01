@@ -13,7 +13,8 @@ import { messageOf } from '@caotang/ids';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 
-import { downloadBytes } from '../app/download.js';
+import { fileNotSaved, type NotSaved } from '../app/bundle-save.js';
+import { saveDownloadedFile } from '../app/native-save.js';
 import type { TargetProgress } from '../app/session-progress.js';
 import { FormMessage, formatCount } from './shared.js';
 
@@ -25,7 +26,7 @@ const BAR_MAX_PX = 48;
 export function WritingHistory({ store, target }: { store: RuntimeStore; target: TargetProgress }): ReactNode {
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState<HistoryReading | null>(null);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailure] = useState<NotSaved | null>(null);
   /** The bar under the pointer, by its place in the ten: its sentence is shown under the chart, for a reader who can see it. */
   const [pointed, setPointed] = useState<number | null>(null);
 
@@ -44,7 +45,7 @@ export function WritingHistory({ store, target }: { store: RuntimeStore; target:
         setReading(historyReading(sessions, new Date(), target.target, target.words));
         setFailure(null);
       } catch (error) {
-        if (alive) setFailure(t`The writing history could not be read: ${{ error: messageOf(error) }}`);
+        if (alive) setFailure({ text: t`The writing history could not be read: ${{ error: messageOf(error) }}`, tone: 'error' });
       }
     };
     void load();
@@ -71,9 +72,10 @@ export function WritingHistory({ store, target }: { store: RuntimeStore; target:
     setPointed(Math.min(bars.length - 1, Math.max(0, Math.floor(((event.clientX - box.left) / box.width) * bars.length))));
   };
 
-  const exportCsv = (): void => {
+  const exportCsv = async (): Promise<void> => {
     if (reading === null) return;
-    downloadBytes(new TextEncoder().encode(historyCsv(reading)), 'caotang-writing-history.csv', 'text/csv');
+    const outcome = await saveDownloadedFile(new TextEncoder().encode(historyCsv(reading)), 'caotang-writing-history.csv', 'text/csv');
+    setFailure(fileNotSaved(outcome));
   };
 
   return (
@@ -90,7 +92,7 @@ export function WritingHistory({ store, target }: { store: RuntimeStore; target:
       </button>
       {open ? (
         <div id="writing-history-body" className="history-body">
-          <FormMessage message={failure === null ? null : { text: failure, tone: 'error' }} />
+          <FormMessage message={failure} />
           {reading === null && failure === null ? <p className="field-note"><Trans>Reading the history…</Trans></p> : null}
           {reading !== null ? (
             <>
@@ -135,7 +137,7 @@ export function WritingHistory({ store, target }: { store: RuntimeStore; target:
               <p className="field-note" aria-hidden="true" data-testid="history-readout">
                 {pointedDay === undefined ? <Trans>Point at a bar to read its day and words.</Trans> : summaryOf(pointedDay)}
               </p>
-              <button type="button" className="button" disabled={reading.recorded.length === 0} onClick={exportCsv}>
+              <button type="button" className="button" disabled={reading.recorded.length === 0} onClick={() => void exportCsv()}>
                 <Trans>Download CSV</Trans>
               </button>
             </>
