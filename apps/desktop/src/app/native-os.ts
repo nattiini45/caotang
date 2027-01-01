@@ -23,7 +23,10 @@ export function accountBridge(): Pick<NativeOsBridge, 'accountProjects' | 'onAcc
 }
 
 export function canSetCloseToTray(): boolean {
-  return desktopAt(7) !== undefined;
+  // The tray belongs to the desktop shell. A host that installs the same `os` namespace at the same version and says it
+  // has no tray — the Android app (mobile.md §3.2) — is not offered a switch it cannot honour.
+  const desktop = desktopAt(7);
+  return desktop !== undefined && desktop.os?.tray !== false;
 }
 
 /** The commands the shell has sent since this page started: a native menu item, a link, or a folder the system handed over. */

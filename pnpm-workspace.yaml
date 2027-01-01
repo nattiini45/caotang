@@ -2,6 +2,8 @@ packages:
   - 'apps/*'
   - 'packages/*'
   - 'vendor/*'
+  # The Android app's Capacitor project (docs/architecture/mobile.md §3).
+  - 'mobile'
   # The landing page (caotang.app): its build-time stages need React (site/README.md).
   - 'site'
 
@@ -18,6 +20,9 @@ overrides:
   'cross-spawn@>=7.0.0 <7.1.1': ^7.1.1
 
 patchedDependencies:
+  # Capacitor's CLI declares Node 24 and up; it runs on this repository's 22 floor (a `cap sync android` was run on
+  # 22.19.0), so the patch lowers the engines field and the engine-strict 22 install passes.
+  '@capacitor/cli@9.2.1': patches/@capacitor__cli@9.2.1.patch
   '@handlewithcare/remark-prosemirror@0.1.5': patches/@handlewithcare__remark-prosemirror@0.1.5.patch
   eslint-visitor-keys@5.0.1: patches/eslint-visitor-keys@5.0.1.patch
   pdfjs-dist@6.4.299: patches/pdfjs-dist@6.4.299.patch

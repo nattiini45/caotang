@@ -6,7 +6,8 @@
  * packages/mcp-server/test/third-party-notices.test.ts regenerates it and fails when the committed copy has drifted from the lockfile.
  *
  * What it covers. The shipped artefacts are the desktop build (apps/desktop, Vite into dist/), the MCP server bundle
- * (packages/mcp-server, one file, with its dependencies inlined) and the `caotang` command-line bundle (packages/cli, the same). Their production dependencies are read from
+ * (packages/mcp-server, one file, with its dependencies inlined), the `caotang` command-line bundle (packages/cli, the same) and
+ * the Android app (mobile, the Capacitor shell around the same web build). Their production dependencies are read from
  * `pnpm list --prod`, which walks the same lockfile the build uses, so the list cannot name a package the build does not
  * contain. Development tools are not shipped, so they are not listed. Caotang's own packages are MIT, under LICENSE, and
  * are not repeated here, except the workspace packages that hold third-party work under its own license
@@ -36,7 +37,7 @@ import { fileURLToPath } from 'node:url';
 const PNPM_TIMEOUT_MS = 120_000;
 
 /** The workspace packages whose production closure ships. Paths are relative to the repository root. */
-export const SHIPPED_FILTERS = ['./apps/desktop', './packages/mcp-server', './packages/cli'];
+export const SHIPPED_FILTERS = ['./apps/desktop', './packages/mcp-server', './packages/cli', './mobile'];
 
 /** The file name the notices take, in the repository and beside every build that ships them. */
 export const NOTICES_FILE = 'THIRD-PARTY-NOTICES.md';
@@ -122,6 +123,10 @@ export const BUNDLED_ASSETS = Object.freeze([
  * lists them, and the package root carries their own licence files exactly as Electron publishes them. Chromium's text is the
  * aggregated `LICENSES.chromium.html` (thousands of files' worth); reproducing it here would be a second copy of a file that
  * travels with the binary, so the entry names where it ships instead.
+ *
+ * The Android app links the AndroidX libraries (mobile.md §3), which no lockfile lists. An entry that names the workspace packages
+ * it ships with (`for`) is carried only by a document generated for those packages, so the Android app's copy never names Electron
+ * and the web build's copy never names the AndroidX libraries.
  */
 export const RUNTIME_NOTICES = Object.freeze([
   Object.freeze({
@@ -131,6 +136,7 @@ export const RUNTIME_NOTICES = Object.freeze([
     repository: 'https://github.com/electron/electron',
     shipsAs: 'the application binary; LICENSE.electron.txt and LICENSES.chromium.html sit at the root of every Caotang for desktop package (Resources on macOS)',
     licenseFile: 'apps/desktop-shell/LICENSE-ELECTRON',
+    for: ['./apps/desktop', './packages/mcp-server', './packages/cli'],
   }),
   Object.freeze({
     name: 'Chromium',
@@ -140,6 +146,16 @@ export const RUNTIME_NOTICES = Object.freeze([
     shipsAs: 'inside Electron, as the application binary; its aggregated licence ships beside it as LICENSES.chromium.html',
     licenseNote:
       'Chromium\'s aggregated licence text ships inside every Caotang for desktop package as LICENSES.chromium.html, exactly as Electron publishes it, so it travels with the binary rather than being reproduced here.',
+    for: ['./apps/desktop', './packages/mcp-server', './packages/cli'],
+  }),
+  Object.freeze({
+    name: 'AndroidX (Jetpack)',
+    version: 'activity 1.13.0, appcompat 1.8.0, browser 1.10.0, coordinatorlayout 1.3.0, core 1.19.1, core-splashscreen 1.2.0, fragment 1.9.1, webkit 1.17.1, window 1.5.1',
+    license: 'Apache-2.0',
+    repository: 'https://developer.android.com/jetpack',
+    shipsAs: 'compiled into the Caotang for Android app, with the AndroidX libraries they pull in, which carry the same licence',
+    licenseFile: 'mobile/android/LICENSE-ANDROIDX',
+    for: ['./mobile'],
   }),
 ]);
 
@@ -421,7 +437,7 @@ export function renderNotices(packages, { filters = SHIPPED_FILTERS, assets = []
     lines.push('');
     lines.push('## The runtime');
     lines.push('');
-    lines.push('Caotang for desktop runs on Electron, which carries Chromium. Each package holds their own licence files.');
+    lines.push('The runtime each build runs on, and the platform libraries compiled into it. Each entry keeps its own licence files.');
     for (const entry of runtime) {
       lines.push('');
       lines.push(`### ${entry.name} ${entry.version}`);
@@ -456,10 +472,18 @@ export function bundledAssetNotices(root = REPO_ROOT, assets = BUNDLED_ASSETS) {
   });
 }
 
+/**
+ * The runtime entries a document for `filters` carries: one that names the packages it ships with (`for`) is left out of any
+ * other document, and one that names none is in every document.
+ */
+export function runtimeNoticesFor(root = REPO_ROOT, filters = SHIPPED_FILTERS) {
+  return runtimeNotices(root).filter((entry) => entry.for === undefined || entry.for.some((filter) => filters.includes(filter)));
+}
+
 /** Generates the document for the shipped packages in `root`. */
 export function generateNotices({ root = REPO_ROOT, filters = SHIPPED_FILTERS } = {}) {
   const packages = externalPackages(listProductionTree(root, filters)).map(describePackage);
-  return renderNotices(packages, { filters, assets: bundledAssetNotices(root), runtime: runtimeNotices(root) });
+  return renderNotices(packages, { filters, assets: bundledAssetNotices(root), runtime: runtimeNoticesFor(root, filters) });
 }
 
 /** The runtime entries whose licence text is kept in `root`; an entry without one carries the note instead. */

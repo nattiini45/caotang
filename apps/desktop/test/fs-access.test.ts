@@ -45,6 +45,22 @@ describe('opening a project folder', () => {
     expect(folderAccessSupported()).toBe(false);
   });
 
+  it('is not offered by a host that says it has no folder picker', () => {
+    // The Android app: the WebView answers `showDirectoryPicker` and then refuses the request with no picker on screen,
+    // so the row must not be offered at all.
+    const window = page(null) as { caotangDesktop?: unknown };
+    window.caotangDesktop = { version: 9, os: { folderPicker: false } };
+    vi.stubGlobal('window', window);
+    expect(folderAccessSupported()).toBe(false);
+  });
+
+  it('is still offered by a host that leaves the answer out, as the desktop shell does', () => {
+    const window = page(null) as { caotangDesktop?: unknown };
+    window.caotangDesktop = { version: 9, os: {} };
+    vi.stubGlobal('window', window);
+    expect(folderAccessSupported()).toBe(true);
+  });
+
   it('is not offered where there is no window at all', () => {
     expect(typeof window).toBe('undefined');
     expect(folderAccessSupported()).toBe(false);

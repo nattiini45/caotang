@@ -3,7 +3,8 @@
  * The bundle-size gate: reads the desktop build and fails when it grew past what the owner accepted.
  *
  * Run: `node tools/check-bundle-size.mjs [dist]` after `pnpm build` (dist defaults to apps/desktop/dist). CI runs it right after the
- * build. It prints every JS chunk with its raw and gzip size, and what loads at start, then exits 1 on any of:
+ * build. A `dist-mobile` directory is the mobile mode's build, measured against MOBILE_BUDGET (docs/architecture/mobile.md §3.1).
+ * It prints every JS chunk with its raw and gzip size, and what loads at start, then exits 1 on any of:
  *   - a chunk over BUDGET.chunkLimit that is not on BUDGET.allow;
  *   - a chunk over its own cap on BUDGET.allow (fontkit is one library, already loaded only for CJK and emoji text, so it has 750 kB);
  *   - an allow-list entry whose chunk has fallen under the limit or gone, so a split is never left covered by an old exception;
@@ -26,7 +27,7 @@
  */
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
@@ -642,6 +643,37 @@ export const BUDGET = {
   modernFirstLoadDelta: 37_000,
 };
 
+/**
+ * The mobile build's budget (`apps/desktop/dist-mobile`, docs/architecture/mobile.md §3.1): the web budget with two numbers of its
+ * own, because the build has three entries — the app, the account document and the studio frame. Every module an entry reaches is
+ * tagged `$initial`, so the two startup layers (`package-shared` for the workspace packages, `app-shared` and its stylesheet for the
+ * app's own modules) now also capture what only the account document needs: the sealed-store and key-hierarchy modules and the
+ * account document's own modules and styles. Measured on the first mobile build, 2026-12-31, over main 2207edc28: `package-shared`
+ * 568,444 bytes raw against the web build's 541.8 kB, the entry stylesheet 108,357 bytes against the web build's 106.1 kB, and
+ * `app-shared` 796,794 bytes against 781.6 kB, which stays under its cap.
+ *
+ * Tried first. A separate build for the account document leaves the app's chunks byte-identical to the web build, at the price of a
+ * second copy of the whole app inside the APK (about 1.1 MB gzip), and every asset of the mobile build ships inside the app, so a
+ * first load 14.5 kB gzip larger costs no download. A code-splitting group for the account document's own modules would move them
+ * out of the app's first load, but the package modules they share with the app's on-use hosted path would still be captured, so it
+ * would buy part of 14.5 kB gzip for a second set of chunk rules to keep true.
+ *
+ * So the two numbers carry their own measurement, each plus about 1% as the bundle rule sets, and everything else is the web
+ * budget: the first load measures 1,122.7 kB gzip against the web's 1,131.0 kB ceiling, all JS 11,709.8 kB against 11,845.0 kB and
+ * Modern's first load 33.8 kB over Classic's against the 37.0 kB allowed, so none of them moves and the first-load allowance the
+ * spec held open was not needed. [bundle-raise rule 2026-12-31]
+ */
+export const MOBILE_BUDGET = {
+  ...BUDGET,
+  allow: { ...BUDGET.allow, 'package-shared': 575_000 },
+  css: { ...BUDGET.css, entry: 108_357 },
+};
+
+/** The budget a build directory is measured against: the mobile mode (`dist-mobile`) has its own, every other build the web one. */
+export function budgetFor(dist) {
+  return basename(resolve(dist)) === 'dist-mobile' ? MOBILE_BUDGET : BUDGET;
+}
+
 /** The lazy chunk whose JS and CSS make "Modern first load". */
 export const MODERN_CHUNK = 'modern-shell';
 
@@ -871,7 +903,7 @@ export function readBuild(dist) {
 if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const dist = resolve(process.argv[2] ?? join(fileURLToPath(new URL('..', import.meta.url)), 'apps', 'desktop', 'dist'));
   const build = readBuild(dist);
-  const report = analyse(build.chunks, build.initial, BUDGET, build.styles);
+  const report = analyse(build.chunks, build.initial, budgetFor(dist), build.styles);
   process.stdout.write(`${renderReport(report)}\n`);
   if (report.problems.length > 0) process.exitCode = 1;
 }

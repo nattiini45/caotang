@@ -55,10 +55,37 @@ export function externalPackages(tree: readonly unknown[]): ExternalPackage[];
 /** Reads one package directory's manifest and license files. */
 export function describePackage(record: ExternalPackage): PackageNotice;
 
+/** One runtime or platform-library entry: what ships, its licence, and the workspace packages it ships with. */
+export interface RuntimeNotice {
+  readonly name: string;
+  readonly version: string;
+  readonly license: string;
+  readonly repository: string;
+  readonly shipsAs: string;
+  /** The licence text kept in the repository, reproduced in full; an entry without one carries `licenseNote` instead. */
+  readonly licenseFile?: string;
+  readonly licenseNote?: string;
+  /** The workspace packages whose documents carry this entry; without it, every document carries it. */
+  readonly for?: readonly string[];
+}
+
+/** The runtime every build runs on and the platform libraries compiled into it. */
+export const RUNTIME_NOTICES: readonly RuntimeNotice[];
+
+/** The runtime entries with their licence texts; an entry without a licence file carries its note instead. */
+export function runtimeNotices(root?: string, entries?: readonly RuntimeNotice[]): (RuntimeNotice & { readonly text?: string })[];
+
+/** The runtime entries a document for `filters` carries: one that names the packages it ships with is left out of any other document. */
+export function runtimeNoticesFor(root?: string, filters?: readonly string[]): (RuntimeNotice & { readonly text?: string })[];
+
 /** The deterministic notices document for the given packages. */
 export function renderNotices(
   packages: readonly PackageNotice[],
-  options?: { readonly filters?: readonly string[]; readonly assets?: readonly (BundledAsset & { readonly text: string })[] },
+  options?: {
+    readonly filters?: readonly string[];
+    readonly assets?: readonly (BundledAsset & { readonly text: string })[];
+    readonly runtime?: readonly (RuntimeNotice & { readonly text?: string })[];
+  },
 ): string;
 
 /** The bundled assets with their license texts; throws when an asset's `shippedAs` file does not exist in `root`. */

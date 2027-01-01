@@ -9,6 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "build:account": "vite build --mode native-account",
+    "build:mobile": "vite build --mode mobile",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

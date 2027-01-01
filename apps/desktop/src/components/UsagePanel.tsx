@@ -4,7 +4,7 @@ import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { sumUsage } from '@caotang/gateway';
 import type { AppServices } from '../app/services.js';
-import { downloadBytes } from '../app/download.js';
+import { saveDownloadedFile } from '../app/native-save.js';
 import { formatUsd } from '../app/plan-preview.js';
 import { usageCsv } from '../app/usage-export.js';
 import { useFormat } from '../i18n/use-format.js';
@@ -25,12 +25,16 @@ export function UsagePanel({ services }: { services: AppServices }): ReactNode {
   const totals = sumUsage(rows);
   const requestsTotal = totals.requests;
   const exportUsage = (): void => {
-    try {
-      downloadBytes(new TextEncoder().encode(usageCsv(rows, names)), 'caotang-usage.csv', 'text/csv');
-      setError(false);
-    } catch {
-      setError(true);
-    }
+    void (async () => {
+      try {
+        // A host with no download asks for its own Save dialog (mobile.md §6.2). A cancelled save is the writer's own
+        // answer and shows nothing; a file the app could not write shows the error below.
+        const outcome = await saveDownloadedFile(new TextEncoder().encode(usageCsv(rows, names)), 'caotang-usage.csv', 'text/csv');
+        setError(outcome === 'unavailable');
+      } catch {
+        setError(true);
+      }
+    })();
   };
   return <section className="usage" aria-labelledby="settings-usage">
     <h4 id="settings-usage"><Trans>Usage on this device</Trans></h4>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app is HTTPS-only (docs/architecture/mobile.md section 1, section 4): cleartext HTTP is refused and only
+     the platform's system trust anchors are trusted. AccountHttp pins its own HTTPS origin on top of this. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
