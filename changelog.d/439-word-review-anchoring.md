@@ -31,3 +31,5 @@ section: Fixed
 - An undo that brings back one of two identical insertions names the reviewer whose change is pending, and an insertion that lost only its first word still names the reviewer who made it (#439).
 - A change whose words were shortened by an edit keeps its own reviewer's name and id, instead of crediting another reviewer whose words read the same (#439).
 - Where the same words overlap, opening a scene's review no longer lets an earlier change take the only place the later ones could share: the later changes keep their marks and the earlier one is left out and counted (#439).
+- A change whose words still stand where the scene's own text surrounds them keeps its mark, even when an identical change after it has no copy left; it is no longer moved onto another reviewer's words (#439).
+- A change whose marked word was shortened keeps its own reviewer's name and id although the mark carries the space behind the word (#439).

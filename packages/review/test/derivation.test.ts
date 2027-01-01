@@ -5,7 +5,8 @@
  * from one whose place cannot be told, so an insertion that still stands is never credited to the change that was undone,
  * and a source that keeps part of its words is placed at the first of them that still stands. A source whose words were
  * replaced by other words is not undone: the words that survived the replacement place it, and where none did its place
- * cannot be told rather than gone.
+ * cannot be told rather than gone. A replacement the span runs into is read before a character of it that still stands
+ * further on, so a mark that carries its trailing space keeps the place of the words that survived.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -127,6 +128,18 @@ describe('sources whose offsets stand in an earlier body', () => {
       ['s1', 'zz ', undefined],
       ['s2', ' ab', undefined],
     ]);
+  });
+
+  it('credits a pending insertion to the reviewer whose words were shortened, though the mark carries its trailing space', () => {
+    // A's insertion "elephants " was shortened to "elephant " by an edit, and B's own insertion of "ele " stands right
+    // before it and was accepted. The space after A's word still stands, but the words that survived the replacement are
+    // A's, so the pending change at that place keeps A's id and author.
+    const earlier = 'x ele elephants z';
+    const derived = deriveReview('x ele elephant z', 'x ele z', [
+      { id: 's1', kind: 'insert', text: 'elephants ', at: 6, author: 'A' },
+      { id: 's2', kind: 'insert', text: 'ele ', at: 2, author: 'B' },
+    ], [], { body: earlier });
+    expect(derived.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.text, suggestion.author])).toEqual([['s1', 'elephant ', 'A']]);
   });
 
   it('keeps no author when the body they stood in cannot be named', () => {

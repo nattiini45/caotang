@@ -18,6 +18,9 @@
  *
  * What the eighth round fixed: what stands behind an occurrence is counted in occurrences that do not overlap, so a mark
  * takes none that would leave the later identical marks without a place of their own.
+ *
+ * What the ninth round fixed: an occurrence the entry's own words surround, and that no later identical mark's words name,
+ * is that mark's own and is taken before anything is reserved for the later marks.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -152,6 +155,24 @@ describe('reanchor with a repeated insertion', () => {
       ['s3', 3],
     ]);
     expect(rejectedText(body, reanchored.entry!)).toBe('a');
+  });
+
+  it('keeps a mark on the occurrence its own words surround, though a later identical mark has no copy left', () => {
+    // Two reviewers inserted the same words and the second one's copy is gone: the one occurrence that still stands is
+    // surrounded by the words the first entry kept, and no later mark's words name it. Reserving places for the second
+    // mark would move the first onto another reviewer's copy, or drop it, although its own place never moved.
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 2, text: 'ab', before: 'x ', after: ' y' },
+        { id: 's2', kind: 'insert' as const, at: 40, text: 'ab', before: 'nothing like this' },
+      ],
+      comments: [],
+    };
+    const body = 'x ab y';
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([['s1', 2]]);
+    expect(rejectedText(body, reanchored.entry!)).toBe('x  y');
   });
 
   it('refuses a repeated insertion whose context stands nowhere and whose places are equally near', () => {

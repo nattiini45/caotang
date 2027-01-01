@@ -134,6 +134,28 @@ function commonSuffix(a: string, b: string): number {
 }
 
 /**
+ * Where the words of a source that survived a replacement stand in the accepted text: a prefix that began where the
+ * deleted words began stands where the inserted ones begin, and a suffix that ended where the deleted words ended stands
+ * at the end of the inserted ones. `null` where the span neither begins nor ends with the deleted words, or where no word
+ * of it survived — the place cannot be told.
+ */
+function survivingPlace(body: string, accepted: string, at: number, end: number, region: Region, insert: Region): number | null {
+  const source = body.slice(at, end);
+  const inserted = accepted.slice(insert.bFrom, insert.bTo);
+  if (at === region.aFrom && commonPrefix(source, inserted) > 0) return insert.bFrom;
+  if (end === region.aTo) {
+    const suffix = commonSuffix(source, inserted);
+    if (suffix > 0) {
+      // Where the surviving suffix stands, moved off the middle of a surrogate pair if the words end in one.
+      let place = insert.bTo - suffix;
+      while (place > insert.bFrom && splitsPair(accepted, place)) place -= 1;
+      return place;
+    }
+  }
+  return null;
+}
+
+/**
  * The functions that bring a source into the accepted text: itself when the sources were read from that text, the mapped
  * place when the caller named the body they stood in, and nothing when no offset may be compared. An insertion stands over
  * its own words in that body, so `span` reads the whole of it: the first of its characters that still stands places it, and
@@ -156,45 +178,46 @@ function placer(space: ReviewSourceSpace | undefined, accepted: string): SourceP
       // Where every character of the span went: the first that still stands places it; one that stands in a deletion
       // which is half of a replacement says the words were rewritten rather than taken out; one that stands nowhere the
       // diff can name says nothing at all.
+      let first: number | undefined;
       let unknown = false;
       let replaced = false;
+      let candidate: number | null = null;
       let whole: number | null = null;
       let several = false;
       for (let offset = at; offset < end; offset += 1) {
         const mapped = mapOffset(regions, offset);
-        if (mapped !== null) return { at: mapped, gone: false };
+        if (mapped !== null) {
+          if (first === undefined) first = mapped;
+          continue;
+        }
         const index = deletionAt(regions, offset);
         if (index < 0) {
           unknown = true;
           continue;
         }
-        if (replacementOf(regions, index) !== null) replaced = true;
+        if (replacementOf(regions, index) !== null) {
+          replaced = true;
+          if (candidate === null && first === undefined) candidate = index;
+        }
         if (whole === null) whole = index;
         else if (whole !== index) several = true;
       }
-      // A deletion that stands alone took the words out of the text: that change was undone.
-      if (unknown || !replaced) return { at: undefined, gone: !unknown };
-      // The words were replaced by other words, and what survived of them names the place — but only where that cannot be
-      // told two ways: a prefix that began where the deleted words began stands where the inserted ones begin, and a
-      // suffix that ended where the deleted words ended stands at the end of the inserted ones. A replacement that keeps
-      // no word of the source, or one whose words stand inside the deleted text and can be placed either way, says nothing
-      // about it: the change was edited and not undone, so its place is unknown rather than gone.
-      const region = whole === null || several ? undefined : regions[whole];
-      const insert = region === undefined || whole === null ? null : replacementOf(regions, whole);
-      if (region !== undefined && insert !== null) {
-        const source = body.slice(at, end);
-        const inserted = accepted.slice(insert.bFrom, insert.bTo);
-        if (at === region.aFrom && commonPrefix(source, inserted) > 0) return { at: insert.bFrom, gone: false };
-        if (end === region.aTo) {
-          const suffix = commonSuffix(source, inserted);
-          if (suffix > 0) {
-            // Where the surviving suffix stands, moved off the middle of a surrogate pair if the words end in one.
-            let place = insert.bTo - suffix;
-            while (place > insert.bFrom && splitsPair(accepted, place)) place -= 1;
-            return { at: place, gone: false };
-          }
+      // A replacement the span ran into before any character of it still stands: what survived of the source's own words
+      // there names the place, and a character that still stands further on — the space a mark carries behind its word —
+      // would put the source behind the words its own change was edited to.
+      if (candidate !== null && !several && whole === candidate) {
+        const region = regions[candidate];
+        const insert = replacementOf(regions, candidate);
+        if (region !== undefined && insert !== null) {
+          const place = survivingPlace(body, accepted, at, end, region, insert);
+          if (place !== null) return { at: place, gone: false };
         }
       }
+      if (first !== undefined) return { at: first, gone: false };
+      // A deletion that stands alone took the words out of the text: that change was undone.
+      if (unknown || !replaced) return { at: undefined, gone: !unknown };
+      // The words were replaced by other words and none of them survived, or they stand inside the deleted text and can be
+      // placed either way: the change was edited and not undone, so its place is unknown rather than gone.
       return { at: undefined, gone: false };
     },
   };
@@ -605,18 +628,18 @@ function contextStands(body: string, text: string, at: number, before: string | 
 }
 
 /**
- * How many insertions that read the same still come after the one at `index` of the ordered suggestions: occurrences in the
- * body that are left for them, so that one mark is never put on the words the next one needs.
+ * The insertions that read the same and still come after the one at `index` of the ordered suggestions: the marks whose
+ * places in the body must be left for them, so that one mark is never put on the words the next one needs.
  */
-function reservedAfter(ordered: readonly ReviewSuggestion[], index: number): number {
+function reservedAfter(ordered: readonly ReviewSuggestion[], index: number): ReviewSuggestion[] {
   const suggestion = ordered[index];
-  if (suggestion === undefined || suggestion.kind !== 'insert') return 0;
-  let count = 0;
-  for (let later = index + 1; later < ordered.length; later += 1) {
-    const other = ordered[later];
-    if (other !== undefined && other.kind === 'insert' && other.text === suggestion.text) count += 1;
+  if (suggestion === undefined || suggestion.kind !== 'insert') return [];
+  const later: ReviewSuggestion[] = [];
+  for (let other = index + 1; other < ordered.length; other += 1) {
+    const next = ordered[other];
+    if (next !== undefined && next.kind === 'insert' && next.text === suggestion.text) later.push(next);
   }
-  return count;
+  return later;
 }
 
 /**
@@ -644,8 +667,11 @@ function occurrences(body: string, text: string, from: number, fits: (at: number
   return { found, behind: found.map((_, index) => capacity[next[index] as number] as number) };
 }
 
-/** Where a suggestion stands in `body`, searched near `at` and then from `from`; `null` when its text is gone. */
-function place(body: string, suggestion: ReviewSuggestion, from: number, reserve = 0): number | null {
+/**
+ * Where a suggestion stands in `body`, searched near `at` and then from `from`; `null` when its text is gone. `later` are
+ * the identical insertions still to be placed after it, whose places must be left for them.
+ */
+function place(body: string, suggestion: ReviewSuggestion, from: number, later: readonly ReviewSuggestion[] = []): number | null {
   if (suggestion.kind === 'delete') return placeDeletion(body, suggestion, from);
   const text = suggestion.text;
   const fits = (at: number): boolean => at >= from && at <= body.length && !splitsPair(body, at) && !splitsPair(body, at + text.length);
@@ -662,10 +688,18 @@ function place(body: string, suggestion: ReviewSuggestion, from: number, reserve
   }
   const { found, behind } = occurrences(body, text, from, fits);
   if (found.length === 0) return null;
+  // The words the entry kept around the suggestion name its own occurrence: where they stand at an occurrence that no later
+  // identical mark's words name as well, that occurrence is this mark's own and is taken before anything is reserved for
+  // the later marks — a mark must not be moved onto another reviewer's copy, nor dropped, because a later mark has nowhere
+  // to go. An occurrence that several marks name is not any mark's own, and the reservation below stands for it.
+  if (before !== undefined || after !== undefined) {
+    const own = found.filter((at) => contextStands(body, text, at, before, after) && later.every((other) => !contextStands(body, text, at, other.before, other.after)));
+    if (own.length > 0) return nearest(own, suggestion.at);
+  }
   // A mark takes no occurrence the identical insertions still to be placed need: what stands behind a place must hold as
   // many occurrences that do not overlap as there are marks after this one, or those marks would have nowhere to go. Where
   // no place leaves that many, this one is dropped and counted, and the later marks keep the places they need.
-  const allowed = found.filter((_, index) => (behind[index] as number) >= reserve);
+  const allowed = found.filter((_, index) => (behind[index] as number) >= later.length);
   // An entry that kept no words around its suggestion — one written before contexts were — can only be looked for by its
   // own text: an exact match at or after the cursor, then near where it was, then from the cursor on.
   if (before === undefined && after === undefined) {
