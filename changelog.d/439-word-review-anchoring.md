@@ -35,3 +35,6 @@ section: Fixed
 - A change whose marked word was shortened keeps its own reviewer's name and id although the mark carries the space behind the word (#439).
 - A change whose surrounding words are gone no longer takes the place that a later identical change alone names: rejecting the two no longer removes words you wrote and leaves a reviewed insertion standing (#439).
 - A change whose own words still surround it keeps its mark although a later identical change kept no words around its copy (#439).
+- A change whose every place belongs to a later identical change is left out and counted, instead of taking that place and pushing the later change onto words you wrote (#439).
+- Opening a scene's review with many identical changes no longer freezes the page: the places they could stand on are read once (#439).
+- A change that no later identical change needs is no longer left out because a later one of the same words has nowhere to stand (#439).

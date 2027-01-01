@@ -25,6 +25,12 @@
  * What the tenth round fixed: an occurrence that one later mark's words name and no other mark's words name is left
  * reachable, so a mark placed by distance never pushes that mark onto words that are not its own; and a mark that kept no
  * words around its suggestion names no occurrence and contests none.
+ *
+ * What the eleventh round fixed: the places a text stands in, the marks that name them and how far each mark may stand
+ * are read once for the whole group and backwards from the last mark, so a mark never takes a place that leaves a later
+ * mark without one of its own — it is dropped and counted instead — and opening a review of many identical marks stays
+ * quick; and a mark that can stand nowhere keeps the place its own words name, so it never costs the marks before it
+ * the places they could stand on.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -216,6 +222,83 @@ describe('reanchor with a repeated insertion', () => {
     expect(reanchored.dropped).toBe(1);
     expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([['s1', 2]]);
     expect(rejectedText(body, reanchored.entry!)).toBe('x  y');
+  });
+
+  it('drops a mark whose every place is a later mark’s own, rather than taking it', () => {
+    // The first mark's words stand nowhere, and the only place that lies before the second mark is the place the second
+    // mark's own words name. Taking it would leave the second mark on words that are not its own — rejecting both would
+    // delete the writer's own `ab` and say nothing — so the first mark is dropped and counted.
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 4, text: 'ab', before: 'nothing like this' },
+        { id: 's2', kind: 'insert' as const, at: 6, text: 'ab', before: 'x ', after: ' y' },
+      ],
+      comments: [],
+    };
+    const body = 'x ab y ab';
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([['s2', 2]]);
+    expect(rejectedText(body, reanchored.entry!)).toBe('x  y ab');
+  });
+
+  it('reserves the places between an earlier mark and a later mark’s own, so no mark is pushed past it', () => {
+    // Three reviewers inserted the same words; the third one's words name the occurrence at 8, and the writer has since
+    // added one at the end. The first two marks must each take a place of their own before that occurrence: the first
+    // taking the occurrence at 3 would leave the second none before 8, and the second would then land on the writer's
+    // own words.
+    const body = 'abpabqqqabrrrab';
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 4, text: 'ab', before: 'nothing like this' },
+        { id: 's2', kind: 'insert' as const, at: 6, text: 'ab', before: 'nothing like this' },
+        { id: 's3', kind: 'insert' as const, at: 8, text: 'ab', before: 'qqq' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(0);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s1', 0],
+      ['s2', 3],
+      ['s3', 8],
+    ]);
+    expect(rejectedText(body, reanchored.entry!)).toBe('pqqqrrrab');
+  });
+
+  it('keeps an earlier mark whose place no later mark needs, though a later mark of the group has none', () => {
+    // Three reviewers inserted the same word. The writer's edits left the second mark's words around the last occurrence
+    // and the third mark's around the middle one, so the second keeps its own place and the third has none left behind
+    // it. The first mark kept no words around its copy and its own place is one no later mark names: dropping it would
+    // lose a change that could still be marked.
+    const body = 'aXbXcXd';
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 1, text: 'X' },
+        { id: 's2', kind: 'insert' as const, at: 3, text: 'X', before: 'c', after: 'd' },
+        { id: 's3', kind: 'insert' as const, at: 5, text: 'X', before: 'b', after: 'c' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s1', 1],
+      ['s2', 5],
+    ]);
+  });
+
+  it('re-anchors many identical marks over many places without reading every later mark again for each of them', () => {
+    // 1 000 marks of the same words over 1 000 occurrences, none of whose words still stand. Reading what each later mark
+    // names again for every place would be billions of comparisons and freeze the editor that opens the scene; the
+    // occurrences, their owners and the bounds of the marks after each mark are read once instead.
+    const body = 'ab '.repeat(1000);
+    const suggestions = Array.from({ length: 1000 }, (_, index) => ({ id: `s${index + 1}`, kind: 'insert' as const, at: index * 3, text: 'ab', before: `zz${index}` }));
+    const started = Date.now();
+    const reanchored = reanchor(body, { suggestions, comments: [] });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(reanchored.dropped).toBe(0);
+    expect(reanchored.entry?.suggestions.map((suggestion) => suggestion.at)).toEqual(suggestions.map((suggestion) => suggestion.at));
   });
 
   it('refuses a repeated insertion whose context stands nowhere and whose places are equally near', () => {

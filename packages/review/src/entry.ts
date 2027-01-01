@@ -499,11 +499,25 @@ export function entryMatches(body: string, entry: ReviewEntry): boolean {
  */
 export function reanchor(body: string, entry: ReviewEntry): { readonly entry: ReviewEntry | null; readonly dropped: number; readonly droppedComments: number } {
   const ordered = orderedSuggestions(entry);
+  // One index for every text the insertions share: the places that text stands in, which marks' words stand around each of
+  // them, and how far back the marks after each mark can still be placed.
+  const plans = new Map<ReviewSuggestion, { readonly group: Group; readonly rank: number }>();
+  const byText = new Map<string, ReviewSuggestion[]>();
+  for (const suggestion of ordered) {
+    if (suggestion.kind !== 'insert' || suggestion.text === '') continue;
+    const marks = byText.get(suggestion.text);
+    if (marks === undefined) byText.set(suggestion.text, [suggestion]);
+    else marks.push(suggestion);
+  }
+  for (const [text, marks] of byText) {
+    const group = indexGroup(body, text, marks);
+    marks.forEach((mark, rank) => plans.set(mark, { group, rank }));
+  }
   const kept: ReviewSuggestion[] = [];
   let dropped = 0;
   let at = 0;
-  for (const [index, suggestion] of ordered.entries()) {
-    const placed = place(body, suggestion, at, reservedAfter(ordered, index));
+  for (const suggestion of ordered) {
+    const placed = place(body, suggestion, at, plans.get(suggestion));
     // A suggestion that would land before the one already placed would make the entry read out of order: it is dropped
     // with the count, never kept where it cannot stand.
     if (placed === null || placed < at) {
@@ -628,31 +642,62 @@ function contextStands(body: string, text: string, at: number, before: string | 
 }
 
 /**
- * The insertions that read the same and still come after the one at `index` of the ordered suggestions: the marks whose
- * places in the body must be left for them, so that one mark is never put on the words the next one needs.
+ * One group of insertions that read the same: every place their text stands in the body, which marks' words stand around
+ * each of them, and how far the marks after a mark can still be placed. It is read once for the whole group, so that
+ * opening a review of many identical marks does not read every later mark again for every place.
  */
-function reservedAfter(ordered: readonly ReviewSuggestion[], index: number): ReviewSuggestion[] {
-  const suggestion = ordered[index];
-  if (suggestion === undefined || suggestion.kind !== 'insert') return [];
-  const later: ReviewSuggestion[] = [];
-  for (let other = index + 1; other < ordered.length; other += 1) {
-    const next = ordered[other];
-    if (next !== undefined && next.kind === 'insert' && next.text === suggestion.text) later.push(next);
-  }
-  return later;
+interface Group {
+  /** Every place the text stands in the body where a mark may sit, in order. */
+  readonly found: readonly number[];
+  /** The occurrences each mark's own words stand around, in order; none for a mark that kept no words around its suggestion. */
+  readonly matches: readonly (readonly number[])[];
+  /** How many marks name each occurrence, and the first and the last of them. */
+  readonly count: readonly number[];
+  readonly first: readonly number[];
+  readonly last: readonly number[];
+  /** Whether an occurrence that only a mark's own words name is left for it: its own place, which no other mark may take. */
+  readonly anchored: readonly boolean[];
+  /**
+   * The last occurrence each mark may stand on while every mark after it keeps a place it can stand on — an anchored mark
+   * one of the occurrences only its own words name, any other mark any occurrence that leaves the marks after it theirs;
+   * -1 where the bound leaves it none, and the mark then stands on the place its own words name, or is dropped and counted
+   * when it has none either.
+   */
+  readonly floor: readonly number[];
 }
 
-/**
- * Every place `text` stands in `body` at or after `from` where it fits, in order, and how many occurrences that do not
- * overlap stand behind each of them — the most marks that can still be placed after it. Occurrences can overlap (`aa`
- * stands four times in `aaaaa`) and only the ones that do not can hold marks side by side, so what stands behind a place
- * is read from the last occurrence backwards over the first one that does not overlap it.
- */
-function occurrences(body: string, text: string, from: number, fits: (at: number) => boolean): { readonly found: number[]; readonly behind: number[] } {
+/** The places the insertions of one text stand in `body`, which marks name them, and how far back the marks after each mark can be placed. */
+function indexGroup(body: string, text: string, marks: readonly ReviewSuggestion[]): Group {
   const found: number[] = [];
-  for (let at = body.indexOf(text, Math.max(0, from)); at >= 0; at = body.indexOf(text, at + 1)) {
-    if (fits(at)) found.push(at);
+  for (let at = body.indexOf(text); at >= 0; at = body.indexOf(text, at + 1)) {
+    if (!splitsPair(body, at) && !splitsPair(body, at + text.length)) found.push(at);
   }
+  // Marks that kept the same words around their suggestion name the same occurrences: each context is read once.
+  const read = new Map<string, readonly number[]>();
+  const matches = marks.map((mark) => {
+    if (mark.before === undefined && mark.after === undefined) return [] as readonly number[];
+    const key = `${mark.before === undefined ? '' : `${mark.before.length}:${mark.before}`}|${mark.after === undefined ? '' : `${mark.after.length}:${mark.after}`}`;
+    let own = read.get(key);
+    if (own === undefined) {
+      const list: number[] = [];
+      for (let index = 0; index < found.length; index += 1) {
+        if (contextStands(body, text, found[index] as number, mark.before, mark.after)) list.push(index);
+      }
+      own = list;
+      read.set(key, own);
+    }
+    return own;
+  });
+  const count = found.map(() => 0);
+  const first = found.map(() => -1);
+  const last = found.map(() => -1);
+  matches.forEach((own, rank) => {
+    for (const index of own) {
+      count[index] = (count[index] as number) + 1;
+      if ((first[index] as number) < 0) first[index] = rank;
+      last[index] = rank;
+    }
+  });
   // The first occurrence that starts at or after the end of each one; the occurrences are in order, so one pass reads them.
   const next: number[] = [];
   let ahead = 0;
@@ -660,20 +705,62 @@ function occurrences(body: string, text: string, from: number, fits: (at: number
     while (ahead < found.length && (found[ahead] as number) < at + text.length) ahead += 1;
     next.push(ahead);
   }
-  // The most occurrences that do not overlap from each one on, read backwards; what stands behind an occurrence is that
-  // count from the first one that does not overlap it.
-  const capacity: number[] = new Array<number>(found.length + 1).fill(0);
-  for (let index = found.length - 1; index >= 0; index -= 1) capacity[index] = 1 + (capacity[next[index] as number] as number);
-  return { found, behind: found.map((_, index) => capacity[next[index] as number] as number) };
+  const alone = (index: number, rank: number): boolean => count[index] === 1 && first[index] === rank;
+  const anchored = matches.map((own, rank) => own.some((index) => alone(index, rank)));
+  // The last place each mark's own words name that no later mark's words name: where it stands although the bound below
+  // leaves it no place that keeps the marks after it theirs.
+  const ownPlace = matches.map((own, rank) => {
+    let lastOwn = -1;
+    for (const index of own) if ((last[index] as number) <= rank) lastOwn = index;
+    return lastOwn;
+  });
+  // Backwards, from the last mark: how far the marks after a mark can still be placed bounds where it may stand. Occurrences
+  // can overlap (`aa` stands four times in `aaaaa`) and only the ones that do not can hold marks side by side, so the marks
+  // after it start at the first occurrence that does not overlap the one it stands on. A mark the bound leaves without a
+  // place of its own keeps the place its own words name, so the marks before it are bounded by that place rather than by
+  // nothing: a mark that can stand nowhere must not cost the marks before it the places they could stand on.
+  const floor: number[] = new Array<number>(marks.length).fill(-1);
+  let limit = -1;
+  for (let rank = marks.length - 1; rank >= 0; rank -= 1) {
+    let top = found.length - 1;
+    if (rank < marks.length - 1) {
+      top = -1;
+      if (limit >= 0) {
+        // The last occurrence whose successor still lies within that limit; the successors rise with the occurrences.
+        let low = 0;
+        let high = found.length - 1;
+        while (low <= high) {
+          const middle = (low + high) >> 1;
+          if ((next[middle] as number) <= limit) {
+            top = middle;
+            low = middle + 1;
+          } else high = middle - 1;
+        }
+      }
+    }
+    if (top >= 0) {
+      if (!anchored[rank]) floor[rank] = top;
+      else {
+        let own = -1;
+        for (const index of matches[rank] as readonly number[]) {
+          if (index <= top && alone(index, rank)) own = index;
+        }
+        floor[rank] = own;
+      }
+    }
+    // The last place this mark can still stand on: within its bound, or the place its own words name.
+    const reach = Math.max(floor[rank] as number, ownPlace[rank] as number);
+    if (reach >= 0) limit = limit < 0 ? reach : Math.min(limit, reach);
+  }
+  return { found, matches, count, first, last, anchored, floor };
 }
 
 /**
- * Where a suggestion stands in `body`, searched near `at` and then from `from`; `null` when its text is gone. `later` are
- * the identical insertions still to be placed after it, whose places must be left for them: an occurrence that only one of
- * their words names is left reachable wherever a place is, and what stands behind a place must hold as many occurrences
- * that do not overlap as there are marks after this one.
+ * Where a suggestion stands in `body`, searched near `at` and then from `from`; `null` when its text is gone. `plan` is the
+ * mark's place in the group of insertions that read the same: it may stand only where every mark after it keeps a place
+ * of its own, so a mark never takes the words a later mark's own words name, nor the place a later mark needs.
  */
-function place(body: string, suggestion: ReviewSuggestion, from: number, later: readonly ReviewSuggestion[] = []): number | null {
+function place(body: string, suggestion: ReviewSuggestion, from: number, plan?: { readonly group: Group; readonly rank: number }): number | null {
   if (suggestion.kind === 'delete') return placeDeletion(body, suggestion, from);
   const text = suggestion.text;
   const fits = (at: number): boolean => at >= from && at <= body.length && !splitsPair(body, at) && !splitsPair(body, at + text.length);
@@ -688,34 +775,47 @@ function place(body: string, suggestion: ReviewSuggestion, from: number, later: 
     const anywhere = body.indexOf(text, from);
     return anywhere >= 0 && fits(anywhere) ? anywhere : null;
   }
-  const { found, behind } = occurrences(body, text, from, fits);
-  if (found.length === 0) return null;
-  // Whether a mark's own words stand around an occurrence. A mark that kept no words around its suggestion — one written
-  // before contexts were — names no occurrence at all, so it contests none.
-  const names = (at: number, mark: ReviewSuggestion): boolean =>
-    (mark.before !== undefined || mark.after !== undefined) && contextStands(body, text, at, mark.before, mark.after);
-  // The occurrences that one later mark's words name and no other mark's words name: where that mark stands, and nowhere
-  // else. A place that ends behind one of them puts the cursor past it, and the mark whose words name it could then only
-  // be put on words that are not its own — so this mark leaves each of them reachable wherever a place does.
-  const anchored = later.map((other) => found.filter((at) => names(at, other) && !names(at, suggestion) && later.every((rival) => rival === other || !names(at, rival))));
-  const leaves = (at: number): boolean => anchored.every((anchors) => anchors.length === 0 || anchors.some((anchor) => anchor >= at + text.length));
+  if (plan === undefined) return null;
+  const { group, rank } = plan;
+  const found = group.found;
+  // The first occurrence at or after the cursor, and the last this mark may stand on.
+  let start = 0;
+  while (start < found.length && (found[start] as number) < from) start += 1;
+  const top = group.floor[rank] as number;
+  if (start >= found.length) return null;
+  const matches = group.matches[rank] as readonly number[];
+  const alone = (index: number): boolean => group.count[index] === 1 && group.first[index] === rank;
+  // Whether this mark may stand on an occurrence: from the cursor to its bound, never one that only a later mark's words
+  // name — that mark's own place, which no other mark may take — and for a mark whose words name an occurrence alone,
+  // only on such an occurrence.
+  const open = (index: number): boolean =>
+    index >= start && index <= top && !(group.count[index] === 1 && (group.first[index] as number) > rank) && (!group.anchored[rank] || alone(index));
   // The words the entry kept around the suggestion name its own occurrence: where they stand at an occurrence that no later
   // identical mark's words name as well, that occurrence is this mark's own and is taken before anything is reserved for
   // the later marks — a mark must not be moved onto another reviewer's copy, nor dropped, because a later mark has nowhere
-  // to go. An occurrence that several marks name is not any mark's own, and the reservation below stands for it.
+  // to go. An occurrence that several marks name is not any mark's own, and the bound below stands for it. A mark that kept
+  // no words around its suggestion names no occurrence at all and contests none.
   if (before !== undefined || after !== undefined) {
-    const own = found.filter((at) => contextStands(body, text, at, before, after) && later.every((other) => !names(at, other)));
-    const ownLeft = own.filter(leaves);
+    const own: number[] = [];
+    const ownLeft: number[] = [];
+    for (const index of matches) {
+      if (index < start || (group.last[index] as number) > rank) continue;
+      own.push(found[index] as number);
+      if (open(index)) ownLeft.push(found[index] as number);
+    }
     const ownPlaces = ownLeft.length > 0 ? ownLeft : own;
     if (ownPlaces.length > 0) return nearest(ownPlaces, suggestion.at);
   }
-  // A mark takes no occurrence the identical insertions still to be placed need: what stands behind a place must hold as
-  // many occurrences that do not overlap as there are marks after this one, or those marks would have nowhere to go. Where
-  // no place leaves that many, this one is dropped and counted, and the later marks keep the places they need.
-  const allowed = found.filter((_, index) => (behind[index] as number) >= later.length);
-  // Nor one that ends behind an occurrence only a later mark names; where every place does, the reservation stands alone.
-  const left = allowed.filter(leaves);
-  const choices = left.length > 0 ? left : allowed;
+  // What is left for it: never an occurrence that would leave a later mark without a place of its own — not the words a
+  // later mark's own words name, and not the last place a later mark could stand on. Where nothing is left the mark is
+  // dropped and counted, and the later marks keep the places they need.
+  const choices: number[] = [];
+  if (group.anchored[rank]) {
+    for (const index of matches) if (open(index)) choices.push(found[index] as number);
+  } else {
+    for (let index = start; index <= top; index += 1) if (open(index)) choices.push(found[index] as number);
+  }
+  if (choices.length === 0) return null;
   // An entry that kept no words around its suggestion — one written before contexts were — can only be looked for by its
   // own text: an exact match at or after the cursor, then near where it was, then from the cursor on.
   if (before === undefined && after === undefined) {
@@ -727,7 +827,7 @@ function place(body: string, suggestion: ReviewSuggestion, from: number, later: 
   // Words that read the same in several places are told apart by the text the entry kept around them: an occurrence that
   // stands in that context is preferred, and among the occurrences that are left the nearest to where the suggestion
   // stood is taken — an ambiguous tie is refused rather than guessed.
-  const matching = choices.filter((at) => contextStands(body, text, at, before, after));
+  const matching = matches.filter((index) => open(index)).map((index) => found[index] as number);
   if (matching.length > 0) return nearest(matching, suggestion.at);
   // Nothing stands in the entry's context any more, so the occurrence is chosen by distance alone.
   return nearest(choices, suggestion.at);
