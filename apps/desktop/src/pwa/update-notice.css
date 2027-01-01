@@ -1,0 +1,9 @@
+/* The update notice of the installable web app: the storage banner's row, pinned above the page until reloaded or dismissed. */
+.storage-banner.pwa-update-notice {
+  position: fixed;
+  inset-block-end: var(--space-5);
+  inset-inline: var(--space-5);
+  z-index: 60;
+  margin: 0;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+}

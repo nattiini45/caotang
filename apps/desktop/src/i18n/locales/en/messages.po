@@ -3872,6 +3872,10 @@ msgstr "A new project in this browser"
 msgid "A newer stored project refused the restore. No restore files were written. This tab’s previous content is kept; copy unsaved text before reloading."
 msgstr "A newer stored project refused the restore. No restore files were written. This tab’s previous content is kept; copy unsaved text before reloading."
 
+#: apps/desktop/src/pwa/notice.ts
+msgid "A newer version of Caotang is ready. Reload the page to fetch it again."
+msgstr "A newer version of Caotang is ready. Reload the page to fetch it again."
+
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
 msgid "A note without a valid numeric id was left out."
@@ -7955,6 +7959,7 @@ msgstr "Discarding the goal…"
 #: apps/desktop/src/components/workspace-status.tsx
 #: apps/desktop/src/media/picture-hooks.tsx
 #: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/pwa/notice.ts
 msgid "Dismiss"
 msgstr "Dismiss"
 
@@ -15557,6 +15562,7 @@ msgstr "Relations"
 #. Interpolated values: subject
 #: apps/desktop/src/components/InkGate.tsx
 #: apps/desktop/src/components/lazy-view.tsx
+#: apps/desktop/src/pwa/notice.ts
 msgid "Reload"
 msgstr "Reload"
 

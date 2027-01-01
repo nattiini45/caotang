@@ -1,6 +1,6 @@
 # Mobile — the Android app and the installable web app
 
-> Status: **specified; the web app's phone layout is built, the shell, the PWA and the store release are not.** The narrow layout below 960 px (drawer, bottom sheet, "Open on desktop" notices) shipped in #312/#364 and is unchanged by this spec. This file is the contract for what comes next: an installable PWA of the web build, and an Android app that wraps the same web build, works with no server, and can connect to a Caotang account server. The epic is #18; the hosted instance is #17.
+> Status: **specified; the web app's phone layout and the installable web app (PWA) are built, the Android shell and the store release are not.** The narrow layout below 960 px (drawer, bottom sheet, "Open on desktop" notices) shipped in #312/#364 and is unchanged by this spec, and the web build now emits the manifest, icons and service worker of §7. This file is the contract for an Android app that wraps the same web build, works with no server, and can connect to a Caotang account server. The epic is #18; the hosted instance is #17.
 
 ## 1. Scope
 
@@ -105,13 +105,17 @@ A writer who never connects an account never loads the account entry, and no net
 
 ## 7. The installable web app (PWA)
 
-The **web** build (`apps/desktop/dist`, not the mobile mode) gains:
+The **web** build (`apps/desktop/dist`, not the mobile mode) gains these, through `tools/vite-plugin-pwa.mjs`:
 
-- a web app manifest with the existing icon set, `display: standalone`, and a start URL under `CAOTANG_BASE`;
-- a service worker that precaches the hashed app shell and nothing else: never provider, MCP or project data, never key material, never the CJK or emoji font files (2.0 MB common, 10.7 MB full), and no wider CSP. It shows an update notice with a reload action, and a kill switch (an unregister path plus a versioned cache name) removes it;
-- a test that plants a project file, a provider response and a font URL in the cache and fails when the worker keeps any of them.
+- a web app manifest (`manifest.webmanifest`) with `display: standalone`, the existing icon set — `icons/icon-192.png`, `icons/icon-512.png` and a maskable `icons/icon-maskable-512.png`, rasterised from `site/favicon.svg` by `apps/desktop/src/pwa/rasterise-icons.mjs` and kept as base64 text in `apps/desktop/src/pwa/icons.json` (a binary file under `apps/` is refused by `test/searchable-sources.test.ts`) — and `id`, `start_url` and `scope` under `CAOTANG_BASE`;
+- in `index.html`, only a manifest link and a `theme-color` meta tag more than the build already emits; the Content-Security-Policy is not widened;
+- a service worker (`sw.js`, the committed `apps/desktop/src/pwa/service-worker.js` prefixed with the build's constants) that precaches the hashed app shell and nothing else: `index.html`, the manifest, the icons and the hashed assets `index.html` names. It never caches provider, MCP or project data, key material, or the CJK or emoji font files (2.0 MB common, 10.7 MB full). The build refuses a precache list that names a font file, a source map, an unhashed asset or a file the build did not emit. Every install request is a `Request` with `cache: 'reload'`, so a host's HTTP cache (GitHub Pages caches `index.html` for ten minutes) cannot store an old page beside the new hashed assets. The cache name carries a digest of the manifest, the precache list and the built page's bytes (`caotang-shell-<12 hex>`), so a change to any of them — including an edit to `index.html` that leaves every href and the manifest alone — gives a new cache name and the new build's activate step deletes the previous cache; activate also prunes anything that is not in the list. Only precached shell URLs are answered from the cache, for same-origin `GET` requests, with navigations to the start URL or `index.html` served the cached page; every other request, and every cross-origin request, goes to the network untouched, and no handler ever adds an entry;
+- install never calls `skipWaiting()`: a newer worker waits while an older one still controls open pages, and `activate` calls `clients.claim()`, so a first install claims the page it was installed from;
+- an update path: the page registers `sw.js` under the base with `updateViaCache: 'none'` and shows a notice that says a newer version is ready, with **Reload** and **Dismiss**, when a worker that replaces the page's controller finishes installing or is already waiting beside one. **Reload** closes the notice, posts `caotang-pwa-skip-waiting` to the waiting worker, and reloads the page onto the new shell when `controllerchange` arrives; with no waiting worker (the new worker has already activated) it reloads at once. A writer who ignores the notice keeps the page and its old shell; the waiting worker activates once every tab or window of the app is closed, and the next visit opens the newer build;
+- a kill path: opening the app with `?pwa=off` in the query (or calling `killServiceWorker()`) posts `caotang-pwa-kill` to the active, waiting and installing workers, unregisters every registration and deletes every `caotang-shell-*` cache; the worker unregisters itself and deletes its caches on that message, after letting an install already in flight settle so its `cache.addAll` cannot put a cache back after the sweep. A later visit without the query registers a fresh worker again;
+- a test (`test/pwa.test.ts`) that plants a project file, a provider response and a font URL in the cache and fails when the worker keeps any of them. It runs the emitted worker in a `node:vm` stand-in for the ServiceWorkerGlobalScope, and runs `register.ts` and `notice.ts` against a stand-in DOM and a fake service-worker container; none of the stand-ins is a browser.
 
-The Capacitor build registers no service worker: the assets ship inside the app.
+`tools/vite-plugin-pwa.mjs` defines `__CAOTANG_PWA__` true for the web build only and false in every other build, and `apps/desktop/src/main.tsx` calls `registerServiceWorker()`, which does nothing when that flag is false, the browser has no service workers, the page is not top-level (`window.top !== window`) or its protocol is not `http:` or `https:`. The Capacitor build (`--mode mobile`) and the desktop account build (`--mode native-account`) emit no manifest, no icons and no worker and register nothing: the assets ship inside the app. The desktop shell (`apps/desktop-shell`) loads the same web build over `app://caotang/` and so registers no worker; its `app://` handler serves the built `manifest.webmanifest` and the three `icons/icon-*.png` files, so the page's manifest link does not 404 there.
 
 ## 8. Release
 
@@ -126,10 +130,10 @@ The Capacitor build registers no service worker: the assets ship inside the app.
 
 ## 9. Proof
 
-- **Unit.** The pure parts: the mobile bridge's allowlists and refusals, the back-stack model, the manifest and service-worker rules, the release metadata (`mobile/test/**`, added to `vitest.config.ts`).
+- **Unit.** The pure parts: the mobile bridge's allowlists and refusals, the back-stack model, the manifest and service-worker rules, and the registration and update-notice paths against a stand-in DOM and fake service-worker container (`test/pwa.test.ts`), the release metadata (`mobile/test/**`, added to `vitest.config.ts`).
 - **Browser.** The existing phone specs (`e2e/mobile-shell.spec.ts`, `e2e/modern-mobile-shell.spec.ts`, `e2e/phone-reading-writing.spec.ts`, `e2e/home-settings-phone.spec.ts`, `e2e/modern-phone-layout.spec.ts`) plus new ones for the back button, the file-out path and the account entry. Chromium emulation only: it says nothing about a real keyboard, IME or storage eviction, and the specs say so.
 - **Android.** An emulator (API 36, x86_64) installs the built APK and runs the writer's path: open a local project, write, export a bundle to the Files app, connect a fake account server, unlock, edit an account project offline, reconnect and see the save land. Screenshots and logcat are the evidence.
-- **Not proven here.** A physical phone, a real Play review, and a real account server.
+- **Not proven here.** A physical phone, a real browser's service-worker install, update, waiting-worker timing and cache eviction, a real HTTP cache and real DOM behaviour (the worker, registration and notice are exercised in stand-ins), a real Play review, and a real account server.
 
 ## 10. What the phone does not do
 

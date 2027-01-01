@@ -21,7 +21,7 @@ Caotang is a studio for novels and other long-form writing, and for the screenpl
 
 ## Try it
 
-- **In the browser.** [caotang.app](https://caotang.app/) is the landing page, and [caotang.app/app](https://caotang.app/app/) opens the studio. There is nothing to install and no account to make. The built-in demo provider lets you try the agent without a key.
+- **In the browser.** [caotang.app](https://caotang.app/) is the landing page, and [caotang.app/app](https://caotang.app/app/) opens the studio. There is no account to make, and where the browser offers **Install** or **Add to Home screen** the studio opens as an app of its own. The built-in demo provider lets you try the agent without a key.
 - **On the desktop.** Caotang for desktop is the same studio in a window of its own, for Windows, macOS and Linux. Download it from the [releases page](https://github.com/nattiini45/caotang/releases); the packages are unsigned for now, and [docs/INSTALL.md](docs/INSTALL.md) walks through the first open on each platform and how to check the download.
 - **From the command line and other AI tools.** Each release also carries `caotang.mjs`, the command-line bundle, and `caotang-mcp-<version>.mcpb`, an MCP bundle that hosts such as Claude Desktop install, with their SHA-256 in `SHA256SUMS`. See [Command line, MCP server and CI](#command-line-mcp-server-and-ci).
 
