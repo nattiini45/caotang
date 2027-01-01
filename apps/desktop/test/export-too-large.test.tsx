@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The export dialog says a file the app cannot hold was not written (mobile.md §6.2). A host that refuses a compile as
- * too large gets a failure beside Compile: the dialog stays open, nothing is announced as exported, and the writer is
- * told what to do next.
+ * The export dialog's refusals (mobile.md §6.2). A host that refuses a compile as too large gets a failure beside
+ * Compile saying nothing was written; a host that cannot say whether the file was written gets a failure beside
+ * Compile saying an incomplete file may be left. Either way the dialog stays open and nothing is announced as exported.
  */
 import { act } from 'react';
 import { MemoryIndexedDb, addDocument, createEmptyManifest, createProjectState, openRuntimeStore } from '@caotang/store';
@@ -18,12 +18,12 @@ setupEnglish();
 
 const view = setupView({ stubs: ['dialog', 'matchMedia', 'resizeObserver', 'raf', 'layout'] });
 
-/** A host that refuses every file as too large, the way the Android app refuses a file past its staging limit. */
-function refusingHost(): void {
+/** A host that refuses every file the way the Android app does: past its staging limit, or with a write it cannot confirm. */
+function refusingHost(error: 'too-large' | 'unavailable'): void {
   (window as unknown as { caotangDesktop?: unknown }).caotangDesktop = {
     version: 9,
     os: {
-      saveFile: async () => ({ ok: false, error: 'too-large' }),
+      saveFile: async () => ({ ok: false, error }),
       downloadsFiles: false,
     },
   };
@@ -49,7 +49,7 @@ async function failure(seen: () => string): Promise<string> {
 
 describe('an export the host refuses as too large', () => {
   it('fails beside Compile, closes nothing and announces no export', async () => {
-    refusingHost();
+    refusingHost('too-large');
     const reports: string[] = [];
     let closes = 0;
     await view.render(
@@ -63,6 +63,27 @@ describe('an export the host refuses as too large', () => {
     const said = await failure(() => `closes=${closes} reports=${JSON.stringify(reports)} said=${JSON.stringify(document.querySelector('dialog .form-message')?.textContent ?? null)}`);
     expect(said).toContain('too large');
     expect(said).toContain('nothing was written');
+    expect(closes).toBe(0);
+    expect(reports).toEqual([]);
+  }, 30_000);
+});
+
+describe('an export whose write the app cannot confirm', () => {
+  it('fails beside Compile and says an incomplete file may be left', async () => {
+    refusingHost('unavailable');
+    const reports: string[] = [];
+    let closes = 0;
+    await view.render(
+      <ReportContext.Provider value={(message) => { reports.push(message.text); }}>
+        <ExportDialog session={await session()} selection={null} onClose={() => { closes += 1; }} />
+      </ReportContext.Provider>,
+    );
+    await act(async () => {
+      findButton(document.body, 'Compile', { trim: true }).click();
+    });
+    const said = await failure(() => `closes=${closes} reports=${JSON.stringify(reports)} said=${JSON.stringify(document.querySelector('dialog .form-message')?.textContent ?? null)}`);
+    expect(said).toContain('incomplete file may be left');
+    expect(said).not.toContain('nothing was written');
     expect(closes).toBe(0);
     expect(reports).toEqual([]);
   }, 30_000);

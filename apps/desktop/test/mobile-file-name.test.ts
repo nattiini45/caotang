@@ -17,6 +17,13 @@ describe('fitFileOutName', () => {
     }
   });
 
+  it('leaves a name with spaces around it exactly as it is, because the picker takes it', () => {
+    for (const name of [' Draft.md', 'Note .md', 'a b.md', 'Draft (timeline) .png']) {
+      expect(fitFileOutName(name), name).toBe(name);
+      expect(checkFileOut(name, 'text/plain').ok, name).toBe(true);
+    }
+  });
+
   it('drops a leading dot, replaces what the picker refuses and names a nameless file', () => {
     expect(fitFileOutName('.Draft (timeline).png')).toBe('Draft (timeline).png');
     expect(fitFileOutName('a/b\\c.md')).toBe('a-b-c.md');
@@ -49,7 +56,7 @@ describe('fitFileOutName', () => {
 
   it('answers as the picker\'s own rules do, for every name either of them is given', () => {
     // The two sides hold the same rule apart; a name the twin refuses must never come back from the fitter unchanged.
-    const names = ['notes.md', 'My Novel.caotang', '.Draft (timeline).png', 'a/b\\c.md', '   ', '...', `${'a'.repeat(300)} (timeline).png`, `${'\u{1F600}'.repeat(200)}.png`, `draft.${'x'.repeat(FILE_OUT_NAME_LIMIT + 20)}`, 'a'.repeat(FILE_OUT_NAME_LIMIT)];
+    const names = ['notes.md', 'My Novel.caotang', ' Draft.md', 'Note .md', '.Draft (timeline).png', 'a/b\\c.md', '   ', '...', `${'a'.repeat(300)} (timeline).png`, `${'\u{1F600}'.repeat(200)}.png`, `draft.${'x'.repeat(FILE_OUT_NAME_LIMIT + 20)}`, 'a'.repeat(FILE_OUT_NAME_LIMIT)];
     for (const name of names) {
       const fitted = fitFileOutName(name);
       expect(checkFileOut(fitted, 'text/plain').ok, name).toBe(true);

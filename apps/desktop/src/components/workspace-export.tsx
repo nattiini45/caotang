@@ -44,7 +44,9 @@ export function useBundleExport(store: RuntimeStore, session: ProjectSession, ag
         }
         report({ text: [...(before === null ? [] : [before]), t`Exported ${{ file: bundle.filename }}.`, ...bundle.notices].join(' '), tone: 'info' });
       } catch (error) {
-        report({ text: t`The bundle could not be made: ${{ error: messageOf(error) }}`, tone: 'error' });
+        // The sweep already happened, so what it removed is said even when the bundle itself could not be made.
+        const failure = t`The bundle could not be made: ${{ error: messageOf(error) }}`;
+        report({ text: before === null ? failure : `${before} ${failure}`, tone: 'error' });
       }
     })();
   };

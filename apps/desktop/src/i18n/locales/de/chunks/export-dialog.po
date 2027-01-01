@@ -96,8 +96,8 @@ msgstr "Abbrechen"
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/ExportDialog.tsx
-msgid "Caotang could not write the file you chose. Compile again and choose another place."
-msgstr "Caotang konnte die gewählte Datei nicht schreiben. Kompilieren Sie erneut und wählen Sie einen anderen Ort."
+msgid "Caotang could not write the file you chose. An incomplete file may be left where you chose, so check that place and delete it before compiling again."
+msgstr "Caotang konnte die gewählte Datei nicht schreiben. Am gewählten Ort kann eine unvollständige Datei zurückbleiben; prüfen Sie ihn und löschen Sie sie, bevor Sie erneut kompilieren."
 
 #. The export dialog. Interpolated values: name, title and file are the writer's own names; reason is a failure message; format is a file format name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/export/format-groups.ts

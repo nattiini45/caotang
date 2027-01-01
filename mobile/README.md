@@ -47,13 +47,13 @@ it would overwrite the project. The parts written by hand, and the ones to keep 
 | `android/variables.gradle` | the SDK floors (min 29, compile 37, target 36) and the AndroidX versions |
 | `android/app/build.gradle` | the version name and code read from `mobile/package.json`, and `assets.srcDirs` for the transport policy |
 | `android/app/src/main/AndroidManifest.xml` | the Custom Tabs queries, the file provider and the backup rule |
-| `android/app/src/main/res/xml/file_paths.xml` | the one directory the app's file provider may serve: `cache/file_out/out/`, where a per-share copy is written before it is handed to a share sheet (the staging directory `cache/file_out/stage/` beside it is never served) |
+| `android/app/src/main/res/xml/file_paths.xml` | the one directory the app's file provider may serve: `cache/file_out/out/`, where a per-share copy is written before it is handed to a share sheet (the staging directory `cache/file_out/stage/` and the directory an accepted save's bytes are copied from, `cache/file_out/writing/`, beside it are never served) |
 | `android/app/src/main/res/xml/network_security_config.xml` | the app's network policy: cleartext HTTP is refused and only the system's own trust anchors are trusted |
 | `android/app/src/main/java/app/caotang/mobile/*.java` | the five plugins and their registration in `MainActivity` |
 | `android/LICENSE-ANDROIDX` | the licence text of the AndroidX libraries the app links |
 
 `FileOutPlugin` keeps the four newest share directories under `cache/file_out/out/`, so a receiving app that reads a shared
-URI lazily can lose it after four later shares.
+URI lazily can lose it after four later shares, and it removes any that is older than 24 hours when the app starts.
 
 `mobile/src/**` holds the pure TypeScript twins of the five plugins — the allowlists, the refusal codes and the argument
 shapes — and `mobile/test/**` their unit tests, which `pnpm test` runs. `mobile/src/assets/account-http.json` is the account

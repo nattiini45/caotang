@@ -27,7 +27,9 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
@@ -44,6 +46,8 @@ import org.json.JSONObject;
  *
  * A save is persisted under cache/file_out/pending (a private source holding exactly the bytes and a small metadata
  * file) before the picker opens, so a result that comes back to a recreated activity still has the bytes to write.
+ * Once a destination is accepted those bytes are moved into a directory of their own under cache/file_out/writing and
+ * the pending directory is removed, so no other instance can take them or remove them while they are being copied.
  */
 @CapacitorPlugin(name = "FileOut")
 public class FileOutPlugin extends Plugin {
@@ -62,9 +66,13 @@ public class FileOutPlugin extends Plugin {
     private static final long MAX_STAGED_BYTES = 1024L * 1024L * 1024L;
     /** How many share directories are kept so a chooser's read grant for the last shares still resolves. */
     private static final int SHARE_DIRS_KEPT = 4;
+    /** How long a share copy may wait in the cache for a receiving app that opens its grant late (24 hours). */
+    private static final long SHARE_MAX_AGE_MS = 24L * 60L * 60L * 1000L;
     /** How long a persisted pending save may wait for its result before a later launch prunes it (24 hours). */
     private static final long PENDING_MAX_AGE_MS = 24L * 60L * 60L * 1000L;
     private static final int PENDING_META_LIMIT = 65536;
+    /** The writer directories this process is copying from right now; a later instance never prunes one of these. */
+    private static final Set<String> ACTIVE_WRITERS = ConcurrentHashMap.newKeySet();
 
     private static final class SavePending {
         final String name;
@@ -97,6 +105,10 @@ public class FileOutPlugin extends Plugin {
 
     private ExecutorService executor;
     private SavePending pendingSave;
+    /** The pending save whose bytes are on disk under the pending directory; null when the directory holds none. */
+    private SavePending persisted;
+    /** True once this instance's bridge has been destroyed, so no picker or chooser can be shown from it any more. */
+    private volatile boolean destroyed = false;
     /** Stage ids owned right now: by a stage call, a share copy, a save being set up, or a pending save. */
     private final Map<String, Object> claimedIds = new HashMap<>();
     private volatile boolean resultWriting = false;
@@ -127,13 +139,14 @@ public class FileOutPlugin extends Plugin {
         } else {
             synchronized (this) {
                 pendingSave = restored;
+                persisted = restored;
                 if (restored.id != null) claimedIds.put(restored.id, restored.owner);
             }
         }
         pruneStale(restored);
     }
 
-    /** Removes staged and shared files a fresh launch no longer needs, keeping the restored pending's own stage. */
+    /** Removes what a fresh launch no longer needs: staged files, old share copies and writers that ended with their process. */
     private void pruneStale(SavePending restored) {
         File[] staged = stageDir().listFiles();
         if (staged != null) {
@@ -142,7 +155,41 @@ public class FileOutPlugin extends Plugin {
                 deleteRecursively(entry);
             }
         }
-        deleteRecursively(outDir());
+        pruneOldShares();
+        pruneFinishedWriters();
+    }
+
+    /**
+     * Removes the share copies a fresh launch no longer needs. The newest few are kept, so a chooser's read grant still
+     * resolves when the receiving app opens it after the sending activity was recreated; one older than
+     * SHARE_MAX_AGE_MS is removed even when it is among the newest.
+     */
+    private void pruneOldShares() {
+        File[] shares = outDir().listFiles();
+        if (shares == null) return;
+        Arrays.sort(shares, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        long now = System.currentTimeMillis();
+        int kept = 0;
+        for (File entry : shares) {
+            if (kept < SHARE_DIRS_KEPT && now - entry.lastModified() <= SHARE_MAX_AGE_MS) {
+                kept++;
+                continue;
+            }
+            deleteRecursively(entry);
+        }
+    }
+
+    /**
+     * Removes the writer directories of copies that ended with their process. A directory this process is still copying
+     * from is kept, so an activity recreated while a write is in flight cannot pull the bytes out from under it.
+     */
+    private void pruneFinishedWriters() {
+        File[] writers = writingDir().listFiles();
+        if (writers == null) return;
+        for (File entry : writers) {
+            if (ACTIVE_WRITERS.contains(entry.getName())) continue;
+            deleteRecursively(entry);
+        }
     }
 
     /**
@@ -158,14 +205,26 @@ public class FileOutPlugin extends Plugin {
 
     @Override
     protected void handleOnDestroy() {
-        // The disk copy is what the next instance restores; the in-memory slot belongs to this instance alone.
+        // The disk copy is what the next instance restores; the in-memory slot belongs to this instance alone, and a
+        // destroyed instance no longer owns the pending directory, so its later cleanup cannot remove a newer save's files.
+        destroyed = true;
         synchronized (this) {
             pendingSave = null;
+            persisted = null;
         }
         ExecutorService pool = executor;
-        // An accepted result's write may still be running; it finishes on this instance's daemon thread. With
-        // nothing being written, the queue is dropped as before.
-        if (pool != null && !resultWriting) pool.shutdownNow();
+        // An accepted result's write may still be running; it finishes on this instance's daemon thread. A share
+        // still queued is not dropped unheard: it runs, sees this instance is destroyed and refuses with its cleanup.
+        if (pool != null && !resultWriting) pool.shutdown();
+    }
+
+    /**
+     * Whether no picker or chooser can be shown from this instance. Capacitor's bridge keeps the activity it was
+     * built with after the platform destroys it, so a null check says nothing; the activity's own state and this
+     * instance's destroy callback do.
+     */
+    private boolean activityGone(Activity activity) {
+        return destroyed || activity == null || activity.isDestroyed() || activity.isFinishing();
     }
 
     /**
@@ -374,6 +433,15 @@ public class FileOutPlugin extends Plugin {
             }
             pending = new SavePending(name, mime, bytes, new File(pendingDir(), "body"), stagedId, stagedOwner, System.currentTimeMillis(), total, false);
             pendingSave = pending;
+            // From here this pending owns the pending directory on disk, so finishing it removes what it wrote.
+            persisted = pending;
+        }
+        Activity activity = getActivity();
+        if (activityGone(activity)) {
+            // The activity is already gone: no picker can be shown, so nothing is written and the slot is free again.
+            finishPending(pending);
+            call.reject("unavailable");
+            return;
         }
         // Persist the private source and its metadata before the picker can take the foreground: the activity can
         // be destroyed while the picker is in front, and the accepted result then needs the bytes in a recreated one.
@@ -386,21 +454,14 @@ public class FileOutPlugin extends Plugin {
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(mime);
         intent.putExtra(Intent.EXTRA_TITLE, name);
-        Activity activity = getActivity();
-        if (activity == null) {
-            // The activity went away between persisting the pending and opening the picker: no picker can be shown,
-            // so the pending is removed and the slot is free again.
-            finishPending(pending);
-            call.reject("unavailable");
-            return;
-        }
         activity.runOnUiThread(() -> {
             try {
                 // The activity can also be destroyed while this post waits to run on the main thread.
-                if (getActivity() == null) throw new IllegalStateException("no activity");
+                if (activityGone(activity)) throw new IllegalStateException("no activity");
                 startActivityForResult(call, intent, "saveResult");
             } catch (Exception e) {
-                // No picker on this device: nothing was written, the slot is free again and the staged bytes are gone.
+                // No picker on this device, or the activity went away first: nothing was written, the slot is free
+                // again and the staged bytes are gone.
                 finishPending(pending);
                 call.reject("unavailable");
             }
@@ -409,6 +470,13 @@ public class FileOutPlugin extends Plugin {
 
     @ActivityCallback
     private void saveResult(PluginCall call, ActivityResult result) {
+        synchronized (this) {
+            // A result with no call was restored by a recreated activity and belongs to the pending read back from
+            // disk. Results are dispatched before the instance resumes, so a newer save cannot normally be in the
+            // slot by now; if one is, the destination was chosen for a file that is gone. Nothing is written for it
+            // and the newer save keeps its own picker.
+            if (call == null && pendingSave != null && !pendingSave.restored) return;
+        }
         if (result != null && result.getResultCode() == Activity.RESULT_CANCELED) {
             SavePending cancelled;
             synchronized (this) {
@@ -429,11 +497,42 @@ public class FileOutPlugin extends Plugin {
         }
         // From here the result is not a cancellation: the pending still in the slot is claimed for this write, so
         // no new save can supersede it between checking its source and copying it.
-        final SavePending work;
+        SavePending claimed;
+        File writerDir = null;
+        File writerBody = null;
         synchronized (this) {
-            work = pendingSave;
+            claimed = pendingSave;
             resultWriting = true;
+            if (result != null && result.getResultCode() == Activity.RESULT_OK && uri != null && claimed != null
+                && claimed.sourceFile.exists() && claimed.sourceFile.length() == claimed.size) {
+                // An accepted save's bytes leave the restorable slot before anything is copied: they are moved into a
+                // directory this write alone owns, and the slot's own files are removed in the same lock. A recreated
+                // activity can then neither restore, supersede nor prune bytes another instance is copying, and this
+                // write can never read the bytes of a save that replaced it. The directory's name is reserved before it
+                // exists, so a later instance's prune cannot remove it between the move and the copy.
+                String writerId = UUID.randomUUID().toString();
+                ACTIVE_WRITERS.add(writerId);
+                File dir = new File(writingDir(), writerId);
+                File body = new File(dir, "body");
+                boolean moved = false;
+                try {
+                    moved = dir.mkdirs() && claimed.sourceFile.renameTo(body) && body.length() == claimed.size;
+                } catch (Exception e) {
+                    moved = false;
+                }
+                if (moved) {
+                    writerDir = dir;
+                    writerBody = body;
+                    if (persisted == claimed) persisted = null;
+                    deleteRecursively(pendingDir());
+                } else {
+                    abandonWriter(dir);
+                }
+            }
         }
+        final SavePending work = claimed;
+        final File dir = writerDir;
+        final File body = writerBody;
         if (result == null || result.getResultCode() != Activity.RESULT_OK || uri == null) {
             // Neither a cancellation nor a destination: nothing can be written, so this is a failure, never a cancel.
             resultWriting = false;
@@ -441,13 +540,13 @@ public class FileOutPlugin extends Plugin {
             if (call != null) call.reject("unavailable");
             return;
         }
-        // Accepted with a destination. The bytes come from the private source file persisted before the picker
-        // opened and must hold exactly the length the save recorded; no metadata or a missing or short source is a
-        // failure, never a cancellation.
-        boolean recoverable =
-            work != null && work.sourceFile.exists() && work.sourceFile.length() == work.size;
+        // Accepted with a destination. Its bytes are the ones moved out of the slot above and must hold exactly the
+        // length the save recorded; a source that was missing, short or could not be moved is a failure, never a
+        // cancellation.
         ExecutorService pool = executor;
-        if (!recoverable || pool == null) {
+        if (work == null || body == null || pool == null) {
+            // Nothing will copy from the directory the bytes were moved to, so it and its reservation go too.
+            abandonWriter(dir);
             resultWriting = false;
             finishPending(work);
             if (call != null) call.reject("unavailable");
@@ -461,7 +560,7 @@ public class FileOutPlugin extends Plugin {
                     long writtenBytes;
                     try (OutputStream out = getContext().getContentResolver().openOutputStream(target)) {
                         if (out == null) throw new IOException("no output stream");
-                        try (InputStream in = new FileInputStream(work.sourceFile)) {
+                        try (InputStream in = new FileInputStream(body)) {
                             writtenBytes = copy(in, out);
                         }
                         out.flush();
@@ -471,6 +570,9 @@ public class FileOutPlugin extends Plugin {
                 } catch (Exception e) {
                     written = false;
                 } finally {
+                    // This write's own directory goes first; the slot and the stage id it held are released after it.
+                    deleteRecursively(dir);
+                    ACTIVE_WRITERS.remove(dir.getName());
                     finishPending(work);
                     resultWriting = false;
                 }
@@ -485,10 +587,19 @@ public class FileOutPlugin extends Plugin {
                 }
             });
         } catch (Exception e) {
+            // The pool refused the copy: the moved bytes and their reservation are removed before the refusal.
+            abandonWriter(dir);
             resultWriting = false;
             finishPending(work);
             if (call != null) call.reject("unavailable");
         }
+    }
+
+    /** Removes a writer directory and its reservation when no copy will run from it. */
+    private static void abandonWriter(File dir) {
+        if (dir == null) return;
+        deleteRecursively(dir);
+        ACTIVE_WRITERS.remove(dir.getName());
     }
 
     @PluginMethod
@@ -564,6 +675,14 @@ public class FileOutPlugin extends Plugin {
         final Object shareOwner = stagedOwner;
         final long expected = stagedBody != null ? stagedBody.length() : inline.length;
         Runnable task = () -> {
+            if (destroyed) {
+                // This instance was destroyed while the task waited for its worker: nothing is copied, the staged
+                // body is removed and its claim released before the refusal is reported.
+                discard(stagedBody);
+                release(shareId, shareOwner);
+                call.reject("unavailable");
+                return;
+            }
             // One directory per share, so a second share of the same file name cannot overwrite the copy a live
             // chooser's read grant still points at; the oldest directories are pruned after each share.
             File shareDir = new File(outDir(), UUID.randomUUID().toString());
@@ -596,9 +715,17 @@ public class FileOutPlugin extends Plugin {
                 Intent chooser = Intent.createChooser(send, shareName);
                 chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 getActivity().runOnUiThread(() -> {
+                    Activity activity = getActivity();
+                    if (activityGone(activity)) {
+                        // The chooser cannot be shown from a destroyed activity: the copy is removed and the call
+                        // refused, so nothing is left behind.
+                        deleteRecursively(shareDir);
+                        call.reject("unavailable");
+                        return;
+                    }
                     JSObject reply = new JSObject();
                     try {
-                        getActivity().startActivity(chooser);
+                        activity.startActivity(chooser);
                         reply.put("shared", true);
                         pruneShares(shareDir);
                     } catch (ActivityNotFoundException e) {
@@ -752,16 +879,18 @@ public class FileOutPlugin extends Plugin {
      */
     private void finishPending(SavePending pending) {
         if (pending == null) return;
-        boolean current;
         synchronized (this) {
-            current = pendingSave == pending;
-            if (current) pendingSave = null;
+            // Only the pending whose bytes are on disk removes the shared pending directory; a superseded one must
+            // not delete the files of the save that replaced it. The directory goes before the slot is freed, so a
+            // new save can never write into a directory that is still being removed.
+            if (persisted == pending) {
+                persisted = null;
+                deleteRecursively(pendingDir());
+            }
+            if (pendingSave == pending) pendingSave = null;
+            if (pending.id != null) discard(stageFile(pending.id));
+            release(pending.id, pending.owner);
         }
-        // Only the pending that still holds the slot removes the shared pending directory; a superseded one must not
-        // delete the files of the save that replaced it.
-        if (current) deleteRecursively(pendingDir());
-        if (pending.id != null) discard(stageFile(pending.id));
-        release(pending.id, pending.owner);
     }
 
     // ---- rules shared with mobile/src/file-out.ts -----------------------------------------------------------------
@@ -889,6 +1018,11 @@ public class FileOutPlugin extends Plugin {
 
     private File pendingDir() {
         return new File(fileOutDir(), "pending");
+    }
+
+    /** Where an accepted save's bytes live while they are copied; never served by the app's file provider. */
+    private File writingDir() {
+        return new File(fileOutDir(), "writing");
     }
 
     private File stageFile(String id) {

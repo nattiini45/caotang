@@ -59,7 +59,7 @@ apply from: 'capacitor.build.gradle'
 // CAPACITOR_WEBVIEW_DEBUG afterwards does not change it. A release build therefore refuses a generated configuration
 // that opens the WebView to an inspector or keeps Capacitor's plugin-call logging (which would log file bytes and
 // sealed values) anywhere other than "none" (docs/architecture/mobile.md section 4). Debug builds are not checked:
-// a local build turns both on on purpose with CAPACITOR_WEBVIEW_DEBUG=1.
+// a local build opens the WebView to an inspector on purpose with CAPACITOR_WEBVIEW_DEBUG=1.
 tasks.configureEach { task ->
     if (task.name == 'preReleaseBuild') {
         task.doFirst {

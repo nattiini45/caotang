@@ -40,11 +40,23 @@ function cutOnCodePoints(stem: string, room: number): string {
 }
 
 /**
- * The name to stage: a leading dot is dropped, a character the picker refuses becomes a dash, a name with nothing left
+ * Whether the picker already takes the name as it stands: non-blank, no leading dot, nothing forbidden, within the limit
+ * (mobile/src/file-out.ts, FileOutPlugin.java). Written apart from the fit so the two rules can be read side by side.
+ */
+function pickerTakes(name: string): boolean {
+  if (name.length === 0 || name.length > NAME_LIMIT || name.trim() === '' || name.startsWith('.')) return false;
+  for (const character of name) if (forbiddenInName(character)) return false;
+  return true;
+}
+
+/**
+ * The name to stage: a name the picker already takes comes back unchanged, so a bundle keeps the name the desktop app
+ * writes. Otherwise a leading dot is dropped, a character the picker refuses becomes a dash, a name with nothing left
  * gets a fallback stem, and an over-long one is shortened between whole code points with its trailing " (…)" suffix and
- * its extension kept. A name the picker already takes comes back unchanged, so a bundle keeps the name the desktop app writes.
+ * its extension kept.
  */
 export function fitFileOutName(name: string): string {
+  if (pickerTakes(name)) return name;
   let cleaned = '';
   for (const character of name) cleaned += forbiddenInName(character) ? '-' : character;
   const extension = extensionOf(cleaned);

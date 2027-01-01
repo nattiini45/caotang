@@ -323,9 +323,10 @@ export function ExportDialog({
         moveCompile({ type: 'failed', failure: { text: t`The ${format} file is too large for this app to save, so nothing was written. Compile a smaller part of the manuscript, or choose another format, and try again.` } });
         return;
       }
-      // Only a file that was written is announced; every other answer is a failure the writer can act on.
+      // Only a file that was written is announced; every other answer is a failure the writer can act on. A write
+      // that failed part-way can leave a file behind, so this one does not promise an empty place.
       if (saved !== 'saved') {
-        moveCompile({ type: 'failed', failure: { text: t`Caotang could not write the file you chose. Compile again and choose another place.` } });
+        moveCompile({ type: 'failed', failure: { text: t`Caotang could not write the file you chose. An incomplete file may be left where you chose, so check that place and delete it before compiling again.` } });
         return;
       }
       report({ text: exportedSentence(digest, session.exportsToFolder(), comicPanels), tone: 'info' });
