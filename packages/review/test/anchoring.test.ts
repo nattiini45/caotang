@@ -31,6 +31,12 @@
  * mark without one of its own — it is dropped and counted instead — and opening a review of many identical marks stays
  * quick; and a mark that can stand nowhere keeps the place its own words name, so it never costs the marks before it
  * the places they could stand on.
+ *
+ * What the twelfth round fixed: what a mark passes on to the marks before it is the last place it can stand on itself —
+ * within its bound where it has one, else the place its own words name, which replaces what the marks after it asked
+ * for — so a middle mark's own words no longer cost a later mark its place, and a mark that can stand nowhere passes
+ * nothing on; and an occurrence that only one mark's words name is that mark's own on both sides, so a later mark
+ * never lands on the copy of an earlier reviewer's passage.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -286,6 +292,67 @@ describe('reanchor with a repeated insertion', () => {
       ['s1', 1],
       ['s2', 5],
     ]);
+  });
+
+  it('keeps every mark of a group although a middle mark’s own words stand on both sides of the last one’s place', () => {
+    // The middle mark's words surround two occurrences, one before and one behind the place the last mark would take. The
+    // last mark's own words name no occurrence, so it takes the place no mark names; the middle mark must then keep the
+    // occurrence before it and the first mark the one before that, or the last mark is left without a place.
+    const body = 'aXbXcXbXde';
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 5, text: 'X' },
+        { id: 's2', kind: 'insert' as const, at: 7, text: 'X', before: 'b' },
+        { id: 's3', kind: 'insert' as const, at: 9, text: 'X' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(0);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s1', 1],
+      ['s2', 3],
+      ['s3', 5],
+    ]);
+  });
+
+  it('keeps the first mark at its own offset although a later mark of the group has no place of its own', () => {
+    // The writer's edits left the second mark's words around the last occurrence and the third mark's around the first
+    // one. The second keeps its own place, the third has none left behind it, and the first mark kept no words around
+    // its copy: its own offset conflicts with neither of the two, so it must not be dropped as well.
+    const body = 'aXbXcXd';
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 3, text: 'X' },
+        { id: 's2', kind: 'insert' as const, at: 5, text: 'X', before: 'c', after: 'd' },
+        { id: 's3', kind: 'insert' as const, at: 6, text: 'X', before: 'a', after: 'b' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s1', 3],
+      ['s2', 5],
+    ]);
+  });
+
+  it('leaves an earlier mark’s own place to it although a later mark’s words stand nowhere', () => {
+    // The writer replaced the second reviewer's passage with a copy of the first one's: both occurrences now stand in the
+    // first mark's words, and the second mark kept no words around its copy. Its place is the first mark's own, whichever
+    // side of it that mark stands, so the second mark is dropped and counted instead of landing on the writer's copy.
+    const body = 'p ab q p ab q';
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 2, text: 'ab', before: 'p ', after: ' q' },
+        { id: 's2', kind: 'insert' as const, at: 9, text: 'ab', before: 'nothing like this' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([['s1', 2]]);
+    expect(rejectedText(body, reanchored.entry!)).toBe('p  q p ab q');
   });
 
   it('re-anchors many identical marks over many places without reading every later mark again for each of them', () => {

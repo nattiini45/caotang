@@ -38,3 +38,5 @@ section: Fixed
 - A change whose every place belongs to a later identical change is left out and counted, instead of taking that place and pushing the later change onto words you wrote (#439).
 - Opening a scene's review with many identical changes no longer freezes the page: the places they could stand on are read once (#439).
 - A change that no later identical change needs is no longer left out because a later one of the same words has nowhere to stand (#439).
+- A change is no longer left out because a later identical change's own words stand on both sides of the place it needs: what a change passes on to the ones before it is the last place it can stand on itself (#439).
+- A change no longer lands on the copy of an earlier reviewer's passage: a place that only one reviewer's words name stays that reviewer's, whichever side of it the change stands (#439).

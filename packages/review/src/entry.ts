@@ -706,6 +706,9 @@ function indexGroup(body: string, text: string, marks: readonly ReviewSuggestion
     next.push(ahead);
   }
   const alone = (index: number, rank: number): boolean => count[index] === 1 && first[index] === rank;
+  // The places a mark may stand on: never one that only another mark's words name — that mark's own place, whichever side
+  // of this mark it stands — and for a mark whose words name an occurrence alone, only such an occurrence.
+  const eligible = (index: number, rank: number): boolean => !(count[index] === 1 && first[index] !== rank);
   const anchored = matches.map((own, rank) => own.some((index) => alone(index, rank)));
   // The last place each mark's own words name that no later mark's words name: where it stands although the bound below
   // leaves it no place that keeps the marks after it theirs.
@@ -716,41 +719,46 @@ function indexGroup(body: string, text: string, marks: readonly ReviewSuggestion
   });
   // Backwards, from the last mark: how far the marks after a mark can still be placed bounds where it may stand. Occurrences
   // can overlap (`aa` stands four times in `aaaaa`) and only the ones that do not can hold marks side by side, so the marks
-  // after it start at the first occurrence that does not overlap the one it stands on. A mark the bound leaves without a
-  // place of its own keeps the place its own words name, so the marks before it are bounded by that place rather than by
-  // nothing: a mark that can stand nowhere must not cost the marks before it the places they could stand on.
+  // after it start at the first occurrence that does not overlap the one it stands on. What a mark passes on to the marks
+  // before it is the last place it can stand on itself: the last place its bound leaves it where it has one, else the place
+  // its own words name — which it takes rather than be dropped, and which replaces what the marks after it asked for,
+  // since it stands there whatever they need — and a mark that can stand nowhere passes nothing on.
   const floor: number[] = new Array<number>(marks.length).fill(-1);
   let limit = -1;
   for (let rank = marks.length - 1; rank >= 0; rank -= 1) {
     let top = found.length - 1;
-    if (rank < marks.length - 1) {
+    if (limit >= 0) {
+      // The last occurrence whose successor still lies within that limit; the successors rise with the occurrences.
       top = -1;
-      if (limit >= 0) {
-        // The last occurrence whose successor still lies within that limit; the successors rise with the occurrences.
-        let low = 0;
-        let high = found.length - 1;
-        while (low <= high) {
-          const middle = (low + high) >> 1;
-          if ((next[middle] as number) <= limit) {
-            top = middle;
-            low = middle + 1;
-          } else high = middle - 1;
-        }
+      let low = 0;
+      let high = found.length - 1;
+      while (low <= high) {
+        const middle = (low + high) >> 1;
+        if ((next[middle] as number) <= limit) {
+          top = middle;
+          low = middle + 1;
+        } else high = middle - 1;
       }
     }
     if (top >= 0) {
-      if (!anchored[rank]) floor[rank] = top;
-      else {
+      if (anchored[rank]) {
         let own = -1;
         for (const index of matches[rank] as readonly number[]) {
           if (index <= top && alone(index, rank)) own = index;
         }
         floor[rank] = own;
+      } else {
+        for (let index = top; index >= 0; index -= 1) {
+          if (eligible(index, rank)) {
+            floor[rank] = index;
+            break;
+          }
+        }
       }
     }
-    // The last place this mark can still stand on: within its bound, or the place its own words name.
-    const reach = Math.max(floor[rank] as number, ownPlace[rank] as number);
-    if (reach >= 0) limit = limit < 0 ? reach : Math.min(limit, reach);
+    const bound = floor[rank] as number;
+    if (bound >= 0) limit = limit < 0 ? bound : Math.min(limit, bound);
+    else if ((ownPlace[rank] as number) >= 0) limit = ownPlace[rank] as number;
   }
   return { found, matches, count, first, last, anchored, floor };
 }
@@ -785,11 +793,11 @@ function place(body: string, suggestion: ReviewSuggestion, from: number, plan?: 
   if (start >= found.length) return null;
   const matches = group.matches[rank] as readonly number[];
   const alone = (index: number): boolean => group.count[index] === 1 && group.first[index] === rank;
-  // Whether this mark may stand on an occurrence: from the cursor to its bound, never one that only a later mark's words
-  // name — that mark's own place, which no other mark may take — and for a mark whose words name an occurrence alone,
-  // only on such an occurrence.
+  // Whether this mark may stand on an occurrence: from the cursor to its bound, never one that only another mark's words
+  // name — that mark's own place, whichever side of this mark it stands — and for a mark whose words name an occurrence
+  // alone, only on such an occurrence.
   const open = (index: number): boolean =>
-    index >= start && index <= top && !(group.count[index] === 1 && (group.first[index] as number) > rank) && (!group.anchored[rank] || alone(index));
+    index >= start && index <= top && !(group.count[index] === 1 && (group.first[index] as number) !== rank) && (!group.anchored[rank] || alone(index));
   // The words the entry kept around the suggestion name its own occurrence: where they stand at an occurrence that no later
   // identical mark's words name as well, that occurrence is this mark's own and is taken before anything is reserved for
   // the later marks — a mark must not be moved onto another reviewer's copy, nor dropped, because a later mark has nowhere
