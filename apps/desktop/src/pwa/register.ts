@@ -18,10 +18,10 @@
  */
 import { showUpdateNotice } from './notice.js';
 import {
-  cacheBelongsToScope,
   controllerChangeShowsNotice,
   installedShowsNotice,
   isLegacyPwaCacheName,
+  legacyCacheIsOwn,
   PWA_KILL_MESSAGE,
   pwaCachePrefix,
   PWA_SKIP_WAITING_MESSAGE,
@@ -197,7 +197,7 @@ export async function killServiceWorker(): Promise<void> {
         // A build before the cache names carried their scope left one behind; what it holds says whose it is.
         try {
           const keys = await (await caches.open(name)).keys();
-          own = cacheBelongsToScope(
+          own = legacyCacheIsOwn(
             keys.map((request) => request.url),
             scope,
           );

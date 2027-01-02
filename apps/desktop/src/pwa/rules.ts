@@ -25,13 +25,20 @@ export function isLegacyPwaCacheName(name: string): boolean {
   return new RegExp(`^${PWA_CACHE_PREFIX}[0-9a-f]{12}$`, 'u').test(name);
 }
 
+/** The shell page's file name: the key a legacy cache has to hold to be one deployment's own. */
+export const PWA_SHELL_FILE = 'index.html';
+
 /**
- * True when a cache holds nothing but one scope's URLs, so it is that deployment's own. A legacy name says nothing about
- * its scope; what it holds does. A cache that holds nothing counts as well: opening one creates it, so a sweep that
- * races another one can leave an empty cache behind, and removing it loses nothing.
+ * True when a legacy-named cache is one deployment's own: everything in it is under that scope and, unless it holds
+ * nothing, it holds that scope's own shell page. A legacy name says nothing about its scope; what it holds does. The
+ * shell page's key is what keeps a parent's sweep off a nested deployment's shell — everything under /app/ is under /
+ * as well, but only /app/'s own cache holds /app/index.html. A cache that holds nothing counts as well: opening one
+ * creates it, so a sweep that races another one can leave an empty cache behind, and removing it loses nothing. The
+ * worker keeps the same rule.
  */
-export function cacheBelongsToScope(urls: readonly string[], scope: string): boolean {
-  return urls.every((url) => url.startsWith(scope));
+export function legacyCacheIsOwn(urls: readonly string[], scope: string): boolean {
+  if (!urls.every((url) => url.startsWith(scope))) return false;
+  return urls.length === 0 || urls.includes(new URL(PWA_SHELL_FILE, scope).href);
 }
 
 /** The service worker's file, beside index.html in the web build. */

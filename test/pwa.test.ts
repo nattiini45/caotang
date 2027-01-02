@@ -38,10 +38,12 @@ import {
 import {
   controllerChangeShowsNotice,
   installedShowsNotice,
+  legacyCacheIsOwn,
   PWA_CACHE_PREFIX,
   PWA_KILL_MESSAGE,
   PWA_KILL_PARAM,
   PWA_KILL_VALUE,
+  PWA_SHELL_FILE,
   PWA_SKIP_WAITING_MESSAGE,
   PWA_WORKER_FILE,
   pwaCachePrefix,
@@ -230,6 +232,8 @@ interface FakeResponse {
 
 interface FetchOutcome {
   readonly response: FakeResponse;
+  /** What the handlers passed to waitUntil, so a test can hold a sweep open and release it later. */
+  readonly pending: Promise<unknown>[];
 }
 
 /** What the worker asked the network for, so a test can read the cache mode, the mode, the redirect rule and the digest. */
@@ -290,6 +294,10 @@ interface HarnessOptions {
   readonly enforceIntegrity?: boolean;
   readonly failMatch?: boolean;
   readonly failDelete?: readonly string[];
+  /** Holds every cache deletion until the test releases it, so a sweep can be caught in flight. */
+  readonly deleteGate?: Promise<void>;
+  /** URLs whose cache write fails, as a full disk or a revoked quota can. */
+  readonly failPut?: readonly string[];
 }
 
 /** Runs the emitted worker source in a node:vm context against a Map-backed CacheStorage and a recording fetch. */
@@ -314,6 +322,7 @@ function workerHarness(source: string, options: HarnessOptions = {}) {
       const store = storeOf(name);
       return {
         async put(request: string | { url: string }, response: FakeResponse) {
+          if ((options.failPut ?? []).includes(urlOf(request))) throw new Error(`The shell file ${urlOf(request)} could not be written.`);
           // What a cache holds is a copy of the answer, so a later read says it came from the cache.
           store.set(urlOf(request), fakeResponse(response.url, response.body, 'cache', response.status));
         },
@@ -331,8 +340,12 @@ function workerHarness(source: string, options: HarnessOptions = {}) {
     async keys() {
       return [...stores.keys()];
     },
+    async has(name: string) {
+      return stores.has(name);
+    },
     async delete(name: string) {
       if ((options.failDelete ?? []).includes(name)) throw new Error(`The cache ${name} could not be deleted.`);
+      await options.deleteGate;
       return stores.delete(name);
     },
     async match(request: string | { url: string }, matchOptions?: { cacheName?: string }) {
@@ -346,10 +359,18 @@ function workerHarness(source: string, options: HarnessOptions = {}) {
       return undefined;
     },
   };
+  /** The documents the browser holds, which a worker can ask for by id; a restarted worker sees the same ones. */
+  const clientUrls = new Map<string, string>();
   const self = {
     location: { origin: ORIGIN, href: `${ORIGIN}${scope}sw.js` },
     registration: { scope, unregister: async () => ((counters.unregistered = true), true) },
-    clients: { claim: async () => (counters.claimed += 1) },
+    clients: {
+      claim: async () => (counters.claimed += 1),
+      get: async (id: string) => {
+        const url = clientUrls.get(id);
+        return url === undefined ? undefined : { id, url };
+      },
+    },
     skipWaiting: async () => (counters.skipWaiting += 1),
     addEventListener(type: string, listener: (event: Record<string, unknown>) => void) {
       listeners.set(type, [...(listeners.get(type) ?? []), listener]);
@@ -386,7 +407,7 @@ function workerHarness(source: string, options: HarnessOptions = {}) {
     console: { warn: (...args: unknown[]) => void warnings.push(args), log: () => undefined, error: () => undefined },
   });
 
-  async function dispatch(type: string, fields: Record<string, unknown> = {}): Promise<FetchOutcome | undefined> {
+  async function dispatch(type: string, fields: Record<string, unknown> = {}, hold = false): Promise<FetchOutcome | undefined> {
     const pending: Promise<unknown>[] = [];
     let responded: Promise<unknown> | undefined;
     const event = {
@@ -395,8 +416,8 @@ function workerHarness(source: string, options: HarnessOptions = {}) {
       respondWith: (promise: Promise<unknown>) => void (responded = promise),
     };
     for (const listener of listeners.get(type) ?? []) listener(event);
-    await Promise.all(pending);
-    return responded === undefined ? undefined : { response: (await responded) as FakeResponse };
+    if (!hold) await Promise.all(pending);
+    return responded === undefined ? undefined : { response: (await responded) as FakeResponse, pending };
   }
 
   return {
@@ -407,7 +428,9 @@ function workerHarness(source: string, options: HarnessOptions = {}) {
     counters,
     cacheNames: () => [...stores.keys()].sort(),
     entries: (name: string) => [...(stores.get(name)?.keys() ?? [])].sort(),
-    plant: (name: string, url: string) => void storeOf(name).set(url, cached(url)),
+    plant: (name: string, url: string, body?: string) =>
+      void storeOf(name).set(url, fakeResponse(url, new TextEncoder().encode(body ?? bodyOf(new URL(url).pathname)), 'cache')),
+    client: (id: string, url: string) => void clientUrls.set(id, url),
     resetNetwork: () => {
       networkRequests.length = 0;
       networkFetches.length = 0;
@@ -415,7 +438,8 @@ function workerHarness(source: string, options: HarnessOptions = {}) {
     install: () => dispatch('install'),
     activate: () => dispatch('activate'),
     message: (data: unknown, origin = ORIGIN) => dispatch('message', { data, origin }),
-    request: (url: string, mode = 'cors', method = 'GET') => dispatch('fetch', { request: new FakeRequest(url, { mode, method }) }),
+    request: (url: string, mode = 'cors', method = 'GET', clientId?: string, hold = false) =>
+      dispatch('fetch', { request: new FakeRequest(url, { mode, method }), clientId }, hold),
   };
 }
 
@@ -486,6 +510,30 @@ describe('the service worker cache', () => {
     const missing = workerHarness(WORKER_V1, { statuses: new Map([[absolute('/index.html'), 404]]) });
     await expect(missing.install()).rejects.toThrow(/came back as 404/u);
     expect(missing.cacheNames()).toEqual([]);
+  });
+
+  it('removes a cache it created when a write fails, so a partly written shell takes no quota', async () => {
+    const last = absolute(BASE_PRECACHE[BASE_PRECACHE.length - 1]);
+    const harness = workerHarness(WORKER_V1, { failPut: [last] });
+    await expect(harness.install()).rejects.toThrow(/could not be written/u);
+    expect(harness.cacheNames(), 'the files written before the failure must not be left behind').toEqual([]);
+  });
+
+  it('reports a shell cache it could not remove after a failed write, because nothing else cleans it up', async () => {
+    const last = absolute(BASE_PRECACHE[BASE_PRECACHE.length - 1]);
+    const harness = workerHarness(WORKER_V1, { failPut: [last], failDelete: [SHELL_CACHE_V1] });
+    await expect(harness.install()).rejects.toThrow(/could not be written/u);
+    expect(harness.cacheNames()).toEqual([SHELL_CACHE_V1]);
+    expect(harness.warnings).toHaveLength(1);
+  });
+
+  it('leaves a cache the active worker is already using when a write fails', async () => {
+    // This pins the half of the rule that keeps a cache the install did not create; the test above pins the rollback.
+    const last = absolute(BASE_PRECACHE[BASE_PRECACHE.length - 1]);
+    const harness = workerHarness(WORKER_V1, { existing: { [SHELL_CACHE_V1]: [absolute('/index.html')] }, failPut: [last] });
+    await expect(harness.install()).rejects.toThrow(/could not be written/u);
+    expect(harness.cacheNames(), 'the shell the open pages are served from must survive a failed install').toEqual([SHELL_CACHE_V1]);
+    expect(harness.entries(SHELL_CACHE_V1)).toContain(absolute('/index.html'));
   });
 
   it('leaves a newer worker waiting while an old one controls pages, and switches only on the page\'s message', async () => {
@@ -615,7 +663,7 @@ describe('the service worker cache', () => {
     expect(app.entries(appCache)).toEqual([absolute('/app/assets/index-AAAAAAAA.js'), absolute('/app/index.html')].sort());
   });
 
-  it('sweeps a cache an older build left behind when everything in it is under its own scope', async () => {
+  it('sweeps a cache an older build left behind when everything in it is under its own scope and it holds that scope\'s shell page', async () => {
     // A deployment under /app/, so the origin root's own URLs cannot pass for this worker's.
     const scope = `${ORIGIN}/app/`;
     const legacyOwn = 'caotang-shell-795323768a12';
@@ -629,6 +677,19 @@ describe('the service worker cache', () => {
     expect(harness.cacheNames()).toEqual([`${pwaCachePrefix(scope)}v1`, legacyOther].sort());
     await harness.message({ type: PWA_KILL_MESSAGE });
     expect(harness.cacheNames()).toEqual([legacyOther]);
+  });
+
+  it('leaves a legacy cache that holds another deployment\'s shell page, though every URL in it is under its own scope', async () => {
+    // Everything under /app/ is under / as well; only /app/'s own cache holds /app/index.html.
+    const nested = 'caotang-shell-795323768a12';
+    const harness = workerHarness(WORKER_V1, {
+      existing: { [nested]: [absolute('/app/index.html'), absolute('/app/assets/index-AAAAAAAA.js')] },
+    });
+    await harness.install();
+    await harness.activate();
+    await harness.message({ type: PWA_KILL_MESSAGE });
+    expect(harness.cacheNames()).toEqual([nested]);
+    expect(harness.entries(nested)).toEqual([absolute('/app/assets/index-AAAAAAAA.js'), absolute('/app/index.html')].sort());
   });
 
   it('sweeps an empty legacy cache, which can only be what an interrupted install or a racing sweep left behind', async () => {
@@ -730,6 +791,116 @@ describe('the service worker cache', () => {
     expect(harness.cacheNames()).toEqual([]);
   });
 
+  it('answers the recovery page\'s own scripts from the network while the sweep is still held, never the cached copy', async () => {
+    let releaseDeletes!: () => void;
+    const deleteGate = new Promise<void>((resolve) => (releaseDeletes = resolve));
+    const harness = workerHarness(WORKER_V1, { deleteGate });
+    await harness.install();
+    await harness.activate();
+    const entry = absolute('/assets/index-D16l3i8e.js');
+    harness.plant(SHELL_CACHE_V1, entry, 'a script that no longer boots');
+    harness.resetNetwork();
+    harness.client('recovery', `${ORIGIN}/?pwa=off`);
+    const navigation = await harness.request(`${ORIGIN}/?pwa=off`, 'navigate', 'GET', undefined, true);
+    expect(navigation?.response.from).toBe('network');
+    // This worker instance already knows it is being removed, so the flag answers here; the restarted worker below has
+    // nothing but the client's URL to go by.
+    const script = await harness.request(entry, 'cors', 'GET', 'recovery');
+    expect(script?.response.from, 'waiting on the sweep does not delay the page, and the cached copy is what no longer boots').toBe('network');
+    expect(harness.networkRequests.at(-1)?.cache, 'the HTTP cache must not answer it either').toBe('reload');
+    expect(harness.entries(SHELL_CACHE_V1), 'the sweep is still held').toContain(entry);
+    releaseDeletes();
+    await Promise.all(navigation?.pending ?? []);
+    expect(harness.cacheNames()).toEqual([]);
+  });
+
+  it('answers the recovery page\'s own scripts from the network when the sweep could not delete the cache', async () => {
+    const harness = workerHarness(WORKER_V1, { failDelete: [SHELL_CACHE_V1] });
+    await harness.install();
+    await harness.activate();
+    const entry = absolute('/assets/index-D16l3i8e.js');
+    harness.plant(SHELL_CACHE_V1, entry, 'a script that no longer boots');
+    harness.resetNetwork();
+    harness.client('recovery', `${ORIGIN}/?pwa=off`);
+    await harness.request(`${ORIGIN}/?pwa=off`, 'navigate');
+    expect(harness.entries(SHELL_CACHE_V1), 'the cache could not be deleted').toContain(entry);
+    // The flag this navigation set answers here; the client URL is what a restarted worker has to go by.
+    const script = await harness.request(entry, 'cors', 'GET', 'recovery');
+    expect(script?.response.from, 'a writer recovers even when the cleanup failed').toBe('network');
+    expect(harness.warnings).toHaveLength(1);
+  });
+
+  it('keeps the shell cache away from every request once a recovery navigation has begun the removal', async () => {
+    const harness = workerHarness(WORKER_V1, { failDelete: [SHELL_CACHE_V1] });
+    await harness.install();
+    await harness.activate();
+    const entry = absolute('/assets/index-D16l3i8e.js');
+    harness.plant(SHELL_CACHE_V1, entry, 'a script that no longer boots');
+    await harness.request(`${ORIGIN}/?pwa=off`, 'navigate');
+    const anonymous = await harness.request(entry);
+    expect(anonymous?.response.from, 'a request whose client this worker cannot see is not handed the cache either').toBe('network');
+  });
+
+  it('still keeps the shell cache away from the recovery page after the worker has been restarted', async () => {
+    const stores = new Map<string, Map<string, FakeResponse>>();
+    const first = workerHarness(WORKER_V1, { stores });
+    await first.install();
+    await first.activate();
+    const entry = absolute('/assets/index-D16l3i8e.js');
+    first.plant(SHELL_CACHE_V1, entry, 'a script that no longer boots');
+    // A worker restarted to serve a document it still controls starts with nothing in memory; the browser's client does not.
+    const restarted = workerHarness(WORKER_V1, { stores });
+    restarted.client('recovery', `${ORIGIN}/?pwa=off`);
+    restarted.client('ordinary', `${ORIGIN}/`);
+    const recovering = await restarted.request(entry, 'cors', 'GET', 'recovery');
+    expect(recovering?.response.from, 'the recovery page must not be handed the cached script').toBe('network');
+    const ordinary = await restarted.request(entry, 'cors', 'GET', 'ordinary');
+    expect(ordinary?.response.from, 'a page that did not ask for removal keeps its cached shell').toBe('cache');
+    const unknown = await restarted.request(entry, 'cors', 'GET', 'gone');
+    expect(unknown?.response.from, 'a client this worker cannot see is served as before').toBe('cache');
+  });
+
+  it('answers nothing from the shell cache once it has been asked to remove itself', async () => {
+    const harness = workerHarness(WORKER_V1, { failDelete: [SHELL_CACHE_V1] });
+    await harness.install();
+    await harness.activate();
+    harness.resetNetwork();
+    await harness.message({ type: PWA_KILL_MESSAGE });
+    const script = await harness.request(absolute('/assets/index-D16l3i8e.js'));
+    expect(script?.response.from, 'a worker that is removing itself serves nothing from a cache that should be gone').toBe('network');
+    const navigation = await harness.request(absolute('/'), 'navigate');
+    expect(navigation?.response.from).toBe('network');
+  });
+
+  it('recovers with a second worker still installing: the kill that worker is sent clears what its install wrote', async () => {
+    const stores = new Map<string, Map<string, FakeResponse>>();
+    const active = workerHarness(WORKER_V1, { stores });
+    await active.install();
+    await active.activate();
+    // A newer worker installs beside the active one. The active worker cannot see that install, so it sweeps at once. The
+    // page sends the kill to every worker of its registration — pinned for the page by the two tests that assert the
+    // active, waiting and installing workers each receive it — and this worker waits for its own install before it sweeps.
+    let releaseInstalling!: () => void;
+    let releaseDeletes!: () => void;
+    const installGate = new Promise<void>((resolve) => (releaseInstalling = resolve));
+    const deleteGate = new Promise<void>((resolve) => (releaseDeletes = resolve));
+    const installing = workerHarness(workerFor(BASE_PRECACHE, '/', 'v2'), { stores, installGate, deleteGate });
+    const started = installing.install();
+    const killing = installing.message({ type: PWA_KILL_MESSAGE });
+    active.client('recovery', `${ORIGIN}/?pwa=off`);
+    const navigation = await active.request(`${ORIGIN}/?pwa=off`, 'navigate');
+    expect(navigation?.response.from).toBe('network');
+    expect(active.cacheNames(), 'the active worker swept its own shell without waiting for an install it cannot see').toEqual([]);
+    releaseInstalling();
+    await started;
+    expect(active.cacheNames(), 'the install that was still running wrote its cache after that sweep, and the kill waits for it').toEqual([
+      `${pwaCachePrefix(ROOT_SCOPE)}v2`,
+    ]);
+    releaseDeletes();
+    await killing;
+    expect(active.cacheNames()).toEqual([]);
+  });
+
   it('names the shell html and the start URL under the base it was built with', async () => {
     const scope = `${ORIGIN}/app/`;
     const harness = workerHarness(workerFor(['/app/index.html', '/app/assets/index-D16l3i8e.js'], '/app/', 'v1'), { scope });
@@ -747,6 +918,17 @@ describe('the page\'s rules', () => {
     expect(pwaIsKilledByUrl('?view=1&pwa=off')).toBe(true);
     expect(pwaIsKilledByUrl('?pwa=on')).toBe(false);
     expect(pwaIsKilledByUrl('')).toBe(false);
+  });
+
+  it('claims a legacy cache only for the scope whose own shell page it holds', () => {
+    const root = `${ORIGIN}/`;
+    const app = `${ORIGIN}/app/`;
+    expect(PWA_SHELL_FILE).toBe('index.html');
+    expect(legacyCacheIsOwn([`${app}index.html`, `${app}assets/index-AAAAAAAA.js`], app)).toBe(true);
+    expect(legacyCacheIsOwn([`${app}index.html`], root), 'a parent must not claim a nested deployment\'s shell').toBe(false);
+    expect(legacyCacheIsOwn([`${root}index.html`, `${app}index.html`], root)).toBe(true);
+    expect(legacyCacheIsOwn([`${ORIGIN}/notes/index.html`], root)).toBe(false);
+    expect(legacyCacheIsOwn([], app), 'an empty legacy cache is residue, not another deployment\'s shell').toBe(true);
   });
 
   it('shows the update notice only for a worker that replaces one this page already had', () => {
