@@ -511,9 +511,10 @@ export function entryMatches(body: string, entry: ReviewEntry): boolean {
  * offered, which costs no read, once the search over the states the first reading's refusals name is done — so a refusal
  * an evaluated state exposes is not skipped, and a reading that search found is never pushed out of the reads the plan
  * may be given by the states the chain exposes. The plan is read again at most twice for every mark of the entry and a
- * few times more, and what a deletion is looked for in is read once for the whole re-anchoring rather than for every
- * reading. Returns the entry, how many suggestions were dropped and how many comments; an entry with nothing left is
- * `null`.
+ * few times more, and what a deletion is looked for in is read once for every context the entry kept around its
+ * deletions — not for every mark and every reading — so a review of many deletions that kept the same words around them
+ * does not fill the heap. Returns the entry, how many suggestions were dropped and how many comments; an entry with
+ * nothing left is `null`.
  */
 export function reanchor(body: string, entry: ReviewEntry): { readonly entry: ReviewEntry | null; readonly dropped: number; readonly droppedComments: number } {
   const ordered = orderedSuggestions(entry);
@@ -528,7 +529,7 @@ export function reanchor(body: string, entry: ReviewEntry): { readonly entry: Re
   // each of them, and the places each mark's own words name. None of it depends on which marks the plan counts on, so a
   // plan that is read again reads the bounds alone.
   const indexes = new Map<string, GroupIndex>();
-  const deletions = new Map<ReviewSuggestion, DeletionIndex>();
+  const deletions = new Map<string, Map<string, DeletionIndex>>();
   /** One reading of the plan for the marks it may not count on: what it keeps, what it drops, and what it could not place. */
   const read = (refused: ReadonlySet<ReviewSuggestion>): Reading => {
     // The plan: what every text is read from, and how far back the marks after each mark can still be placed.
@@ -739,6 +740,29 @@ function nearestIn(found: readonly number[], list: readonly number[], from: numb
   return down < up ? before : up < down ? after : null;
 }
 
+/**
+ * The value in `list` between `from` and `to` nearest to `at`, or `null` when the one before and the one after `at` are
+ * equally near. Only those two are read: a mark that is placed again for every reading of the plan must not walk every
+ * place it may stand on.
+ */
+function nearestValue(list: readonly number[], from: number, to: number, at: number): number | null {
+  if (from >= to) return null;
+  let low = from;
+  let high = to;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((list[middle] as number) < at) low = middle + 1;
+    else high = middle;
+  }
+  const after = low < to ? (list[low] as number) : null;
+  const before = low > from ? (list[low - 1] as number) : null;
+  if (before === null) return after;
+  if (after === null) return before;
+  const down = at - before;
+  const up = after - at;
+  return down < up ? before : up < down ? after : null;
+}
+
 /** Where `needle` stands in `body` when it stands exactly once from `from` on; `null` when it is absent or repeated. */
 function uniqueFrom(body: string, needle: string, from: number): number | null {
   const first = body.indexOf(needle, Math.max(0, from));
@@ -753,24 +777,35 @@ function onlyFrom(list: readonly number[], from: number): number | null {
 }
 
 /**
- * What a deletion is looked for in, read once for the whole re-anchoring rather than for every reading of the plan: the
- * places its whole context stands in where a mark may sit, and every place each of its sides stands in.
+ * What the deletions whose entry kept the same words around them are looked for in, read once for the whole
+ * re-anchoring rather than for every mark and every reading of the plan: the places the whole context stands in where a
+ * mark may sit, and the last two places each of its sides stands in — whether one value stands from a place on is read
+ * from the last two alone.
  */
 interface DeletionIndex {
   /** The places the whole context stands in the body where a mark may sit, in order. */
   readonly whole: readonly number[];
-  /** The places `after` stands in the body, in order. */
+  /** The last two places `after` stands in the body, in order. */
   readonly tail: readonly number[];
-  /** The places `before` stands in the body, in order. */
+  /** The last two places `before` stands in the body, in order. */
   readonly head: readonly number[];
-  /** The positions of `whole`, so that the nearest of them is read by search. */
-  readonly ids: readonly number[];
 }
 
-/** The places a deletion's context and its sides stand in `body`, read once. */
-function indexDeletion(body: string, suggestion: ReviewSuggestion): DeletionIndex {
-  const head = suggestion.before ?? '';
-  const tail = suggestion.after ?? '';
+/** The last two places `needle` stands in `body`, in order; none when it stands nowhere. */
+function lastTwo(body: string, needle: string): readonly number[] {
+  if (needle === '') return [];
+  let first = -1;
+  let second = -1;
+  for (let at = body.indexOf(needle); at >= 0; at = body.indexOf(needle, at + 1)) {
+    first = second;
+    second = at;
+  }
+  if (second < 0) return [];
+  return first < 0 ? [second] : [first, second];
+}
+
+/** The places a context's whole text and its sides stand in `body`, read once for every mark that kept those words. */
+function indexDeletion(body: string, head: string, tail: string): DeletionIndex {
   const whole: number[] = [];
   if (head !== '' && tail !== '') {
     const text = head + tail;
@@ -779,11 +814,7 @@ function indexDeletion(body: string, suggestion: ReviewSuggestion): DeletionInde
       if (!splitsPair(body, place)) whole.push(place);
     }
   }
-  const tailAt: number[] = [];
-  if (tail !== '') for (let at = body.indexOf(tail); at >= 0; at = body.indexOf(tail, at + 1)) tailAt.push(at);
-  const headAt: number[] = [];
-  if (head !== '') for (let at = body.indexOf(head); at >= 0; at = body.indexOf(head, at + 1)) headAt.push(at);
-  return { whole, tail: tailAt, head: headAt, ids: whole.map((_, index) => index) };
+  return { whole, tail: lastTwo(body, tail), head: lastTwo(body, head) };
 }
 
 /** Whether the words a deletion would put back already stand in `body` immediately before or after `at`. */
@@ -821,7 +852,7 @@ function placeDeletion(body: string, suggestion: ReviewSuggestion, from: number,
     // The places the whole context stands in that lie at or after the cursor: what the entry kept on both sides places the
     // deletion, and the nearest of them is read by search.
     const start = lowerBound(index.whole, Math.max(head.length, from));
-    const wholePlace = nearestIn(index.whole, index.ids, start, index.whole.length, suggestion.at);
+    const wholePlace = nearestValue(index.whole, start, index.whole.length, suggestion.at);
     if (wholePlace !== null) return wholePlace;
   }
   if (tail !== '') {
@@ -1032,13 +1063,21 @@ function boundsOf(index: GroupIndex, marks: readonly ReviewSuggestion[], refused
  * of its own, so a mark never takes the words a later mark's own words name, nor the place a later mark needs — and where
  * the plan counted on a mark standing on the place its own words name and it cannot, the placement says so.
  */
-function place(body: string, suggestion: ReviewSuggestion, from: number, plan?: { readonly group: Group; readonly rank: number }, deletions?: Map<ReviewSuggestion, DeletionIndex>): Placement {
+function place(body: string, suggestion: ReviewSuggestion, from: number, plan?: { readonly group: Group; readonly rank: number }, deletions?: Map<string, Map<string, DeletionIndex>>): Placement {
   if (suggestion.kind === 'delete') {
-    // What a deletion is looked for in is read once for the whole re-anchoring, not again for every reading of the plan.
-    let index = deletions?.get(suggestion);
+    // What a deletion is looked for in is read once for every context, not for every mark and every reading of the plan:
+    // the marks whose entry kept the same words around them are looked for in the same places.
+    const head = suggestion.before ?? '';
+    const tail = suggestion.after ?? '';
+    let byTail = deletions?.get(head);
+    if (byTail === undefined) {
+      byTail = new Map<string, DeletionIndex>();
+      deletions?.set(head, byTail);
+    }
+    let index = byTail.get(tail);
     if (index === undefined) {
-      index = indexDeletion(body, suggestion);
-      deletions?.set(suggestion, index);
+      index = indexDeletion(body, head, tail);
+      byTail.set(tail, index);
     }
     return { at: placeDeletion(body, suggestion, from, index), refused: false, loose: false };
   }

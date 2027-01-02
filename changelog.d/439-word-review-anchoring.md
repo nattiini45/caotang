@@ -51,3 +51,4 @@ section: Fixed
 - A change is no longer left out because the review was read again without a change that cannot stand and that reading was never tried further: a reading the review already made is expanded, so the change it exposes is not skipped (#439).
 - Where two readings of a review leave out as many changes, the one that named fewer refusals now wins, so a change whose own words still surround it is no longer moved for refusals that recovered nothing (#439).
 - Opening a scene's review with many identical changes beside many deletions no longer takes seconds: what a deletion is looked for in is read once (#439).
+- Opening a scene's review with many deletions that kept the same words around them no longer fills the memory of the page: what they are looked for in is read once for those words (#439).

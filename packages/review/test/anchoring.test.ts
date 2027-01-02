@@ -67,6 +67,11 @@
  * done, so a reading that search found is never pushed out of the reads the plan may be given; among readings that drop
  * as many marks the one that named fewest refusals wins where the earlier search found it later than a larger state; and
  * what a deletion is looked for in is read once for the whole re-anchoring rather than for every reading of the plan.
+ *
+ * What the eighteenth round fixed: what a deletion is looked for in is read once for every context the entry kept around
+ * its deletions — not for every mark and every reading — and holds only the last two places each side stands in, which is
+ * all that tells whether one value stands from a place on, so a review of many deletions that kept the same words around
+ * them no longer fills the heap.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -634,6 +639,25 @@ describe('reanchor with a repeated insertion', () => {
     const reanchored = reanchor(body, { suggestions: [...insertions, ...deletions], comments: [] });
     expect(Date.now() - started).toBeLessThan(2000);
     expect(reanchored.dropped).toBe(1200);
+  });
+
+  it('shares what many deletions are looked for in when their entry kept the same words around them', () => {
+    // 800 deletions whose entry kept the same words around them, over a body that holds 8,000 occurrences of that
+    // context: read for every mark, what they are looked for in fills the heap (278 MB and 617 ms measured) although the
+    // plan is never read again. Read once for the context — with only the last two places each side stands in, which is
+    // all that tells whether one value stands from a place on — the same reading takes 4 ms and 31 MB and drops the same
+    // marks.
+    const body = 'ab'.repeat(8000);
+    const deletions = Array.from({ length: 800 }, (_, index) => ({ id: `d${index + 1}`, kind: 'delete' as const, at: index * 5 + 1, text: 'q', before: 'ab', after: 'ab' }));
+    const entry = { suggestions: deletions, comments: [] };
+    const heapBefore = process.memoryUsage().heapUsed;
+    const started = Date.now();
+    const reanchored = reanchor(body, entry);
+    const ms = Date.now() - started;
+    const heap = process.memoryUsage().heapUsed - heapBefore;
+    expect(ms).toBeLessThan(300);
+    expect(heap).toBeLessThan(100 * 1024 * 1024);
+    expect(reanchored.dropped).toBe(399);
   });
 });
 
