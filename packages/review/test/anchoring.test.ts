@@ -37,6 +37,11 @@
  * for — so a middle mark's own words no longer cost a later mark its place, and a mark that can stand nowhere passes
  * nothing on; and an occurrence that only one mark's words name is that mark's own on both sides, so a later mark
  * never lands on the copy of an earlier reviewer's passage.
+ *
+ * What the thirteenth round fixed: a mark whose bound leaves it no place passes the place its own words name on to the
+ * marks before it only where it can stand there — where the cursor has not passed that place and no two of its own
+ * places are equally near, the plan is read again without it, so a mark that is dropped never costs a later mark the
+ * place it reserved.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -378,6 +383,52 @@ describe('reanchor with a repeated insertion', () => {
     const reanchored = reanchor('ab xy ab', entry);
     expect(reanchored.dropped).toBe(1);
     expect(reanchored.entry).toBeNull();
+  });
+
+  it('keeps the place a later mark reserved when a middle mark’s own place cannot be told', () => {
+    // The middle mark's words name two occurrences, one on each side of where it stood, and the bound the last mark's own
+    // place leaves it none: it cannot be told which of the two it stands on, so it is dropped and counted. The plan let
+    // the first mark stand up to that own place on the middle mark's account, and the first mark then took the occurrence
+    // at 3 — the only one the last mark's words name, so the last mark was dropped as well.
+    const body = 'aXbXcXdXdXe';
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 5, text: 'X' },
+        { id: 's2', kind: 'insert' as const, at: 8, text: 'X', before: 'd' },
+        { id: 's3', kind: 'insert' as const, at: 10, text: 'X', before: 'b', after: 'c' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s1', 1],
+      ['s3', 3],
+    ]);
+  });
+
+  it('keeps a later mark on its own place when the mark the plan counted on cannot stand there any more', () => {
+    // The last mark's words name the occurrence at 6, and the middle mark's words name the occurrence at 13, which lies
+    // beyond what that place leaves it: the plan lets the marks before it stand up to 13 on the middle mark's account.
+    // Placed that way the first mark takes the occurrence at 8, the deletion beside it can no longer stand where its
+    // words stand and lands at 17 — behind the middle mark's own place, which is then dropped although it stands.
+    const body = 'XbXddcXaXbbdXXXdcaXbd';
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'delete' as const, at: 8, text: 'q', before: 'c', after: 'X' },
+        { id: 's2', kind: 'insert' as const, at: 20, text: 'X', after: 'a' },
+        { id: 's3', kind: 'insert' as const, at: 6, text: 'X', before: 'aX', after: 'X' },
+        { id: 's4', kind: 'insert' as const, at: 13, text: 'X', before: 'X', after: 'X' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s3', 2],
+      ['s1', 6],
+      ['s4', 13],
+    ]);
   });
 });
 

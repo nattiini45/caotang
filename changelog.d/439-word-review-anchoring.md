@@ -40,3 +40,5 @@ section: Fixed
 - A change that no later identical change needs is no longer left out because a later one of the same words has nowhere to stand (#439).
 - A change is no longer left out because a later identical change's own words stand on both sides of the place it needs: what a change passes on to the ones before it is the last place it can stand on itself (#439).
 - A change no longer lands on the copy of an earlier reviewer's passage: a place that only one reviewer's words name stays that reviewer's, whichever side of it the change stands (#439).
+- A change that is left out because its own place cannot be told no longer costs a later identical change the place its words name (#439).
+- A later identical change keeps its own place although the change an earlier one was placed around cannot stand there any more (#439).
