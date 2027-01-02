@@ -42,3 +42,5 @@ section: Fixed
 - A change no longer lands on the copy of an earlier reviewer's passage: a place that only one reviewer's words name stays that reviewer's, whichever side of it the change stands (#439).
 - A change that is left out because its own place cannot be told no longer costs a later identical change the place its words name (#439).
 - A later identical change keeps its own place although the change an earlier one was placed around cannot stand there any more (#439).
+- A change that is left out because two of the places it could stand on are equally near no longer costs an earlier identical change the place it could have stood on (#439).
+- Opening a scene's review no longer freezes the page when many identical changes are left out at once: what they are read from is read once (#439).

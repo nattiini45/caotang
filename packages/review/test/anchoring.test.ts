@@ -42,6 +42,11 @@
  * marks before it only where it can stand there — where the cursor has not passed that place and no two of its own
  * places are equally near, the plan is read again without it, so a mark that is dropped never costs a later mark the
  * place it reserved.
+ *
+ * What the fourteenth round fixed: a mark that is dropped although it passes a bound or a place on to the marks before it
+ * — two of the places it may stand on are equally near — is named as well, and the plan is read again without it, so a
+ * tied mark never costs an earlier insertion its place; and what a group is read from is read once for the whole
+ * re-anchoring, so a review that refuses many marks in one pass does not read the group's occurrences again for each.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -429,6 +434,44 @@ describe('reanchor with a repeated insertion', () => {
       ['s1', 6],
       ['s4', 13],
     ]);
+  });
+
+  it('keeps an earlier insertion when a tied mark with a bound of its own is dropped', () => {
+    // The middle mark's words name the occurrences at 1 and 3, both as far from where it stood, so it is dropped and
+    // counted rather than guessed. It still has a bound of its own, and that bound leaves the first mark — an entry
+    // written without context, which may stand on no occurrence the middle mark's words name — no place at all, although
+    // the occurrence at 5 is free and the last mark can stand behind it.
+    const body = 'cXcXbXbXb';
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 0, text: 'X' },
+        { id: 's2', kind: 'insert' as const, at: 2, text: 'X', before: 'c' },
+        { id: 's3', kind: 'insert' as const, at: 4, text: 'X', before: 'b', after: 'X' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s1', 5],
+      ['s3', 7],
+    ]);
+  });
+
+  it('reads a group once although every mark of it is refused in the same pass', () => {
+    // 1 001 marks whose words name the occurrences in the reverse order, behind an insertion that moves the cursor past
+    // every place their own words name: every mark is refused in one pass and the plan is read again without them. Reading
+    // the group's occurrences, matches and own places again for each of those refusals is about a billion comparisons and
+    // blocks the editor that opens the scene.
+    const label = (index: number): string => `p${String(index).padStart(4, '0')}`;
+    const count = 1001;
+    const body = `${Array.from({ length: count }, (_, index) => `${label(index)}ab`).join('')}Q`;
+    const marks = Array.from({ length: count }, (_, index) => ({ id: `s${index + 1}`, kind: 'insert' as const, at: 7 * index + 5, text: 'ab', before: label(count - 1 - index) }));
+    const entry = { suggestions: [{ id: 'c1', kind: 'insert' as const, at: 0, text: 'Q', before: label(count - 1) }, ...marks], comments: [] };
+    const started = Date.now();
+    const reanchored = reanchor(body, entry);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(reanchored.dropped).toBe(count);
   });
 });
 
