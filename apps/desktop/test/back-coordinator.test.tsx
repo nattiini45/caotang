@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 /**
  * The back coordinator (docs/architecture/mobile.md §6.1): the guard entry it keeps while anything is open, what a popstate
- * closes, and what the hardware back button does. The first half drives the coordinator with a stand-in history; the second
- * mounts the hook in the page with the real modal stack and a stand-in for the Android bridge's back event.
+ * closes, and what the hardware back button does. The first half drives the coordinator with a history that keeps the browser's
+ * own timing — `pushState` is immediate and drops what stood ahead, `back` and `go` land later, one `popstate` each — so a
+ * step that would leave the page can be told from one that stays on it. The second half mounts the hook in the page with the
+ * real modal stack and a stand-in for the Android bridge's back event.
  */
 
 import { act, StrictMode, useState, type ReactNode } from 'react';
@@ -19,41 +21,116 @@ setupEnglish();
 
 const CLOSED: BackOpenings = { panel: false, dialogs: 0, accountProject: false };
 
-function standInHistory(): { readonly history: BackHistory; readonly pushes: unknown[]; readonly backs: number[]; readonly gos: number[] } {
+interface Browser {
+  readonly history: BackHistory;
+  readonly entries: unknown[];
+  readonly pushes: unknown[];
+  readonly gos: number[];
+  readonly backs: number;
+  /** Where the studio's own entry stands in `entries`. */
+  readonly page: number;
+  /** Where the history stands now. */
+  position(): number;
+  /** The entries the history can go back through: the studio's own entry and what stands before it, never a guard. */
+  under(): readonly unknown[];
+  /** Lets every traversal asked for so far land, in order, each with its `popstate`. */
+  settle(): void;
+  /** The writer's own Back or Forward: a traversal the page did not ask for. */
+  traverse(delta: number): void;
+}
+
+/**
+ * A history with the browser's own timing. `before` puts a page ahead of the studio, so a step that leaves the page can be told
+ * from one that stays on it; `refusals` is how many `pushState` calls the browser throws at before it takes one.
+ */
+function browserHistory(onPop: (state: unknown) => void, before = false, refusals = 0): Browser {
+  const page = before ? 1 : 0;
+  const entries: unknown[] = before ? ['the page before', null] : [null];
+  let index = page;
+  let left = refusals;
+  let backs = 0;
+  const queue: number[] = [];
   const pushes: unknown[] = [];
-  const backs: number[] = [];
   const gos: number[] = [];
-  // The position the history stands on, as `history.state` reads it: a push moves it, and the stand-in's own back and go leave
-  // it where it is, because a real traversal only lands when its popstate fires.
-  let state: unknown = null;
+  const history: BackHistory = {
+    pushState: (data: unknown) => {
+      if (left > 0) {
+        left -= 1;
+        throw new Error('SecurityError');
+      }
+      entries.length = index + 1;
+      entries.push(data);
+      index += 1;
+      pushes.push(data);
+    },
+    back: () => {
+      backs += 1;
+      queue.push(-1);
+    },
+    go: (delta: number) => {
+      gos.push(delta);
+      queue.push(delta);
+    },
+    get state(): unknown {
+      return entries[index];
+    },
+  };
   return {
+    history,
+    entries,
     pushes,
-    backs,
     gos,
-    history: {
-      pushState: (data: unknown) => { pushes.push(data); state = data; },
-      back: () => { backs.push(backs.length + 1); },
-      go: (delta: number) => { gos.push(delta); },
-      get state(): unknown { return state; },
+    page,
+    get backs() {
+      return backs;
+    },
+    position: () => index,
+    under: () => entries.slice(0, index + 1),
+    settle: () => {
+      while (queue.length > 0) {
+        const delta = queue.shift() as number;
+        const next = index + delta;
+        // A traversal that would go nowhere is ignored, as a browser ignores it.
+        if (next < 0 || next >= entries.length) continue;
+        index = next;
+        onPop(entries[index]);
+      }
+    },
+    traverse: (delta: number) => {
+      queue.push(delta);
     },
   };
 }
 
+/** A coordinator on a browser history made by `make`, with the thing each landing answered. */
+function coordinatorOn(make: (onPop: (state: unknown) => void) => Browser): {
+  readonly stand: Browser;
+  readonly coordinator: BackCoordinator;
+  readonly popped: (string | null)[];
+} {
+  const popped: (string | null)[] = [];
+  let coordinator: BackCoordinator | null = null;
+  const stand = make((state) => {
+    popped.push(coordinator?.popped(state) ?? null);
+  });
+  coordinator = new BackCoordinator(stand.history);
+  return { stand, coordinator, popped };
+}
+
 describe('the coordinator and the history', () => {
   it('pushes one guard entry when the first thing opens, and none for the things after it', () => {
-    const stand = standInHistory();
-    const coordinator = new BackCoordinator(stand.history);
+    const { stand, coordinator } = coordinatorOn((onPop) => browserHistory(onPop));
     coordinator.sync({ ...CLOSED, panel: true });
     coordinator.sync({ ...CLOSED, panel: true, dialogs: 1 });
     coordinator.sync({ ...CLOSED, panel: true, dialogs: 1, accountProject: true });
     expect(stand.pushes).toHaveLength(1);
     expect(stand.pushes[0]).toMatchObject({ caotangBack: 'guard', index: 1 });
     expect(coordinator.stack.entries).toEqual(['panel', 'dialog', 'account-project']);
+    expect(stand.position()).toBe(stand.page + 1);
   });
 
   it('pushes nothing for a thing that is already open, nor for a second dialog', () => {
-    const stand = standInHistory();
-    const coordinator = new BackCoordinator(stand.history);
+    const { stand, coordinator } = coordinatorOn((onPop) => browserHistory(onPop));
     coordinator.sync({ ...CLOSED, panel: true });
     coordinator.sync({ ...CLOSED, panel: true });
     coordinator.sync({ ...CLOSED, panel: true, dialogs: 2 });
@@ -62,78 +139,126 @@ describe('the coordinator and the history', () => {
   });
 
   it('takes the guard off with history.back() when the last thing closes from the UI, and leaves it while something stays open', () => {
-    const stand = standInHistory();
-    const coordinator = new BackCoordinator(stand.history);
+    const { stand, coordinator, popped } = coordinatorOn((onPop) => browserHistory(onPop));
     coordinator.sync({ ...CLOSED, panel: true, dialogs: 1 });
     // The panel closes from the UI while the dialog stays open: the guard stays, and nothing is left under it.
     coordinator.sync({ ...CLOSED, dialogs: 1 });
-    expect(stand.backs).toEqual([]);
+    expect(stand.backs).toBe(0);
     expect(stand.pushes).toHaveLength(1);
     coordinator.sync(CLOSED);
-    expect(stand.backs).toHaveLength(1);
+    expect(stand.backs).toBe(1);
+    stand.settle();
+    // The landing of its own history.back() closes nothing.
+    expect(popped).toEqual([null]);
     expect(coordinator.stack.entries).toEqual([]);
-    // The popstate of its own history.back() closes nothing.
-    expect(coordinator.popped(null)).toBeNull();
-    expect(coordinator.stack.entries).toEqual([]);
+    expect(stand.position()).toBe(stand.page);
+    expect(stand.under()).toHaveLength(stand.page + 1);
   });
 
   it('answers a back the writer pressed with the topmost open thing, and pushes the guard again while something remains open', () => {
-    const stand = standInHistory();
-    const coordinator = new BackCoordinator(stand.history);
+    const { stand, coordinator, popped } = coordinatorOn((onPop) => browserHistory(onPop));
     coordinator.sync({ ...CLOSED, panel: true, dialogs: 1 });
-    expect(coordinator.popped(null)).toBe('dialog');
+    stand.traverse(-1);
+    stand.settle();
+    expect(popped).toEqual(['dialog']);
     expect(coordinator.stack.entries).toEqual(['panel']);
     expect(stand.pushes).toHaveLength(2);
     expect(stand.pushes[1]).toMatchObject({ caotangBack: 'guard', index: 2 });
-    expect(stand.backs).toEqual([]);
+    expect(stand.backs).toBe(0);
     // The last thing closes with no guard left behind.
-    expect(coordinator.popped(null)).toBe('panel');
+    stand.traverse(-1);
+    stand.settle();
+    expect(popped).toEqual(['dialog', 'panel']);
     expect(coordinator.stack.entries).toEqual([]);
+    expect(stand.position()).toBe(stand.page);
+    expect(stand.under()).toHaveLength(stand.page + 1);
+  });
+
+  it('keeps the one guard when a dialog replaces the last panel, and leaves no entry under it', () => {
+    const { stand, coordinator, popped } = coordinatorOn((onPop) => browserHistory(onPop));
+    coordinator.sync({ ...CLOSED, panel: true });
+    // The panel closes and a dialog opens in the same turn: the guard it stood on is still the guard.
+    coordinator.sync({ ...CLOSED, dialogs: 1 });
+    expect(stand.backs).toBe(0);
+    expect(stand.pushes).toHaveLength(1);
+    expect(coordinator.stack.entries).toEqual(['dialog']);
+    expect(stand.position()).toBe(stand.page + 1);
+    // Closing the dialog takes that guard off, and the landing stands on the studio's own entry with nothing under it.
+    coordinator.sync(CLOSED);
+    expect(stand.backs).toBe(1);
+    stand.settle();
+    expect(popped).toEqual([null]);
+    expect(stand.position()).toBe(stand.page);
+    expect(stand.under()).toHaveLength(stand.page + 1);
+  });
+
+  it('waits for the removal to land before it pushes again when something reopens while it is on its way', () => {
+    const { stand, coordinator } = coordinatorOn((onPop) => browserHistory(onPop));
+    coordinator.sync({ ...CLOSED, panel: true });
+    coordinator.sync(CLOSED);
+    expect(stand.backs).toBe(1);
+    // A push now would stand on the entry the removal is still leaving.
+    coordinator.sync({ ...CLOSED, panel: true });
+    expect(stand.pushes).toHaveLength(1);
+    stand.settle();
     expect(stand.pushes).toHaveLength(2);
+    expect(coordinator.stack.entries).toEqual(['panel']);
+    expect(stand.position()).toBe(stand.page + 1);
+    expect(stand.under()).toHaveLength(stand.page + 2);
+  });
+
+  it('steps back one position out of a Forward into a closed guard after two open-and-close cycles, and stays on the studio', () => {
+    const { stand, coordinator, popped } = coordinatorOn((onPop) => browserHistory(onPop, true));
+    for (let cycle = 0; cycle < 2; cycle += 1) {
+      coordinator.sync({ ...CLOSED, panel: true });
+      coordinator.sync(CLOSED);
+      stand.settle();
+    }
+    expect(stand.position()).toBe(stand.page);
+    // The second guard's index is 2, and a step back by it would land on the page before the studio.
+    stand.traverse(1);
+    stand.settle();
+    expect(popped).toEqual([null, null, null, null]);
+    expect(stand.gos).toEqual([-1]);
+    expect(stand.position()).toBe(stand.page);
+    expect(coordinator.stack.entries).toEqual([]);
+  });
+
+  it('steps back out of a Forward into a closed guard when the studio is the first entry, where a longer step goes nowhere', () => {
+    const { stand, coordinator } = coordinatorOn((onPop) => browserHistory(onPop));
+    for (let cycle = 0; cycle < 2; cycle += 1) {
+      coordinator.sync({ ...CLOSED, panel: true });
+      coordinator.sync(CLOSED);
+      stand.settle();
+    }
+    stand.traverse(1);
+    stand.settle();
+    expect(stand.gos).toEqual([-1]);
+    expect(stand.position()).toBe(stand.page);
+    // Nothing was swallowed: the landing of the step back was answered, and the history stands on the studio's own entry.
+    stand.traverse(1);
+    stand.settle();
+    expect(stand.position()).toBe(stand.page);
   });
 
   it('records a thing again when it stays open after a back closed the one above it', () => {
-    const stand = standInHistory();
-    const coordinator = new BackCoordinator(stand.history);
+    const { stand, coordinator, popped } = coordinatorOn((onPop) => browserHistory(onPop));
     coordinator.sync({ ...CLOSED, dialogs: 2 });
-    expect(coordinator.popped(null)).toBe('dialog');
+    stand.traverse(-1);
+    stand.settle();
+    expect(popped).toEqual(['dialog']);
     coordinator.sync({ ...CLOSED, dialogs: 1 });
     expect(coordinator.stack.entries).toEqual(['dialog']);
     // The back left nothing open, so the dialog that stayed takes a guard of its own.
     expect(stand.pushes).toHaveLength(2);
-    expect(coordinator.popped(null)).toBe('dialog');
-    expect(coordinator.stack.entries).toEqual([]);
-  });
-
-  it('ignores the popstate of its own history.back()', () => {
-    const stand = standInHistory();
-    const coordinator = new BackCoordinator(stand.history);
-    coordinator.sync({ ...CLOSED, panel: true });
-    coordinator.sync(CLOSED);
-    expect(stand.backs).toHaveLength(1);
-    expect(coordinator.popped(null)).toBeNull();
-    expect(coordinator.stack.entries).toEqual([]);
-  });
-
-  it('steps back out of a Forward into a guard whose things are closed, without closing anything', () => {
-    const stand = standInHistory();
-    const coordinator = new BackCoordinator(stand.history);
-    coordinator.sync({ ...CLOSED, panel: true });
-    const guard = stand.pushes[0];
-    coordinator.sync(CLOSED);
-    // Its own history.back() lands on the page's own entry first.
-    expect(coordinator.popped(null)).toBeNull();
-    expect(coordinator.popped(guard)).toBeNull();
-    expect(stand.gos).toEqual([-1]);
-    expect(coordinator.stack.entries).toEqual([]);
-    // And the popstate of that step back closes nothing either.
-    expect(coordinator.popped(null)).toBeNull();
+    stand.traverse(-1);
+    stand.settle();
+    expect(popped).toEqual(['dialog', 'dialog']);
     expect(coordinator.stack.entries).toEqual([]);
   });
 
   it("reads a guard another coordinator pushed as the page's own entry", () => {
-    const stand = standInHistory();
-    const mine = new BackCoordinator(stand.history);
+    const { stand, coordinator: mine } = coordinatorOn((onPop) => browserHistory(onPop));
     const theirs = new BackCoordinator(stand.history);
     mine.sync({ ...CLOSED, panel: true });
     theirs.sync({ ...CLOSED, dialogs: 1 });
@@ -143,49 +268,77 @@ describe('the coordinator and the history', () => {
   });
 
   it('takes the guard off the history when the project closes', () => {
-    const stand = standInHistory();
-    const coordinator = new BackCoordinator(stand.history);
+    const { stand, coordinator, popped } = coordinatorOn((onPop) => browserHistory(onPop));
     coordinator.sync({ ...CLOSED, panel: true, dialogs: 1 });
     coordinator.dispose();
-    expect(stand.backs).toHaveLength(1);
+    expect(stand.backs).toBe(1);
     expect(coordinator.stack.entries).toEqual([]);
-    expect(coordinator.popped(null)).toBeNull();
+    stand.settle();
+    // The landing of the closed project's step back closes nothing.
+    expect(popped).toEqual([null]);
+    expect(stand.position()).toBe(stand.page);
+  });
+
+  it('leaves the history alone when the project closes after another one has pushed a guard of its own', () => {
+    const { stand, coordinator: mine } = coordinatorOn((onPop) => browserHistory(onPop));
+    mine.sync({ ...CLOSED, panel: true });
+    const next = new BackCoordinator(stand.history);
+    next.sync({ ...CLOSED, dialogs: 1 });
+    mine.dispose();
+    expect(stand.backs).toBe(0);
+    expect(next.stack.entries).toEqual(['dialog']);
   });
 
   it('waits for the microtask before it takes the guard off, and keeps it when the page is mounted again by then', async () => {
-    const stand = standInHistory();
-    const coordinator = new BackCoordinator(stand.history);
+    const { stand, coordinator } = coordinatorOn((onPop) => browserHistory(onPop));
     coordinator.sync({ ...CLOSED, panel: true });
     // `open` stands for the page being there when the microtask runs: the effect was mounted again.
     const open = true;
     coordinator.closed(() => open);
     // Nothing yet: the unwind waits for the microtask.
-    expect(stand.backs).toEqual([]);
+    expect(stand.backs).toBe(0);
     // The effect is mounted again before the microtask runs (StrictMode, a hot reload), so the guard stays and the panel is
     // still what a back closes.
     await Promise.resolve();
-    expect(stand.backs).toEqual([]);
+    expect(stand.backs).toBe(0);
     expect(coordinator.stack.entries).toEqual(['panel']);
     expect(coordinator.popped(null)).toBe('panel');
     // A project that really closed takes its guard off once the microtask runs.
     const next = new BackCoordinator(stand.history);
     next.sync({ ...CLOSED, dialogs: 1 });
     next.closed(() => false);
-    expect(stand.backs).toEqual([]);
+    expect(stand.backs).toBe(0);
     await Promise.resolve();
-    expect(stand.backs).toHaveLength(1);
+    expect(stand.backs).toBe(1);
     expect(next.stack.entries).toEqual([]);
   });
 
-  it('leaves the history alone when the project closes after another one has pushed a guard of its own', () => {
-    const stand = standInHistory();
-    const mine = new BackCoordinator(stand.history);
-    mine.sync({ ...CLOSED, panel: true });
-    const next = new BackCoordinator(stand.history);
-    next.sync({ ...CLOSED, dialogs: 1 });
-    mine.dispose();
-    expect(stand.backs).toEqual([]);
-    expect(next.stack.entries).toEqual(['dialog']);
+  it('asks the history for one step on the hardware back button, and answers pending while that step is on its way', () => {
+    const { stand, coordinator, popped } = coordinatorOn((onPop) => browserHistory(onPop));
+    coordinator.sync({ ...CLOSED, panel: true });
+    expect(coordinator.requestPop()).toBe('asked');
+    expect(coordinator.requestPop()).toBe('pending');
+    expect(stand.backs).toBe(1);
+    stand.settle();
+    expect(popped).toEqual(['panel']);
+    expect(coordinator.stack.entries).toEqual([]);
+    // A press after the landing is a new press.
+    coordinator.sync({ ...CLOSED, panel: true });
+    expect(coordinator.requestPop()).toBe('asked');
+  });
+
+  it('tells a history entry the browser refused from a guard, and tries again on the next sync', () => {
+    const { stand, coordinator } = coordinatorOn((onPop) => browserHistory(onPop, false, 1));
+    coordinator.sync({ ...CLOSED, panel: true });
+    expect(stand.pushes).toHaveLength(0);
+    expect(stand.position()).toBe(stand.page);
+    // Nothing stands behind the open thing, so the hardware back button's caller closes it itself.
+    expect(coordinator.requestPop()).toBe('unguarded');
+    expect(stand.backs).toBe(0);
+    coordinator.sync({ ...CLOSED, panel: true, dialogs: 1 });
+    expect(stand.pushes).toHaveLength(1);
+    expect(stand.position()).toBe(stand.page + 1);
+    expect(coordinator.requestPop()).toBe('asked');
   });
 });
 
@@ -363,6 +516,30 @@ describe('the back navigation hook', () => {
     expect(backs).toBe(1);
     await pop(null);
     expect(onClosePanel).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for one step only while the hardware back button\'s step is on its way', async () => {
+    const host = injectHost();
+    const onClosePanel = vi.fn();
+    await view.render(<Probe panelOpen onClosePanel={onClosePanel} />);
+    await host.press();
+    await host.press();
+    expect(backs).toBe(1);
+    await pop(null);
+    expect(onClosePanel).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the open panel itself on the hardware back button when the browser refuses the history entry', async () => {
+    vi.spyOn(window.history, 'pushState').mockImplementation(() => {
+      throw new Error('SecurityError');
+    });
+    const host = injectHost();
+    const onClosePanel = vi.fn();
+    await view.render(<Probe panelOpen onClosePanel={onClosePanel} />);
+    expect(pushes).toEqual([]);
+    await host.press();
+    expect(onClosePanel).toHaveBeenCalledTimes(1);
+    expect(backs).toBe(0);
   });
 
   it('leaves the project on the hardware back button when nothing is open and nothing is unsent', async () => {

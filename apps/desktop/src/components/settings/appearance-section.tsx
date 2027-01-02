@@ -100,12 +100,18 @@ export function AppearanceSection({ services }: { readonly services: AppServices
   const chooseModernPref = (name: keyof ModernPreferences, on: boolean): void => setModernPrefs(setModernPreference(name, on));
   const windows = useSyncExternalStore(subscribeWindows, currentWindows);
   const guideLink = guideHref(activeTag(), 'settings');
+  /** The guide link's own answer, kept apart from the language switch's status and named by the address it belongs to. */
+  const [guideRefusal, setGuideRefusal] = useState<{ readonly href: string; readonly refused: boolean } | null>(null);
+  const guideGeneration = useRef(0);
   /** In the Android app the guide opens in the platform's browser; the WebView never navigates to it. */
   const openGuide = (event: MouseEvent<HTMLAnchorElement>, href: string): void => {
     if (!inMobileApp()) return;
     event.preventDefault();
+    const generation = ++guideGeneration.current;
+    // A retry starts clean, and the language switch's own status line is never replaced by a link's answer.
+    setGuideRefusal(null);
     void openLink(href).then((outcome) => {
-      if (outcome === 'refused') setStatus({ kind: 'notice', tone: 'error', message: t`Caotang could not open that address.` });
+      if (generation === guideGeneration.current) setGuideRefusal({ href, refused: outcome === 'refused' });
     });
   };
   return (
@@ -247,6 +253,9 @@ export function AppearanceSection({ services }: { readonly services: AppServices
           <Trans>Read the user guide</Trans>
         </a>
       </p>
+      {guideRefusal?.refused === true && guideRefusal.href === guideLink ? (
+        <p className="form-message is-error" role="alert">{t`Caotang could not open that address.`}</p>
+      ) : null}
       {status.kind === 'loading' ? <p role="status">{t`Changing the interface language…`}</p> : null}
       {status.kind === 'notice' ? (
         <p className={`form-message is-${status.tone}`} role={status.tone === 'error' ? 'alert' : 'status'}>

@@ -44,4 +44,27 @@ describe('a link the platform refuses', () => {
     await click(findButton(view.host, 'Edit reference Tide Tables', { label: true }));
     expect(view.host.textContent).not.toContain(REFUSED);
   });
+
+  it('does not show an answer that arrives after the writer moved on to another reference', async () => {
+    let answer: (opened: boolean) => void = () => undefined;
+    (window as unknown as { Capacitor?: unknown }).Capacitor = {
+      nativePromise: () => new Promise<{ opened: boolean }>((resolve) => {
+        answer = (opened) => resolve({ opened });
+      }),
+      addListener: () => ({ remove: async () => undefined }),
+    };
+    await view.render(
+      <CodexReferences records={[{ id: 'ref_0000000001', title: 'Tide Tables', url: 'https://example.com/tides' }]} onEdit={() => true} />,
+    );
+    const link = view.host.querySelector<HTMLAnchorElement>('a.codex-reference-link');
+    expect(link).not.toBeNull();
+    await click(link as HTMLAnchorElement);
+    // The platform has not answered yet, and the writer starts editing the references.
+    await click(findButton(view.host, 'Edit reference Tide Tables', { label: true }));
+    await act(async () => {
+      answer(false);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(view.host.textContent).not.toContain(REFUSED);
+  });
 });

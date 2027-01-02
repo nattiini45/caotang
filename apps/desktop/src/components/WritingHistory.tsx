@@ -27,6 +27,8 @@ export function WritingHistory({ store, target }: { store: RuntimeStore; target:
   const [open, setOpen] = useState(false);
   const [reading, setReading] = useState<HistoryReading | null>(null);
   const [failure, setFailure] = useState<NotSaved | null>(null);
+  /** The CSV save's own answer: a read that failed stays said while the last snapshot can still be exported. */
+  const [saveFailure, setSaveFailure] = useState<NotSaved | null>(null);
   /** The bar under the pointer, by its place in the ten: its sentence is shown under the chart, for a reader who can see it. */
   const [pointed, setPointed] = useState<number | null>(null);
 
@@ -75,7 +77,7 @@ export function WritingHistory({ store, target }: { store: RuntimeStore; target:
   const exportCsv = async (): Promise<void> => {
     if (reading === null) return;
     const outcome = await saveDownloadedFile(new TextEncoder().encode(historyCsv(reading)), 'caotang-writing-history.csv', 'text/csv');
-    setFailure(fileNotSaved(outcome));
+    setSaveFailure(fileNotSaved(outcome));
   };
 
   return (
@@ -93,6 +95,7 @@ export function WritingHistory({ store, target }: { store: RuntimeStore; target:
       {open ? (
         <div id="writing-history-body" className="history-body">
           <FormMessage message={failure} />
+          <FormMessage message={saveFailure} />
           {reading === null && failure === null ? <p className="field-note"><Trans>Reading the history…</Trans></p> : null}
           {reading !== null ? (
             <>

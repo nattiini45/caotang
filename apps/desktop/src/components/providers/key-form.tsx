@@ -7,7 +7,7 @@ import { isolate } from '@caotang/i18n';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useState, type MouseEvent, type ReactNode } from 'react';
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '@ui-sdk/react/button';
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@ui-sdk/react/field';
@@ -40,13 +40,22 @@ export function KeyForm({ setup, onClose }: { setup: ProviderSetupView; onClose:
   const provider = preset === undefined ? undefined : isolate(preset.name);
   const detectedName = preset?.name ?? '';
   const docsUrl = preset?.docsUrl;
-  // The refusal belongs to the link that was clicked: every control that moves the form on to another endpoint clears it.
+  // The refusal belongs to the link that was clicked: every control that moves the form on to another endpoint clears it,
+  // and an answer that arrives after that move is not shown beside something it does not describe.
   const [linkRefused, setLinkRefused] = useState(false);
+  const linkGeneration = useRef(0);
+  const clearRefusal = (): void => {
+    linkGeneration.current += 1;
+    setLinkRefused(false);
+  };
   /** In the Android app the documentation opens in the platform's browser; the WebView never navigates to it. */
   const followDocs = (event: MouseEvent<HTMLAnchorElement>, href: string): void => {
     if (!inMobileApp()) return;
     event.preventDefault();
-    void openLink(href).then((outcome) => setLinkRefused(outcome === 'refused'));
+    const generation = ++linkGeneration.current;
+    void openLink(href).then((outcome) => {
+      if (generation === linkGeneration.current) setLinkRefused(outcome === 'refused');
+    });
   };
 
   return (
@@ -64,7 +73,7 @@ export function KeyForm({ setup, onClose }: { setup: ProviderSetupView; onClose:
               onValueChange={(kind) => {
                 if (typeof kind !== 'string') return;
                 const next = presetFor(kind);
-                setLinkRefused(false);
+                clearRefusal();
                 setCustomKind(kind);
                 setAddress(next?.local === undefined ? '' : next.baseUrl);
                 invalidate();
@@ -228,9 +237,9 @@ export function KeyForm({ setup, onClose }: { setup: ProviderSetupView; onClose:
 
       <p className="provider-secondary">
         {custom ? (
-          <Button className="button is-quiet" disabled={checking} onClick={() => { setLinkRefused(false); setCustom(false); invalidate(); }}><Trans>Back to a key from a provider</Trans></Button>
+          <Button className="button is-quiet" disabled={checking} onClick={() => { clearRefusal(); setCustom(false); invalidate(); }}><Trans>Back to a key from a provider</Trans></Button>
         ) : (
-          <Button className="button is-quiet" disabled={checking} onClick={() => { setLinkRefused(false); setCustom(true); setCustomKind('generic'); setAddress(''); invalidate(); }}><Trans>Custom endpoint</Trans></Button>
+          <Button className="button is-quiet" disabled={checking} onClick={() => { clearRefusal(); setCustom(true); setCustomKind('generic'); setAddress(''); invalidate(); }}><Trans>Custom endpoint</Trans></Button>
         )}
       </p>
     </form>

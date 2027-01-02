@@ -11,7 +11,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 
-import { back, EMPTY } from '../../app/back-stack.js';
+import { back, EMPTY, type BackEntry } from '../../app/back-stack.js';
 import { BackCoordinator } from '../../app/back-coordinator.js';
 import { onHardwareBack, platformBack } from '../../mobile/host.js';
 import { topModal } from '../modal.js';
@@ -28,6 +28,26 @@ export interface BackNavigation {
   readonly leave: () => void;
   /** Shows the question asked before leaving with unsent edits; the workspace owns the dialog. */
   readonly ask: () => void;
+}
+
+type Latest = BackNavigation;
+
+/** Closes the thing a back press popped, the way the page closes it itself. */
+function dismiss(entry: BackEntry, latest: Latest): void {
+  if (entry === 'panel') latest.closePanel();
+  else if (entry === 'dialog') {
+    // The way Escape closes a dialog: the cancel event DialogShell's own handler answers.
+    topModal()?.dispatchEvent(new Event('cancel', { cancelable: true }));
+  } else {
+    // An account project is opened in the account document (mobile.md §5), which #1196 builds: until there is an account
+    // document to step back to, the pop leaves through the platform the way it would with nothing open.
+    void platformBack();
+  }
+}
+
+/** Tells the coordinator what the page has open at this moment, not what the last render said. */
+function syncNow(coordinator: BackCoordinator | null, latest: Latest): void {
+  coordinator?.sync({ panel: latest.panelOpen, dialogs: modalStack.getSnapshot().entries.length, accountProject: false });
 }
 
 export function useBackNavigation({ panelOpen, closePanel, unsentEdits, leave, ask }: BackNavigation): void {
@@ -49,23 +69,15 @@ export function useBackNavigation({ panelOpen, closePanel, unsentEdits, leave, a
   // browser tab closes a panel or a dialog instead of leaving the page.
   useEffect(() => {
     const onPop = (event: PopStateEvent): void => {
-      const entry = coordinator.current?.popped(event.state) ?? null;
+      const instance = coordinator.current;
+      const entry = instance?.popped(event.state) ?? null;
       if (entry === null) return;
-      if (entry === 'panel') latest.current.closePanel();
-      else if (entry === 'dialog') {
-        // The way Escape closes a dialog: the cancel event DialogShell's own handler answers.
-        topModal()?.dispatchEvent(new Event('cancel', { cancelable: true }));
-      } else {
-        // An account project is opened in the account document (mobile.md §5), which #1196 builds: until there is an account
-        // document to step back to, the pop leaves through the platform the way it would with nothing open.
-        void platformBack();
-        return;
-      }
+      dismiss(entry, latest.current);
       // The pop took the entry off before the thing was asked to close, and a thing may refuse: a dialog whose cancel steps to
       // a list instead of closing, an export that is compiling, a notice that must not be dismissed. Tell the coordinator what
       // is open now, so a guard stands behind a thing that is still open and the next back asks it again instead of leaving
       // the project with it on screen; a thing that closed takes the guard off through the sync that follows its closing.
-      coordinator.current?.sync({ panel: latest.current.panelOpen, dialogs: modalStack.getSnapshot().entries.length, accountProject: false });
+      syncNow(instance, latest.current);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -76,11 +88,18 @@ export function useBackNavigation({ panelOpen, closePanel, unsentEdits, leave, a
   useEffect(
     () =>
       onHardwareBack(() => {
-        const answer = back(coordinator.current?.stack ?? EMPTY, { unsentEdits: latest.current.unsentEdits(), atHome: false });
+        const instance = coordinator.current;
+        const answer = back(instance?.stack ?? EMPTY, { unsentEdits: latest.current.unsentEdits(), atHome: false });
         switch (answer.kind) {
-          case 'pop':
-            window.history.back();
+          case 'pop': {
+            const asked = instance?.requestPop() ?? 'unguarded';
+            // No guard stands in the history (the browser refused the entry): close the thing the way a popstate would.
+            if (asked === 'unguarded') {
+              dismiss(answer.entry, latest.current);
+              syncNow(instance, latest.current);
+            }
             break;
+          }
           case 'ask':
             latest.current.ask();
             break;
