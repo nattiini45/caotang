@@ -61,6 +61,12 @@
  * it, so the plan is read again along the chain its refusals name first and breadth-first over the states that name one
  * refusal more — the reading that drops fewest marks wins, and among readings that drop as many the one that named fewest
  * refusals, so a recovery in one part of the body never masks a suggestion in another one that never needed to move.
+ *
+ * What the seventeenth round fixed: a state the chain already read is expanded from what it offered, so a refusal it
+ * exposes is not skipped — and it is expanded only once the search over the states the first reading's refusals name is
+ * done, so a reading that search found is never pushed out of the reads the plan may be given; among readings that drop
+ * as many marks the one that named fewest refusals wins where the earlier search found it later than a larger state; and
+ * what a deletion is looked for in is read once for the whole re-anchoring rather than for every reading of the plan.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -561,6 +567,73 @@ describe('reanchor with a repeated insertion', () => {
     const reanchored = reanchor(body, { suggestions, comments: [] });
     expect(Date.now() - started).toBeLessThan(2000);
     expect(reanchored.dropped).toBe(500);
+  });
+
+  it('expands a state the chain already read, so a refusal it exposes is not skipped', () => {
+    // Five reviewers inserted `b` and the body holds seven of them. The first reading names the mark that cannot stand
+    // where the plan counted on it, and the plan read again without it drops two marks — among them a mark that is
+    // dropped although it passes a place on to the marks before it. Naming that one as well is a state the search only
+    // reaches by expanding the state the chain already read, and it drops a single mark. Where an evaluated state is
+    // skipped rather than expanded, that refusal is never tried and two marks are dropped.
+    const body = 'abababababaaababa';
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 2, text: 'b', after: 'b' },
+        { id: 's2', kind: 'insert' as const, at: 5, text: 'b', before: 'bab', after: 'nothing like this' },
+        { id: 's3', kind: 'insert' as const, at: 5, text: 'b', before: 'aba', after: 'ba' },
+        { id: 's4', kind: 'insert' as const, at: 16, text: 'b', before: 'aba', after: 'aaa' },
+        { id: 's5', kind: 'insert' as const, at: 6, text: 'b', before: 'ba', after: 'a' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s1', 1],
+      ['s2', 9],
+      ['s3', 13],
+      ['s5', 15],
+    ]);
+  });
+
+  it('prefers the reading that named fewer refusals when two of them drop as many marks', () => {
+    // Six reviewers inserted `X` and the body holds six of them. The chain's reading names three refusals and keeps the
+    // mark whose words stand nowhere at the occurrence another mark's own words surround; a reading that names one refusal
+    // keeps as many marks and leaves that mark on its own place. Among readings that drop as many marks the one that
+    // named fewest refusals wins, so a mark never moves for refusals that recovered nothing.
+    const body = 'XYXYXYXXXY';
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 4, text: 'X', before: 'XXX', after: 'XY' },
+        { id: 's2', kind: 'insert' as const, at: 10, text: 'X', before: 'nothing like this', after: 'nothing like this' },
+        { id: 's3', kind: 'insert' as const, at: 3, text: 'X', after: 'Y' },
+        { id: 's4', kind: 'insert' as const, at: 14, text: 'X', before: 'Y', after: 'XXY' },
+        { id: 's5', kind: 'insert' as const, at: 1, text: 'X', before: 'XY', after: 'XXX' },
+        { id: 's6', kind: 'insert' as const, at: 1, text: 'X', after: 'YX' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(2);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s6', 0],
+      ['s1', 2],
+      ['s2', 4],
+      ['s4', 6],
+    ]);
+  });
+
+  it('reads a review of many tied marks and deletions without looking for a deletion context again for every reading', () => {
+    // 600 tied insertions and 600 deletions whose context stands nowhere in the body: the plan is read again for every
+    // tied mark, and every one of those readings used to look for every deletion's context in the whole body again. What
+    // a deletion is looked for in is read once for the whole re-anchoring instead.
+    const body = 'ab'.repeat(4000);
+    const insertions = Array.from({ length: 600 }, (_, index) => ({ id: `s${index + 1}`, kind: 'insert' as const, at: index * 2 + 1, text: 'ab', before: 'nothing like this' }));
+    const deletions = Array.from({ length: 600 }, (_, index) => ({ id: `d${index + 1}`, kind: 'delete' as const, at: index * 13 + 1, text: 'q', before: 'zz', after: 'zz' }));
+    const started = Date.now();
+    const reanchored = reanchor(body, { suggestions: [...insertions, ...deletions], comments: [] });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(reanchored.dropped).toBe(1200);
   });
 });
 

@@ -48,3 +48,6 @@ section: Fixed
 - A change that can stand once the review is read again is no longer left out together with an earlier one that cannot (#439).
 - A change is no longer left out because a later identical change that is itself left out reserved the place it could stand on: the review is read again without the change that cannot stand (#439).
 - Opening a scene's review no longer freezes the page when many identical changes are equally near to where they stood: the places they could stand on are read by search (#439).
+- A change is no longer left out because the review was read again without a change that cannot stand and that reading was never tried further: a reading the review already made is expanded, so the change it exposes is not skipped (#439).
+- Where two readings of a review leave out as many changes, the one that named fewer refusals now wins, so a change whose own words still surround it is no longer moved for refusals that recovered nothing (#439).
+- Opening a scene's review with many identical changes beside many deletions no longer takes seconds: what a deletion is looked for in is read once (#439).

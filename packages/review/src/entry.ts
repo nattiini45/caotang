@@ -507,9 +507,13 @@ export function entryMatches(body: string, entry: ReviewEntry): boolean {
  * it passes something on is named as well. The plan is read again along the chain the refusals of each reading name first and
  * breadth-first over the states that name one refusal more, and the reading that drops fewest marks wins — among readings
  * that drop as many, the one that named fewest refusals, so a recovery in one part of the body never masks a suggestion in
- * another one that never needed to move. A state is read at most once, and the plan is read again at most twice for every
- * mark of the entry and a few times more. Returns the entry, how many suggestions were dropped and how many comments; an
- * entry with nothing left is `null`.
+ * another one that never needed to move. A state is read at most once; a state the chain read is expanded from what it
+ * offered, which costs no read, once the search over the states the first reading's refusals name is done — so a refusal
+ * an evaluated state exposes is not skipped, and a reading that search found is never pushed out of the reads the plan
+ * may be given by the states the chain exposes. The plan is read again at most twice for every mark of the entry and a
+ * few times more, and what a deletion is looked for in is read once for the whole re-anchoring rather than for every
+ * reading. Returns the entry, how many suggestions were dropped and how many comments; an entry with nothing left is
+ * `null`.
  */
 export function reanchor(body: string, entry: ReviewEntry): { readonly entry: ReviewEntry | null; readonly dropped: number; readonly droppedComments: number } {
   const ordered = orderedSuggestions(entry);
@@ -524,6 +528,7 @@ export function reanchor(body: string, entry: ReviewEntry): { readonly entry: Re
   // each of them, and the places each mark's own words name. None of it depends on which marks the plan counts on, so a
   // plan that is read again reads the bounds alone.
   const indexes = new Map<string, GroupIndex>();
+  const deletions = new Map<ReviewSuggestion, DeletionIndex>();
   /** One reading of the plan for the marks it may not count on: what it keeps, what it drops, and what it could not place. */
   const read = (refused: ReadonlySet<ReviewSuggestion>): Reading => {
     // The plan: what every text is read from, and how far back the marks after each mark can still be placed.
@@ -543,7 +548,7 @@ export function reanchor(body: string, entry: ReviewEntry): { readonly entry: Re
     let dropped = 0;
     let at = 0;
     for (const suggestion of ordered) {
-      const placement = place(body, suggestion, at, plans.get(suggestion));
+      const placement = place(body, suggestion, at, plans.get(suggestion), deletions);
       // A mark the plan counted on cannot stand where it was counted on: it is dropped here and named, so that the plan can
       // be read again without it rather than leaving the marks before it the room it will not use. A mark that is dropped
       // although it passes something on is named as well, for a reading that tries it: one refusal is tried at a time, and a
@@ -574,45 +579,81 @@ export function reanchor(body: string, entry: ReviewEntry): { readonly entry: Re
     return keys.sort((a, b) => a - b).join(',');
   };
   const tried = new Set<string>();
+  // What every state that was read offers to name next, kept by its key: a state the chain read is expanded by the search
+  // without being read again.
+  const outgoing = new Map<string, readonly ReviewSuggestion[]>();
   const readsMax = ordered.length * 2 + REANCHOR_READS_EXTRA;
   let reads = 0;
   let best: Reading | undefined;
+  let bestSize = 0;
   const offer = (state: ReadonlySet<ReviewSuggestion>): Reading => {
-    tried.add(keyOf(state));
+    const key = keyOf(state);
+    tried.add(key);
     const reading = read(state);
     reads += 1;
-    if (best === undefined || reading.dropped < best.dropped) best = reading;
+    outgoing.set(key, [...reading.refusals, ...reading.others]);
+    // The reading that drops fewest marks wins, and among readings that drop as many the one that named fewest refusals:
+    // a refusal that recovers nothing must not move a mark that stood where it was.
+    if (best === undefined || reading.dropped < best.dropped || (reading.dropped === best.dropped && state.size < bestSize)) {
+      best = reading;
+      bestSize = state.size;
+    }
     return reading;
   };
   // The plan is read again along the chain the refusals of each reading name first, so that no review is read worse than it
   // was before; the reading that drops fewest marks wins.
   let chain = new Set<ReviewSuggestion>();
+  const chainStates: Set<ReviewSuggestion>[] = [chain];
   const root = offer(chain);
   let along = root;
   while (along.refusals.length > 0 && reads < readsMax) {
     const next = new Set(chain);
     next.add(along.refusals[0] as ReviewSuggestion);
     chain = next;
+    chainStates.push(chain);
     along = offer(chain);
   }
   // And breadth-first over the states that name another refusal: a state is read before the states that name one refusal
-  // more, so a recovery in one part of the body never masks a suggestion in another one that never needed to move. Every
-  // state is read at most once, and the states kept waiting are bounded by the reads the plan may still be given.
+  // more, so a recovery in one part of the body never masks a suggestion in another one that never needed to move. A state
+  // the chain already read is not read again here; every state is read at most once, and the states kept waiting are
+  // bounded by the reads the plan may still be given.
   const queue: Set<ReviewSuggestion>[] = [];
-  for (const refusal of [...root.refusals, ...root.others]) {
-    const next = new Set<ReviewSuggestion>();
-    next.add(refusal);
-    queue.push(next);
-  }
+  for (const refusal of [...root.refusals, ...root.others]) queue.push(new Set([refusal]));
+  const expanded = new Set<string>();
   while (queue.length > 0 && reads < readsMax) {
     const state = queue.shift() as Set<ReviewSuggestion>;
-    if (tried.has(keyOf(state))) continue;
+    const key = keyOf(state);
+    if (tried.has(key)) continue;
+    expanded.add(key);
     const reading = offer(state);
     for (const refusal of [...reading.refusals, ...reading.others]) {
       if (queue.length >= readsMax) break;
       const next = new Set(state);
       next.add(refusal);
       if (!tried.has(keyOf(next))) queue.push(next);
+    }
+  }
+  // What the states the chain read offered is kept by their key, so they are expanded without being read again: the states
+  // that name one refusal more than a state the chain read are read for the reads the plan may still be given. They are
+  // expanded only once the search above is done, so that a reading that search found is never pushed out of the reads the
+  // plan may be given by the states the chain exposes.
+  const later: Set<ReviewSuggestion>[] = chainStates.filter((state) => !expanded.has(keyOf(state)));
+  while (later.length > 0 && reads < readsMax) {
+    const state = later.shift() as Set<ReviewSuggestion>;
+    const key = keyOf(state);
+    if (expanded.has(key)) continue;
+    expanded.add(key);
+    let marks = outgoing.get(key);
+    if (marks === undefined) {
+      const reading = offer(state);
+      marks = [...reading.refusals, ...reading.others];
+    }
+    for (const refusal of marks) {
+      if (later.length >= readsMax) break;
+      const next = new Set(state);
+      next.add(refusal);
+      const nextKey = keyOf(next);
+      if (!expanded.has(nextKey) && !tried.has(nextKey)) later.push(next);
     }
   }
   const reading = best ?? root;
@@ -698,29 +739,51 @@ function nearestIn(found: readonly number[], list: readonly number[], from: numb
   return down < up ? before : up < down ? after : null;
 }
 
-/** The candidate nearest to where the suggestion stood, or `null` when two of them are equally near. */
-function nearest(candidates: readonly number[], at: number): number | null {
-  let best: number | null = null;
-  let bestDistance = Number.POSITIVE_INFINITY;
-  let tied = false;
-  for (const candidate of candidates) {
-    const distance = Math.abs(candidate - at);
-    if (distance < bestDistance) {
-      best = candidate;
-      bestDistance = distance;
-      tied = false;
-      continue;
-    }
-    if (distance === bestDistance) tied = true;
-  }
-  return tied ? null : best;
-}
-
 /** Where `needle` stands in `body` when it stands exactly once from `from` on; `null` when it is absent or repeated. */
 function uniqueFrom(body: string, needle: string, from: number): number | null {
   const first = body.indexOf(needle, Math.max(0, from));
   if (first < 0 || body.indexOf(needle, first + 1) >= 0) return null;
   return first;
+}
+
+/** The one value `list` holds from `from` on; `null` when it holds none, or several from there on. */
+function onlyFrom(list: readonly number[], from: number): number | null {
+  const at = lowerBound(list, Math.max(0, from));
+  return at === list.length - 1 ? (list[at] as number) : null;
+}
+
+/**
+ * What a deletion is looked for in, read once for the whole re-anchoring rather than for every reading of the plan: the
+ * places its whole context stands in where a mark may sit, and every place each of its sides stands in.
+ */
+interface DeletionIndex {
+  /** The places the whole context stands in the body where a mark may sit, in order. */
+  readonly whole: readonly number[];
+  /** The places `after` stands in the body, in order. */
+  readonly tail: readonly number[];
+  /** The places `before` stands in the body, in order. */
+  readonly head: readonly number[];
+  /** The positions of `whole`, so that the nearest of them is read by search. */
+  readonly ids: readonly number[];
+}
+
+/** The places a deletion's context and its sides stand in `body`, read once. */
+function indexDeletion(body: string, suggestion: ReviewSuggestion): DeletionIndex {
+  const head = suggestion.before ?? '';
+  const tail = suggestion.after ?? '';
+  const whole: number[] = [];
+  if (head !== '' && tail !== '') {
+    const text = head + tail;
+    for (let at = body.indexOf(text); at >= 0; at = body.indexOf(text, at + 1)) {
+      const place = at + head.length;
+      if (!splitsPair(body, place)) whole.push(place);
+    }
+  }
+  const tailAt: number[] = [];
+  if (tail !== '') for (let at = body.indexOf(tail); at >= 0; at = body.indexOf(tail, at + 1)) tailAt.push(at);
+  const headAt: number[] = [];
+  if (head !== '') for (let at = body.indexOf(head); at >= 0; at = body.indexOf(head, at + 1)) headAt.push(at);
+  return { whole, tail: tailAt, head: headAt, ids: whole.map((_, index) => index) };
 }
 
 /** Whether the words a deletion would put back already stand in `body` immediately before or after `at`. */
@@ -737,7 +800,7 @@ function alreadyStands(body: string, text: string, at: number): boolean {
  * the deleted words already stand beside it: the deletion was settled somewhere the entry was not told, and rejecting the
  * mark there would put those words in the text twice. `null` when the place cannot be told.
  */
-function placeDeletion(body: string, suggestion: ReviewSuggestion, from: number): number | null {
+function placeDeletion(body: string, suggestion: ReviewSuggestion, from: number, index: DeletionIndex): number | null {
   const fits = (at: number): boolean => at >= from && at <= body.length && !splitsPair(body, at);
   const beside = (at: number): boolean => !alreadyStands(body, suggestion.text, at);
   const before = suggestion.before;
@@ -755,21 +818,18 @@ function placeDeletion(body: string, suggestion: ReviewSuggestion, from: number)
   // The whole context is only the text between the two sides when both were kept: one side alone is the guess the guards
   // below are for, and read as a whole context it would place the deletion beside its own words.
   if (head !== '' && tail !== '') {
-    const whole = head + tail;
-    const found: number[] = [];
-    for (let at = body.indexOf(whole, Math.max(0, from - head.length)); at >= 0; at = body.indexOf(whole, at + 1)) {
-      const place = at + head.length;
-      if (fits(place)) found.push(place);
-    }
-    const wholePlace = nearest(found, suggestion.at);
+    // The places the whole context stands in that lie at or after the cursor: what the entry kept on both sides places the
+    // deletion, and the nearest of them is read by search.
+    const start = lowerBound(index.whole, Math.max(head.length, from));
+    const wholePlace = nearestIn(index.whole, index.ids, start, index.whole.length, suggestion.at);
     if (wholePlace !== null) return wholePlace;
   }
   if (tail !== '') {
-    const place = uniqueFrom(body, tail, from);
+    const place = onlyFrom(index.tail, from);
     if (place !== null && fits(place) && beside(place)) return place;
   }
   if (head !== '') {
-    const found = uniqueFrom(body, head, Math.max(0, from - head.length));
+    const found = onlyFrom(index.head, Math.max(0, from - head.length));
     const place = found === null ? null : found + head.length;
     if (place !== null && fits(place) && beside(place)) return place;
   }
@@ -972,8 +1032,16 @@ function boundsOf(index: GroupIndex, marks: readonly ReviewSuggestion[], refused
  * of its own, so a mark never takes the words a later mark's own words name, nor the place a later mark needs — and where
  * the plan counted on a mark standing on the place its own words name and it cannot, the placement says so.
  */
-function place(body: string, suggestion: ReviewSuggestion, from: number, plan?: { readonly group: Group; readonly rank: number }): Placement {
-  if (suggestion.kind === 'delete') return { at: placeDeletion(body, suggestion, from), refused: false, loose: false };
+function place(body: string, suggestion: ReviewSuggestion, from: number, plan?: { readonly group: Group; readonly rank: number }, deletions?: Map<ReviewSuggestion, DeletionIndex>): Placement {
+  if (suggestion.kind === 'delete') {
+    // What a deletion is looked for in is read once for the whole re-anchoring, not again for every reading of the plan.
+    let index = deletions?.get(suggestion);
+    if (index === undefined) {
+      index = indexDeletion(body, suggestion);
+      deletions?.set(suggestion, index);
+    }
+    return { at: placeDeletion(body, suggestion, from, index), refused: false, loose: false };
+  }
   const text = suggestion.text;
   const fits = (at: number): boolean => at >= from && at <= body.length && !splitsPair(body, at) && !splitsPair(body, at + text.length);
   const before = suggestion.before;
