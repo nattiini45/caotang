@@ -10,8 +10,10 @@ import { messageOf } from '@caotang/ids';
 import type { RuntimeStore, SweepCandidate } from '@caotang/store';
 
 import type { AgentController } from '../app/agent.js';
+import { bundleNotSaved } from '../app/bundle-save.js';
 import { downloadBytes } from '../app/download.js';
 import { exportBundle } from '../app/lifecycle.js';
+import { saveDownloadedFile } from '../app/native-save.js';
 import type { ProjectSession } from '../app/session.js';
 import { ExportSweepOffer, sweepBeforeExport, sweepOfferBeforeExport } from '../media/PictureStorage.js';
 import { useModalValue } from './modal.js';
@@ -34,10 +36,17 @@ export function useBundleExport(store: RuntimeStore, session: ProjectSession, ag
     void (async () => {
       try {
         const bundle = await exportBundle(store, session);
-        downloadBytes(bundle.bytes, bundle.filename);
+        const notSaved = bundleNotSaved(await saveDownloadedFile(bundle.bytes, bundle.filename));
+        if (notSaved !== null) {
+          // The sweep already happened, so what it removed is said even when the save itself came to nothing.
+          report(before === null ? notSaved : { text: `${before} ${notSaved.text}`, tone: notSaved.tone });
+          return;
+        }
         report({ text: [...(before === null ? [] : [before]), t`Exported ${{ file: bundle.filename }}.`, ...bundle.notices].join(' '), tone: 'info' });
       } catch (error) {
-        report({ text: t`The bundle could not be made: ${{ error: messageOf(error) }}`, tone: 'error' });
+        // The sweep already happened, so what it removed is said even when the bundle itself could not be made.
+        const failure = t`The bundle could not be made: ${{ error: messageOf(error) }}`;
+        report({ text: before === null ? failure : `${before} ${failure}`, tone: 'error' });
       }
     })();
   };

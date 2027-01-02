@@ -18,7 +18,8 @@ import { useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 
 
 import { TRACE_REVIEWS, type SourcedRule, type TraceTurn } from '@caotang/harness';
 
-import { downloadBytes } from '../app/download.js';
+import { fileNotSaved } from '../app/bundle-save.js';
+import { saveDownloadedFile } from '../app/native-save.js';
 import type { ProjectSession } from '../app/session.js';
 import type { AppServices } from '../app/services.js';
 import { turnTimeline } from '../app/trace-model.js';
@@ -72,9 +73,19 @@ export function TracePanel({ services, session, projectName }: { services: AppSe
     const turnId = scope === 'turn' ? (current ?? undefined) : undefined;
     const text = trace.export({ ...(turnId === undefined ? {} : { turnId }), omitText });
     const name = traceFileName(projectName, turnId);
-    downloadBytes(new TextEncoder().encode(text), name, 'application/x-ndjson');
-    setExporting(false);
-    report({ text: t`Exported the trace as ${name}.`, tone: 'info' });
+    void (async () => {
+      try {
+        // A host with no download asks for its own Save dialog (mobile.md §6.2), so the sentence waits for the answer.
+        const notSaved = fileNotSaved(await saveDownloadedFile(new TextEncoder().encode(text), name, 'application/x-ndjson'));
+        report(notSaved ?? { text: t`Exported the trace as ${name}.`, tone: 'info' });
+      } catch {
+        // A save that fails outright must not leave the dialog open with its button dead.
+        const notSaved = fileNotSaved('unavailable');
+        if (notSaved !== null) report(notSaved);
+      } finally {
+        setExporting(false);
+      }
+    })();
   };
 
   const currentTurn = ordered.find((turn) => turn.turnId === current);

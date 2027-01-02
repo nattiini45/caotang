@@ -1,0 +1,13 @@
+diff --git a/package.json b/package.json
+index 77294923fe637c6c58dd52d0614798e66d8fea85..ab35dfebb7564643d9b9ffa12dd7a5b4539b8e04 100644
+--- a/package.json
++++ b/package.json
+@@ -27,7 +27,7 @@
+     "cross platform"
+   ],
+   "engines": {
+-    "node": ">=24.0.0"
++    "node": ">=22.19.0"
+   },
+   "main": "dist/index.js",
+   "types": "dist/declarations.d.ts",

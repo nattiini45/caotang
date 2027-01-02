@@ -1,7 +1,7 @@
 /**
  * The timeline's Save image (timeline.md §8): a labelled control in the toolbar, and an action that draws the timeline with the
- * exporter's own SVG, rasterizes it and hands the PNG to the download. The suite runs in Node, which has no canvas, so the
- * rasterizer and the download are the action's seams: the control is read from its rendered markup and its element tree, and the
+ * exporter's own SVG, rasterizes it and hands the PNG to the page's save path. The suite runs in Node, which has no canvas, so the
+ * rasterizer and the save are the action's seams: the control is read from its rendered markup and its element tree, and the
  * action runs against stand-ins for the two browser-only steps.
  */
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
@@ -31,13 +31,13 @@ function project(name = 'Story: Book'): ProjectState {
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
 
-function deps(overrides: Partial<TimelineImageDeps> = {}): { deps: TimelineImageDeps; rasterize: ReturnType<typeof vi.fn>; download: ReturnType<typeof vi.fn> } {
+function deps(overrides: Partial<TimelineImageDeps> = {}): { deps: TimelineImageDeps; rasterize: ReturnType<typeof vi.fn>; save: ReturnType<typeof vi.fn> } {
   const rasterize = vi.fn(async (_svg: string) => new Blob([PNG_BYTES], { type: 'image/png' }));
-  const download = vi.fn();
+  const save = vi.fn(async () => 'saved' as const);
   return {
     rasterize,
-    download,
-    deps: { exporter: async () => ({ renderTimelineSvg, rasterizeSvgToPng: rasterize }), download, ...overrides },
+    save,
+    deps: { exporter: async () => ({ renderTimelineSvg, rasterizeSvgToPng: rasterize }), save, ...overrides },
   };
 }
 
@@ -95,6 +95,8 @@ describe('the Save image control', () => {
 });
 
 describe('saving the timeline image', () => {
+  // The action hands the PNG to the page's save path: a browser downloads it, an Android host writes it through
+  // the Files app, and a refusal comes back as the outcome the two cases below read.
   it('draws the exporter\'s SVG for the selection, rasterizes it and downloads the PNG', async () => {
     const run = deps();
     const outcome = await saveTimelineImage({ state: project(), scopeId: null }, run.deps);
@@ -103,8 +105,8 @@ describe('saving the timeline image', () => {
     const svg = run.rasterize.mock.calls[0]?.[0] as string;
     expect(svg).toBe(renderTimelineSvg({ state: project(), includeRootIds: ['manuscript'] }).svg);
     expect(svg).toContain('xmlns="http://www.w3.org/2000/svg"');
-    expect(run.download).toHaveBeenCalledTimes(1);
-    const [bytes, filename, mime] = run.download.mock.calls[0] as [Uint8Array, string, string];
+    expect(run.save).toHaveBeenCalledTimes(1);
+    const [bytes, filename, mime] = run.save.mock.calls[0] as [Uint8Array, string, string];
     expect(Array.from(bytes)).toEqual(Array.from(PNG_BYTES));
     expect(filename).toBe('Story- Book (timeline).png');
     expect(mime).toBe('image/png');
@@ -126,7 +128,7 @@ describe('saving the timeline image', () => {
       'The browser could not draw the timeline as an image, so nothing was saved. Try again, or compile the timeline as SVG from the export dialog.',
     );
     expect(outcome.message).not.toContain('2D canvas');
-    expect(run.download).not.toHaveBeenCalled();
+    expect(run.save).not.toHaveBeenCalled();
   });
 
   it('refuses a scope with no scene instead of saving a blank picture', async () => {
@@ -135,7 +137,19 @@ describe('saving the timeline image', () => {
     const outcome = await saveTimelineImage({ state, scopeId: 'n_NOSUCHNODE' }, run.deps);
     expect(outcome.ok).toBe(false);
     expect(run.rasterize).not.toHaveBeenCalled();
-    expect(run.download).not.toHaveBeenCalled();
+    expect(run.save).not.toHaveBeenCalled();
+  });
+
+  it('says nothing was saved when the writer cancels the save', async () => {
+    const run = deps({ save: async () => 'cancelled' as const });
+    const outcome = await saveTimelineImage({ state: project(), scopeId: null }, run.deps);
+    expect(outcome).toEqual({ ok: false, message: 'Nothing was saved.' });
+  });
+
+  it('says the file could not be saved when the app cannot write it', async () => {
+    const run = deps({ save: async () => 'unavailable' as const });
+    const outcome = await saveTimelineImage({ state: project(), scopeId: null }, run.deps);
+    expect(outcome).toEqual({ ok: false, message: 'The file could not be saved. An incomplete file may be left where you chose, so check that place and delete it before trying again.' });
   });
 
   it('names the file beside the compiled timeline files', () => {

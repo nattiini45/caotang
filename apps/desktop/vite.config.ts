@@ -19,12 +19,12 @@ const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
  * Apache-2.0 both require the notices to travel with copies of the software. The text comes from the lockfile, for the
  * production dependencies of this app (tools/third-party-notices.mjs), so it names what the build contains.
  */
-function thirdPartyNotices(): Plugin {
+function thirdPartyNotices(filters: readonly string[] = ['./apps/desktop']): Plugin {
   return {
     name: 'caotang-third-party-notices',
     apply: 'build',
     generateBundle() {
-      this.emitFile({ type: 'asset', fileName: NOTICES_FILE, source: generateNotices({ root: REPO_ROOT, filters: ['./apps/desktop'] }) });
+      this.emitFile({ type: 'asset', fileName: NOTICES_FILE, source: generateNotices({ root: REPO_ROOT, filters: [...filters] }) });
     },
   };
 }
@@ -132,6 +132,60 @@ function devCsp(): Plugin {
             .replace('connect-src *', 'connect-src * ws:');
           return `${open}${relaxed}${close}`;
         });
+      },
+    },
+  };
+}
+
+/**
+ * The account document's policy in the mobile build (docs/architecture/mobile.md §3.1). It frames `./studio.html`, so
+ * `frame-src 'self'`; it runs Argon2id in a worker, so `worker-src 'self'` and `'wasm-unsafe-eval'`; and every account
+ * request goes through the native bridge rather than the page's own `fetch`, so `connect-src 'self'`. Nothing else is
+ * widened.
+ */
+const MOBILE_ACCOUNT_CSP =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'";
+
+/**
+ * The app's own policy, read out of index.html rather than written again here, so the studio frame of the mobile build
+ * carries exactly the policy the web build does and the two cannot drift.
+ */
+function appCsp(): string {
+  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  const policy = /<meta[^>]*http-equiv="Content-Security-Policy"[^>]*content="([^"]*)"/.exec(html)?.[1];
+  if (policy === undefined) throw new Error('index.html carries no Content-Security-Policy meta, so the mobile entries cannot be built.');
+  return policy;
+}
+
+/** Puts a policy in the document's head, as the first thing in it. */
+function withPolicy(html: string, policy: string): string {
+  return html.replace('<head>', `<head>\n    <meta http-equiv="Content-Security-Policy" content="${policy}" />`);
+}
+
+/**
+ * The mobile build's three entries (docs/architecture/mobile.md §3.1). The account document gets its own policy and the
+ * studio frame gets the app's. The studio's own entry gains the host bridge as its first import, so
+ * `window.caotangDesktop` exists before `main.tsx` reads it at module scope: an import is evaluated before the module
+ * that makes it, where two scripts in one document are only ordered by the document and a bundler is free to merge them.
+ * The account document's own bridge is issue #1196.
+ */
+function mobileEntries(): Plugin {
+  const policy = appCsp();
+  const studioEntry = fileURLToPath(new URL('./src/main.tsx', import.meta.url)).replaceAll('\\', '/');
+  return {
+    name: 'caotang-mobile-entries',
+    apply: 'build',
+    transform(code, id) {
+      if (id.replaceAll('\\', '/') !== studioEntry) return null;
+      return { code: `import './mobile/host-entry.js';\n${code}`, map: null };
+    },
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html, ctx) {
+        const file = (ctx.filename ?? ctx.path ?? '').replaceAll('\\', '/');
+        if (file.endsWith('/account/index.html')) return withPolicy(html, MOBILE_ACCOUNT_CSP);
+        if (file.endsWith('/account/studio.html')) return withPolicy(html, policy);
+        return html;
       },
     },
   };
@@ -252,13 +306,13 @@ const E2E_SERVER = process.env['CAOTANG_E2E_SERVER'] === '1';
 const workspace = E2E_SERVER ? workspaceModules() : [];
 
 export default defineConfig(({ command, mode }) => ({
-  base: mode === 'native-account' ? '/' : BASE,
+  base: mode === 'native-account' || mode === 'mobile' ? '/' : BASE,
   // `macroTransform` is Lingui's native transform (no Babel/SWC plugin): it compiles `msg`/`<Trans>` in the
   // app's `.tsx` and turns import of a `.po` file into that locale's compiled message catalogue. The same
   // option is set in vitest.config.ts, so the macro contract is one transform in both pipelines.
   plugins: [
     derivedI18nPlugin({ repoRoot: REPO_ROOT }),
-    lingui({ macroTransform: true, failOnCompileError: true }), react(), thirdPartyNotices(), minifyPdfWorkerAsset(),
+    lingui({ macroTransform: true, failOnCompileError: true }), react(), thirdPartyNotices(mode === 'mobile' ? ['./apps/desktop', './mobile'] : ['./apps/desktop']), minifyPdfWorkerAsset(),
     retryChunkUrl('src/i18n/de-catalogue-url.ts', 'src/i18n/locales/de/messages.po', 'deCatalogueUrl', 'messages'),
     retryChunkUrl('src/app/run-recovery-url.ts', 'src/app/run-recovery.ts', 'runRecoveryUrl', 'run-recovery'),
     retrySourceUrl('src/app/run-recovery-url.ts', 'src/app/run-recovery.ts', 'runRecoveryUrl'),
@@ -268,6 +322,7 @@ export default defineConfig(({ command, mode }) => ({
     retryChunkUrl('src/source-pdf/worker-url.ts', 'src/source-pdf/pdf.worker.ts', 'sourcePdfWorkerUrl', 'source-pdf.worker'),
     pwaPlugin({ root: REPO_ROOT }),
     devCsp(),
+    ...(mode === 'mobile' ? [mobileEntries()] : []),
   ],
   ...(command === 'serve' ? { html: { cspNonce: DEV_NONCE } } : {}),
   // Lazy-only entries Vite cannot see at start: a late discovery re-optimises and reloads the dev page mid-test.
@@ -303,11 +358,13 @@ export default defineConfig(({ command, mode }) => ({
     strictPort: true,
   },
   build: {
-    outDir: mode === 'native-account' ? 'dist-account' : 'dist',
+    outDir: mode === 'mobile' ? 'dist-mobile' : mode === 'native-account' ? 'dist-account' : 'dist',
     // Modern's wallpaper is a hashed same-origin file, never a data: URL inlined into the stylesheet (modern-interface.md §5.3, §12):
     // it stays out of Modern's CSS budget and is cached on its own. Every other asset keeps Vite's default.
     assetsInlineLimit: (file: string) => (/[\\/]shell[\\/]modern[\\/]wallpapers[\\/][a-z]+-(?:light|dark)\.svg$/.test(file) ? false : undefined),
-    sourcemap: mode === 'native-account' ? false : 'hidden',
+    // The Android build ships its assets inside the app, so it carries no source map: a map is tens of megabytes of
+    // nothing a writer can read on a phone.
+    sourcemap: mode === 'native-account' || mode === 'mobile' ? false : 'hidden',
     // Vite's own warning is turned down to the highest cap on the script's allow-list: tools/check-bundle-size.mjs is the gate.
     chunkSizeWarningLimit: Math.max(...Object.values(BUDGET.allow)) / 1000,
     // Modern's narrow panels (#312) are a chunk of their own (with their stylesheet) that only `modern-shell` imports, and every other
@@ -328,7 +385,12 @@ export default defineConfig(({ command, mode }) => ({
       },
     },
     rolldownOptions: {
-      ...(mode === 'native-account' ? { input: ['account/index.html', 'account/studio.html'] } : {}),
+      // The mobile build has two documents called `index.html`, and an entry chunk is named after its input: left as a
+      // list, both would claim the name `index` and one of them would lose its script tag. Naming the three entries keeps
+      // each document's own chunk.
+      ...(mode === 'mobile'
+        ? { input: { app: 'index.html', account: 'account/index.html', studio: 'account/studio.html' } }
+        : mode === 'native-account' ? { input: ['account/index.html', 'account/studio.html'] } : {}),
       // The workspace packages are libraries of declarations: nothing in their src/ runs on import. Without this, one constant imported
       // from a package's barrel keeps every module that barrel re-exports in the importing chunk, and the lazy-loaded agent and exporter
       // come in with the first page (see lazy-harness.ts and lazy-exporter.ts).

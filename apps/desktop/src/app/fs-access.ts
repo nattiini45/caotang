@@ -19,6 +19,8 @@
 
 import { ArtifactNotFoundError, type ArtifactFs } from '@caotang/store';
 
+import { desktopAt } from './desktop-bridge.js';
+
 /** The one kind of entry a directory listing reports. */
 export interface HandleLike {
   readonly kind: 'file' | 'directory';
@@ -65,12 +67,16 @@ function framedByAnotherOrigin(): boolean {
 }
 
 /**
- * Whether this browser can open or save a real folder at all. A frame on another origin cannot: the picker requires the
- * frame's origin to be its top document's, so the hosted studio (a second origin in a frame) is honestly reported as having
- * no folder access rather than offering a button that throws.
+ * Whether this page can open or save a real folder at all. Three answers are no: a browser without the picker; a frame on
+ * another origin, where the picker requires the frame's origin to be its top document's, so the hosted studio (a second
+ * origin in a frame) is honestly reported as having no folder access rather than offering a button that throws; and a host
+ * that says it has no folder picker — the Android app's WebView answers `showDirectoryPicker` and then refuses the request
+ * with no picker on screen (mobile.md §3.2).
  */
 export function folderAccessSupported(): boolean {
-  return typeof window !== 'undefined' && typeof (window as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function' && !framedByAnotherOrigin();
+  if (typeof window === 'undefined') return false;
+  if (desktopAt(3)?.os?.folderPicker === false) return false;
+  return typeof (window as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function' && !framedByAnotherOrigin();
 }
 
 /**

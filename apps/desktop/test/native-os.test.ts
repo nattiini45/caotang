@@ -4,10 +4,11 @@
  * exercises — and to hold what the web build does without any of them.
  */
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { NativeCommand, NativeOsBridge } from '../../desktop-shell/src/os-contract.cjs';
 import {
+  canSetCloseToTray,
   nativeRefusalSentence,
   nativeTrayStatus,
   onNativeCommand,
@@ -19,13 +20,17 @@ import {
   nativeShellState,
   studioTicks,
 } from '../src/app/native-os.js';
-import { saveExportFile } from '../src/app/native-save.js';
+import { downloadBytes } from '../src/app/download.js';
+import { saveDownloadedFile, saveExportFile } from '../src/app/native-save.js';
 import { dayKeyIn } from '../src/app/session-progress.js';
 
-function withBridge(os: Partial<NativeOsBridge>): void {
+// The page's download path is the browser's, which no test here has; the mock records which path a call took.
+vi.mock('../src/app/download.js', () => ({ downloadBytes: vi.fn() }));
+
+function withBridge(os: Partial<NativeOsBridge>, version = 3): void {
   (globalThis as { window?: unknown }).window = {
     caotangDesktop: {
-      version: 3,
+      version,
       folders: {},
       os: {
         timeZone: async () => 'Europe/Berlin',
@@ -75,6 +80,19 @@ describe('the tray line', () => {
     expect(state.labels.file).toBe('File');
     expect(state.labels.trayOpen).toBe('Open Caotang');
     expect(state.status).toBe('No project is open, so scheduled tasks are paused.');
+  });
+});
+
+describe('the tray setting', () => {
+  it('is offered by a desktop shell of version 7 and later, and not by a host that says it has no tray', () => {
+    expect(canSetCloseToTray()).toBe(false);
+    withBridge({}, 6);
+    expect(canSetCloseToTray()).toBe(false);
+    withBridge({}, 7);
+    expect(canSetCloseToTray()).toBe(true);
+    // The Android app installs the same `os` namespace at version 9 and has no tray (mobile.md §3.2).
+    withBridge({ tray: false }, 9);
+    expect(canSetCloseToTray()).toBe(false);
   });
 });
 
@@ -156,9 +174,36 @@ describe('saving a file', () => {
     ['saved', async () => ({ ok: true, value: { saved: true } }), 'Harbor.md', 'text/markdown'],
     ['cancelled', async () => ({ ok: true, value: { saved: false } }), 'Harbor.md', 'text/markdown'],
     ['unavailable', async () => ({ ok: false, error: 'unavailable' }), 'Harbor.docx', 'application/octet-stream'],
+    ['too-large', async () => ({ ok: false, error: 'too-large' }), 'Harbor.docx', 'application/octet-stream'],
     ['unavailable', async () => { throw new Error('the dialog went away'); }, 'Harbor.docx', 'application/octet-stream'],
   ])('writes where the writer chose, and loses nothing when they cancel (%s)', async (expected, saveFile, name, type) => {
     withBridge({ saveFile });
     await expect(saveExportFile(new Uint8Array([1]), name, type)).resolves.toBe(expected);
+  });
+});
+
+describe('a file the page would download', () => {
+  beforeEach(() => {
+    vi.mocked(downloadBytes).mockClear();
+  });
+
+  it('keeps the browser download where there is no host, and where the host has downloads', async () => {
+    await expect(saveDownloadedFile(new Uint8Array([1]), 'Harbor.caotang')).resolves.toBe('saved');
+    expect(downloadBytes).toHaveBeenCalledWith(new Uint8Array([1]), 'Harbor.caotang', 'application/zip');
+    // The desktop shell leaves a bundle to the download, so its Save dialog must not open for one.
+    withBridge({ saveFile: async () => { throw new Error('the Save dialog must not open'); } });
+    await expect(saveDownloadedFile(new Uint8Array([1]), 'Harbor.caotang')).resolves.toBe('saved');
+    expect(downloadBytes).toHaveBeenCalledTimes(2);
+  });
+
+  it.each<[string, NativeOsBridge['saveFile']]>([
+    ['saved', async () => ({ ok: true, value: { saved: true } })],
+    ['cancelled', async () => ({ ok: true, value: { saved: false } })],
+    ['unavailable', async () => ({ ok: false, error: 'unavailable' })],
+    ['too-large', async () => ({ ok: false, error: 'too-large' })],
+  ])('asks a host with no downloads to save it, and reports what became of it (%s)', async (expected, saveFile) => {
+    withBridge({ downloadsFiles: false, saveFile });
+    await expect(saveDownloadedFile(new Uint8Array([1]), 'Harbor.caotang')).resolves.toBe(expected);
+    expect(downloadBytes).not.toHaveBeenCalled();
   });
 });
