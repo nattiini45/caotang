@@ -10,6 +10,7 @@ import { defineConfig, minifySync, type Plugin } from 'vite';
 import { BUDGET } from '../../tools/check-bundle-size.mjs';
 import { generateNotices, NOTICES_FILE } from '../../tools/third-party-notices.mjs';
 import { derivedI18nPlugin } from '../../tools/vite-plugin-derived-i18n.mjs';
+import { pwaPlugin } from '../../tools/vite-plugin-pwa.mjs';
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -319,6 +320,7 @@ export default defineConfig(({ command, mode }) => ({
     retryChunkUrl('src/app/text-search-worker-url.ts', 'src/app/text-search.worker.ts', 'textSearchWorkerUrl', 'text-search.worker'),
     retryChunkUrl('src/import-preview/reader-worker-url.ts', 'src/import-preview/reader.worker.ts', 'readerWorkerUrl', 'reader.worker'),
     retryChunkUrl('src/source-pdf/worker-url.ts', 'src/source-pdf/pdf.worker.ts', 'sourcePdfWorkerUrl', 'source-pdf.worker'),
+    pwaPlugin({ root: REPO_ROOT }),
     devCsp(),
     ...(mode === 'mobile' ? [mobileEntries()] : []),
   ],

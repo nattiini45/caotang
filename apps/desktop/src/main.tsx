@@ -8,6 +8,7 @@ import { installOpenChordGuard } from './app/open-chord-guard.js';
 import { initTheme } from './app/theme.js';
 import { I18nProvider } from './i18n/I18nProvider.js';
 import { publishDocumentLanguage } from './i18n/language.js';
+import { registerServiceWorker } from './pwa/register.js';
 import { activateEnglish } from './i18n/runtime.js';
 import './tokens/classic.css';
 import './styles.css';
@@ -16,6 +17,8 @@ import './features.css';
 initTheme();
 installDialogTabCycling();
 installOpenChordGuard();
+// The web build registers the offline worker and shows its update notice; the desktop-shell, mobile and account builds do nothing.
+registerServiceWorker();
 
 // The compiled English catalogue is in the entry, and this activates it before the first render, so no
 // label flashes an id and every message has its per-message English fallback (i18n.md §3.3). The root
