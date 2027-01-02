@@ -44,3 +44,5 @@ section: Fixed
 - A later identical change keeps its own place although the change an earlier one was placed around cannot stand there any more (#439).
 - A change that is left out because two of the places it could stand on are equally near no longer costs an earlier identical change the place it could have stood on (#439).
 - Opening a scene's review no longer freezes the page when many identical changes are left out at once: what they are read from is read once (#439).
+- A change that cannot be told apart from another no longer clears a review that could still be marked: it is left out, and the changes before it keep their marks (#439).
+- A change that can stand once the review is read again is no longer left out together with an earlier one that cannot (#439).

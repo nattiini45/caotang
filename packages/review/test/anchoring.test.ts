@@ -47,6 +47,13 @@
  * — two of the places it may stand on are equally near — is named as well, and the plan is read again without it, so a
  * tied mark never costs an earlier insertion its place; and what a group is read from is read once for the whole
  * re-anchoring, so a review that refuses many marks in one pass does not read the group's occurrences again for each.
+ *
+ * What the fifteenth round fixed: a tie among the occurrences a mark may stand on is named wherever that mark passes
+ * something on — among the occurrences its own words name, among those that stand in its context, and among those left
+ * for it by distance — so an ambiguous mark no longer clears a review that can still be marked; only the first refusal
+ * of a pass is named, so a refusal that hangs on the cursor is not named before the marks after an earlier one were
+ * placed again; and a plan read again is kept only where it drops no more marks than the reading that counted on the
+ * mark, so naming a mark never costs a later mark its place.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -458,10 +465,10 @@ describe('reanchor with a repeated insertion', () => {
     ]);
   });
 
-  it('reads a group once although every mark of it is refused in the same pass', () => {
+  it('reads a group once although every mark of it is named in turn', () => {
     // 1 001 marks whose words name the occurrences in the reverse order, behind an insertion that moves the cursor past
-    // every place their own words name: every mark is refused in one pass and the plan is read again without them. Reading
-    // the group's occurrences, matches and own places again for each of those refusals is about a billion comparisons and
+    // every place their own words name: each pass names one of them and the plan is read again without it. Reading the
+    // group's occurrences, matches and own places again for each of those refusals is about a billion comparisons and
     // blocks the editor that opens the scene.
     const label = (index: number): string => `p${String(index).padStart(4, '0')}`;
     const count = 1001;
@@ -472,6 +479,46 @@ describe('reanchor with a repeated insertion', () => {
     const reanchored = reanchor(body, entry);
     expect(Date.now() - started).toBeLessThan(2000);
     expect(reanchored.dropped).toBe(count);
+  });
+
+  it('keeps the review a tied mark would have cleared, instead of dropping every mark', () => {
+    // The second mark's words name the occurrences at 2 and 4, both as far from where it stood, and the first mark's words
+    // stand nowhere. Dropped for that tie, the second mark's bound still leaves the first mark no place at all, so the whole
+    // review is cleared; named, the plan is read again without it and the first mark keeps a place of its own.
+    const body = 'XbXcXcX';
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 3, text: 'X', after: 'Xc' },
+        { id: 's2', kind: 'insert' as const, at: 3, text: 'X', after: 'cX' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([['s1', 0]]);
+  });
+
+  it('names one refusal at a time, so a mark the plan read again can stand on is not named with it', () => {
+    // Two marks of one pass are refused. A plan that named both would drop the second one although it can stand once the
+    // plan is read again without the first: the middle place then goes to another mark. Naming the first refusal alone and
+    // placing the marks after it again keeps the mark whose own words name that place.
+    const body = 'dXXdXaabXXb';
+    const entry = {
+      suggestions: [
+        { id: 's1', kind: 'insert' as const, at: 9, text: 'X', after: 'a' },
+        { id: 's2', kind: 'insert' as const, at: 6, text: 'X', before: 'bX', after: 'ab' },
+        { id: 's3', kind: 'insert' as const, at: 3, text: 'X', before: 'd', after: 'XX' },
+        { id: 's4', kind: 'insert' as const, at: 1, text: 'X', after: 'a' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['s4', 4],
+      ['s2', 8],
+      ['s1', 9],
+    ]);
   });
 });
 
