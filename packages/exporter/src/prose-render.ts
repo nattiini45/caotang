@@ -20,6 +20,7 @@ import { renderEpub, type EpubCover, type EpubInput } from './render-epub.js';
 import { renderAtom, renderRss } from './render-feed.js';
 import { renderHtmlArticle } from './render-html.js';
 import type { RenderInput } from './render-input.js';
+import type { FlatBlock } from './types.js';
 import { drawProsePdf, prepareProsePdf } from './render-prose-pdf.js';
 import { renderMarkdown, renderText } from './render-text.js';
 import type { ExportFormat } from './types.js';
@@ -109,7 +110,7 @@ type ProseRenderer = (compiled: ProsePlan, input: RenderInput, notes: string[]) 
 const PROSE_RENDERERS: Partial<Record<ExportFormat, ProseRenderer>> = {
   md: async (_compiled, input, notes) => ({ contents: renderMarkdown(input, notes), notes }),
   txt: async (_compiled, input, notes) => ({ contents: renderText(input), notes }),
-  docx: async (_compiled, input, notes) => ({ contents: await renderDocx(input), notes }),
+  docx: async (_compiled, input, notes) => ({ contents: await renderDocx(input, notes), notes }),
   epub: renderEpubArtifactFor,
   'prose-pdf': renderProsePdfFor,
 };
@@ -128,7 +129,17 @@ async function renderProse(compiled: ProsePlan, readCitationStyle: StyleFileRead
   const pack = await ensureFigurePack(compiled);
   notes.push(...pack.notes);
   const cited = await citedInput(compiled, crossed, notes, readCitationStyle);
-  return renderer(compiled, { ...cited, figures: pack }, notes);
+  // A review entry's offsets are into the stored body (review.md), so a DOCX compile that rewrote a body hands the
+  // renderer the text those offsets are into as well; nothing else reads it.
+  const reviewBodies = compiled.format === 'docx' && cited.review !== undefined ? storedBodiesOf(compiled.input.blocks) : undefined;
+  return renderer(compiled, { ...cited, figures: pack, ...(reviewBodies === undefined ? {} : { reviewBodies }) }, notes);
+}
+
+/** Every scene's stored body, by document id: the text a review entry's offsets are into. */
+function storedBodiesOf(blocks: readonly FlatBlock[]): ReadonlyMap<string, string> {
+  const out = new Map<string, string>();
+  for (const block of blocks) if (block.kind === 'scene') out.set(block.docId, block.body);
+  return out;
 }
 
 /**

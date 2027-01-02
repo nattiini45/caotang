@@ -72,6 +72,8 @@ export interface CommitPlan {
   readonly unkept: readonly string[];
   readonly documents: number;
   readonly folders: number;
+  /** Each document the commit writes: its preview node id and its index in `params.nodes`. */
+  readonly written: readonly { readonly nodeId: string; readonly index: number }[];
 }
 
 /** The writer's preview as the one command that commits it. Pure: the session stages the pictures and dispatches. */
@@ -80,6 +82,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
   const tree = applyEdits(plan.tree, edits);
   const nodes: ImportTreeNode[] = [];
   const indexOf = new Map<string, number>();
+  const written: { nodeId: string; index: number }[] = [];
   const notices: string[] = [];
   const unkept: string[] = [];
   const addedStatuses = new Set<string>();
@@ -170,6 +173,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     if (day !== undefined && dayOffset === undefined) delete sceneMeta.dayOffset;
     nodes.push({ type: 'document', title: node.title, body, ...(Object.keys(sceneMeta).length === 0 ? {} : { sceneMeta }), ...(node.kind === undefined ? {} : { kind: node.kind }), ...(parent === undefined ? {} : { parent }), ...(place === undefined ? {} : { place }), ...metaOf(node) });
     indexOf.set(node.id, nodes.length - 1);
+    written.push({ nodeId: node.id, index: nodes.length - 1 });
     documents += 1;
   }
 
@@ -320,6 +324,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     unkept,
     documents,
     folders,
+    written,
   };
 }
 

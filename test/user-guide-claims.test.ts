@@ -922,7 +922,10 @@ describe('the captions import (#287)', () => {
   });
   it('the Word import: the guide’s claims match the reader, the button and the spec', () => {
     expect(guide).toContain('- **Import Word…** reads a Word `.docx` manuscript');
-    expect(guide).toContain('accept them (the default), reject them, or accept and list what was deleted');
+    expect(guide).toContain('accept them (the default), reject them, accept and list what was deleted');
+    expect(guide).toContain('keep them as suggestions you review in place');
+    expect(guide).toContain('**Suggestions from a redline.**');
+    expect(guide).toContain('**Tracked changes and comments in Word.**');
     expect(guide).toContain('A generated table of contents never becomes chapters');
     expect(guide).toContain('An old `.doc` file cannot be read');
     const manuscript = read('apps/desktop/src/components/manuscript-import-open.ts');
@@ -931,12 +934,17 @@ describe('the captions import (#287)', () => {
     const source = read('apps/desktop/src/import-preview/docx-source.ts');
     expect(source).toContain("tracked: 'docx-tracked'");
     expect(source).toContain("{ value: 'reject', label: t`Reject them` }");
+    expect(source).toContain("value: 'review'");
     const reader = read('packages/import-docx/src/reader.ts');
-    expect(reader).toContain("tracked: options.tracked ?? 'accept'");
+    expect(reader).toContain("options.tracked ?? 'accept'");
+    expect(reader).toContain("tracked === 'review'");
     expect(reader).toContain('readDocxZip');
     expect(read('docs/architecture/import-docx.md')).toContain('## 4. Tracked changes, notes and comments');
+    expect(read('docs/architecture/import-docx.md')).toContain('| **review** (#439) |');
+    expect(read('docs/architecture/review.md')).toContain('## 2. The entry');
     expect(changelog).toContain('**Import Word.**');
     expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('- **Word importieren…** liest ein Word-`.docx`-Manuskript');
+    expect(read('docs/i18n/de/USER-GUIDE.md')).toContain('**Nachverfolgte Änderungen und Kommentare in Word.**');
   });
 
 

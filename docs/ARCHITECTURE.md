@@ -166,6 +166,11 @@ Each module: responsibility → owns → key surfaces → spec. Dependencies flo
 - **Owns:** `sources.json` and `research.json` at the project root (domain files beside `coherence.json`, each versioned and unknown-tolerant, with the rolling `.bak.N` snapshots) and `sources/` (flat opaque-id original bytes and their reading projections); the `Source`, `SourceAnchor`, `SourceAnnotation`, `Citation` and `ResearchRecord` shapes; `packages/sources` (the pure record, projection, anchor ladder and citation rules) when slice 1 lands; the `source.*` and `research.*` commands and the harness rows; the Sources centre view and the reader as lazy chunks. Specified, not built ([architecture/sources-and-evidence.md](architecture/sources-and-evidence.md)).
 - **Spec:** [architecture/sources-and-evidence.md](architecture/sources-and-evidence.md). The evidence folder inside a submission snapshot is #448's; the quote and pinpoint checks are #437's; `[@key]` and the bibliography are #426's.
 
+### 2.26 `review` 🧭
+- **Responsibility:** what is still pending against a document — the words a redline inserted and deleted, and the comments a reviewer left — kept beside the document's plain body rather than inside it, so a Word redline can be read in, settled in place, and written back out.
+- **Owns:** `packages/review` (`@caotang/review`, built, #439): the entry (suggestions and comments as offsets into the stored body), the diff that derives one from two texts, the rejected and pending readings, re-anchoring, and the strict reader and canonical writer. Pure: no DOM, no clock, no I/O, no dependency. The manifest's additive `review` key and the user-only `review.set` command are the store's and the bus's; the marks are the editor's ([editor-engine.md](architecture/editor-engine.md) §15) and the tracked changes in the file are the exporter's ([exporter.md](architecture/exporter.md) §3).
+- **Spec:** [architecture/review.md](architecture/review.md); the reader's two renderings are [architecture/import-docx.md](architecture/import-docx.md) §4.
+
 ## 3. Data model (sketch)
 
 ```

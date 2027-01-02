@@ -541,3 +541,291 @@ describe('document names that match Object.prototype members (#279)', () => {
     }
   });
 });
+
+describe('review mode (#439)', () => {
+  const ins = (id: string, author: string, date: string, inner: string): string => `<w:ins w:id="${id}" w:author="${author}" w:date="${date}">${inner}</w:ins>`;
+  const del = (id: string, author: string, date: string, inner: string): string => `<w:del w:id="${id}" w:author="${author}" w:date="${date}">${inner}</w:del>`;
+  const run = (text: string): string => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const delRun = (text: string): string => `<w:r><w:delText xml:space="preserve">${text}</w:delText></w:r>`;
+  const mdOf = (blocks: readonly { kind: string; md?: string }[], index: number): string => {
+    const block = blocks[index];
+    return block !== undefined && block.kind === 'para' ? (block.md ?? '') : '';
+  };
+  const redline =
+    '<w:p>' + run('The ferry ') + ins('1', 'Mara Vale', '2026-11-01T10:00:00Z', run('came at noon')) + del('2', 'Mara Vale', '2026-11-02T09:00:00Z', delRun('left at dawn')) + run('.') + '</w:p>';
+
+  it('reads the accepted text as the document and hands the rejected text back beside it', async () => {
+    const read = await readDocx(docx({ body: redline }), { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(mdOf(read.value.document.blocks, 0)).toBe('The ferry came at noon.');
+    const review = read.value.review;
+    expect(review).toBeDefined();
+    if (review === undefined) return;
+    expect(mdOf(review.rejected.blocks, 0)).toBe('The ferry left at dawn.');
+    expect(review.changes).toEqual([
+      { blockIndex: 0, change: { kind: 'insert', text: 'came at noon', author: 'Mara Vale', date: '2026-11-01T10:00:00Z' } },
+      { blockIndex: 0, change: { kind: 'delete', text: 'left at dawn', author: 'Mara Vale', date: '2026-11-02T09:00:00Z' } },
+    ]);
+    expect(read.value.changes).toMatchObject({ insertions: 1, deletions: 1 });
+    // The document itself stays the accepted text: nothing of the review is written into it as a note or a deletion list.
+    expect(read.value.deletions).toEqual([]);
+    expect(read.value.document.comments).toEqual([]);
+  });
+
+  it('hands a review back only in review mode', async () => {
+    for (const tracked of ['accept', 'reject', 'keep'] as const) {
+      const read = await readDocx(docx({ body: redline }), { tracked });
+      expect(read.ok).toBe(true);
+      expect(read.ok ? read.value.review : 'refused').toBeUndefined();
+    }
+  });
+
+  it('keeps a comment as a note and remembers it as a review comment on its passage', async () => {
+    const body = '<w:p><w:commentRangeStart w:id="1"/>' + run('The ferry came') + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r></w:p>';
+    const comments = '<w:comment w:id="1" w:author="Mara Vale" w:date="2026-11-01T10:00:00Z">' + p('Check the time.') + '</w:comment>';
+    const read = await readDocx(docx({ body, comments }), { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(read.value.review?.comments).toEqual([
+      { blockIndex: 0, comment: { text: 'Check the time.', anchor: 'The ferry came', author: 'Mara Vale', date: '2026-11-01T10:00:00Z' } },
+    ]);
+    // The note the other modes write is still written, so the writer reads the comment in the scene's notes as well.
+    expect(read.value.document.comments?.[0]?.md).toContain('Check the time.');
+    expect(read.value.document.comments?.[0]?.md).toContain('The ferry came');
+  });
+
+  it('leaves a picture inside a tracked change out of both walks, so the two texts differ in words only', async () => {
+    const drawing = (id: string, alt: string): string =>
+      `<w:r><w:drawing><wp:inline><wp:docPr id="${id}" descr="${alt}"/><a:graphic><a:graphicData><a:blip r:embed="rId${id}"/></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    const body = '<w:p>' + ins('1', 'A', '2026-11-01T10:00:00Z', drawing('1', 'Inserted picture')) + del('2', 'A', '2026-11-01T10:00:00Z', drawing('2', 'Deleted picture')) + drawing('3', 'Kept picture') + '</w:p>';
+    const rels =
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/inserted.png"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/deleted.png"/>' +
+      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/kept.png"/>';
+    const read = await readDocx(docx({ body, rels, media: { 'inserted.png': PNG, 'deleted.png': PNG, 'kept.png': PNG } }), { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const review = read.value.review;
+    expect(review).toBeDefined();
+    if (review === undefined) return;
+    const pictures = (blocks: readonly { kind: string; assetRef?: string; alt?: string }[]): [string, string][] =>
+      blocks.filter((block) => block.kind === 'image').map((block) => [block.assetRef ?? '', block.alt ?? '']);
+    // Both walks hold the same picture under the same ref, so the pair a review is derived from differs in words only.
+    expect(pictures(read.value.document.blocks)).toEqual(pictures(review.rejected.blocks));
+    expect(pictures(read.value.document.blocks).map(([, alt]) => alt)).toEqual(['Kept picture']);
+    // A change with no words in it is not a suggestion, and the walk the import stores says what it left out, once each.
+    expect(review.changes).toEqual([]);
+    expect(read.value.document.losses?.filter((loss) => loss.code === 'tracked-change')).toHaveLength(2);
+  });
+
+  it('numbers the notes of both walks alike when a change carries a note reference', async () => {
+    const body =
+      '<w:p>' + run('The ferry ') + ins('1', 'A', '2026-11-01T10:00:00Z', run('came') + '<w:r><w:footnoteReference w:id="1"/></w:r>') + '</w:p>' +
+      '<w:p>' + run('Later') + '<w:r><w:footnoteReference w:id="2"/></w:r></w:p>';
+    const footnotes =
+      '<w:footnote w:id="-1"><w:p><w:r><w:t>sep</w:t></w:r></w:p></w:footnote><w:footnote w:id="1">' + p('At noon exactly.') + '</w:footnote><w:footnote w:id="2">' + p('The harbour log.') + '</w:footnote>';
+    const read = await readDocx(docx({ body, footnotes }), { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const review = read.value.review;
+    expect(review).toBeDefined();
+    if (review === undefined) return;
+    expect(mdOf(read.value.document.blocks, 0)).toBe('The ferry came[^1]');
+    expect(mdOf(read.value.document.blocks, 1)).toBe('Later[^2]');
+    // The rejected text holds neither the inserted words nor their note, and the note after them keeps its number.
+    expect(mdOf(review.rejected.blocks, 0)).toBe('The ferry');
+    expect(mdOf(review.rejected.blocks, 1)).toBe('Later[^2]');
+    expect(read.value.document.footnotes?.map((note) => note.label)).toEqual(['1', '2']);
+    expect(review.rejected.footnotes?.map((note) => note.label)).toEqual(['2']);
+    expect(review.changes.map((entry) => entry.change)).toEqual([{ kind: 'insert', text: 'came[^1]', author: 'A', date: '2026-11-01T10:00:00Z' }]);
+  });
+
+  it('reads a batch zip in review mode, keying the changes to the merged document', async () => {
+    const one = docx({ body: redline });
+    const read = await readDocxZip(rawZip([{ name: 'one.docx', data: one }, { name: 'two.docx', data: one }]), { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const review = read.value.review;
+    expect(review).toBeDefined();
+    if (review === undefined) return;
+    expect(read.value.document.blocks).toHaveLength(2);
+    expect(review.rejected.blocks).toHaveLength(2);
+    expect(review.changes.map((entry) => [entry.blockIndex, entry.change.kind])).toEqual([
+      [0, 'insert'],
+      [0, 'delete'],
+      [1, 'insert'],
+      [1, 'delete'],
+    ]);
+    expect(mdOf(review.rejected.blocks, 1)).toBe('The ferry left at dawn.');
+  });
+
+  it('lines the two walks up block by block, and keys a deleted paragraph to the block only the rejected walk holds', async () => {
+    const body =
+      p('Chapter One', 'Heading1') + p('Alpha.') +
+      '<w:p>' + del('1', 'Mara Vale', '2026-11-01T10:00:00Z', delRun('Beta.')) + '</w:p>' +
+      '<w:p>' + ins('2', 'Mara Vale', '2026-11-01T10:00:00Z', run('Gamma.')) + '</w:p>' +
+      p('Chapter Two', 'Heading1') + '<w:p>' + run('Delta ') + ins('3', 'Mara Vale', '2026-11-01T10:00:00Z', run('arrived')) + run('.') + '</w:p>';
+    const bytes = docx({ styles: STYLES, body });
+    const read = await readDocx(bytes, { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const review = read.value.review;
+    expect(review).toBeDefined();
+    if (review === undefined) return;
+    const mds = (blocks: readonly { kind: string; md?: string }[]): string[] => blocks.map((block) => block.md ?? '');
+    // The paragraph the reviewer deleted stands in the rejected text only; the one they inserted stands in the accepted text only.
+    expect(mds(read.value.document.blocks)).toEqual(['# Chapter One', 'Alpha.', 'Gamma.', '# Chapter Two', 'Delta arrived.']);
+    expect(mds(review.rejected.blocks)).toEqual(['# Chapter One', 'Alpha.', 'Beta.', '# Chapter Two', 'Delta .']);
+    expect(review.alignment).toEqual({ acceptedOfRejected: [0, 1, -1, 3, 4], rejectedOfAccepted: [0, 1, -1, 3, 4] });
+    expect(review.changes).toEqual([
+      { rejectedBlockIndex: 2, change: { kind: 'delete', text: 'Beta.', author: 'Mara Vale', date: '2026-11-01T10:00:00Z' } },
+      { blockIndex: 2, change: { kind: 'insert', text: 'Gamma.', author: 'Mara Vale', date: '2026-11-01T10:00:00Z' } },
+      { blockIndex: 4, change: { kind: 'insert', text: 'arrived', author: 'Mara Vale', date: '2026-11-01T10:00:00Z' } },
+    ]);
+    // Review mode stores what accept mode stores.
+    const accept = await readDocx(bytes, { tracked: 'accept' });
+    expect(read.value.document).toEqual(accept.ok ? accept.value.document : undefined);
+  });
+
+  it('remembers the passage a comment was anchored to as it stands in the block’s Markdown', async () => {
+    const bold = '<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">ferry</w:t></w:r>';
+    const body = p('The harbour was quiet.') + '<w:p><w:commentRangeStart w:id="1"/>' + run('The ') + bold + run(' came at noon.') + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r></w:p>';
+    const comments = '<w:comment w:id="1" w:author="Mara Vale" w:date="2026-11-01T10:00:00Z">' + p('Check the time.') + '</w:comment>';
+    const bytes = docx({ body, comments });
+    const read = await readDocx(bytes, { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    expect(mdOf(read.value.document.blocks, 1)).toBe('The **ferry** came at noon.');
+    // The anchor is the passage as the body holds it, so the review can place the comment on it.
+    expect(read.value.review?.comments).toEqual([
+      { blockIndex: 1, comment: { text: 'Check the time.', anchor: 'The **ferry** came at noon.', author: 'Mara Vale', date: '2026-11-01T10:00:00Z' } },
+    ]);
+    // The note the import stores is the same in review mode as in accept mode.
+    const accept = await readDocx(bytes, { tracked: 'accept' });
+    expect(read.value.document.comments).toEqual(accept.ok ? accept.value.document.comments : undefined);
+  });
+
+  it('offsets a batch zip’s rejected notes to the rejected document, and lines its two walks up across the files', async () => {
+    const one = docx({ body: p('Alpha.') + '<w:p>' + del('1', 'A', '2026-11-01T10:00:00Z', delRun('Beta.')) + '</w:p>' + p('Gamma.') + p('Delta.') });
+    const two = docx({
+      body: p('One') + '<w:p>' + run('Two ') + ins('2', 'A', '2026-11-01T10:00:00Z', run('and a half ')) + run('later') + '</w:p>' + '<w:p>' + run('Note here') + '<w:r><w:footnoteReference w:id="1"/></w:r></w:p>',
+      footnotes: '<w:footnote w:id="-1"><w:p><w:r><w:t>sep</w:t></w:r></w:p></w:footnote><w:footnote w:id="1">' + p('The harbour log.') + '</w:footnote>',
+    });
+    const read = await readDocxZip(rawZip([{ name: 'one.docx', data: one }, { name: 'two.docx', data: two }]), { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const review = read.value.review;
+    expect(review).toBeDefined();
+    if (review === undefined) return;
+    // The first file's deleted paragraph makes the rejected document one block longer than the accepted one, so the second file's note sits one block further on.
+    expect(read.value.document.blocks).toHaveLength(6);
+    expect(review.rejected.blocks).toHaveLength(7);
+    expect(read.value.document.footnotes?.map((note) => note.blockIndex)).toEqual([5]);
+    expect(review.rejected.footnotes?.map((note) => note.blockIndex)).toEqual([6]);
+    expect(mdOf(review.rejected.blocks, 6)).toBe('Note here[^1]');
+    expect(review.alignment).toEqual({ acceptedOfRejected: [0, -1, 1, 2, 3, 4, 5], rejectedOfAccepted: [0, 2, 3, 4, 5, 6] });
+    expect(review.changes.map((entry) => [entry.blockIndex, entry.rejectedBlockIndex, entry.change.kind])).toEqual([
+      [undefined, 1, 'delete'],
+      [4, undefined, 'insert'],
+    ]);
+  });
+
+  it('keeps a discarded run out of the anchor and the note of a comment that spans it', async () => {
+    const body =
+      '<w:p><w:commentRangeStart w:id="1"/>' + run('The ferry ') +
+      del('1', 'Mara Vale', '2026-11-01T10:00:00Z', delRun('left at dawn ')) +
+      run('came at noon.') + '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r></w:p>' +
+      '<w:p><w:commentRangeStart w:id="2"/>' + run('The letter ') +
+      ins('2', 'Mara Vale', '2026-11-02T09:00:00Z', run('never ')) +
+      run('arrived.') + '<w:commentRangeEnd w:id="2"/><w:r><w:commentReference w:id="2"/></w:r></w:p>';
+    const comments =
+      '<w:comment w:id="1" w:author="Mara Vale" w:date="2026-11-01T10:00:00Z">' + p('Check the time.') + '</w:comment>' +
+      '<w:comment w:id="2" w:author="Mara Vale" w:date="2026-11-02T09:00:00Z">' + p('Which day?') + '</w:comment>';
+    const bytes = docx({ body, comments });
+    const read = await readDocx(bytes, { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    // The accepted text never held the deleted words, so neither the review comment's anchor nor the scene's note may.
+    expect(mdOf(read.value.document.blocks, 0)).toBe('The ferry came at noon.');
+    expect(read.value.review?.comments[0]).toEqual({
+      blockIndex: 0, comment: { text: 'Check the time.', anchor: 'The ferry came at noon.', author: 'Mara Vale', date: '2026-11-01T10:00:00Z' },
+    });
+    expect(read.value.document.comments?.[0]?.md).toContain('> “The ferry came at noon.”');
+    expect(read.value.document.comments?.[0]?.md).not.toContain('left at dawn');
+    // The anchor is a passage of the accepted block, so the export finds the comment again.
+    expect(mdOf(read.value.document.blocks, 0)).toContain(read.value.review?.comments[0]?.comment.anchor ?? 'no anchor');
+    // The rejected walk holds the deleted words as live text, so its own note quotes them.
+    expect(read.value.review?.rejected.comments?.[0]?.md).toContain('> “The ferry left at dawn came at noon.”');
+    // The rejected text never held the inserted words, so the note the rejected walk writes does not quote them either.
+    expect(mdOf(read.value.review?.rejected.blocks ?? [], 1)).toBe('The letter arrived.');
+    expect(read.value.review?.comments[1]).toEqual({
+      blockIndex: 1, comment: { text: 'Which day?', anchor: 'The letter never arrived.', author: 'Mara Vale', date: '2026-11-02T09:00:00Z' },
+    });
+    expect(read.value.review?.rejected.comments?.[1]?.md).toContain('> “The letter arrived.”');
+    expect(read.value.review?.rejected.comments?.[1]?.md).not.toContain('never');
+    // Review mode stores what accept mode stores.
+    const accept = await readDocx(bytes, { tracked: 'accept' });
+    expect(read.value.document.comments).toEqual(accept.ok ? accept.value.document.comments : undefined);
+  });
+
+  it('keeps a deleted page break out of the accepted document, so it cannot split the manuscript', async () => {
+    const body =
+      p('The ferry came at noon.') +
+      '<w:p>' + run('The letter ') + del('1', 'Mara Vale', '2026-11-01T10:00:00Z', delRun('never ') + '<w:r><w:br w:type="page"/></w:r>') + run('arrived.') + '</w:p>';
+    const bytes = docx({ body });
+    const read = await readDocx(bytes, { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    // The deleted break never stood in the accepted text, so it must not split the imported manuscript.
+    expect(read.value.document.blocks.map((block) => block.kind)).toEqual(['para', 'para']);
+    // Review mode stores what accept mode stores.
+    const accept = await readDocx(bytes, { tracked: 'accept' });
+    expect(read.value.document).toEqual(accept.ok ? accept.value.document : undefined);
+    // The rejected walk holds the break the reviewer deleted, so it stands there and the change is still recorded.
+    expect(read.value.review?.rejected.blocks.map((block) => block.kind)).toEqual(['para', 'pagebreak', 'para']);
+    expect(read.value.review?.changes.map((entry) => entry.change)).toEqual([
+      { kind: 'delete', text: 'never ', author: 'Mara Vale', date: '2026-11-01T10:00:00Z' },
+    ]);
+  });
+
+  it('keeps the size of a deleted run out of the relative size of the paragraph that held it', async () => {
+    const sized = (text: string): string => `<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+    const body =
+      '<w:p>' + sized('The ferry came at noon.') + '</w:p>' +
+      '<w:p>' + sized('The letter ') + del('1', 'Mara Vale', '2026-11-01T10:00:00Z', '<w:r><w:rPr><w:sz w:val="96"/></w:rPr><w:delText xml:space="preserve">never </w:delText></w:r>') + run('arrived.') + '</w:p>';
+    const bytes = docx({ body });
+    const read = await readDocx(bytes, { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    // The deleted run is not the paragraph's own text, so its size is not the paragraph's own size.
+    expect(srcOf(read.value.document.blocks[1])?.['fontSizeRel']).toBeUndefined();
+    // Review mode stores what accept mode stores.
+    const accept = await readDocx(bytes, { tracked: 'accept' });
+    expect(read.value.document).toEqual(accept.ok ? accept.value.document : undefined);
+    // The rejected walk holds the big run as live text, so the paragraph's relative size stands there.
+    expect(srcOf(read.value.review?.rejected.blocks[1])?.['fontSizeRel']).toBe(4);
+  });
+
+  it('keeps a whitespace-only change, so the two texts still differ by it', async () => {
+    const body =
+      '<w:p>' + run('ice') + ins('1', 'Mara Vale', '2026-11-01T10:00:00Z', run(' ')) + run('cream') + '</w:p>' +
+      '<w:p>' + run('salt') + del('2', 'Mara Vale', '2026-11-02T09:00:00Z', delRun(' ')) + run('water') + '</w:p>';
+    const read = await readDocx(docx({ body }), { tracked: 'review' });
+    expect(read.ok).toBe(true);
+    if (!read.ok) return;
+    const review = read.value.review;
+    expect(review).toBeDefined();
+    if (review === undefined) return;
+    expect(mdOf(read.value.document.blocks, 0)).toBe('ice cream');
+    expect(mdOf(review.rejected.blocks, 0)).toBe('icecream');
+    expect(mdOf(read.value.document.blocks, 1)).toBe('saltwater');
+    expect(mdOf(review.rejected.blocks, 1)).toBe('salt water');
+    // A space is a fragment the two texts differ by, so it is a change a reader can put back or take out.
+    expect(review.changes).toEqual([
+      { blockIndex: 0, change: { kind: 'insert', text: ' ', author: 'Mara Vale', date: '2026-11-01T10:00:00Z' } },
+      { blockIndex: 1, change: { kind: 'delete', text: ' ', author: 'Mara Vale', date: '2026-11-02T09:00:00Z' } },
+    ]);
+    expect(review.alignment).toEqual({ acceptedOfRejected: [0, 1], rejectedOfAccepted: [0, 1] });
+  });
+});

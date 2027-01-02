@@ -61,6 +61,18 @@
  * footnote's text at the page's foot and an endnote's at the document's end — the recipe's two placements are the
  * format's own (exporter.md §3).
  *
+ * ## The pending review
+ *
+ * A document whose manifest entry still holds pending suggestions and comments (review.md) is written with Word's own
+ * tracked changes and comments: an inserted fragment becomes an `InsertedTextRun` over the body text it already stands
+ * in, a deleted one a `DeletedTextRun` where its words would come back, and a comment a `CommentRangeStart` /
+ * `CommentRangeEnd` / `CommentReference` around the passage it is anchored to, with the comments part carrying what the
+ * reviewer said. The walk that places them is `review-docx.ts`; an entry that no longer matches its body is re-anchored
+ * there, never thrown, and a mark that cannot be written where the entry put it is left out and named in the compile log.
+ * A document whose body the compile rewrote — its cross-references or citations resolved — carries no review at all, for
+ * the same reason, and the log says so. A document with nothing pending is written exactly as it was, and so is every
+ * other format.
+ *
  * ## Text XML cannot carry
  *
  * Every run, chapter label, TOC entry and core property passes through
@@ -77,7 +89,9 @@
 import type * as Docx from 'docx';
 import { chapterHeadings, contentsEntries, contentsHeading, hasTitlePage, headingsByBlock, outlineOf, titlePageLines, type RenderInput } from './render-input.js';
 import { matterEntries, matterHeading, matterPrintsList, matterText, signatureLineText, type BackMatterBlock, type MatterBlock } from './matter.js';
-import { isNumberedParagraph, parseProse, plainRuns, type ParsedProse, type ProseBlock, type Run } from './prose.js';
+import type { ReviewComment, ReviewEntry, ReviewSuggestion } from '@caotang/review';
+import { isNumberedParagraph, markRun, parseProse, plainRuns, type ParsedProse, type ProseBlock, type Run } from './prose.js';
+import { reviewWalk, type ReviewItem, type ReviewTally, type ReviewWalk } from './review-docx.js';
 import { decodePlacementTitle, placementCaptionOf } from '@caotang/pictures';
 import type { FigurePack, ResolvedFigure } from './figures.js';
 import type { CrossRefEntry, CrossRefPlan } from './crossref.js';
@@ -117,10 +131,18 @@ function extentOf(width: number, height: number): { readonly width: number; read
 type DocxModule = typeof Docx;
 type Block = Docx.FileChild;
 
-/** Renders the whole project as a `.docx` and returns the package bytes. */
-export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
+/** Renders the whole project as a `.docx` and returns the package bytes; `notes` collects what the compile log says. */
+export async function renderDocx(input: RenderInput, notes: string[] = []): Promise<Uint8Array> {
   const docx: DocxModule = await import('docx');
   const children: Block[] = [];
+  /** The comments the file carries, in the order their references are written. Empty for a compile with no review. */
+  const comments: Docx.ICommentOptions[] = [];
+  /** The `w:id`s the tracked changes and the comments draw from, document-wide: Word wants each of them unique. */
+  const ids = { revision: 1, comment: 0 };
+  /** What the review wrote, for the one line the compile log says about it. */
+  const reviewed = { documents: 0, suggestions: 0, comments: 0 };
+  const reviewContext: ReviewContext | undefined =
+    input.review === undefined || input.review.size === 0 ? undefined : { docx, comments, ids, notes, reviewed };
   const backMatter: BackMatterBlock[] = [];
   /** Whether a front-matter page beyond the title page was emitted before the body began. */
   let sawMatter = false;
@@ -190,7 +212,7 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
       case 'frontmatter':
         if (block.fmKind !== 'titlepage') {
           sawMatter = true;
-          children.push(...matterParagraphs(docx, input, block, noteIdOf));
+          children.push(...matterParagraphs(docx, input, block, noteIdOf, reviewContext));
         }
         break;
       case 'chapter':
@@ -223,13 +245,21 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
         }
         const sceneStart = children.length;
         const parsed = parseProse(block.body);
+        const review = bodyReviewOf(reviewContext, {
+          entry: input.review?.get(block.docId),
+          body: block.body,
+          stored: input.reviewBodies?.get(block.docId) ?? block.body,
+          parsed,
+          title: block.title,
+        });
         const numbers = input.template.paragraphNumbers ? outline.paragraphNumbers.get(block) : undefined;
         let ordinal = 0;
         for (const prose of parsed.blocks) {
           const number = isNumberedParagraph(prose) ? numbers?.[ordinal++] : undefined;
           const lead = number === undefined ? undefined : `${number} `;
-          children.push(...proseParagraphs(docx, prose, 0, input.figures, noteIdOf(parsed.notes), lead, xref));
+          children.push(...proseParagraphs(docx, prose, 0, input.figures, noteIdOf(parsed.notes), lead, xref, review));
         }
+        review?.close();
         if (breakBody && section === undefined && children.length > sceneStart) {
           const first = children[sceneStart] as Docx.Paragraph | undefined;
           if (first !== undefined) children[sceneStart] = new docx.Paragraph({ ...first.options, pageBreakBefore: true });
@@ -289,9 +319,9 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
   const declarationBlocks = backMatter.filter((block) => block.bmKind === 'declaration');
   for (const block of backMatter) {
     if (block.bmKind === 'declaration') continue;
-    children.push(...matterParagraphs(docx, input, block, noteIdOf));
+    children.push(...matterParagraphs(docx, input, block, noteIdOf, reviewContext));
   }
-  const declarationChildren: Block[] = declarationBlocks.flatMap((block) => matterParagraphs(docx, input, block, declarationNoteIdOf));
+  const declarationChildren: Block[] = declarationBlocks.flatMap((block) => matterParagraphs(docx, input, block, declarationNoteIdOf, reviewContext));
   const separateDeclaration = input.notes === 'endnote' && declarationChildren.length > 0;
   if (!separateDeclaration) children.push(...declarationChildren);
 
@@ -329,8 +359,16 @@ export async function renderDocx(input: RenderInput): Promise<Uint8Array> {
     styles: styleDefinitions(docx, deepest),
     footnotes: notesRecord(footnotes),
     endnotes: notesRecord(endnotes),
+    // The comments part is written only when a comment went out, so a file with no review carries the parts it always did.
+    ...(comments.length === 0 ? {} : { comments: { children: comments } }),
     sections,
   });
+
+  if (reviewed.documents > 0 || reviewed.comments > 0) {
+    notes.push(
+      `docx: tracked changes written for ${count(reviewed.documents, 'document')} (${count(reviewed.suggestions, 'suggestion')}) and ${count(reviewed.comments, 'comment')}`,
+    );
+  }
 
   return new Uint8Array(await docx.Packer.toArrayBuffer(document));
 }
@@ -342,10 +380,13 @@ const DOCX_PAGE_SIZES = {
 } as const;
 
 /** The note resolver a body's parsed notes are given, as the DOCX main loop builds one per body. */
-type NoteIdOf = (defs: ParsedProse['notes']) => (noteId: string) => { readonly id: number; readonly endnote: boolean } | undefined;
+type NoteIdOf = (defs: ParsedProse['notes']) => NoteResolver;
+
+/** A note's identifier to the `w:id` its marker refers to, or `undefined` when the body defines no such note. */
+type NoteResolver = (noteId: string) => { readonly id: number; readonly endnote: boolean } | undefined;
 
 /** One front- or back-matter page: its heading on a page of its own, the writer's prose, a list's entries, the signature line. */
-function matterParagraphs(docx: DocxModule, input: RenderInput, block: MatterBlock, noteIdOf: NoteIdOf): Docx.Paragraph[] {
+function matterParagraphs(docx: DocxModule, input: RenderInput, block: MatterBlock, noteIdOf: NoteIdOf, context?: ReviewContext): Docx.Paragraph[] {
   const out: Docx.Paragraph[] = [];
   const heading = matterHeading(input, block);
   if (heading !== '') {
@@ -356,7 +397,15 @@ function matterParagraphs(docx: DocxModule, input: RenderInput, block: MatterBlo
     // The whole field is one Markdown document: blank lines inside a code block or before a reference definition keep their meaning.
     const parsed = parseProse(text);
     const resolve = noteIdOf(parsed.notes);
-    for (const prose of parsed.blocks) out.push(...proseParagraphs(docx, prose, 0, input.figures, resolve));
+    const review = bodyReviewOf(context, {
+      entry: block.docId === undefined ? undefined : input.review?.get(block.docId),
+      body: text,
+      stored: text,
+      parsed,
+      title: matterHeading(input, block),
+    });
+    for (const prose of parsed.blocks) out.push(...proseParagraphs(docx, prose, 0, input.figures, resolve, undefined, undefined, review));
+    review?.close();
   }
   for (const entry of matterEntries(block)) {
     out.push(new docx.Paragraph({ children: [new docx.TextRun(stripXmlIllegal(`• ${entry}`))] }));
@@ -579,36 +628,38 @@ function proseParagraphs(
   block: ProseBlock,
   indent: number,
   figures: FigurePack | undefined,
-  noteId?: (noteId: string) => { readonly id: number; readonly endnote: boolean } | undefined,
+  noteId?: NoteResolver,
   lead?: string,
   crossref?: CrossRefPlan,
+  review?: BodyReview,
 ): Docx.Paragraph[] {
   switch (block.kind) {
     case 'paragraph': {
       // A labelled table caption (`Table: … {#tbl:name}`, exporter.md §2): the word, a SEQ field and the caption.
       if (block.label !== undefined && crossref?.items.has(block.label) === true) {
-        return tableCaptionParagraph(docx, block, crossref, noteId, figures);
+        return tableCaptionParagraph(docx, block, crossref, noteId, figures, review);
       }
-      return [paragraph(docx, lead === undefined ? block.runs : [{ text: lead }, ...block.runs], indent, noteId)];
+      return [paragraph(docx, lead === undefined ? block.runs : [{ text: lead }, ...block.runs], indent, noteId, review)];
     }
     case 'heading':
-      return [paragraph(docx, block.runs.map((run) => ({ ...run, strong: true })), indent, noteId)];
+      // `markRun` keeps the body offsets the runs stand at, so a pending change inside a heading can still be placed.
+      return [paragraph(docx, block.runs.map((run) => markRun(run, { strong: true })), indent, noteId, review)];
     case 'break':
       return [centred(docx, '* * *')];
     case 'figure':
       return figureParagraphs(docx, block, figures, crossref);
     case 'quote':
-      return block.blocks.flatMap((inner) => proseParagraphs(docx, inner, indent + QUOTE_INDENT, figures, noteId, undefined, crossref));
+      return block.blocks.flatMap((inner) => proseParagraphs(docx, inner, indent + QUOTE_INDENT, figures, noteId, undefined, crossref, review));
     case 'list':
       return block.items.flatMap((item, index) => {
         const marker = block.ordered ? `${index + 1}. ` : '• ';
         return item.flatMap((inner, position) =>
-          proseParagraphs(docx, inner, indent + LIST_INDENT, figures, noteId, position === 0 ? marker : undefined, crossref),
+          proseParagraphs(docx, inner, indent + LIST_INDENT, figures, noteId, position === 0 ? marker : undefined, crossref, review),
         );
       });
     case 'code':
       return block.text.split('\n').map((line) =>
-        paragraph(docx, [{ text: line, code: true }], indent, noteId),
+        paragraph(docx, [{ text: line, code: true }], indent, noteId, review),
       );
   }
 }
@@ -638,13 +689,16 @@ function tableCaptionParagraph(
   docx: DocxModule,
   block: Extract<ProseBlock, { kind: 'paragraph' }>,
   crossref: CrossRefPlan,
-  noteId?: (noteId: string) => { readonly id: number; readonly endnote: boolean } | undefined,
+  noteId?: NoteResolver,
   figures?: FigurePack,
+  review?: BodyReview,
 ): Docx.Paragraph[] {
   const item = labelledEntry(crossref, block.label);
-  if (item === undefined) return [paragraph(docx, block.runs, 0, noteId)];
+  if (item === undefined) return [paragraph(docx, block.runs, 0, noteId, review)];
   const images = block.runs.filter((run) => run.image !== undefined);
-  if (images.length === 0) return [numberedCaption(docx, item, block.runs.map((run) => textRun(docx, run, noteId)))];
+  const captionChildren = (runs: readonly Run[]): Docx.ParagraphChild[] =>
+    review === undefined ? runs.map((run) => textRun(docx, run, noteId)) : review.children(runs, noteId);
+  if (images.length === 0) return [numberedCaption(docx, item, captionChildren(block.runs))];
   // A picture in the caption is a picture: route each image run through the figure renderer (so it embeds with its
   // alt text as the `docPr descr`), and keep the one numbered table caption beside it.
   const out: Docx.Paragraph[] = [];
@@ -652,7 +706,7 @@ function tableCaptionParagraph(
     if (run.image !== undefined) out.push(...figureParagraphs(docx, { kind: 'figure', image: run.image }, figures, crossref));
   }
   const textRuns = block.runs.filter((run) => run.image === undefined);
-  out.push(numberedCaption(docx, item, textRuns.map((run) => textRun(docx, run, noteId))));
+  out.push(numberedCaption(docx, item, captionChildren(textRuns)));
   return out;
 }
 
@@ -704,11 +758,12 @@ function paragraph(
   docx: DocxModule,
   runs: readonly Run[],
   indent: number,
-  noteId?: (noteId: string) => { readonly id: number; readonly endnote: boolean } | undefined,
+  noteId?: NoteResolver,
+  review?: BodyReview,
 ): Docx.Paragraph {
   return new docx.Paragraph({
     indent: indent > 0 ? { left: indent } : undefined,
-    children: runs.map((run) => textRun(docx, run, noteId)),
+    children: review === undefined ? runs.map((run) => textRun(docx, run, noteId)) : review.children(runs, noteId),
   });
 }
 
@@ -733,4 +788,202 @@ function runMarks(run: Run): { readonly bold?: true; readonly italics?: true; re
     italics: run.em === true ? true : undefined,
     font: run.code === true ? MONO_FONT : undefined,
   };
+}
+
+/**
+ * What a compile's review needs document-wide: the comments part, the ids Word wants unique, the compile log's notes
+ * and the counts its one line about the review names.
+ */
+interface ReviewContext {
+  readonly docx: DocxModule;
+  readonly comments: Docx.ICommentOptions[];
+  readonly ids: { revision: number; comment: number };
+  readonly notes: string[];
+  readonly reviewed: { documents: number; suggestions: number; comments: number };
+}
+
+/** One document's pending review as the renderer writes it. */
+interface BodyReview {
+  /** The paragraph children one run list becomes, with the document's pending changes written into them. */
+  children(runs: readonly Run[], noteId?: NoteResolver): Docx.ParagraphChild[];
+  /** What the walk wrote and what it left out, said in the compile log. */
+  close(): void;
+}
+
+/**
+ * One document's review as the renderer asks for it: the entry, the body it is written into, the body its offsets are
+ * into, that body's parse and the title the compile log names it by.
+ */
+interface ReviewRequest {
+  readonly entry: ReviewEntry | undefined;
+  /** The body the renderer writes. */
+  readonly body: string;
+  /** The body the entry's offsets are into: the stored body, which a compile may have rewritten. */
+  readonly stored: string;
+  /** The parse of `body`, which tells the walk which offsets the file writes as the body's own characters. */
+  readonly parsed: ParsedProse;
+  readonly title: string;
+}
+
+/** The options a tracked-change run takes. `docx` declares `date` required; a change the entry dates no time for writes none. */
+type TrackedRunOptions = ConstructorParameters<DocxModule['InsertedTextRun']>[0];
+
+/**
+ * The value a comment with no date is given. `docx` writes the clock's own `new Date()` for a comment handed none,
+ * which would stamp a reviewer's comment with the compile's time; a value whose `toISOString` is undefined leaves the
+ * attribute out, as an entry that names no time asks.
+ */
+const NO_COMMENT_DATE = { toISOString: () => undefined } as unknown as Date;
+
+/** A number with the word it counts, in the singular or the plural. */
+const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * One document's pending review, walked and written: `undefined` when the project holds no entry for the document, so a
+ * document with nothing pending is written exactly as it was, and when the compile rewrote the body the entry's offsets
+ * are into — which is named in the log rather than written at an offset into another text.
+ */
+function bodyReviewOf(context: ReviewContext | undefined, request: ReviewRequest): BodyReview | undefined {
+  if (context === undefined || request.entry === undefined) return undefined;
+  const { entry, body, stored, parsed, title } = request;
+  if (stored !== body) {
+    context.notes.push(
+      `docx: the review of "${title}" was left out because this compile rewrote its body (${count(entry.suggestions.length, 'suggestion')} and ${count(entry.comments.length, 'comment')})`,
+    );
+    return undefined;
+  }
+  const { docx } = context;
+  const walk: ReviewWalk = reviewWalk(body, entry, parsed);
+  /** This document's comments, by the id the entry gives them — local to the entry — to the `w:id` their range carries. */
+  const commentIds = new Map<string, number>();
+  const written = new Set<string>();
+  const commentIdOf = (comment: ReviewComment): number => {
+    const held = commentIds.get(comment.id);
+    if (held !== undefined) return held;
+    const id = context.ids.comment;
+    context.ids.comment += 1;
+    commentIds.set(comment.id, id);
+    return id;
+  };
+  const write = (items: readonly ReviewItem[], noteId?: NoteResolver): Docx.ParagraphChild[] => {
+    const out: Docx.ParagraphChild[] = [];
+    for (const item of items) {
+      switch (item.kind) {
+        case 'text':
+          out.push(
+            item.inserted === undefined
+              ? textRun(docx, { ...item.run, text: item.text }, noteId)
+              : insertedRun(docx, context, item.run, item.text, item.inserted),
+          );
+          break;
+        case 'delete':
+          out.push(deletedRun(docx, context, item.suggestion));
+          break;
+        case 'comment-start':
+          out.push(new docx.CommentRangeStart(commentIdOf(item.comment)));
+          break;
+        case 'comment-end':
+          out.push(new docx.CommentRangeEnd(commentIdOf(item.comment)));
+          break;
+        case 'comment-reference': {
+          const id = commentIdOf(item.comment);
+          // The comments part carries each comment once, written when its reference is: a comment nothing points at is not one.
+          if (!written.has(item.comment.id)) {
+            written.add(item.comment.id);
+            context.comments.push(commentOptions(docx, id, item.comment));
+          }
+          // Word writes a comment's reference inside a run of its own; `docx` hands it over as a bare paragraph child.
+          out.push(new docx.TextRun({ children: [new docx.CommentReference(id)] }));
+          break;
+        }
+      }
+    }
+    return out;
+  };
+  return {
+    children: (runs, noteId) => write(walk.items(runs), noteId),
+    close() {
+      settleReview(context, title, walk.tally);
+    },
+  };
+}
+
+/** A piece of the body an insertion covers, as Word's own inserted run. */
+function insertedRun(docx: DocxModule, context: ReviewContext, run: Run, text: string, suggestion: ReviewSuggestion): Docx.ParagraphChild {
+  return new docx.InsertedTextRun(trackedOptions(context, suggestion, { text: stripXmlIllegal(text), ...runMarks(run) }));
+}
+
+/**
+ * A deleted fragment as the deleted run Word shows. The fragment is written as the review holds it — markup, spaces and
+ * line breaks included — because it is the text that would come back, and a reader that reads the file back has to find
+ * the fragment that was written. Its words are not parsed into marks: a tracked deletion carries no formatting of its
+ * own. The walk leaves out a fragment that spans a paragraph break, which one deleted run cannot carry.
+ */
+function deletedRun(docx: DocxModule, context: ReviewContext, suggestion: ReviewSuggestion): Docx.ParagraphChild {
+  return new docx.DeletedTextRun(trackedOptions(context, suggestion, { text: stripXmlIllegal(suggestion.text) }));
+}
+
+/** A tracked-change run's options: the change's own author — Caotang when it names none — and its date only when it has one. */
+function trackedOptions(
+  context: ReviewContext,
+  suggestion: ReviewSuggestion,
+  rest: { readonly text: string } & ReturnType<typeof runMarks>,
+): TrackedRunOptions {
+  const id = context.ids.revision;
+  context.ids.revision += 1;
+  return {
+    id,
+    author: suggestion.author ?? 'Caotang',
+    ...(suggestion.date === undefined ? {} : { date: suggestion.date }),
+    ...rest,
+  } as TrackedRunOptions;
+}
+
+/** One comment as the comments part carries it: the reviewer's words, name and date — and no date when the entry names none. */
+function commentOptions(docx: DocxModule, id: number, comment: ReviewComment): Docx.ICommentOptions {
+  const parsed = comment.date === undefined ? Number.NaN : Date.parse(comment.date);
+  return {
+    id,
+    author: comment.author ?? 'Caotang',
+    date: Number.isFinite(parsed) ? new Date(parsed) : NO_COMMENT_DATE,
+    children: [new docx.Paragraph({ children: [new docx.TextRun(stripXmlIllegal(comment.text))] })],
+  };
+}
+
+/** What one document's review wrote, counted for the compile log, with a note for what the walk could not write. */
+function settleReview(context: ReviewContext, title: string, tally: ReviewTally): void {
+  const { notes, reviewed } = context;
+  if (tally.dropped > 0) {
+    notes.push(
+      `docx: ${count(tally.dropped, 'suggestion')} in "${title}" no longer ${tally.dropped === 1 ? 'matches' : 'match'} the text and ${tally.dropped === 1 ? 'was' : 'were'} dropped`,
+    );
+  }
+  if (tally.unplaced > 0) {
+    notes.push(
+      `docx: ${count(tally.unplaced, 'suggestion')} in "${title}" ${tally.unplaced === 1 ? 'stands' : 'stand'} in no text this file writes, so ${tally.unplaced === 1 ? 'it was' : 'they were'} left out`,
+    );
+  }
+  if (tally.partial > 0) {
+    notes.push(
+      `docx: ${count(tally.partial, 'suggestion')} in "${title}" ${tally.partial === 1 ? 'covers' : 'cover'} words this file writes as markup, so only part of the change could be marked`,
+    );
+  }
+  if (tally.spanning > 0) {
+    notes.push(
+      `docx: ${count(tally.spanning, 'suggestion')} in "${title}" ${tally.spanning === 1 ? 'spans' : 'span'} a paragraph break, which this file cannot mark as a deletion, so ${tally.spanning === 1 ? 'it was' : 'they were'} left out`,
+    );
+  }
+  if (tally.commentsDropped > 0) {
+    notes.push(
+      `docx: ${count(tally.commentsDropped, 'comment')} in "${title}" no longer ${tally.commentsDropped === 1 ? 'matches' : 'match'} the text it ${tally.commentsDropped === 1 ? 'was' : 'were'} anchored to and ${tally.commentsDropped === 1 ? 'was' : 'were'} dropped`,
+    );
+  }
+  if (tally.commentsUnplaced > 0) {
+    notes.push(
+      `docx: ${count(tally.commentsUnplaced, 'comment')} in "${title}" ${tally.commentsUnplaced === 1 ? 'stands' : 'stand'} in text this file does not write, so ${tally.commentsUnplaced === 1 ? 'it was' : 'they were'} left out`,
+    );
+  }
+  reviewed.suggestions += tally.suggestions;
+  reviewed.comments += tally.comments;
+  if (tally.suggestions > 0) reviewed.documents += 1;
 }

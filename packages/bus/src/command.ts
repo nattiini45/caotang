@@ -213,6 +213,9 @@ export const COMMAND_NAMES = [
   // A hall's starter written into the project (halls.md §5.1): skeleton, vocabulary, labels, recipes, instructions, hooks, filters, a goal and codex
   // entries as one undo group. `agentRisk: 'never'`; its descriptor is `descriptors-halls.ts`, its apply the store's (`commands-halls.ts`).
   'hall.apply',
+  // A document's pending review, written or cleared (review.md, issue #439). `agentRisk: 'never'`: the entry is the writer's own
+  // record of what a redline left pending against a body, and an agent settles its suggestions through its own path, never this.
+  'review.set',
   // The hall key and the codex labels cleared, and nothing else (halls.md §5.2): no node, no document, no recipe, no hook.
   // `agentRisk: 'never'`, like the apply it undoes.
   'hall.clear',

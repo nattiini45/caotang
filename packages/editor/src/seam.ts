@@ -182,10 +182,25 @@ export interface AgentEditInfo {
  * §15: how `showAgentEdit` landed an edit. `suggestions` means the marks are on screen; `replaced` means the text was swapped in
  * as `setContent` does, with `reason` saying why. `off` means the editor was not mounted in review mode, so no notice is owed;
  * `no-layer` means review mode was asked for but the review layer could not be loaded, so the writer is told.
+ * #439: `review` means marks of no tool call — a stored review — were on screen. The text was replaced and **none of them was
+ * settled**: `unsettled` is how many were there, and the app keeps its entry for them. `state()` reads nothing pending afterwards
+ * because the marks left the screen, not because the writer resolved them.
  */
 export type AgentEditOutcome =
   | { landed: 'suggestions'; suggestions: number }
-  | { landed: 'replaced'; reason: 'off' | 'no-layer' | 'unsaved' | 'diff' | 'mismatch' | 'superseded' };
+  | { landed: 'replaced'; reason: 'off' | 'no-layer' | 'unsaved' | 'diff' | 'mismatch' | 'superseded' }
+  | { landed: 'replaced'; reason: 'review'; unsettled: number };
+
+/**
+ * #439: how `showReview` landed. `suggestions` means the marks are on screen. `replaced` means the review was not shown as marks,
+ * with `reason` saying why: `diff` and `mismatch` put the accepted text there by replacement, while `no-layer`, `unsaved` and
+ * `superseded` leave the document, the view and the store exactly as they were — the app keeps the entry, and the next open shows
+ * it. There is no `off`: a stored review is shown whatever `agentEditMode` says, so the review layer is loaded when the mount did
+ * not load it, and a layer that cannot load is the `no-layer` the writer is told about.
+ */
+export type ReviewShowOutcome =
+  | { landed: 'suggestions'; suggestions: number }
+  | { landed: 'replaced'; reason: 'no-layer' | 'unsaved' | 'diff' | 'mismatch' | 'superseded' };
 
 /** One pending suggestion, as the review bar and the agent panel show it. */
 export interface ReviewSuggestion {
@@ -216,6 +231,16 @@ export interface ReviewState {
  * §15's resolution calls. Each is Lane 1 (undoable with Ctrl+Z) and returns how many suggestions it resolved. Accepting writes
  * nothing, because the store already holds the accepted text; rejecting changes the body, so autosave stores it as the writer's edit.
  */
+/**
+ * #439: a history transaction that changed a stored review's marks, as the editor's review calls report it.
+ */
+export interface StoredReviewHistoryChange {
+  readonly direction: 'undo' | 'redo';
+  /** The generation of the stored review on screen before the transaction, and after it; 0 is none. */
+  readonly before: number;
+  readonly after: number;
+}
+
 export interface ReviewApi {
   state(): ReviewState;
   subscribe(listener: () => void): () => void;
@@ -229,6 +254,22 @@ export interface ReviewApi {
   /** Moves the selection to the next or previous pending suggestion, wrapping round. */
   next(): boolean;
   previous(): boolean;
+  /**
+   * #439: the body projection with every pending suggestion rejected — insertions out, deletions back — read from the live document, so
+   * it follows a resolution and an edit. The accepted body while nothing is pending, and the plain body when the review layer is not
+   * loaded. `getContent()` is the other half of the pair: the body with every pending suggestion accepted.
+   */
+  rejectedBody(): string;
+  /**
+   * #439: the generation of the stored review whose marks are on screen, or 0 when none is. Each landed `showReview` mints one that
+   * no other review of this editor takes, and it follows its marks through undo and redo; marks of an agent's edit are none.
+   */
+  storedGeneration(): number;
+  /**
+   * #439: hears of every undo or redo that changed a stored review's marks, after the transaction, until the returned function is
+   * called. A plain edit, a resolution and a replacement report nothing.
+   */
+  onStoredHistory(listener: (change: StoredReviewHistoryChange) => void): () => void;
 }
 
 /** §15's widening of the instance: an agent edit shown as marks, and the calls that resolve them. */
@@ -236,9 +277,20 @@ export interface ReviewableEditorInstance extends EditorInstance {
   /**
    * Shows `nextBody`, which the store already holds, as suggestion marks over the text on screen, grouped as one turn. Falls back to
    * `setContent` (and says so in the outcome) when the editor is not in review mode, holds unsaved edits, or the marks would not
-   * project back to `nextBody` exactly.
+   * project back to `nextBody` exactly. #439: while marks of no tool call are on screen — a stored review — it always falls back,
+   * and never settles one of them.
    */
   showAgentEdit(nextBody: string, info: AgentEditInfo): Promise<AgentEditOutcome>;
+  /**
+   * #439: shows a stored review in place. The difference from `rejectedBody` to `acceptedBody` — the body the store holds — is
+   * marked as suggestions that belong to no tool call, so they count as pending and never make a per-turn row. Works whatever
+   * `agentEditMode` says: the review layer is loaded when the mount did not load it. The marked document is prepared off-screen and
+   * committed in one step, and only while no newer load and no edit of the writer's has arrived; marks that would not project back
+   * to `acceptedBody` exactly put the accepted text there instead. Anything else — the layer cannot load, the editor holds unsaved
+   * edits, a newer load took over — leaves the document, the view and the store untouched, and says so in the outcome. The store is
+   * never re-seated on the rejected text.
+   */
+  showReview(rejectedBody: string, acceptedBody: string): Promise<ReviewShowOutcome>;
   readonly review: ReviewApi;
 }
 

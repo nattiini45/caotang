@@ -84,9 +84,11 @@ export type {
   LoadDiagnostics,
   LossWarningGroup,
   ReviewApi,
+  ReviewShowOutcome,
   ReviewState,
   ReviewSuggestion,
   ReviewableEditorInstance,
+  StoredReviewHistoryChange,
   TextAnchor,
 } from './seam.js';
 

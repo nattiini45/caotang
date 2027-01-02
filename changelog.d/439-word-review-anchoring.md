@@ -1,0 +1,54 @@
+---
+section: Fixed
+---
+
+- A review keeps a change that only adds or removes a space or a tab, and a comment that spanned words a change deleted stays on the words that remain (#439).
+- A comment whose passage is gone from the scene is no longer written over other words: a Word compile leaves it out and the compile log says so (#439).
+- A pending deletion follows the text around it after the scene was edited, so a Word compile marks it where it belongs instead of leaving it out (#439).
+- A suggestion keeps its own reviewer's name after other suggestions were resolved, instead of crediting a different reviewer (#439).
+- An emoji is no longer cut in half when a review is derived or re-anchored (#439).
+- A very large rewrite is refused before the review is derived, instead of stalling the page that shows the import (#439).
+- Opening a scene's review no longer discards typing that is not saved yet: the review waits until the scene is opened again (#439).
+- A review that arrives late no longer replaces newer text that a load or the agent put into the scene (#439).
+- The rejected text of a review is never shown as the scene's text while the review is being prepared (#439).
+- Resolving a suggestion no longer loses the stored review when the scene's save fails or another text was stored: the review is written only once the scene holds the text the choice was made against, and the choice is asked for again otherwise (#439).
+- Leaving a scene right after resolving a suggestion no longer abandons the choice: the scene's text and its review are both stored (#439).
+- Undo and redo of a choice now bring the stored review back or take it away with the marks, with the reviewer's name and date (#439).
+- A comment from a Word file is placed on the passage it was written against, not on an earlier passage that reads the same (#439).
+- A scene that a tracked change inserted as a whole keeps its review, and a scene whose matching is ambiguous is imported without one instead of with a guessed one (#439).
+- The Word import preview now says how many suggestions and comments the import keeps, and which scenes it must import without their tracked changes, and why (#439).
+- A suggestion keeps its own reviewer's name though the scene was edited above it, instead of crediting another reviewer (#439).
+- A pending deletion whose words already stand in the scene is left out of the review and counted, instead of being marked a second time (#439).
+- A comment whose passage reads the same in several places after an edit is left out, instead of being put on a passage it may not be about (#439).
+- Opening a scene's review says which suggestions and comments it could not place in the scene's text, instead of dropping them in silence (#439).
+- A choice the scene's save did not confirm is asked for again even if you typed since, instead of being dropped (#439).
+- A scene opened again while a choice made in it is still being stored waits for it, instead of showing a review that was already settled (#439).
+- A change whose words read the same in several places is marked where the words around it stand, so rejecting it no longer takes the same words out of another sentence (#439).
+- A comment on the first words that survive a deletion is kept, instead of being dropped because the deletion ended where those words begin (#439).
+- A suggestion that a second undo brings back keeps its reviewer's name and date (#439).
+- Two identical changes whose surroundings no longer stand both keep their mark, instead of the first taking the words the second needs; where fewer occurrences than changes still stand, the later changes keep them and the earlier one is left out and counted (#439).
+- A deletion that still stands at the very start or end of the scene is kept, instead of being left out because its words also stand elsewhere (#439).
+- An undo that brings back one of two identical insertions names the reviewer whose change is pending, and an insertion that lost only its first word still names the reviewer who made it (#439).
+- A change whose words were shortened by an edit keeps its own reviewer's name and id, instead of crediting another reviewer whose words read the same (#439).
+- Where the same words overlap, opening a scene's review no longer lets an earlier change take the only place the later ones could share: the later changes keep their marks and the earlier one is left out and counted (#439).
+- A change whose words still stand where the scene's own text surrounds them keeps its mark, even when an identical change after it has no copy left; it is no longer moved onto another reviewer's words (#439).
+- A change whose marked word was shortened keeps its own reviewer's name and id although the mark carries the space behind the word (#439).
+- A change whose surrounding words are gone no longer takes the place that a later identical change alone names: rejecting the two no longer removes words you wrote and leaves a reviewed insertion standing (#439).
+- A change whose own words still surround it keeps its mark although a later identical change kept no words around its copy (#439).
+- A change whose every place belongs to a later identical change is left out and counted, instead of taking that place and pushing the later change onto words you wrote (#439).
+- Opening a scene's review with many identical changes no longer freezes the page: the places they could stand on are read once (#439).
+- A change that no later identical change needs is no longer left out because a later one of the same words has nowhere to stand (#439).
+- A change is no longer left out because a later identical change's own words stand on both sides of the place it needs: what a change passes on to the ones before it is the last place it can stand on itself (#439).
+- A change no longer lands on the copy of an earlier reviewer's passage: a place that only one reviewer's words name stays that reviewer's, whichever side of it the change stands (#439).
+- A change that is left out because its own place cannot be told no longer costs a later identical change the place its words name (#439).
+- A later identical change keeps its own place although the change an earlier one was placed around cannot stand there any more (#439).
+- A change that is left out because two of the places it could stand on are equally near no longer costs an earlier identical change the place it could have stood on (#439).
+- Opening a scene's review no longer freezes the page when many identical changes are left out at once: what they are read from is read once (#439).
+- A change that cannot be told apart from another no longer clears a review that could still be marked: it is left out, and the changes before it keep their marks (#439).
+- A change that can stand once the review is read again is no longer left out together with an earlier one that cannot (#439).
+- A change is no longer left out because a later identical change that is itself left out reserved the place it could stand on: the review is read again without the change that cannot stand (#439).
+- Opening a scene's review no longer freezes the page when many identical changes are equally near to where they stood: the places they could stand on are read by search (#439).
+- A change is no longer left out because the review was read again without a change that cannot stand and that reading was never tried further: a reading the review already made is expanded, so the change it exposes is not skipped (#439).
+- Where two readings of a review leave out as many changes, the one that named fewer refusals now wins, so a change whose own words still surround it is no longer moved for refusals that recovered nothing (#439).
+- Opening a scene's review with many identical changes beside many deletions no longer takes seconds: what a deletion is looked for in is read once (#439).
+- Opening a scene's review with many deletions that kept the same words around them no longer fills the memory of the page: what they are looked for in is read once for those words (#439).

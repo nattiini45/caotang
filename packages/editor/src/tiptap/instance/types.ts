@@ -59,9 +59,13 @@ export interface TiptapMountOptions extends EditorMountOptions {
   /**
    * §15: where an approved agent edit lands. `ghost` (the default) replaces the text, as `setContent` does. `suggestions` loads the
    * review layer when the editor mounts, and `showAgentEdit` then shows the edit as marks. A change takes effect on the next mount.
+   * A stored review (`showReview`, #439) loads the layer whatever this says, so a document with no review never loads it.
    */
   agentEditMode?: 'ghost' | 'suggestions';
-  /** How the review layer is fetched. Absent, it is the dynamic import above; a test passes its own to stand in for the layer. */
+  /**
+   * How the review layer is fetched: by a mount in review mode, and by `showReview` when the mount did not load it. Absent, it is the
+   * dynamic import above; a test passes its own to stand in for the layer.
+   */
   loadReviewLayer?: () => Promise<SuggestionLayer>;
   /** Default `true`, which is Tiptap's own default. Pass `false` if the app owns the stylesheet. */
   injectCSS?: boolean;

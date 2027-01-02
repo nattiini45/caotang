@@ -416,6 +416,9 @@ importers:
       '@caotang/retrieval':
         specifier: workspace:*
         version: link:../../packages/retrieval
+      '@caotang/review':
+        specifier: workspace:*
+        version: link:../../packages/review
       '@caotang/screenplay':
         specifier: workspace:*
         version: link:../../packages/screenplay
@@ -526,6 +529,9 @@ importers:
       '@caotang/pictures':
         specifier: workspace:*
         version: link:../pictures
+      '@caotang/review':
+        specifier: workspace:*
+        version: link:../review
       '@caotang/skills':
         specifier: workspace:*
         version: link:../skills
@@ -916,6 +922,9 @@ importers:
       '@caotang/pictures':
         specifier: workspace:*
         version: link:../pictures
+      '@caotang/review':
+        specifier: workspace:*
+        version: link:../review
       '@caotang/screenplay':
         specifier: workspace:*
         version: link:../screenplay
@@ -1543,6 +1552,8 @@ importers:
         specifier: workspace:*
         version: link:../store
 
+  packages/review: {}
+
   packages/scan:
     dependencies:
       '@caotang/codex':
@@ -1658,6 +1669,9 @@ importers:
       '@caotang/pictures':
         specifier: workspace:*
         version: link:../pictures
+      '@caotang/review':
+        specifier: workspace:*
+        version: link:../review
       '@caotang/screenplay':
         specifier: workspace:*
         version: link:../screenplay

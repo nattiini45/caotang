@@ -19,6 +19,7 @@
 
 import type { HookCheck, ProjectHook, ProjectMacro } from '@caotang/bus';
 import { isRecord } from '@caotang/ids';
+import { writeEntry } from '@caotang/review';
 import type { PermissionRule } from './agent-rules.js';
 import { jsonValueProblem } from './json-value.js';
 import { requiredManifestVersion } from './manifest.js';
@@ -639,6 +640,13 @@ export function serializeManifest(
   if (manifest.codexTypeLabels !== undefined && Object.keys(manifest.codexTypeLabels).length > 0) {
     const pairs = Object.entries(manifest.codexTypeLabels).map(([type, label]): [string, string] => [type, str(label, `codexTypeLabels.${type}`)]);
     members.push(member('codexTypeLabels', oneLine(pairs)));
+  }
+  // review.md: each document's pending review, keyed by document id and written through the canonical entry writer, so the
+  // file holds exactly the fields the reader keeps. Members keep the order the manifest holds them in, and nothing is written
+  // for a project with nothing pending.
+  if (manifest.review !== undefined && Object.keys(manifest.review).length > 0) {
+    const lines = Object.entries(manifest.review).map(([docId, entry]) => member(docId, criterion(writeEntry(entry), `review.${docId}`)));
+    members.push(member('review', objectBlock(lines, 1)));
   }
   if (manifest.timeline !== undefined && (manifest.timeline.lens !== undefined || manifest.timeline.calendar !== undefined)) {
     members.push(member('timeline', timelineSettings(manifest.timeline)));

@@ -5,6 +5,12 @@
  *
  * This module opens the archive and its parts, fills the walk state, hands the body to body.ts and the inline runs to
  * runs.ts, then gathers the pictures and metadata into the result. A batch zip of `.docx` files is read here too.
+ *
+ * **Review mode (#439).** `tracked: 'review'` reads the file twice: once as a reader who accepted every change (the
+ * document the import stores) and once as one who rejected every change. The pair, with the changes and comments the
+ * first walk recorded, is what a pending review is derived from — so the two texts can never disagree about anything
+ * but the tracked changes themselves. Each block is returned with the block of the other walk that came from the same
+ * paragraph, so a whole paragraph a change deleted or inserted is known, never inferred.
  */
 
 import type { ImportDocument } from '@caotang/import-core';
@@ -14,42 +20,37 @@ import { openZip, type ImportArchive } from '@caotang/import-read/zip';
 import { applyRelativeSizes, readBody } from './body.js';
 import { kid, parseCore, parseNotes, parseNumbering, parseRels, parseStyles } from './parts.js';
 import { EMPTY_CHANGES, EMPTY_DROPPED, type WalkState } from './state.js';
-import type { DocxChanges, DocxDropped, DocxError, DocxImport, DocxOptions, DocxResult } from './types.js';
+import type { DocxChanges, DocxDropped, DocxError, DocxImport, DocxOptions, DocxResult, DocxReview, DocxReviewAlignment, DocxReviewPlace, TrackedMode } from './types.js';
 
-export type { DocxChanges, DocxDropped, DocxError, DocxImport, DocxOptions, DocxResult, TrackedMode } from './types.js';
+export type { DocxChanges, DocxDropped, DocxError, DocxImport, DocxOptions, DocxResult, DocxReview, DocxReviewAlignment, DocxReviewChange, DocxReviewComment, DocxReviewPlace, TrackedMode } from './types.js';
 
-/** Read one opened `.docx` archive. */
-export async function readDocxArchive(archive: ImportArchive, options: DocxOptions = {}): Promise<DocxResult> {
-  const documentEntry = archive.entry('word/document.xml');
-  if (documentEntry === undefined) return { ok: false, error: { kind: 'not-docx' } };
-  const read = await archive.read('word/document.xml');
-  if (!read.ok) return { ok: false, error: { kind: 'archive', message: read.error.message } };
-  const parsed = readXml(read.value);
-  if (!parsed.ok) return { ok: false, error: { kind: 'not-xml', message: parsed.error.message } };
+/** The parts of the archive every walk of one file shares. */
+interface Parts {
+  readonly styles: WalkState['styles'];
+  readonly numbering: WalkState['numbering'];
+  readonly rels: WalkState['rels'];
+  readonly footnotes: WalkState['footnotes'];
+  readonly endnotes: WalkState['endnotes'];
+  readonly comments: WalkState['comments'];
+}
 
-  const textOfPart = async (path: string): Promise<string> => {
-    const entry = archive.entry(path);
-    if (entry === undefined) return '';
-    const bytes = await archive.read(path);
-    if (!bytes.ok) return '';
-    return new TextDecoder().decode(bytes.value);
-  };
-
-  const state: WalkState = {
+/** A blank walk over the same parts, reading the tracked changes one way. */
+function newWalk(options: DocxOptions, parts: Parts, tracked: TrackedMode, reviewWalk: boolean): WalkState {
+  return {
     options: {
-      tracked: options.tracked ?? 'accept',
+      tracked,
       underlineAs: options.underlineAs ?? 'italic',
       images: options.images ?? true,
       comments: options.comments ?? true,
       unit: options.unit,
       refPrefix: options.refPrefix ?? 'import:docx-image-',
     },
-    styles: parseStyles(await textOfPart('word/styles.xml')),
-    numbering: parseNumbering(await textOfPart('word/numbering.xml')),
-    rels: parseRels(await textOfPart('word/_rels/document.xml.rels')),
-    footnotes: parseNotes(await textOfPart('word/footnotes.xml'), 'footnote'),
-    endnotes: parseNotes(await textOfPart('word/endnotes.xml'), 'endnote'),
-    comments: parseNotes(await textOfPart('word/comments.xml'), 'comment'),
+    styles: parts.styles,
+    numbering: parts.numbering,
+    rels: parts.rels,
+    footnotes: parts.footnotes,
+    endnotes: parts.endnotes,
+    comments: parts.comments,
     blocks: [],
     losses: [],
     notes: [],
@@ -68,9 +69,89 @@ export async function readDocxArchive(archive: ImportArchive, options: DocxOptio
     noteIndex: 0,
     imageIndex: 0,
     openComments: new Map(),
+    reviewChanges: [],
+    reviewComments: [],
+    sourceBlocks: [],
     tocDepth: 0,
+    reviewWalk,
+    inChange: false,
+  };
+}
+
+/**
+ * How the two walks of a review read line up: the blocks each source element of the body pushed in each walk, paired by
+ * position. Both walks read the same elements in the same order, so a block only one of them holds is a whole paragraph
+ * a tracked change deleted or inserted.
+ */
+function alignmentOf(accepted: WalkState, rejected: WalkState): DocxReviewAlignment {
+  const acceptedOfRejected = new Array<number>(rejected.blocks.length).fill(-1);
+  const rejectedOfAccepted = new Array<number>(accepted.blocks.length).fill(-1);
+  for (const [source, own] of accepted.sourceBlocks.entries()) {
+    const other = rejected.sourceBlocks[source];
+    if (other === undefined) break;
+    for (let at = 0; at < Math.min(own.to - own.from, other.to - other.from); at += 1) {
+      acceptedOfRejected[other.from + at] = own.from + at;
+      rejectedOfAccepted[own.from + at] = other.from + at;
+    }
+  }
+  return { acceptedOfRejected, rejectedOfAccepted };
+}
+
+/**
+ * The block a change or a comment sits in: its paragraph's block in the accepted document, or, when a tracked change
+ * deleted the whole paragraph so the accepted document holds none, the block the rejected document holds.
+ */
+function placeOf(accepted: WalkState, rejected: WalkState, source: number): DocxReviewPlace {
+  const own = accepted.sourceBlocks[source];
+  if (own !== undefined && own.to > own.from) return { blockIndex: own.from };
+  const other = rejected.sourceBlocks[source];
+  return other !== undefined && other.to > other.from ? { rejectedBlockIndex: other.from } : {};
+}
+
+/** The walk's blocks and side tables as an import document. */
+function documentOf(state: WalkState, core: { title: string; author: string; language: string }, assets: WalkState['assets']): ImportDocument {
+  return {
+    blocks: state.blocks,
+    footnotes: state.notes,
+    comments: state.commentList,
+    assets,
+    losses: state.losses,
+    metadata: {
+      ...(core.title === '' ? {} : { title: core.title }),
+      ...(core.author === '' ? {} : { author: core.author }),
+      ...(core.language === '' ? {} : { language: core.language }),
+    },
+  };
+}
+
+/** Read one opened `.docx` archive. */
+export async function readDocxArchive(archive: ImportArchive, options: DocxOptions = {}): Promise<DocxResult> {
+  const documentEntry = archive.entry('word/document.xml');
+  if (documentEntry === undefined) return { ok: false, error: { kind: 'not-docx' } };
+  const read = await archive.read('word/document.xml');
+  if (!read.ok) return { ok: false, error: { kind: 'archive', message: read.error.message } };
+  const parsed = readXml(read.value);
+  if (!parsed.ok) return { ok: false, error: { kind: 'not-xml', message: parsed.error.message } };
+
+  const textOfPart = async (path: string): Promise<string> => {
+    const entry = archive.entry(path);
+    if (entry === undefined) return '';
+    const bytes = await archive.read(path);
+    if (!bytes.ok) return '';
+    return new TextDecoder().decode(bytes.value);
   };
 
+  const parts: Parts = {
+    styles: parseStyles(await textOfPart('word/styles.xml')),
+    numbering: parseNumbering(await textOfPart('word/numbering.xml')),
+    rels: parseRels(await textOfPart('word/_rels/document.xml.rels')),
+    footnotes: parseNotes(await textOfPart('word/footnotes.xml'), 'footnote'),
+    endnotes: parseNotes(await textOfPart('word/endnotes.xml'), 'endnote'),
+    comments: parseNotes(await textOfPart('word/comments.xml'), 'comment'),
+  };
+
+  const tracked = options.tracked ?? 'accept';
+  const state = newWalk(options, parts, tracked, false);
   const body = kid(parsed.document.root, 'body');
   if (body === undefined) return { ok: false, error: { kind: 'not-docx' } };
 
@@ -91,19 +172,24 @@ export async function readDocxArchive(archive: ImportArchive, options: DocxOptio
   }
 
   const core = parseCore(await textOfPart('docProps/core.xml'));
-  const document: ImportDocument = {
-    blocks: state.blocks,
-    footnotes: state.notes,
-    comments: state.commentList,
-    assets: state.assets.filter((asset) => assetData.has(asset.ref)),
-    losses: state.losses,
-    metadata: {
-      ...(core.title === '' ? {} : { title: core.title }),
-      ...(core.author === '' ? {} : { author: core.author }),
-      ...(core.language === '' ? {} : { language: core.language }),
-    },
-  };
+  const document = documentOf(state, core, state.assets.filter((asset) => assetData.has(asset.ref)));
   if (state.blocks.length === 0) return { ok: false, error: { kind: 'empty' } };
+
+  let review: DocxReview | undefined;
+  if (tracked === 'review') {
+    // The same file as a reader who rejected every change sees it. `reviewWalk` keeps its note numbering in step with
+    // the accepted walk and refuses the pictures inside tracked changes as the accepted walk does, so the two texts
+    // differ only where a tracked change says they do.
+    const rejected = newWalk(options, parts, 'reject', true);
+    readBody(body, rejected);
+    applyRelativeSizes(rejected);
+    review = {
+      rejected: documentOf(rejected, core, rejected.assets.filter((asset) => assetData.has(asset.ref))),
+      changes: state.reviewChanges.map(({ source, change }) => ({ ...placeOf(state, rejected, source), change })),
+      comments: state.reviewComments.map(({ source, comment }) => ({ ...placeOf(state, rejected, source), comment })),
+      alignment: alignmentOf(state, rejected),
+    };
+  }
 
   return {
     ok: true,
@@ -117,6 +203,7 @@ export async function readDocxArchive(archive: ImportArchive, options: DocxOptio
       dropped: state.dropped,
       deletions: state.deletions,
       remoteImages: state.remoteImages,
+      ...(review === undefined ? {} : { review }),
     },
   };
 }
@@ -157,6 +244,8 @@ export async function readDocxZip(bytes: Uint8Array, options: DocxOptions = {}):
     deletions: [],
     remoteImages: [],
   };
+  const review: DocxReview = { rejected: { blocks: [], footnotes: [], comments: [], assets: [], losses: [], metadata: {} }, changes: [], comments: [], alignment: { acceptedOfRejected: [], rejectedOfAccepted: [] } };
+  let reviewed = false;
   for (const [index, path] of files.entries()) {
     const skip = (why: string): void => {
       merged.document.losses?.push({ code: 'unsupported', message: `The Word file “${path}” ${why}, so it is skipped.` });
@@ -187,6 +276,26 @@ export async function readDocxZip(bytes: Uint8Array, options: DocxOptions = {}):
     for (const key of Object.keys(merged.dropped) as (keyof DocxDropped)[]) merged.dropped[key] += read.value.dropped[key];
     merged.deletions.push(...read.value.deletions.map((deletion) => ({ ...deletion, blockIndex: deletion.blockIndex + offset })));
     for (const target of read.value.remoteImages) if (!merged.remoteImages.includes(target)) merged.remoteImages.push(target);
+    if (read.value.review !== undefined) {
+      reviewed = true;
+      // The rejected document is split on its own, so its own side tables are keyed to its own blocks, which the next
+      // file's blocks carry on from; the changes and comments are keyed to the walk each block index belongs to.
+      const rejectedOffset = review.rejected.blocks.length;
+      review.rejected.blocks.push(...read.value.review.rejected.blocks);
+      review.rejected.footnotes?.push(...(read.value.review.rejected.footnotes ?? []).map((note) => ({ ...note, blockIndex: note.blockIndex + rejectedOffset })));
+      review.rejected.comments?.push(...(read.value.review.rejected.comments ?? []).map((note) => ({ ...note, blockIndex: note.blockIndex + rejectedOffset })));
+      review.rejected.assets?.push(...(read.value.review.rejected.assets ?? []));
+      review.rejected.losses?.push(...(read.value.review.rejected.losses ?? []).map((loss) => ({ ...loss, ...(loss.blockIndex === undefined ? {} : { blockIndex: loss.blockIndex + rejectedOffset }) })));
+      review.alignment.acceptedOfRejected.push(...read.value.review.alignment.acceptedOfRejected.map((block) => (block < 0 ? -1 : block + offset)));
+      review.alignment.rejectedOfAccepted.push(...read.value.review.alignment.rejectedOfAccepted.map((block) => (block < 0 ? -1 : block + rejectedOffset)));
+      const carried = <T extends { blockIndex?: number; rejectedBlockIndex?: number }>(entry: T): T => ({
+        ...entry,
+        ...(entry.blockIndex === undefined ? {} : { blockIndex: entry.blockIndex + offset }),
+        ...(entry.rejectedBlockIndex === undefined ? {} : { rejectedBlockIndex: entry.rejectedBlockIndex + rejectedOffset }),
+      });
+      review.changes.push(...read.value.review.changes.map(carried));
+      review.comments.push(...read.value.review.comments.map(carried));
+    }
     if (merged.title === '') merged.title = read.value.title;
     if (merged.author === '') merged.author = read.value.author;
     if (merged.language === '') merged.language = read.value.language;
@@ -195,5 +304,5 @@ export async function readDocxZip(bytes: Uint8Array, options: DocxOptions = {}):
     const skipped = (merged.document.losses ?? []).map((loss) => loss.message ?? '').filter((message) => message !== '');
     return { ok: false, error: { kind: 'empty', ...(skipped.length === 0 ? {} : { message: `No Word file in the batch contained importable text. ${skipped.join(' ')}` }) } };
   }
-  return { ok: true, value: merged };
+  return { ok: true, value: { ...merged, ...(reviewed ? { review } : {}) } };
 }

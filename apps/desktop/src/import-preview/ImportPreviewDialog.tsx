@@ -18,6 +18,7 @@ import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
 import { messageOf } from '@caotang/ids';
 
+import type { ExecutionOutcome } from '@caotang/bus';
 import { createEmptyManifest, type RuntimeStore } from '@caotang/store';
 import type { ProjectSession } from '../app/session.js';
 import { createFolderProject, createProject, type Opened } from '../app/lifecycle.js';
@@ -56,12 +57,19 @@ import {
   type PreviewHelpers,
   type PreviewPlan,
   type PreviewSettings,
+  type ReviewInput,
 } from './model.js';
 import { closeImportPreview, currentImportPreview, type OpenImportPreview } from './requests.js';
 import { INITIAL_READ, stepImportPreview, stepPreviewRead, type ImportPreviewEvent, type ImportPreviewPhase } from './phase.js';
 import { BinderPane, RuleChips, TextPane, createsProject, importProjectName, valuesFor } from './preview-panes.js';
 import { CodexSection, FieldsSection, NO_ANSWERS, OptionsSection, ReportSection, RowsGrid, type Answer, type PreviewAnswers } from './preview-sections.js';
 import './import-preview.css';
+
+/** The ids `binder.importTree` made, in the order of the nodes the commit wrote. */
+function createdIdsOf(outcome: ExecutionOutcome): string[] {
+  const result = outcome.result as { readonly nodeIds?: unknown } | null;
+  return Array.isArray(result?.nodeIds) ? result.nodeIds.filter((id): id is string => typeof id === 'string') : [];
+}
 
 export default function ImportPreviewDialog({ session, store, onOpenProject, request, helpers }: { session: ProjectSession; store: RuntimeStore; onOpenProject: (opened: Opened) => void; request: OpenImportPreview; helpers: PreviewHelpers }): ReactNode {
   useLingui();
@@ -145,11 +153,19 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
   // The preview's Worker (if any) is released when the dialog goes away, including when a newer import replaces it.
   useEffect(() => () => source.dispose?.(), [source]);
 
+  // The settings the plan is made with: a failed re-read keeps the last prepared settings' plan, so the preview is never stranded (#600).
+  const plannedWith = failedRead !== null && read.prepared !== null ? read.prepared : settings;
   // `read` changes when an off-thread read lands, so the source's cached document for these settings is fresh.
   const plan: PreviewPlan | null = useMemo(() => {
     if (!ready || reading) return null;
-    return source.plan(failedRead !== null && read.prepared !== null ? read.prepared : settings, edits.overrides);
-  }, [ready, reading, source, settings, edits.overrides, read, failedRead]);
+    return source.plan(plannedWith, edits.overrides);
+  }, [ready, reading, source, plannedWith, edits.overrides]);
+  // What a source that read something beside the document needs to derive its pending review (#439): the report's counts and
+  // refusals before Import, and the entries to write after the tree's one command.
+  const reviewInput: ReviewInput | null = useMemo(
+    () => (plan === null ? null : { plan, settings: plannedWith, overrides: edits.overrides, excluded: edits.excluded, helpers }),
+    [plan, plannedWith, edits.overrides, edits.excluded, helpers],
+  );
   const shown = useMemo(() => (plan === null ? [] : applyEdits(plan.tree, edits)), [plan, edits]);
   const rows = useMemo(() => visibleRows(shown, collapsed), [shown, collapsed]);
   const extraScan = useMemo(() => (ready ? (source.scanExtra?.(settings) ?? []) : []), [ready, source, settings]);
@@ -226,7 +242,8 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
   };
 
   const commit = async (): Promise<void> => {
-    if (plan === null || commitRefusal !== undefined || !send({ type: 'commit' })) return;
+    const asked = reviewInput;
+    if (plan === null || asked === null || commitRefusal !== undefined || !send({ type: 'commit' })) return;
     let opened: Opened | null = null;
     const releaseOpened = async (): Promise<void> => {
       if (opened === null) return;
@@ -306,8 +323,25 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
         failCommit(explain(result.error));
         return;
       }
+      // A Word import's pending review (#439) is written after the tree's one command, so the import stays one undo step: one
+      // `review.set` for each document that has one, and nothing written for a document whose review could not be derived. The
+      // bodies the import stored are handed back, so the derivation stands against the picture paths the project holds.
+      const createdIds = createdIdsOf(result.value);
+      const storedBodies = new Map<string, string>();
+      for (const { index } of built.written) {
+        const docId = createdIds[index];
+        const stored = docId === undefined ? undefined : target.state.documents.get(docId)?.body;
+        if (docId !== undefined && stored !== undefined) storedBodies.set(docId, stored);
+      }
+      const review = source.reviewEntries?.({ ...asked, commit: built, createdIds, storedBodies });
+      const unkeptReviews: string[] = [];
+      for (const entry of review?.entries ?? []) {
+        const written = target.dispatch('review.set', { docId: entry.docId, entry: entry.entry });
+        if (!written.ok) unkeptReviews.push(explain(written.error));
+      }
       const scanned = scan.sentence(source.fileName);
-      finish([importedSentence(source.fileName, built), ...(scanned === undefined ? [] : [scanned])].join(' '), true);
+      const unkeptReview = unkeptReviews.length === 0 ? [] : [t`The tracked changes were imported, but they could not be kept as suggestions: ${{ reason: unkeptReviews.join(' ') }}`];
+      finish([importedSentence(source.fileName, built), ...(scanned === undefined ? [] : [scanned]), ...unkeptReview, ...(review?.skipped ?? [])].join(' '), true);
     } catch (failure: unknown) {
       await releaseOpened();
       failCommit(messageOf(failure));
@@ -317,7 +351,7 @@ export default function ImportPreviewDialog({ session, store, onOpenProject, req
   const importLabel = plan === null ? t`Import` : (source.importLabel?.(plan, settings) ?? t`Import ${plural({ chapters: plan.counts.chapters }, { one: '# chapter', other: '# chapters' })}`);
   const manualEdits = plural({ count: editCount(edits) }, { one: '# manual edit', other: '# manual edits' });
   const keepThem = plural({ count: editCount(edits) }, { one: 'it', other: 'them' });
-  const sourceReport = plan === null ? [] : (source.report?.(plan) ?? []);
+  const sourceReport = useMemo(() => (plan === null || reviewInput === null ? [] : (source.report?.(plan, reviewInput) ?? [])), [source, plan, reviewInput]);
 
   return (
     <Modal

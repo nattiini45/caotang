@@ -17,12 +17,14 @@
 import { plural, t } from '@lingui/core/macro';
 
 import type { ImportTreeNode } from '@caotang/bus';
+import type { ReviewEntry } from '@caotang/review';
 import type { canonicalizeBody, canonicalizeBodyWithWarnings } from '@caotang/editor';
 import type { importScanSentence, scanImport } from '@caotang/harness';
-import type { keepsImportedBody } from '@caotang/store';
+import type { keepsImportedBody, rewritePictureRefs } from '@caotang/store';
 
 import { formatCount } from '../i18n/locale.js';
 import type { ProjectSession } from '../app/session.js';
+import type { CommitPlan } from './commit.js';
 import { flattenTree } from './shape.js';
 
 /**
@@ -34,6 +36,8 @@ export interface PreviewHelpers {
   readonly scanImport: typeof scanImport;
   readonly importScanSentence: typeof importScanSentence;
   readonly keepsImportedBody: typeof keepsImportedBody;
+  /** A body's `import:` picture targets replaced by the paths `binder.importTree` stores them under, and the offset map that goes with them. */
+  readonly rewritePictureRefs: typeof rewritePictureRefs;
   readonly canonicalizeBody: typeof canonicalizeBody;
   readonly canonicalizeBodyWithWarnings: typeof canonicalizeBodyWithWarnings;
 }
@@ -214,6 +218,67 @@ export interface CustomCommit {
   (plan: PreviewPlan, session: ProjectSession): Promise<{ readonly ok: true; readonly message?: string } | { readonly ok: false; readonly message: string }>;
 }
 
+/** One document's pending review, written with `review.set` after the tree's one command (review.md, issue #439). */
+export interface ReviewEntryToWrite {
+  readonly docId: string;
+  readonly entry: ReviewEntry;
+}
+
+/** What the dialog hands a source that read something beside the document it imports (Word's tracked changes and comments). */
+export interface ReviewInput {
+  readonly plan: PreviewPlan;
+  readonly settings: PreviewSettings;
+  readonly overrides: PreviewOverrides;
+  /** The nodes the writer left out of the import. */
+  readonly excluded: readonly string[];
+  readonly helpers: PreviewHelpers;
+}
+
+/** What it hands such a source once the tree is written. */
+export interface ReviewEntriesInput extends ReviewInput {
+  readonly commit: CommitPlan;
+  /** The ids `binder.importTree` made, in the order of the commit's nodes. */
+  readonly createdIds: readonly string[];
+  /** The body each created document holds after the import, by id: `binder.importTree` stores the pictures under their own paths. */
+  readonly storedBodies: ReadonlyMap<string, string>;
+}
+
+/** Why a document the import made holds no pending review, or fewer comments than the file had. */
+export type ReviewOmission =
+  /** The rejected text could not be paired with the document: a change to a heading or a paragraph mark split the two plans differently. */
+  | { readonly kind: 'no-counterpart' }
+  /** The two bodies are alike and no comment is left to place. */
+  | { readonly kind: 'nothing-pending' }
+  /** The pair could not be diffed, or a cap would be exceeded. */
+  | { readonly kind: 'refused'; readonly reason: 'too-long' | 'caps' }
+  /** Comments whose passage could not be found in the body the import wrote; they are scene notes only. */
+  | { readonly kind: 'comments-dropped'; readonly count: number }
+  /** The import stored a body this derivation cannot read. */
+  | { readonly kind: 'unmatched' };
+
+/** One document's share of what an import could not keep as a pending review. */
+export interface ReviewOmitted {
+  readonly nodeId: string;
+  readonly title: string;
+  readonly reasons: readonly ReviewOmission[];
+}
+
+/** What a source's derivation answers with: the pending review of each document that has one, and what it could not keep. */
+export interface ReviewOutcome {
+  /** The pending review of each document that has one, written with `review.set` after the tree's one command. */
+  readonly entries: readonly ReviewEntryToWrite[];
+  /** What was not kept, by document and by reason. */
+  readonly omitted: readonly ReviewOmitted[];
+  /** How many suggestions and comments the entries hold, in all. */
+  readonly kept: { readonly suggestions: number; readonly comments: number };
+}
+
+/** What such a source answers the dialog with: the derivation, and what it could not keep in the source's own words. */
+export interface ReviewEntries extends ReviewOutcome {
+  /** One sentence for each kind of review the import skipped, for the completion. */
+  readonly skipped: readonly string[];
+}
+
 /** Text a reader kept out of the blocks that the injection scan still reads (RTF hidden text, link targets), with what it is. */
 export interface ScanExtra {
   /** Where the text is, as the report names it ("hidden text"). */
@@ -264,10 +329,16 @@ export interface ImportPreviewSource {
   metadata?(): { readonly title?: string; readonly author?: string; readonly language?: string };
   /** Hex colours the source knows for vocabulary values it may add (Scrivener label colours). */
   termColors?(): { readonly statuses?: Readonly<Record<string, string>>; readonly labels?: Readonly<Record<string, string>> };
-  report?(plan: PreviewPlan): readonly PreviewReportList[];
+  /** The lists the source adds to the report. A source that keeps something beside the document says what becomes of it here. */
+  report?(plan: PreviewPlan, asked?: ReviewInput): readonly PreviewReportList[];
   importLabel?(plan: PreviewPlan, settings?: PreviewSettings): string;
   /** Writes the import itself, as one undo step. Absent: the dialog commits through `binder.importTree`. */
   readonly commit?: CustomCommit;
+  /**
+   * The pending review of the documents the import made, for a source that read something beside the document (Word's tracked changes
+   * and comments, #439). The dialog writes each with `review.set` after the tree's one command; every other source has none.
+   */
+  reviewEntries?(input: ReviewEntriesInput): ReviewEntries;
   /** The id of the option that brings the pictures in; the pictures are left out when it is off. */
   readonly picturesOption?: string;
   /**

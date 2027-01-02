@@ -74,6 +74,7 @@
     "@caotang/pictures": "workspace:*",
     "@caotang/remote-store": "workspace:*",
     "@caotang/retrieval": "workspace:*",
+    "@caotang/review": "workspace:*",
     "@caotang/screenplay": "workspace:*",
     "@caotang/script": "workspace:*",
     "@caotang/skills": "workspace:*",

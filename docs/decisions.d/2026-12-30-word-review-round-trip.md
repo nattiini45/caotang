@@ -1,0 +1,7 @@
+---
+section: Imports
+---
+
+- [delegated 2026-12-30] The Word tracked-changes round trip (#439) keeps a document's body the all-accepted Markdown and stores what is still pending beside it, in an additive `review` key in `caotang.json` (no `formatVersion` bump) holding only the changed fragments as offsets into that body; the reader's `review` mode returns the file twice, accepted and rejected, and the import derives the entry from the pair. Why: a second copy of the scene in the manifest would drift the moment the writer typed, and `ins`/`del` inside a body file would break the plain-text rule (project-format §3). [review.md, import-docx.md §4, project-format.md §2]
+- [delegated 2026-12-30] A pending review is written by one user-only command, `review.set`, and re-derived from the editor's two projections after a resolution; the agent never writes one, and its own suggestions reach the manifest only through the app. A plain edit does not rewrite the entry: `reanchor` repairs or drops what no longer matches when the document is opened or compiled. [review.md §5, §6, command-bus.md §9]
+- [delegated 2026-12-30] A review holds words only: a picture inside a tracked change is left out of both walks of the file with a loss, and a comment is both a scene note and a review comment on its passage. A DOCX compile writes pending suggestions as Word tracked changes and review comments as Word comments, with no option; no other format writes them. [review.md §8, import-docx.md §4, exporter.md §3]

@@ -60,7 +60,8 @@
  *    the agent's text.
  */
 import { Editor } from '@tiptap/core';
-import { NodeSelection, TextSelection } from '@tiptap/pm/state';
+import type { Node as PmNode } from '@tiptap/pm/model';
+import { EditorState, NodeSelection, TextSelection } from '@tiptap/pm/state';
 import type { Selection, Transaction } from '@tiptap/pm/state';
 import type { Autosave } from '@caotang/store';
 import { countBody } from '@caotang/store';
@@ -77,6 +78,7 @@ import type {
   EditorSelection,
   LoadDiagnostics,
   ReviewApi,
+  ReviewShowOutcome,
   ReviewState,
   TextAnchor,
 } from '../seam.js';
@@ -92,6 +94,8 @@ import type { SuggestionLayer } from './suggestions.js';
 import { editorSession, stepEditorSession, type EditorSessionEvent } from './session.js';
 import { assertElement, currentSelection, mountRoot, restoreOnFocus, textPosition } from './instance/dom.js';
 import { createLaneOneHistory } from './instance/history.js';
+import { historyKindOf } from './history-journal.js';
+import type { StoredReviewHistoryChange } from '../seam.js';
 import { localTrack, storeTrack } from './instance/save-track.js';
 import { createSnapshotCache } from './instance/snapshot.js';
 import type {
@@ -175,10 +179,10 @@ export class LoadSupersededError extends Error {
   }
 }
 
-/** The review calls of an editor that is not in review mode: nothing is ever pending. */
+/** The review calls of an editor that is not in review mode: nothing is ever pending, and its rejected body is its plain body. */
 const IDLE: ReviewState = { pending: 0, byToolCall: [], current: null, selected: 0, position: 0 };
 const none = (): number => 0;
-const INERT_REVIEW: ReviewApi = {
+const INERT_REVIEW: Omit<ReviewApi, 'rejectedBody' | 'storedGeneration' | 'onStoredHistory'> = {
   state: () => IDLE,
   subscribe: () => () => {},
   accept: none,
@@ -245,6 +249,10 @@ const settleStoreWork = async (
   throw new StaleMountError(docId);
 };
 
+/** §15's review layer as its own chunk: what a mount in review mode fetches, and what `showReview` fetches when the mount did not. */
+const fetchReviewLayer = (opts: TiptapMountOptions): Promise<SuggestionLayer> =>
+  (opts.loadReviewLayer ?? (() => import('./suggestions.js').then((module) => module.loadSuggestionLayer())))();
+
 /**
  * The Tiptap implementation of §4's `EditorApi`. Parsing is async, as §5 says, so
  * `mount` is too; everything after it is synchronous except `setContent`.
@@ -272,7 +280,7 @@ export const createTiptapEditorApi = (): TiptapEditorApi => ({
     // editor in ghost mode, where `showAgentEdit` replaces the text.
     const layer =
       opts.agentEditMode === 'suggestions'
-        ? await (opts.loadReviewLayer ?? (() => import('./suggestions.js').then((module) => module.loadSuggestionLayer())))().catch((error: unknown) => {
+        ? await fetchReviewLayer(opts).catch((error: unknown) => {
             console.error('The review layer could not be loaded:', error);
             return null;
           })
@@ -287,10 +295,12 @@ const createInstance = (
   loaded: ParseResult,
   seed: MountSeed,
   historyBase: ParseResult | null,
-  layer: SuggestionLayer | null,
+  initialLayer: SuggestionLayer | null,
 ): TiptapEditorInstance => {
   const docId = opts.docId;
   const { root, focusEl, ghostEl } = mountRoot(host, docId);
+  /** The review layer, as the mount left it; {@link attachLayer} sets it when a stored review loads it on demand (#439). */
+  let layer: SuggestionLayer | null = initialLayer;
 
   let session = editorSession(opts.agentEditMode === 'suggestions' ? layer === null ? 'unavailable' : 'suggestions' : 'ghost', opts.autosave !== undefined);
   const send = (event: EditorSessionEvent): void => {
@@ -316,19 +326,21 @@ const createInstance = (
     ...(opts.onFootnoteOrphaned !== undefined ? { onFootnoteOrphaned: opts.onFootnoteOrphaned } : {}),
     currentLabels: () => liveLabels,
   };
-  const editor = new Editor({
-    element: focusEl,
-    extensions: layer === null ? caotangExtensions(extensionOptions) : layer.extensions(extensionOptions),
-    content: loaded.doc.toJSON(),
-    editable: opts.readOnly !== true,
-    injectCSS: opts.injectCSS ?? true,
-    enableContentCheck: false,
-    // D9: off unless the app turns it on, and set explicitly so the attribute says what the editor does.
-    editorProps: { attributes: { spellcheck: opts.spellcheck === true ? 'true' : 'false' } },
-  });
-
-  const history = createLaneOneHistory(editor, { layer, port: opts.history, base: historyBase, destroyed: isDestroyed });
-  const snapshot = createSnapshotCache(editor, layer);
+  /** The focus view over `doc`. {@link attachLayer} builds it again, because the review marks are part of the schema it is built with. */
+  const buildView = (doc: PmNode): Editor =>
+    new Editor({
+      element: focusEl,
+      extensions: layer === null ? caotangExtensions(extensionOptions) : layer.extensions(extensionOptions),
+      content: doc.toJSON(),
+      editable: opts.readOnly !== true,
+      injectCSS: opts.injectCSS ?? true,
+      enableContentCheck: false,
+      // D9: off unless the app turns it on, and set explicitly so the attribute says what the editor does.
+      editorProps: { attributes: { spellcheck: opts.spellcheck === true ? 'true' : 'false' } },
+    });
+  let editor = buildView(loaded.doc);
+  let history = createLaneOneHistory(editor, { layer, port: opts.history, base: historyBase, destroyed: isDestroyed });
+  let snapshot = createSnapshotCache(editor, layer);
   const body = (): string => (isDestroyed() ? lastBody : snapshot.body());
   const track =
     opts.autosave !== undefined && seed.revision !== undefined
@@ -343,7 +355,7 @@ const createInstance = (
           },
           opts.onSaveStatusChange,
         );
-  const restore = restoreOnFocus(editor.view);
+  let restore = restoreOnFocus(editor.view);
 
   /** A selection's body offsets. The end takes the earlier run at a markup boundary, so the range stops before the markup
  *  that closes the run it selected (seam.ts, PmAssoc). */
@@ -389,6 +401,27 @@ const createInstance = (
     if (collide) history.reset();
   };
 
+  /**
+   * #439: what a stored review is prepared under. `loads` counts the loads this editor has begun and the revisions it was told of,
+   * `userEdits` the writer's own transactions. A review reserves both before it fetches anything and commits only while both are what
+   * it reserved: a newer load owns the document, and the writer's typing is never replaced by a review.
+   */
+  let loads = 0;
+  let userEdits = 0;
+  /**
+   * #439: which stored review is on screen. Each landed `showReview` mints a generation no other takes and remembers the turn its
+   * marks carry, so the generation follows those marks through undo and redo; a turn this editor minted no review for is none.
+   */
+  let storedMinted = 0;
+  const storedGenerations = new Map<number, number>();
+  const storedHistory = new Set<(change: StoredReviewHistoryChange) => void>();
+  /** The generation of the stored review whose marks `turns` name: the newest, or 0 when none of them is a review's. */
+  const generationOf = (turns: readonly number[]): number => {
+    let newest = 0;
+    for (const turn of turns) newest = Math.max(newest, storedGenerations.get(turn) ?? 0);
+    return newest;
+  };
+
   const dispatch = (tr: Transaction, laneOpts?: LaneOptions): void => {
     commit(markLane(tr, laneOpts));
   };
@@ -411,15 +444,41 @@ const createInstance = (
     dispatch(tr.replace(at, until, insertionOf(text, editor.schema, labels)), laneOpts);
   });
 
-  editor.on('update', ({ transaction }) => {
-    if (isDestroyed()) return;
-    // Lane 2 is an agent apply or a restore. The store already holds it, so it is not
-    // a user edit and schedules nothing. Everything else is the user's, undo included.
-    // An accept removes marks and changes no text the store holds (§15), so it is not an edit to save.
-    if (transaction.getMeta('addToHistory') !== false && transaction.getMeta(REVIEW_ACCEPT) !== true) track.noteEdit();
-    opts.onChange?.();
-  });
-  editor.on('selectionUpdate', announce);
+  /** The view's own listeners, on whichever view is current. */
+  const wireView = (): void => {
+    editor.on('update', ({ transaction }) => {
+      if (isDestroyed()) return;
+      // Lane 2 is an agent apply or a restore. The store already holds it, so it is not
+      // a user edit and schedules nothing. Everything else is the user's, undo included.
+      // An accept removes marks and changes no text the store holds (§15), so it is not an edit to save.
+      if (transaction.getMeta('addToHistory') !== false && transaction.getMeta(REVIEW_ACCEPT) !== true) {
+        userEdits += 1;
+        track.noteEdit();
+      }
+      opts.onChange?.();
+    });
+    editor.on('selectionUpdate', announce);
+    // #439: an undo or redo that changed a stored review's marks is told to the app after the transaction, with the generation before
+    // and after, so the entry follows the marks. A plain edit, a resolution and a replacement report nothing.
+    let lastState = editor.state;
+    editor.on('transaction', ({ transaction }) => {
+      const before = lastState;
+      lastState = editor.state;
+      if (isDestroyed() || storedHistory.size === 0 || desk === null) return;
+      const direction = historyKindOf(before, editor.state, transaction);
+      if (direction === null) return;
+      const beforeIds = desk.storedIdsOf(before.doc);
+      const afterIds = desk.storedIdsOf(editor.state.doc);
+      if (beforeIds.length === afterIds.length && beforeIds.every((id, index) => id === afterIds[index])) return;
+      const change: StoredReviewHistoryChange = {
+        direction,
+        before: generationOf(desk.storedTurnsOf(before.doc)),
+        after: generationOf(desk.storedTurnsOf(editor.state.doc)),
+      };
+      for (const listener of [...storedHistory]) listener(change);
+    });
+  };
+  wireView();
 
   const ghost = createGhostPreview(ghostEl, opts.ghost, { ...DEFAULT_EDITOR_LABELS, ...opts.labels });
 
@@ -433,9 +492,8 @@ const createInstance = (
     announce();
   };
 
-  /** Puts a parsed body in the place of the whole document: `setContent`'s last step, and the fallback of `showAgentEdit`. */
-  const landReplacement = (next: ParseResult, setOpts?: SetContentOptions): void => {
-    const replacement = editor.schema.nodeFromJSON(next.doc.toJSON());
+  /** Puts `replacement`, a document on the live schema, in the place of the whole document, and reports the parse the body came from. */
+  const install = (replacement: PmNode, loaded: ParseResult, setOpts?: SetContentOptions): void => {
     // The replacement's source provenance replaces the old one in the same transaction (source-provenance.ts).
     const tr = markLane(
       editor.state.tr
@@ -448,23 +506,114 @@ const createInstance = (
     // replacement is itself an edit and the update event must be the one that sets the flag.
     if (laneOf(setOpts) === 'agent') track.clearLocal();
     commit(tr);
-    noteLoad(next);
+    noteLoad(loaded);
   };
 
+  /** Puts a parsed body in the place of the whole document: `setContent`'s last step, and the fallback of `showAgentEdit`. */
+  const landReplacement = (next: ParseResult, setOpts?: SetContentOptions): void =>
+    install(editor.schema.nodeFromJSON(next.doc.toJSON()), next, setOpts);
+
   // §15: the review marks and the calls that resolve them (the lazily loaded layer's).
-  const desk = layer?.createReview({
-    editor,
-    commit,
-    destroyed: isDestroyed,
-    replace: (next) => landReplacement(next, { historyExcluded: true }),
-    markAgent: (tr) => markLane(tr, { historyExcluded: true }),
-    matches: (doc, next) => serialize(caotangSchema.nodeFromJSON(doc.toJSON())) === serialize(next.doc),
-    loaded: noteLoad,
-  });
+  /** The body `doc`, on the live schema, serializes to: the one reader of a projected document, for the match and for the rejected body. */
+  const bodyOf = (doc: PmNode): string => serialize(caotangSchema.nodeFromJSON(doc.toJSON()));
+  /** Whether `doc`, on the live schema, serializes to exactly the body `next` serializes to: the check a landing makes before it commits. */
+  const matches = (doc: PmNode, next: ParseResult): boolean => bodyOf(doc) === serialize(next.doc);
+  const makeDesk = () =>
+    layer?.createReview({
+      editor,
+      commit,
+      destroyed: isDestroyed,
+      replace: (next) => landReplacement(next, { historyExcluded: true }),
+      markAgent: (tr) => markLane(tr, { historyExcluded: true }),
+      matches,
+      bodyOf,
+      loaded: noteLoad,
+    }) ?? null;
+  let desk = makeDesk();
+
+  /**
+   * The instance's review calls, whichever desk answers them now: the mount's, or the one {@link attachLayer} made. It is one object
+   * a caller may hold for the life of the editor, so a review that arrives after the mount is still answered by the desk that holds
+   * its marks; the listeners are this instance's own and are bound to whichever desk is current.
+   */
+  const reviewListeners = new Set<() => void>();
+  let deskSubscription: (() => void) | null = null;
+  const bindDesk = (): void => {
+    deskSubscription?.();
+    deskSubscription =
+      desk === null
+        ? null
+        : desk.api.subscribe(() => {
+            for (const listener of [...reviewListeners]) listener();
+          });
+  };
+  const current = (): Omit<ReviewApi, 'rejectedBody' | 'storedGeneration' | 'onStoredHistory'> => desk?.api ?? INERT_REVIEW;
+  const review: ReviewApi = {
+    state: () => current().state(),
+    subscribe: (listener) => {
+      reviewListeners.add(listener);
+      if (deskSubscription === null) bindDesk();
+      return () => {
+        reviewListeners.delete(listener);
+        if (reviewListeners.size === 0) {
+          deskSubscription?.();
+          deskSubscription = null;
+        }
+      };
+    },
+    accept: () => current().accept(),
+    reject: () => current().reject(),
+    acceptToolCall: (toolCallId) => current().acceptToolCall(toolCallId),
+    rejectToolCall: (toolCallId) => current().rejectToolCall(toolCallId),
+    acceptAll: () => current().acceptAll(),
+    rejectAll: () => current().rejectAll(),
+    next: () => current().next(),
+    previous: () => current().previous(),
+    // With no layer there are no marks to reject, and after teardown the last body is all that is left: both are the plain body.
+    rejectedBody: () => (desk === null || isDestroyed() ? body() : desk.api.rejectedBody()),
+    // The two #439 members are the instance's own: they answer for whichever desk holds the marks, and for a history transaction
+    // whichever view it ran on.
+    storedGeneration: () => (desk === null || isDestroyed() ? 0 : generationOf(desk.storedTurnsOf(editor.state.doc))),
+    onStoredHistory: (listener) => {
+      storedHistory.add(listener);
+      return () => {
+        storedHistory.delete(listener);
+      };
+    },
+  };
+
+  /**
+   * #439: the review layer arrives after the mount, and the marks are part of the schema the view is built with, so the view is built
+   * again with them, over the document it holds now. Lane 1 starts empty on the new view and the port is told: the kept journal is not
+   * replayed, which is what a Lane 2 replacement of the whole document does to the history anyway.
+   */
+  const attachLayer = (next: SuggestionLayer): void => {
+    const doc = editor.state.doc;
+    // The app names the surface it can see (`aria-label`, `aria-multiline`): the rebuilt view is a new element, so the `aria-*`
+    // attributes the old one carried are put on the new one, or the editor's own rebuild would take the document's name away.
+    const named = new Map<string, string>();
+    for (const name of editor.view.dom.getAttributeNames()) {
+      if (name.startsWith('aria-')) named.set(name, editor.view.dom.getAttribute(name) ?? '');
+    }
+    restore.dispose();
+    editor.destroy();
+    focusEl.replaceChildren();
+    layer = next;
+    editor = buildView(doc);
+    for (const [name, value] of named) editor.view.dom.setAttribute(name, value);
+    history = createLaneOneHistory(editor, { layer: next, port: opts.history, base: null, destroyed: isDestroyed });
+    snapshot = createSnapshotCache(editor, next);
+    restore = restoreOnFocus(editor.view);
+    wireView();
+    desk = makeDesk();
+    if (reviewListeners.size > 0) bindDesk();
+  };
 
   /** `setContent`'s road: parses `text`, rebases the store on it in the agent lane, and hands the parse to `land`. */
   const loadBody = async <T>(text: string, setOpts: SetContentOptions | undefined, land: (next: ParseResult) => T): Promise<T> => {
     if (isDestroyed()) throw new LoadSupersededError(docId);
+    // #439: a stored review still being prepared is superseded by this load, whatever lane it is in.
+    loads += 1;
     send({ type: 'load', lane: laneOf(setOpts) });
     const token = session.token;
     const checkCurrent = (): void => {
@@ -503,14 +652,23 @@ const createInstance = (
 
   /**
    * §15's entry path. The store already holds `text`, so this only shows the difference. It falls back to `setContent` whenever
-   * the marks could be wrong: the projection of the marked document must serialize to exactly the body the store holds.
+   * the marks could be wrong: the projection of the marked document must serialize to exactly the body the store holds. #439: while
+   * marks of no tool call are on screen — a stored review — it always falls back, and none of them is settled.
    */
   const showAgentEdit = async (text: string, info: AgentEditInfo): Promise<AgentEditOutcome> => {
     const replaceOpts: SetContentOptions = { historyExcluded: true, discardUnsaved: true, revision: info.revision };
     // Read before the replacement: its reseat drops the unsaved typing, so afterwards the store reads clean. Typing that is
     // dropped is reported as `unsaved` even when the layer is also missing, so the writer is told about the loss.
     const dirty = track.unsaved();
+    // Read before the replacement too: marks of no tool call are a stored review, which an agent edit never settles. The store holds
+    // `text`, so it goes on screen the way a ghost-mode agent edit puts it there, and the outcome says how many stored marks were on
+    // screen so the app keeps its entry.
+    const unsettled = desk?.unsettled() ?? 0;
     try {
+      if (unsettled > 0) {
+        await setContent(text, replaceOpts);
+        return { landed: 'replaced', reason: 'review', unsettled };
+      }
       if (session.mode !== 'suggestions' || dirty) {
         await setContent(text, replaceOpts);
         return { landed: 'replaced', reason: dirty && session.mode !== 'ghost' ? 'unsaved' : session.mode === 'unavailable' ? 'no-layer' : 'off' };
@@ -522,11 +680,72 @@ const createInstance = (
     }
   };
 
+  /**
+   * #439's entry path: a stored review. Both bodies are parsed and the marked document is prepared off-screen — over a state of the
+   * rejected text that is never put in the view — and only the verified result is committed, in one step, under the generation the
+   * review reserved before it fetched anything. Marks that would not project back to `acceptedBody` exactly put the accepted text
+   * there instead, and the outcome says why (`diff`, `mismatch`). A review that is not shown leaves the document, the view and the
+   * store exactly as they are: the app keeps the entry, and the next open shows it. The store is never re-seated on the rejected
+   * text — the body it holds stays the accepted one, which is what `getContent()` reads.
+   */
+  const showReview = async (rejectedBody: string, acceptedBody: string): Promise<ReviewShowOutcome> => {
+    // Read before anything is fetched: an editor that holds unsaved edits is left alone, and the review waits for the next open.
+    if (track.unsaved()) return { landed: 'replaced', reason: 'unsaved' };
+    // Reserved before the fetch: a load or an edit that arrives while the chunk loads, or while the bodies parse, moves it on, and
+    // this review then lands nothing. A newer load owns the document, and the writer's typing is never replaced by a review.
+    loads += 1;
+    const reserved = { loads, edits: userEdits };
+    const stale = (): 'superseded' | 'unsaved' | null => {
+      if (isDestroyed() || loads !== reserved.loads) return 'superseded';
+      return userEdits !== reserved.edits ? 'unsaved' : null;
+    };
+    const arrived =
+      layer ??
+      (await fetchReviewLayer(opts).catch((error: unknown) => {
+        console.error('The review layer could not be loaded:', error);
+        return null;
+      }));
+    // A layer that cannot load leaves the editor as it is: the document already holds the accepted text, and the app keeps the entry.
+    if (arrived === null) return { landed: 'replaced', reason: 'no-layer' };
+    const afterFetch = stale();
+    if (afterFetch !== null) return { landed: 'replaced', reason: afterFetch };
+    const [rejected, accepted] = await Promise.all([parseWithDiagnostics(rejectedBody), parseWithDiagnostics(acceptedBody)]);
+    // The last gate. Nothing below yields, so the generation cannot move between this check and the commit.
+    const beforeLanding = stale();
+    if (beforeLanding !== null) return { landed: 'replaced', reason: beforeLanding };
+    // The marks are part of the schema the view is built with, so a layer that arrived on demand is attached here — after the gates that leave
+    // the editor as it is, so a review that answers `unsaved`, `superseded` or `no-layer` never rebuilds the view. One that answers `diff` or
+    // `mismatch` has the layer attached and then puts the accepted text in by replacement.
+    if (layer === null) attachLayer(arrived);
+    // Off-screen: the marks are made over the rejected text on a state of its own, so the rejected text is never the editable document
+    // and no body the store must not hold can be read from it. The turn is the desk's and is not recorded as a tool call's, so the
+    // marks count as pending and make no per-turn row.
+    const turn = desk!.nextTurn();
+    let counter = 0;
+    const tracked = arrived.trackAgentEdit(
+      EditorState.create({ doc: editor.schema.nodeFromJSON(rejected.doc.toJSON()) }),
+      editor.schema.nodeFromJSON(accepted.doc.toJSON()),
+      () => `${turn}.${(counter += 1)}`,
+      (tr) => markLane(tr, { historyExcluded: true }),
+    );
+    if (tracked === null || !matches(arrived.project(tracked.doc)?.doc ?? tracked.doc, accepted)) {
+      landReplacement(accepted, { historyExcluded: true });
+      return { landed: 'replaced', reason: tracked === null ? 'diff' : 'mismatch' };
+    }
+    // The review that lands is the one this generation names from here on: its marks carry `turn`, and undo and redo bring them back.
+    storedGenerations.set(turn, (storedMinted += 1));
+    // One commit, in Lane 2: the marked document replaces the whole document, so nothing of the writer's undo reaches it and no
+    // intermediate body was ever the editor's.
+    install(tracked.doc, accepted, { historyExcluded: true });
+    return { landed: 'suggestions', suggestions: desk!.api.state().pending };
+  };
+
   return {
     getContent: () => body(),
     setContent,
     showAgentEdit,
-    review: desk?.api ?? INERT_REVIEW,
+    showReview,
+    review,
     getSelection,
 
     captureAnchor: (): TextAnchor | null => {
@@ -596,6 +815,8 @@ const createInstance = (
     focus: live(undefined, () => editor.view.focus()),
 
     setRevision: live(undefined, (next: number): void => {
+      // The store moved on, as it does for a newer load: a stored review still being prepared lands nothing (#439).
+      loads += 1;
       send({ type: 'acknowledged' });
       track.setRevision(next);
     }),

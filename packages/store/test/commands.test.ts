@@ -1613,8 +1613,9 @@ describe('the bus/store split these applies depend on', () => {
     // (extensions.md §4), so in every project registry they stay descriptor-only; the re-anchoring adds `source.reanchor`,
     // with an apply of the store's own: 96 + 3 + 1 = 100 names, 76 implemented.
     // The research record adds `research.save` and `research.gap`, each with an apply of the store's own: 102 names, 78 implemented.
-    expect(Object.keys(registry)).toHaveLength(102);
-    expect(implemented).toHaveLength(78);
+    // A document's pending review adds `review.set`, with an apply of the store's own: 103 names, 79 implemented.
+    expect(Object.keys(registry)).toHaveLength(103);
+    expect(implemented).toHaveLength(79);
   });
 });
 

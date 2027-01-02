@@ -11,6 +11,7 @@ import { loadComicBook } from '@caotang/comic';
 import type { ProjectDeleteNodeParams } from '@caotang/bus';
 
 import { agentWriteSummary, nodeTitle, type ApplyMap, type ProjectApply } from './apply-support.js';
+import { restoreReviewEntries, takeReviewEntries } from './commands-review.js';
 import type { CodexEntry, TreeNode } from './manifest.js';
 import { assetIdsInText, type UndoRetentionLedger } from './picture-retention.js';
 import { removeNode } from './state.js';
@@ -47,6 +48,9 @@ export function deleteApplies(undoRetention: UndoRetentionLedger | undefined): A
     const countsBefore = { ...state.manifest.derived.wordCounts };
     const removed = removeNode(state, params.nodeId);
     const doomed = new Set(removed.map((entry) => entry.node.id));
+    // A removed document's pending review goes with it: the offsets point into a body that is no longer there, and the
+    // entries travel in the artifact below so the one undo restores the nodes and what was pending against them.
+    const reviewTaken = takeReviewEntries(state, doomed);
     // A deleted node's captured body can spell an inline picture (pictures.md §6.6.1 root 4).
     undoRetention?.note(
       context.commandId,
@@ -82,6 +86,7 @@ export function deleteApplies(undoRetention: UndoRetentionLedger | undefined): A
     const under = removed.length > 1 ? ` and the ${removed.length - 1} nodes under it` : '';
     context.undo.compensate(`restore "${title}"${under}`, () => {
       for (const { node, before } of unlinked) node.comic = structuredClone(before);
+      restoreReviewEntries(state, reviewTaken);
       // Ascending original index, so the removed set's *relative* order comes
       // back. Appended rather than spliced at a captured index: nothing reads a
       // node's position in the serialized array (the binder's order is

@@ -416,7 +416,9 @@ describe('the gate\'s own lists are held against the spec, not against themselve
     // preview's commit, is the same: the agent imports one document at a time through doc.import. `hall.apply` is the same: the agent cannot apply a hall, and `hall.clear` the same, since removing one is the same decision read backwards.
     // `asset.sweep`, the destructive storage sweep (pictures.md §6.6.1), has no tool and cannot be undone: the writer confirms it.
     // `project.setCalendar` is the writer's choice of how a story's days are named (timeline.md §3.8), a dialog setting with no tool over it.
-    expect([...inheritable].sort()).toEqual(['asset.sweep', 'binder.importTree', 'codex.importBatch', 'editor.insert', 'editor.replaceRange', 'extension.install', 'extension.remove', 'extension.setEnabled', 'hall.apply', 'hall.clear', 'hook.delete', 'hook.save', 'macro.delete', 'macro.save', 'mcp.readResource', 'project.setCalendar', 'skill.delete', 'skill.import', 'skill.setEnabled', 'skill.write']);
+    // `review.set` is the same: a pending review is the writer's record of what a redline left against a body (review.md), and the agent settles
+    // its own suggestions through its own path, never by writing the entry.
+    expect([...inheritable].sort()).toEqual(['asset.sweep', 'binder.importTree', 'codex.importBatch', 'editor.insert', 'editor.replaceRange', 'extension.install', 'extension.remove', 'extension.setEnabled', 'hall.apply', 'hall.clear', 'hook.delete', 'hook.save', 'macro.delete', 'macro.save', 'mcp.readResource', 'project.setCalendar', 'review.set', 'skill.delete', 'skill.import', 'skill.setEnabled', 'skill.write']);
     for (const name of inheritable) {
       expect(granted(name, 'agent', { inheritedGrant: 'write-confirm' }).via, name).toBe('inherited');
     }
@@ -463,6 +465,7 @@ describe('the gate\'s own lists are held against the spec, not against themselve
       'codex.importBatch',
       'binder.importTree',
       'hall.apply',
+      'review.set',
       'hall.clear',
     ]);
     expect(byRisk.get('write-confirm')).toContain('doc.write');

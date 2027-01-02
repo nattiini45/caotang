@@ -48,6 +48,7 @@ import * as codexImportDescriptors from './descriptors-codex-import.js';
 import * as importTreeDescriptors from './descriptors-import.js';
 import { hallApply, hallClear } from './descriptors-halls.js';
 import * as macroDescriptors from './descriptors-macros.js';
+import * as reviewDescriptors from './descriptors-review.js';
 import { projectRestoreRun } from './descriptors-run-restore.js';
 import {
   viewSetActiveDocApply,
@@ -206,6 +207,8 @@ const DESCRIPTORS: { readonly [K in CommandName]: CommandRegistry[K]['descriptor
   'binder.importTree': importTreeDescriptors.binderImportTree,
   'hall.apply': hallApply,
   'hall.clear': hallClear,
+  // A document's pending review (review.md, issue #439). Descriptor only; the apply is the store's (`commands-review.ts`).
+  'review.set': reviewDescriptors.reviewSet,
 };
 
 /**

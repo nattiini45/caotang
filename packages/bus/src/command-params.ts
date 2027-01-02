@@ -51,6 +51,7 @@ import type {
 import type { AssetTranscribeParams } from './descriptors-transcription.js';
 import type { ImportTreeParams } from './descriptors-import.js';
 import type { HallApplyParams, HallClearParams } from './descriptors-halls.js';
+import type { ReviewSetParams } from './descriptors-review.js';
 import type { ScriptSetEpisodeMetaParams, ScriptSetShowMetaParams } from './descriptors-av-script.js';
 import type { RecipeScriptFont, SceneNumbersOption } from './descriptors-project.js';
 import type { HookDraft } from './hook-rules.js';
@@ -161,6 +162,7 @@ export interface CommandParams {
   'binder.importTree': ImportTreeParams;
   'hall.apply': HallApplyParams;
   'hall.clear': HallClearParams;
+  'review.set': ReviewSetParams;
 }
 
 /**

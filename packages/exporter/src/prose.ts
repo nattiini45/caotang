@@ -207,6 +207,26 @@ interface ScannedLabels {
 /** Raw body offsets of each text run's mdast node, so a run's marker can be matched to a scanned label's span. */
 const runRaw = new WeakMap<Run, { readonly from: number; readonly to: number }>();
 
+/**
+ * The raw body offsets a run's text stands at, when the parse gave them and every slice since kept them: the run's text
+ * is then the body's own characters, one for one, from `from` to `to`. `undefined` for anything else — a run that is not
+ * the body's own text (inline code, a picture, a hard break, a footnote marker), one a later slice rebuilt without its
+ * source, and one whose text is not as long as the span it came from. A renderer that must place something at an offset
+ * of the body (the DOCX tracked changes) asks here, and writes the run as it stands when the answer is `undefined`.
+ */
+export function runSource(run: Run): { readonly from: number; readonly to: number } | undefined {
+  const raw = runRaw.get(run);
+  return raw !== undefined && raw.to - raw.from === run.text.length ? raw : undefined;
+}
+
+/** A copy of a run with its marks changed, keeping the body offsets its text stands at. */
+export function markRun(run: Run, marks: Partial<Run>): Run {
+  const copy = { ...run, ...marks };
+  const raw = runRaw.get(run);
+  if (raw !== undefined) runRaw.set(copy, raw);
+  return copy;
+}
+
 function scannedLabelsOf(body: string): ScannedLabels {
   const figs = new Map<number, string>();
   const trailing = new Map<number, { readonly name: string; readonly lineStart: number }>();

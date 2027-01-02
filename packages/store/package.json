@@ -25,6 +25,7 @@
     "@caotang/ids": "workspace:*",
     "@caotang/machine": "workspace:*",
     "@caotang/pictures": "workspace:*",
+    "@caotang/review": "workspace:*",
     "@caotang/screenplay": "workspace:*",
     "@caotang/skills": "workspace:*",
     "@caotang/sources": "workspace:*",

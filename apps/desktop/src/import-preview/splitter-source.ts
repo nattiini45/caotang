@@ -26,8 +26,10 @@ import type {
   PreviewNode,
   PreviewOption,
   PreviewPicture,
+  PreviewPlan,
   PreviewReportList,
   PreviewSettings,
+  ReviewInput,
   ScanExtra,
 } from './model.js';
 import { definedFields } from './shape.js';
@@ -73,8 +75,8 @@ export interface SplitterSourceInput {
   readonly pictures?: () => readonly PreviewPicture[];
   /** Text the reader kept out of the blocks that the injection scan must still read (RTF hidden text, link targets). */
   readonly scanExtra?: () => readonly ScanExtra[];
-  /** Lists the reader adds to the report (the encoding it read the file as). */
-  readonly report?: () => readonly PreviewReportList[];
+  /** Lists the reader adds to the report (the encoding it read the file as), with what the dialog hands a source that keeps something beside the document. */
+  readonly report?: (plan: PreviewPlan, asked?: ReviewInput) => readonly PreviewReportList[];
 }
 
 /** A reader's document, with any loss the reader reports apart from the document's own (an encoding that does not fit). */
@@ -129,7 +131,7 @@ export function splitterPreviewSource(input: SplitterSourceInput): ImportPreview
       const title = last?.result.title?.text ?? meta.title;
       return { ...(title === undefined ? {} : { title }), ...definedFields(meta, ['author', 'language']) };
     },
-    report: () => [...(input.report?.() ?? []), ...(last === undefined ? [] : noticesList(last.result, last.tree))],
+    report: (plan, asked) => [...(input.report?.(plan, asked) ?? []), ...(last === undefined ? [] : noticesList(last.result, last.tree))],
     importLabel: (plan) => {
       const chapters = plan.counts.chapters;
       return plural(chapters, { one: 'Import # chapter', other: 'Import # chapters' });

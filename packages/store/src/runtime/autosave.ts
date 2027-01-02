@@ -352,6 +352,11 @@ export interface FlushReport {
   /** The revision after a successful write. */
   readonly revision?: number;
   readonly error?: unknown;
+  /**
+   * The body the scheduler holds for the document after the flush, at the revision the report names — the persisted body, whatever the
+   * outcome. Absent for a document this scheduler does not hold, so a caller that must know what the store holds can tell.
+   */
+  readonly body?: string;
 }
 
 /**
@@ -602,22 +607,23 @@ export function createAutosave(options: AutosaveOptions): Autosave {
 
   async function runFlush(docId: string): Promise<FlushReport> {
     const slot = slots.get(docId);
-    if (!slot || slot.current.producing) return { docId, outcome: 'skipped' };
+    if (!slot) return { docId, outcome: 'skipped' };
+    if (slot.current.producing) return { docId, outcome: 'skipped', body: slot.current.persistedBody };
     send(slot, { type: 'cancel-window' });
     if (slot.current.pending === null || slot.current.reseating > 0 || slot.inFlight !== null) {
-      return { docId, outcome: 'skipped' };
+      return { docId, outcome: 'skipped', body: slot.current.persistedBody };
     }
     const source = slot.current.pending.source;
     const production = materialize(slot, true);
-    if (production === null) return { docId, outcome: 'skipped' };
+    if (production === null) return { docId, outcome: 'skipped', body: slot.current.persistedBody };
     if (!production.ok) {
       send(slot, { type: 'producer-failed', error: production.error });
-      return { docId, outcome: 'failed', error: production.error };
+      return { docId, outcome: 'failed', error: production.error, body: slot.current.persistedBody };
     }
-    if (slot.current.pending === null) return { docId, outcome: 'skipped' };
+    if (slot.current.pending === null) return { docId, outcome: 'skipped', body: slot.current.persistedBody };
     const effects = send(slot, { type: 'take', source, body: production.body });
     const writing = effects.find((effect) => effect.type === 'write');
-    if (writing === undefined) return { docId, outcome: 'unchanged', revision: slot.current.revision };
+    if (writing === undefined) return { docId, outcome: 'unchanged', revision: slot.current.revision, body: slot.current.persistedBody };
     try {
       const attempt = Promise.resolve(write({
         projectId, docId, body: writing.body, expectedRevision: writing.revision,
@@ -629,12 +635,12 @@ export function createAutosave(options: AutosaveOptions): Autosave {
         docId, wordsBefore: countBody(writing.before).words, wordsAfter: countBody(writing.body).words,
       });
       send(slot, { type: 'written', revision: result.revision });
-      return { docId, outcome: result.changed ? 'saved' : 'unchanged', revision: result.revision };
+      return { docId, outcome: result.changed ? 'saved' : 'unchanged', revision: result.revision, body: slot.current.persistedBody };
     } catch (error) {
       slot.inFlight = null;
       const conflict = error instanceof RevisionConflictError;
       send(slot, { type: 'write-failed', error, conflict });
-      return { docId, outcome: conflict ? 'conflict' : 'failed', error };
+      return { docId, outcome: conflict ? 'conflict' : 'failed', error, body: slot.current.persistedBody };
     }
   }
 

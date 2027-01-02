@@ -14,6 +14,7 @@ import type { FigurePack } from './figures.js';
 import type { PictureExportMode } from './types.js';
 import type { BibliographyBlock } from './citations.js';
 import type { CrossRefPlan } from './crossref.js';
+import type { ReviewEntry } from '@caotang/review';
 import { isNumberedParagraph, parseProse } from './prose.js';
 
 export interface RenderInput {
@@ -75,6 +76,18 @@ export interface RenderInput {
    * lists. Absent when no body writes a label or a reference, which is every compile that shipped before them.
    */
   readonly crossref?: CrossRefPlan;
+  /**
+   * Each document's pending review, by document id (review.md): the suggestions and comments a redline left, which a DOCX
+   * compile writes as Word's tracked changes and comments. Absent for every other format — no other one has them — and
+   * for a compile whose project holds nothing pending.
+   */
+  readonly review?: ReadonlyMap<string, ReviewEntry>;
+  /**
+   * The stored body each review entry's offsets are into, by document id (review.md): a compile may rewrite a body — its
+   * cross-references or its citations resolved — and an entry's offsets are into the text the project holds, not into the
+   * rewritten one. A document the map does not hold was not rewritten. Only the DOCX reads it.
+   */
+  readonly reviewBodies?: ReadonlyMap<string, string>;
 }
 
 /** The heading the contents list carries. */
