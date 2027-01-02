@@ -5978,6 +5978,7 @@ msgstr "Caotang could not open its storage"
 
 #. Interpolated values: title is the writer's reference title.
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#: apps/desktop/src/app/open-external.ts
 #: apps/desktop/src/components/CodexReferences.tsx
 #: apps/desktop/src/components/ElicitationCard.tsx
 msgid "Caotang could not open that address."

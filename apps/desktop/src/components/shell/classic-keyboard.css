@@ -1,7 +1,7 @@
 /*
  * Typing on a phone in Classic (docs/architecture/mobile.md §6.5): with the on-screen keyboard up, the narrow toolbar and the status
  * line step away and give their room to the editor. Two ways the keyboard shows: `data-visual-keyboard`, set by
- * components/shell/modern/use-visual-keyboard.ts when only the visual viewport shrinks, and the short focused window that
+ * components/shell/use-visual-keyboard.ts when only the visual viewport shrinks, and the short focused window that
  * interactive-widget=resizes-content makes, the rule Modern's narrow-modern.css carries as well. Classic's own stylesheet keeps the
  * layout; these rules only take the two chrome rows out while the writer types.
  */

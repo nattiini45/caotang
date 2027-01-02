@@ -3,6 +3,8 @@
  * browser through `ExternalLink`, and the WebView never opens a tab or navigates to the address itself; in a browser and the
  * desktop shell there is no host, so the page opens the new tab exactly as it did before.
  */
+import { t } from '@lingui/core/macro';
+
 import { inMobileApp, openExternal } from '../mobile/host.js';
 
 /** What became of a link: the platform opened it, the browser opened a new tab, or the platform refused it. */
@@ -16,4 +18,12 @@ export async function openLink(url: string): Promise<LinkOutcome> {
   if (inMobileApp()) return (await openExternal(url)) ? 'opened' : 'refused';
   window.open(url, '_blank', 'noopener');
   return 'opened-in-browser';
+}
+
+/**
+ * The one sentence the studio shows when an address could not be opened. It lives here, beside the code that asks for the
+ * opening, so every caller shares one entry in the main catalogue instead of carrying it into each lazy chunk's own.
+ */
+export function linkRefusalMessage(): string {
+  return t`Caotang could not open that address.`;
 }

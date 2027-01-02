@@ -24,7 +24,7 @@ import { Menu } from '../shared.js';
 import { noteArrangement, type ShellArrangement } from './arrangement.js';
 import { LazyRegion } from './center-views.js';
 import './classic-keyboard.css';
-import { useVisualKeyboard } from './modern/use-visual-keyboard.js';
+import { useVisualKeyboard } from './use-visual-keyboard.js';
 import type { RailTab, ShellRegions } from './regions.js';
 
 /** The rail's tabs in the order the arrow keys walk them (WAI-ARIA tabs), with their names. */

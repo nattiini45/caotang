@@ -19,7 +19,6 @@ import { joined, type Source, type SourceAnnotation, type SourceRect } from '@ca
 
 import type { ProjectSession } from '../app/session.js';
 import { isImeEnter } from '../app/keymap.js';
-import { openLink } from '../app/open-external.js';
 import { inMobileApp } from '../mobile/host.js';
 import { rotateRect, unrotateRect } from '../source-pdf/rotation.js';
 import { chooseOccurrence, itemLineOffsets, itemsInSpan, paddedItemText } from '../source-pdf/text-items.js';
@@ -66,12 +65,15 @@ function markedSpan(mark: PassageMark, page: number, lines: readonly string[], s
 export function SourceReader({ session, source, annotations, passageRequest, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest; readonly onDiscussPassage?: (attachment: SourcePassageAttachment) => void }): ReactNode {
   useLingui();
   const report = useReport();
-  /** In the Android app the saved address opens in the platform's browser; the WebView never loads it itself. */
+  /**
+   * In the Android app the saved address opens in the platform's browser; the WebView never loads it itself. The link module is
+   * asked for only when a link is tapped, so the sources chunks do not preload it — the `SourceShelf` chunk sits at its lazy cap.
+   */
   const followOrigin = (event: MouseEvent<HTMLAnchorElement>, href: string): void => {
     if (!inMobileApp()) return;
     event.preventDefault();
-    void openLink(href).then((outcome) => {
-      if (outcome === 'refused') report({ text: t`Caotang could not open that address.`, tone: 'error' });
+    void import('../app/open-external.js').then(async ({ openLink, linkRefusalMessage }) => {
+      if ((await openLink(href)) === 'refused') report({ text: linkRefusalMessage(), tone: 'error' });
     });
   };
   const canvas = useRef<HTMLCanvasElement | null>(null);
