@@ -1,6 +1,6 @@
 # Mobile — the Android app and the installable web app
 
-> Status: **specified; the web app's phone layout and the installable web app (PWA) are built, the Android shell and the store release are not.** The narrow layout below 960 px (drawer, bottom sheet, "Open on desktop" notices) shipped in #312/#364 and is unchanged by this spec, and the web build now emits the manifest, icons and service worker of §7. This file is the contract for an Android app that wraps the same web build, works with no server, and can connect to a Caotang account server. The epic is #18; the hosted instance is #17.
+> Status: **specified; the web app's phone layout, the installable web app (PWA) and the Android shell are built; the account connector and the store release are not.** The narrow layout below 960 px (drawer, bottom sheet, "Open on desktop" notices) shipped in #312/#364 and is unchanged by this spec, the web build now emits the manifest, icons and service worker of §7, and the Capacitor shell and its native plugins (§3, §4) wrap that build. This file is the contract for an Android app that wraps the same web build, works with no server, and can connect to a Caotang account server. The epic is #18; the hosted instance is #17.
 
 ## 1. Scope
 
