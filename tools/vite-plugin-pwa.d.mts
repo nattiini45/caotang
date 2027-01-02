@@ -4,6 +4,8 @@ import type { Plugin } from 'vite';
 export const WEB_MANIFEST_FILE: string;
 export const SERVICE_WORKER_FILE: string;
 export const PWA_CACHE_PREFIX: string;
+export const PWA_KILL_PARAM: string;
+export const PWA_KILL_VALUE: string;
 export const PWA_NON_WEB_MODES: readonly string[];
 export const PWA_DEFINE: string;
 export const PWA_ICON_FILES: readonly string[];
@@ -46,21 +48,32 @@ export function injectManifestLink(html: string, base: string): string;
 /** The precache list: the built page, manifest, icons and the hashed shell assets index.html names, and nothing else. */
 export function shellPrecache(options: { readonly html: string; readonly files: readonly string[]; readonly base: string }): string[];
 
-/** The build's version: a digest of the precache list, the manifest and the built page's bytes. */
+/** The build's version: a digest of the precache list, the manifest, the built page's bytes and the icons' bytes. */
 export function precacheVersion(options: {
   readonly precache: readonly string[];
   readonly manifest: string;
   readonly html: string;
+  readonly icons: Readonly<Record<string, string>>;
 }): string;
+
+/** The digest of a file's bytes in the form a Request's integrity attribute takes. */
+export function integrityOf(bytes: string | Buffer | Uint8Array): string;
+
+/** The shell's integrity metadata: every precached path with the digest of the bytes this build emits for it. */
+export function shellIntegrity(options: {
+  readonly precache: readonly string[];
+  readonly sources: ReadonlyMap<string, string | Buffer | Uint8Array>;
+}): Record<string, string>;
 
 /** The PNG bytes of the icons, by emitted path; throws when one is missing or not a PNG. */
 export function readIcons(root?: string): Map<string, Buffer>;
 
-/** The built sw.js: the committed worker source with this build's cache name, precache list and start URL in front of it. */
+/** The built sw.js: the committed worker source with this build's constants in front of it. */
 export function renderServiceWorker(options: {
   readonly precache: readonly string[];
   readonly base: string;
   readonly version: string;
+  readonly integrity: Readonly<Record<string, string>>;
   readonly root?: string;
 }): string;
 
