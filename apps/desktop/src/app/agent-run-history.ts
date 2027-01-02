@@ -10,9 +10,10 @@ import { agentSessionReferences, readGoalRuns, readRun, readRuns, rowHasRunBasel
 import { AgentConversations } from './agent-conversations.js';
 import type { InterruptedRunView } from './agent-types.js';
 import { activeAppDb } from './app-db.js';
-import { downloadBytes } from './download.js';
+import { fileNotSaved } from './bundle-save.js';
 import { folderWithPermission } from './folder-memory.js';
 import { folderArtifactFs, isSameFolder, type DirectoryHandleLike } from './fs-access.js';
+import { saveDownloadedFile } from './native-save.js';
 
 type RunSummary = ReturnType<typeof summarizeRun>;
 
@@ -259,7 +260,16 @@ export abstract class AgentRunHistory extends AgentConversations {
       const events = await this.loggedEvents(runId);
       const { exportRunLog } = await import('./run-log-export.js');
       const output = exportRunLog(run, events);
-      downloadBytes(new TextEncoder().encode(output[format]), `${runId}.${format === 'markdown' ? 'md' : 'jsonl'}`, format === 'markdown' ? 'text/markdown' : 'application/x-ndjson');
+      const outcome = await saveDownloadedFile(
+        new TextEncoder().encode(output[format]),
+        `${runId}.${format === 'markdown' ? 'md' : 'jsonl'}`,
+        format === 'markdown' ? 'text/markdown' : 'application/x-ndjson',
+      );
+      const notSaved = fileNotSaved(outcome);
+      if (notSaved !== null) {
+        this.reportRunAction(runId, notSaved.text, notSaved.tone === 'error' ? 'error' : 'status');
+        return;
+      }
       this.reportRunAction(runId, t`The run log export is ready.`, 'status');
     }, (reason) => t`The run log could not be exported: ${{ reason }}. Try again, or keep the log here.`);
   }

@@ -16,6 +16,7 @@ import { Field, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import { Input } from '@ui-sdk/react/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui-sdk/react/select';
 
+import { openLink } from '../app/open-external.js';
 import './elicitation.css';
 
 function valueFor(field: ElicitationField, values: Record<string, string>): string {
@@ -105,11 +106,13 @@ export function ElicitationCard({
 }) {
   useLingui();
   const [values, setValues] = useState<Record<string, string>>({});
+  const [refused, setRefused] = useState(false);
   const change = (name: string, value: string) => setValues((current) => ({ ...current, [name]: value }));
   const fields = useMemo(() => (ask.mode === 'form' ? ask.schema.fields : []), [ask]);
   const blocked = ask.mode === 'form' && missingRequired(ask, values);
-  const openUrl = () => {
-    if (ask.mode === 'url') window.open(ask.url, '_blank', 'noopener');
+  const openUrl = async (): Promise<void> => {
+    if (ask.mode !== 'url') return;
+    setRefused((await openLink(ask.url)) === 'refused');
   };
   return (
     <div className="elicitation-card" data-testid="elicitation-card">
@@ -136,9 +139,10 @@ export function ElicitationCard({
       ) : (
         <>
           <p className="elicitation-url">{ask.url}</p>
+          {refused ? <p className="elicitation-notice" role="alert">{t`Caotang could not open that address.`}</p> : null}
           <p className="elicitation-notice">{t`The page opens in a new tab only when you choose it. Nothing opens on its own.`}</p>
           <div className="elicitation-actions">
-            <Button className="button is-quiet" onClick={openUrl}>{t`Open the page`}</Button>
+            <Button className="button is-quiet" onClick={() => void openUrl()}>{t`Open the page`}</Button>
             <Button className="button" onClick={() => answer({ action: 'accept', content: {} })}>{t`Done`}</Button>
             <Button className="button is-quiet" onClick={() => answer({ action: 'decline' })}>{t`Decline`}</Button>
             <Button className="button is-quiet" onClick={() => answer({ action: 'cancel' })}>{t`Cancel`}</Button>

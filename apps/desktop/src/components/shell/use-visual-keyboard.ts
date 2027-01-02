@@ -1,9 +1,18 @@
 import { useLayoutEffect } from 'react';
 
-export function useVisualKeyboard(): void {
+/**
+ * What the hook watches: Modern's narrow stage by default, or the selector or element a caller passes — Classic watches its narrow
+ * frame, `.workspace` (ClassicShell.tsx), the element that holds the editor and the narrow sheet.
+ *
+ * This file sits beside the two shells, not in `modern/`: Classic imports it, and a module under `shell/modern` would make
+ * Classic fetch Modern's chunk (e2e/modern-stage.spec.ts).
+ */
+export type VisualKeyboardTarget = string | HTMLElement | null;
+
+export function useVisualKeyboard(target: VisualKeyboardTarget = '.modern-stage'): void {
   useLayoutEffect(() => {
     const viewport = window.visualViewport;
-    const stage = document.querySelector<HTMLElement>('.modern-stage');
+    const stage = typeof target === 'string' ? document.querySelector<HTMLElement>(target) : target;
     if (viewport === null || stage === null) return;
     const touch = window.matchMedia('(pointer: coarse)');
     const update = (): void => {
@@ -24,5 +33,5 @@ export function useVisualKeyboard(): void {
       document.removeEventListener('focusout', update);
       stage.removeAttribute('data-visual-keyboard');
     };
-  }, []);
+  }, [target]);
 }
