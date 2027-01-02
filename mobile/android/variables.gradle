@@ -1,0 +1,21 @@
+ext {
+    // Android 10 floor, API 36 target (docs/architecture/mobile.md §3): Play requires API 36 for new apps and
+    // updates from 2026-08-31, and the floor is the standing proposal in decisions.md. The compile SDK stays on the
+    // newest platform the Capacitor 9 template ships with, which is what its AndroidX versions are built against.
+    minSdkVersion = 29
+    compileSdkVersion = 37
+    targetSdkVersion = 36
+    androidxActivityVersion = '1.13.0'
+    androidxAppCompatVersion = '1.8.0'
+    androidxCoordinatorLayoutVersion = '1.3.0'
+    androidxCoreVersion = '1.19.1'
+    androidxFragmentVersion = '1.9.1'
+    coreSplashScreenVersion = '1.2.0'
+    androidxWebkitVersion = '1.17.1'
+    androidxWindowVersion = '1.5.1'
+    androidxBrowserVersion = '1.10.0'
+    junitVersion = '4.13.2'
+    androidxJunitVersion = '1.3.0'
+    androidxEspressoCoreVersion = '3.7.0'
+    cordovaAndroidVersion = '15.1.0'
+}

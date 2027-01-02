@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, net, protocol, screen, session } from 'electron';
 
 import { ACCOUNT_ORIGIN, registerAccountWindow, type AccountHost } from './account-window.mjs';
+import { isWebAppFile } from './app-protocol.mjs';
 import { registerEgressIpc } from './egress.mjs';
 import { registerFolderIpc } from './folders.mjs';
 import { registerMcpIpc, type McpHost } from './mcp.mjs';
@@ -77,7 +78,9 @@ async function serveBuild(): Promise<void> {
     }
     const path = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
     const document = account ? /^(?:account\/index|account\/studio)\.html$/ : /^index\.html$/;
-    if (!document.test(path) && !/^(?:THIRD-PARTY-NOTICES\.md|assets\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)$/.test(path)) {
+    // The web build's installable-app files: index.html links the manifest, so serving them keeps that link from 404ing here.
+    const webAppFile = !account && isWebAppFile(path);
+    if (!document.test(path) && !webAppFile && !/^(?:THIRD-PARTY-NOTICES\.md|assets\/[A-Za-z0-9_-][A-Za-z0-9_.-]*)$/.test(path)) {
       return new Response(null, { status: 404 });
     }
     try {

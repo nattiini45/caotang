@@ -7,7 +7,9 @@ import reactHooks from 'eslint-plugin-react-hooks';
 const SDK_BROWSER_GLOBALS = ['window', 'document', 'indexedDB', 'localStorage', 'sessionStorage', 'navigator', 'location', 'self'];
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', '**/coverage/**', '**/playwright-report/**', '**/test-results/**', '.claude/**', '.qoder/**', '.local/**', 'site/stageshow-kit/**'] },
+  // The app's own build outputs beside `dist`: the mobile mode and the desktop account mode write `dist-mobile` and
+  // `dist-account`, and linting a bundle is noise. `.gitignore` already keeps them out of the tree.
+  { ignores: ['**/dist/**', '**/dist-mobile/**', '**/dist-account/**', '**/node_modules/**', '**/coverage/**', '**/playwright-report/**', '**/test-results/**', '.claude/**', '.qoder/**', '.local/**', 'site/stageshow-kit/**', 'mobile/android/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

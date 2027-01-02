@@ -13,12 +13,13 @@ import { Textarea } from '@ui-sdk/react/textarea';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 
 import { joined, type Source, type SourceAnnotation, type SourceRect } from '@caotang/sources';
 
 import type { ProjectSession } from '../app/session.js';
 import { isImeEnter } from '../app/keymap.js';
+import { inMobileApp } from '../mobile/host.js';
 import { rotateRect, unrotateRect } from '../source-pdf/rotation.js';
 import { chooseOccurrence, itemLineOffsets, itemsInSpan, paddedItemText } from '../source-pdf/text-items.js';
 import { explain } from './actions.js';
@@ -64,6 +65,17 @@ function markedSpan(mark: PassageMark, page: number, lines: readonly string[], s
 export function SourceReader({ session, source, annotations, passageRequest, onDiscussPassage }: { readonly session: ProjectSession; readonly source: Source; readonly annotations: readonly SourceAnnotation[]; readonly passageRequest?: SourcePassageRequest; readonly onDiscussPassage?: (attachment: SourcePassageAttachment) => void }): ReactNode {
   useLingui();
   const report = useReport();
+  /**
+   * In the Android app the saved address opens in the platform's browser; the WebView never loads it itself. The link module is
+   * asked for only when a link is tapped, so the sources chunks do not preload it — the `SourceShelf` chunk sits at its lazy cap.
+   */
+  const followOrigin = (event: MouseEvent<HTMLAnchorElement>, href: string): void => {
+    if (!inMobileApp()) return;
+    event.preventDefault();
+    void import('../app/open-external.js').then(async ({ openLink, linkRefusalMessage }) => {
+      if ((await openLink(href)) === 'refused') report({ text: linkRefusalMessage(), tone: 'error' });
+    });
+  };
   const canvas = useRef<HTMLCanvasElement | null>(null);
   // A remount for another source opens on the passage the shelf asked for, if the request names this source;
   // a mounted reader answers later requests through the adjust-during-render below.
@@ -255,6 +267,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     },
   }), [firstPassageRect]);
   const pageAnnotations = annotations.filter((annotation) => 'page' in annotation.anchor.address && annotation.anchor.address.page === page - 1);
+  const originUrl = source.origin.url !== undefined && validSourceAddress(source.origin.url) ? source.origin.url : undefined;
 
   return (
     <section className="source-reader-pane" aria-label={t`Source reader`}>
@@ -267,8 +280,8 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
         <div className="source-reader-counts">
           {annotations.length === 0 ? null : <span>{countAnnotations(annotations.length)}</span>}
           <span>{source.origin.fileName}</span>
-          {source.origin.url === undefined || !validSourceAddress(source.origin.url) ? null : (
-            <a className="source-origin-link" href={source.origin.url} target="_blank" rel="noreferrer" title={t`Caotang keeps the file you imported; it does not open the address later.`}><Trans>Open the saved address</Trans></a>
+          {originUrl === undefined ? null : (
+            <a className="source-origin-link" href={originUrl} target="_blank" rel="noreferrer" title={t`Caotang keeps the file you imported; it does not open the address later.`} onClick={(event) => followOrigin(event, originUrl)}><Trans>Open the saved address</Trans></a>
           )}
         </div>
       </header>

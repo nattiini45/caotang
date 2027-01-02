@@ -7,7 +7,7 @@ import { isolate } from '@caotang/i18n';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import type { ReactNode } from 'react';
+import { useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '@ui-sdk/react/button';
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from '@ui-sdk/react/collapsible';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@ui-sdk/react/field';
@@ -18,6 +18,8 @@ import { Radio, RadioGroup, RadioIndicator } from '@ui-sdk/react/radio';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import { isLocalBase, presetFor, type PresetDef } from '@caotang/gateway';
 
+import { openLink } from '../../app/open-external.js';
+import { inMobileApp } from '../../mobile/host.js';
 import { AdvancedOverrides } from '../ProviderFormParts.js';
 import type { ProviderSetupView } from './use-provider-setup.js';
 import { CUSTOM_KINDS, HOSTED } from './setup-config.js';
@@ -37,6 +39,24 @@ export function KeyForm({ setup, onClose }: { setup: ProviderSetupView; onClose:
   const showProviders = !custom && keyReady && (detection.preset === undefined || picking);
   const provider = preset === undefined ? undefined : isolate(preset.name);
   const detectedName = preset?.name ?? '';
+  const docsUrl = preset?.docsUrl;
+  // The refusal belongs to the link that was clicked: every control that moves the form on to another endpoint clears it,
+  // and an answer that arrives after that move is not shown beside something it does not describe.
+  const [linkRefused, setLinkRefused] = useState(false);
+  const linkGeneration = useRef(0);
+  const clearRefusal = (): void => {
+    linkGeneration.current += 1;
+    setLinkRefused(false);
+  };
+  /** In the Android app the documentation opens in the platform's browser; the WebView never navigates to it. */
+  const followDocs = (event: MouseEvent<HTMLAnchorElement>, href: string): void => {
+    if (!inMobileApp()) return;
+    event.preventDefault();
+    const generation = ++linkGeneration.current;
+    void openLink(href).then((outcome) => {
+      if (generation === linkGeneration.current) setLinkRefused(outcome === 'refused');
+    });
+  };
 
   return (
     <form className="provider-setup profile-form" aria-labelledby="provider-setup-title" onKeyDown={ime.noteKey} onSubmit={submit}>
@@ -53,6 +73,7 @@ export function KeyForm({ setup, onClose }: { setup: ProviderSetupView; onClose:
               onValueChange={(kind) => {
                 if (typeof kind !== 'string') return;
                 const next = presetFor(kind);
+                clearRefusal();
                 setCustomKind(kind);
                 setAddress(next?.local === undefined ? '' : next.baseUrl);
                 invalidate();
@@ -72,12 +93,13 @@ export function KeyForm({ setup, onClose }: { setup: ProviderSetupView; onClose:
             <>
               <p className="field-help">
                 {preset.local.setup}{' '}
-                {preset.docsUrl === undefined ? null : (
-                  <a href={preset.docsUrl} target="_blank" rel="noopener noreferrer">
+                {docsUrl === undefined ? null : (
+                  <a href={docsUrl} target="_blank" rel="noopener noreferrer" onClick={(event) => followDocs(event, docsUrl)}>
                     {t`${{ product: preset.local.product }} documentation`}
                   </a>
                 )}
               </p>
+              {linkRefused ? <p className="form-message is-error" role="alert">{t`Caotang could not open that address.`}</p> : null}
               {native ? null : (
                 <p className="field-help">
                   <Trans>
@@ -215,9 +237,9 @@ export function KeyForm({ setup, onClose }: { setup: ProviderSetupView; onClose:
 
       <p className="provider-secondary">
         {custom ? (
-          <Button className="button is-quiet" disabled={checking} onClick={() => { setCustom(false); invalidate(); }}><Trans>Back to a key from a provider</Trans></Button>
+          <Button className="button is-quiet" disabled={checking} onClick={() => { clearRefusal(); setCustom(false); invalidate(); }}><Trans>Back to a key from a provider</Trans></Button>
         ) : (
-          <Button className="button is-quiet" disabled={checking} onClick={() => { setCustom(true); setCustomKind('generic'); setAddress(''); invalidate(); }}><Trans>Custom endpoint</Trans></Button>
+          <Button className="button is-quiet" disabled={checking} onClick={() => { clearRefusal(); setCustom(true); setCustomKind('generic'); setAddress(''); invalidate(); }}><Trans>Custom endpoint</Trans></Button>
         )}
       </p>
     </form>

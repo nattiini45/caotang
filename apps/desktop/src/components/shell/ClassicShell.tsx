@@ -23,6 +23,8 @@ import type { CenterMode } from '../Binder.js';
 import { Menu } from '../shared.js';
 import { noteArrangement, type ShellArrangement } from './arrangement.js';
 import { LazyRegion } from './center-views.js';
+import './classic-keyboard.css';
+import { useVisualKeyboard } from './use-visual-keyboard.js';
 import type { RailTab, ShellRegions } from './regions.js';
 
 /** The rail's tabs in the order the arrow keys walk them (WAI-ARIA tabs), with their names. */
@@ -76,6 +78,16 @@ export function onStepKey<T>(event: ReactKeyboardEvent, items: readonly T[], cur
 /** The class of Classic's workspace element (the frame the tree draws): the grid, and focus mode's single column. */
 export function classicFrameClass(hideRails: boolean): string {
   return `workspace${hideRails ? ' is-focus' : ''}`;
+}
+
+/**
+ * Classic's visual-keyboard watcher (mobile.md §6.5): the narrow layout's frame, `.workspace`, carries `data-visual-keyboard`
+ * while a touch screen shows an on-screen keyboard and a field inside it has the focus, and classic-keyboard.css steps the toolbar
+ * and the status line away. Mounted only in the narrow layout, as Modern's watcher is.
+ */
+function ClassicKeyboard(): null {
+  useVisualKeyboard('.workspace');
+  return null;
 }
 
 /**
@@ -160,6 +172,7 @@ export function classicArrangement(regions: ShellRegions): ShellArrangement {
     },
     after: (
       <>
+        {narrow ? <ClassicKeyboard /> : null}
         {hideRails ? null : narrow ? (
           <div id="narrow-sheet" className={`sheet${openPanel === 'inspector' ? ' is-open' : ''}`} onKeyDown={onPanelKey}>
             <div className="panel-head">

@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
@@ -20,7 +20,9 @@ import {
   type CodexReference,
   type CodexReferenceEdit,
 } from '@caotang/bus';
+import { openLink } from '../app/open-external.js';
 import { formatterLocale } from '../i18n/format-locale.js';
+import { inMobileApp } from '../mobile/host.js';
 import './codex-references.css';
 
 /* lingui-set comment="Interpolated values: title is the writer's reference title." */
@@ -35,6 +37,13 @@ export function CodexReferences({ records, onEdit }: {
   const headingElement = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [editing, setEditing] = useState<CodexReference | 'new' | null>(null);
+  const [linkRefused, setLinkRefused] = useState(false);
+  /** Counts the attempts and the moves on to another reference, so an answer that arrives late is not shown under another one. */
+  const linkGeneration = useRef(0);
+  const clearRefusal = (): void => {
+    linkGeneration.current += 1;
+    setLinkRefused(false);
+  };
   useLayoutEffect(() => {
     if (editing !== null || opener.current === null) return;
     const button = opener.current;
@@ -57,6 +66,15 @@ export function CodexReferences({ records, onEdit }: {
     if (id === undefined || shown.has(id) || ids.filter((candidate) => candidate === id).length !== 1) continue;
     hidden.set(id, storedTitle(record));
   }
+  /** In the Android app a link opens in the platform's browser; the WebView never navigates to the address itself. */
+  const followLink = (event: MouseEvent<HTMLAnchorElement>, href: string): void => {
+    if (!inMobileApp()) return;
+    event.preventDefault();
+    const generation = ++linkGeneration.current;
+    void openLink(href).then((outcome) => {
+      if (generation === linkGeneration.current) setLinkRefused(outcome === 'refused');
+    });
+  };
   return (
     <section className="inspector-section" aria-labelledby={heading}>
       <h3 id={heading} ref={headingElement} tabIndex={-1} className="field-label"><Trans>External references</Trans></h3>
@@ -79,18 +97,19 @@ export function CodexReferences({ records, onEdit }: {
                 )}
                 {reference.quote === undefined ? null : <blockquote dir="auto">{reference.quote}</blockquote>}
                 {href === undefined ? null : (
-                  <a className="codex-reference-link" href={href} target="_blank" rel="noopener noreferrer" dir="ltr">
+                  <a className="codex-reference-link" href={href} target="_blank" rel="noopener noreferrer" dir="ltr" onClick={(event) => followLink(event, href)}>
                     {new URL(href).hostname}<span className="visually-hidden"> <Trans>Opens in a new tab</Trans></span>
                   </a>
                 )}
                 <div className="codex-reference-actions">
                   <Button className="button is-quiet" disabled={editing !== null} aria-label={t`Edit reference ${{ title }}`}
-                    onClick={(event) => { opener.current = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null; setEditing(reference); }}>
+                    onClick={(event) => { opener.current = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null; clearRefusal(); setEditing(reference); }}>
                     <Trans>Edit</Trans>
                   </Button>
                   <Button className="button is-quiet" disabled={editing !== null} aria-label={t`Remove reference ${{ title }}`}
                     onClick={() => {
                       if (!onEdit({ action: 'remove', id: reference.id })) return;
+                      clearRefusal();
                       // At the cap the Add button is still disabled on this render, so the heading takes focus instead.
                       if (add.current?.disabled === true) headingElement.current?.focus();
                       else add.current?.focus();
@@ -111,6 +130,7 @@ export function CodexReferences({ records, onEdit }: {
                   <Button className="button is-quiet" disabled={editing !== null} aria-label={t`Remove reference ${{ title }}`}
                     onClick={() => {
                       if (!onEdit({ action: 'remove', id })) return;
+                      clearRefusal();
                       // At the cap the Add button is still disabled on this render, so the heading takes focus instead.
                       if (add.current?.disabled === true) headingElement.current?.focus();
                       else add.current?.focus();
@@ -123,6 +143,7 @@ export function CodexReferences({ records, onEdit }: {
           })}
         </ul>
       )}
+      {linkRefused ? <p className="form-message is-error" role="alert">{t`Caotang could not open that address.`}</p> : null}
       {records.length > references.length + hidden.size ? (
         <p className="field-help"><Trans>Some saved references could not be shown. They are kept in the project.</Trans></p>
       ) : null}
@@ -130,11 +151,11 @@ export function CodexReferences({ records, onEdit }: {
         <p className="field-help"><Trans>Remove a reference before adding another.</Trans></p>
       ) : null}
       <Button className="button is-quiet codex-reference-add" ref={add} disabled={editing !== null || records.length >= CODEX_REFERENCE_MAX}
-        onClick={(event) => { opener.current = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null; setEditing('new'); }}>
+        onClick={(event) => { opener.current = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : null; clearRefusal(); setEditing('new'); }}>
         <Trans>Add reference</Trans>
       </Button>
       {editing === null ? null : (
-        <ReferenceForm id={formId} initial={editing === 'new' ? undefined : editing} onEdit={onEdit} onClose={() => setEditing(null)} />
+        <ReferenceForm id={formId} initial={editing === 'new' ? undefined : editing} onEdit={onEdit} onClose={() => { clearRefusal(); setEditing(null); }} />
       )}
     </section>
   );

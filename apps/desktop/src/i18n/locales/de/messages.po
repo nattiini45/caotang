@@ -3938,6 +3938,10 @@ msgstr "Ein neues Projekt in diesem Browser"
 msgid "A newer stored project refused the restore. No restore files were written. This tab’s previous content is kept; copy unsaved text before reloading."
 msgstr "Ein neuerer gespeicherter Projektstand hat die Wiederherstellung abgelehnt. Es wurden keine Wiederherstellungsdateien geschrieben. Der bisherige Inhalt dieses Tabs bleibt erhalten. Kopieren Sie ungespeicherten Text, bevor Sie neu laden."
 
+#: apps/desktop/src/pwa/notice.ts
+msgid "A newer version of Caotang is ready. Reload the page to fetch it again."
+msgstr "Eine neuere Version von Caotang ist bereit. Laden Sie die Seite neu, um es erneut abzurufen."
+
 #. The Scapple import. Interpolated values: file, title, value and count.
 #: apps/desktop/src/import-preview/scapple-source.ts
 msgid "A note without a valid numeric id was left out."
@@ -5880,6 +5884,7 @@ msgstr "Kampagnen-Übersicht"
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: calls
 #. Interpolated values: calls, cap
 #. Interpolated values: confirm, file, files, generation, name, path
@@ -5925,6 +5930,7 @@ msgstr "Kampagnen-Übersicht"
 #: apps/desktop/src/components/skills/new-skill.tsx
 #: apps/desktop/src/components/TargetQuickSet.tsx
 #: apps/desktop/src/components/trace/export-dialog.tsx
+#: apps/desktop/src/components/Workspace.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/media/DialogueView.tsx
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
@@ -6035,6 +6041,14 @@ msgstr "Caotang konnte nicht auf den Projektordner zugreifen. Prüfe die Berecht
 #: apps/desktop/src/App.tsx
 msgid "Caotang could not open its storage"
 msgstr "Caotang konnte seinen Speicher nicht öffnen"
+
+#. Interpolated values: title is the writer's reference title.
+#. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#: apps/desktop/src/app/open-external.ts
+#: apps/desktop/src/components/CodexReferences.tsx
+#: apps/desktop/src/components/ElicitationCard.tsx
+msgid "Caotang could not open that address."
+msgstr "Caotang konnte diese Adresse nicht öffnen."
 
 #. Interpolated values: count, path, reason
 #: apps/desktop/src/app/folder-preview.ts
@@ -8021,6 +8035,7 @@ msgstr "Zieldatensatz wird verworfen…"
 #: apps/desktop/src/components/workspace-status.tsx
 #: apps/desktop/src/media/picture-hooks.tsx
 #: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/pwa/notice.ts
 msgid "Dismiss"
 msgstr "Zurückweisen"
 
@@ -11402,6 +11417,16 @@ msgid "Leave out optional context"
 msgstr "Optionalen Kontext weglassen"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
+#: apps/desktop/src/components/Workspace.tsx
+msgid "Leave the project"
+msgstr "Projekt verlassen"
+
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
+#: apps/desktop/src/components/Workspace.tsx
+msgid "Leave this project?"
+msgstr "Dieses Projekt verlassen?"
+
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/use-workspace-center.tsx
 msgid "Leave with proposed timeline changes?"
 msgstr "Mit vorgeschlagenen Änderungen an der Zeitachse verlassen?"
@@ -13514,6 +13539,12 @@ msgstr "Nichts wurde weggelassen."
 #: apps/desktop/src/components/Home.tsx
 msgid "Nothing was opened or changed."
 msgstr "Nichts wurde geöffnet oder geändert."
+
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "Nothing was saved."
+msgstr "Nichts wurde gespeichert."
 
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
@@ -15628,6 +15659,7 @@ msgstr "Verknüpfungen"
 #. Interpolated values: subject
 #: apps/desktop/src/components/InkGate.tsx
 #: apps/desktop/src/components/lazy-view.tsx
+#: apps/desktop/src/pwa/notice.ts
 msgid "Reload"
 msgstr "Neu laden"
 
@@ -19287,10 +19319,20 @@ msgstr "Der Browser ließ das Lesen der Leinwand nicht zu."
 msgid "The bundle could not be made: {error}"
 msgstr "Das Bundle konnte nicht erstellt werden: {error}"
 
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "The bundle could not be saved. An incomplete file may be left where you chose, so check that place and delete it before trying again."
+msgstr "Das Bundle konnte nicht gespeichert werden. Am gewählten Ort kann eine unvollständige Datei zurückbleiben; prüfen Sie ihn und löschen Sie sie, bevor Sie es erneut versuchen."
+
 #. Interpolated values: confirm, file, files, generation, name, path
 #: apps/desktop/src/components/RecoveryDialog.tsx
 msgid "The bundle file itself is not changed. Its unreadable caotang.json is not kept, so keep the bundle file if you may need that copy."
 msgstr "Die Bundle-Datei selbst wird nicht geändert. Ihre unlesbare caotang.json wird nicht aufbewahrt; bewahren Sie die Bundle-Datei auf, falls Sie diese Kopie noch brauchen."
+
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "The bundle is too large for this app to save, so nothing was written."
+msgstr "Das Bundle ist zu groß, als dass diese App es speichern könnte, daher wurde nichts geschrieben."
 
 #. The corkboard's cards. Interpolated values: title, count.
 #: apps/desktop/src/components/corkboard-card.tsx
@@ -19651,6 +19693,11 @@ msgstr "Die Datei konnte für eine Vorschau nicht gelesen werden: {reason}"
 msgid "The file could not be read."
 msgstr "Die Datei konnte nicht gelesen werden."
 
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "The file could not be saved. An incomplete file may be left where you chose, so check that place and delete it before trying again."
+msgstr "Die Datei konnte nicht gespeichert werden. Am gewählten Ort kann eine unvollständige Datei zurückbleiben; prüfen Sie ihn und löschen Sie sie, bevor Sie es erneut versuchen."
+
 #. Interpolated values: title, which
 #. js-lingui-explicit-id
 #: packages/store/src/read.ts
@@ -19703,6 +19750,11 @@ msgstr "Die Datei wird als {encoding} gelesen, geschätzt. Wenn Buchstaben im Te
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "The file is read as {encoding}, a guess. If letters look wrong, choose another encoding."
 msgstr "Die Datei wird als {encoding} gelesen, eine Vermutung. Wenn Buchstaben falsch aussehen, wählen Sie eine andere Kodierung."
+
+#. What an export says when the writer cancels the save or the app cannot write the file.
+#: apps/desktop/src/app/bundle-save.ts
+msgid "The file is too large for this app to save, so nothing was written."
+msgstr "Die Datei ist zu groß, als dass diese App sie speichern könnte, daher wurde nichts geschrieben."
 
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
 #: apps/desktop/src/components/ExportPreviewPanel.tsx
@@ -23861,6 +23913,11 @@ msgstr "Ihr erster abgeschlossener Durchgang wird hier aufbewahrt."
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 msgid "Your instructions to the agent"
 msgstr "Ihre Anweisungen an den Agenten"
+
+#. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
+#: apps/desktop/src/components/Workspace.tsx
+msgid "Your latest changes are not saved yet. Cancel keeps the project open; leaving closes it and goes back to your projects."
+msgstr "Ihre letzten Änderungen sind noch nicht gespeichert. Abbrechen hält das Projekt geöffnet; beim Verlassen wird es geschlossen und Sie kehren zu Ihren Projekten zurück."
 
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.

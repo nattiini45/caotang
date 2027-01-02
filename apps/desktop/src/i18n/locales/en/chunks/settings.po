@@ -782,6 +782,13 @@ msgstr "Cache writes"
 msgid "Cancel"
 msgstr "Cancel"
 
+#. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
+#. Interpolated values: model, name, provider, total
+#: apps/desktop/src/components/providers/key-form.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
+msgid "Caotang could not open that address."
+msgstr "Caotang could not open that address."
+
 #. Extension refusal copy. Interpolated values: message, permission, part, limit, path, why, folder, minVersion, reason, key and value are the bundle reader's own refusal details.
 #: apps/desktop/src/app/extensions-refusal.ts
 msgid "caotang is an object with a minVersion"

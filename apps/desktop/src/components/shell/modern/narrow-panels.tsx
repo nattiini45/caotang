@@ -40,7 +40,7 @@ import { closeSceneInfo, openSceneInfo, sceneInfoReturnTarget, sceneInfoState, s
 import { SIDEBAR_TABS, agentTab, sidebarTabFor, type SidebarTab } from './sidebar-model.js';
 import { lastAgent, navElement } from './sidebar-store.js';
 import { sidebarChannel } from './requests.js';
-import { useVisualKeyboard } from './use-visual-keyboard.js';
+import { useVisualKeyboard } from '../use-visual-keyboard.js';
 
 /** The drawer's id and its button's (narrow-ids.ts): Classic's narrow ids, so the workspace's own focus rule for the rail drawer finds them. */
 export { BINDER_BUTTON_ID, DRAWER_ID };

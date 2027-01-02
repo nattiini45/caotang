@@ -45,3 +45,16 @@ packages/harness/test/golden-tasks/**/*.jsonl text eol=lf
 
 # Plain-text import fixtures: their encodings and CRLF line endings are what the reader is tested on, so git must not convert them.
 packages/import-read/test/fixtures/text/** binary
+
+# The Android project (mobile/android): the Gradle wrapper jar and any signing
+# material are bytes, and the build files must reach Gradle with LF endings.
+*.jar       binary
+*.keystore  binary
+*.jks       binary
+*.aab       binary
+*.apk       binary
+*.gradle    text eol=lf
+*.java      text eol=lf
+gradlew     text eol=lf
+gradlew.bat text eol=crlf
+

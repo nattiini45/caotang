@@ -18,6 +18,7 @@ import {
   generateNotices,
   NOTICES_FILE,
   renderNotices,
+  runtimeNoticesFor,
 } from '../../../tools/third-party-notices.mjs';
 
 const repoRoot = resolve(__dirname, '../../..');
@@ -132,5 +133,18 @@ describe('THIRD-PARTY-NOTICES.md', () => {
     } finally {
       rmSync(path, { recursive: true, force: true });
     }
+  });
+
+  // The Android app links the AndroidX libraries, which no lockfile lists (mobile.md §3). The web build's copy of the notices
+  // must not name a library it does not contain, and the Android copy must carry the licence text with the copyright line.
+  it('carries the Android libraries only in a document generated for the mobile package', () => {
+    expect(runtimeNoticesFor(repoRoot, ['./apps/desktop']).map((entry) => entry.name)).not.toContain('AndroidX (Jetpack)');
+    expect(runtimeNoticesFor(repoRoot, ['./apps/desktop']).map((entry) => entry.name)).toContain('Electron');
+    expect(runtimeNoticesFor(repoRoot, ['./mobile']).map((entry) => entry.name)).not.toContain('Electron');
+    const mobile = runtimeNoticesFor(repoRoot, ['./apps/desktop', './mobile']);
+    const android = mobile.find((entry) => entry.name === 'AndroidX (Jetpack)');
+    expect(android?.license).toBe('Apache-2.0');
+    expect(android?.text).toContain('Copyright (C) The Android Open Source Project');
+    expect(android?.text).toContain('Apache License');
   });
 });

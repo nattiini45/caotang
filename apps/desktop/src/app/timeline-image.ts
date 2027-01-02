@@ -12,18 +12,20 @@ import { t } from '@lingui/core/macro';
 import type { rasterizeSvgToPng, renderTimelineSvg } from '@caotang/exporter';
 import type { ProjectState } from '@caotang/store';
 
-import { downloadBytes } from './download.js';
+import { fileNotSaved } from './bundle-save.js';
+import { saveDownloadedFile, type SaveOutcome } from './native-save.js';
 
-/** The seams the action touches, so a test drives it without a canvas or a download. */
+/** The seams the action touches, so a test drives it without a canvas or a save. */
 export interface TimelineImageDeps {
   readonly exporter: () => Promise<{ readonly renderTimelineSvg: typeof renderTimelineSvg; readonly rasterizeSvgToPng: typeof rasterizeSvgToPng }>;
-  readonly download: (bytes: Uint8Array, filename: string, mime: string) => void;
+  /** Where the PNG goes: the page's own save path, which is the browser's download or the host's save (mobile.md §6.2). */
+  readonly save: (bytes: Uint8Array, filename: string, mime: string) => Promise<SaveOutcome>;
 }
 
 const DEFAULTS: TimelineImageDeps = {
   // Through the exporter's lazy module, not the package: a dynamic import of the whole package keeps every renderer in the chunk the page loads.
   exporter: () => import('./lazy-exporter.js'),
-  download: downloadBytes,
+  save: saveDownloadedFile,
 };
 
 export interface TimelineImageRequest {
@@ -47,7 +49,7 @@ export function timelineImageName(state: ProjectState): string {
   return `${stemOf(state.manifest.project.name)} (timeline).png`;
 }
 
-/** Draws the timeline, rasterizes it and hands the PNG to the browser's download. Never throws: a failure is a whole sentence. */
+/** Draws the timeline, rasterizes it and hands the PNG to the page's save path. Never throws: a failure is a whole sentence. */
 export async function saveTimelineImage(request: TimelineImageRequest, deps: TimelineImageDeps = DEFAULTS): Promise<TimelineImageOutcome> {
   const { state, scopeId } = request;
   const language = state.manifest.project.language;
@@ -68,7 +70,10 @@ export async function saveTimelineImage(request: TimelineImageRequest, deps: Tim
       return { ok: false, message: t`The browser drew an empty image, so nothing was saved. Try again, or compile the timeline as SVG from the export dialog.` };
     }
     const filename = timelineImageName(state);
-    deps.download(bytes, filename, png.type === '' ? 'image/png' : png.type);
+    // The page's save path, so a file the app could not write is never announced as saved: the browser downloads it where
+    // the page can download, and the host saves it where it cannot (mobile.md §6.2).
+    const notSaved = fileNotSaved(await deps.save(bytes, filename, png.type === '' ? 'image/png' : png.type));
+    if (notSaved !== null) return { ok: false, message: notSaved.text };
     return { ok: true, filename };
   } catch {
     return {

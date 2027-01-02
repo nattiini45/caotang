@@ -14,7 +14,7 @@ import type { RuntimeStore } from '@caotang/store';
 import { AccountProjectsSection } from './AccountProjects.js';
 import { lazyNamed, LazyBoundary } from './lazy-view.js';
 
-import { downloadBytes } from '../app/download.js';
+import { bundleNotSaved } from '../app/bundle-save.js';
 import { folderAccessSupported, pickDirectory, type DirectoryHandleLike } from '../app/fs-access.js';
 import { folderWithPermission, rememberedFolder } from '../app/folder-memory.js';
 import type { FolderDiffersAnswer } from '../app/integrity-model.js';
@@ -25,6 +25,7 @@ import { encodingAskerFor, type EncodingDecision } from '../app/encoding-review.
 import { homeOpenMachine } from '../app/home-open-flow.js';
 import { forgetNativeFolder, listNativeFolders, nativeFolderId, nativeFoldersAvailable, pickNativeFolder } from '../app/native-folders.js';
 import { nativeRefusalSentence, onNativeCommand, takeNativeCommands } from '../app/native-os.js';
+import { saveDownloadedFile } from '../app/native-save.js';
 import type { NativeCommand } from '../../../desktop-shell/src/os-contract.cjs';
 import {
   answerFolderDiffers,
@@ -253,7 +254,12 @@ export function Home({ store, services, onOpened, onRunDemo, demoOpening = false
   const exportOne = (projectId: string, title: string): void => {
     void run('makingBundle', async () => {
       const bundle = await exportStoredBundle(store, projectId);
-      downloadBytes(bundle.bytes, bundle.filename);
+      const notSaved = bundleNotSaved(await saveDownloadedFile(bundle.bytes, bundle.filename));
+      if (notSaved !== null) {
+        if (notSaved.tone === 'error') setError(notSaved.text);
+        else setNotice(notSaved.text);
+        return;
+      }
       setNotice([t`Exported “${{ title: isolate(title) }}” as ${{ file: bundle.filename }}.`, ...bundle.notices].join(' '));
     });
   };

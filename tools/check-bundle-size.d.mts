@@ -29,6 +29,12 @@ export const MODERN_CHUNK: string;
 
 export const BUDGET: Budget;
 
+/** The mobile build's budget: the web budget with the two numbers the three-entry build measures differently (mobile.md §3.1). */
+export const MOBILE_BUDGET: Budget;
+
+/** The budget a build directory is measured against: `dist-mobile` is the mobile budget, every other directory the web one. */
+export function budgetFor(dist: string): Budget;
+
 /** One built JS file. */
 export interface Chunk {
   readonly file: string;
