@@ -26,6 +26,13 @@ import {
 /** How far from where a suggestion stood a re-anchoring looks for its words before it looks from the cursor on. */
 const NEAR = 400;
 
+/**
+ * How many times the plan may be read again beyond twice for every mark of the entry while a review is re-anchored: a
+ * reading is tried against each refusal it names, and the search must not read a review of many marks again for every
+ * way its refusals can be combined.
+ */
+const REANCHOR_READS_EXTRA = 64;
+
 const normalise = (text: string): string => text.replace(/\s+/gu, ' ').trim();
 
 /** Whether a change of this kind and text may be paired with a derived suggestion: the same kind, and one text inside the other. */
@@ -496,10 +503,13 @@ export function entryMatches(body: string, entry: ReviewEntry): boolean {
  * neither does — an ambiguous placement is refused rather than guessed. Comments are looked for again near their offset,
  * and dropped when their passage is gone. A mark that cannot stand where the plan counted on it — the place its own words
  * name lies behind the cursor, or two of the places it may stand on are equally near — is dropped and named, and the plan is
- * read again without it, so a mark that is dropped never costs the marks before it a place; where the plan read again would
- * drop more marks than the reading that counted on it, that reading is kept, so naming a mark never costs a later mark its
- * place either. Returns the entry, how many suggestions were dropped and how many comments; an entry with nothing left is
- * `null`.
+ * read again without it, so a mark that is dropped never costs the marks before it a place; a mark that is dropped although
+ * it passes something on is named as well. The plan is read again along the chain the refusals of each reading name first and
+ * breadth-first over the states that name one refusal more, and the reading that drops fewest marks wins — among readings
+ * that drop as many, the one that named fewest refusals, so a recovery in one part of the body never masks a suggestion in
+ * another one that never needed to move. A state is read at most once, and the plan is read again at most twice for every
+ * mark of the entry and a few times more. Returns the entry, how many suggestions were dropped and how many comments; an
+ * entry with nothing left is `null`.
  */
 export function reanchor(body: string, entry: ReviewEntry): { readonly entry: ReviewEntry | null; readonly dropped: number; readonly droppedComments: number } {
   const ordered = orderedSuggestions(entry);
@@ -510,50 +520,38 @@ export function reanchor(body: string, entry: ReviewEntry): { readonly entry: Re
     if (marks === undefined) byText.set(suggestion.text, [suggestion]);
     else marks.push(suggestion);
   }
-  // The marks the plan may not count on any more: a mark that cannot stand where the plan counted on it stands nowhere,
-  // so it must not cost the marks before it a place — the plan is read again without it, and it passes neither its bound nor
-  // the place its own words name on. A mark is named here once, so a plan is read again at most once for every mark of the
-  // entry, and only the bounds of the groups a mark is named in are read again.
-  const refused = new Set<ReviewSuggestion>();
   // What every text the insertions share is read from, once: the places that text stands in, which marks' words stand around
-  // each of them, and the places each mark's own words name. None of it depends on which marks the plan counts on.
+  // each of them, and the places each mark's own words name. None of it depends on which marks the plan counts on, so a
+  // plan that is read again reads the bounds alone.
   const indexes = new Map<string, GroupIndex>();
-  const bounds = new Map<string, { readonly named: number; readonly group: Group }>();
-  // The reading that still counted on a mark that could not stand where the plan counted on it, kept while it drops fewer
-  // marks than the plan read again without that mark: naming a mark must never cost a later mark its place.
-  let counted: { readonly kept: ReviewSuggestion[]; readonly dropped: number } | undefined;
-  const groupOf = (text: string, marks: readonly ReviewSuggestion[]): Group => {
-    let index = indexes.get(text);
-    if (index === undefined) {
-      index = indexGroup(body, text, marks);
-      indexes.set(text, index);
-    }
-    let named = 0;
-    for (const mark of marks) if (refused.has(mark)) named += 1;
-    const read = bounds.get(text);
-    if (read !== undefined && read.named === named) return read.group;
-    const group = boundsOf(index, marks, refused);
-    bounds.set(text, { named, group });
-    return group;
-  };
-  for (;;) {
+  /** One reading of the plan for the marks it may not count on: what it keeps, what it drops, and what it could not place. */
+  const read = (refused: ReadonlySet<ReviewSuggestion>): Reading => {
     // The plan: what every text is read from, and how far back the marks after each mark can still be placed.
     const plans = new Map<ReviewSuggestion, { readonly group: Group; readonly rank: number }>();
     for (const [text, marks] of byText) {
-      const group = groupOf(text, marks);
+      let index = indexes.get(text);
+      if (index === undefined) {
+        index = indexGroup(body, text, marks);
+        indexes.set(text, index);
+      }
+      const group = boundsOf(index, marks, refused);
       marks.forEach((mark, rank) => plans.set(mark, { group, rank }));
     }
     const kept: ReviewSuggestion[] = [];
+    const refusals: ReviewSuggestion[] = [];
+    const others: ReviewSuggestion[] = [];
     let dropped = 0;
     let at = 0;
-    let refusal: ReviewSuggestion | undefined;
     for (const suggestion of ordered) {
       const placement = place(body, suggestion, at, plans.get(suggestion));
-      // A mark the plan counted on cannot stand where it was counted on: it is dropped here and named, and the plan is read
-      // again without it rather than leaving the marks before it the room it will not use. One that is already named stands
-      // nowhere. Only the first refusal of a pass is named: a refusal can hang on the cursor, and an earlier refusal moves
-      // the cursor, so the marks after it are placed again before anything else is named.
-      if (placement.refused && !refused.has(suggestion) && refusal === undefined) refusal = suggestion;
+      // A mark the plan counted on cannot stand where it was counted on: it is dropped here and named, so that the plan can
+      // be read again without it rather than leaving the marks before it the room it will not use. A mark that is dropped
+      // although it passes something on is named as well, for a reading that tries it: one refusal is tried at a time, and a
+      // refusal can hang on the cursor, so the marks after it are placed again before anything else is tried.
+      if (!refused.has(suggestion)) {
+        if (placement.refused) refusals.push(suggestion);
+        else if (placement.loose) others.push(suggestion);
+      }
       const placed = placement.at;
       // A suggestion that would land before the one already placed would make the entry read out of order: it is dropped
       // with the count, never kept where it cannot stand.
@@ -565,26 +563,71 @@ export function reanchor(body: string, entry: ReviewEntry): { readonly entry: Re
       kept.push({ ...suggestion, at: placed, ...contextOf(body, placed, end) });
       at = end;
     }
-    if (refusal !== undefined) {
-      // This reading still counted on the mark that cannot stand: it is remembered, and the plan is read again without it.
-      if (counted === undefined || dropped < counted.dropped) counted = { kept, dropped };
-      refused.add(refusal);
+    return { kept, dropped, refusals, others };
+  };
+  // A state is the marks the plan may not count on, and is read at most once however the search comes back to it.
+  const numberOf = new Map<ReviewSuggestion, number>();
+  ordered.forEach((suggestion, index) => numberOf.set(suggestion, index));
+  const keyOf = (refused: ReadonlySet<ReviewSuggestion>): string => {
+    const keys: number[] = [];
+    for (const mark of refused) keys.push(numberOf.get(mark) as number);
+    return keys.sort((a, b) => a - b).join(',');
+  };
+  const tried = new Set<string>();
+  const readsMax = ordered.length * 2 + REANCHOR_READS_EXTRA;
+  let reads = 0;
+  let best: Reading | undefined;
+  const offer = (state: ReadonlySet<ReviewSuggestion>): Reading => {
+    tried.add(keyOf(state));
+    const reading = read(state);
+    reads += 1;
+    if (best === undefined || reading.dropped < best.dropped) best = reading;
+    return reading;
+  };
+  // The plan is read again along the chain the refusals of each reading name first, so that no review is read worse than it
+  // was before; the reading that drops fewest marks wins.
+  let chain = new Set<ReviewSuggestion>();
+  const root = offer(chain);
+  let along = root;
+  while (along.refusals.length > 0 && reads < readsMax) {
+    const next = new Set(chain);
+    next.add(along.refusals[0] as ReviewSuggestion);
+    chain = next;
+    along = offer(chain);
+  }
+  // And breadth-first over the states that name another refusal: a state is read before the states that name one refusal
+  // more, so a recovery in one part of the body never masks a suggestion in another one that never needed to move. Every
+  // state is read at most once, and the states kept waiting are bounded by the reads the plan may still be given.
+  const queue: Set<ReviewSuggestion>[] = [];
+  for (const refusal of [...root.refusals, ...root.others]) {
+    const next = new Set<ReviewSuggestion>();
+    next.add(refusal);
+    queue.push(next);
+  }
+  while (queue.length > 0 && reads < readsMax) {
+    const state = queue.shift() as Set<ReviewSuggestion>;
+    if (tried.has(keyOf(state))) continue;
+    const reading = offer(state);
+    for (const refusal of [...reading.refusals, ...reading.others]) {
+      if (queue.length >= readsMax) break;
+      const next = new Set(state);
+      next.add(refusal);
+      if (!tried.has(keyOf(next))) queue.push(next);
+    }
+  }
+  const reading = best ?? root;
+  const comments: ReviewComment[] = [];
+  let droppedComments = 0;
+  for (const comment of entry.comments) {
+    const placed = placeCommentAgain(body, comment);
+    if (placed === null) {
+      droppedComments += 1;
       continue;
     }
-    const reading = counted !== undefined && counted.dropped < dropped ? counted : { kept, dropped };
-    const comments: ReviewComment[] = [];
-    let droppedComments = 0;
-    for (const comment of entry.comments) {
-      const placed = placeCommentAgain(body, comment);
-      if (placed === null) {
-        droppedComments += 1;
-        continue;
-      }
-      comments.push(placed === comment.at ? comment : { ...comment, at: placed });
-    }
-    const next: ReviewEntry = { suggestions: reading.kept, comments };
-    return { entry: hasPendingReview(next) ? next : null, dropped: reading.dropped, droppedComments };
+    comments.push(placed === comment.at ? comment : { ...comment, at: placed });
   }
+  const next: ReviewEntry = { suggestions: reading.kept, comments };
+  return { entry: hasPendingReview(next) ? next : null, dropped: reading.dropped, droppedComments };
 }
 
 /**
@@ -597,6 +640,62 @@ function placeCommentAgain(body: string, comment: ReviewComment): number | null 
   if (fits(comment.at) && body.slice(comment.at, comment.at + comment.anchor.length) === comment.anchor) return comment.at;
   const only = uniqueFrom(body, comment.anchor, 0);
   return only !== null && fits(only) ? only : null;
+}
+
+/** The place in `list` where its first value at or above `low` stands; `list.length` when it has none. */
+function lowerBound(list: readonly number[], low: number): number {
+  let from = 0;
+  let to = list.length;
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    if ((list[middle] as number) < low) from = middle + 1;
+    else to = middle;
+  }
+  return from;
+}
+
+/** The place in `list` where its first value above `high` stands; `list.length` when it has none. */
+function upperBound(list: readonly number[], high: number): number {
+  let from = 0;
+  let to = list.length;
+  while (from < to) {
+    const middle = (from + to) >> 1;
+    if ((list[middle] as number) <= high) from = middle + 1;
+    else to = middle;
+  }
+  return from;
+}
+
+/**
+ * The place in `list` between `from` and `to` where the first occurrence that starts at or after `at` stands; `to` when
+ * it has none. The occurrences rise with the values of `list`, so a search reads it.
+ */
+function firstAt(found: readonly number[], list: readonly number[], from: number, to: number, at: number): number {
+  let low = from;
+  let high = to;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((found[list[middle] as number] as number) < at) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+/**
+ * The occurrence nearest to `at` among the ones `list` holds between `from` and `to`, or `null` when the one before and
+ * the one after `at` are equally near — a tie `nearest` refuses as well. Only those two are read: a mark that is placed
+ * again for every reading of the plan must not walk every place it may stand on.
+ */
+function nearestIn(found: readonly number[], list: readonly number[], from: number, to: number, at: number): number | null {
+  if (from >= to) return null;
+  const cut = firstAt(found, list, from, to, at);
+  const after = cut < to ? (found[list[cut] as number] as number) : null;
+  const before = cut > from ? (found[list[cut - 1] as number] as number) : null;
+  if (before === null) return after;
+  if (after === null) return before;
+  const down = at - before;
+  const up = after - at;
+  return down < up ? before : up < down ? after : null;
 }
 
 /** The candidate nearest to where the suggestion stood, or `null` when two of them are equally near. */
@@ -710,6 +809,14 @@ interface GroupIndex {
    * it none, and what the marks before it are bounded by then; -1 where it has none.
    */
   readonly own: readonly number[];
+  /** The occurrences that no single mark's words name alone, in order: the ones any mark may stand on. */
+  readonly shared: readonly number[];
+  /** The occurrences only each mark's own words name, in order; none for a mark whose words name none alone. */
+  readonly aloneOf: readonly (readonly number[])[];
+  /** The occurrences each mark's own words name that no later mark's words name, in order. */
+  readonly ownPlaces: readonly (readonly number[])[];
+  /** The places among `ownPlaces` a mark may stand on: all of them, or only the ones its words name alone. */
+  readonly ownOpen: readonly (readonly number[])[];
 }
 
 /** A group's index and the bounds read backwards from its last mark. */
@@ -723,6 +830,17 @@ interface Group extends GroupIndex {
   readonly floor: readonly number[];
 }
 
+/**
+ * One reading of the plan: the marks it keeps, how many it drops, the marks it could not place although it counted on them
+ * or could not tell apart, and the marks it dropped although they pass something on to the marks before them.
+ */
+interface Reading {
+  readonly kept: ReviewSuggestion[];
+  readonly dropped: number;
+  readonly refusals: ReviewSuggestion[];
+  readonly others: ReviewSuggestion[];
+}
+
 /** Where a suggestion stands in `body`, and whether the plan has to be read again for it. */
 interface Placement {
   readonly at: number | null;
@@ -732,6 +850,11 @@ interface Placement {
    * without it, so it costs the marks before it nothing.
    */
   readonly refused: boolean;
+  /**
+   * Whether a mark that passes something on to the marks before it is dropped at all, whatever keeps it from standing. Such
+   * a mark costs the marks before it a place it will not use, so the plan may be read again without it as well.
+   */
+  readonly loose: boolean;
 }
 
 /**
@@ -777,16 +900,19 @@ function indexGroup(body: string, text: string, marks: readonly ReviewSuggestion
     while (ahead < found.length && (found[ahead] as number) < at + text.length) ahead += 1;
     next.push(ahead);
   }
-  const alone = (index: number, rank: number): boolean => count[index] === 1 && first[index] === rank;
-  const anchored = matches.map((own, rank) => own.some((index) => alone(index, rank)));
+  // What any mark may stand on, and what only one mark's words name: both in order, so that a place is looked for
+  // among them by search rather than by reading every occurrence of the text again for every mark and every reading.
+  const shared: number[] = [];
+  for (let index = 0; index < found.length; index += 1) if (count[index] !== 1) shared.push(index);
+  const aloneOf = matches.map((places, rank) => places.filter((index) => count[index] === 1 && first[index] === rank));
+  const anchored = aloneOf.map((places) => places.length > 0);
+  // The places each mark's own words name that no later mark's words name, and the ones among them it may stand on.
+  const ownPlaces = matches.map((places, rank) => places.filter((index) => (last[index] as number) <= rank));
+  const ownOpen = ownPlaces.map((places, rank) => (anchored[rank] ? places.filter((index) => count[index] === 1 && first[index] === rank) : places));
   // The last place each mark's own words name that no later mark's words name: where it stands although the bound below
   // leaves it no place that keeps the marks after it theirs.
-  const own = matches.map((places, rank) => {
-    let lastOwn = -1;
-    for (const index of places) if ((last[index] as number) <= rank) lastOwn = index;
-    return lastOwn;
-  });
-  return { found, matches, count, first, last, next, anchored, own };
+  const own = ownPlaces.map((places) => (places.length > 0 ? (places[places.length - 1] as number) : -1));
+  return { found, matches, count, first, last, next, anchored, own, shared, aloneOf, ownPlaces, ownOpen };
 }
 
 /**
@@ -802,11 +928,11 @@ function indexGroup(body: string, text: string, marks: readonly ReviewSuggestion
  * that mark it stands.
  */
 function boundsOf(index: GroupIndex, marks: readonly ReviewSuggestion[], refused: ReadonlySet<ReviewSuggestion>): Group {
-  const { found, matches, count, first, next, anchored, own } = index;
-  const alone = (at: number, rank: number): boolean => count[at] === 1 && first[at] === rank;
+  const { found, next, anchored, own, shared, aloneOf } = index;
   // The places a mark may stand on: never one that only another mark's words name — that mark's own place, whichever side
-  // of this mark it stands — and for a mark whose words name an occurrence alone, only such an occurrence.
-  const eligible = (at: number, rank: number): boolean => !(count[at] === 1 && first[at] !== rank);
+  // of this mark it stands — and for a mark whose words name an occurrence alone, only such an occurrence. A mark whose
+  // words name no occurrence alone stands on the shared ones alone, and a mark whose words name one stands on those alone.
+  const open = (rank: number): readonly number[] => (anchored[rank] ? (aloneOf[rank] as readonly number[]) : shared);
   const floor: number[] = new Array<number>(marks.length).fill(-1);
   let limit = -1;
   for (let rank = marks.length - 1; rank >= 0; rank -= 1) {
@@ -825,20 +951,11 @@ function boundsOf(index: GroupIndex, marks: readonly ReviewSuggestion[], refused
       }
     }
     if (top >= 0) {
-      if (anchored[rank]) {
-        let place = -1;
-        for (const at of matches[rank] as readonly number[]) {
-          if (at <= top && alone(at, rank)) place = at;
-        }
-        floor[rank] = place;
-      } else {
-        for (let at = top; at >= 0; at -= 1) {
-          if (eligible(at, rank)) {
-            floor[rank] = at;
-            break;
-          }
-        }
-      }
+      // The last occurrence it may stand on that still lies within the bound: the places it may stand on are in order, so
+      // a search reads it rather than every occurrence of the text behind the bound.
+      const places = open(rank);
+      const end = upperBound(places, top);
+      floor[rank] = end > 0 ? (places[end - 1] as number) : -1;
     }
     // A mark the plan may not count on passes nothing on, so it never costs the marks before it a place.
     if (refused.has(marks[rank] as ReviewSuggestion)) continue;
@@ -856,7 +973,7 @@ function boundsOf(index: GroupIndex, marks: readonly ReviewSuggestion[], refused
  * the plan counted on a mark standing on the place its own words name and it cannot, the placement says so.
  */
 function place(body: string, suggestion: ReviewSuggestion, from: number, plan?: { readonly group: Group; readonly rank: number }): Placement {
-  if (suggestion.kind === 'delete') return { at: placeDeletion(body, suggestion, from), refused: false };
+  if (suggestion.kind === 'delete') return { at: placeDeletion(body, suggestion, from), refused: false, loose: false };
   const text = suggestion.text;
   const fits = (at: number): boolean => at >= from && at <= body.length && !splitsPair(body, at) && !splitsPair(body, at + text.length);
   const before = suggestion.before;
@@ -864,13 +981,13 @@ function place(body: string, suggestion: ReviewSuggestion, from: number, plan?: 
   // An insertion of nothing has no words to look for: it keeps its own place when that still fits, else the first place
   // near where it was, then from the cursor on.
   if (text === '') {
-    if (fits(suggestion.at)) return { at: suggestion.at, refused: false };
+    if (fits(suggestion.at)) return { at: suggestion.at, refused: false, loose: false };
     const near = body.indexOf(text, Math.max(from, suggestion.at - NEAR));
-    if (near >= 0 && fits(near)) return { at: near, refused: false };
+    if (near >= 0 && fits(near)) return { at: near, refused: false, loose: false };
     const anywhere = body.indexOf(text, from);
-    return { at: anywhere >= 0 && fits(anywhere) ? anywhere : null, refused: false };
+    return { at: anywhere >= 0 && fits(anywhere) ? anywhere : null, refused: false, loose: false };
   }
-  if (plan === undefined) return { at: null, refused: false };
+  if (plan === undefined) return { at: null, refused: false, loose: false };
   const { group, rank } = plan;
   const found = group.found;
   // The first occurrence at or after the cursor, and the last this mark may stand on. The occurrences are in order, so a
@@ -888,67 +1005,65 @@ function place(body: string, suggestion: ReviewSuggestion, from: number, plan?: 
   // the place its own words name. Where it cannot stand there, the plan has to be read again.
   const counted = top < 0 && (group.own[rank] as number) >= 0;
   // Whether this mark passes something on to the marks before it: a bound, or the place its own words name. A mark that is
-  // dropped although it passes something on costs them a place, so the plan has to be read again without it.
+  // dropped although it passes something on costs them a place, so the plan may be read again without it — whatever it is
+  // that keeps it from standing: the cursor has passed its places, its bound leaves it none, or two of the places it may
+  // stand on are equally near. A mark that passes nothing on costs the marks before it nothing, and is named for neither.
   const passes = top >= 0 || (group.own[rank] as number) >= 0;
-  if (start >= found.length) return { at: null, refused: counted };
-  const matches = group.matches[rank] as readonly number[];
-  const alone = (index: number): boolean => group.count[index] === 1 && group.first[index] === rank;
-  // Whether this mark may stand on an occurrence: from the cursor to its bound, never one that only another mark's words
-  // name — that mark's own place, whichever side of this mark it stands — and for a mark whose words name an occurrence
-  // alone, only on such an occurrence.
-  const open = (index: number): boolean =>
-    index >= start && index <= top && !(group.count[index] === 1 && (group.first[index] as number) !== rank) && (!group.anchored[rank] || alone(index));
+  if (start >= found.length) return { at: null, refused: counted, loose: passes };
+  // The occurrences this mark may stand on, in order: never one that only another mark's words name — that mark's own
+  // place, whichever side of this mark it stands — and for a mark whose words name an occurrence alone, only such an
+  // occurrence. The places its own words name that no later mark's words name are its own, and among them only the ones
+  // it may stand on are left to it. Every one of them is in order, so the places it may stand on between the cursor and
+  // its bound are read by search rather than by walking the occurrences of the text again for every reading of the plan.
+  const alone = group.aloneOf[rank] as readonly number[];
+  const open = group.anchored[rank] ? alone : group.shared;
+  const ownAll = group.ownPlaces[rank] as readonly number[];
+  const ownOpen = group.ownOpen[rank] as readonly number[];
   // The words the entry kept around the suggestion name its own occurrence: where they stand at an occurrence that no later
   // identical mark's words name as well, that occurrence is this mark's own and is taken before anything is reserved for
   // the later marks — a mark must not be moved onto another reviewer's copy, nor dropped, because a later mark has nowhere
   // to go. An occurrence that several marks name is not any mark's own, and the bound below stands for it. A mark that kept
   // no words around its suggestion names no occurrence at all and contests none.
   if (before !== undefined || after !== undefined) {
-    const own: number[] = [];
-    const ownLeft: number[] = [];
-    for (const index of matches) {
-      if (index < start || (group.last[index] as number) > rank) continue;
-      own.push(found[index] as number);
-      if (open(index)) ownLeft.push(found[index] as number);
-    }
-    const ownPlaces = ownLeft.length > 0 ? ownLeft : own;
-    if (ownPlaces.length > 0) {
-      const at = nearest(ownPlaces, suggestion.at);
+    const leftFrom = lowerBound(ownOpen, start);
+    const leftTo = upperBound(ownOpen, top);
+    const ownFrom = lowerBound(ownAll, start);
+    const left = leftFrom < leftTo;
+    if (left || ownFrom < ownAll.length) {
+      const at = left ? nearestIn(found, ownOpen, leftFrom, leftTo, suggestion.at) : nearestIn(found, ownAll, ownFrom, ownAll.length, suggestion.at);
       // A tie among the places its own words name is refused rather than guessed; where the mark passes something on, that
       // refusal is what the plan has to hear.
-      return { at, refused: at === null && passes };
+      return { at, refused: at === null && passes, loose: at === null && passes };
     }
   }
   // What is left for it: never an occurrence that would leave a later mark without a place of its own — not the words a
   // later mark's own words name, and not the last place a later mark could stand on. Where nothing is left the mark is
   // dropped and counted, and the later marks keep the places they need.
-  const choices: number[] = [];
-  if (group.anchored[rank]) {
-    for (const index of matches) if (open(index)) choices.push(found[index] as number);
-  } else {
-    for (let index = start; index <= top; index += 1) if (open(index)) choices.push(found[index] as number);
-  }
-  if (choices.length === 0) return { at: null, refused: counted };
+  const openFrom = lowerBound(open, start);
+  const openTo = upperBound(open, top);
+  if (openFrom >= openTo) return { at: null, refused: counted, loose: passes };
   // An entry that kept no words around its suggestion — one written before contexts were — can only be looked for by its
   // own text: an exact match at or after the cursor, then near where it was, then from the cursor on.
   if (before === undefined && after === undefined) {
-    const exact = choices.find((at) => at === suggestion.at);
-    if (exact !== undefined) return { at: exact, refused: false };
-    const near = choices.find((at) => at >= Math.max(from, suggestion.at - NEAR));
-    return { at: near ?? choices[0] ?? null, refused: false };
+    const exact = firstAt(found, open, openFrom, openTo, suggestion.at);
+    if (exact < openTo && (found[open[exact] as number] as number) === suggestion.at) return { at: suggestion.at, refused: false, loose: false };
+    const near = firstAt(found, open, openFrom, openTo, Math.max(from, suggestion.at - NEAR));
+    return { at: near < openTo ? (found[open[near] as number] as number) : (found[open[openFrom] as number] as number), refused: false, loose: false };
   }
   // Words that read the same in several places are told apart by the text the entry kept around them: an occurrence that
   // stands in that context is preferred, and among the occurrences that are left the nearest to where the suggestion
   // stood is taken — an ambiguous tie is refused rather than guessed.
-  const matching = matches.filter((index) => open(index)).map((index) => found[index] as number);
-  if (matching.length > 0) {
-    const at = nearest(matching, suggestion.at);
+  const matching = group.anchored[rank] ? alone : (group.matches[rank] as readonly number[]);
+  const matchFrom = lowerBound(matching, start);
+  const matchTo = upperBound(matching, top);
+  if (matchFrom < matchTo) {
+    const at = nearestIn(found, matching, matchFrom, matchTo, suggestion.at);
     // A tie is refused rather than guessed; where the mark passes something on, that refusal is what the plan has to hear.
-    return { at, refused: at === null && passes };
+    return { at, refused: at === null && passes, loose: at === null && passes };
   }
   // Nothing stands in the entry's context any more, so the occurrence is chosen by distance alone.
-  const byDistance = nearest(choices, suggestion.at);
-  return { at: byDistance, refused: byDistance === null && passes };
+  const byDistance = nearestIn(found, open, openFrom, openTo, suggestion.at);
+  return { at: byDistance, refused: byDistance === null && passes, loose: byDistance === null && passes };
 }
 
 /**

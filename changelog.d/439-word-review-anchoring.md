@@ -46,3 +46,5 @@ section: Fixed
 - Opening a scene's review no longer freezes the page when many identical changes are left out at once: what they are read from is read once (#439).
 - A change that cannot be told apart from another no longer clears a review that could still be marked: it is left out, and the changes before it keep their marks (#439).
 - A change that can stand once the review is read again is no longer left out together with an earlier one that cannot (#439).
+- A change is no longer left out because a later identical change that is itself left out reserved the place it could stand on: the review is read again without the change that cannot stand (#439).
+- Opening a scene's review no longer freezes the page when many identical changes are equally near to where they stood: the places they could stand on are read by search (#439).

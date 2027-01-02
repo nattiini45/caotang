@@ -54,6 +54,13 @@
  * of a pass is named, so a refusal that hangs on the cursor is not named before the marks after an earlier one were
  * placed again; and a plan read again is kept only where it drops no more marks than the reading that counted on the
  * mark, so naming a mark never costs a later mark its place.
+ *
+ * What the sixteenth round fixed: the places a mark may stand on between the cursor and its bound are read by search
+ * rather than by walking every occurrence of the text, so a review of many tied marks is read again quickly although the
+ * cursor never moves; and a reading names every mark it dropped although that mark passes something on to the marks before
+ * it, so the plan is read again along the chain its refusals name first and breadth-first over the states that name one
+ * refusal more — the reading that drops fewest marks wins, and among readings that drop as many the one that named fewest
+ * refusals, so a recovery in one part of the body never masks a suggestion in another one that never needed to move.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -519,6 +526,41 @@ describe('reanchor with a repeated insertion', () => {
       ['s2', 8],
       ['s1', 9],
     ]);
+  });
+
+  it('keeps a mark in another part of the body that a dropped mark would have cost its place', () => {
+    // Two reviewers inserted X and one inserted Y, and the body holds one of each. The Y mark stands, which leaves the
+    // cursor behind the only X: the later X mark cannot stand there, and the plan counted on it, so it reserves that place
+    // for a mark that will be dropped — and the earlier X mark, whose own place never moved, is dropped with it. Reading
+    // the plan again without the mark that cannot stand keeps the two that can.
+    const body = 'abXY';
+    const entry = {
+      suggestions: [
+        { id: 'A', kind: 'insert' as const, at: 0, text: 'X' },
+        { id: 'Y', kind: 'insert' as const, at: 1, text: 'Y', after: 'a' },
+        { id: 'C', kind: 'insert' as const, at: 4, text: 'X', before: 'a' },
+      ],
+      comments: [],
+    };
+    const reanchored = reanchor(body, entry);
+    expect(reanchored.dropped).toBe(1);
+    expect(reanchored.entry?.suggestions.map((suggestion) => [suggestion.id, suggestion.at])).toEqual([
+      ['A', 2],
+      ['Y', 3],
+    ]);
+  });
+
+  it('reads a review of many tied marks again without walking every place for each of them', () => {
+    // 500 marks of the same word over 4 000 occurrences, each standing midway between two of them and none of whose words
+    // still stand: every mark is dropped for a tie, so the cursor never moves and the plan is read again for each of them.
+    // Walking every place a mark may stand on for each of those readings is thousands of millions of comparisons and
+    // freezes the editor that opens the scene; the places it may stand on are read by search instead.
+    const body = 'ab'.repeat(2000);
+    const suggestions = Array.from({ length: 500 }, (_, index) => ({ id: `s${index + 1}`, kind: 'insert' as const, at: index * 2 + 1, text: 'ab', before: 'nothing like this' }));
+    const started = Date.now();
+    const reanchored = reanchor(body, { suggestions, comments: [] });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(reanchored.dropped).toBe(500);
   });
 });
 
