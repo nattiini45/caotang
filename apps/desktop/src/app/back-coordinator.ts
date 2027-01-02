@@ -181,15 +181,18 @@ export class BackCoordinator {
   /** The project closed: the guard it pushed comes off the history, so the next project starts at the page's own entry. */
   dispose(): void {
     const guard = this.guard;
+    const pending = this.hardwarePending;
     this.stackState = EMPTY;
     this.panel = false;
     this.dialog = false;
     this.account = false;
     this.guard = 0;
     this.ownMoves = 0;
+    this.hardwarePending = false;
     // Only while the history still stands on this project's guard: a project that opened in the same turn has one of its own
-    // there, and stepping back would take that one off instead.
-    if (guard > 0 && this.landed(this.history.state) === guard) this.history.back();
+    // there, and stepping back would take that one off instead. And not while the hardware back button's step is still on its
+    // way from that guard: it takes the guard off, and a second step would leave the page.
+    if (guard > 0 && !pending && this.landed(this.history.state) === guard) this.history.back();
   }
 
   /**
@@ -205,6 +208,13 @@ export class BackCoordinator {
     if (this.guard === 0) return;
     this.guard = 0;
     this.ownMoves += 1;
+    // The hardware back button's step is still on its way from the guard to the page's own entry: that step is the removal, so
+    // it becomes this coordinator's own move instead of a second request. Two steps would stand on the page's own entry and
+    // then leave the studio.
+    if (this.hardwarePending) {
+      this.hardwarePending = false;
+      return;
+    }
     this.history.back();
   }
 

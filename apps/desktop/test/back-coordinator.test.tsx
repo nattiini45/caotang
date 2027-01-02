@@ -327,6 +327,48 @@ describe('the coordinator and the history', () => {
     expect(coordinator.requestPop()).toBe('asked');
   });
 
+  it("reuses the hardware back button's step when the last thing closes before it lands, and stays on the studio", () => {
+    const { stand, coordinator, popped } = coordinatorOn((onPop) => browserHistory(onPop, true));
+    coordinator.sync({ ...CLOSED, panel: true });
+    expect(coordinator.requestPop()).toBe('asked');
+    // The panel closes from the UI while that step is still on its way: the step takes the guard off, and a second step would
+    // stand on the page's own entry and then leave the studio.
+    coordinator.sync(CLOSED);
+    expect(stand.backs).toBe(1);
+    expect(coordinator.requestPop()).toBe('pending');
+    stand.settle();
+    expect(popped).toEqual([null]);
+    expect(coordinator.stack.entries).toEqual([]);
+    expect(stand.position()).toBe(stand.page);
+    expect(stand.under()).toHaveLength(stand.page + 1);
+  });
+
+  it("pushes the guard of a thing that reopens while the hardware back button's step is on its way, after that step lands", () => {
+    const { stand, coordinator } = coordinatorOn((onPop) => browserHistory(onPop, true));
+    coordinator.sync({ ...CLOSED, panel: true });
+    expect(coordinator.requestPop()).toBe('asked');
+    coordinator.sync(CLOSED);
+    // A push now would stand on the entry that step is still leaving.
+    coordinator.sync({ ...CLOSED, dialogs: 1 });
+    expect(stand.pushes).toHaveLength(1);
+    expect(stand.backs).toBe(1);
+    stand.settle();
+    expect(stand.pushes).toHaveLength(2);
+    expect(coordinator.stack.entries).toEqual(['dialog']);
+    expect(stand.position()).toBe(stand.page + 1);
+  });
+
+  it("asks for no second step when the project closes while the hardware back button's step is on its way", () => {
+    const { stand, coordinator, popped } = coordinatorOn((onPop) => browserHistory(onPop, true));
+    coordinator.sync({ ...CLOSED, panel: true });
+    expect(coordinator.requestPop()).toBe('asked');
+    coordinator.dispose();
+    expect(stand.backs).toBe(1);
+    stand.settle();
+    expect(popped).toEqual([null]);
+    expect(stand.position()).toBe(stand.page);
+  });
+
   it('tells a history entry the browser refused from a guard, and tries again on the next sync', () => {
     const { stand, coordinator } = coordinatorOn((onPop) => browserHistory(onPop, false, 1));
     coordinator.sync({ ...CLOSED, panel: true });
